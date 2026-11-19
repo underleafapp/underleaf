@@ -1,35 +1,58 @@
-import { useCallback, type RefObject, type ClipboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
 import { useDrop } from 'react-dnd';
 import { NativeTypes } from 'react-dnd-html5-backend';
+import { resolveTheme } from '@underleaf/document-core/theme';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
-import { EditorBlocksNav } from '@/components/editor-blocks-nav';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 import { useUnderleafEditor } from '@/editor/create-editor';
+import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { insertDroppedFiles } from '@/components/editor/plugins/dnd-kit';
 import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
 import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
+import { PageSheets } from '@/features/page-view/page-sheets';
+import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-view/sheet-css';
+import { usePageLayout } from '@/features/page-view/use-page-layout';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   setScrollContainerRef: (node: HTMLDivElement | null) => void;
-  showBlocksNav: boolean;
   onEditorPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   isMutationLocked?: boolean;
   /** View-only access: not dimmed like a lock, just not editable. */
   readOnly?: boolean;
+  /** Desk on the left covered by something docked over it (the outline); the page keeps clear of it. */
+  leftReservePx?: number;
 }
 
+/** Desk left on each side of the sheet when the window is narrower than the paper. */
+const DESK_GUTTER_PX = 12;
+
+/** Scale and left edge of the page on a desk `deskWidth` wide, keeping `leftReserve` free. */
+export function placePage(deskWidth: number, pageWidth: number, leftReserve: number): { zoom: number; pageLeft: number | undefined } {
+  // Not measured yet: centered at full size.
+  if (deskWidth <= 0) return { zoom: 1, pageLeft: undefined };
+  const left = Math.max(DESK_GUTTER_PX, leftReserve);
+  const zoom = Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
+  const width = pageWidth * zoom;
+  return { zoom, pageLeft: Math.max(left, (deskWidth - width) / 2) };
+}
+
+/**
+ * The document as pages on a desk. The editable is laid out with the print
+ * stylesheet on sheets of the document's paper size, so what is typed here is
+ * what the PDF shows (features/page-view).
+ */
 export function DocumentEditorCanvas({
   editor,
   scrollContainerRef,
   setScrollContainerRef,
-  showBlocksNav,
   onEditorPaste,
   isMutationLocked,
   readOnly,
+  leftReservePx = 0,
 }: DocumentEditorCanvasProps) {
   const [, dropRef] = useDrop<{ files: File[] }>(() => ({
     accept: NativeTypes.FILE,
@@ -46,37 +69,112 @@ export function DocumentEditorCanvas({
     dropRef(node);
   }, [setScrollContainerRef, dropRef]);
 
+  const title = useDocumentStore((state) => state.title) || 'Untitled document';
+  const publishing = useDocumentStore((state) => state.publishing);
+  const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
+  const front = useMemo(() => buildSheetFront(publishing), [publishing]);
+  const hasCover = front.coverHtml !== '';
+  const sheetCss = useMemo(
+    () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
+    [publishing, title, hasCover, front.frontHtml],
+  );
+  const darkPaper = useMemo(() => resolveTheme(publishing).dark, [publishing]);
+
+  // The page sits centered on the desk. With the outline docked on the left it
+  // slides right to stay clear of it, and only when that is not enough is it
+  // scaled down; it never scrolls sideways.
+  const [deskWidth, setDeskWidth] = useState(0);
+  useEffect(() => {
+    const canvas = scrollContainerRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setDeskWidth(canvas.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [scrollContainerRef]);
+  const { zoom, pageLeft } = useMemo(
+    () => placePage(deskWidth, geometry.widthPx, leftReservePx),
+    [deskWidth, geometry.widthPx, leftReservePx],
+  );
+
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const pageCount = usePageLayout({
+    editor,
+    sheetRef,
+    geometry,
+    zoom,
+    chapterBreaks: publishing?.chapterBreaks === true,
+    revision: sheetCss + front.coverHtml + front.frontHtml,
+  });
+
+  // The paper below the last line is not part of the editable; a click there goes to the end of the document.
+  const focusEnd = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || isMutationLocked || readOnly) return;
+    event.preventDefault();
+    editor.tf.focus({ edge: 'endEditor' });
+  };
+
   return (
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
       className="group/canvas absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
-      {/* A readable measure: past ~46rem of text the page stops widening and centers, so a lone panel still reads like a page. */}
-      <div className="relative mx-auto flex w-full max-w-[60rem]">
-        <main className="w-full min-w-0 pl-16 pr-4 py-5 sm:pl-18 sm:py-6 xl:pr-6">
-          <EditorContainer
-            className={cn('editor-surface min-h-[500px]', isMutationLocked && 'opacity-60 pointer-events-none')}
-            onPasteCapture={(event) => {
-              if (isMutationLocked || readOnly) { event.preventDefault(); event.stopPropagation(); return; }
-              onEditorPaste(event);
-            }}
-          >
-            <Editor aria-label="Document editor" variant="default" disabled={isMutationLocked} readOnly={isMutationLocked || readOnly} placeholder="Start writing, or type '/' for commands…" spellCheck />
-            <RemoteChangeMarks editor={editor} />
-            <RemoteCursorOverlay editor={editor} />
-          </EditorContainer>
+      <style>{sheetCss}</style>
+      {/* Bottom room so the last page clears the floating toolbar. */}
+      <main className="pt-6 pb-28" style={{ width: geometry.widthPx * zoom, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+        <div
+          ref={sheetRef}
+          className="ul-sheet relative"
+          data-dark-paper={darkPaper || undefined}
+          style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), zoom }}
+          onMouseDown={focusEnd}
+        >
+          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} />
+          {hasCover && (
+            <div
+              contentEditable={false}
+              className="relative overflow-hidden select-none"
+              style={{ height: geometry.periodPx, padding: geometry.marginPx }}
+              dangerouslySetInnerHTML={{ __html: front.coverHtml }}
+            />
+          )}
+          <div className="ul-body relative">
+            {front.frontHtml && (
+              <div
+                contentEditable={false}
+                style={{ padding: `${geometry.marginPx}px ${geometry.marginPx}px 0` }}
+                dangerouslySetInnerHTML={{ __html: front.frontHtml }}
+              />
+            )}
+            <EditorContainer
+              variant="page"
+              className={cn('editor-surface', isMutationLocked && 'opacity-60 pointer-events-none')}
+              onPasteCapture={(event) => {
+                if (isMutationLocked || readOnly) { event.preventDefault(); event.stopPropagation(); return; }
+                onEditorPaste(event);
+              }}
+            >
+              <Editor
+                aria-label="Document editor"
+                variant="page"
+                disabled={isMutationLocked}
+                readOnly={isMutationLocked || readOnly}
+                placeholder="Start writing, or type '/' for commands…"
+                spellCheck
+                // The margins are part of the editable, so a click in one lands on the nearest line.
+                style={{ padding: `${front.frontHtml ? 0 : geometry.marginPx}px ${geometry.marginPx}px ${geometry.marginPx}px` }}
+              />
+              <RemoteChangeMarks editor={editor} />
+              <RemoteCursorOverlay editor={editor} />
+            </EditorContainer>
+          </div>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {isMutationLocked ? "Document editing is temporarily locked." : "Document editor is ready."}
           </span>
-        </main>
-
-        {showBlocksNav && (
-          <aside className="sticky top-8 hidden w-18 shrink-0 self-start pt-12 pb-8 pr-2 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover/canvas:opacity-100 motion-reduce:transition-none xl:block" aria-label="Blocks navigation">
-            <EditorBlocksNav editor={editor} minItems={3} scrollContainerRef={scrollContainerRef} />
-          </aside>
-        )}
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

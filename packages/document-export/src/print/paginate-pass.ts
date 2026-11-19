@@ -95,6 +95,25 @@ export async function runPaginationPass(input: PaginationPassInput, target?: Win
     doc.head.append(style)
   }
 
+  // Paged.js treats every element with a `style` attribute and no inline
+  // `display` as hidden, and hidden elements cannot force a page break. Most
+  // blocks carry inline styles, so clear the flag on everything the
+  // stylesheet does not actually hide; otherwise page breaks are ignored.
+  const handlers = paged as unknown as {
+    Handler?: new (...args: unknown[]) => object
+    registerHandlers?: (...handlers: unknown[]) => void
+  }
+  if (handlers.Handler && handlers.registerHandlers) {
+    handlers.registerHandlers(class extends handlers.Handler {
+      // The `filter` hook runs right after Paged.js sets the flag and before it resolves breaks.
+      filter(parsed: ParentNode) {
+        parsed.querySelectorAll<HTMLElement>("[style][data-undisplayed]").forEach((element) => {
+          if (element.style.display !== "none" && !element.matches("details, video, audio, iframe")) delete element.dataset.undisplayed
+        })
+      }
+    })
+  }
+
   const flow = await new paged.Previewer().preview()
 
   // Paged.js resets the page counter to 0 on `.pagedjs_pages` after every

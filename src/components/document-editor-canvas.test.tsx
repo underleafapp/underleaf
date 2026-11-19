@@ -7,7 +7,7 @@ import { MediaKit } from '@/components/editor/plugins/media-kit'
 import { DndKit, PlateDndProvider } from '@/components/editor/plugins/dnd-kit'
 import * as uploadService from '@/lib/upload-service'
 import { useUploadStore } from '@/lib/upload-store'
-import { DocumentEditorCanvas } from './document-editor-canvas'
+import { DocumentEditorCanvas, placePage } from './document-editor-canvas'
 
 vi.mock('react-tweet', () => ({ Tweet: () => null }))
 
@@ -33,7 +33,6 @@ describe('canvas file drops', () => {
             editor={editor}
             scrollContainerRef={createRef()}
             setScrollContainerRef={() => {}}
-            showBlocksNav={false}
             onEditorPaste={() => {}}
           />
         </Plate>
@@ -57,5 +56,21 @@ describe('canvas file drops', () => {
     act(() => editor.tf.redo())
     expect(editor.children[1]).toMatchObject({ type: 'img', url: '/api/uploads/photo' })
     expect(upload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('placePage', () => {
+  it('centers the page when the desk has room on both sides', () => {
+    expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 403 })
+  })
+
+  it('slides the page right to clear the outline before shrinking it', () => {
+    expect(placePage(1144, 794, 264)).toEqual({ zoom: 1, pageLeft: 264 })
+  })
+
+  it('scales the page down only when it cannot fit beside the outline', () => {
+    const { zoom, pageLeft } = placePage(800, 794, 264)
+    expect(pageLeft).toBe(264)
+    expect(264 + 794 * zoom).toBeCloseTo(800 - 12)
   })
 })

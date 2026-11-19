@@ -4,8 +4,6 @@ import { useAuthStore } from "@/lib/auth-store"
 import { createStoragePort, type StoragePort } from "@/lib/browser-ports"
 
 const SIDEBAR_WIDTH_KEY = "underleaf:sidebar-width"
-const WORKSPACE_WIDTH_KEY = "underleaf:workspace-width"
-const LEFT_WORKSPACE_WIDTH_KEY = "underleaf:left-workspace-width"
 const SIDEBAR_FAVORITES_KEY = "underleaf:sidebar-favorites"
 const SIDEBAR_TRASH_KEY = "underleaf:sidebar-trash"
 const SIDEBAR_SECTIONS_KEY = "underleaf:sidebar-sections"
@@ -16,11 +14,6 @@ const SIDEBAR_STORAGE_VERSION = "v2"
 export const DEFAULT_SIDEBAR_WIDTH = 260
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 420
-
-export const DEFAULT_WORKSPACE_WIDTH = 400
-export const DEFAULT_LEFT_WORKSPACE_WIDTH = 340
-export const MIN_WORKSPACE_WIDTH = 340
-export const MAX_WORKSPACE_WIDTH = 1200
 
 export type SidebarStorageScope =
   | { kind: "account"; id: string }
@@ -43,8 +36,6 @@ export function resolveSidebarStorageScope(): SidebarStorageScope {
 
 type SidebarStorageValues = {
   sidebarWidth: number
-  workspaceWidth: number
-  leftWorkspaceWidth: number
   pinnedDraftIds: string[]
   trashedDrafts: TrashedDraftMeta[]
   sectionState: Record<string, boolean>
@@ -59,8 +50,6 @@ type SidebarStorageKey<Name extends keyof SidebarStorageValues> = {
 
 const STORAGE_KEY_NAMES = [
   "sidebarWidth",
-  "workspaceWidth",
-  "leftWorkspaceWidth",
   "pinnedDraftIds",
   "trashedDrafts",
   "sectionState",
@@ -124,8 +113,6 @@ function parseTrashedDrafts(raw: string): TrashedDraftMeta[] | null {
 
 const STORAGE_KEYS = {
   sidebarWidth: { name: "sidebarWidth", legacyKey: SIDEBAR_WIDTH_KEY, decode: parseFiniteNumber },
-  workspaceWidth: { name: "workspaceWidth", legacyKey: WORKSPACE_WIDTH_KEY, decode: parseFiniteNumber },
-  leftWorkspaceWidth: { name: "leftWorkspaceWidth", legacyKey: LEFT_WORKSPACE_WIDTH_KEY, decode: parseFiniteNumber },
   pinnedDraftIds: { name: "pinnedDraftIds", legacyKey: SIDEBAR_FAVORITES_KEY, decode: parsePinnedDraftIds },
   trashedDrafts: { name: "trashedDrafts", legacyKey: SIDEBAR_TRASH_KEY, decode: parseTrashedDrafts },
   sectionState: { name: "sectionState", legacyKey: SIDEBAR_SECTIONS_KEY, decode: parseSectionState },
@@ -235,13 +222,11 @@ function getRepository(): SidebarStorageRepository {
   return createSidebarStorageRepository()
 }
 
-type WidthStorageKey = "sidebarWidth" | "workspaceWidth" | "leftWorkspaceWidth"
+type WidthStorageKey = "sidebarWidth"
 type WidthSetting = { key: WidthStorageKey; fallback: number; min: number; max: number }
 
 const WIDTH_SETTINGS = {
   sidebar: { key: "sidebarWidth", fallback: DEFAULT_SIDEBAR_WIDTH, min: MIN_SIDEBAR_WIDTH, max: MAX_SIDEBAR_WIDTH },
-  workspace: { key: "workspaceWidth", fallback: DEFAULT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
-  leftWorkspace: { key: "leftWorkspaceWidth", fallback: DEFAULT_LEFT_WORKSPACE_WIDTH, min: MIN_WORKSPACE_WIDTH, max: MAX_WORKSPACE_WIDTH },
 } as const satisfies Record<string, WidthSetting>
 
 function normalizeWidth(width: number, setting: WidthSetting): number {
@@ -279,14 +264,6 @@ export function useSidebarWidth() {
   return useStoredWidth(WIDTH_SETTINGS.sidebar)
 }
 
-export function useWorkspaceWidth() {
-  return useStoredWidth(WIDTH_SETTINGS.workspace)
-}
-
-export function useLeftWorkspaceWidth() {
-  return useStoredWidth(WIDTH_SETTINGS.leftWorkspace)
-}
-
 // ---------------- Width ----------------
 export function getSidebarWidth(): number {
   return readWidth(WIDTH_SETTINGS.sidebar)
@@ -294,22 +271,6 @@ export function getSidebarWidth(): number {
 
 export function setSidebarWidth(width: number): void {
   writeWidth(WIDTH_SETTINGS.sidebar, width)
-}
-
-export function getWorkspaceWidth(): number {
-  return readWidth(WIDTH_SETTINGS.workspace)
-}
-
-export function setWorkspaceWidth(width: number): void {
-  writeWidth(WIDTH_SETTINGS.workspace, width)
-}
-
-export function getLeftWorkspaceWidth(): number {
-  return readWidth(WIDTH_SETTINGS.leftWorkspace)
-}
-
-export function setLeftWorkspaceWidth(width: number): void {
-  writeWidth(WIDTH_SETTINGS.leftWorkspace, width)
 }
 
 function updateStoredValue<Key extends keyof SidebarStorageValues>(

@@ -45,6 +45,27 @@ export function resolveTableColumnSizes(
   return Array.from({ length: Math.max(0, columnCount) }, () => fallback)
 }
 
+/**
+ * Scale the stored column sizes so the table fills the width it has, as it
+ * does in print: stored sizes are proportions, not page measurements.
+ */
+export function fitTableColumnSizes(columnSizes: readonly number[], available: number): number[] {
+  const total = columnSizes.reduce((sum, size) => sum + size, 0)
+  if (!(available > 0) || !(total > 0)) return [...columnSizes]
+  return columnSizes.map((size) => (size / total) * available)
+}
+
+/** A table with no stored column sizes is laid out by its content, as print does. */
+export function isAutoTableLayout(columnSizes: readonly (number | null | undefined)[]): boolean {
+  return !columnSizes.some((size) => typeof size === "number" && size > 0)
+}
+
+/** Equal columns that fill `available`, for a table created in the editor. */
+export function equalTableColumnSizes(columnCount: number, available: number): number[] {
+  const width = available > 0 ? Math.floor(available / Math.max(1, columnCount)) : TABLE_DEFAULT_COLUMN_WIDTH
+  return Array.from({ length: Math.max(0, columnCount) }, () => width)
+}
+
 export function shouldDeferTableColumnResize(
   columnCount: number,
   rowCount: number,

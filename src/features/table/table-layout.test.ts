@@ -4,6 +4,9 @@ import {
   calculateAdjacentColumnResize,
   calculateMarginResize,
   columnBoundaryOffset,
+  equalTableColumnSizes,
+  fitTableColumnSizes,
+  isAutoTableLayout,
   resolveTableColumnSizes,
   shouldDeferTableColumnResize,
   tableColumnVariables,
@@ -15,6 +18,23 @@ describe("table layout policy", () => {
     expect(resolveTableColumnSizes([80, 0, undefined], 3)).toEqual([80, TABLE_DEFAULT_COLUMN_WIDTH, TABLE_DEFAULT_COLUMN_WIDTH])
     expect(resolveTableColumnSizes([], 2)).toEqual([120, 120])
     expect(resolveTableColumnSizes([], -1)).toEqual([])
+  })
+
+  it("fills the available width in the stored proportions", () => {
+    expect(fitTableColumnSizes([100, 300], 600)).toEqual([150, 450])
+    expect(fitTableColumnSizes([100, 300], 0)).toEqual([100, 300])
+    expect(fitTableColumnSizes([0, 0], 600)).toEqual([0, 0])
+  })
+
+  it("treats a table without stored sizes as content-sized", () => {
+    expect(isAutoTableLayout([])).toBe(true)
+    expect(isAutoTableLayout([0, undefined, null])).toBe(true)
+    expect(isAutoTableLayout([0, 120])).toBe(false)
+  })
+
+  it("splits a new table into equal columns", () => {
+    expect(equalTableColumnSizes(3, 604)).toEqual([201, 201, 201])
+    expect(equalTableColumnSizes(2, 0)).toEqual([TABLE_DEFAULT_COLUMN_WIDTH, TABLE_DEFAULT_COLUMN_WIDTH])
   })
 
   it("derives deterministic width and CSS variables without DOM access", () => {

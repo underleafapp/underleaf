@@ -23,10 +23,7 @@ describe("DocumentEditorCommands", () => {
           <DocumentEditorCommands
             editor={editor as never}
             commandBus={bus}
-            showBlocksNav
-            hasPreview={false}
-            onToggleBlocksNav={() => {}}
-            onOpenPreview={() => {}}
+            outlineOpen={false}
           />
         </Plate>
       </CommandMenuContext>,

@@ -9,23 +9,14 @@ import type { CommandBus } from '@/features/commands/command-bus';
 export function DocumentEditorCommands({
   editor,
   commandBus,
-  showBlocksNav,
-  hasPreview,
-  showLeftPanel,
-  onToggleBlocksNav,
-  onOpenPreview,
-  onOpenBlocks,
-  onToggleLeftPanel,
+  outlineOpen,
+  pageSettingsOpen,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   commandBus: CommandBus;
-  showBlocksNav: boolean;
-  hasPreview: boolean;
-  showLeftPanel?: boolean;
-  onToggleBlocksNav: () => void;
-  onOpenPreview: () => void;
-  onOpenBlocks?: () => void;
-  onToggleLeftPanel?: () => void;
+  outlineOpen: boolean;
+  /** Absent when the document cannot be edited, which hides the command. */
+  pageSettingsOpen?: boolean;
 }) {
   const selection = useEditorSelector((currentEditor) => currentEditor.selection, []);
   const selectedBlockIds = useMemo(
@@ -78,29 +69,18 @@ export function DocumentEditorCommands({
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.focusEditor.id); },
     },
     {
-      ...EDITOR_ACTIONS.showPdf,
-      keywords: [...EDITOR_ACTIONS.showPdf.keywords],
-      description: hasPreview ? 'Focus the PDF preview panel' : 'Add a PDF preview panel',
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showPdf.id); },
-    },
-    ...(onOpenBlocks ? [{
-      ...EDITOR_ACTIONS.showBlocksPanel,
-      keywords: [...EDITOR_ACTIONS.showBlocksPanel.keywords],
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.showBlocksPanel.id); },
-    }] : []),
-    {
       ...EDITOR_ACTIONS.toggleBlocksOutline,
       keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
-      description: `${showBlocksNav ? 'Hide' : 'Show'} document block navigation`,
+      description: `${outlineOpen ? 'Close' : 'Open'} the document outline`,
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleBlocksOutline.id); },
     },
-    ...(onToggleLeftPanel ? [{
-      ...EDITOR_ACTIONS.toggleLeftPanel,
-      keywords: [...EDITOR_ACTIONS.toggleLeftPanel.keywords],
-      description: `${showLeftPanel ? 'Hide' : 'Show'} the left workspace panel`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleLeftPanel.id); },
-    }] : []),
-  ], [commandBus, editor, hasPreview, onOpenBlocks, onOpenPreview, onToggleLeftPanel, onToggleBlocksNav, selectedBlockIds, showLeftPanel, showBlocksNav]);
+    ...(pageSettingsOpen === undefined ? [] : [{
+      ...EDITOR_ACTIONS.togglePageSettings,
+      keywords: [...EDITOR_ACTIONS.togglePageSettings.keywords],
+      description: `${pageSettingsOpen ? 'Close' : 'Open'} the page panel: theme, fonts, paper, margins`,
+      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.togglePageSettings.id); },
+    }]),
+  ], [commandBus, outlineOpen, pageSettingsOpen, selectedBlockIds]);
 
   useRegisterCommands('Editor', commands);
   return null;

@@ -272,7 +272,7 @@ function CommandMenu({
     <CommandDialog
       open={open}
       onOpenChange={setOpen}
-      className="max-w-2xl overflow-hidden border border-border/80 shadow-2xl shadow-black/20"
+      className="max-w-2xl overflow-hidden border border-border/80 shadow-2xl"
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
         <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions, content, documents…" />

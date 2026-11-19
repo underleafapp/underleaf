@@ -46,6 +46,9 @@ describe('DrawingElement', () => {
   it('updates the canvas after Plate undo without writing the old strokes back', async () => {
     vi.stubGlobal('IntersectionObserver', undefined)
     const { rerender } = render(<DrawingElement {...props([{ id: 1 }])} />)
+    // At rest the block is the drawing itself; the canvas and tools mount on request.
+    expect(screen.queryByTestId('drawing-canvas')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit drawing' }))
     await screen.findByText('1 strokes')
     expect(mocks.setNodes).not.toHaveBeenCalled()
     rerender(<DrawingElement {...props([])} />)

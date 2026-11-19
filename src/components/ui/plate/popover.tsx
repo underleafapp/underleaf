@@ -148,6 +148,8 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
         data-slot="popover-positioner"
+        // Above editor content that sets its own z-index (table cells do).
+        className="z-50"
         anchor={positioningAnchor}
         align={align}
         alignOffset={alignOffset}

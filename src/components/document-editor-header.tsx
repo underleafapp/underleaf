@@ -10,48 +10,44 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
-  SidebarSimpleIcon,
+  SlidersHorizontalIcon,
   SunIcon,
   UsersIcon,
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useThemeStore } from '@/lib/theme-store';
-import { DocumentSettingsMenu } from '@/components/document-settings-sheet';
-import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { useDocumentStore } from '@/editor/document/store';
 import { ExternalChangeIndicator } from './external-change-indicator';
 
 const ShareDialog = React.lazy(() => import('@/features/sharing/share-dialog').then((module) => ({ default: module.ShareDialog })));
 
 export interface DocumentEditorHeaderProps {
-  showRightPanel?: boolean;
-  onToggleRightPanel?: () => void;
-  onOpenMobileBlocksNav?: () => void;
-  showLeftPanel?: boolean;
-  onToggleLeftPanel?: () => void;
+  onOpenOutline?: () => void;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
-  documentSettingsOpen?: boolean;
-  onDocumentSettingsOpenChange?: (open: boolean) => void;
+  /** Whether the page panel (theme, type, layout) is showing. */
+  pageSettingsOpen?: boolean;
+  /** Absent when the document cannot be edited. */
+  onTogglePageSettings?: () => void;
 }
 
 export function DocumentEditorHeader({
-  showRightPanel,
-  onToggleRightPanel,
-  onOpenMobileBlocksNav,
-  showLeftPanel,
-  onToggleLeftPanel,
+  onOpenOutline,
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
-  documentSettingsOpen,
-  onDocumentSettingsOpenChange,
+  pageSettingsOpen = false,
+  onTogglePageSettings,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
   // Local-file sessions are private to whoever opened the file.
@@ -61,9 +57,6 @@ export function DocumentEditorHeader({
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const [internalSettingsOpen, setInternalSettingsOpen] = React.useState(false);
-  const settingsOpen = documentSettingsOpen ?? internalSettingsOpen;
-  const setSettingsOpen = onDocumentSettingsOpenChange ?? setInternalSettingsOpen;
 
   return (
     <>
@@ -71,7 +64,7 @@ export function DocumentEditorHeader({
         data-translucent="true"
         className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
       >
-        {/* Left: Home Link & Sidebar Toggle */}
+        {/* Left: Home Link */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {hasCloudFeatures() && <Link
             to="/home"
@@ -82,19 +75,6 @@ export function DocumentEditorHeader({
             <HouseSimpleIcon className="size-4" />
             <span>Home</span>
           </Link>}
-
-          {onToggleLeftPanel && !showLeftPanel && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onToggleLeftPanel}
-              title="Show left panel (⌘\)"
-              aria-label="Toggle left workspace panel"
-              className="hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer"
-            >
-              <SidebarSimpleIcon className="size-4" />
-            </Button>
-          )}
         </div>
 
         {/* Center: Document Title */}
@@ -107,14 +87,14 @@ export function DocumentEditorHeader({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
-          {onOpenMobileBlocksNav && (
+          {onOpenOutline && (
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={onOpenMobileBlocksNav}
-              title="Table of contents / Blocks"
-              aria-label="Table of contents"
-              className="xl:hidden inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              onClick={onOpenOutline}
+              title="Document outline"
+              aria-label="Document outline"
+              className="inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
             >
               <ListBulletsIcon className="size-4" />
             </Button>
@@ -174,15 +154,48 @@ export function DocumentEditorHeader({
             <ExportIcon className="size-4" />
           </Button>
 
-          <DocumentSettingsMenu
-            open={settingsOpen}
-            onOpenChange={setSettingsOpen}
-            extraItems={
-              <>
-              {onOpenMobileBlocksNav && (
-                <DropdownMenuItem onClick={onOpenMobileBlocksNav} className="xl:hidden">
+          {onTogglePageSettings && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onTogglePageSettings}
+              title="Page settings"
+              aria-label="Page settings"
+              aria-pressed={pageSettingsOpen}
+              className={cn(
+                "size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer",
+                pageSettingsOpen && "bg-neutral-200/70 text-foreground dark:bg-neutral-800/70"
+              )}
+            >
+              <SlidersHorizontalIcon className="size-4" />
+            </Button>
+          )}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="More options"
+                  title="More options"
+                  className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  <DotsThreeIcon className="size-5" />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-56">
+              {onOpenOutline && (
+                <DropdownMenuItem onClick={onOpenOutline}>
                   <ListBulletsIcon className="size-4" />
-                  Blocks navigation
+                  Document outline
+                </DropdownMenuItem>
+              )}
+              {onTogglePageSettings && (
+                <DropdownMenuItem onClick={onTogglePageSettings}>
+                  <SlidersHorizontalIcon className="size-4" />
+                  Page settings
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onClick={onOpenCommandMenu}>
@@ -201,36 +214,8 @@ export function DocumentEditorHeader({
                 <ExportIcon className="size-4" />
                 Export document
               </DropdownMenuItem>
-              </>
-            }
-          >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="More options"
-              title="Document settings & more options"
-              className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <DotsThreeIcon className="size-5" />
-            </Button>
-          </DocumentSettingsMenu>
-
-          {onToggleRightPanel && !showRightPanel && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onToggleRightPanel}
-              title={showRightPanel ? "Hide workspace tools" : "Show workspace tools"}
-              aria-label="Toggle workspace sidebar"
-              className={cn(
-                "hidden md:inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors",
-                showRightPanel && "bg-accent/70 text-foreground",
-              )}
-            >
-              <SidebarSimpleIcon className="size-4 -scale-x-100" />
-            </Button>
-          )}
-
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
       {documentId && shareOpen && (

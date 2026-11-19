@@ -137,7 +137,7 @@ export function DraftCard({
             "relative h-[168px] overflow-hidden rounded-xl border bg-muted/40 px-5 pt-5 transition-all duration-200",
             isSelected ? "border-primary/50 ring-1 ring-primary/25" : "border-border/60 group-hover:border-foreground/20",
           )}>
-            <div className="h-full rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.03)] transition-transform duration-200 group-hover:-translate-y-1">
+            <div className="h-full rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-page transition-transform duration-200 group-hover:-translate-y-1">
               <DraftPreview draftId={draft.id} />
             </div>
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-muted/60 to-transparent" />

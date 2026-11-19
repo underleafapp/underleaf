@@ -2,11 +2,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   extractDocumentOutline,
   extractHeadingIds,
+  extractStructuredOutline,
   findOutlineTarget,
   scrollToOutlineTarget,
 } from "./outline"
 
 describe("document outline", () => {
+  it("maps headings and the objects under them, leaving running text out", () => {
+    const nodes = [
+      { id: "t", type: "h1", children: [{ text: "Title" }] },
+      { id: "p", type: "p", children: [{ text: "Body text" }] },
+      { id: "m", type: "h2", children: [{ text: "Method" }] },
+      { id: "tb", type: "table", children: [] },
+      { id: "br", type: "pagebreak", children: [{ text: "" }] },
+    ]
+    expect(extractStructuredOutline(nodes)).toEqual([
+      { title: "Title", url: "#t", level: 0, kind: "heading" },
+      { title: "Method", url: "#m", level: 1, kind: "heading" },
+      { title: "Table", url: "#tb", level: 2, kind: "object" },
+    ])
+  })
+
   it("extracts stable titles and heading ids from Plate blocks", () => {
     const nodes = [
       { id: "intro", type: "h1", children: [{ text: "Introduction" }] },

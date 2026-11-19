@@ -46,7 +46,7 @@ Everything in a document is a native block.
 - **Local history.** Local files keep their history in a hidden `.<name>.history/` folder beside the file.
 - **Offline notice.** A banner tells you when you are offline.
 - **Dark mode.** Light, dark or system theme.
-- **Keyboard shortcuts.** Formatting, block, move and workspace shortcuts, including save, command menu, PDF preview toggle and undo/redo. See Help, Keyboard Shortcuts.
+- **Keyboard shortcuts.** Formatting, block, move and workspace shortcuts, including save, command menu and undo/redo. See Help, Keyboard Shortcuts.
 - **Phone-friendly PDF viewer.** The PDF viewer supports touch and pinch-to-zoom.
 
 ## Local files, no account

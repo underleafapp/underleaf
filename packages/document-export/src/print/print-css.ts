@@ -52,7 +52,40 @@ export interface PrintCssOptions {
   hasCover: boolean
 }
 
+/**
+ * The stylesheet in pieces, so the editor's page view can scope the same
+ * rules to its sheet instead of the whole document (see
+ * src/features/page-view/sheet-css.ts). `root` is the selector that carries
+ * custom properties declared by the content rules.
+ */
+export interface PrintCssParts {
+  /** `@page` rules and page counters: print only. */
+  page: string
+  /** Custom property declarations for the root element. */
+  variables: string
+  /** Declarations the root element carries (font, color, hyphenation). */
+  rootDeclarations: string
+  /** Every content rule (text, tables, figures, math, front matter). */
+  content: string
+}
+
 export function buildPrintCss(publishing: PublishingSettings, options: PrintCssOptions): string {
+  const parts = buildPrintCssParts(publishing, options)
+  return `
+${parts.page}
+
+:root {
+  ${parts.variables}
+}
+
+html {
+  ${parts.rootDeclarations}
+}
+body { margin: 0; }
+${parts.content}`
+}
+
+export function buildPrintCssParts(publishing: PublishingSettings, options: PrintCssOptions, root = ":root"): PrintCssParts {
   const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
   // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.
   const theme = resolveTheme(publishing)
@@ -99,20 +132,14 @@ export function buildPrintCss(publishing: PublishingSettings, options: PrintCssO
     }
   }
 
-  return `
-${pageRules.filter(Boolean).join("\n")}
-
-:root {
-  /* Read by the paginator (print/paginate-pass.ts) for margin boxes and page-number slots. */
+  const page = pageRules.filter(Boolean).join("\n")
+  const variables = `/* Read by the paginator (print/paginate-pass.ts) for margin boxes and page-number slots. */
   --ul-page-number-start: ${pageNumberStart};
   --ul-page-counter-start: ${counterStart};
   ${themeCssDeclarations(theme)}
   --ul-size: ${fontSize}pt;
-  --ul-leading: ${leading.toFixed(3)};
-}
-
-html {
-  font-family: var(--ul-font);
+  --ul-leading: ${leading.toFixed(3)};`
+  const rootDeclarations = `font-family: var(--ul-font);
   font-size: var(--ul-size);
   line-height: var(--ul-leading);
   color: var(--ul-ink);
@@ -122,10 +149,8 @@ html {
   font-kerning: normal;
   font-variant-ligatures: common-ligatures;
   text-rendering: optimizeLegibility;
-  hyphens: ${publishing.justify === true ? "auto" : "manual"};
-}
-body { margin: 0; }
-.ul-body { ${twoColumns ? "columns: 2; column-gap: 1.2em; column-fill: auto;" : ""} }
+  hyphens: ${publishing.justify === true ? "auto" : "manual"};`
+  const content = `.ul-body { ${twoColumns ? "columns: 2; column-gap: 1.2em; column-fill: auto;" : ""} }
 .ul-span-columns { column-span: all; }
 
 /* Text */
@@ -223,7 +248,7 @@ math { font-family: ${cssString(MATH_FAMILY)}, math; }
 .entry { break-inside: avoid; }
 .ul-entry-section { margin-top: 0; }
 aside[role="note"] { break-inside: avoid; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; display: grid; grid-template-columns: auto 1fr; column-gap: 0.6em; margin: 0.9em 0 !important; }
-${calloutCss(theme)}
+${calloutCss(theme, root)}
 aside[role="note"] > span[aria-hidden] { margin: 0 !important; }
 aside[role="note"] > :not(span[aria-hidden]) { grid-column: 2; }
 aside[role="note"] > :last-child { margin-bottom: 0; }
@@ -258,6 +283,7 @@ ${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inhe
 .ul-front-abstract-label { font-weight: 700; }
 .ul-front-keywords { font-size: 0.92em; margin-top: 0.5em; }
 `
+  return { page, variables, rootDeclarations, content }
 }
 
 /** Heading decoration from the `headingStyle` token. */
@@ -307,9 +333,9 @@ function syntaxCss(theme: ResolvedTheme): string {
 }
 
 /** Callout tints: the light palette on light pages, the same hues mixed into the surface on dark ones. */
-function calloutCss(theme: ResolvedTheme): string {
+function calloutCss(theme: ResolvedTheme, root: string): string {
   if (!theme.dark) return ""
   const vars = Object.entries(CALLOUT_VARIANTS).map(([variant, palette]) =>
     `--ul-callout-${variant}-fill: color-mix(in srgb, ${palette.accent} 16%, ${theme.bg}); --ul-callout-${variant}-accent: ${palette.accent};`)
-  return `:root { ${vars.join(" ")} }`
+  return `${root} { ${vars.join(" ")} }`
 }

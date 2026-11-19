@@ -31,15 +31,15 @@ import {
   useTableValue,
 } from '@platejs/table/react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
+  ColumnsPlusLeftIcon,
+  ColumnsPlusRightIcon,
   CombineIcon,
   Grid2X2Icon,
+  PlusIcon,
+  RowsPlusBottomIcon,
+  RowsPlusTopIcon,
   SquareSplitHorizontalIcon,
   Trash2Icon,
-  XIcon,
 } from "@/components/ui/icons";
 import {
   type TElement,
@@ -71,6 +71,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuPortal,
   DropdownMenuTrigger,
 } from '@/components/ui/plate/dropdown-menu';
@@ -89,6 +90,8 @@ import {
   calculateAdjacentColumnResize,
   calculateMarginResize,
   columnBoundaryOffset,
+  fitTableColumnSizes,
+  isAutoTableLayout,
   resolveTableColumnSizes,
   roundTableSizeToStep,
   shouldDeferTableColumnResize,
@@ -488,11 +491,42 @@ function useTableResizeController({
 
   React.useEffect(() => stopResize, [stopResize]);
 
+  /**
+   * The table is drawn at the width it has, in the stored proportions. A
+   * drag works in the pixels on screen, so the sizes on screen become the
+   * stored ones first.
+   */
+  const adoptRenderedColSizes = React.useCallback(() => {
+    const table = tableRef.current;
+    if (!table) return;
+    const count = effectiveColSizesRef.current.length || undefined;
+    for (const row of Array.from(table.rows)) {
+      const cells = Array.from(row.cells).filter(
+        (cell) => cell.getAttribute('role') !== 'presentation'
+      );
+      if (cells.some((cell) => cell.colSpan !== 1)) continue;
+      if (count !== undefined && cells.length !== count) continue;
+      const measured = cells.map((cell) => cell.offsetWidth);
+      if (measured.some((width) => !(width > 0))) return;
+      const stored = effectiveColSizesRef.current;
+      const same =
+        stored.length === measured.length &&
+        stored.every((size, index) => Math.abs(size - measured[index]!) < 1);
+      if (!same) {
+        editor.tf.setNodes({ colSizes: measured }, { at: tablePath });
+        effectiveColSizesRef.current = measured;
+      }
+      return;
+    }
+  }, [editor, tablePath, tableRef]);
+
   const startResize = React.useCallback(
     (
       event: React.PointerEvent<HTMLDivElement>,
       { colIndex, direction, handleKey, rowIndex }: TableResizeStartOptions
     ) => {
+      if (direction !== 'bottom') adoptRenderedColSizes();
+
       const rowHeight =
         tableRef.current?.rows.item(rowIndex)?.getBoundingClientRect().height ??
         0;
@@ -571,6 +605,7 @@ function useTableResizeController({
       event.stopPropagation();
     },
     [
+      adoptRenderedColSizes,
       controlColumnWidth,
       deferColumnResize,
       getColumnBoundaryOffset,
@@ -633,29 +668,49 @@ export const TableElement = withHOC(
       tableRef,
       wrapperRef,
     });
+    // The table fills the text width, as it does in print: stored sizes
+    // set the proportions, and with none stored the content sets them.
+    const isAutoLayout = isAutoTableLayout(colSizes);
+    const availableWidth = useAvailableTableWidth(
+      wrapperRef,
+      controlColumnWidth + marginLeft
+    );
     const resolvedColSizes = React.useMemo(
-      () => resolveTableColumnSizes(
-        colSizes,
-        getTableColumnCount(props.element)
-      ),
-      [colSizes, props.element]
+      () =>
+        isAutoLayout
+          ? []
+          : fitTableColumnSizes(
+              resolveTableColumnSizes(
+                colSizes,
+                getTableColumnCount(props.element)
+              ),
+              availableWidth
+            ),
+      [availableWidth, colSizes, isAutoLayout, props.element]
     );
     const tableVariableStyle = React.useMemo(() => {
-      if (resolvedColSizes.length === 0) {
-        return;
+      if (isAutoLayout) {
+        return {
+          '--table-col-max': 'none',
+          '--table-col-min': '0px',
+        } as React.CSSProperties;
       }
 
       return tableColumnVariables(resolvedColSizes) as React.CSSProperties;
-    }, [resolvedColSizes]);
+    }, [isAutoLayout, resolvedColSizes]);
     const tableStyle = React.useMemo(
       () =>
         ({
-          width: `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
+          width: isAutoLayout
+            ? '100%'
+            : `${tableWidth(resolvedColSizes, controlColumnWidth)}px`,
         }) as React.CSSProperties,
-      [controlColumnWidth, resolvedColSizes]
+      [controlColumnWidth, isAutoLayout, resolvedColSizes]
     );
 
     const isSelectingTable = useBlockSelected(props.element.id as string);
+    // The caret is somewhere in this table: its cells and "+" bars show.
+    const isActive = useSelected() && !readOnly;
 
     const content = (
       <PlateElement
@@ -669,7 +724,8 @@ export const TableElement = withHOC(
         <TableResizeContext.Provider value={resizeController}>
           <div
             ref={wrapperRef}
-            className="group/table relative w-fit"
+            className={cn('group/table relative', isAutoLayout ? 'w-full' : 'w-fit')}
+            data-table-active={isActive || undefined}
             style={tableVariableStyle}
           >
             <div
@@ -685,7 +741,8 @@ export const TableElement = withHOC(
             <table
               ref={tableRef}
               className={cn(
-                'mr-0 ml-px table h-px table-fixed border-collapse',
+                'mr-0 ml-px table h-px border-collapse',
+                isAutoLayout ? 'table-auto' : 'table-fixed',
                 'data-[table-selecting=true]:[&_*::selection]:!bg-transparent',
                 'data-[table-selecting=true]:[&_*::selection]:!text-inherit',
                 'data-[table-selecting=true]:[&_*::-moz-selection]:!bg-transparent',
@@ -720,6 +777,8 @@ export const TableElement = withHOC(
               )}
               <tbody className="min-w-full">{children}</tbody>
             </table>
+
+            {hasControls && <TableAppendControls />}
 
             {isSelectingTable && (
               <div
@@ -867,6 +926,7 @@ function TableFloatingToolbarContent({
   onInsertRowBefore,
   onMerge,
   onSplit,
+  className,
   ...props
 }: React.ComponentProps<typeof PopoverContent> & {
   buttonProps?: React.ComponentProps<typeof ToolbarButton>;
@@ -882,38 +942,41 @@ function TableFloatingToolbarContent({
   onMerge?: () => void;
   onSplit?: () => void;
 }) {
+  const keepSelection = (event: React.MouseEvent) => event.preventDefault();
+
   return (
     <PopoverContent
       asChild
+      align="start"
+      side="top"
+      sideOffset={6}
       onOpenAutoFocus={(e) => e.preventDefault()}
       contentEditable={false}
+      // The sizes are set here, not on the toolbar: this is where they are merged with the popover's own.
+      className={cn(blockToolbarClassName, className)}
       {...props}
     >
-      <Toolbar
-        className="scrollbar-hide flex w-auto max-w-[80vw] flex-row overflow-x-auto rounded-md border bg-popover p-1 shadow-md print:hidden"
-        contentEditable={false}
-      >
-        <ToolbarGroup>
-          <TableColorMenu />
-          {canMerge && onMerge && (
-            <ToolbarButton
-              onClick={onMerge}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Merge cells"
-            >
-              <CombineIcon />
+      <Toolbar contentEditable={false}>
+        {singleCellMode && (
+          <ToolbarGroup>
+            <ToolbarButton onClick={onInsertRowBefore} onMouseDown={keepSelection} tooltip="Insert row above">
+              <RowsPlusTopIcon />
             </ToolbarButton>
-          )}
-          {canSplit && onSplit && (
-            <ToolbarButton
-              onClick={onSplit}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Split cell"
-            >
-              <SquareSplitHorizontalIcon />
+            <ToolbarButton onClick={onInsertRowAfter} onMouseDown={keepSelection} tooltip="Insert row below">
+              <RowsPlusBottomIcon />
             </ToolbarButton>
-          )}
+            <ToolbarButton onClick={onInsertColumnBefore} onMouseDown={keepSelection} tooltip="Insert column left">
+              <ColumnsPlusLeftIcon />
+            </ToolbarButton>
+            <ToolbarButton onClick={onInsertColumnAfter} onMouseDown={keepSelection} tooltip="Insert column right">
+              <ColumnsPlusRightIcon />
+            </ToolbarButton>
+          </ToolbarGroup>
+        )}
 
+        <ToolbarGroup>
+          {singleCellMode && <TableHeaderRowButton />}
+          <TableColorMenu />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <ToolbarButton tooltip="Cell borders">
@@ -925,69 +988,160 @@ function TableFloatingToolbarContent({
               <TableBordersDropdownMenuContent />
             </DropdownMenuPortal>
           </DropdownMenu>
-
-          {singleCellMode && (
-            <ToolbarGroup>
-              <ToolbarButton tooltip="Delete table" {...buttonProps}>
-                <Trash2Icon />
-              </ToolbarButton>
-            </ToolbarGroup>
+          {canMerge && onMerge && (
+            <ToolbarButton onClick={onMerge} onMouseDown={keepSelection} tooltip="Merge cells">
+              <CombineIcon />
+            </ToolbarButton>
+          )}
+          {canSplit && onSplit && (
+            <ToolbarButton onClick={onSplit} onMouseDown={keepSelection} tooltip="Split cell">
+              <SquareSplitHorizontalIcon />
+            </ToolbarButton>
           )}
         </ToolbarGroup>
 
         {singleCellMode && (
           <ToolbarGroup>
-            <ToolbarButton
-              onClick={onInsertRowBefore}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Insert row before"
-            >
-              <ArrowUp />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={onInsertRowAfter}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Insert row after"
-            >
-              <ArrowDown />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={onDeleteRow}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Delete row"
-            >
-              <XIcon />
-            </ToolbarButton>
-          </ToolbarGroup>
-        )}
-
-        {singleCellMode && (
-          <ToolbarGroup>
-            <ToolbarButton
-              onClick={onInsertColumnBefore}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Insert column before"
-            >
-              <ArrowLeft />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={onInsertColumnAfter}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Insert column after"
-            >
-              <ArrowRight />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={onDeleteColumn}
-              onMouseDown={(e) => e.preventDefault()}
-              tooltip="Delete column"
-            >
-              <XIcon />
-            </ToolbarButton>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <ToolbarButton tooltip="Delete">
+                  <Trash2Icon />
+                </ToolbarButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[180px]">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={onDeleteRow}>Delete row</DropdownMenuItem>
+                  <DropdownMenuItem onClick={onDeleteColumn}>Delete column</DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={(event) => buttonProps?.onClick?.(event as never)}
+                  >
+                    Delete table
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </ToolbarGroup>
         )}
       </Toolbar>
     </PopoverContent>
+  );
+}
+
+/** One look for the small toolbars that float above a block. */
+const blockToolbarClassName =
+  'flex w-auto max-w-[80vw] flex-row flex-nowrap items-center overflow-x-auto rounded-lg border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-hide print:hidden';
+
+/** Makes the first row a header (bold, repeated on every page in print) or plain again. */
+function TableHeaderRowButton() {
+  const editor = useEditorRef();
+  const element = useElement<TTableElement>();
+  const firstRow = element.children[0] as TTableRowElement | undefined;
+  const cells = (firstRow?.children ?? []) as TTableCellElement[];
+  const isHeader = cells.length > 0 && cells.every((cell) => cell.type === KEYS.th);
+
+  return (
+    <ToolbarButton
+      pressed={isHeader}
+      tooltip={isHeader ? 'Remove header row' : 'Make first row a header'}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        const tablePath = editor.api.findPath(element);
+        if (!tablePath) return;
+        const type = editor.getType(isHeader ? KEYS.td : KEYS.th);
+        editor.tf.withoutNormalizing(() => {
+          cells.forEach((_, index) => {
+            editor.tf.setNodes({ type }, { at: [...tablePath, 0, index] });
+          });
+        });
+      }}
+    >
+      <HeaderRowIcon />
+    </ToolbarButton>
+  );
+}
+
+function HeaderRowIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4">
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="2" y="2.5" width="12" height="3.6" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** How wide the table may be: the block's width less the row handles and any left margin. */
+function useAvailableTableWidth(
+  wrapperRef: React.RefObject<HTMLDivElement | null>,
+  reserved: number
+): number {
+  const [width, setWidth] = React.useState(0);
+
+  React.useLayoutEffect(() => {
+    const block = wrapperRef.current?.parentElement;
+    if (!block || typeof ResizeObserver === 'undefined') return;
+    const read = () => {
+      // One pixel is the table's own left offset (`ml-px`).
+      const next = Math.max(0, block.clientWidth - reserved - 1);
+      setWidth((current) => (Math.abs(current - next) < 0.5 ? current : next));
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(block);
+    return () => observer.disconnect();
+  }, [reserved, wrapperRef]);
+
+  return width;
+}
+
+/** The "+" bars under and beside a table: one more row, one more column. */
+function TableAppendControls() {
+  const editor = useEditorRef();
+  const { tf } = useEditorPlugin(TablePlugin);
+  const element = useElement<TTableElement>();
+
+  const append = (kind: 'row' | 'column') => {
+    const tablePath = editor.api.findPath(element);
+    const rowCount = element.children.length;
+    if (!tablePath || rowCount === 0) return;
+    if (kind === 'row') {
+      tf.insert.tableRow({ fromRow: [...tablePath, rowCount - 1], select: true });
+      return;
+    }
+    const firstRow = element.children[0] as TTableRowElement;
+    tf.insert.tableColumn({
+      fromCell: [...tablePath, 0, firstRow.children.length - 1],
+      select: true,
+    });
+  };
+  const barClassName =
+    'absolute z-40 flex items-center justify-center rounded-md bg-muted/70 text-muted-foreground opacity-0 transition-opacity duration-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/table:opacity-100 group-data-[table-active]/table:opacity-100 print:hidden';
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Add row"
+        title="Add row"
+        contentEditable={false}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => append('row')}
+        className={cn(barClassName, 'top-[calc(100%+4px)] right-0 left-2 h-4 cursor-pointer')}
+      >
+        <PlusIcon className="size-3" />
+      </button>
+      <button
+        type="button"
+        aria-label="Add column"
+        title="Add column"
+        contentEditable={false}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => append('column')}
+        className={cn(barClassName, 'top-0 bottom-0 left-[calc(100%+4px)] w-4 cursor-pointer')}
+      >
+        <PlusIcon className="size-3" />
+      </button>
+    </>
   );
 }
 
@@ -1147,22 +1301,26 @@ function useTableCellPresentation(element: TTableCellElement) {
 
   const colSpan = api.table.getColSpan(element);
   const rowSpan = api.table.getRowSpan(element);
-  const width = React.useMemo(() => {
+  const widthFor = (fallback: string) => {
     const terms = Array.from(
       { length: colSpan },
-      (_, offset) => `var(--table-col-${col + offset}, 120px)`
+      (_, offset) => `var(--table-col-${col + offset}, var(${fallback}, 120px))`
     );
 
     return terms.length === 1 ? terms[0]! : `calc(${terms.join(' + ')})`;
-  }, [col, colSpan]);
+  };
+  // A content-sized table sets the fallbacks to "no limit" (see TableElement).
+  const maxWidth = widthFor('--table-col-max');
+  const minWidth = widthFor('--table-col-min');
 
   return {
+    maxWidth,
+    minWidth,
     borders,
     colIndex: col + colSpan - 1,
     colSpan,
     rowIndex: row + rowSpan - 1,
     rowSpan,
-    width,
   };
 }
 
@@ -1203,7 +1361,7 @@ export function TableCellElement({
     'isSelectionAreaVisible'
   );
 
-  const { borders, colIndex, colSpan, rowIndex, rowSpan, width } =
+  const { borders, colIndex, colSpan, maxWidth, minWidth, rowIndex, rowSpan } =
     useTableCellPresentation(element);
 
   return (
@@ -1215,7 +1373,6 @@ export function TableCellElement({
         // Cells take the page's own background so tables sit flat in both themes.
         element.background ? 'bg-(--cellBackground)' : 'bg-transparent',
         isHeader && 'text-left font-medium *:m-0',
-        isHeader && !element.background && 'bg-muted/40',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',
         'data-[table-cell-selected=true]:before:bg-brand/5',
@@ -1229,9 +1386,11 @@ export function TableCellElement({
         {
           ...cellBorderStyles(element.borders),
           textAlign: element.align,
+          // Inline, as in print: a cell's own colour wins over the theme's table fills.
+          backgroundColor: element.background,
           '--cellBackground': element.background,
-          maxWidth: width,
-          minWidth: width,
+          maxWidth,
+          minWidth,
         } as React.CSSProperties
       }
       attributes={{

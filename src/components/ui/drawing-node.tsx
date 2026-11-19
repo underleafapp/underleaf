@@ -32,24 +32,32 @@ function DrawingElementBase({
   const strokes = React.useMemo(() => sanitizeStrokes(rawStrokes), [rawStrokes]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
-  const canvasRef = React.useRef<HTMLDivElement>(null);
-  const [shouldMountCanvas, setShouldMountCanvas] = React.useState(false);
+  const figureRef = React.useRef<HTMLElement>(null);
+  // At rest the block is the drawing as it prints. The canvas and its tools
+  // exist only while it is being drawn on, and the tools sit below the block,
+  // off the drawing itself.
+  const [editing, setEditing] = React.useState(false);
+  const isEditing = editing && !readOnly;
 
   React.useEffect(() => {
-    const target = canvasRef.current;
-    if (!target) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setShouldMountCanvas(true);
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setShouldMountCanvas(true);
-      observer.disconnect();
-    }, { rootMargin: '480px 0px' });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
+    if (!isEditing) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || figureRef.current?.contains(target)) return;
+      // The tools open their own menus outside the block.
+      if (target.closest(DRAWING_TOOL_SELECTOR)) return;
+      setEditing(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setEditing(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isEditing]);
 
   React.useEffect(() => {
     advanceStrokeIdCounter(strokes);
@@ -60,7 +68,9 @@ function DrawingElementBase({
     // initialStrokes is used only on mount by drawesome. Synchronize external
     // Plate changes (undo, source edits, AI) without resetting canvas tools.
     if (drawing && !deepEqual(drawing.getStrokes(), strokes)) drawing.setStrokes(strokes);
-  }, [strokes, shouldMountCanvas, readOnly]);
+  }, [strokes, isEditing]);
+
+  const previewSvg = React.useMemo(() => renderDrawingSvg(strokes).svg, [strokes]);
 
   const handleChange = React.useCallback((nextStrokes: Stroke[]) => {
     if (readOnly || deepEqual(nextStrokes, strokes)) return;
@@ -90,7 +100,7 @@ function DrawingElementBase({
       }}
       {...props}
     >
-      <figure className="group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure ref={figureRef} className="group relative m-0 w-full cursor-default" contentEditable={false}>
         <Resizable
           align={align}
           className="group"
@@ -101,11 +111,14 @@ function DrawingElementBase({
             options={{ direction: 'left' }}
           />
           <div className="w-full">
-            <div ref={canvasRef} className="relative aspect-[4/3] w-full">
-              {readOnly ? (
-                <div className="svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: renderDrawingSvg(strokes).svg }} />
-              ) : shouldMountCanvas ? (
-                <React.Suspense fallback={<div className="flex size-full items-center justify-center text-xs text-muted-foreground">Loading drawing canvas…</div>}>
+            <div
+              className={cn(
+                'relative aspect-[4/3] w-full',
+                isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
+              )}
+            >
+              {isEditing ? (
+                <React.Suspense fallback={<DrawingPreview svg={previewSvg} />}>
                   <DrawCanvas
                     ref={drawingRef}
                     board={DRAWING_BOARD}
@@ -116,10 +129,25 @@ function DrawingElementBase({
                     placement="bottom"
                     shortcuts={false}
                     settings="tool"
+                    controls={{ minimize: false }}
                   />
                 </React.Suspense>
+              ) : readOnly ? (
+                <DrawingPreview svg={previewSvg} />
               ) : (
-                <div className="flex size-full items-center justify-center text-xs text-muted-foreground">Drawing canvas ready when visible</div>
+                <button
+                  type="button"
+                  aria-label={strokes.length > 0 ? 'Edit drawing' : 'Start drawing'}
+                  onClick={() => setEditing(true)}
+                  className="group/drawing relative block size-full cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <DrawingPreview svg={previewSvg} />
+                  {strokes.length === 0 && (
+                    <span className="absolute inset-0 flex items-center justify-center rounded-sm border border-dashed border-(--ul-rule,var(--border)) font-sans text-muted-foreground text-xs transition-colors group-hover/drawing:bg-muted/40 print:hidden">
+                      Click to draw
+                    </span>
+                  )}
+                </button>
               )}
             </div>
 
@@ -142,6 +170,13 @@ function DrawingElementBase({
       {children}
     </PlateElement>
   );
+}
+
+/** Menus and tooltips of the drawing tools, which render outside the block. */
+const DRAWING_TOOL_SELECTOR = '.sd, [class*="Toolbar_"], [class*="ToolMenu_"], [class*="MorphBar_"], [class*="BarSlider_"], [class*="HexField_"]';
+
+function DrawingPreview({ svg }: { svg: string }) {
+  return <div className="svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 export const DrawingElement = withHOC(ResizableProvider, DrawingElementBase);
