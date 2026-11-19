@@ -33,6 +33,15 @@
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
     --max-width-container: 80rem;
+    /* Elevation scale: every shadow-* utility reads a layered token defined per theme below. */
+    --shadow-2xs: var(--elevation-2xs);
+    --shadow-xs: var(--elevation-xs);
+    --shadow-sm: var(--elevation-sm);
+    --shadow-md: var(--elevation-md);
+    --shadow-lg: var(--elevation-lg);
+    --shadow-xl: var(--elevation-xl);
+    --shadow-2xl: var(--elevation-2xl);
+    --shadow-page: var(--elevation-page);
     --shadow-glow: 0 -16px 128px 0 color-mix(in srgb, var(--brand-foreground) 50%, transparent) inset, 0 -16px 32px 0 color-mix(in srgb, var(--brand) 50%, transparent) inset;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -218,6 +227,37 @@ html.vt-anchor-end::view-transition-new(app-main) {
 .attachment-upload-shimmer {
   background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 18%, transparent), transparent);
   animation: attachment-upload-shimmer 1.35s ease-in-out infinite;
+}
+
+/*
+ * Elevation. Each level is a tight contact shadow plus a wide, soft ambient
+ * one with a negative spread, so surfaces lift without a gray halo. Light
+ * mode tints toward cool ink rather than pure black; dark mode needs deeper
+ * shadows and adds a hairline top highlight so raised surfaces still read.
+ */
+:root {
+    --elevation-ink: 16 18 27;
+    --elevation-2xs: 0 1px 0 rgb(var(--elevation-ink) / 0.04);
+    --elevation-xs: 0 1px 1px rgb(var(--elevation-ink) / 0.04), 0 1px 2px -1px rgb(var(--elevation-ink) / 0.06);
+    --elevation-sm: 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 2px 4px -1px rgb(var(--elevation-ink) / 0.04), 0 4px 10px -4px rgb(var(--elevation-ink) / 0.06);
+    --elevation-md: 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 3px 6px -2px rgb(var(--elevation-ink) / 0.05), 0 10px 20px -8px rgb(var(--elevation-ink) / 0.08);
+    --elevation-lg: 0 1px 2px rgb(var(--elevation-ink) / 0.04), 0 6px 12px -4px rgb(var(--elevation-ink) / 0.05), 0 18px 36px -12px rgb(var(--elevation-ink) / 0.10);
+    --elevation-xl: 0 1px 2px rgb(var(--elevation-ink) / 0.04), 0 10px 20px -6px rgb(var(--elevation-ink) / 0.06), 0 28px 52px -16px rgb(var(--elevation-ink) / 0.14);
+    --elevation-2xl: 0 2px 4px rgb(var(--elevation-ink) / 0.04), 0 16px 32px -8px rgb(var(--elevation-ink) / 0.08), 0 44px 80px -24px rgb(var(--elevation-ink) / 0.20);
+    /* Paper on the desk: an edge you can feel, a shadow you barely see. */
+    --elevation-page: 0 0 0 0.5px rgb(var(--elevation-ink) / 0.08), 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 4px 12px -4px rgb(var(--elevation-ink) / 0.06), 0 24px 48px -24px rgb(var(--elevation-ink) / 0.10);
+}
+
+.dark {
+    --elevation-highlight: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --elevation-2xs: 0 1px 0 rgb(0 0 0 / 0.2);
+    --elevation-xs: 0 1px 1px rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+    --elevation-sm: var(--elevation-highlight), 0 1px 1px rgb(0 0 0 / 0.2), 0 4px 10px -4px rgb(0 0 0 / 0.35);
+    --elevation-md: var(--elevation-highlight), 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 20px -8px rgb(0 0 0 / 0.45);
+    --elevation-lg: var(--elevation-highlight), 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 36px -12px rgb(0 0 0 / 0.55);
+    --elevation-xl: var(--elevation-highlight), 0 2px 4px rgb(0 0 0 / 0.3), 0 28px 52px -16px rgb(0 0 0 / 0.6);
+    --elevation-2xl: var(--elevation-highlight), 0 2px 4px rgb(0 0 0 / 0.3), 0 44px 80px -24px rgb(0 0 0 / 0.7);
+    --elevation-page: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3), 0 24px 48px -24px rgb(0 0 0 / 0.5);
 }
 
 :root {
@@ -564,16 +604,19 @@ span[data-dynamic-variable] {
   max-width: none !important;
 }
 
-/* Let Chromium skip layout/paint for distant Plate blocks. Plate still owns
-   the full value and selection history; this is a rendering boundary only. */
-.editor-surface > [data-slate-node="element"] {
-  content-visibility: auto;
-  contain-intrinsic-size: 0 64px;
-}
-
 .drawing-canvas {
   container-name: drawing-canvas;
   container-type: inline-size;
+}
+
+/* The drawing tools hang below the block, over the page, never on the
+   drawing: what is inside the block is only what prints. */
+.drawing-canvas.Draw_root {
+  overflow: visible;
+}
+.drawing-canvas .Draw_toolbar {
+  top: calc(100% + 12px) !important;
+  bottom: auto !important;
 }
 
 /* The editor canvas can be narrow even in a wide desktop window. Let

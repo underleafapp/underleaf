@@ -3,7 +3,6 @@ import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
-import type { WorkspaceView } from "@/lib/editor-ui-store"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
 import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
@@ -12,15 +11,14 @@ import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from "@/fe
 interface EditorPlatformCommandsOptions {
   editor: PlateEditor
   saveNow: UseDocumentAutosaveResult["saveNow"]
-  showWorkspaceView(view: WorkspaceView): void
   setExportOpen: Dispatch<SetStateAction<boolean>>
   setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
-  setShowBlocksNav: Dispatch<SetStateAction<boolean>>
-  toggleLeftPanel(): void
+  setOutlineOpen: Dispatch<SetStateAction<boolean>>
+  setPageSettingsOpen?: Dispatch<SetStateAction<boolean>>
 }
 
 /** Register the same editing actions for keyboard shortcuts and desktop menus. */
-export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, setExportOpen, setVersionHistoryOpen, setShowBlocksNav, toggleLeftPanel }: EditorPlatformCommandsOptions) {
+export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
   const commandBus = useMemo(() => createCommandBus(), [])
   useEffect(() => {
     const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
@@ -36,12 +34,9 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
-      commandBus.register({ id: PLATFORM_COMMAND_IDS.togglePreview, execute: () => { showWorkspaceView('preview'); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.showEditor.id, execute: () => { showWorkspaceView('editor'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.showBlocksPanel.id, execute: () => { showWorkspaceView('blocks'); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setShowBlocksNav((current) => !current); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleLeftPanel.id, execute: () => { toggleLeftPanel(); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setOutlineOpen((current) => !current); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
       commandBus.register({
         id: EDITOR_ACTIONS.duplicateBlocks.id,
         execute: () => {
@@ -85,14 +80,10 @@ export function useEditorPlatformCommands({ editor, saveNow, showWorkspaceView, 
       }),
     ];
     return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, showWorkspaceView, setExportOpen, setVersionHistoryOpen, setShowBlocksNav, toggleLeftPanel]);
+  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.toggleLeftPanel.id, key: '\\', mod: true, alt: false, shift: false },
-    { id: EDITOR_ACTIONS.showEditor.id, key: 'e', mod: true, alt: false, shift: true },
-    { id: PLATFORM_COMMAND_IDS.togglePreview, key: 'p', mod: true, alt: false, shift: true },
-    { id: EDITOR_ACTIONS.showBlocksPanel.id, key: 'b', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
     { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },

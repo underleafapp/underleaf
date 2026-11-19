@@ -107,6 +107,10 @@ export {
   IdentificationCardIcon,
   PencilSimpleIcon,
   RocketLaunchIcon,
+  ColumnsPlusLeftIcon,
+  ColumnsPlusRightIcon,
+  RowsPlusBottomIcon,
+  RowsPlusTopIcon,
 } from "@phosphor-icons/react"
 
 export type { IconProps } from "@phosphor-icons/react"

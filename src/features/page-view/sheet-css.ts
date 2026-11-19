@@ -1,0 +1,206 @@
+import type { PublishingSettings } from "@underleaf/document-core/schema"
+import { parseFrontMatter } from "@underleaf/document-core/front-matter"
+import { buildPrintCssParts, printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
+import { resolveFontFamily } from "@underleaf/document-export/fonts"
+import { documentFontFaces } from "@/editor/export/print/print-fonts"
+
+/**
+ * The editor's page view: the print stylesheet, scoped to the editor sheet.
+ *
+ * The rules are the ones the PDF is printed with (`buildPrintCssParts`), nested
+ * under `.ul-sheet`, so type, spacing, tables and figures cannot drift from
+ * the printed page. They are not in a cascade layer, so they win over the
+ * Tailwind utilities the interactive nodes carry. A short list of editor-only
+ * rules follows: resets for utilities that would change a block's metrics,
+ * and the page-layout hooks the paginator (use-page-layout.ts) drives.
+ */
+
+const MM_TO_PX = 96 / 25.4
+/** Desk showing between two sheets, in CSS pixels. */
+export const PAGE_GAP_PX = 20
+
+export interface SheetGeometry {
+  widthPx: number
+  heightPx: number
+  marginPx: number
+  /** Text area of a page. */
+  contentHeightPx: number
+  /** Bottom margin, desk gap and top margin: from one text area to the next. */
+  jumpPx: number
+  /** From the top of one sheet to the top of the next. */
+  periodPx: number
+}
+
+export function sheetGeometry(publishing?: Partial<PublishingSettings>): SheetGeometry {
+  const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
+  const widthPx = widthMm * MM_TO_PX
+  const heightPx = heightMm * MM_TO_PX
+  const marginPx = marginMm * MM_TO_PX
+  return {
+    widthPx,
+    heightPx,
+    marginPx,
+    contentHeightPx: heightPx - 2 * marginPx,
+    jumpPx: 2 * marginPx + PAGE_GAP_PX,
+    periodPx: heightPx + PAGE_GAP_PX,
+  }
+}
+
+/** Print rules that hide what cannot print. In the editor those blocks still have to be reachable. */
+const PRINT_ONLY_RULES = [
+  "details { display: none; }",
+  "video, audio, iframe { display: none; }",
+]
+
+/** Bulleted items carry the marker class; numbered items hold an <ol>, as in print. */
+const LIST_ITEM = `.slate-p[class*="slate-listStyleType-"]`
+/** A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item. */
+const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), :has(> .slate-blockWrapper > ${LIST_ITEM}, > .slate-blockWrapper > .slate-p > ol, > .slate-blockWrapper > .slate-p > ul))`
+/** The block element right after a run of list items. */
+const AFTER_LIST = `[data-slate-editor] > ${LIST_BLOCK} + :not(${LIST_BLOCK}) > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > ${LIST_BLOCK} + [data-slate-node="element"]:not(${LIST_BLOCK})`
+
+/** Rules the editor adds on top of the print rules. Kept free of anything that changes how content measures. */
+const EDITOR_RULES = `
+/* The sheets paint the paper; the gaps between them show the desk. */
+& { background: transparent; }
+
+/* App tokens the interactive nodes read, pointed at the document's own palette: paper stays paper in the app's dark mode. */
+& {
+  --foreground: var(--ul-ink);
+  --background: var(--ul-bg);
+  --muted-foreground: var(--ul-muted);
+  --muted: var(--ul-fill);
+  --border: var(--ul-rule);
+  --font-heading: var(--ul-heading-font);
+  color-scheme: light;
+}
+&[data-dark-paper] { color-scheme: dark; }
+
+/* Utilities on interactive nodes that would change print metrics. */
+.slate-p { padding: 0; font-size: inherit; line-height: inherit; color: inherit; }
+h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
+h1[data-heading-number]::before, h2[data-heading-number]::before, h3[data-heading-number]::before, h4[data-heading-number]::before, h5[data-heading-number]::before, h6[data-heading-number]::before { margin-right: 0.3em; color: inherit; }
+/* Block wrappers must let margins collapse as they do on the printed page. */
+.slate-blockWrapper { display: block; }
+
+/* Lists: print wraps each item in its own list element; the editor marks the paragraph itself. */
+.slate-p[class*="slate-listStyleType-"] { margin-bottom: 0.2em; }
+${AFTER_LIST} { margin-top: calc(var(--ul-space) * 0.8); }
+/* Print sets a quote's text in a paragraph, whose bottom margin stays inside the quote. */
+blockquote.slate-blockquote { padding-bottom: calc(0.1em + var(--ul-space)); }
+/* Rule: only the line and its margins. */
+.slate-hr > [contenteditable="false"] { padding: 0; }
+/* The text anchor Slate keeps inside a void block takes no room. */
+:is(.slate-hr, .slate-img) > div:not([contenteditable]) { position: absolute; height: 0; overflow: hidden; }
+/* Figures: the figure's own print margins, no editing padding. */
+.slate-img { padding: 0; }
+.slate-img figcaption textarea { margin-top: 0; display: block; }
+li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-muted); }
+/* Callouts: print padding and gap; the transparent edge keeps the text as wide as beside print's accent bar. */
+.slate-callout { margin: 0.9em 0; padding: 0.75em 1em; border-left: 3px solid transparent; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; }
+.slate-callout > div { gap: 0.6em; }
+.slate-callout > div > button { height: calc(var(--ul-leading) * 1em); }
+.slate-callout .slate-p:last-child { margin-bottom: 0; }
+/* Theorems: the label runs into the first line, as in print. */
+.slate-theorem { margin: 0.9em 0; position: relative; }
+.slate-theorem > [contenteditable="false"] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
+.slate-theorem > [contenteditable="false"] > input { field-sizing: content; flex: none; padding: 0; }
+.slate-theorem > [contenteditable="false"] > [role="combobox"] { position: absolute; top: 0; right: 0; }
+/* Columns: print gap, no editing frame (it shows as an outline on hover instead). */
+.slate-column_group { margin: 0; }
+.slate-column_group > span > div { gap: 1.5em; }
+.slate-column { padding: 0; }
+.slate-column > div { border-color: transparent; padding: 0; border-width: 0; }
+.slate-column > div:hover { outline: 1px dashed var(--ul-rule); outline-offset: 4px; }
+/* Code: the print box is the pre itself. */
+.slate-code_block { padding: 0; }
+.slate-code_block > div { margin: 0; border: 0; border-radius: 0; background: none; }
+.slate-code_block pre { overflow: visible; tab-size: 2; }
+/* Tables: full width, print cell padding, the theme's rules instead of the editing grid. */
+.slate-table { padding: 0; margin: 1em 0 1em -0.5rem; overflow: visible; }
+.slate-table > div { width: calc(100% + 0.5rem); }
+/* A content-sized table (no stored column widths) is exactly as wide as the block. */
+.slate-table > div.w-full { width: 100%; }
+.slate-table .slate-p { margin: 0; }
+.slate-table :is(th, td)::before { border-color: transparent; }
+/* While the caret is in a table its cells are outlined, so empty ones can be seen and aimed at. */
+.slate-table [data-table-active] :is(th, td)::before { border: 1px solid color-mix(in srgb, var(--ul-rule) 75%, transparent); }
+/* Equations */
+.slate-equation { margin: 0.8em 0; }
+.slate-equation > [role="button"] { padding: 0; }
+
+/* Page layout: space the paginator opens (see use-page-layout.ts). */
+[data-pv-split]::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
+`
+
+export interface SheetCssOptions {
+  title: string
+  /** The first block keeps its top margin when a title block sits above it. */
+  hasFrontMatter: boolean
+  hasCover: boolean
+}
+
+export function buildSheetCss(publishing: Partial<PublishingSettings> | undefined, options: SheetCssOptions): string {
+  const parts = buildPrintCssParts((publishing ?? {}) as PublishingSettings, { title: options.title, hasCover: options.hasCover }, "&")
+  let content = parts.content
+  for (const rule of PRINT_ONLY_RULES) content = content.replace(rule, "")
+  const firstBlock = options.hasFrontMatter ? "" : `[data-slate-editor] > :first-child [data-slate-node="element"] { margin-top: 0; }`
+  // Faces for the theme's fonts; fonts picked on single blocks come from the app's own catalog rules (src/fonts.css).
+  return `${documentFontFaces(undefined, publishing).join("\n")}
+.ul-sheet {
+  ${parts.variables}
+  ${parts.rootDeclarations}
+${content}
+${EDITOR_RULES}
+${firstBlock}
+}`
+}
+
+export interface SheetFront {
+  /** Cover page markup, or "" when the document has none. */
+  coverHtml: string
+  /** Title block markup, or "". */
+  frontHtml: string
+}
+
+/** The cover and title block as print renders them. They come from publishing settings, not from blocks. */
+export function buildSheetFront(publishing: Partial<PublishingSettings> | undefined): SheetFront {
+  const frontMatter = parseFrontMatter(publishing?.frontMatter)
+  const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
+  return {
+    coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily)) : "",
+    frontHtml: renderFrontMatterHtml(frontMatter),
+  }
+}
+
+export interface MarginBoxes {
+  header?: string
+  headerRight?: string
+  footer?: string
+  number?: string
+  fontSizePt: number
+}
+
+/** What a sheet shows in its margins, following the `@page` rules of the print stylesheet. */
+export function marginBoxesFor(pageIndex: number, publishing: Partial<PublishingSettings> | undefined, options: { title: string; hasCover: boolean }): MarginBoxes {
+  const settings = publishing ?? {}
+  const fontSize = typeof settings.fontSize === "number" && settings.fontSize > 0 && settings.fontSize <= 72 ? settings.fontSize : 11
+  const boxes: MarginBoxes = { fontSizePt: Math.max(7, fontSize - 2) }
+  if (options.hasCover && pageIndex === 0) return boxes
+  if (settings.header === true) {
+    const text = settings.headerText?.trim() ? settings.headerText.trim() : "{title}"
+    // The running section is resolved at print time; the editor shows the rest.
+    boxes.header = text.replace(/\{title\}/g, options.title).replace(/\{section\}/g, "").trim()
+  }
+  const footerText = settings.footerText?.trim()
+  if (footerText && settings.footer !== false) boxes.footer = footerText
+  if (settings.pageNumbers !== false && settings.footer !== false) {
+    const requestedStart = Number.isSafeInteger(settings.pageNumberStart) && (settings.pageNumberStart ?? 1) >= 1 ? settings.pageNumberStart! : 1
+    const start = requestedStart + (options.hasCover ? 1 : 0)
+    const offset = Number.isSafeInteger(settings.pageNumberOffset) ? settings.pageNumberOffset! : 0
+    const physical = pageIndex + 1
+    if (physical >= start) boxes.number = String(physical - start + 1 + offset)
+  }
+  return boxes
+}

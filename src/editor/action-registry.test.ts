@@ -21,7 +21,7 @@ describe('editor action registry', () => {
       label: 'Duplicate',
       shortcut: '⌘D',
     })
-    expect(EDITOR_ACTIONS.showPdf.description).toContain('PDF')
+    expect(EDITOR_ACTIONS.toggleBlocksOutline.label).toBe('Toggle document outline')
   })
 
   it('keeps strikethrough shortcut metadata canonical', () => {

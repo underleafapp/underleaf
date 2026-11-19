@@ -3,7 +3,6 @@ import { useAuthStore } from "@/lib/auth-store"
 import {
   createSidebarStorageRepository,
   emptyTrash,
-  getLeftWorkspaceWidth,
   getPinnedDraftIds,
   getSectionState,
   getSidebarVisibility,
@@ -12,7 +11,6 @@ import {
   moveToTrash,
   restoreFromTrash,
   setDraftPinned,
-  setLeftWorkspaceWidth,
   setSidebarVisibility,
   toggleDraftPinned,
 } from "./sidebar-storage"
@@ -143,34 +141,5 @@ describe("account-scoped sidebar storage", () => {
     } finally {
       vi.unstubAllGlobals()
     }
-  })
-})
-
-describe("workspace width storage", () => {
-  it("defaults the right workspace panel to 400px when unset", async () => {
-    const { getWorkspaceWidth } = await import("./sidebar-storage")
-    expect(getWorkspaceWidth()).toBe(400)
-  })
-
-  it("stores and retrieves a valid workspace width", async () => {
-    const { getWorkspaceWidth, setWorkspaceWidth } = await import("./sidebar-storage")
-    setWorkspaceWidth(640)
-    expect(getWorkspaceWidth()).toBe(640)
-  })
-
-  it("clamps workspace width to minimum and maximum bounds", async () => {
-    const { getWorkspaceWidth, setWorkspaceWidth, MIN_WORKSPACE_WIDTH, MAX_WORKSPACE_WIDTH } = await import("./sidebar-storage")
-    setWorkspaceWidth(100)
-    expect(getWorkspaceWidth()).toBe(MIN_WORKSPACE_WIDTH)
-
-    setWorkspaceWidth(2500)
-    expect(getWorkspaceWidth()).toBe(MAX_WORKSPACE_WIDTH)
-  })
-
-  it("uses the shared width policy for the left workspace", () => {
-    setLeftWorkspaceWidth(100)
-    expect(getLeftWorkspaceWidth()).toBe(340)
-    setLeftWorkspaceWidth(999)
-    expect(getLeftWorkspaceWidth()).toBe(999)
   })
 })

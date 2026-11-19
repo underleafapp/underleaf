@@ -17,7 +17,6 @@ const QUICK_SHORTCUTS = [
   { keys: "Cmd+Shift+K", label: "Command menu" },
   { keys: "/", label: "Insert a block" },
   { keys: "Cmd+S", label: "Save now" },
-  { keys: "Cmd+Shift+P", label: "PDF preview" },
   { keys: "Cmd+Z", label: "Undo" },
 ]
 

@@ -38,6 +38,26 @@ export function normalizeCoverPageConfig(value: unknown): CoverPageConfig | unde
   return config
 }
 
+function frontMatterAuthorNames(frontMatter: FrontMatter): string {
+  const names = (frontMatter.authors ?? []).map((author) => author.name)
+  if (names.length <= 1) return names.join("")
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+/** An empty cover field falls back to the front matter's value. */
+export function coverWithFrontMatter(cover: CoverPageConfig | undefined, frontMatter: FrontMatter | undefined): CoverPageConfig | undefined {
+  if (!cover || !frontMatter) return cover
+  const merged: CoverPageConfig = { ...cover }
+  const fill = (key: "title" | "author" | "subject" | "date", value: string | undefined) => {
+    if (!merged[key]?.trim() && value?.trim()) merged[key] = value.trim()
+  }
+  fill("title", frontMatter.title)
+  fill("author", frontMatterAuthorNames(frontMatter))
+  fill("subject", frontMatter.subtitle)
+  fill("date", frontMatter.date)
+  return merged
+}
+
 function div(className: string, value: string | undefined, style = ""): string {
   return value?.trim() ? `<div class="${className}"${style ? ` style="${style}"` : ""}>${escapeHtml(value.trim())}</div>` : ""
 }

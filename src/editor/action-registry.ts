@@ -40,31 +40,6 @@ export const EDITOR_ACTIONS = {
     description: 'Move the caret to the document',
     keywords: ['write', 'caret', 'document'],
   },
-  showEditor: {
-    id: 'editor.view-editor',
-    label: 'Show editor',
-    description: 'Switch to the writing view',
-    keywords: ['view', 'writing'],
-  },
-  showSplit: {
-    id: 'editor.view-split',
-    label: 'Show PDF preview beside editor',
-    description: 'Open the PDF preview workspace tab beside the editor',
-    keywords: ['view', 'pdf', 'preview'],
-  },
-  showPdf: {
-    id: 'editor.view-pdf',
-    label: 'Show PDF preview',
-    description: 'Switch to the PDF preview workspace tab',
-    keywords: ['view', 'pdf', 'preview'],
-  },
-  toggleLeftPanel: {
-    id: 'editor.toggle-left-panel',
-    label: 'Toggle left panel',
-    description: 'Show or hide the left workspace panel',
-    shortcut: '⌘\\',
-    keywords: ['left', 'panel', 'workspace', 'hide', 'show', 'sidebar'],
-  },
   toggleAppSidebar: {
     id: 'editor.toggle-app-sidebar',
     label: 'Toggle sidebar',
@@ -74,16 +49,15 @@ export const EDITOR_ACTIONS = {
   },
   toggleBlocksOutline: {
     id: 'editor.toggle-blocks-outline',
-    label: 'Toggle blocks outline',
-    description: 'Show or hide document block navigation',
-    keywords: ['outline', 'navigation', 'blocks', 'view'],
+    label: 'Toggle document outline',
+    description: 'Open or close the document outline',
+    keywords: ['outline', 'navigation', 'blocks', 'view', 'contents'],
   },
-  showBlocksPanel: {
-    id: 'editor.view-blocks',
-    label: 'Show blocks panel',
-    description: 'Open the blocks management panel',
-    shortcut: '⌘⇧B',
-    keywords: ['blocks', 'panel', 'cards', 'reorder', 'outline', 'structure'],
+  togglePageSettings: {
+    id: 'editor.toggle-page-settings',
+    label: 'Toggle page settings',
+    description: 'Open or close the page panel: theme, fonts, paper, margins, numbering',
+    keywords: ['page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer'],
   },
   bold: {
     id: 'editor.format-bold',

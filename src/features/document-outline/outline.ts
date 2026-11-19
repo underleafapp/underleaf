@@ -144,6 +144,44 @@ export function extractDocumentOutline(nodes: unknown): OutlineItem[] {
   return items
 }
 
+export interface StructuredOutlineItem {
+  title: string
+  url: string
+  /** Headings nest by level (0 for h1); an object sits one step inside the heading above it. */
+  level: number
+  kind: "heading" | "object"
+}
+
+const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
+const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "drawing", "img", "image", "theorem", "bibliography", "toc"])
+
+/**
+ * The document's structure for the outline beside the page: its headings,
+ * with the tables, figures, equations and other objects under each. Running
+ * text is left out; it is what the outline is a map of.
+ */
+export function extractStructuredOutline(nodes: unknown): StructuredOutlineItem[] {
+  if (!Array.isArray(nodes)) return []
+  const items: StructuredOutlineItem[] = []
+  let headingLevel = -1
+  nodes.forEach((node, index) => {
+    if (!isNodeRecord(node)) return
+    const type = nodeType(node, "p")
+    const isHeading = Object.hasOwn(HEADING_LEVELS, type)
+    if (!isHeading && !OUTLINE_OBJECT_TYPES.has(type)) return
+    const presentation = outlinePresentation(node)
+    if (!presentation) return
+    if (isHeading) headingLevel = HEADING_LEVELS[type]!
+    items.push({
+      title: presentation.title,
+      url: `#${getOutlineNodeId(node, index)}`,
+      level: isHeading ? headingLevel : headingLevel + 1,
+      kind: isHeading ? "heading" : "object",
+    })
+  })
+  return items
+}
+
 export function normalizedOutlineId(url: string): string {
   return url.replace(/^#/, "")
 }

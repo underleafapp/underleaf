@@ -26,6 +26,7 @@ const editorContainerVariants = cva(
         ),
         default: 'h-full',
         demo: 'h-[650px]',
+        page: '',
         select: cn(
           'group rounded-md border border-input ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
           'has-data-readonly:w-fit has-data-readonly:cursor-default has-data-readonly:border-transparent has-data-readonly:focus-within:[box-shadow:none]'
@@ -80,6 +81,8 @@ const editorVariants = cva(
         demo: 'size-full px-0 pt-2 pb-72 text-base',
         fullWidth: 'size-full px-0 pt-2 pb-72 text-base',
         none: '',
+        // The page view: size, type and padding come from the sheet stylesheet (features/page-view).
+        page: 'w-full rounded-none',
         select: 'px-3 py-2 text-base data-readonly:w-fit',
       },
     },

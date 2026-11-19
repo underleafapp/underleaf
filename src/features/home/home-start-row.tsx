@@ -50,7 +50,7 @@ export function HomeStartRow({ templates, onUseTemplate, onBrowseTemplates }: Ho
             title={template.description}
             className="group w-[112px] shrink-0 text-left focus:outline-none"
           >
-            <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-border/70 bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/25 group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring/40">
+            <div className="aspect-[3/4] w-full overflow-hidden rounded-lg border border-border/70 bg-card shadow-xs transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-foreground/25 group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring/40">
               <PageSketch template={template} />
             </div>
             <div className="mt-2 truncate text-xs font-medium text-foreground/85">{template.id === "blank" ? "Blank" : template.name}</div>

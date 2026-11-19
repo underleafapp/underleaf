@@ -22,6 +22,7 @@ type FilterFn = (
 ) => boolean;
 
 type InlineComboboxContextValue = {
+  anchorRef: React.RefObject<HTMLSpanElement | null>;
   filter: FilterFn | false;
   inputProps: UseComboboxInputResult['props'];
   inputRef: React.RefObject<HTMLInputElement | null>;
@@ -126,6 +127,7 @@ const InlineCombobox = ({
 }: InlineComboboxProps) => {
   const editor = useEditorRef();
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const anchorRef = React.useRef<HTMLSpanElement>(null);
   const cursorState = useHTMLInputCursorState(inputRef);
 
   const [valueState, setValueState] = React.useState('');
@@ -172,16 +174,20 @@ const InlineCombobox = ({
     };
   }, [editor, element]);
 
-  const { props: inputProps, removeInput } = useComboboxInput({
+  const { cancelInput, props: inputProps, removeInput } = useComboboxInput({
     cancelInputOnBlur: true,
     cursorState,
     autoFocus: true,
     ref: inputRef,
     onCancelInput: (cause) => {
       if (cause !== 'backspace') {
-        editor.tf.insertText(trigger + value, {
-          at: insertPointRef.current?.current ?? undefined,
-        });
+        const at = insertPointRef.current?.current;
+        const text = trigger + value;
+        editor.tf.insertText(text, { at: at ?? undefined });
+        // Typing carries on after the text that was handed back.
+        if (cause === 'manual' && at) {
+          editor.tf.select({ offset: at.offset + text.length, path: at.path });
+        }
       }
       if (cause === 'arrowLeft' || cause === 'arrowRight') {
         editor.tf.move({
@@ -216,8 +222,16 @@ const InlineCombobox = ({
     [items, rootFilter, value]
   );
 
+  // Nothing matches and the query now holds a space: this is prose that
+  // happens to start with the trigger, so hand it back to the document.
+  const isProse = visibleItemCount === 0 && /\s/.test(value);
+  React.useEffect(() => {
+    if (isProse) cancelInput('manual', true);
+  }, [isProse, cancelInput]);
+
   const contextValue: InlineComboboxContextValue = React.useMemo(
     () => ({
+      anchorRef,
       filter,
       inputProps,
       inputRef,
@@ -228,6 +242,7 @@ const InlineCombobox = ({
       visibleItemCount,
     }),
     [
+      anchorRef,
       trigger,
       showTrigger,
       filter,
@@ -248,13 +263,14 @@ const InlineCombobox = ({
       <Combobox.Root
         items={items.map((item) => item.value)}
         inputValue={value}
-        onInputValueChange={(nextValue) =>
-          React.startTransition(() => setValue(nextValue))
-        }
+        onInputValueChange={setValue}
         open={open}
         filter={rootFilter}
         itemToStringLabel={(item) => itemMetadata.get(item)?.label ?? item}
-        autoHighlight
+        // "always" also highlights the first row before anything is typed, so
+        // Enter works straight after the trigger. The runtime accepts it; the
+        // public prop type lists only the boolean.
+        autoHighlight={'always' as unknown as boolean}
         inline
       >
         <InlineComboboxContext.Provider value={contextValue}>
@@ -273,6 +289,7 @@ const InlineComboboxInput = ({
   ref?: React.RefObject<HTMLInputElement | null>;
 }) => {
   const {
+    anchorRef,
     inputProps,
     inputRef: contextRef,
     search: value,
@@ -291,7 +308,8 @@ const InlineComboboxInput = ({
 
   return (
     <>
-      {showTrigger && trigger}
+      {/* The menu hangs from this fixed point, not from the input, which grows as you type. */}
+      <span ref={anchorRef}>{showTrigger && trigger}</span>
 
       <span className="relative min-h-[1lh]">
         <span
@@ -317,6 +335,8 @@ const InlineComboboxInput = ({
 
 InlineComboboxInput.displayName = 'InlineComboboxInput';
 
+const MENU_MAX_HEIGHT = 340;
+
 const InlineComboboxContent = ({
   align = 'center',
   className,
@@ -324,19 +344,30 @@ const InlineComboboxContent = ({
   ...props
 }: React.ComponentProps<typeof Combobox.Popup> &
   Pick<React.ComponentProps<typeof Combobox.Positioner>, 'align' | 'sideOffset'>) => {
-  const { inputRef } = React.useContext(InlineComboboxContext);
+  const { anchorRef } = React.useContext(InlineComboboxContext);
+  // The side is chosen once, when the menu opens. Filtering changes the
+  // menu's height, and re-deciding then would flip it across the line.
+  const [side, setSide] = React.useState<'bottom' | 'top'>('bottom');
+  React.useLayoutEffect(() => {
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const below = window.innerHeight - rect.bottom;
+    if (below < MENU_MAX_HEIGHT + 16 && rect.top > below) setSide('top');
+  }, [anchorRef]);
 
   return (
     <Combobox.Portal>
       <Combobox.Positioner
-        anchor={inputRef}
+        anchor={anchorRef}
         align={align}
+        side={side}
+        collisionAvoidance={{ side: 'none', align: 'shift' }}
         className="z-500 outline-none"
         sideOffset={sideOffset}
       >
         <Combobox.Popup
           className={cn(
-            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
+            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] scroll-py-1 overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
             // A short fade only: no scale or slide, so the menu does not jump while you type.
             'transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none',
             className
@@ -365,6 +396,28 @@ const comboboxItemVariants = cva(
   }
 );
 
+/**
+ * Give keyboard focus back to the editor once the menu's input is gone.
+ * Slate still counts itself focused while the input (its own child) has
+ * focus, so its `focus()` is a no-op and focus would fall to the page body.
+ */
+function restoreEditorFocus(editor: ReturnType<typeof useEditorRef>) {
+  let frames = 0;
+  const tick = () => {
+    const root = editor.api.toDOMNode(editor);
+    const active = document.activeElement;
+    if (!root) return;
+    if (!active || active === document.body || !active.isConnected) {
+      root.focus({ preventScroll: true });
+      return;
+    }
+    // The input is still mounted for a frame or two after the pick.
+    const waitingForInput = active instanceof HTMLInputElement && root.contains(active);
+    if (waitingForInput && frames++ < 12) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function InlineComboboxItem({
   className,
   focusEditor = true,
@@ -375,6 +428,7 @@ function InlineComboboxItem({
   ...props
 }: InlineComboboxItemProps & Required<Pick<InlineComboboxItemProps, 'value'>>) {
   const { filter, removeInput, search } = React.useContext(InlineComboboxContext);
+  const editor = useEditorRef();
   const value = props.value;
 
   const visible = React.useMemo(
@@ -391,6 +445,7 @@ function InlineComboboxItem({
       onClick={(event) => {
         removeInput(focusEditor);
         onClick?.(event);
+        if (focusEditor) restoreEditorFocus(editor);
       }}
       {...props}
     />

@@ -11,7 +11,7 @@ import { isNodeRecord } from "../node-utils"
 import { buildVariableContext, resolveBlockData, resolveVariables } from "../variables"
 import { buildPrintCss } from "./print-css"
 import { attachPrintContext, createPrintContext } from "./print-context"
-import { escapeHtml, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml, type CoverPageConfig } from "./print-front"
+import { coverWithFrontMatter, escapeHtml, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml, type CoverPageConfig } from "./print-front"
 import { HEADLESS_PRINT_EDITOR_KIT } from "./print-kit"
 import { PAGE_FEATURES_CSS, preparePrintValue } from "./page-features"
 
@@ -37,26 +37,6 @@ export interface PrintHtml {
   css: string
   title: string
   hasCover: boolean
-}
-
-function frontMatterAuthorNames(frontMatter: FrontMatter): string {
-  const names = (frontMatter.authors ?? []).map((author) => author.name)
-  if (names.length <= 1) return names.join("")
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-}
-
-/** An empty cover field falls back to the front matter's value. */
-function coverWithFrontMatter(cover: CoverPageConfig | undefined, frontMatter: FrontMatter | undefined): CoverPageConfig | undefined {
-  if (!cover || !frontMatter) return cover
-  const merged: CoverPageConfig = { ...cover }
-  const fill = (key: "title" | "author" | "subject" | "date", value: string | undefined) => {
-    if (!merged[key]?.trim() && value?.trim()) merged[key] = value.trim()
-  }
-  fill("title", frontMatter.title)
-  fill("author", frontMatterAuthorNames(frontMatter))
-  fill("subject", frontMatter.subtitle)
-  fill("date", frontMatter.date)
-  return merged
 }
 
 function resolveFonts(node: unknown): unknown {

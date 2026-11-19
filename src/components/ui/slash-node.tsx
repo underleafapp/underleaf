@@ -162,7 +162,7 @@ const itemSets: SlashItemSet[] = [
     })),
   },
   {
-    group: 'Media and figures',
+    group: 'Media',
     items: [
       {
         icon: <Code2 className="size-4" />,
@@ -194,18 +194,6 @@ const itemSets: SlashItemSet[] = [
         label: 'Chart',
         value: 'barchart',
       },
-      {
-        icon: <BracesIcon className="size-4" />,
-        keywords: ['bibliography', 'references', 'citations', 'bibtex'],
-        label: 'Bibliography',
-        value: 'bibliography',
-      },
-      ...THEOREM_KINDS.map((kind) => ({
-        icon: <SigmaIcon className="size-4" />,
-        keywords: ['theorem', 'academic', 'amsthm', kind],
-        label: THEOREM_NAMES[kind],
-        value: `theorem:${kind}`,
-      })),
       {
         icon: <PenTool className="size-4" />,
         keywords: ['drawing', 'canvas', 'sketch', 'paint'],
@@ -242,11 +230,27 @@ const itemSets: SlashItemSet[] = [
         value: KEYS.equation,
       },
       {
-        icon: <TableOfContentsIcon className="size-4" />,
-        keywords: ['toc', 'outline', 'table of contents', 'index'],
-        label: 'Table of contents',
-        value: KEYS.toc,
+        icon: <BracesIcon className="size-4" />,
+        keywords: ['bibliography', 'references', 'citations', 'bibtex'],
+        label: 'Bibliography',
+        value: 'bibliography',
       },
+      ...THEOREM_KINDS.map((kind) => ({
+        icon: <SigmaIcon className="size-4" />,
+        keywords: ['theorem', 'academic', 'amsthm', kind],
+        label: THEOREM_NAMES[kind],
+        value: `theorem:${kind}`,
+      })),
+    ].map((item) => ({
+      ...item,
+      onSelect: (editor, value) => {
+        insertBlock(editor, value, { upsert: true });
+      },
+    })),
+  },
+  {
+    group: 'Layout',
+    items: [
       {
         icon: <Columns3Icon className="size-4" />,
         keywords: ['columns', 'column', 'grid', 'split', 'layout'],
@@ -254,9 +258,15 @@ const itemSets: SlashItemSet[] = [
         value: 'action_three_columns',
       },
       {
+        icon: <TableOfContentsIcon className="size-4" />,
+        keywords: ['toc', 'outline', 'table of contents', 'index'],
+        label: 'Table of contents',
+        value: KEYS.toc,
+      },
+      {
         icon: <Scissors className="size-4" />,
-        keywords: ['pagebreak', 'break', 'page', 'newpage'],
-        label: 'Page Break',
+        keywords: ['pagebreak', 'break', 'page', 'newpage', 'new page'],
+        label: 'New page',
         value: 'pagebreak',
       },
     ].map((item) => ({
@@ -313,39 +323,94 @@ const itemSets: SlashItemSet[] = [
   },
 ];
 
+type SlashItem = SlashItemSet['items'][number] & { group: string };
+
+const allItems: SlashItem[] = itemSets.flatMap(({ group, items }) =>
+  items.map((item) => ({ ...item, group }))
+);
+const itemByValue = new Map(allItems.map((item) => [item.value, item]));
+
+/**
+ * How well an item answers the query: the name first, then the words inside
+ * it, then its keywords. Zero means it does not match.
+ */
+export function scoreSlashItem(
+  item: { label?: string; keywords?: string[] },
+  search: string
+): number {
+  const query = search.trim().toLowerCase();
+  if (!query) return 1;
+  const label = (item.label ?? '').toLowerCase();
+  const keywords = (item.keywords ?? []).map((keyword) => keyword.toLowerCase());
+  if (label.startsWith(query)) return 100;
+  if (label.split(/\s+/).some((word) => word.startsWith(query))) return 80;
+  if (keywords.includes(query)) return 70;
+  if (keywords.some((keyword) => keyword.startsWith(query))) return 60;
+  if (label.includes(query)) return 40;
+  if (keywords.some((keyword) => keyword.includes(query))) return 20;
+  return 0;
+}
+
+const slashFilter = (
+  item: { value: string; label?: string; keywords?: string[] },
+  search: string
+) => scoreSlashItem(itemByValue.get(item.value) ?? item, search) > 0;
+
+function rankSlashItems(search: string): SlashItem[] {
+  return allItems
+    .map((item, index) => ({ index, item, score: scoreSlashItem(item, search) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ item }) => item);
+}
+
 export function SlashInputElement(
   props: PlateElementProps<TComboboxInputElement>
 ) {
   const { editor, element } = props;
+  const [search, setSearch] = React.useState('');
+  const searching = search.trim().length > 0;
+
+  const renderItem = ({ focusEditor, group, icon, keywords, label, value, onSelect }: SlashItem) => (
+    <InlineComboboxItem
+      key={value}
+      value={value}
+      onClick={() => onSelect(editor, value)}
+      label={label}
+      group={group}
+      focusEditor={focusEditor}
+      keywords={keywords}
+      className="gap-2.5"
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background text-muted-foreground [&_svg]:size-3.5">{icon}</span>
+      <span className="truncate">{label}</span>
+      {searching && <span className="ml-auto pl-3 text-muted-foreground text-xs">{group}</span>}
+    </InlineComboboxItem>
+  );
 
   return (
     <PlateElement {...props} as="span">
-      <InlineCombobox element={element} trigger="/">
+      <InlineCombobox
+        element={element}
+        trigger="/"
+        value={search}
+        setValue={setSearch}
+        filter={slashFilter}
+      >
         <InlineComboboxInput />
 
-        <InlineComboboxContent align="start" className="w-64">
+        <InlineComboboxContent align="start" className="w-72">
           <InlineComboboxEmpty>No matching blocks</InlineComboboxEmpty>
 
-          {itemSets.map(({ group, items }) => (
-            <InlineComboboxGroup key={group}>
-              <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
-              {items.map(({ focusEditor, icon, keywords, label, value, onSelect }) => (
-                <InlineComboboxItem
-                  key={value}
-                  value={value}
-                  onClick={() => onSelect(editor, value)}
-                  label={label}
-                  group={group}
-                  focusEditor={focusEditor}
-                  keywords={keywords}
-                  className="gap-2.5"
-                >
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background text-muted-foreground [&_svg]:size-3.5">{icon}</span>
-                  <span className="truncate">{label}</span>
-                </InlineComboboxItem>
+          {/* A search lists the best match first; browsing keeps the groups. */}
+          {searching
+            ? rankSlashItems(search).map(renderItem)
+            : itemSets.map(({ group }) => (
+                <InlineComboboxGroup key={group}>
+                  <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
+                  {allItems.filter((item) => item.group === group).map(renderItem)}
+                </InlineComboboxGroup>
               ))}
-            </InlineComboboxGroup>
-          ))}
         </InlineComboboxContent>
       </InlineCombobox>
 

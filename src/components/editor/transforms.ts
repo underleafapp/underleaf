@@ -30,8 +30,10 @@ import {
 import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/document/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
+import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
 import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
 import { ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
+import { equalTableColumnSizes } from '@/features/table/table-layout';
 
 const ACTION_THREE_COLUMNS = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
@@ -79,6 +81,23 @@ const selectBlockquoteStart = (editor: PlateEditor, path: Path) => {
   }
 };
 
+const STARTER_TABLE = { colCount: 3, rowCount: 3 };
+
+/**
+ * A new table is three by three with a header row, and its columns share
+ * the text width equally, so it looks like a table before anything is typed.
+ */
+const insertStarterTable = (editor: PlateEditor) => {
+  editor.getTransforms(TablePlugin).insert.table({ ...STARTER_TABLE, header: true }, { select: true });
+  const table = editor.api.above({ match: { type: editor.getType(KEYS.table) } });
+  if (!table) return;
+  const textWidth = editor.api.toDOMNode(editor)?.clientWidth ?? 0;
+  editor.tf.setNodes(
+    { colSizes: equalTableColumnSizes(STARTER_TABLE.colCount, textWidth) },
+    { at: table[1] }
+  );
+};
+
 const insertBlockMap: Record<
   string,
   (editor: PlateEditor, type: string) => void
@@ -99,8 +118,7 @@ const insertBlockMap: Record<
       select: true,
       type: KEYS.mediaEmbed,
     }),
-  [KEYS.table]: (editor) =>
-    editor.getTransforms(TablePlugin).insert.table({}, { select: true }),
+  [KEYS.table]: insertStarterTable,
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
   [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
   ...Object.fromEntries(THEOREM_KINDS.map((kind) => [`theorem:${kind}`, (editor: PlateEditor) => {
@@ -115,6 +133,8 @@ const insertBlockMap: Record<
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   },
   pagebreak: (editor) => {
+    if (insertPageBreakAtCaret(editor)) return;
+    // Not in body text (a table cell, say): the new page starts after the enclosing block.
     const node = { type: 'pagebreak', children: [{ text: '' }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   },
@@ -185,6 +205,7 @@ export const insertBlock = (
       return;
     }
     const insert = actionFor(insertBlockMap, type);
+    const sourceRef = isCurrentBlockEmpty && !isSameBlockType ? editor.api.pathRef(path) : null;
     if (insert) {
       insert(editor, type);
     } else {
@@ -194,8 +215,13 @@ export const insertBlock = (
       });
     }
 
-    if (!isSameBlockType) {
-      editor.tf.removeNodes({ previousEmptyBlock: true });
+    // The empty block the command was typed in is replaced, wherever the
+    // caret ended up (inside a table cell, say, it has no previous block).
+    const sourcePath = sourceRef?.unref();
+    const source = sourcePath ? editor.api.node(sourcePath) : undefined;
+    const caretStayed = !!sourcePath && !!editor.selection && PathApi.isAncestor(sourcePath, editor.selection.anchor.path);
+    if (source && !caretStayed && editor.api.isEmpty(source[0] as TElement)) {
+      editor.tf.removeNodes({ at: source[1] });
     }
   });
 };

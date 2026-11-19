@@ -84,17 +84,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { TooltipProvider } from "@/components/ui/plate/tooltip"
 import { useDocumentStore } from "@/editor/document/store"
-import { DEFAULT_WORKSPACE_PANELS, useEditorUIStore } from "@/lib/editor-ui-store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { Route } from "./new"
 import { registerDocumentSwitchFlush } from "@/editor/document/document-switch-lifecycle"
-
-function workspaceWithEditor() {
-  return [
-    ...DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })),
-    { id: "editor-panel", tabs: ["editor"] as const, activeTab: "editor" as const },
-  ]
-}
 
 function seededDocument(): UnderleafDocument {
   return {
@@ -158,7 +150,6 @@ beforeEach(() => {
     createdAt: null,
     cloudVersion: undefined,
   })
-  useEditorUIStore.setState({ workspacePanels: workspaceWithEditor() })
 })
 
 function renderPage(strictMode = false) {
@@ -301,13 +292,15 @@ describe("/new route", () => {
     expect(screen.getByText("Existing content")).toBeInTheDocument()
   })
 
-  it("starts with Editor and PDF Preview visible and no AI Agent tab", async () => {
-    useEditorUIStore.setState({ workspacePanels: DEFAULT_WORKSPACE_PANELS.map((panel) => ({ ...panel, tabs: [...panel.tabs] })) })
+  it("shows only the editor and its dock: no panels or PDF preview", async () => {
+    useDocumentStore.setState({ remoteAvailability: "available", role: "owner" })
     renderPage()
 
-    expect(await screen.findByRole("region", { name: "Editor panel" })).toBeInTheDocument()
+    await screen.findByLabelText("Document outline")
+    expect(document.querySelector('[data-slot="editor-dock"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="editor-dock"] [role="toolbar"]')).not.toBeNull()
+    expect(screen.queryByRole("region", { name: "Preview panel" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Blocks panel" })).not.toBeInTheDocument()
     expect(screen.queryByRole("tab", { name: "AI Agent" })).not.toBeInTheDocument()
-    // Panels with a single view show no tab pills, so the preview shows up as its own panel.
-    expect(screen.getByRole("region", { name: "Preview panel" })).toBeInTheDocument()
   })
 })

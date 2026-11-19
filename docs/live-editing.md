@@ -177,7 +177,7 @@ If the bridge disconnects, the editor shows "not saving to disk" and keeps worki
 - **Autosave**: inside a room the room saves; the editor doesn't. The autosave state machine gains a `live` phase that shows the room's save state.
 - **Undo**: Plate's history is replaced by a `Y.UndoManager` limited to the local person's origin.
 - **Agent changes**: changed blocks get a brief highlight and an author chip; each agent transaction appears in an activity list with **Reject**.
-- **PDF preview**: unchanged. It recompiles from the editor value on a debounce, so it updates live.
+- **Page view**: the editor itself is the page view, so it updates live. PDFs come from Export/print.
 
 ## CLI and MCP surface
 
