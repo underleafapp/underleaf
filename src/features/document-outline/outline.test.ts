@@ -62,7 +62,7 @@ describe("document outline", () => {
       { type: "toc", children: [{ text: "" }] },
     ])).toEqual([
       { title: "Callout: A message that is delibe…", url: "#block-0", depth: 3 },
-      { title: "Math: x^2 + y^2", url: "#block-1", depth: 3 },
+      { title: "Equation", url: "#block-1", depth: 3 },
       { title: "Image: Architecture", url: "#block-2", depth: 3 },
       { title: "Table of Contents", url: "#block-3", depth: 2 },
     ])

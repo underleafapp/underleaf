@@ -1,18 +1,32 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MinusIcon, PlusIcon } from '@phosphor-icons/react';
 
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import type { PublishingSettings } from '@/editor/document/schema';
 import { cn } from '@/lib/utils';
 
-/** The recessed track every compact control sits in: a faint tint, no border. */
-export const CONTROL_TRACK = 'rounded-lg bg-foreground/[0.045] dark:bg-white/[0.06]';
-/** A raised key inside a track, for the selected segment. */
-const CONTROL_KEY = 'bg-background text-foreground shadow-xs ring-1 ring-black/[0.04] dark:bg-white/[0.12] dark:ring-white/[0.06]';
+import { CONTROL_TRACK } from '@/components/ui/segmented';
 
-/** A titled group in the page panel; groups after the first sit under a hairline. */
+export type SetPublishing = (update: (previous: PublishingSettings) => PublishingSettings) => void;
+
+/** Set one field, or remove it when `value` is undefined. */
+export function patch(setPublishing: SetPublishing, changes: Partial<Record<keyof PublishingSettings, unknown>>) {
+  setPublishing((previous) => {
+    const next: Record<string, unknown> = { ...previous, ...changes };
+    for (const [key, value] of Object.entries(next)) if (value === undefined) delete next[key];
+    return next as PublishingSettings;
+  });
+}
+
+/** Selects and text fields in the panel: the same recessed track as the segmented controls. */
+export const FIELD = 'h-7 w-[8.5rem] border-0 px-2.5 text-xs shadow-none md:text-xs data-placeholder:text-foreground [&_svg]:size-3';
+
+/** A titled group in the panel; groups after the first sit under a hairline. */
 export function PanelSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="relative px-3 pt-3 pb-3.5 before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/50 first:before:hidden">
-      <h3 className="mb-2 px-1 font-medium text-[11.5px] text-muted-foreground">{title}</h3>
+      <h3 className="mb-2 px-1 font-medium text-2xs text-ink-faint">{title}</h3>
       <div className="flex flex-col gap-1">{children}</div>
     </section>
   );
@@ -22,7 +36,7 @@ export function PanelSection({ title, children }: { title: string; children: Rea
 export function PanelRow({ label, htmlFor, nested, children }: { label: string; htmlFor?: string; nested?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-8 items-center justify-between gap-3 px-1">
-      <label htmlFor={htmlFor} className={cn('shrink-0 text-[12.5px]', nested ? 'pl-3 text-muted-foreground' : 'text-foreground/85')}>{label}</label>
+      <label htmlFor={htmlFor} className={cn('shrink-0 text-ui', nested ? 'pl-3 text-muted-foreground' : 'text-foreground/85')}>{label}</label>
       {children}
     </div>
   );
@@ -32,47 +46,8 @@ export function PanelRow({ label, htmlFor, nested, children }: { label: string; 
 export function PanelField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5 px-1 pt-1 pb-1.5">
-      <span className="text-[12.5px] text-foreground/85">{label}</span>
+      <span className="text-ui text-foreground/85">{label}</span>
       {children}
-    </div>
-  );
-}
-
-export interface SegmentOption<T extends string> {
-  value: T;
-  label: ReactNode;
-  title?: string;
-}
-
-/** A row of mutually exclusive choices, the selected one raised like a key. */
-export function Segmented<T extends string>({ label, value, options, onChange, className }: {
-  label: string;
-  value: T | undefined;
-  options: readonly SegmentOption<T>[];
-  onChange: (value: T) => void;
-  className?: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className={cn('flex h-7 w-full gap-px p-[2px]', CONTROL_TRACK, className)}>
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            title={option.title}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              'min-w-0 flex-1 cursor-pointer truncate rounded-[6px] px-1.5 text-[11.5px] transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-              selected ? cn(CONTROL_KEY, 'font-medium') : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -88,13 +63,13 @@ export function Stepper({ label, value, steps, format, onChange }: {
   // A stored value off the list steps to its nearest neighbour.
   const lower = [...steps].reverse().find((step) => step < value);
   const higher = steps.find((step) => step > value);
-  const button = 'flex h-full w-6 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-white/10';
+  const button = 'flex h-full w-6 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:hover:bg-fill-pressed';
   return (
     <div role="group" aria-label={label} className={cn('flex h-7 items-center p-[2px]', CONTROL_TRACK)}>
       <button type="button" aria-label={`Decrease ${label.toLowerCase()}`} className={button} disabled={lower === undefined} onClick={() => lower !== undefined && onChange(lower)}>
         <MinusIcon className="size-3" />
       </button>
-      <span className="min-w-11 text-center text-[11.5px] tabular-nums" aria-live="polite">{format(value)}</span>
+      <span className="min-w-11 text-center text-xs tabular-nums" aria-live="polite">{format(value)}</span>
       <button type="button" aria-label={`Increase ${label.toLowerCase()}`} className={button} disabled={higher === undefined} onClick={() => higher !== undefined && onChange(higher)}>
         <PlusIcon className="size-3" />
       </button>
@@ -102,27 +77,61 @@ export function Stepper({ label, value, steps, format, onChange }: {
   );
 }
 
-/** A compact on/off switch sized to the panel's 28px controls. */
-export function PanelSwitch({ id, checked, onCheckedChange }: { id?: string; checked: boolean; onCheckedChange: (checked: boolean) => void }) {
+export function SwitchRow({ id, label, checked, nested, onChange }: { id: string; label: string; checked: boolean; nested?: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <PanelRow label={label} htmlFor={id} nested={nested}>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </PanelRow>
+  );
+}
+
+/** A short text setting, written when the field loses focus or on Enter so typing is one undo step. */
+export function TextSetting({ id, label, placeholder, maxLength, value, nested, onCommit }: {
+  id: string;
+  label: string;
+  placeholder: string;
+  maxLength: number;
+  value: string | undefined;
+  nested?: boolean;
+  onCommit: (value: string | undefined) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  useEffect(() => setDraft(value ?? ''), [value]);
+  const commit = () => {
+    const next = draft.trim() || undefined;
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <PanelRow label={label} htmlFor={id} nested={nested}>
+      <Input
+        id={id}
+        value={draft}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }}
+        className={cn(FIELD, 'placeholder:text-muted-foreground/60')}
+      />
+    </PanelRow>
+  );
+}
+
+/** A square tile with an icon over a label, for the Insert and Format grids. Keeps the editor's selection when pressed. */
+export function PanelTile({ icon, label, pressed, onSelect }: { icon: ReactNode; label: string; pressed?: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
-      id={id}
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onCheckedChange(!checked)}
+      aria-pressed={pressed}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onSelect}
       className={cn(
-        'relative inline-flex h-[18px] w-[30px] shrink-0 cursor-pointer items-center rounded-full p-[2px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        checked ? 'bg-foreground' : 'bg-foreground/[0.12] dark:bg-white/[0.14]',
+        'flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui text-foreground/85 transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+        pressed && 'bg-fill-selected text-foreground [&_svg]:text-foreground',
       )}
     >
-      <span
-        className={cn(
-          'block size-[14px] rounded-full bg-background shadow-[0_1px_2px_rgb(0_0_0/0.18)] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)] dark:bg-white',
-          checked ? 'translate-x-3' : 'translate-x-0',
-          checked && 'dark:bg-neutral-900',
-        )}
-      />
+      {icon}
+      <span className="truncate">{label}</span>
     </button>
   );
 }

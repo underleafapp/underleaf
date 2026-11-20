@@ -23,7 +23,6 @@ const routePaths = [
   "./blog.$slug",
   "./privacy",
   "./terms",
-  "./compare-07",
   "./help/index",
   "./help.$topic",
 ]
@@ -70,12 +69,6 @@ describe("static routes", () => {
   it("terms page renders the terms heading", async () => {
     await renderRoute("./terms")
     expect(screen.getByRole("heading", { name: /terms of service/i })).toBeInTheDocument()
-  })
-
-  it("compare page renders both products", async () => {
-    await renderRoute("./compare-07")
-    expect(screen.getByText("Underleaf")).toBeInTheDocument()
-    expect(screen.getByText("Overleaf")).toBeInTheDocument()
   })
 
   it("help index renders the help center", async () => {

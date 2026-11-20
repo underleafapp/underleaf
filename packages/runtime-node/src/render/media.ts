@@ -238,9 +238,9 @@ async function compressImage(
 }
 
 /** Eraser strokes are SVG masks; only exporters without full SVG support need them flattened to PNG. */
-async function drawingAsset(nodeId: string, node: Record<string, unknown>, vector: boolean): Promise<PreparedMediaAsset> {
+async function drawingAsset(nodeId: string, node: Record<string, unknown>, vector: boolean, ink: string): Promise<PreparedMediaAsset> {
   const strokes = Array.isArray(node.strokes) ? node.strokes : []
-  const svg = renderDrawingSvg(strokes).svg
+  const svg = renderDrawingSvg(strokes, undefined, { ink }).svg
   if (vector || !hasEraseStrokes(strokes)) {
     const bytes = new TextEncoder().encode(svg)
     return { nodeId, assetId: safeAssetId(nodeId, hashBytes(bytes)), extension: "svg", mimeType: "image/svg+xml", bytes }
@@ -331,7 +331,7 @@ export async function prepareMediaAssets(options: PrepareMediaOptions): Promise<
       continue
     }
     if (node.type === "drawing" && Array.isArray(node.strokes) && node.strokes.length > 0) {
-      const prepared = await drawingAsset(nodeId, node, vectorFigures)
+      const prepared = await drawingAsset(nodeId, node, vectorFigures, hexOf(resolveTheme(publishing).ink))
       byNodeId.set(nodeId, prepared)
       continue
     }

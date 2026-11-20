@@ -4,19 +4,23 @@ import * as React from 'react';
 
 
 import {
+  BarChart3,
   CalendarIcon,
   ChevronRightIcon,
   Columns3Icon,
   FileCodeIcon,
   FilmIcon,
+  GitFork,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
   ImageIcon,
+  LightbulbIcon,
   Link2Icon,
   ListIcon,
   ListOrderedIcon,
   MinusIcon,
+  PenTool,
   PilcrowIcon,
   PlusIcon,
   QuoteIcon,
@@ -55,7 +59,7 @@ type Item = {
   label?: string;
 };
 
-const groups: Group[] = [
+export const insertGroups: Group[] = [
   {
     group: 'Basic blocks',
     items: [
@@ -98,6 +102,11 @@ const groups: Group[] = [
         icon: <MinusIcon />,
         label: 'Divider',
         value: KEYS.hr,
+      },
+      {
+        icon: <LightbulbIcon />,
+        label: 'Callout',
+        value: KEYS.callout,
       },
     ].map((item) => ({
       ...item,
@@ -161,7 +170,8 @@ const groups: Group[] = [
     items: [
       {
         icon: <TableOfContentsIcon />,
-        label: 'Table of contents',
+        // "Table of contents" does not fit a tile in the side panel.
+        label: 'Contents',
         value: KEYS.toc,
       },
       {
@@ -174,6 +184,21 @@ const groups: Group[] = [
         icon: <RadicalIcon />,
         label: 'Equation',
         value: KEYS.equation,
+      },
+      {
+        icon: <GitFork />,
+        label: 'Diagram',
+        value: 'mermaid',
+      },
+      {
+        icon: <BarChart3 />,
+        label: 'Chart',
+        value: 'barchart',
+      },
+      {
+        icon: <PenTool />,
+        label: 'Drawing',
+        value: 'drawing',
       },
     ].map((item) => ({
       ...item,
@@ -233,7 +258,7 @@ export function InsertToolbarButton(props: React.ComponentProps<typeof DropdownM
         className="flex max-h-[500px] min-w-0 flex-col overflow-y-auto"
         align="start"
       >
-        {groups.map(({ group, items: nestedItems }) => (
+        {insertGroups.map(({ group, items: nestedItems }) => (
           <ToolbarMenuGroup key={group} label={group}>
             {nestedItems.map(({ icon, label, value, onSelect }) => (
               <DropdownMenuItem

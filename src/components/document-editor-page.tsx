@@ -16,7 +16,8 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
-import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
+import { ProgressiveFade } from '@/components/progressive-fade';
+import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
   useDocument,
@@ -33,7 +34,9 @@ import { DocumentEditorCommands } from '@/features/document-workspace/document-e
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { useLiveRoom } from '@/features/live/use-live-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineOpen, useOutlineRailFits } from '@/features/document-outline/outline-rail';
-import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, PageSettingsSections, usePageSettingsOpen } from '@/features/page-settings/page-settings-panel';
+import { isLocalMode } from '@/lib/product-mode';
+import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
+import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
@@ -108,16 +111,22 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} onDraftIdChange={props.onDraftIdChange} />
+      <DocumentEditor key={document.id} document={document} onDraftIdChange={props.onDraftIdChange} liveSessionId={props.liveSessionId} />
     </PlateDndProvider>
   );
 }
 
-function DocumentEditor({ document, onDraftIdChange }: { document: UseDocumentResult; onDraftIdChange?: (draftId: string) => void }) {
-  return <DocumentEditorSurface document={document} onDraftIdChange={onDraftIdChange} />;
+interface DocumentEditorSurfaceProps {
+  document: UseDocumentResult;
+  onDraftIdChange?: (draftId: string) => void;
+  liveSessionId?: string;
 }
 
-function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDocumentResult; onDraftIdChange?: (draftId: string) => void }) {
+function DocumentEditor(props: DocumentEditorSurfaceProps) {
+  return <DocumentEditorSurface {...props} />;
+}
+
+function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: DocumentEditorSurfaceProps) {
   const navigate = useNavigate();
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
@@ -125,12 +134,14 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
   const { onValueChange, saveNow, discardPendingChanges } = useDocumentAutosave(editor);
   useLiveRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
+  const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
   const [pagePanelDockOpen, setPagePanelDockOpen] = usePageSettingsOpen();
   const [pagePanelSheetOpen, setPagePanelSheetOpen] = useState(false);
+  const [panelTab, setPanelTab] = usePanelTab();
   const pagePanelFits = useMediaQuery(PAGE_SETTINGS_DOCK_QUERY);
   const pagePanelOpen = pagePanelFits ? pagePanelDockOpen : pagePanelSheetOpen;
   const setPagePanelOpen = useCallback((next: React.SetStateAction<boolean>) => {
@@ -153,6 +164,13 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
     (outlineRailFits ? setOutlineRailOpen : setOutlineSheetOpen)(next);
   }, [outlineRailFits, setOutlineRailOpen]);
   const remoteAvailability = useDocumentStore((state) => state.remoteAvailability);
+  // A file opened with `underleaf open` can hand requests to Claude Code or Codex on this computer.
+  const agentSessionId = isLocalMode() ? liveSessionId : undefined;
+  const askAgent = useCallback(() => {
+    setPanelTab('agent');
+    setPagePanelOpen(true);
+    useLocalAgentStore.getState().requestFocus();
+  }, [setPanelTab, setPagePanelOpen]);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
@@ -205,11 +223,11 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
     // The editor's icons are plain line icons; the rest of the app keeps its duotone set (main.tsx).
     <IconContext.Provider value={EDITOR_ICONS}>
     <TooltipProvider>
-      <div className="flex h-dvh overflow-hidden select-text bg-muted dark:bg-card">
+      <div className="flex h-dvh overflow-hidden select-text bg-desk">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
-            "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-background dark:bg-background"
+            "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-desk"
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
@@ -218,9 +236,12 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                 commandBus={commandBus}
                 outlineOpen={outlineOpen}
                 pageSettingsOpen={isReadOnly ? undefined : pagePanelOpen}
+                onExport={() => setExportOpen(true)}
+                onAskAgent={agentSessionId && !isReadOnly ? askAgent : undefined}
               />
               <DocumentEditorHeader
                 onOpenOutline={() => setOutlineOpen((current) => !current)}
+                outlineOpen={outlineOpen}
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
                 onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
@@ -232,8 +253,9 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                 onSaveCopy={handleUnavailableCopySaved}
                 onLeave={handleLeaveUnavailableDocument}
               /></Suspense>}
-              <div className="flex flex-1 min-h-0 overflow-hidden bg-muted dark:bg-background">
+              <div className="flex flex-1 min-h-0 overflow-hidden bg-desk">
                 <div className="relative flex-1 min-w-0">
+                  <ProgressiveFade />
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
@@ -242,23 +264,36 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
                     isMutationLocked={isMutationLocked}
                     readOnly={isViewer}
                     leftReservePx={outlineOpen && outlineRailFits ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen && outlineRailFits && (
                     <OutlineRail>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
                   )}
-                  <EditorDock leftInsetPx={outlineOpen && outlineRailFits ? OUTLINE_RAIL_RESERVE_PX : 0} />
+                  <EditorDock placement={pagePlacement} />
                 </div>
-                {/* The page panel takes its own column, so the page moves over rather than under it. */}
+                {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}
                 {pagePanelDocked && (
                   <PageSettingsPanel
-                    onClose={() => setPagePanelOpen(false)}
-                    className="my-3 mr-3 shrink-0 print:hidden"
-                    style={{ width: PAGE_SETTINGS_PANEL_PX - 12 }}
+                    tab={panelTab}
+                    onTabChange={setPanelTab}
+                    agentSessionId={agentSessionId}
+                    className="shrink-0 bg-desk print:hidden"
+                    style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
                 )}
               </div>
+              {/* A narrow window has no room beside the page: the panel opens as a sheet, still inside Plate for the editor tabs. */}
+              <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
+                <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] gap-0 p-0">
+                  <SheetHeader className="sr-only">
+                    <SheetTitle>Document panel</SheetTitle>
+                    <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
+                  </SheetHeader>
+                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} inSheet className="h-full" />
+                </SheetContent>
+              </Sheet>
           </Plate>
         </main>
 
@@ -269,7 +304,7 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
               open={exportOpen}
               onOpenChange={setExportOpen}
               editor={editor}
-              onOpenDocumentSettings={isReadOnly ? undefined : () => setPagePanelOpen(true)}
+              onOpenDocumentSettings={isReadOnly ? undefined : () => { setPanelTab('page'); setPagePanelOpen(true); }}
             />
           </Suspense>
         )}
@@ -295,17 +330,6 @@ function DocumentEditorSurface({ document, onDraftIdChange }: { document: UseDoc
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <OutlineList scrollContainerRef={scrollContainerRef} onItemClick={() => setOutlineSheetOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
-        <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
-          <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] gap-0 p-0">
-            <SheetHeader className="border-b border-border/70 px-4 py-3">
-              <SheetTitle className="text-[13px]">Page</SheetTitle>
-              <SheetDescription className="sr-only">Style, type and layout for this document.</SheetDescription>
-            </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <PageSettingsSections />
             </div>
           </SheetContent>
         </Sheet>

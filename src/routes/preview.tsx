@@ -23,7 +23,7 @@ const loadSignInDialog = () =>
   import("@/components/sign-in-dialog").then((m) => ({ default: m.SignInDialog }))
 const SignInDialog = lazyFeature(loadSignInDialog)
 
-const DEFAULT_PAGE_TITLE = "Underleaf · Beautiful Documents"
+const DEFAULT_PAGE_TITLE = "Underleaf"
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
 
 export const Route = createFileRoute("/preview")({
@@ -205,7 +205,7 @@ export function PreviewPage({ draftId }: { draftId?: string }) {
             size="sm"
             onClick={zoomReset}
             disabled={!html}
-            className="min-w-[44px] px-1.5 text-[11px] font-medium"
+            className="min-w-[44px] px-1.5 text-2xs font-medium"
             title="Reset zoom"
           >
             {Math.round(zoom * 100)}%

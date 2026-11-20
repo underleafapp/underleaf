@@ -16,7 +16,7 @@ describe("SignInDialog", () => {
 
   it("renders the default description", () => {
     render(<SignInDialog open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText("Sign in to unlock all features.")).toBeInTheDocument()
+    expect(screen.getByText("Sign in to save and sync your documents.")).toBeInTheDocument()
   })
 
   it("renders a custom description", () => {

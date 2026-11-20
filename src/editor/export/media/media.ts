@@ -1,6 +1,7 @@
 import type { Value } from "platejs"
 import { applyImageCrop, compressImage, getTargetWidth, qualityFromLevel } from "@/lib/image-compression"
 import { getContentArea } from "@underleaf/document-export/page-geometry"
+import { resolveTheme } from "@underleaf/document-core/theme"
 import { logger } from "@/lib/client-logger"
 import type { PublishingSettings } from "@/editor/document/schema"
 import type { CropRect } from "@/lib/image-compression"
@@ -149,14 +150,16 @@ export async function resolvePlateMedia(
       const strokes = el.strokes
       if (Array.isArray(strokes) && strokes.length > 0) {
         try {
-          const drawingKey = `drawing:${nodeKey}:${await sha256(JSON.stringify(strokes))}`
+          // Default-ink strokes take the page's ink, so the theme is part of the key.
+          const ink = resolveTheme(publishing).ink
+          const drawingKey = `drawing:${nodeKey}:${ink}:${await sha256(JSON.stringify(strokes))}`
           const cachedMedia = getProcessedMedia(drawingKey)
           if (cachedMedia) {
             const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
               return
           }
-          const { file, ext } = await renderDrawingAsset(strokes)
+          const { file, ext } = await renderDrawingAsset(strokes, ink)
           const id = mediaId("drawing", nodeKey, await sha256(drawingKey))
           addAsset(nodeKey, id, file, ext)
           rememberMedia(drawingKey, { file, ext })

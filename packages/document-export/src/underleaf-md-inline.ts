@@ -45,7 +45,8 @@ export function escapeText(text: string, previous = ""): string {
 /** Escape the characters that would turn the start of a line into block syntax. */
 export function escapeLineStart(line: string): string {
   if (/^(?:Table:)/.test(line)) return `Table\\:${line.slice(6)}`
-  if (/^[#>+=-]/.test(line)) return `\\${line}`
+  // A leading ":" after a table reads as its pandoc caption.
+  if (/^[#>+=:-]/.test(line)) return `\\${line}`
   const ordered = /^(\d+)([.)])/.exec(line)
   return ordered ? `${ordered[1]}\\${line.slice(ordered[1]!.length)}` : line
 }

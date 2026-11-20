@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router"
-import { CheckIcon, RocketIcon } from "@phosphor-icons/react"
+import { CheckIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { useState } from "react"
 
@@ -31,7 +31,7 @@ export const TIERS: Tier[] = [
       "Up to 30 images per document",
       "10 saved documents",
       "Unlimited PDF downloads",
-      "50 DOCX exports / week",
+      "50 Word exports a week",
       "Access to basic AI models",
       "Daily AI allowance for AI features",
     ],
@@ -46,10 +46,10 @@ export const TIERS: Tier[] = [
       "Everything in Free",
       "Unlimited blocks & images",
       "Advanced reasoning AI models",
-      "Higher AI limits and priority capacity during peak times",
+      "More AI help, and priority when it’s busy",
       "50 saved documents",
-      "200 DOCX exports / week",
-      "Custom Templates",
+      "200 Word exports a week",
+      "Custom templates",
       "Priority support",
     ],
   },
@@ -61,9 +61,9 @@ export const TIERS: Tier[] = [
     features: [
       "Everything in Premium",
       "Maximum AI limits and capacity",
-      "Unlimited saved drafts & version history",
-      "Unlimited DOCX export",
-      "Dedicated support with 24h response SLA",
+      "Unlimited documents and version history",
+      "Unlimited Word exports",
+      "A reply from us within a day",
     ],
   },
 ]
@@ -115,9 +115,8 @@ export function PricingSection({ className }: { className?: string }) {
       return <SubscribeButton user={user} onSignIn={() => setSignInOpen(true)} />
     }
     return (
-      <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={() => toast.info("Ultra is coming soon! We'll announce when it's ready.")}>
-        <RocketIcon data-icon="inline-start" className="size-3.5" />
-        Coming Soon
+      <Button variant="default" className="w-full h-10 bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={() => toast.info("Ultra isn’t available yet.")}>
+        Coming soon
       </Button>
     )
   }

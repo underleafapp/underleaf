@@ -37,6 +37,13 @@ const penStroke = (id: number, overrides: Record<string, unknown> = {}) => ({
 })
 
 describe("renderDrawingSvg", () => {
+  it("draws default-ink strokes in the page's ink and leaves chosen colors alone", () => {
+    const { svg } = renderDrawingSvg([penStroke(1), penStroke(2, { color: "#e03131" })], undefined, { ink: "#e7e9ee" })
+    expect(svg).toContain('fill="#e7e9ee"')
+    expect(svg).toContain('fill="#e03131"')
+    expect(svg).not.toContain('fill="#111111"')
+  })
+
   it("serializes strokes to a static svg with the board viewBox", () => {
     const { svg, viewBox } = renderDrawingSvg([penStroke(1)])
     expect(viewBox).toEqual({ width: 800, height: 600 })

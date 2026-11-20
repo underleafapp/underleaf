@@ -111,7 +111,7 @@ function CheckoutHandler() {
     const status = params.get("checkout")
 
     if (status === "success") {
-      toast.success("Welcome to Premium! Your 7-day trial has started.")
+      toast.success("Your 7-day Premium trial has started.")
 
       // Poll for up to 30s until the webhook has updated the user's plan
       let attempts = 0

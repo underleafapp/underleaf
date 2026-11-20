@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process"
 import { mkdir, rm, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import { CliInputError, flagBoolean, flagValue, resolveCliPath, type ParsedArguments } from "../arguments"
 import { UNDERLEAF_SKILL } from "./skill"
-import { isStandaloneBinary } from "@underleaf/runtime-node/standalone"
+import { underleafLauncher } from "../launcher"
 
 const MAX_CAPTURED_OUTPUT = 64 * 1024
 
@@ -95,24 +95,8 @@ export async function connectClaude(
 
 function serverCommand(args: ParsedArguments): { argv: string[]; rootPath: string } {
   const rootPath = resolveCliPath(flagValue(args, "root") ?? process.cwd())
-  const explicitExecutable = process.env.UNDERLEAF_EXECUTABLE?.trim()
-  const launcherCommand = process.env.UNDERLEAF_MCP_COMMAND?.trim()
-  const launcherEntry = process.env.UNDERLEAF_MCP_ENTRY?.trim()
-  let launcher: string[]
-  if (explicitExecutable) {
-    launcher = [resolve(explicitExecutable)]
-  } else if (launcherCommand && launcherEntry) {
-    launcher = [resolve(launcherCommand), resolve(launcherEntry)]
-  } else if (isStandaloneBinary()) {
-    // The single-file executable is the whole CLI; argv[1] is its embedded entry.
-    launcher = [resolve(process.execPath)]
-  } else {
-    const entrypoint = process.argv[1]
-    if (!process.execPath || !entrypoint) {
-      throw new CliInputError("Run the installed Underleaf CLI or set UNDERLEAF_EXECUTABLE before connecting an agent.")
-    }
-    launcher = [resolve(process.execPath), resolve(entrypoint)]
-  }
+  const launcher = underleafLauncher()
+  if (!launcher) throw new CliInputError("Run the installed Underleaf CLI or set UNDERLEAF_EXECUTABLE before connecting an agent.")
   const tools = flagValue(args, "tools")
   if (tools !== undefined && tools !== "all" && tools !== "core") throw new CliInputError("--tools must be all or core.")
   return { argv: [...launcher, "mcp", "serve", "--root", rootPath, ...(tools === "core" ? ["--tools", "core"] : [])], rootPath }

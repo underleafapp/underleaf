@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { loadDraftMetas } from "@/editor/document/repository"
+import { hasCloudFeatures } from "@/lib/product-mode"
 
 export interface UseDraftMetasOptions {
   enabled?: boolean
@@ -23,6 +24,7 @@ export function useDraftMetas(options: UseDraftMetasOptions = {}) {
         : ["draft-metas"],
     queryFn: () => loadDraftMetas({ includeTrashed, trashedOnly }),
     staleTime: 30_000,
-    enabled: options.enabled ?? true,
+    // The local editor has no document list to fetch.
+    enabled: (options.enabled ?? true) && hasCloudFeatures(),
   })
 }

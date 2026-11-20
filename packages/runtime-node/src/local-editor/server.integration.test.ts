@@ -10,6 +10,7 @@ import { RoomConnection, type RoomSocket } from "@underleaf/live-room/client"
 import { metadataMap } from "@underleaf/live-room/document"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { startLocalEditorServer, type LocalEditorServer } from "./server"
+import type { LocalAgentHost } from "../agent-host/host"
 
 let root: string
 let editor: string
@@ -196,6 +197,44 @@ describe("local editor server", () => {
     const notAsset = await fetch(`${running.url}/live/report.underleaf`)
     expect(notAsset.status).toBe(404)
     expect(await notAsset.text()).not.toContain("local-doc")
+  })
+
+  it("runs an agent on the open file for pages it served, one run per file", async () => {
+    const runs: { file: string; prompt: string }[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const agents: LocalAgentHost = {
+      list: async () => [{ id: "claude", name: "Claude Code", available: true }, { id: "codex", name: "Codex", available: false }],
+      async run(request, emit, signal) {
+        runs.push({ file: request.file, prompt: request.prompt })
+        emit({ type: "session", id: "s-1" })
+        await Promise.race([held, new Promise((resolve) => signal.addEventListener("abort", resolve))])
+        emit({ type: "text", text: "Done." })
+        emit({ type: "done", ok: true })
+      },
+    }
+    server = await startLocalEditorServer({ root, editorDirectories: [editor], snapshotDelayMs: 20, agents })
+    const session = await server.openFile({ kind: "local", path: "report.underleaf" })
+    expect(JSON.parse((await get(`${server.url}/api/local-agent`)).body)).toEqual({ enabled: true, agents: await agents.list() })
+    const post = (origin: string, body: unknown = { agent: "claude", sessionId: session.sessionId, prompt: "Fix the typo." }) =>
+      fetch(`${server!.url}/api/local-agent/runs`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) })
+
+    expect((await post("https://evil.example")).status).toBe(403)
+    expect((await post(server.url, { agent: "claude", sessionId: crypto.randomUUID(), prompt: "x" })).status).toBe(404)
+    expect((await post(server.url, { agent: "gpt", sessionId: session.sessionId, prompt: "x" })).status).toBe(400)
+    const first = await post(server.url)
+    expect(first.headers.get("content-type")).toContain("application/x-ndjson")
+    await until(() => runs.length === 1)
+    expect(runs[0]).toEqual({ file: session.path, prompt: "Fix the typo." })
+    expect((await post(server.url)).status).toBe(409)
+    release()
+    const lines = (await first.text()).trim().split("\n").map((line) => JSON.parse(line))
+    expect(lines).toEqual([{ type: "session", id: "s-1" }, { type: "text", text: "Done." }, { type: "done", ok: true }])
+  })
+
+  it("says agents are off when the editor was started without them", async () => {
+    const running = await start()
+    expect(JSON.parse((await get(`${running.url}/api/local-agent`)).body)).toEqual({ enabled: false, agents: [] })
   })
 
   it("explains when the editor build is missing", async () => {

@@ -86,7 +86,7 @@ export function TemplateDetailSheet({
                 {categoryLabels[template.category] || template.category}
               </Badge>
               {template.tags && template.tags.length > 0 && template.tags.slice(0, 3).map((tag) => (
-                <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0 font-normal text-muted-foreground">
+                <Badge key={tag} variant="outline" className="text-2xs px-1.5 py-0 font-normal text-muted-foreground">
                   {tag}
                 </Badge>
               ))}
@@ -124,7 +124,7 @@ export function TemplateDetailSheet({
                     {renderNodeIcon()}
                     <span className="text-sm flex-1 truncate">{getNodeName(node as TemplateElement)}</span>
                     {getNodeVariant(node as TemplateElement) && (
-                      <span className="text-[10px] text-muted-foreground/50 capitalize">
+                      <span className="text-2xs text-muted-foreground/50 capitalize">
                         {getNodeVariant(node as TemplateElement)}
                       </span>
                     )}

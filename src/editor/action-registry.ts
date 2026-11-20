@@ -34,6 +34,12 @@ export const EDITOR_ACTIONS = {
     shortcut: '⌘⌥Y',
     keywords: ['snapshot', 'restore', 'history'],
   },
+  exportDocument: {
+    id: 'editor.export',
+    label: 'Export document',
+    description: 'Download a PDF, Word, Markdown or HTML copy',
+    keywords: ['export', 'download', 'pdf', 'docx', 'word', 'markdown', 'html', 'print', 'save'],
+  },
   focusEditor: {
     id: 'editor.focus',
     label: 'Focus editor',
@@ -55,9 +61,15 @@ export const EDITOR_ACTIONS = {
   },
   togglePageSettings: {
     id: 'editor.toggle-page-settings',
-    label: 'Toggle page settings',
-    description: 'Open or close the page panel: theme, fonts, paper, margins, numbering',
-    keywords: ['page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer'],
+    label: 'Toggle side panel',
+    description: 'Open or close the side panel: insert, format, style, page, info',
+    keywords: ['panel', 'sidebar', 'insert', 'format', 'page', 'settings', 'theme', 'style', 'font', 'paper', 'margins', 'layout', 'pdf', 'header', 'footer', 'word count', 'info'],
+  },
+  askAgent: {
+    id: 'editor.ask-agent',
+    label: 'Ask agent',
+    description: 'Ask Claude Code or Codex to work on this document',
+    keywords: ['agent', 'ai', 'claude', 'codex', 'ask', 'chat', 'assistant', 'rewrite', 'draft'],
   },
   bold: {
     id: 'editor.format-bold',

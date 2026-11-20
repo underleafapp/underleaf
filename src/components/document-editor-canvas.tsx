@@ -25,6 +25,14 @@ interface DocumentEditorCanvasProps {
   readOnly?: boolean;
   /** Desk on the left covered by something docked over it (the outline); the page keeps clear of it. */
   leftReservePx?: number;
+  /** Told where the page's center sits on the desk, so the floating toolbar can sit under it. */
+  onPagePlaced?: (placement: PagePlacement) => void;
+}
+
+export interface PagePlacement {
+  /** Horizontal center of the page, from the desk's left edge. */
+  centerPx: number;
+  deskWidthPx: number;
 }
 
 /** Desk left on each side of the sheet when the window is narrower than the paper. */
@@ -53,6 +61,7 @@ export function DocumentEditorCanvas({
   isMutationLocked,
   readOnly,
   leftReservePx = 0,
+  onPagePlaced,
 }: DocumentEditorCanvasProps) {
   const [, dropRef] = useDrop<{ files: File[] }>(() => ({
     accept: NativeTypes.FILE,
@@ -97,6 +106,11 @@ export function DocumentEditorCanvas({
     () => placePage(deskWidth, geometry.widthPx, leftReservePx),
     [deskWidth, geometry.widthPx, leftReservePx],
   );
+  useEffect(() => {
+    if (deskWidth <= 0) return;
+    const width = geometry.widthPx * zoom;
+    onPagePlaced?.({ centerPx: pageLeft === undefined ? deskWidth / 2 : pageLeft + width / 2, deskWidthPx: deskWidth });
+  }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const pageCount = usePageLayout({

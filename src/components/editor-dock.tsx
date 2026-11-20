@@ -14,6 +14,7 @@ import { MarkToolbarButton } from '@/components/ui/mark-toolbar-button';
 import { MoreToolbarButton } from '@/components/ui/more-toolbar-button';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
 import { TurnIntoToolbarButton } from '@/components/ui/turn-into-toolbar-button';
+import type { PagePlacement } from '@/components/document-editor-canvas';
 import { cn } from '@/lib/utils';
 
 /**
@@ -21,14 +22,29 @@ import { cn } from '@/lib/utils';
  * area. Render it inside `<Plate>` in a positioned parent. Hidden when the
  * editor is read-only and in print. The selection toolbar stays separate.
  */
-export function EditorDock({ className, leftInsetPx = 0 }: { className?: string; /** Desk covered on the left (the outline), so the pill centers under the page. */ leftInsetPx?: number }) {
+/** Room the pill needs on one row; with less, it centers on the whole desk instead of the page. */
+const DOCK_ROW_PX = 680;
+
+/** The dock's box: symmetric around the page's center, or the whole desk when that is too narrow. */
+export function dockInsets(centerPx: number, deskWidthPx: number): { left: number; right: number } | undefined {
+  const half = Math.min(centerPx, deskWidthPx - centerPx);
+  if (half * 2 < DOCK_ROW_PX) return undefined;
+  return { left: Math.max(0, centerPx - half), right: Math.max(0, deskWidthPx - centerPx - half) };
+}
+
+export function EditorDock({ className, placement }: {
+  className?: string;
+  /** Where the page sits, so the pill centers under it rather than under the desk. */
+  placement?: PagePlacement;
+}) {
   const readOnly = useEditorReadOnly();
   if (readOnly) return null;
+  const insets = placement ? dockInsets(placement.centerPx, placement.deskWidthPx) : undefined;
 
   return (
     <div
       data-slot="editor-dock"
-      style={leftInsetPx ? { left: leftInsetPx } : undefined}
+      style={insets}
       className={cn(
         'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
         className,
@@ -40,7 +56,8 @@ export function EditorDock({ className, leftInsetPx = 0 }: { className?: string;
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) event.preventDefault();
         }}
-        className="pointer-events-auto max-w-full flex-nowrap overflow-x-auto rounded-full border border-border/80 bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-lg backdrop-blur scrollbar-none touch-pan-x [&_.flex-wrap]:flex-nowrap"
+        // On a phone the groups wrap onto a second row rather than scrolling out of reach.
+        className="pointer-events-auto max-w-full justify-center rounded-xl bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
       >
         <ToolbarGroup>
           <UndoToolbarButton />

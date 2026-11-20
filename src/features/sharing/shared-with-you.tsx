@@ -24,7 +24,7 @@ export function SharedWithYou({ onOpen }: { onOpen: (id: string) => void }) {
             type="button"
             key={document.id}
             onClick={() => onOpen(document.id)}
-            className="flex items-center gap-3 rounded-xl bg-neutral-100/70 px-4 py-3 text-left transition-colors hover:bg-neutral-200/60 dark:bg-neutral-800/50 dark:hover:bg-neutral-700/60"
+            className="flex items-center gap-3 rounded-lg bg-neutral-100/70 px-4 py-3 text-left transition-colors hover:bg-fill-pressed dark:hover:bg-neutral-700/60"
           >
             <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">

@@ -102,10 +102,10 @@ describe("landing components", () => {
     expect(screen.getByRole("img", { name: /agent writes a results section/i })).toBeInTheDocument()
   })
 
-  it("AiAgent compares LaTeX with Underleaf Markdown", () => {
+  it("AiAgent shows the agent catching its own mistake", () => {
     render(<AiAgent />)
-    expect(screen.getByText("LaTeX")).toBeInTheDocument()
-    expect(screen.getByText("Underleaf Markdown")).toBeInTheDocument()
+    expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
+    expect(screen.getByText("Everything checks out")).toBeInTheDocument()
   })
 
   it("BlockLibrary renders the block grid", () => {

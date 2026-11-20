@@ -93,7 +93,7 @@ export function AccountSection() {
         <SettingRow
           label="Theme"
           control={
-            <div className="flex gap-1 bg-muted dark:bg-neutral-800/60 p-0.5 rounded-full">
+            <div className="flex gap-px bg-secondary p-[2px] rounded-md">
               {([
                 { value: "light" as const, icon: SunIcon },
                 { value: "dark" as const, icon: MoonIcon },
@@ -106,9 +106,9 @@ export function AccountSection() {
                     Analytics.themeChanged(value)
                   }}
                   className={cn(
-                    "inline-flex size-7 items-center justify-center rounded-full transition-all",
+                    "inline-flex size-6 items-center justify-center rounded-[4px] transition-colors",
                     theme === value
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-background text-foreground shadow-xs ring-1 ring-line dark:bg-white/12"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   title={value}
@@ -127,7 +127,7 @@ export function AccountSection() {
             label="Subscription"
             description="Manage your Premium plan"
             control={
-              <Button variant="secondary" className="text-xs rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
+              <Button variant="secondary" onClick={handlePortal} disabled={loading === "portal"}>
                 Manage
               </Button>
             }
@@ -137,7 +137,7 @@ export function AccountSection() {
             label="Upgrade"
             description="Start a 7-day free trial of Premium"
             control={
-              <Button size="sm" className="text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
+              <Button size="sm" className="gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
                 {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
                 Start free trial
               </Button>
@@ -151,7 +151,7 @@ export function AccountSection() {
           label="Sign out"
           description="Sign out of your account"
           control={
-            <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={async () => { await signOut(); window.location.reload() }}>
+            <Button variant="secondary" className="gap-1.5" onClick={async () => { await signOut(); window.location.reload() }}>
               <SignOutIcon className="size-3.5" />
               Sign out
             </Button>
@@ -163,9 +163,9 @@ export function AccountSection() {
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5 min-w-0">
             <Label className="text-sm font-medium text-destructive">Delete Account</Label>
-            <span className="text-[11px] text-muted-foreground/70">Deactivate your account and all associated data</span>
+            <span className="text-2xs text-muted-foreground/70">Deactivate your account and all associated data</span>
           </div>
-          <Button variant="destructive" className="text-xs gap-1.5 shrink-0 rounded-full" onClick={() => { setShowDelete(true); setDeleteConfirm("") }}>
+          <Button variant="destructive" className="gap-1.5 shrink-0" onClick={() => { setShowDelete(true); setDeleteConfirm("") }}>
             <TrashIcon className="size-3.5" />
             Delete
           </Button>
@@ -188,8 +188,8 @@ export function AccountSection() {
             </p>
             <Input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder="DELETE" disabled={deleting} autoComplete="off" />
             <div className="flex gap-3 justify-end">
-              <Button variant="secondary" className="rounded-full" onClick={() => setShowDelete(false)} disabled={deleting}>Cancel</Button>
-              <Button variant="destructive" className="rounded-full" onClick={handleDeleteAccount} disabled={deleteConfirm !== "DELETE" || deleting}>
+              <Button variant="secondary" onClick={() => setShowDelete(false)} disabled={deleting}>Cancel</Button>
+              <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleteConfirm !== "DELETE" || deleting}>
                 {deleting ? <SpinnerGapIcon className="size-4 animate-spin" /> : "Delete Account"}
               </Button>
             </div>

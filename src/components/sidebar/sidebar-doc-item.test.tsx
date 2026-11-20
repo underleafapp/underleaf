@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
-import { SidebarDocItem, DOC_ICON_COLORS, getDocIconColor } from "./sidebar-doc-item"
+import { SidebarDocItem } from "./sidebar-doc-item"
 import type { DraftMeta } from "@/editor/document/repository"
 
 const baseDoc: DraftMeta = {
@@ -52,38 +52,20 @@ describe("SidebarDocItem", () => {
     expect(iconSelected?.innerHTML).not.toEqual(unselectedHtml)
   })
 
-  it("cycles through colors based on colorIndex and never uses neutral gray", () => {
-    const onSelect = vi.fn()
-    const onTogglePin = vi.fn()
-    const onRename = vi.fn()
-    const onDuplicate = vi.fn()
-    const onDelete = vi.fn()
-
-    DOC_ICON_COLORS.forEach((expectedColor, index) => {
-      const { unmount } = render(
-        <SidebarDocItem
-          doc={{ ...baseDoc, id: `doc-${index}` }}
-          colorIndex={index}
-          onSelect={onSelect}
-          onTogglePin={onTogglePin}
-          onRename={onRename}
-          onDuplicate={onDuplicate}
-          onDelete={onDelete}
-        />
-      )
-
-      const icon = screen.getByRole("button", { name: "Test Document" }).querySelector("svg")
-      expect(icon?.getAttribute("class")).toContain(expectedColor.split(" ")[0])
-      expect(icon?.getAttribute("class")).not.toContain("text-muted-foreground")
-      unmount()
-    })
-  })
-
-  it("falls back to deterministic color hash when colorIndex is omitted", () => {
-    const color1 = getDocIconColor(undefined, "abc")
-    const color2 = getDocIconColor(undefined, "abc")
-    expect(color1).toBe(color2)
-    expect(color1).not.toContain("text-muted-foreground")
+  it("draws document icons in ink, never a per-document color", () => {
+    render(
+      <SidebarDocItem
+        doc={baseDoc}
+        onSelect={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    )
+    const icon = screen.getByRole("button", { name: "Test Document" }).querySelector("svg")
+    expect(icon?.getAttribute("class")).toContain("text-ink-faint")
+    expect(icon?.getAttribute("class")).not.toMatch(/text-(blue|purple|amber|emerald|rose|indigo)-/)
   })
 
   it("does not render a standalone pin button on the row", () => {

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
-import { cn } from "@/lib/utils"
+import { Switch as SharedSwitch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 
 export function CardGroup({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl bg-neutral-100/70 dark:bg-neutral-800/40">
+    <div className="rounded-xl bg-fill-pressed">
       {title && (
         <div className="px-4 pt-3 pb-1">
           <p className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider">{title}</p>
@@ -30,13 +30,14 @@ export function SettingRow({
     <div className="flex items-center justify-between gap-4">
       <div className="flex flex-col gap-0.5 min-w-0">
         <Label htmlFor={id} className="text-sm font-medium">{label}</Label>
-        {description && <span className="text-[11px] text-muted-foreground/70">{description}</span>}
+        {description && <span className="text-2xs text-muted-foreground/70">{description}</span>}
       </div>
       <div className="shrink-0">{control}</div>
     </div>
   )
 }
 
+/** The shared switch with the settings pages' `onChange` signature. */
 export function Switch({
   id,
   checked,
@@ -46,17 +47,5 @@ export function Switch({
   checked: boolean
   onChange: () => void
 }) {
-  return (
-    <button type="button" id={id} role="switch" aria-checked={checked} onClick={onChange}
-      className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors",
-        checked ? "bg-foreground/80 dark:bg-foreground/70" : "bg-neutral-200 dark:bg-neutral-700",
-      )}
-    >
-      <span className={cn(
-        "pointer-events-none block size-4 rounded-full bg-background shadow-sm ring-0 transition-transform",
-        checked ? "translate-x-4" : "translate-x-0",
-      )} />
-    </button>
-  )
+  return <SharedSwitch id={id} checked={checked} onCheckedChange={() => onChange()} />
 }

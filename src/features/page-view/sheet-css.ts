@@ -77,6 +77,11 @@ const EDITOR_RULES = `
 }
 &[data-dark-paper] { color-scheme: dark; }
 
+/* Pagination places blocks in one column. Print's two columns, applied to the padded editable,
+   would fit all the text into a third of the page (the padding repeats in every column),
+   so a two-column document is edited in one column at the full text width. */
+.ul-body { columns: auto; }
+
 /* Utilities on interactive nodes that would change print metrics. */
 .slate-p { padding: 0; font-size: inherit; line-height: inherit; color: inherit; }
 h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
@@ -123,6 +128,10 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 /* A content-sized table (no stored column widths) is exactly as wide as the block. */
 .slate-table > div.w-full { width: 100%; }
 .slate-table .slate-p { margin: 0; }
+/* The bibliography's title field is set as print sets its <h2>. */
+.slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }
+/* The drag-handle column hangs in the margin; the table's rules start at the text column, as in print. */
+.slate-table td[role="presentation"] { border: none; background: none; }
 .slate-table :is(th, td)::before { border-color: transparent; }
 /* While the caret is in a table its cells are outlined, so empty ones can be seen and aimed at. */
 .slate-table [data-table-active] :is(th, td)::before { border: 1px solid color-mix(in srgb, var(--ul-rule) 75%, transparent); }

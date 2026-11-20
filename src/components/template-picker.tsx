@@ -83,18 +83,18 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search templates..."
+              placeholder="Search templates…"
               aria-label="Search templates"
-              className="pl-9 h-9 rounded-full bg-muted/50"
+              className="pl-9 h-8"
             />
           </div>
         </DialogHeader>
 
         <Tabs value={activeCategory} onValueChange={setActiveCategory} className="flex flex-col flex-1 min-h-0">
           <div className="px-5 pb-3 shrink-0 overflow-x-auto scrollbar-none">
-            <TabsList className="h-9 rounded-full p-0 bg-neutral-200/50 dark:bg-neutral-800/60 border-none shadow-none flex w-max min-w-full justify-start">
+            <TabsList className="h-8 rounded-md p-[2px] bg-secondary border-none shadow-none flex w-max min-w-full justify-start">
               {categories.map(cat => (
-                <TabsTrigger key={cat} value={cat} className="h-full rounded-full px-3.5 text-xs font-medium border-none shadow-none data-active:bg-white dark:data-active:bg-neutral-700 data-active:text-foreground data-active:shadow-sm transition-all duration-200 capitalize shrink-0">
+                <TabsTrigger key={cat} value={cat} className="h-full rounded-[4px] px-3 text-xs font-medium border-none shadow-none data-active:bg-background dark:data-active:bg-white/12 data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-line transition-all duration-200 capitalize shrink-0">
                   {cat === "all" ? "All" : categoryLabels[cat] || cat}
                 </TabsTrigger>
               ))}
@@ -113,7 +113,7 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                   return (
                     <div
                       key={template.id}
-                      className="group relative rounded-2xl bg-muted/30 dark:bg-muted/10 p-4 hover:bg-muted/60 dark:hover:bg-muted/30 transition-all cursor-pointer"
+                      className="group relative rounded-2xl bg-muted/30 dark:bg-muted/10 p-4 hover:bg-fill-hover dark:hover:bg-muted/30 transition-all cursor-pointer"
                     >
                       <button type="button"
                         onClick={() => {
@@ -133,11 +133,11 @@ export function TemplatePicker({ open, onOpenChange, onSelect, onDeleteCustom, c
                             {template.description}
                           </div>
                           <div className="flex items-center gap-2 mt-1.5">
-                            <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
+                            <span className="text-2xs uppercase tracking-wider text-muted-foreground/60 font-medium">
                               {template.category}
                             </span>
                             {template.content.length > 0 && (
-                              <span className="text-[10px] text-muted-foreground/40">
+                              <span className="text-2xs text-muted-foreground/40">
                                 {template.content.length} node{template.content.length !== 1 ? "s" : ""}
                               </span>
                             )}

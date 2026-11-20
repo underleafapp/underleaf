@@ -99,7 +99,7 @@ type LegacyFocusHandler = (event: { preventDefault: () => void }) => void
 type PopoverContentProps = PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor" | "collisionAvoidance" | "collisionBoundary" | "collisionPadding"
   > & {
     asChild?: boolean
     /** Radix-shaped focus hooks retained for editor integrations. */
@@ -115,6 +115,9 @@ function PopoverContent({
   side,
   sideOffset = 4,
   anchor,
+  collisionAvoidance,
+  collisionBoundary,
+  collisionPadding,
   asChild,
   children,
   onOpenAutoFocus,
@@ -155,6 +158,9 @@ function PopoverContent({
         alignOffset={alignOffset}
         sideOffset={sideOffset}
         side={side}
+        collisionAvoidance={collisionAvoidance}
+        collisionBoundary={collisionBoundary}
+        collisionPadding={collisionPadding}
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"

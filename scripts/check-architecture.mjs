@@ -53,7 +53,34 @@ function isNonProductionSource(file) {
 // The ratchet policies also record a per-file count. That keeps the baseline
 // readable and makes harmless line movement safe while still failing any
 // increase in legacy glue until the file is migrated.
+// Design-system guard (docs/design-system.md): app UI takes colors and type
+// sizes from the tokens in src/index.css. Marketing pages, vendored kits and
+// the miniature page thumbnails are drawn deliberately off the scale.
+const DESIGN_EXEMPT = /^src\/(?:vendor|components\/landing|components\/kibo-ui|features\/legal)\/|^src\/routes\/(?:index|terms|privacy|blog[\w.$-]*)\.tsx$|^src\/components\/(?:page-preview|pricing-section|testimonial|fluid-gradient-text|dot-grid-spotlight|legal-page-layout)\.tsx$|^src\/components\/ui\/cta-section\.tsx$/
+function isDesignGuarded(file) {
+  return file.startsWith("src/") && file.endsWith(".tsx") && !DESIGN_EXEMPT.test(file)
+}
+
 const SOURCE_POLICY_RULES = [
+  {
+    name: "design-raw-palette-color",
+    pattern: /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|decoration|shadow|caret|accent)-(?:neutral|zinc|gray|slate|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g,
+    ratchet: "count",
+    files: isDesignGuarded,
+  },
+  {
+    // Buttons, fields, tabs and chips share one shape (rounded-md); round is for switches, swatches and avatars.
+    name: "design-pill-control",
+    pattern: /<(?:Button|button|Input|input|DropdownMenuTrigger|SheetTrigger|TabsTrigger|SelectTrigger|Link)\b[^\n]*?\brounded-full\b/g,
+    ratchet: "count",
+    files: isDesignGuarded,
+  },
+  {
+    name: "design-arbitrary-font-size",
+    pattern: /\btext-\[\d+(?:\.\d+)?(?:px|rem|em)\]/g,
+    ratchet: "count",
+    files: isDesignGuarded,
+  },
   {
     name: "renderer-generic-ipc",
     pattern: /(?<![.\w])(?:invoke|on)\s*\(\s*["']/g,

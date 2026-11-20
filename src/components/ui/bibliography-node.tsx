@@ -3,7 +3,8 @@
 import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorRef, useEditorSelector, useReadOnly } from 'platejs/react';
-import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITATION_STYLES, type BibliographyEntry } from '@underleaf/document-core/references';
+import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITATION_STYLES, type BibliographyEntry, type CitationStyle } from '@underleaf/document-core/references';
+import { bibliographyRunsText, formatBibliographyRuns } from '@underleaf/document-core/bibliography-format';
 import { isNumericCitationStyle } from '@underleaf/document-core/citation-format';
 import { BibliographyEntryForm } from '@/components/ui/bibliography-entry-form';
 import { cn } from '@/lib/utils';
@@ -13,7 +14,7 @@ import { BracesIcon, PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/plate/button';
 import { useDocumentStore } from '@/editor/document/store';
-import { entryToDraft, summarizeEntry } from '@/editor/features/references/bibliography-fields';
+import { entryToDraft } from '@/editor/features/references/bibliography-fields';
 import { findCitesOf, renameCiteKey } from '@/components/editor/reference-transforms';
 import { numberingFor } from '@/editor/features/references/numbering';
 
@@ -131,7 +132,7 @@ export function BibliographyElement(props: PlateElementProps) {
               onChange={(event) => setTitle(event.target.value)}
               onBlur={() => { if (title !== null && title !== savedTitle) commit({ title }); setTitle(null); }}
               onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-              className="-ml-1.5 mr-auto h-7 max-w-64 border-transparent bg-transparent px-1.5 text-base font-semibold shadow-none hover:bg-muted/50 focus-visible:bg-muted/50 dark:bg-transparent"
+              className="-ml-1.5 mr-auto h-7 max-w-64 border-transparent bg-transparent px-1.5 text-base font-semibold shadow-none hover:bg-fill-hover focus-visible:bg-muted/50 dark:bg-transparent"
             />
           )}
           {!readOnly && (
@@ -170,7 +171,6 @@ export function BibliographyElement(props: PlateElementProps) {
             {entries!.length === 0 && editing !== 'new' && <p className="text-muted-foreground">No entries yet. Only cited entries appear in the PDF.</p>}
             <ul className="space-y-1">
               {entries!.map((entry) => {
-                const { who, year } = summarizeEntry(entry);
                 const position = order.indexOf(entry.key) + 1;
                 return (
                   <li key={entry.key}>
@@ -185,9 +185,10 @@ export function BibliographyElement(props: PlateElementProps) {
                         deleteWarning={confirmDelete === entry.key ? `${entry.key} is cited ${findCitesOf(editor.children, entry.key).length === 1 ? 'once' : `${findCitesOf(editor.children, entry.key).length} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.` : undefined}
                       />
                     ) : (
-                      <div className="group -mx-1.5 flex items-baseline gap-2 rounded-md px-1.5 py-0.5 hover:bg-muted/50">
+                      <div className="group -mx-1.5 flex items-baseline gap-2 rounded-md px-1.5 py-0.5 hover:bg-fill-hover">
                         <span className="w-6 shrink-0 text-xs tabular-nums text-muted-foreground" title={position ? (numeric ? 'Citation number' : 'Cited') : 'Never cited'}>{position && numeric ? position : position ? '•' : '–'}</span>
-                        <span className="min-w-0 flex-1 truncate text-foreground/85">{[who, year && `(${year})`, entry.title].filter(Boolean).join(' ')}</span>
+                        {/* The entry as the chosen style prints it. */}
+                        <span className="min-w-0 flex-1">{bibliographyRunsText(formatBibliographyRuns(entry, style as CitationStyle))}</span>
                         <span className="hidden shrink-0 font-mono text-xs text-muted-foreground group-hover:inline">{entry.key}</span>
                         {!readOnly && <Button {...uiProps} type="button" variant="ghost" size="sm" aria-label={`Edit ${entry.key}`} onClick={() => setEditing(entry.key)} className={`${toolbarButton} opacity-0 group-hover:opacity-100 focus-visible:opacity-100`}>Edit</Button>}
                       </div>

@@ -23,7 +23,7 @@ export async function renderMermaidAsset(source: string, theme: unknown, signal?
 }
 
 /** Render a drawing as SVG for print; Chromium draws eraser strokes as SVG masks. */
-export async function renderDrawingAsset(strokes: unknown[]): Promise<RenderedMedia> {
-  const rendered = renderDrawingSvg(strokes)
+export async function renderDrawingAsset(strokes: unknown[], ink?: string): Promise<RenderedMedia> {
+  const rendered = renderDrawingSvg(strokes, undefined, { ink })
   return { file: drawingSvgToFile(rendered.svg), ext: "svg" }
 }

@@ -66,7 +66,8 @@ export interface ApiRequestOptions extends RequestInit {
   /** Let fire-and-forget telemetry preserve the native network error. */
   wrapNetworkErrors?: boolean
   timeoutMs?: number
-  responseType?: "json" | "blob" | "arrayBuffer"
+  /** `stream` resolves to the response body unread, for responses that arrive over time. */
+  responseType?: "json" | "blob" | "arrayBuffer" | "stream"
 }
 
 function defaultCredentials(): RequestCredentials {
@@ -153,6 +154,10 @@ async function performApiRequest<T>(path: string, options: ApiRequestOptions): P
     if (error instanceof DOMException && error.name === "AbortError") throw error
     if (!wrapNetworkErrors) throw error
     throw new ApiError(error instanceof Error ? error.message : String(error), 0, { code: "NETWORK_ERROR" }, undefined, error)
+  }
+  if (response.ok && responseType === "stream") {
+    if (!response.body) throw new ApiError("The response has no body", response.status, {})
+    return response.body as T
   }
   const body = response.ok && responseType === "arrayBuffer" ? await response.arrayBuffer() : response.ok && responseType === "blob" ? await response.blob() : skipBody && response.ok ? undefined : await decodeBody(response)
   const traceId = response.headers?.get("x-trace-id") ?? undefined

@@ -23,7 +23,7 @@ describe('Caption and CaptionTextarea resilience', () => {
     })
 
     expect(() => render(<Plate editor={editor}><PlateContent /></Plate>)).not.toThrow()
-    const textarea = screen.getByPlaceholderText('Write a caption...') as HTMLTextAreaElement
+    const textarea = screen.getByPlaceholderText('Write a caption…') as HTMLTextAreaElement
     expect(textarea.value).toBe('My string caption')
   })
 
@@ -98,7 +98,7 @@ describe('Caption and CaptionTextarea resilience', () => {
     })
 
     render(<Plate editor={editor}><PlateContent /></Plate>)
-    const textarea = screen.getByPlaceholderText('Write a caption...') as HTMLTextAreaElement
+    const textarea = screen.getByPlaceholderText('Write a caption…') as HTMLTextAreaElement
     expect(textarea.value).toBe('Canonical caption')
   })
 
@@ -117,7 +117,7 @@ describe('Caption and CaptionTextarea resilience', () => {
     })
 
     render(<Plate editor={editor}><PlateContent /></Plate>)
-    const textarea = screen.getByPlaceholderText('Write a caption...') as HTMLTextAreaElement
+    const textarea = screen.getByPlaceholderText('Write a caption…') as HTMLTextAreaElement
     act(() => {
       fireEvent.change(textarea, { target: { value: 'Updated caption' } })
     })

@@ -62,22 +62,22 @@ export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose }: Sid
     <>
       <div className="shrink-0 border-t border-border/40 p-3">
         {user && user.plan !== "premium" && (
-          <Button variant="secondary" onClick={() => void handleUpgrade()} disabled={upgrading} className="w-full h-8.5 mb-2 text-xs font-medium rounded-lg">
+          <Button variant="secondary" onClick={() => void handleUpgrade()} disabled={upgrading} className="w-full h-8 mb-2 text-xs font-medium rounded-md">
             {upgrading ? "Opening checkout…" : "Start Free Trial"}
           </Button>
         )}
         <div className="flex items-center justify-between gap-1">
           <div className="flex items-center gap-1">
-            <button type="button" onClick={onImport} title="Import document" aria-label="Import document" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <button type="button" onClick={onImport} title="Import document" aria-label="Import document" className="size-8 flex items-center justify-center rounded-md hover:bg-fill-hover text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
               <UploadSimpleIcon className="size-4" />
             </button>
-            <button type="button" onClick={onOpenTemplates} title="Templates" aria-label="Templates" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <button type="button" onClick={onOpenTemplates} title="Templates" aria-label="Templates" className="size-8 flex items-center justify-center rounded-md hover:bg-fill-hover text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
               <SquaresFourIcon className="size-4" />
             </button>
           </div>
           {user ? (
             <DropdownMenu>
-              <DropdownMenuTrigger title="Profile" aria-label="Profile" className="size-8 flex items-center justify-center rounded-lg hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 cursor-pointer transition-colors outline-none">
+              <DropdownMenuTrigger title="Profile" aria-label="Profile" className="size-8 flex items-center justify-center rounded-md hover:bg-fill-hover cursor-pointer transition-colors outline-none">
                 <Avatar className="size-6 shrink-0">
                   {user.avatar_url ? <AvatarImage src={user.avatar_url} alt={user.name ?? user.email} /> : <AvatarFallback className="text-xs">{(user.name ?? user.email).charAt(0).toUpperCase()}</AvatarFallback>}
                 </Avatar>
@@ -104,13 +104,13 @@ export function SidebarAccountFooter({ onImport, onOpenTemplates, onClose }: Sid
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs w-full h-8.5 rounded-lg" onClick={() => { onClose?.(); setSignInOpen(true) }}>
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs w-full h-8 rounded-md" onClick={() => { onClose?.(); setSignInOpen(true) }}>
               <SignInIcon data-icon="inline-start" className="size-3.5" />Sign in
             </Button>
           )}
         </div>
       </div>
-      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to sync your drafts and unlock more features." />
+      <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} title="Sign in to Underleaf" description="Sign in to save and sync your documents." />
     </>
   )
 }

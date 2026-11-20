@@ -319,7 +319,7 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
   return entries
 }
 
-/** `Table: caption {#id}` before a table (or, as pandoc also allows, right after it) names and captions it. */
+/** `Table: caption {#id}` before a table (or, as pandoc also allows, right after it, where `: caption` works too) names and captions it. */
 function mergeTableCaptions(entries: Entry[]): Entry[] {
   const result: Entry[] = []
   const captionText = (entry: Entry | undefined) => entry && entry.node.type === "p" && entry.node.listStyleType === undefined ? plainText(entry.node.children) : ""
@@ -328,8 +328,8 @@ function mergeTableCaptions(entries: Entry[]): Entry[] {
     const next = entries[index + 1]
     const text = captionText(entry)
     const following = captionText(next)
-    if (entry.node.type === "table" && entry.node.caption === undefined && /^Table:/.test(following) && entries[index + 2]?.node.type !== "table") {
-      const caption = following.replace(/^Table:\s*/, "").trim()
+    if (entry.node.type === "table" && entry.node.caption === undefined && /^(?:Table:|:\s)/.test(following) && entries[index + 2]?.node.type !== "table") {
+      const caption = following.replace(/^(?:Table)?:\s*/, "").trim()
       const table: Entry = { ...entry, node: { ...entry.node } }
       if (caption) table.node.caption = [{ text: caption }]
       if (next!.id) table.id = next!.id

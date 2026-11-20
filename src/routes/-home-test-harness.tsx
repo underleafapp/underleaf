@@ -33,7 +33,8 @@ vi.mock("@/editor/document/repository", () => ({
   duplicateDraft: vi.fn(),
 }))
 
-vi.mock("@/lib/draft-preview", () => ({
+vi.mock("@/lib/draft-preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/draft-preview")>()),
   loadDraftPreview: vi.fn(),
 }))
 

@@ -176,7 +176,7 @@ function DrawingElementBase({
 const DRAWING_TOOL_SELECTOR = '.sd, [class*="Toolbar_"], [class*="ToolMenu_"], [class*="MorphBar_"], [class*="BarSlider_"], [class*="HexField_"]';
 
 function DrawingPreview({ svg }: { svg: string }) {
-  return <div className="svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div className="ul-drawing svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 export const DrawingElement = withHOC(ResizableProvider, DrawingElementBase);

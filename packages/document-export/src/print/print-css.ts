@@ -28,7 +28,8 @@ function cssString(value: string): string {
 }
 
 /** A diagonal, translucent word as an SVG page background (text is escaped to letters, digits and spaces). */
-function watermarkDataUri(text: string): string {
+/** The watermark as a page-sized SVG, also drawn on the editor's sheets. */
+export function watermarkDataUri(text: string): string {
   const safe = text.replace(/[^\p{L}\p{N} ]/gu, "")
   const size = Math.min(150, Math.max(40, Math.floor(1000 / Math.max(safe.length, 4))))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" preserveAspectRatio="none"><text x="105" y="148" text-anchor="middle" dominant-baseline="middle" transform="rotate(-45 105 148)" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${size / 6}" fill="#000" fill-opacity="0.07">${safe}</text></svg>`

@@ -303,11 +303,12 @@ describe("AppSidebar", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it("renders a pill search bar right above the New document button", () => {
+  it("renders the search field, shaped like every other field, right above the New document button", () => {
     renderSidebar()
     const searchInput = screen.getByRole("textbox", { name: /Search documents and guides/i })
     const newDocButton = screen.getByRole("button", { name: /New document/i })
-    expect(searchInput.className).toContain("rounded-full")
+    expect(searchInput.className).toContain("rounded-md")
+    expect(searchInput.className).not.toContain("rounded-full")
     expect(searchInput.compareDocumentPosition(newDocButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -353,7 +354,7 @@ describe("AppSidebar", () => {
     )
     await waitFor(() => {
       const docItem = screen.getByText("Project Proposal").closest(".group")
-      expect(docItem?.className).toContain("bg-neutral-200/80")
+      expect(docItem?.className).toContain("bg-fill-pressed")
     })
   })
 

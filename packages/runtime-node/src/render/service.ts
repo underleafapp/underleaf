@@ -10,9 +10,10 @@ import type {
   RenderService,
 } from "@underleaf/application-core/render"
 import { documentRevision } from "@underleaf/document-core/digest"
+import { parseFrontMatter } from "@underleaf/document-core/front-matter"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/fonts"
-import { plateToMarkdown } from "@underleaf/document-export/headless-markdown"
+import { underleafMarkdown } from "@underleaf/document-export/headless-underleaf-markdown"
 import { createHtmlCodec } from "@underleaf/document-export/html"
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT, HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
 import { RuntimeError, checkAbort } from "../errors"
@@ -325,7 +326,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
 
         if (parsedOptions.format === "markdown") {
           const content = contentWithEmbeddedAssets(document.content, renderAssets)
-          const text = plateToMarkdown(content, { variables: document.variables })
+          const text = underleafMarkdown.exportDocument(content, { frontMatter: parseFrontMatter(document.publishing.frontMatter), variables: document.variables })
           checkAbort(context?.signal)
           return makeGeneratedArtifact(request, document, {
             fileName: `${stem}.md`, mimeType: MIME_BY_FORMAT.markdown, bytes: UTF8.encode(text),

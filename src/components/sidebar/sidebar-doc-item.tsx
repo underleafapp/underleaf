@@ -16,35 +16,10 @@ import {
 import type { DraftMeta } from "@/editor/document/repository"
 import { cn } from "@/lib/utils"
 
-export const DOC_ICON_COLORS = [
-  "text-blue-500 dark:text-blue-400",
-  "text-purple-500 dark:text-purple-400",
-  "text-amber-500 dark:text-amber-400",
-  "text-emerald-500 dark:text-emerald-400",
-  "text-rose-500 dark:text-rose-400",
-  "text-indigo-500 dark:text-indigo-400",
-] as const
-
-export function getDocIconColor(colorIndex?: number, docId?: string): string {
-  if (typeof colorIndex === "number" && !Number.isNaN(colorIndex)) {
-    return DOC_ICON_COLORS[Math.abs(colorIndex) % DOC_ICON_COLORS.length]
-  }
-  if (docId) {
-    let hash = 0
-    for (let i = 0; i < docId.length; i++) {
-      hash = ((hash << 5) - hash) + docId.charCodeAt(i)
-      hash |= 0
-    }
-    return DOC_ICON_COLORS[Math.abs(hash) % DOC_ICON_COLORS.length]
-  }
-  return DOC_ICON_COLORS[0]
-}
-
 export interface SidebarDocItemProps {
   doc: DraftMeta
   isSelected?: boolean
   isPinned?: boolean
-  colorIndex?: number
   onSelect: () => void
   onTogglePin: (e: React.MouseEvent) => void
   onRename: () => void
@@ -56,7 +31,6 @@ export function SidebarDocItem({
   doc,
   isSelected,
   isPinned,
-  colorIndex,
   onSelect,
   onTogglePin,
   onRename,
@@ -64,7 +38,6 @@ export function SidebarDocItem({
   onDelete,
 }: SidebarDocItemProps) {
   const documentIsSelected = Boolean(isSelected)
-  const docColorClass = getDocIconColor(colorIndex, doc.id)
 
   return (
     <div className="select-none">
@@ -80,18 +53,15 @@ export function SidebarDocItem({
           }
         }}
         className={cn(
-          "group relative flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-lg text-[13px] transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.98] cursor-pointer select-none",
+          "group relative flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-md text-ui transition-[color,background-color,transform] duration-100 ease-out active:scale-[0.98] cursor-pointer select-none",
           documentIsSelected
-            ? "bg-neutral-200/80 dark:bg-neutral-800/80 text-foreground dark:text-white"
-            : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80"
+            ? "bg-fill-pressed text-foreground dark:text-white"
+            : "hover:bg-fill-hover text-foreground/80"
         )}
       >
         <FileTextIcon
           weight={documentIsSelected ? "fill" : "regular"}
-          className={cn(
-            "size-3.5 shrink-0",
-            docColorClass
-          )}
+          className={cn("size-3.5 shrink-0", documentIsSelected ? "text-foreground" : "text-ink-faint")}
         />
 
         <span className="truncate flex-1 min-w-0" title={doc.title || "Untitled"}>
@@ -110,7 +80,7 @@ export function SidebarDocItem({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`Options for ${doc.title || "Untitled"}`}
-              className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-300/60 dark:hover:bg-neutral-700/60 text-muted-foreground hover:text-foreground transition-colors outline-none cursor-pointer"
+              className="size-5 flex items-center justify-center rounded-md hover:bg-fill-pressed text-muted-foreground hover:text-foreground transition-colors outline-none cursor-pointer"
             >
               <DotsThreeIcon className="size-3.5" weight="bold" />
             </DropdownMenuTrigger>

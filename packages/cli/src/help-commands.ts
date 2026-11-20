@@ -56,7 +56,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   "mcp serve": {
     summary: "Run the MCP server over stdio (agents start this; you rarely run it yourself).",
-    description: "stdout carries protocol messages only. --root limits which local files the agent may touch. --tools core offers only the document, apply, read, render and history tools, roughly halving the tool list the agent reads every turn.",
+    description: "stdout carries protocol messages only. --root limits which local files the agent may touch. --tools core offers only the document, apply, read, render and history tools, roughly halving the tool list the agent reads every turn. --no-editor leaves out the localhost editor and its links; the editor's own agent panel starts the server this way.",
     examples: ["underleaf mcp serve --root ./project", "underleaf mcp serve --root ./project --tools core"],
     guide: "mcp",
   },
@@ -365,7 +365,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   open: {
     summary: "Edit a document in the browser: local files on this computer, cloud ones on underleaf.xyz.",
-    description: "For a local file, serves the full editor (with its PDF pane) from 127.0.0.1 with no account and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
+    description: "For a local file, serves the full editor (with its PDF pane) from 127.0.0.1 with no account and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second, and the side panel's Agent tab can ask Claude Code or Codex, if installed, to work on the file. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
     examples: [`underleaf open ${T}`, `underleaf open ${T} --no-launch`, "underleaf open --target cloud:default/<document-id>"],
     guide: "open",
   },

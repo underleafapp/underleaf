@@ -114,19 +114,19 @@ const PageStrip = memo(function PageStrip({
   onSelect: (pageNumber: number) => void
 }) {
   return (
-    <button type="button" onClick={() => onSelect(info.number)} className={cn("w-full text-left rounded-md p-1 transition-colors", active ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-muted/60")}>
+    <button type="button" onClick={() => onSelect(info.number)} className={cn("w-full text-left rounded-md p-1 transition-colors", active ? "bg-primary/10 ring-1 ring-primary/40" : "hover:bg-fill-hover")}>
       <div className="rounded-md border bg-muted/40 overflow-hidden">
         <Page pageNumber={info.number} width={120} renderTextLayer={false} renderAnnotationLayer={false} loading={null} />
       </div>
       <div className="flex items-center gap-1 px-0.5 pt-1">
-        <span className="text-[10px] text-muted-foreground">p.{info.number}</span>
-        <span className="text-[10px] text-muted-foreground">·</span>
-        <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 truncate">
-          {info.engine === "vision" && <SparkleIcon className="size-2.5 shrink-0" weight="fill" />}
+        <span className="text-2xs text-muted-foreground">p.{info.number}</span>
+        <span className="text-2xs text-muted-foreground">·</span>
+        <span className="text-2xs text-muted-foreground flex items-center gap-0.5 truncate">
+          {info.engine === "vision" && <SparkleIcon className="size-2.5 shrink-0" />}
           {info.engine === "blank" && <GhostIcon className="size-2.5 shrink-0" weight="fill" />}
           {ENGINE_LABELS[info.engine]}
         </span>
-        {itemCount > 0 && <span className="text-[10px] text-muted-foreground">· {itemCount}</span>}
+        {itemCount > 0 && <span className="text-2xs text-muted-foreground">· {itemCount}</span>}
       </div>
     </button>
   )
@@ -373,7 +373,7 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
                 </div>
                 {selectedInfo && <div className="rounded-lg border bg-background p-3 space-y-2">
                   <div className="flex items-center gap-2">
-                    {selectedInfo.engine === "vision" && <SparkleIcon className="size-4 text-amber-500" weight="fill" />}
+                    {selectedInfo.engine === "vision" && <SparkleIcon className="size-4 text-muted-foreground" />}
                     {selectedInfo.engine === "blank" && <GhostIcon className="size-4 text-muted-foreground" weight="fill" />}
                     <span className="text-sm font-medium">{ENGINE_LABELS[selectedInfo.engine]}</span>
                   </div>
@@ -389,7 +389,7 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
                   <div className="flex items-center justify-between gap-2 sticky top-0 bg-background/95 backdrop-blur z-10 py-1">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-medium text-muted-foreground">Page {selectedPage}</span>
-                      {selectedInfo?.engine === "vision" && <Badge variant="secondary" className="gap-1 text-[10px]"><SparkleIcon className="size-3" /> AI</Badge>}
+                      {selectedInfo?.engine === "vision" && <Badge variant="secondary" className="gap-1 text-2xs"><SparkleIcon className="size-3" /> AI</Badge>}
                     </div>
                     <div className="flex items-center gap-1">
                       <Button variant="ghost" size="xs" onClick={() => setExcluded(new Set())}>Keep all</Button>
@@ -403,12 +403,12 @@ export function PdfImportReviewDialog(props: PdfImportReviewDialogProps) {
                     const Icon = itemIcon(item.kind)
                     const excludedItem = excluded.has(index)
                     const editable = importItemEditableValue(item) !== null
-                    return <div key={index} className={cn("rounded-md border p-2 transition-colors", excludedItem ? "opacity-50" : "hover:bg-muted/50")}>
+                    return <div key={index} className={cn("rounded-md border p-2 transition-colors", excludedItem ? "opacity-50" : "hover:bg-fill-hover")}>
                       <div className="flex items-start gap-2">
                         <Checkbox checked={!excludedItem} onCheckedChange={() => toggle(index)} className="mt-0.5" aria-label={`Keep ${IMPORT_ITEM_LABELS[item.kind]}`} />
                         <Icon className="size-4 mt-0.5 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2"><span className="text-sm font-medium">{IMPORT_ITEM_LABELS[item.kind]}</span><Badge className={cn("text-[10px]", importConfidenceTone(item.confidence))}>{importConfidenceLabel(item.confidence)}</Badge></div>
+                          <div className="flex items-center gap-2"><span className="text-sm font-medium">{IMPORT_ITEM_LABELS[item.kind]}</span><Badge className={cn("text-2xs", importConfidenceTone(item.confidence))}>{importConfidenceLabel(item.confidence)}</Badge></div>
                           <p className="text-xs text-muted-foreground line-clamp-3 break-words whitespace-pre-wrap">{importItemPreview(item)}</p>
                         </div>
                         {editable && <Button variant="ghost" size="icon-xs" aria-label={`Edit ${IMPORT_ITEM_LABELS[item.kind]}`} onClick={() => beginEdit(displayItem)}><PencilIcon className="size-3.5" /></Button>}

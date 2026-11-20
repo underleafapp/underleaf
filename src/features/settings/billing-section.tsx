@@ -51,7 +51,7 @@ export function BillingSection() {
     }
     const label = status === "past_due" ? "Past due" : status === "on_hold" ? "On hold" : status
     return (
-      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${styles[status] ?? "bg-muted text-muted-foreground"}`}>
+      <span className={`px-1.5 py-0.5 rounded-[4px] text-xs font-medium capitalize ${styles[status] ?? "bg-muted text-muted-foreground"}`}>
         {label}
       </span>
     )
@@ -69,9 +69,9 @@ export function BillingSection() {
               </p>
             </div>
             {isPremium && sub ? statusBadge(sub.status) : isPremium ? (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">Premium</span>
+              <span className="px-1.5 py-0.5 rounded-[4px] text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">Premium</span>
             ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">Free</span>
+              <span className="px-1.5 py-0.5 rounded-[4px] text-xs font-medium bg-muted text-muted-foreground">Free</span>
             )}
           </div>
           {sub && (
@@ -92,7 +92,7 @@ export function BillingSection() {
               <SettingRow label="Current period"
                 description={`${new Date(sub.currentPeriodStart * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(sub.currentPeriodEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
                 control={
-                  <Button variant="secondary" className="text-xs gap-1.5 rounded-full" onClick={handlePortal} disabled={loading === "portal"}>
+                  <Button variant="secondary" className="gap-1.5" onClick={handlePortal} disabled={loading === "portal"}>
                     {loading === "portal" ? <SpinnerGapIcon className="size-3.5 animate-spin" /> : <CreditCardIcon className="size-3.5" />}
                     Manage
                   </Button>
@@ -113,7 +113,7 @@ export function BillingSection() {
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Cloud drafts</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Basic templates</li>
                 </ul>
-                <Button variant="secondary" className="w-full text-xs rounded-full" disabled>Current plan</Button>
+                <Button variant="secondary" className="w-full" disabled>Current plan</Button>
               </div>
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-900/10 p-3 space-y-2">
                 <p className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wider">Premium</p>
@@ -125,15 +125,15 @@ export function BillingSection() {
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Unlimited images & blocks</li>
                   <li className="flex items-center gap-1.5"><CheckIcon className="size-3 text-green-500" weight="bold" />Higher DOCX limits</li>
                 </ul>
-                <p className="text-[11px] text-muted-foreground/70">Charged in your local currency when supported.</p>
-                <Button size="sm" className="w-full text-xs gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
+                <p className="text-2xs text-muted-foreground/70">Charged in your local currency when supported.</p>
+                <Button size="sm" className="w-full gap-1.5" onClick={() => handleUpgrade("monthly")} disabled={loading !== null}>
                   {loading === "monthly" && <SpinnerGapIcon className="size-3.5 animate-spin" />}
                   Start free trial
                 </Button>
               </div>
             </div>
             <p className="text-xs text-center text-muted-foreground/60">
-              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra is coming soon with maximum AI limits and more.")}>
+              <span className="underline underline-offset-2 cursor-pointer hover:text-foreground transition-colors" onClick={() => toast("Ultra isn’t available yet.")}>
                 Ultra tier
               </span> coming soon with maximum AI limits.
             </p>

@@ -55,13 +55,13 @@ function renderNodePreview(content: TemplateDefinition["content"]): ReactNode {
       {visible.map(([type, count]) => (
         <span
           key={type}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/60 dark:bg-muted/20 text-[10px] font-medium text-muted-foreground/80 leading-tight"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-muted/60 dark:bg-muted/20 text-2xs font-medium text-muted-foreground/80 leading-tight"
         >
           {getNodePreviewLabel(type, count)}
         </span>
       ))}
       {remaining > 0 && (
-        <span className="text-[10px] text-muted-foreground/40 px-1">
+        <span className="text-2xs text-muted-foreground/40 px-1">
           +{remaining} more
         </span>
       )}
@@ -106,11 +106,11 @@ export function TemplateCard({ template, onUse, onPreview, onUpvote, showUpvote,
           {renderNodePreview(template.content)}
 
           <div className="flex items-center gap-2 pt-0.5">
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+            <Badge variant="secondary" className="text-2xs px-1.5 py-0 h-4 font-normal">
               {categoryLabels[template.category] || template.category}
             </Badge>
             {template.author && (
-              <span className="text-[10px] text-muted-foreground/50 truncate">
+              <span className="text-2xs text-muted-foreground/50 truncate">
                 by {template.author.name}
               </span>
             )}

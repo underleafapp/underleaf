@@ -89,7 +89,7 @@ export function RemoteCursorOverlay({ editor }: { editor: PlateEditor }) {
           >
             <div className="absolute -top-[3px] -left-[2px] size-[6px] rounded-full" style={{ backgroundColor: cursor.color }} />
             <div
-              className="absolute bottom-full left-0 mb-[3px] whitespace-nowrap rounded-[3px] rounded-bl-none px-1.5 py-px text-[11px] leading-4 font-medium text-white shadow-sm transition-opacity duration-200"
+              className="absolute bottom-full left-0 mb-[3px] whitespace-nowrap rounded-[3px] rounded-bl-none px-1.5 py-px text-2xs leading-4 font-medium text-white shadow-sm transition-opacity duration-200"
               style={{ backgroundColor: cursor.color, opacity: cursor.showLabel ? 1 : 0 }}
             >
               {cursor.name}

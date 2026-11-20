@@ -76,6 +76,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   watch: "render: keep re-rendering the PDF (default <name>.pdf beside the file) every time the file changes. preview: serve a live preview on localhost that updates every time the file changes.",
   port: "Port for 'preview --watch' (default 4729, or a free port if that one is taken). An explicit port must be free.",
   "no-launch": "Print the URL without opening a browser.",
+  "no-editor": "Don't host the local editor or return editor links (for agents started from an editor that is already open).",
   against: "check: a format spec to check the document against: a built-in id (generic-article, generic-conference-two-column, generic-thesis) or the path to a spec JSON file. Prints every rule the document breaks and exits non-zero while any is an error.",
   "no-render": "check --against: do not render; rules that need a rendered page (page count, layout overflow) are reported as skipped.",
   remove: "Remove the Underleaf registration (and the skill).",
