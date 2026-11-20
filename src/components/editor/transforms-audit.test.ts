@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPlateEditor } from 'platejs/react'
 import { BaseCodeBlockPlugin } from '@platejs/code-block'
 import { BlockSelectionPlugin } from '@platejs/selection/react'
-import { getBlockType, insertionAfterCurrentTopLevelBlock, moveSelectedBlocks, setBlockType } from './transforms'
+import { getBlockType, insertBlock, insertionAfterCurrentTopLevelBlock, moveSelectedBlocks, setBlockType } from './transforms'
 const p = (id: string, text = id) => ({ id, type: 'p', children: [{ text }] })
 const editorAt = (nodes = [p('a'), p('b'), p('c')]) => {
   const editor = createPlateEditor({ plugins: [BaseCodeBlockPlugin], value: nodes })
@@ -61,4 +61,17 @@ it('B08: a block selected before dragging moves using its current stable identit
   vi.spyOn(editor, 'getApi').mockImplementation((plugin: any) => plugin === BlockSelectionPlugin ? { blockSelection: { getNodes: () => [[selected, [0]]], set: vi.fn() } } as any : api(plugin))
   moveSelectedBlocks(editor, 'up')
   expect(editor.children.map(node => node.id)).toEqual(['b', 'a', 'c'])
+})
+
+it('T20: a chart typed into an empty paragraph replaces it and leaves the caret in a paragraph after it', () => {
+  let next = 0
+  const uuid = vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `00000000-0000-4000-8000-${String(next++).padStart(12, '0')}` as ReturnType<typeof crypto.randomUUID>)
+  const editor = editorAt([p('a'), p('slash', ''), p('end')])
+  editor.tf.select({ path: [1, 0], offset: 0 })
+  insertBlock(editor, 'barchart', { upsert: true })
+  expect(editor.children.map((node) => node.type)).toEqual(['p', 'barchart', 'p', 'p'])
+  expect(editor.selection?.anchor.path).toEqual([2, 0])
+  insertBlock(editor, 'mermaid', { upsert: true })
+  expect(editor.children.map((node) => node.type)).toEqual(['p', 'barchart', 'mermaid', 'p', 'p'])
+  uuid.mockRestore()
 })

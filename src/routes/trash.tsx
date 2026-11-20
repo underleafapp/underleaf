@@ -132,12 +132,12 @@ function TrashPage() {
                     onClick={() => handleSidebarVisibility(true)}
                     aria-label="Show sidebar"
                     title="Show sidebar"
-                    className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 shrink-0"
+                    className="hidden md:flex size-8 items-center justify-center rounded-md hover:bg-fill-hover transition-colors text-foreground/70 shrink-0"
                   >
                     <SidebarSimpleIcon className="size-4" />
                   </button>
                 )}
-                <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-colors text-foreground/70 -ml-1 shrink-0">
+                <SheetTrigger className="md:hidden size-8 flex items-center justify-center rounded-md hover:bg-fill-hover transition-colors text-foreground/70 -ml-1 shrink-0">
                   <ListIcon className="size-5" />
                 </SheetTrigger>
                 <div className="min-w-0">

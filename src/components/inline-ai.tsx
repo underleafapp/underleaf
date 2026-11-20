@@ -111,7 +111,7 @@ function InlineAiPanel({
           onKeyDown={(e) => {
             if (e.key === "Enter") submitCustom()
           }}
-          placeholder="Describe what you want..."
+          placeholder="What should change?"
           className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={loading !== null || proposedChange !== null}
         />
@@ -137,7 +137,7 @@ function InlineAiPanel({
                 size="xs"
                 onClick={() => onAction(action.id)}
                 disabled={loading !== null || proposedChange !== null}
-                className="h-5 text-[11px] px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
+                className="h-5 text-2xs px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
               >
                 {loading === action.id ? (
                   <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
@@ -242,7 +242,7 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSubmit()
           }}
-          placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
+          placeholder={isEmpty ? "Describe an equation, e.g. the quadratic formula" : "How should the equation change?"}
           className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={Boolean(loading) || proposedChange !== null}
         />
@@ -369,7 +369,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
           onKeyDown={(e) => {
             if (e.key === "Enter") submitCustom()
           }}
-          placeholder={hasSource ? "Describe how to change the diagram..." : "Describe the diagram you want... e.g. signup flow"}
+          placeholder={hasSource ? "How should the diagram change?" : "Describe a diagram, e.g. a sign-up flow"}
           className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
           disabled={pending || proposedChange !== null}
         />
@@ -393,7 +393,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
               size="xs"
               onClick={() => void handleSubmit(preset.prompt)}
               disabled={pending || proposedChange !== null}
-              className="h-5 text-[11px] px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
+              className="h-5 text-2xs px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
             >
               {pending ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : null}
               {preset.label}

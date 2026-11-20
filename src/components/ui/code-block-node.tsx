@@ -95,7 +95,7 @@ export function CodeBlockElement({
           />
         </div>
 
-        <pre className="overflow-x-auto px-4 py-3 max-md:pt-9 font-mono text-[13px] leading-relaxed [tab-size:2] print:break-inside-avoid">
+        <pre className="overflow-x-auto px-4 py-3 max-md:pt-9 font-mono text-ui leading-relaxed [tab-size:2] print:break-inside-avoid">
           <code>{props.children}</code>
         </pre>
       </div>
@@ -158,7 +158,7 @@ function CodeBlockCombobox({
             className="h-9"
             value={searchValue}
             onValueChange={(value) => setSearchValue(value)}
-            placeholder="Search language..."
+            placeholder="Search language…"
           />
           <CommandEmpty>No language found.</CommandEmpty>
 

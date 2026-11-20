@@ -55,7 +55,17 @@ export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "ap
 
 const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => {
   const node = createCustomDocumentNode(type);
-  insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+  if (!insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) return;
+  // Leave the caret in a paragraph after the new block: selected, a chart or diagram has no
+  // caret on the page, and the next keystroke would act on wherever the DOM selection fell.
+  // The insert selects the new block (its ID can be renumbered on the way in).
+  const index = editor.selection?.anchor.path[0];
+  if (index === undefined || editor.children[index]?.type !== type) return;
+  const next = editor.children[index + 1];
+  if (!next || next.type !== KEYS.p || !editor.api.isEmpty(next)) {
+    editor.tf.insertNodes({ ...editor.api.create.block({ type: KEYS.p }), id: crypto.randomUUID() }, { at: [index + 1] });
+  }
+  editor.tf.select(editor.api.start([index + 1])!);
 };
 
 const insertList = (editor: PlateEditor, type: string) => {

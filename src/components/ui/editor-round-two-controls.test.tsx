@@ -53,7 +53,7 @@ it('B90/B91: file captions have their own focus target and download uses native 
   setup([{ id: 'file', type: 'file', url: '/audit.txt', name: 'audit.txt', caption: [{ text: 'Caption' }], children: [{ text: '' }] }], MediaKit)
   const link = screen.getByRole('link', { name: 'audit.txt' })
   expect(link).toHaveAttribute('download', 'audit.txt')
-  expect(screen.getByPlaceholderText('Write a caption...').closest('a')).toBeNull()
+  expect(screen.getByPlaceholderText('Write a caption…').closest('a')).toBeNull()
 })
 it('B64/B65: link removal is named and invalid submissions explain what failed', async () => {
   const editor = createPlateEditor({ plugins: [LinkPlugin.withComponent(LinkElement)], value: [{ id: 'p', type: 'p', children: [{ text: '' }, { id: 'link', type: 'a', url: 'https://example.com', children: [{ text: 'Example' }] }, { text: '' }] }] })

@@ -32,7 +32,8 @@ function previewItem(node: Record<string, unknown>): DraftPreviewItem {
   return { kind, label: type, ...(text ? { text } : {}) }
 }
 
-function previewItems(content: unknown): DraftPreviewItem[] {
+/** Preview rows for any Plate value: a saved document's or a template's. */
+export function previewItemsFromContent(content: unknown): DraftPreviewItem[] {
   if (!Array.isArray(content)) return []
   return content
     .filter((node): node is Record<string, unknown> => Boolean(node && typeof node === "object" && !Array.isArray(node)))
@@ -48,5 +49,5 @@ export async function loadDraftPreview(id: string): Promise<DraftPreview | null>
     if (error instanceof ApiError) throw new Error(`Failed to load document preview (${error.status})`, { cause: error })
     throw error
   }
-  return { items: previewItems(data.content) }
+  return { items: previewItemsFromContent(data.content) }
 }

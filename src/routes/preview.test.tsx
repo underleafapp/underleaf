@@ -32,7 +32,7 @@ const documentValue = {
 describe("PreviewPage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    document.title = "Underleaf · Beautiful Documents"
+    document.title = "Underleaf"
     buildPrintViewMock.mockResolvedValue({ html: "<p>Hello</p>", diagnostics: [], sheetWidthPx: 794 })
   })
 
@@ -52,7 +52,7 @@ describe("PreviewPage", () => {
     view.rerender(<PreviewPage draftId="missing" />)
 
     expect(await screen.findByText("Document not found")).toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe("Underleaf · Beautiful Documents"))
+    await waitFor(() => expect(document.title).toBe("Underleaf"))
   })
 
   it("uses the default title when no document is specified", async () => {
@@ -60,7 +60,7 @@ describe("PreviewPage", () => {
     render(<PreviewPage />)
 
     expect(await screen.findByText("No document specified")).toBeInTheDocument()
-    expect(document.title).toBe("Underleaf · Beautiful Documents")
+    expect(document.title).toBe("Underleaf")
   })
 
   it("removes the previous preview when the document ID is cleared", async () => {

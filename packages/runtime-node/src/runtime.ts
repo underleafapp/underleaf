@@ -29,6 +29,7 @@ import { TemplateService } from "./templates/service"
 import { HistoryService } from "./history/service"
 import { DocumentCopyService } from "./copy/service"
 import { createLocalEditorHost } from "./local-editor/host"
+import { createLocalAgentHost } from "./agent-host/host"
 import { LocalTemplateStore } from "./templates/local-store"
 import type { LocalEditorMount } from "./local-editor/server"
 import { FileImportReviewStore } from "./import/review-store"
@@ -61,6 +62,12 @@ export interface NodeRuntimeOptions {
   editorMounts?: readonly LocalEditorMount[]
   /** Port the local editor tries first (falls back to a free one when taken). Default: a free port. */
   editorPort?: number
+  /**
+   * How to start this CLI (`[executable, ...entry]`). With it, the local
+   * editor can run Claude Code or Codex on the open file, giving them this
+   * CLI's MCP server.
+   */
+  agentLauncher?: readonly string[]
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
 
@@ -208,6 +215,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
     ...(options.editorMounts ? { mount: options.editorMounts } : {}),
     ...(options.editorPort !== undefined ? { port: options.editorPort, portFallback: true } : {}),
+    ...(options.agentLauncher?.length ? { agents: createLocalAgentHost({ root, launcher: options.agentLauncher }) } : {}),
     fontDirectories: async () => [await fontDirectory(options.fontDirectory, cacheDirectory)],
   })
   const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)

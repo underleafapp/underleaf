@@ -13,5 +13,5 @@ export function ExternalChangeIndicator() {
     return () => clearTimeout(timer)
   }, [change])
   if (!change) return null
-  return <span role="status" title={`Saved version ${change.version}${change.operationId ? ` · ${change.operationId}` : ""}`} className="block truncate text-[10px] font-normal text-muted-foreground">Updated from {change.actor}</span>
+  return <span role="status" title={`Saved version ${change.version}${change.operationId ? ` · ${change.operationId}` : ""}`} className="block truncate text-2xs font-normal text-muted-foreground">Updated from {change.actor}</span>
 }

@@ -6,6 +6,7 @@ import { actorForCli, type CliCommandHandler, type CliIO } from "./context"
 import { CliInputError, flagBoolean, flagValue, hasHelpOption, parseArguments, requestsJson, type ParsedArguments } from "./arguments"
 import { documentCommands } from "./commands/documents"
 import { connectClaude, connectCodex } from "./commands/connect"
+import { underleafLauncher } from "./launcher"
 import { runSetup } from "./commands/setup"
 import { runUpdate, versionResult } from "./commands/update"
 import { buildInfo } from "./distribution/build-info"
@@ -29,7 +30,7 @@ export interface CliRunnerOptions {
   argv?: readonly string[]
   io?: CliIO
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
-  createRuntime?: (options: { projectRoot: string; source: "cli" }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
+  createRuntime?: (options: { projectRoot: string; source: "cli"; agentLauncher?: readonly string[] }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
 }
 
@@ -168,7 +169,13 @@ async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void
   const tools = flagValue(args, "tools")
   if (tools !== undefined && tools !== "all" && tools !== "core") throw new CliInputError("--tools must be all or core.")
   const { runMcpServer } = await import("@underleaf/mcp-server/server")
-  await runMcpServer({ projectRoot: rootPath, ...(stateDirectory ? { stateDirectory } : {}), ...(tools ? { tools } : {}), ...(signal ? { signal } : {}) })
+  await runMcpServer({
+    projectRoot: rootPath,
+    ...(stateDirectory ? { stateDirectory } : {}),
+    ...(tools ? { tools } : {}),
+    ...(flagBoolean(args, "no-editor") ? { livePreview: false } : {}),
+    ...(signal ? { signal } : {}),
+  })
 }
 
 /** Run one CLI command without taking ownership of process exit. */
@@ -250,7 +257,9 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   const projectRoot = flagValue(args, "root") ?? process.cwd()
   let ownedRuntime: (UnderleafAgentRuntime & { close?: () => Promise<void> }) | undefined
   try {
-    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli" })
+    // The editor `open` serves can start Claude Code or Codex, which need this CLI's MCP server.
+    const agentLauncher = commandName(args) === "open" ? underleafLauncher() : undefined
+    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli", ...(agentLauncher ? { agentLauncher } : {}) })
     if (!options.runtime) ownedRuntime = runtime
     const actor = actorForCli(runtime)
     const result = await handler({ runtime, actor, io, args, ...(options.signal ? { signal: options.signal } : {}) })

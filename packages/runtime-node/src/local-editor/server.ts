@@ -11,6 +11,8 @@ import { openLocalFileRoom, type LocalFileRoom } from "./file-room"
 import { editorShell, findEditorDirectory, serveStatic } from "./static-files"
 import { handleLocalUpload, serveLocalAsset } from "./uploads"
 import { handleLocalHistory } from "./history-routes"
+import { createLocalAgentRoutes } from "./agent-routes"
+import type { LocalAgentHost } from "../agent-host/host"
 
 /** Extra routes tried before the editor's own, e.g. the CLI live preview. */
 export type LocalEditorMount = (request: IncomingMessage, response: ServerResponse, url: URL) => boolean | Promise<boolean>
@@ -28,6 +30,8 @@ export interface LocalEditorServerOptions {
   mount?: readonly LocalEditorMount[]
   onError?: (message: string) => void
   snapshotDelayMs?: number
+  /** Lets the editor hand requests to Claude Code or Codex on this computer. */
+  agents?: LocalAgentHost
 }
 
 export interface LocalEditorServer {
@@ -51,7 +55,8 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 /**
  * The local editor: a loopback-only HTTP server that serves the web editor in
  * local mode and hosts one in-process live room per open file. It needs no
- * account. Cloud features (sync, sharing, collaboration, inline AI) answer
+ * account. With `agents`, the editor can also start Claude Code or Codex on
+ * the open file. Cloud features (sync, sharing, collaboration, inline AI) answer
  * with a clear "sign in at underleaf.xyz" error instead.
  */
 export async function startLocalEditorServer(options: LocalEditorServerOptions): Promise<LocalEditorServer> {
@@ -63,6 +68,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
   const byPath = new Map<string, LocalFileRoom>()
   const sockets = new Map<string, Set<WebSocket>>()
   const upgrades = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 })
+  const agentRoutes = createLocalAgentRoutes(options.agents)
   let origin = ""
 
   const sameHost = (request: IncomingMessage) => {
@@ -97,6 +103,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
       return
     }
     if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return
+    if (await agentRoutes.handle(request, response, url, rooms, sameOrigin(request))) return
     if (url.pathname.startsWith("/api/")) {
       // Telemetry and logging are dropped locally; everything else is a cloud feature.
       if (/^\/api\/log/.test(url.pathname)) { response.writeHead(204).end(); return }
@@ -185,6 +192,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     },
     session: (sessionId) => rooms.get(sessionId),
     async close() {
+      agentRoutes.stopAll()
       await Promise.allSettled([...rooms.values()].map(endRoom))
       upgrades.close()
       const stopped = new Promise<void>((resolve) => server.close(() => resolve()))

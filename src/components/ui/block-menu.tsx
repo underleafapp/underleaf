@@ -113,14 +113,14 @@ function BlockMenuItem({
       onClick={action.onSelect}
       variant={destructive ? 'destructive' : 'default'}
       className={cn(
-        'gap-2 px-2 py-1.5 text-[13px]',
+        'gap-2 px-2 py-1.5 text-ui',
         destructive && 'focus:bg-destructive/10 focus:text-destructive',
       )}
     >
       <Icon className="size-4 shrink-0 opacity-75" />
       <span className="min-w-0 flex-1 truncate">{action.label}</span>
       {action.shortcut && (
-        <span className="ml-3 text-[11px] text-muted-foreground">
+        <span className="ml-3 text-2xs text-muted-foreground">
           {action.shortcut}
         </span>
       )}
@@ -362,7 +362,7 @@ export function BlockMenu() {
         onPointerDown={(event) => event.stopPropagation()}
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em]">
+          <DropdownMenuLabel className="px-2 pb-1 pt-1 text-2xs font-semibold uppercase tracking-[0.16em]">
             {selectedIds.length} block{selectedIds.length === 1 ? '' : 's'}
           </DropdownMenuLabel>
           <div className="rounded-lg bg-muted/35 p-0.5">
@@ -378,7 +378,7 @@ export function BlockMenu() {
           <DropdownMenuSubTrigger
             data-plate-prevent-deselect
             data-plate-prevent-unselect
-            className="gap-2 px-2 py-1.5 text-[13px]"
+            className="gap-2 px-2 py-1.5 text-ui"
           >
             <TypeIcon className="size-4 shrink-0 text-muted-foreground" />
             <span>Turn into</span>
@@ -392,7 +392,7 @@ export function BlockMenu() {
                 onClick={() =>
                   run(`turn-into:${type}`, () => setBlockType(editor, type))
                 }
-                className="gap-2 px-2 py-1.5 text-[13px]"
+                className="gap-2 px-2 py-1.5 text-ui"
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span>{label}</span>
@@ -407,7 +407,7 @@ export function BlockMenu() {
               <DropdownMenuSubTrigger
                 data-plate-prevent-deselect
                 data-plate-prevent-unselect
-                className="gap-2 px-2 py-1.5 text-[13px]"
+                className="gap-2 px-2 py-1.5 text-ui"
               >
                 <PaletteIcon className="size-4 shrink-0 text-muted-foreground" />
                 <span>Callout color</span>
@@ -426,7 +426,7 @@ export function BlockMenu() {
                       data-plate-prevent-deselect
                       data-plate-prevent-unselect
                       onClick={() => applyCalloutVariant(id)}
-                      className="gap-2 px-2 py-1.5 text-[13px]"
+                      className="gap-2 px-2 py-1.5 text-ui"
                     >
                       <span
                         aria-hidden="true"
@@ -463,7 +463,7 @@ export function BlockMenu() {
               <DropdownMenuSubTrigger
                 data-plate-prevent-deselect
                 data-plate-prevent-unselect
-                className="gap-2 px-2 py-1.5 text-[13px]"
+                className="gap-2 px-2 py-1.5 text-ui"
               >
                 <PaletteIcon className="size-4 shrink-0 text-muted-foreground" />
                 <span>Diagram theme</span>
@@ -478,7 +478,7 @@ export function BlockMenu() {
                       data-plate-prevent-deselect
                       data-plate-prevent-unselect
                       onClick={() => applyMermaidTheme(id)}
-                      className="gap-2 px-2 py-1.5 text-[13px]"
+                      className="gap-2 px-2 py-1.5 text-ui"
                     >
                       <span className="flex-1">{label}</span>
                       {isSelected && <CheckIcon className="size-3.5" />}
@@ -521,7 +521,7 @@ export function BlockMenu() {
 
         <DropdownMenuSeparator />
         <BlockMenuItem action={deleteAction} destructive />
-        <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10px] text-muted-foreground/70">
+        <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-2xs text-muted-foreground/70">
           <MoreHorizontalIcon className="size-3" />
           <span>Drag the handle to move blocks</span>
         </div>

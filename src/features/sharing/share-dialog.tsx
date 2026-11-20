@@ -41,7 +41,7 @@ function RoleSelect({ value, onChange, disabled, label }: { value: MemberRole; o
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value as MemberRole)}
-      className="h-8 shrink-0 cursor-pointer rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-60"
+      className="h-8 shrink-0 cursor-pointer rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-60"
     >
       <option value="editor">{ROLE_LABEL.editor}</option>
       <option value="viewer">{ROLE_LABEL.viewer}</option>

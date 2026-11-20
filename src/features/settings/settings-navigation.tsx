@@ -34,10 +34,10 @@ export function SectionNav({
           key={id}
           onClick={() => { onSectionChange(id); onClose?.() }}
           className={cn(
-            "flex w-full items-center gap-2.5 px-3 py-2 rounded-xl transition-colors cursor-pointer text-left text-sm",
+            "flex w-full items-center gap-2.5 px-3 py-2 rounded-md transition-colors cursor-pointer text-left text-sm",
             activeSection === id
-              ? "bg-neutral-200/60 dark:bg-neutral-800/70 text-foreground font-medium"
-              : "text-muted-foreground hover:text-foreground hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60"
+              ? "bg-fill-pressed text-foreground font-medium"
+              : "text-muted-foreground hover:text-foreground hover:bg-fill-hover"
           )}
         >
           <Icon className="size-4 shrink-0" />
@@ -61,7 +61,7 @@ export function SettingsSidebar({
         <Link
           to="/home"
           aria-label="Back to documents"
-          className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-neutral-200/50 hover:text-foreground dark:hover:bg-neutral-800/60"
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-neutral-200/50 hover:text-foreground dark:hover:bg-neutral-800/60"
         >
           <ArrowLeftIcon className="size-4" />
           <span>Back</span>

@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
 import {
-  ArticleNyTimes,
   FilePlus,
   FileText,
   House,
@@ -11,8 +10,11 @@ import {
   MagnifyingGlass,
   Palette,
   Question,
+  Scales,
+  ShieldCheck,
 } from "@phosphor-icons/react"
 import { modDisplay } from "@/lib/platform"
+import { hasCloudFeatures } from "@/lib/product-mode"
 
 import {
   CommandDialog,
@@ -163,7 +165,7 @@ function CommandRow({
         )}
       </span>
       {command.shortcut && (
-        <kbd className="shrink-0 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+        <kbd className="shrink-0 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
           {command.shortcut}
         </kbd>
       )}
@@ -201,20 +203,21 @@ function CommandMenu({
       : theme === "dark" ? "Dark" : "Light"
 
   const globalGroups = React.useMemo<CommandGroupDefinition[]>(() => [
-    {
+    // Local files have no document list or new-draft flow.
+    ...(hasCloudFeatures() ? [{
       group: "File",
       commands: [
         { id: "new-draft", label: "New Draft", description: "Start with a blank document", icon: FilePlus, shortcut: modDisplay("Cmd+Alt+N"), keywords: ["document", "create"], onSelect: () => navigate({ to: "/new" }) },
         { id: "dashboard", label: "Dashboard", description: "Browse all of your documents", icon: House, keywords: ["home", "documents"], onSelect: () => navigate({ to: "/home" }) },
       ],
-    },
+    }] : []),
     {
       group: "Help & navigation",
       commands: [
         { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => navigate({ to: "/help" }) },
         { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => window.open("/help/keyboard-shortcuts", "_self") },
-        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ArticleNyTimes, keywords: ["legal"], onSelect: () => navigate({ to: "/privacy" }) },
-        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: ArticleNyTimes, keywords: ["legal"], onSelect: () => navigate({ to: "/terms" }) },
+        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => navigate({ to: "/privacy" }) },
+        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => navigate({ to: "/terms" }) },
       ],
     },
     {
@@ -301,7 +304,7 @@ function CommandMenu({
         {globalGroups.map(renderGroup)}
         {extraCommandGroups.map(renderGroup)}
       </CommandList>
-      <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-4 py-2 text-2xs font-medium uppercase tracking-wider text-muted-foreground">
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">↑↓</kbd> Navigate</span>
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">↵</kbd> Run</span>
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">esc</kbd> Close</span>

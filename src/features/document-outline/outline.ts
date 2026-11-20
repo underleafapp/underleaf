@@ -87,7 +87,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
       return { title: truncateLabel(entryTitle(record), 40), depth: 3 }
     case "math":
     case "equation":
-      return { title: prefixedLabel("Math", firstNodeString(record, ["texExpression", "equation"]) || text, "Equation", 20), depth: 3 }
+      // TeX source reads as noise in a list of labels.
+      return { title: "Equation", depth: 3 }
     case "mermaid":
       return { title: prefixedLabel("Diagram", firstNodeString(record, ["caption"]), "Diagram"), depth: 3 }
     case "chart":
@@ -200,6 +201,8 @@ export function scrollToOutlineTarget(url: string): HTMLElement | null {
   if (!target) return null
   const reduceMotion = typeof window !== "undefined"
     && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  // Land below the fade under the header rather than half hidden by it.
+  target.style.scrollMarginTop = "48px"
   target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" })
   return target
 }

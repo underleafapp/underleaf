@@ -276,7 +276,7 @@ export function EntryElement(props: PlateElementProps) {
           <div className="group/entry relative">
             {!readOnly && (
               <div className="pointer-events-none absolute -top-7 right-0 z-10 flex items-center gap-1.5 rounded-md border border-border bg-popover px-1.5 py-0.5 opacity-0 shadow-sm transition-opacity group-hover/entry:pointer-events-auto group-hover/entry:opacity-100" data-underleaf-ui>
-                <span className="px-0.5 text-[11px] font-medium text-muted-foreground">{definition.name}</span>
+                <span className="px-0.5 text-2xs font-medium text-muted-foreground">{definition.name}</span>
                 <VariantSwitch variants={definition.variants} value={variant} onChange={(next) => setField('variant', next === definition.variants[0] ? '' : next)} />
                 <button type="button" aria-label={`Edit ${definition.name.toLowerCase()}`} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={open}>
                   <PencilSimpleIcon className="size-3.5" />
@@ -287,7 +287,7 @@ export function EntryElement(props: PlateElementProps) {
               role={readOnly ? undefined : 'button'}
               tabIndex={readOnly ? undefined : 0}
               aria-label={readOnly ? undefined : `${definition.name}. Click to edit`}
-              className={cn('rounded-md px-2 py-1.5 -mx-2 transition-colors', !readOnly && 'cursor-pointer hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30')}
+              className={cn('rounded-md px-2 py-1.5 -mx-2 transition-colors', !readOnly && 'cursor-pointer hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30')}
               onClick={open}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); open(); }

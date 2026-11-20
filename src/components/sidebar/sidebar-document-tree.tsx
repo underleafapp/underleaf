@@ -1,6 +1,6 @@
 import { FileTextIcon, PlusIcon, QuestionIcon } from "@phosphor-icons/react"
 import { SidebarSection } from "./sidebar-section"
-import { SidebarDocItem, getDocIconColor } from "./sidebar-doc-item"
+import { SidebarDocItem } from "./sidebar-doc-item"
 import { cn } from "@/lib/utils"
 import type { DraftMeta } from "@/editor/document/repository"
 import type { ReactNode } from "react"
@@ -40,11 +40,10 @@ export function SidebarDocumentTree({
   onDelete,
   onCreateNewDraft,
 }: SidebarDocumentTreeProps) {
-  const renderDocument = (draft: DraftMeta, index: number, pinned: boolean) => (
+  const renderDocument = (draft: DraftMeta, pinned: boolean) => (
     <SidebarDocItem
       key={draft.id}
       doc={draft}
-      colorIndex={index}
       isSelected={currentDraftId === draft.id}
       isPinned={pinned}
       onSelect={() => onOpenDraft(draft.id)}
@@ -61,23 +60,23 @@ export function SidebarDocumentTree({
         <div className="py-1 space-y-3">
           {matchingDrafts.length > 0 && (
             <div>
-              <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Documents</p>
+              <p className="text-2xs font-semibold text-muted-foreground mb-1.5 px-1">Documents</p>
               <div className="space-y-0.5">
-                {matchingDrafts.map((draft, index) => (
+                {matchingDrafts.map((draft) => (
                   <button
                     type="button"
                     key={draft.id}
                     onClick={() => onOpenDraft(draft.id)}
                     className={cn(
-                      "flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors group cursor-pointer",
+                      "flex w-full items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition-colors group cursor-pointer",
                       currentDraftId === draft.id
-                        ? "bg-neutral-200/70 dark:bg-neutral-800/80 font-medium text-foreground"
-                        : "hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 text-foreground/80",
+                        ? "bg-fill-pressed font-medium text-foreground"
+                        : "hover:bg-fill-hover text-foreground/80",
                     )}
                   >
                     <FileTextIcon
                       weight={currentDraftId === draft.id ? "fill" : "regular"}
-                      className={cn("size-3.5 shrink-0", getDocIconColor(index, draft.id))}
+                      className={cn("size-3.5 shrink-0", currentDraftId === draft.id ? "text-foreground" : "text-ink-faint")}
                     />
                     <span className="truncate flex-1">{draft.title || "Untitled"}</span>
                   </button>
@@ -87,14 +86,14 @@ export function SidebarDocumentTree({
           )}
           {matchingGuides.length > 0 && (
             <div>
-              <p className="text-[11px] font-semibold text-muted-foreground mb-1.5 px-1">Guides</p>
+              <p className="text-2xs font-semibold text-muted-foreground mb-1.5 px-1">Guides</p>
               <div className="space-y-0.5">
                 {matchingGuides.map((guide) => (
                   <button
                     type="button"
                     key={guide.slug}
                     onClick={() => onOpenGuide(guide.slug)}
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs hover:bg-neutral-200/50 dark:hover:bg-neutral-800/60 transition-colors cursor-pointer text-foreground/80"
+                    className="flex w-full items-center gap-2 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-fill-hover transition-colors cursor-pointer text-foreground/80"
                   >
                     <QuestionIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate flex-1">{guide.title}</span>
@@ -108,7 +107,7 @@ export function SidebarDocumentTree({
         <>
           {pinnedDrafts.length > 0 && (
             <SidebarSection id="favorites" title="Starred" defaultOpen>
-              {pinnedDrafts.map((draft, index) => renderDocument(draft, index, true))}
+              {pinnedDrafts.map((draft) => renderDocument(draft, true))}
             </SidebarSection>
           )}
           {recentDrafts.length > 0 && (
@@ -122,13 +121,13 @@ export function SidebarDocumentTree({
                   onClick={onCreateNewDraft}
                   title="Create new document"
                   aria-label="Create new document"
-                  className="size-5 flex items-center justify-center rounded-md hover:bg-neutral-200 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  className="size-5 flex items-center justify-center rounded-md hover:bg-fill-hover text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 >
                   <PlusIcon className="size-3" weight="bold" />
                 </button>
               }
             >
-              {recentDrafts.slice(0, 5).map((draft, index) => renderDocument(draft, index, pinnedIdSet.has(draft.id)))}
+              {recentDrafts.slice(0, 5).map((draft) => renderDocument(draft, pinnedIdSet.has(draft.id)))}
             </SidebarSection>
           )}
           {children}

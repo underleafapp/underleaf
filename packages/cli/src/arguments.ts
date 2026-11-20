@@ -102,13 +102,13 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "history restore": ["target", "profile", "snapshot-id", "version", "operation-id", "expect-revision", "expect-version", "file-digest"],
     pull: ["cloud-target", "profile", "out", "overwrite"],
     push: ["local-target", "profile", "operation-id"],
-    "mcp serve": ["state-directory", "tools"],
+    "mcp serve": ["state-directory", "tools", "no-editor"],
   }).map(([command, specific]) => [command, [...GLOBAL_FLAGS, ...specific]]),
 )
 
 const BOOLEAN_FLAGS = new Set([
   "json", "include-trashed", "starred", "force", "overwrite", "wait", "watch",
-  "no-wait", "no-launch", "no-render", "no-skill", "skills-only", "remove", "check", "ok",
+  "no-wait", "no-launch", "no-editor", "no-render", "no-skill", "skills-only", "remove", "check", "ok",
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */

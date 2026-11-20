@@ -54,12 +54,12 @@ export function InlineAiDiffReview({
             onClick={() => setExpanded(!expanded)}
             className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:text-primary"
           >
-            <SparkleIcon className="size-3.5 shrink-0 text-amber-500" weight="fill" />
+            <SparkleIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">AI suggestion</span>
             {expanded ? <CaretUpIcon className="size-3 text-muted-foreground" /> : <CaretDownIcon className="size-3 text-muted-foreground" />}
           </button>
           {expanded && (original || proposed) && (
-            <div className="flex items-center rounded-md border border-border/50 bg-background/80 p-0.5 text-[10px]">
+            <div className="flex items-center rounded-md border border-border/50 bg-background/80 p-0.5 text-2xs">
               <button
                 type="button"
                 onClick={() => setViewMode("inline")}
@@ -90,7 +90,7 @@ export function InlineAiDiffReview({
             variant="ghost"
             size="xs"
             onClick={onReject}
-            className="h-6 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            className="h-6 rounded-md px-2 text-2xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             title="Reject changes (Esc)"
           >
             <XIcon weight="bold" className="size-3" />
@@ -101,7 +101,7 @@ export function InlineAiDiffReview({
             variant="default"
             size="xs"
             onClick={onAccept}
-            className="h-6 rounded-md bg-emerald-600 px-2 text-[11px] text-white shadow-2xs hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+            className="h-6 rounded-md bg-emerald-600 px-2 text-2xs text-white shadow-2xs hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
             title="Keep changes (⌘Enter)"
           >
             <CheckIcon weight="bold" className="size-3" />
@@ -128,7 +128,7 @@ export function InlineAiDiffReview({
             <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
               {original && (
                 <div className="overflow-hidden rounded-lg border border-rose-500/20 bg-rose-500/[0.04] p-2.5">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Original</div>
+                  <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Original</div>
                   <div className="whitespace-pre-wrap break-words font-sans text-foreground/80">
                     {textDiff.tokens.filter((token) => token.type === "equal" || token.type === "removed").map((token, index) => (
                       <span key={index} className={token.type === "removed" ? "rounded-xs bg-rose-500/20 px-0.5 text-rose-900 dark:text-rose-100" : ""}>{token.text}</span>
@@ -138,7 +138,7 @@ export function InlineAiDiffReview({
               )}
               {proposed && (
                 <div className="overflow-hidden rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-2.5">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Proposed</div>
+                  <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Proposed</div>
                   <div className="whitespace-pre-wrap break-words font-sans text-foreground/90">
                     {textDiff.tokens.filter((token) => token.type === "equal" || token.type === "added").map((token, index) => (
                       <span key={index} className={token.type === "added" ? "rounded-xs bg-emerald-500/25 px-0.5 font-medium text-emerald-950 dark:text-emerald-100" : ""}>{token.text}</span>

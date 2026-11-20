@@ -66,7 +66,7 @@ export function HelpBlock({ block }: { block: ContentBlock }): ReactNode {
       )
     case "code":
       return (
-        <pre className="not-prose my-5 overflow-x-auto rounded-lg border border-border/60 bg-muted/40 px-4 py-3 font-mono text-[13px] leading-relaxed text-foreground/85">
+        <pre className="not-prose my-5 overflow-x-auto rounded-lg border border-border/60 bg-muted/40 px-4 py-3 font-mono text-ui leading-relaxed text-foreground/85">
           {block.text.split("\n").map((line, index) => (
             <div key={index} className={line.startsWith("#") ? "text-muted-foreground" : undefined}>{line || " "}</div>
           ))}

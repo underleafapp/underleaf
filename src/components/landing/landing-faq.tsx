@@ -17,7 +17,7 @@ const FAQ_ITEMS = [
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Your PDF is created right in your browser, so your document never has to be sent anywhere to become a PDF. Saving to the cloud and AI help are separate, and you choose when to use them.",
+      "Yes. Work on your own computer without an account and your files never leave it. When you sign in, your documents are yours alone until you choose to share them, and AI only sees the text you ask it to help with.",
   },
   {
     value: "export",

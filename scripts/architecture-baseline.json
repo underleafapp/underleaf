@@ -11,9 +11,6 @@
     "src/components/ui/table-node.tsx": {
       "maxLines": 1385
     },
-    "src/features/exports/export-dialog.tsx": {
-      "maxLines": 871
-    },
     "src/lib/import-model.ts": {
       "maxLines": 572
     },
@@ -25,13 +22,7 @@
     }
   },
   "importCycleExceptions": [],
-  "forbiddenImportExceptions": [
-    {
-      "from": "src/lib/blog-content.ts",
-      "to": "src/components/blog-diagrams.tsx",
-      "rule": "src/lib -> src/components | src/routes | src/hooks | functions"
-    }
-  ],
+  "forbiddenImportExceptions": [],
   "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
     "functions/api/admin/cleanup-draft-versions.ts": {
@@ -151,12 +142,102 @@
     "functions/updates/latest.ts": {
       "server-direct-storage-binding": 1
     },
+    "src/components/document-import-review-dialog.tsx": {
+      "design-raw-palette-color": 12,
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/error-boundary.tsx": {
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/font-family-picker.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/not-found.tsx": {
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/offline-banner.tsx": {
+      "design-raw-palette-color": 4
+    },
+    "src/components/pdf-import-review-dialog.tsx": {
+      "design-raw-palette-color": 11
+    },
+    "src/components/sidebar/sidebar-project-controls.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/template-picker.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/ui/ai-toolbar-button.tsx": {
+      "design-raw-palette-color": 4
+    },
+    "src/components/ui/calendar.tsx": {
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/ui/equation-node-static.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/ui/equation-node.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/ui/footnote-node.tsx": {
+      "design-raw-palette-color": 7
+    },
+    "src/components/ui/input-borderless.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/ui/media-file-node-static.tsx": {
+      "design-raw-palette-color": 3
+    },
+    "src/components/ui/media-preview-dialog.tsx": {
+      "design-raw-palette-color": 2
+    },
+    "src/components/ui/paragraph-node.tsx": {
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/ui/plate/calendar.tsx": {
+      "design-arbitrary-font-size": 1
+    },
+    "src/components/ui/reference-nodes.tsx": {
+      "design-arbitrary-font-size": 1,
+      "design-raw-palette-color": 6
+    },
+    "src/components/ui/toc-node-static.tsx": {
+      "design-raw-palette-color": 1
+    },
+    "src/components/ui/toc-node.tsx": {
+      "design-raw-palette-color": 1
+    },
     "src/editor/ai/transforms.ts": {
       "browser-get-api-url": 1,
       "browser-raw-fetch": 1
     },
+    "src/features/help/help-blocks.tsx": {
+      "design-arbitrary-font-size": 4
+    },
+    "src/features/inline-ai/inline-ai-diff-review.tsx": {
+      "design-raw-palette-color": 26,
+      "design-arbitrary-font-size": 2
+    },
+    "src/features/settings/account-section.tsx": {
+      "design-raw-palette-color": 2
+    },
+    "src/features/settings/billing-section.tsx": {
+      "design-raw-palette-color": 46
+    },
+    "src/features/settings/settings-navigation.tsx": {
+      "design-raw-palette-color": 2
+    },
+    "src/features/sharing/shared-with-you.tsx": {
+      "design-raw-palette-color": 2
+    },
+    "src/features/sponsor/data.tsx": {
+      "design-arbitrary-font-size": 2
+    },
     "src/lib/performance.ts": {
       "browser-raw-fetch": 1
+    },
+    "src/routes/help/index.tsx": {
+      "design-arbitrary-font-size": 3
     }
   },
   "duplicatePackageFamilies": {

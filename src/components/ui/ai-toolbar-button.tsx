@@ -85,7 +85,7 @@ export function AiToolbarButton() {
           onClick={() => handleAction('rewrite')}
           className="flex items-center gap-2 text-xs cursor-pointer"
         >
-          <Sparkles className="size-3.5 text-blue-500" />
+          <Sparkles className="size-3.5 text-muted-foreground" />
           <span>Improve writing</span>
         </DropdownMenuItem>
 
@@ -94,7 +94,7 @@ export function AiToolbarButton() {
           onClick={() => handleAction('grammar')}
           className="flex items-center gap-2 text-xs cursor-pointer"
         >
-          <SpellCheck className="size-3.5 text-emerald-500" />
+          <SpellCheck className="size-3.5 text-muted-foreground" />
           <span>Fix grammar & spelling</span>
         </DropdownMenuItem>
 
@@ -103,7 +103,7 @@ export function AiToolbarButton() {
           onClick={() => handleAction('formal')}
           className="flex items-center gap-2 text-xs cursor-pointer"
         >
-          <GraduationCap className="size-3.5 text-purple-500" />
+          <GraduationCap className="size-3.5 text-muted-foreground" />
           <span>Make academic & formal</span>
         </DropdownMenuItem>
 
@@ -112,7 +112,7 @@ export function AiToolbarButton() {
           onClick={() => handleAction('summarize')}
           className="flex items-center gap-2 text-xs cursor-pointer"
         >
-          <FileText className="size-3.5 text-amber-500" />
+          <FileText className="size-3.5 text-muted-foreground" />
           <span>Summarize selection</span>
         </DropdownMenuItem>
       </DropdownMenuContent>

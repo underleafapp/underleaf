@@ -70,13 +70,13 @@ function HelpTopicPage() {
         {(previous || next) && (
           <nav aria-label="More guides" className="mt-16 grid gap-3 sm:grid-cols-2">
             {previous ? (
-              <Link to="/help/$topic" params={{ topic: previous.slug }} className="group rounded-xl border border-border/60 px-4 py-3 transition-colors hover:border-border hover:bg-muted/30">
+              <Link to="/help/$topic" params={{ topic: previous.slug }} className="group rounded-lg border border-border px-4 py-3 transition-colors hover:border-border hover:bg-muted/30">
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><ArrowLeftIcon className="size-3" />Previous</span>
                 <span className="mt-1 block text-sm font-medium">{previous.title}</span>
               </Link>
             ) : <span />}
             {next && (
-              <Link to="/help/$topic" params={{ topic: next.slug }} className="group rounded-xl border border-border/60 px-4 py-3 text-right transition-colors hover:border-border hover:bg-muted/30">
+              <Link to="/help/$topic" params={{ topic: next.slug }} className="group rounded-lg border border-border px-4 py-3 text-right transition-colors hover:border-border hover:bg-muted/30">
                 <span className="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">Next<ArrowRightIcon className="size-3" /></span>
                 <span className="mt-1 block text-sm font-medium">{next.title}</span>
               </Link>

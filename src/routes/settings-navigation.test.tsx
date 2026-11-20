@@ -32,7 +32,7 @@ describe("SettingsPage navigation", () => {
     harness.setRouteSection("ai-usage")
     harness.renderPage()
     expect(screen.getByText("AI Usage")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "AI & Usage" })).toHaveClass("bg-neutral-200/60")
+    expect(screen.getByRole("button", { name: "AI & Usage" })).toHaveClass("bg-fill-pressed")
   })
 
   describe("Mobile layout", () => {

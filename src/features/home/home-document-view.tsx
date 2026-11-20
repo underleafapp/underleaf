@@ -84,8 +84,8 @@ export function HomeDocumentView({
       <SharedWithYou onOpen={onOpenDraft} />
       <section aria-label="Your documents">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm text-muted-foreground">
-            {selectionMode ? `${selected.size} selected` : <>Your documents{hasDrafts && <span className="ml-1.5 text-muted-foreground/60 tabular-nums">{visibleDrafts.length}</span>}</>}
+          <h2 className="font-title text-lg">
+            {selectionMode ? `${selected.size} selected` : <>Your documents{hasDrafts && <span className="ml-1.5 font-sans text-ui text-ink-faint tabular-nums">{visibleDrafts.length}</span>}</>}
           </h2>
           {selectionMode ? (
             <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 scrollbar-none">
@@ -120,7 +120,7 @@ export function HomeDocumentView({
           <div className="flex flex-col items-center rounded-xl border border-dashed border-border/70 px-6 py-14 text-center">
             <p className="text-sm font-medium">No documents yet</p>
             <p className="mt-1 max-w-sm text-sm text-muted-foreground">Pick a starter above, ask your agent to write one, or bring in a PDF, Word or .underleaf file. You can also drop a file anywhere on this page.</p>
-            <Button variant="outline" size="sm" className="mt-5 gap-1.5 rounded-full text-xs" onClick={onImport}><UploadSimpleIcon className="size-3.5" />Import a file</Button>
+            <Button variant="outline" size="sm" className="mt-5 gap-1.5" onClick={onImport}><UploadSimpleIcon className="size-3.5" />Import a file</Button>
           </div>
         )}
       </section>

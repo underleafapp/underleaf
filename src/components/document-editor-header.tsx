@@ -4,14 +4,14 @@ import { hasCloudFeatures } from '@/lib/product-mode';
 import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import {
+  ClockCounterClockwiseIcon,
   DotsThreeIcon,
   ExportIcon,
   HouseSimpleIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
-  SlidersHorizontalIcon,
-  SunIcon,
+  SidebarSimpleIcon,
   UsersIcon,
 } from '@phosphor-icons/react';
 
@@ -20,22 +20,31 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useThemeStore } from '@/lib/theme-store';
-import { cn } from '@/lib/utils';
 import { useDocumentStore } from '@/editor/document/store';
 import { ExternalChangeIndicator } from './external-change-indicator';
 
 const ShareDialog = React.lazy(() => import('@/features/sharing/share-dialog').then((module) => ({ default: module.ShareDialog })));
 
+/** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
+const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
+
 export interface DocumentEditorHeaderProps {
   onOpenOutline?: () => void;
+  /** Whether the document outline is showing. */
+  outlineOpen?: boolean;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
-  /** Whether the page panel (theme, type, layout) is showing. */
+  /** Whether the side panel (insert, format, style, page, info) is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
@@ -43,6 +52,7 @@ export interface DocumentEditorHeaderProps {
 
 export function DocumentEditorHeader({
   onOpenOutline,
+  outlineOpen = false,
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
@@ -62,7 +72,7 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-muted dark:bg-background px-2.5 sm:px-3.5 shrink-0 transition-[background-color] duration-150"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0"
       >
         {/* Left: Home Link */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
@@ -70,7 +80,7 @@ export function DocumentEditorHeader({
             to="/home"
             title="All documents"
             aria-label="All documents"
-            className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg text-xs font-medium text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-ui font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground transition-colors shrink-0 cursor-pointer"
           >
             <HouseSimpleIcon className="size-4" />
             <span>Home</span>
@@ -79,7 +89,7 @@ export function DocumentEditorHeader({
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
-        <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-foreground pointer-events-none select-none sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 sm:px-0 md:max-w-md">
+        <span className="min-w-0 flex-1 truncate px-1 font-title text-base text-foreground pointer-events-none select-none sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 sm:px-0 md:max-w-md">
           {title}
           <ExternalChangeIndicator />
         </span>
@@ -92,9 +102,10 @@ export function DocumentEditorHeader({
               variant="ghost"
               size="icon-sm"
               onClick={onOpenOutline}
-              title="Document outline"
+              title={outlineOpen ? 'Hide outline' : 'Show outline'}
               aria-label="Document outline"
-              className="inline-flex size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              aria-pressed={outlineOpen}
+              className={HEADER_ICON_BUTTON}
             >
               <ListBulletsIcon className="size-4" />
             </Button>
@@ -106,24 +117,13 @@ export function DocumentEditorHeader({
             onClick={onOpenCommandMenu}
             title="Command palette (⌘⇧K)"
             aria-label="Command palette"
-            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            className={HEADER_ICON_BUTTON}
           >
             <MagnifyingGlassIcon className="size-4" />
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            title={theme === 'dark' ? "Switch to light theme" : "Switch to dark theme"}
-            aria-label="Toggle theme"
-            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
-          >
-            {theme === 'dark' ? <SunIcon className="size-4" /> : <MoonIcon className="size-4" />}
-          </Button>
-
           {role === 'viewer' && (
-            <span className="hidden sm:inline-flex h-6 items-center rounded-md bg-neutral-200/70 dark:bg-neutral-800/70 px-2 text-xs text-muted-foreground" title="You can view this document but not edit it">
+            <span className="hidden sm:inline-flex h-6 items-center rounded-md bg-fill-pressed px-2 text-xs text-muted-foreground" title="You can view this document but not edit it">
               View only
             </span>
           )}
@@ -136,7 +136,7 @@ export function DocumentEditorHeader({
               onClick={() => setShareOpen(true)}
               title="Share with teammates"
               aria-label="Share document"
-              className="h-8 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+              className="h-8 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground shrink-0"
             >
               <UsersIcon className="size-4" />
               <span className="hidden sm:inline">Share</span>
@@ -149,7 +149,7 @@ export function DocumentEditorHeader({
             onClick={onOpenExportDialog}
             title="Export document"
             aria-label="Export document"
-            className="size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            className={HEADER_ICON_BUTTON}
           >
             <ExportIcon className="size-4" />
           </Button>
@@ -159,15 +159,12 @@ export function DocumentEditorHeader({
               variant="ghost"
               size="icon-sm"
               onClick={onTogglePageSettings}
-              title="Page settings"
-              aria-label="Page settings"
+              title={pageSettingsOpen ? 'Hide panel' : 'Show panel'}
+              aria-label="Side panel"
               aria-pressed={pageSettingsOpen}
-              className={cn(
-                "size-8 rounded-lg text-muted-foreground hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-foreground transition-colors shrink-0 cursor-pointer",
-                pageSettingsOpen && "bg-neutral-200/70 text-foreground dark:bg-neutral-800/70"
-              )}
+              className={HEADER_ICON_BUTTON}
             >
-              <SlidersHorizontalIcon className="size-4" />
+              <SidebarSimpleIcon className="size-4 -scale-x-100" />
             </Button>
           )}
 
@@ -179,7 +176,7 @@ export function DocumentEditorHeader({
                   size="icon-sm"
                   aria-label="More options"
                   title="More options"
-                  className="flex items-center justify-center size-8 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className={HEADER_ICON_BUTTON}
                 >
                   <DotsThreeIcon className="size-5" />
                 </Button>
@@ -189,13 +186,13 @@ export function DocumentEditorHeader({
               {onOpenOutline && (
                 <DropdownMenuItem onClick={onOpenOutline}>
                   <ListBulletsIcon className="size-4" />
-                  Document outline
+                  {outlineOpen ? 'Hide outline' : 'Show outline'}
                 </DropdownMenuItem>
               )}
               {onTogglePageSettings && (
                 <DropdownMenuItem onClick={onTogglePageSettings}>
-                  <SlidersHorizontalIcon className="size-4" />
-                  Page settings
+                  <SidebarSimpleIcon className="size-4 -scale-x-100" />
+                  {pageSettingsOpen ? 'Hide panel' : 'Show panel'}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onClick={onOpenCommandMenu}>
@@ -206,7 +203,7 @@ export function DocumentEditorHeader({
               <DropdownMenuSeparator />
               {onOpenVersionHistory && (
                 <DropdownMenuItem onClick={onOpenVersionHistory}>
-                  <span className="size-4" />
+                  <ClockCounterClockwiseIcon className="size-4" />
                   Version history
                 </DropdownMenuItem>
               )}
@@ -214,6 +211,20 @@ export function DocumentEditorHeader({
                 <ExportIcon className="size-4" />
                 Export document
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <MoonIcon className="size-4" />
+                  Appearance
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-36">
+                  <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as typeof theme)}>
+                    <DropdownMenuRadioItem value="system" closeOnClick>System</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="light" closeOnClick>Light</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="dark" closeOnClick>Dark</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

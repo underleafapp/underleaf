@@ -91,12 +91,24 @@ export interface DrawingRenderResult {
 
 // The background is always null: the drawing paints nothing itself, so the
 // document page shows through in the PDF and Word keeps its white page.
-export function renderDrawingSvg(strokes: unknown, board: Board = DRAWING_BOARD): DrawingRenderResult {
+/**
+ * The pen's default ink. It stands for "the page's ink": on a dark page it is
+ * drawn in the theme's ink, so a drawing made on white stays readable.
+ */
+export const DEFAULT_DRAWING_INK = "#111111"
+
+export interface DrawingRenderOptions {
+  /** The page's ink color; strokes in the default ink are drawn in it. */
+  ink?: string
+}
+
+export function renderDrawingSvg(strokes: unknown, board: Board = DRAWING_BOARD, options: DrawingRenderOptions = {}): DrawingRenderResult {
   if (!isFiniteNumber(board.w) || !isFiniteNumber(board.h) || board.w <= 0 || board.h <= 0) {
     throw new DrawingRenderError("Drawing board dimensions are invalid")
   }
   try {
-    const clean = sanitizeStrokes(strokes)
+    const ink = options.ink && /^#[0-9a-f]{3,8}$/i.test(options.ink) ? options.ink : undefined
+    const clean = sanitizeStrokes(strokes).map((stroke) => ink && stroke.color.toLowerCase() === DEFAULT_DRAWING_INK ? { ...stroke, color: ink } : stroke)
     const svg = drawesomeToSvg(clean, board.w, board.h, null)
     if (!svg || !svg.trim()) {
       throw new DrawingRenderError("Drawing serializer returned no SVG output")

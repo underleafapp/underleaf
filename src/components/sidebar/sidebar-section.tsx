@@ -35,7 +35,7 @@ export function SidebarSection({
         <button
           type="button"
           onClick={toggleOpen}
-          className="flex flex-1 items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 py-0.5"
+          className="flex flex-1 items-center gap-1 text-2xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring rounded px-0.5 py-0.5"
           aria-expanded={isOpen}
         >
           <span>{title}</span>

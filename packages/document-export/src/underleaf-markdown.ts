@@ -5,11 +5,13 @@ import { canonicalBlock } from "./underleaf-md-compare"
 import { parseUnderleafMarkdown, type UnderleafParseContext, type UnderleafParseResult } from "./underleaf-md-parse"
 import { preprocessMarkdown } from "./underleaf-md-preprocess"
 import { collectElementIds, isRecord } from "./underleaf-md-shared"
+import { exportUnderleafMarkdown, type MarkdownExportOptions } from "./underleaf-md-export"
 
 export type { CompactBlock } from "./underleaf-md-blocks"
 export type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
 export type { MarkdownDiagnostic } from "./underleaf-md-shared"
 export { joinBlocks } from "./underleaf-md-blocks"
+export type { MarkdownExportOptions } from "./underleaf-md-export"
 
 export interface SerializeOptions {
   /** Every element ID in the whole document, so refs to other pages stay refs. */
@@ -90,6 +92,8 @@ export function createUnderleafMarkdownCodec(runtime: { plugins: readonly AnyPlu
     parse,
     serializeBlocks,
     serialize: (nodes: readonly unknown[], options?: SerializeOptions) => joinBlocks(serializeBlocks(nodes, options)),
+    /** A whole document as a Markdown file for people (front matter, no unused block IDs). */
+    exportDocument: (nodes: readonly unknown[], options?: MarkdownExportOptions) => exportUnderleafMarkdown((content) => serializeBlocks(content), nodes, options),
     pasteMarkdown,
   })
 }

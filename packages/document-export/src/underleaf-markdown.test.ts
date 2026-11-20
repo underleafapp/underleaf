@@ -344,9 +344,11 @@ describe("theorem-like blocks", () => {
     const empty = { id: "m", type: "theorem", kind: "theorem", children: [] }
     const unsupported = { id: "u", type: "theorem", kind: "theorem", children: [{ id: "up", type: "callout", children: [{ id: "uq", type: "p", children: [{ text: "x" }] }] }] }
     const noId = { type: "theorem", kind: "theorem", children: [{ id: "np", type: "p", children: [{ text: "x" }] }] }
-    expect(codec.serializeBlocks([nested, colons, odd, extra, empty, unsupported]).map((block) => block.fenced)).toEqual([true, true, true, true, true, true])
+    expect(codec.serializeBlocks([nested, odd, extra, empty, unsupported]).map((block) => block.fenced)).toEqual([true, true, true, true, true])
     expect(codec.serializeBlocks([noId]).map((block) => block.fenced)).toEqual([true])
-    expectRoundTrip([nested, colons], 2)
+    expectRoundTrip([nested], 1)
+    // A line that starts with colons is escaped, so it no longer needs a fence.
+    expect(expectRoundTrip([colons])).toBe("::: {.theorem #c}\n\\::: sneaky {#cp}\n:::")
   })
 
   it("treats anything but the exact attribute spelling as plain text", () => {

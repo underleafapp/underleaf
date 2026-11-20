@@ -91,6 +91,9 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
   }, []);
   const [activeUrl, setActiveUrl] = useState<string | undefined>(undefined);
   const urls = useMemo(() => items.map((item) => item.url), [items]);
+  // A clicked entry stays marked while its scroll runs: the block it lands on can sit
+  // above the reading line together with the next one, which would otherwise win.
+  const pinned = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -98,6 +101,10 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
     let frame = 0;
     const update = () => {
       frame = 0;
+      if (pinned.current) {
+        setActiveUrl(pinned.current);
+        return;
+      }
       const line = container.getBoundingClientRect().top + 140;
       let current: string | undefined = urls[0];
       for (const url of urls) {
@@ -111,10 +118,15 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const unpin = () => {
+      pinned.current = undefined;
+    };
     schedule();
     container.addEventListener('scroll', schedule, { passive: true });
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.addEventListener(type, unpin, { passive: true });
     return () => {
       container.removeEventListener('scroll', schedule);
+      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.removeEventListener(type, unpin);
       if (frame) cancelAnimationFrame(frame);
     };
   }, [scrollContainerRef, urls]);
@@ -136,12 +148,13 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
                 aria-current={active ? 'location' : undefined}
                 onClick={() => {
                   scrollToOutlineTarget(item.url);
+                  pinned.current = item.url;
                   setActiveUrl(item.url);
                   onItemClick?.();
                 }}
                 style={{ paddingLeft: `${0.75 + Math.min(item.level, 4) * 0.75}rem` }}
                 className={cn(
-                  '-ml-px block w-full cursor-pointer truncate border-transparent border-l py-[3px] pr-2 text-left text-[13px] leading-5 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
+                  '-ml-px block w-full cursor-pointer truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
                   item.kind === 'heading' ? 'text-muted-foreground' : 'text-muted-foreground/70 text-xs',
                   active && 'border-foreground text-foreground'
                 )}

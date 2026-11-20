@@ -47,7 +47,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SectionId } 
                 <Link
                   to="/home"
                   aria-label="Back to documents"
-                  className="-ml-1 flex size-8 items-center justify-center rounded-md text-foreground/70 transition-colors hover:bg-neutral-200 dark:hover:bg-neutral-800"
+                  className="-ml-1 flex size-8 items-center justify-center rounded-md text-foreground/70 transition-colors hover:bg-fill-hover"
                 >
                   <ArrowLeftIcon className="size-4" />
                 </Link>

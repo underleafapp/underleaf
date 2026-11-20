@@ -65,6 +65,7 @@ import {
   withHOC,
 } from 'platejs/react';
 import { useElementSelector } from 'platejs/react';
+import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
 
 import {
   DropdownMenu,
@@ -913,6 +914,8 @@ function SingleCellTableFloatingToolbarContent(
   );
 }
 
+const TABLE_TOOLBAR_COLLISION = { side: 'shift', align: 'shift', fallbackAxisSide: 'none' } as const;
+
 function TableFloatingToolbarContent({
   buttonProps,
   canMerge = false,
@@ -943,6 +946,10 @@ function TableFloatingToolbarContent({
   onSplit?: () => void;
 }) {
   const keepSelection = (event: React.MouseEvent) => event.preventDefault();
+  const editor = useEditorRef();
+  // Stay above the table inside the editor's scroll area: flipping would put the bar under a tall table,
+  // and the viewport as the boundary would let it cover the header.
+  const boundary = editor.api.toDOMNode(editor)?.closest<HTMLElement>(`[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}]`) ?? undefined;
 
   return (
     <PopoverContent
@@ -950,6 +957,9 @@ function TableFloatingToolbarContent({
       align="start"
       side="top"
       sideOffset={6}
+      collisionAvoidance={TABLE_TOOLBAR_COLLISION}
+      collisionBoundary={boundary}
+      collisionPadding={8}
       onOpenAutoFocus={(e) => e.preventDefault()}
       contentEditable={false}
       // The sizes are set here, not on the toolbar: this is where they are merged with the popover's own.
