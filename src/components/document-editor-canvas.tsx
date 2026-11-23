@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
 import { useDrop } from 'react-dnd';
 import { NativeTypes } from 'react-dnd-html5-backend';
 import { resolveTheme } from '@underleaf/document-core/theme';
@@ -14,6 +14,8 @@ import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-view/sheet-css';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
+import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
+import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -38,12 +40,19 @@ export interface PagePlacement {
 /** Desk left on each side of the sheet when the window is narrower than the paper. */
 const DESK_GUTTER_PX = 12;
 
-/** Scale and left edge of the page on a desk `deskWidth` wide, keeping `leftReserve` free. */
-export function placePage(deskWidth: number, pageWidth: number, leftReserve: number): { zoom: number; pageLeft: number | undefined } {
+/** Below this desk width the zoom buttons would crowd the toolbar; the shortcuts and pinch still work. */
+const ZOOM_CONTROL_MIN_DESK_PX = 960;
+
+/**
+ * Scale and left edge of the page on a desk `deskWidth` wide, keeping `leftReserve` free.
+ * `chosenZoom` is the person's zoom; without one the page fits the desk, never above 100%.
+ * A page zoomed wider than the desk starts at the left edge and the desk scrolls sideways.
+ */
+export function placePage(deskWidth: number, pageWidth: number, leftReserve: number, chosenZoom: number | null = null): { zoom: number; pageLeft: number | undefined } {
   // Not measured yet: centered at full size.
-  if (deskWidth <= 0) return { zoom: 1, pageLeft: undefined };
+  if (deskWidth <= 0) return { zoom: chosenZoom ?? 1, pageLeft: undefined };
   const left = Math.max(DESK_GUTTER_PX, leftReserve);
-  const zoom = Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
+  const zoom = chosenZoom ?? Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
   const width = pageWidth * zoom;
   return { zoom, pageLeft: Math.max(left, (deskWidth - width) / 2) };
 }
@@ -91,7 +100,7 @@ export function DocumentEditorCanvas({
 
   // The page sits centered on the desk. With the outline docked on the left it
   // slides right to stay clear of it, and only when that is not enough is it
-  // scaled down; it never scrolls sideways.
+  // scaled down. Only a page the person zoomed past the desk scrolls sideways.
   const [deskWidth, setDeskWidth] = useState(0);
   useEffect(() => {
     const canvas = scrollContainerRef.current;
@@ -102,10 +111,44 @@ export function DocumentEditorCanvas({
     observer.observe(canvas);
     return () => observer.disconnect();
   }, [scrollContainerRef]);
+  const chosenZoom = usePageZoom((state) => state.zoom);
+  const setChosenZoom = usePageZoom((state) => state.setZoom);
   const { zoom, pageLeft } = useMemo(
-    () => placePage(deskWidth, geometry.widthPx, leftReservePx),
-    [deskWidth, geometry.widthPx, leftReservePx],
+    () => placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom),
+    [deskWidth, geometry.widthPx, leftReservePx, chosenZoom],
   );
+  usePageZoomShortcuts(zoom);
+
+  // Keep the line in the middle of the window in place while the zoom changes.
+  const previousZoom = useRef(zoom);
+  useLayoutEffect(() => {
+    const canvas = scrollContainerRef.current;
+    const before = previousZoom.current;
+    previousZoom.current = zoom;
+    if (!canvas || before === zoom) return;
+    const ratio = zoom / before;
+    const middle = canvas.clientHeight / 2;
+    canvas.scrollTop = (canvas.scrollTop + middle) * ratio - middle;
+    if (canvas.scrollWidth > canvas.clientWidth) {
+      const center = canvas.clientWidth / 2;
+      canvas.scrollLeft = (canvas.scrollLeft + center) * ratio - center;
+    }
+  }, [zoom, scrollContainerRef]);
+
+  // A pinch on a trackpad (and Ctrl with the scroll wheel) zooms the page, not the browser tab.
+  const zoomRef = useRef(zoom);
+  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useEffect(() => {
+    const canvas = scrollContainerRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      setChosenZoom(clampZoom(zoomRef.current * Math.exp(-event.deltaY * 0.01)));
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [scrollContainerRef, setChosenZoom]);
   useEffect(() => {
     if (deskWidth <= 0) return;
     const width = geometry.widthPx * zoom;
@@ -130,10 +173,11 @@ export function DocumentEditorCanvas({
   };
 
   return (
+    <>
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className="group/canvas absolute inset-0 overflow-x-hidden overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
+      className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
       {/* Bottom room so the last page clears the floating toolbar. */}
@@ -190,5 +234,7 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
+    {deskWidth >= ZOOM_CONTROL_MIN_DESK_PX && <ZoomControl shownZoom={zoom} className="absolute right-4 bottom-4 z-40" />}
+    </>
   );
 }

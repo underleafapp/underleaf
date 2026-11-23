@@ -5,7 +5,8 @@ import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react'
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
 import { ResizableProvider } from '@platejs/resizable';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
-import { useTheme } from '@/lib/theme-provider';
+import { resolveTheme } from '@underleaf/document-core/theme';
+import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/plate/button';
 import {
@@ -27,8 +28,9 @@ function MermaidElementBase({
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const storedTheme = (element.theme as MermaidTheme) || 'default';
-  // The PDF keeps the stored theme; on a dark screen the default theme is shown dark so the diagram is not a light slab.
-  const dark = useTheme().resolvedTheme === 'dark';
+  // The diagram sits on the paper, so it follows the paper's darkness, not the app theme; the PDF keeps the stored theme.
+  const publishing = useDocumentStore((state) => state.publishing);
+  const dark = React.useMemo(() => resolveTheme(publishing).dark, [publishing]);
   const theme: MermaidTheme = dark && storedTheme === 'default' ? 'dark' : storedTheme;
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
