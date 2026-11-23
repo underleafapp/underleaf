@@ -60,6 +60,15 @@ describe('canvas file drops', () => {
 })
 
 describe('placePage', () => {
+  it('uses the chosen zoom and starts a page wider than the desk at its left edge', () => {
+    expect(placePage(1600, 794, 0, 1.5)).toEqual({ zoom: 1.5, pageLeft: 204.5 })
+    expect(placePage(1000, 794, 264, 2)).toEqual({ zoom: 2, pageLeft: 264 })
+  })
+
+  it('never fits a page above 100% without a chosen zoom', () => {
+    expect(placePage(4000, 794, 0).zoom).toBe(1)
+  })
+
   it('centers the page when the desk has room on both sides', () => {
     expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 403 })
   })
