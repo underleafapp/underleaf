@@ -20,6 +20,8 @@ interface Applied {
   fill: number
   /** The block's own gap to the previous one, measured while nothing was opened above it. */
   naturalGap: number
+  /** The block's own top margin, read before this pass set one on it. */
+  ownMarginTop: number
 }
 
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"])
@@ -34,6 +36,17 @@ function blockKind(type: unknown): BlockKind {
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {
   return a.length === b.length && a.every((split, index) => Math.abs(split.offset - b[index]!.offset) < 0.5 && Math.abs(split.size - b[index]!.size) < 0.5)
+}
+
+/**
+ * The block's own top margin. Space is opened as a top margin on the outer
+ * element, so when a block has no drag wrapper (a page break) the outer
+ * element is the block itself and its computed margin is the opened space:
+ * reading it back would feed each pass's space into the next.
+ */
+function ownMarginTop(outer: HTMLElement, inner: HTMLElement, state: Applied | undefined): number {
+  if (outer === inner && outer.style.marginTop) return state?.ownMarginTop ?? 0
+  return Number.parseFloat(getComputedStyle(inner).marginTop) || 0
 }
 
 /** The element that carries the block's own box and margins (inside the drag wrapper while editing). */
@@ -124,6 +137,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
       const inners = new Map<string, HTMLElement>()
       const outerOf = new Map<string, HTMLElement>()
+      const ownMargins = new Map<string, number>()
       const blocks: MeasuredBlock[] = []
       let previousBottom = origin
       let previousForced = false
@@ -139,6 +153,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const breakBefore = chapterBreaks && types.get(id) === "h1"
         const measuredGap = top - previousBottom
         const gapBefore = state && state.before > 0 ? state.naturalGap : measuredGap
+        const marginTop = ownMarginTop(outer, inner, state)
+        ownMargins.set(id, marginTop)
         blocks.push({
           id,
           kind,
@@ -146,7 +162,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           gapBefore,
           breakBefore,
           // A forced break keeps the block's top margin, as it does in print.
-          topMargin: previousForced || breakBefore ? Number.parseFloat(getComputedStyle(inner).marginTop) || 0 : 0,
+          topMargin: previousForced || breakBefore ? marginTop : 0,
         })
         inners.set(id, inner)
         outerOf.set(id, outer)
@@ -201,6 +217,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           splits: placement.splits,
           fill: placement.fill,
           naturalGap: previous && previous.before > 0 ? previous.naturalGap : block.gapBefore,
+          ownMarginTop: ownMargins.get(block.id) ?? 0,
         })
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
