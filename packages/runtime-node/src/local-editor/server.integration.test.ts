@@ -256,8 +256,9 @@ describe("local editor server", () => {
       const written = `${JSON.stringify({ ...document, content, title: "Agent title", updatedAt: "2026-11-07" }, null, 2)}\n`
       await writeFile(session.path, written)
       await session.sync?.()
-      // The editor has it as soon as sync() returns, without waiting for the watcher.
-      expect(metadataMap(ydoc).get("title")).toBe("Agent title")
+      // sync() sends it to the editor at once: it arrives over the socket well
+      // before the 200 ms watcher debounce would have picked the write up.
+      await until(() => metadataMap(ydoc).get("title") === "Agent title", 150)
       // Merging it must not write the same content back (that would make the agent's fileDigest stale).
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(await readFile(session.path, "utf8")).toBe(written)
