@@ -39,3 +39,6 @@ dist-mac/
 release-cli/
 .cli-runtime-cache/
 __pycache__/
+
+# Leftover temp executables from interrupted `bun build --compile` runs
+.*.bun-build

@@ -27,6 +27,7 @@ export interface DocumentActions {
 function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
   if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
+  // The preview is a miniature page, so its type is deliberately below the UI scale.
   if (!block.text) return block.kind === "table" ? <div className="my-1 h-4 border-y border-foreground/10" /> : null
   if (block.kind === "heading") return <div className="line-clamp-1 text-[9.5px] font-semibold leading-snug text-foreground/85">{block.text}</div>
   if (block.kind === "code") return <div className="line-clamp-2 whitespace-pre-line rounded-sm bg-foreground/[0.05] px-1 py-0.5 font-mono text-[7px] leading-snug text-foreground/60">{block.text}</div>
@@ -64,7 +65,7 @@ function Preview({ path, modifiedAt }: { path: string; modifiedAt: string }) {
           <div className="h-1 w-4/5 rounded-full bg-foreground/[0.06]" />
         </div>
       ) : blocks.length === 0 ? (
-        <div className="flex h-full items-center justify-center pb-4 text-[10px] text-muted-foreground/60">Empty</div>
+        <div className="flex h-full items-center justify-center pb-4 text-2xs text-muted-foreground/60">Empty</div>
       ) : (
         <div className="space-y-1">{blocks.map((block, index) => <PreviewBlock key={index} block={block} />)}</div>
       )}

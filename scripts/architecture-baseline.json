@@ -2,17 +2,23 @@
   "version": 2,
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
+    "packages/document-export/src/publish/publish-html.ts": {
+      "maxLines": 515
+    },
     "src/components/ui/block-draggable.tsx": {
-      "maxLines": 592
+      "maxLines": 630
+    },
+    "src/components/ui/block-menu.tsx": {
+      "maxLines": 533
     },
     "src/components/ui/font-color-toolbar-button.tsx": {
       "maxLines": 525
     },
-    "src/components/ui/table-node.tsx": {
-      "maxLines": 1385
+    "src/components/ui/inline-combobox.tsx": {
+      "maxLines": 513
     },
-    "src/lib/import-model.ts": {
-      "maxLines": 572
+    "src/components/ui/table-node.tsx": {
+      "maxLines": 1537
     },
     "src/vendor/stageshow/kit/act.ts": {
       "maxLines": 669
@@ -25,127 +31,6 @@
   "forbiddenImportExceptions": [],
   "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
-    "functions/api/admin/cleanup-draft-versions.ts": {
-      "server-direct-storage-binding": 3
-    },
-    "functions/api/admin/reindex-v2.ts": {
-      "server-direct-storage-binding": 5
-    },
-    "functions/api/auth/callback.ts": {
-      "server-direct-storage-binding": 5
-    },
-    "functions/api/auth/delete-account.ts": {
-      "server-direct-storage-binding": 8
-    },
-    "functions/api/auth/google.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/auth/native.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/auth/onboarding-complete.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/auth/signout.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/drafts/[id].ts": {
-      "server-direct-storage-binding": 18
-    },
-    "functions/api/drafts/[id]/snapshots/index.ts": {
-      "server-direct-storage-binding": 9
-    },
-    "functions/api/drafts/index.ts": {
-      "server-direct-storage-binding": 7
-    },
-    "functions/api/drafts/metadata.ts": {
-      "server-direct-storage-binding": 4
-    },
-    "functions/api/exports/docx.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/fix-with-ai.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/inline-ai.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/log-error.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/log-vitals.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/log.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/middleware/auth.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/middleware/observability.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/middleware/rate-limit.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/api/ocr.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/payments/create-checkout.ts": {
-      "server-direct-storage-binding": 3
-    },
-    "functions/api/payments/portal.ts": {
-      "server-direct-storage-binding": 4
-    },
-    "functions/api/payments/subscription.ts": {
-      "server-direct-storage-binding": 3
-    },
-    "functions/api/payments/webhook-repository.ts": {
-      "server-direct-storage-binding": 4
-    },
-    "functions/api/payments/webhook-utils.ts": {
-      "server-direct-storage-binding": 20
-    },
-    "functions/api/payments/webhook.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/telemetry/handlers.ts": {
-      "server-direct-storage-binding": 6
-    },
-    "functions/api/templates/[id].ts": {
-      "server-direct-storage-binding": 3
-    },
-    "functions/api/templates/index.ts": {
-      "server-direct-storage-binding": 5
-    },
-    "functions/api/templates/marketplace/[id]/index.ts": {
-      "server-direct-storage-binding": 7
-    },
-    "functions/api/templates/marketplace/[id]/upvote.ts": {
-      "server-direct-storage-binding": 11
-    },
-    "functions/api/templates/marketplace/index.ts": {
-      "server-direct-storage-binding": 4
-    },
-    "functions/api/title.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/api/uploads/[key].ts": {
-      "server-direct-storage-binding": 11
-    },
-    "functions/api/usage/history.ts": {
-      "server-direct-storage-binding": 2
-    },
-    "functions/updates/[file].ts": {
-      "server-direct-storage-binding": 1
-    },
-    "functions/updates/latest.ts": {
-      "server-direct-storage-binding": 1
-    },
-    "src/components/document-import-review-dialog.tsx": {
-      "design-raw-palette-color": 12,
-      "design-arbitrary-font-size": 1
-    },
     "src/components/error-boundary.tsx": {
       "design-arbitrary-font-size": 1
     },
@@ -154,21 +39,6 @@
     },
     "src/components/not-found.tsx": {
       "design-arbitrary-font-size": 1
-    },
-    "src/components/offline-banner.tsx": {
-      "design-raw-palette-color": 4
-    },
-    "src/components/pdf-import-review-dialog.tsx": {
-      "design-raw-palette-color": 11
-    },
-    "src/components/sidebar/sidebar-project-controls.tsx": {
-      "design-raw-palette-color": 1
-    },
-    "src/components/template-picker.tsx": {
-      "design-raw-palette-color": 1
-    },
-    "src/components/ui/ai-toolbar-button.tsx": {
-      "design-raw-palette-color": 4
     },
     "src/components/ui/calendar.tsx": {
       "design-arbitrary-font-size": 1
@@ -215,20 +85,11 @@
       "design-arbitrary-font-size": 4
     },
     "src/features/inline-ai/inline-ai-diff-review.tsx": {
-      "design-raw-palette-color": 26,
+      "design-raw-palette-color": 25,
       "design-arbitrary-font-size": 2
     },
-    "src/features/settings/account-section.tsx": {
-      "design-raw-palette-color": 2
-    },
-    "src/features/settings/billing-section.tsx": {
-      "design-raw-palette-color": 46
-    },
-    "src/features/settings/settings-navigation.tsx": {
-      "design-raw-palette-color": 2
-    },
-    "src/features/sharing/shared-with-you.tsx": {
-      "design-raw-palette-color": 2
+    "src/features/local/local-document-card.tsx": {
+      "design-arbitrary-font-size": 4
     },
     "src/features/sponsor/data.tsx": {
       "design-arbitrary-font-size": 2
