@@ -82,7 +82,7 @@ export default defineConfig({
           if (/node_modules[\\/]posthog-js[\\/]/.test(id)) return "analytics"
           if (/node_modules[\\/]@sentry[\\/]/.test(id)) return "sentry"
           if (/node_modules[\\/]cmdk[\\/]/.test(id)) return "command"
-          if (/node_modules[\\/](mermaid|drawesome)[\\/]/.test(id)) return "media"
+          if (/node_modules[\\/](pele|drawesome)[\\/]/.test(id)) return "media"
           if (/node_modules[\\/](?:@platejs\/(?:docx|docx-io|markdown)|mammoth|turndown|marked|docx)[\\/]/.test(id)) return "export"
         }, */
       },

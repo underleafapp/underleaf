@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-  containsForeignObject: vi.fn(() => false),
   mermaidSvgToFile: vi.fn(() => new File(["<svg />"], "diagram.svg", { type: "image/svg+xml" })),
   renderMermaid: vi.fn(async () => ({ svg: "<svg />" })),
-  svgToPngBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
   drawingSvgToFile: vi.fn(() => new File(["<svg />"], "drawing.svg", { type: "image/svg+xml" })),
   hasEraseStrokes: vi.fn(() => false),
   rasterizeDrawingToPng: vi.fn(async () => new File(["png"], "drawing.png", { type: "image/png" })),
@@ -34,7 +32,6 @@ describe("resolvePlateMedia", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetProcessedMediaCache()
-    mocks.containsForeignObject.mockReturnValue(false)
     mocks.hasEraseStrokes.mockReturnValue(false)
   })
 
@@ -187,25 +184,20 @@ describe("resolvePlateMedia", () => {
     expect(larger.images[0].file).toBe(original)
   })
 
-  it("renders Mermaid SVG and rasterizes foreign-object diagrams", async () => {
+  it("renders Mermaid as SVG in the document's look and caches it per look", async () => {
     const value = [{ id: "flow", type: "mermaid", source: "flowchart LR\nA-->B", children: [{ text: "" }] }] as any
     const svg = await resolvePlateMedia(value)
     expect(svg.images[0].id).toContain("mermaid_flow_")
     expect(svg.assetManifest.byNodeId.get("flow")?.ext).toBe("svg")
+    expect(mocks.renderMermaid).toHaveBeenLastCalledWith("flowchart LR\nA-->B", undefined, {})
 
-    mocks.containsForeignObject.mockReturnValue(true)
-    const png = await resolvePlateMedia([{ ...value[0], id: "flow-raster" }] as any)
-    expect(png.assetManifest.byNodeId.get("flow-raster")?.ext).toBe("png")
-    expect(mocks.svgToPngBlob).toHaveBeenCalled()
-
-    mocks.svgToPngBlob.mockRejectedValueOnce(new Error("canvas unavailable"))
-    const svgFallback = await resolvePlateMedia([{ id: "flow-raster-fallback", type: "mermaid", source: "flowchart LR\nA-->B" }] as any)
-    expect(svgFallback.images).toEqual([])
-    expect(svgFallback.assetManifest.diagnostics[0]).toMatchObject({ severity: "error" })
-
-    const cached = await resolvePlateMedia([{ ...value[0], id: "flow-raster" }] as any)
+    const cached = await resolvePlateMedia(value)
     expect(cached.images).toHaveLength(1)
-    expect(mocks.renderMermaid).toHaveBeenCalledTimes(3)
+    expect(mocks.renderMermaid).toHaveBeenCalledTimes(1)
+
+    const restyled = await resolvePlateMedia(value, { style: { accent: "#aa3300" } } as any)
+    expect(restyled.images).toHaveLength(1)
+    expect(mocks.renderMermaid).toHaveBeenCalledTimes(2)
   })
 
   it("falls back safely when Mermaid rendering fails", async () => {

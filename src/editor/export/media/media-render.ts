@@ -1,4 +1,4 @@
-import { containsForeignObject, mermaidSvgToFile, renderMermaid, svgToPngBlob } from "@/lib/mermaid"
+import { mermaidSvgToFile, renderMermaid } from "@/lib/mermaid"
 import { drawingSvgToFile, renderDrawingSvg } from "@/lib/drawing"
 import { throwIfAborted } from "./media-fetch"
 
@@ -7,18 +7,10 @@ export interface RenderedMedia {
   ext: string
 }
 
-/** Render Mermaid and choose between its SVG and a transparent-PNG fallback. */
-export async function renderMermaidAsset(source: string, theme: unknown, signal?: AbortSignal): Promise<RenderedMedia> {
-  const rendered = await renderMermaid(source, theme)
+/** Render Mermaid as SVG in the document's look; the labels are native SVG text. */
+export async function renderMermaidAsset(source: string, theme: unknown, publishing?: unknown, signal?: AbortSignal): Promise<RenderedMedia> {
+  const rendered = await renderMermaid(source, theme, publishing)
   throwIfAborted(signal)
-  if (containsForeignObject(rendered.svg)) {
-    try {
-      const pngBlob = await svgToPngBlob(rendered.svg, { whiteBackground: false })
-      return { file: new File([pngBlob], "diagram.png", { type: "image/png" }), ext: "png" }
-    } catch {
-      throw new Error("The diagram contains HTML labels that could not be converted for PDF export.")
-    }
-  }
   return { file: mermaidSvgToFile(rendered.svg), ext: "svg" }
 }
 

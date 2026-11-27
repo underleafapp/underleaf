@@ -56,7 +56,7 @@ describe("standalone executable support", () => {
       fonts: { "catalog/inter/regular.ttf": path.join(source, "regular.ttf") },
       nativeFiles: { "@img/sharp-test/lib/addon.node": path.join(source, "addon.node") },
       sharpNative: "@img/sharp-test/lib/addon.node",
-      mermaidBundle: "/embedded/mermaid.min.js",
+      pagedBundle: "/embedded/paged.min.js",
     })
 
     const fonts = await standaloneFontDirectory(cache)
@@ -65,7 +65,7 @@ describe("standalone executable support", () => {
     const native = (globalThis as Record<symbol, unknown>)[Symbol.for("underleaf.sharp-native")]
     expect(native).toBe(path.join(path.dirname(fonts), "native", "@img", "sharp-test", "lib", "addon.node"))
     expect(await readFile(native as string, "utf8")).toBe("addon")
-    expect(standaloneFile("mermaidBundle")).toBe("/embedded/mermaid.min.js")
+    expect(standaloneFile("pagedBundle")).toBe("/embedded/paged.min.js")
 
     // A second registration of the same build reuses the completed copy.
     registerStandaloneAssets({

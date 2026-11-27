@@ -410,8 +410,8 @@ Without --out or --wait a render returns a job ID right away:
   underleaf jobs cancel --job-id <id>
   underleaf jobs artifact --artifact-id <id> --out report.pdf
 
-PDF and PNG renders, and Mermaid diagrams, print through a Chromium-based
-browser. Underleaf uses Chrome or Edge if installed, and otherwise downloads a
+PDF and PNG renders print through a Chromium-based browser (Mermaid diagrams
+draw without one). Underleaf uses Chrome or Edge if installed, and otherwise downloads a
 headless Chromium (about 200 MB) the first time it renders. The web editor's
 preview prints the same HTML, so every surface makes the same PDF. Only the
 bundled fonts are used ('underleaf fonts list'), so a document renders the same

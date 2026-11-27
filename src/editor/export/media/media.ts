@@ -130,14 +130,16 @@ export async function resolvePlateMedia(
       const source = typeof el.source === "string" ? el.source.trim() : ""
       if (source) {
         try {
-          const mermaidKey = `mermaid:${nodeKey}:${await sha256(`${source}:${String(el.theme ?? "")}`)}`
+          // The document's look is part of the key: a default-theme diagram takes its colors and font.
+          const look = JSON.stringify([resolveTheme(publishing), publishing?.fontFamily ?? null])
+          const mermaidKey = `mermaid:${nodeKey}:${await sha256(`${source}:${String(el.theme ?? "")}:${look}`)}`
           const cachedMedia = getProcessedMedia(mermaidKey)
           if (cachedMedia) {
             const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
             addAsset(nodeKey, id, cachedMedia.file, cachedMedia.ext)
               return
           }
-          const { file, ext } = await renderMermaidAsset(source, el.theme, signal)
+          const { file, ext } = await renderMermaidAsset(source, el.theme, publishing ?? {}, signal)
           const id = mediaId("mermaid", nodeKey, await sha256(mermaidKey))
           addAsset(nodeKey, id, file, ext)
           rememberMedia(mermaidKey, { file, ext })

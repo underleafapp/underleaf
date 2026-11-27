@@ -24,7 +24,7 @@ const nodeName = process.platform === "win32" ? "node.exe" : "node"
 const nodeDistribution = await copyNodeDistribution(path.join(directory, "runtime"), path.join(root, ".cli-runtime-cache"), target)
 
 // Resolve exactly the installed versions, including host-native optional packages.
-const names = ["@napi-rs/canvas", "pdfjs-dist", "playwright", "mermaid", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws"]
+const names = ["@napi-rs/canvas", "pdfjs-dist", "playwright", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws"]
 const dependencies = {}
 for (const dependency of names) {
   const installed = await readInstalledPackageManifest(dependency)
@@ -33,7 +33,7 @@ for (const dependency of names) {
 await writeFile(path.join(directory, "lib/package.json"), JSON.stringify({ name: "underleaf-runtime", version: manifest.version, private: true, type: "module", dependencies }, null, 2))
 await run("bun", ["install", "--production", "--ignore-scripts"], { cwd: path.join(directory, "lib"), maxBuffer: 10_000_000 })
 
-// Mermaid resolves a browser at render time (installed Chrome or Edge, else a
+// Printing resolves a browser at render time (installed Chrome or Edge, else a
 // one-time headless-shell download into the user cache), so none is bundled.
 await writeFile(path.join(directory, "lib/installation.json"), JSON.stringify({ version: 1, target, nodeVersion: `v${NODE_VERSION}` }, null, 2))
 

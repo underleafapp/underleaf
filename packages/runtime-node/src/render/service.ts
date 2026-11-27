@@ -62,9 +62,8 @@ export interface NodeRenderServiceOptions {
   /** Absolute path to the shipped `public/fonts` directory. */
   fontDirectory: string
   compilerTimeoutMs?: number
-  mermaidTimeoutMs?: number
   chromiumExecutablePath?: string
-  cacheDirectory?: string // Downloaded browsers and rendered diagrams; omit to cache nothing and never download.
+  cacheDirectory?: string // Downloaded browsers; omit to never download one.
 }
 
 export interface NodeRenderService extends RenderService {
@@ -287,10 +286,6 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
   if (!Number.isSafeInteger(compilerTimeoutMs) || compilerTimeoutMs < 1_000 || compilerTimeoutMs > 10 * 60_000) {
     throw new RuntimeError("INVALID_INPUT", "compilerTimeoutMs must be an integer from 1000 through 600000.")
   }
-  const mermaidTimeoutMs = options.mermaidTimeoutMs ?? 30_000
-  if (!Number.isSafeInteger(mermaidTimeoutMs) || mermaidTimeoutMs < 1_000 || mermaidTimeoutMs > 10 * 60_000) {
-    throw new RuntimeError("INVALID_INPUT", "mermaidTimeoutMs must be an integer from 1000 through 600000.")
-  }
   let fontDirectoryCheck: Promise<void> | undefined
   const assertFontDirectory = (): Promise<void> => {
     if (!fontDirectoryCheck) {
@@ -304,8 +299,8 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
     }
     return fontDirectoryCheck
   }
-  const cache = options.cacheDirectory ? { browsersDirectory: join(options.cacheDirectory, "browsers"), cacheDirectory: join(options.cacheDirectory, "mermaid") } : {}
-  const mermaid = new HeadlessMermaidRenderer({ ...(options.chromiumExecutablePath ? { executablePath: options.chromiumExecutablePath } : {}), ...cache, timeoutMs: mermaidTimeoutMs })
+  const cache = options.cacheDirectory ? { browsersDirectory: join(options.cacheDirectory, "browsers") } : {}
+  const mermaid = new HeadlessMermaidRenderer({ ...(options.chromiumExecutablePath ? { executablePath: options.chromiumExecutablePath } : {}), ...cache })
 
   return {
     async render(request: RenderRequest, context?: OperationContext): Promise<RenderResult> {

@@ -89,7 +89,7 @@ it("keeps operation-ID renders on the detached worker even when attached", async
   expect(detached.mock.calls[0]?.[2]).toBe("replay-me")
 })
 
-it("still resolves Chromium before queueing a render that contains a Mermaid diagram", async () => {
+it("resolves Chromium before queueing a PDF render", async () => {
   const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Diagram", content: [
     { id: "diagram", type: "mermaid", source: "flowchart LR\n A --> B", children: [{ text: "" }] },
   ], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
