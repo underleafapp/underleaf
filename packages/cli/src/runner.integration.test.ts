@@ -383,7 +383,7 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(status).toBe(0)
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({
       operationId: "preset-operation-1",
-      target: { kind: "local", path: "/project/draft.underleaf" },
+      target: { kind: "local", path: path.resolve("/project/draft.underleaf") },
       expectedRevision: { fileDigest },
       operations: [{ name: "setPublishing", args: { publishing: { margin: "wide" } } }],
     }), { source: "cli" }, undefined)
