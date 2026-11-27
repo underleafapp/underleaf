@@ -35,7 +35,8 @@ async function run(executable: string | undefined, signal = new AbortController(
   return events
 }
 
-describe("local agent host", () => {
+// The fake agents are `#!` scripts, which Windows cannot spawn directly.
+describe.skipIf(process.platform === "win32")("local agent host", () => {
   it("starts the agent beside the file with the prompt on stdin and reports its events", async () => {
     const agent = await fakeAgent(`
   emit({ type: "system", subtype: "init", session_id: "s-1" })
