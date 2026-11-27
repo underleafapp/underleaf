@@ -18,16 +18,9 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.2
+          bun-version: 1.4.4
 
-      # Temporary during the Plate migration so CI produces the new lockfile.
-      # Restore --frozen-lockfile once bun.lock is committed.
-      - run: bun install
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bun-lock
-          path: bun.lock
+      - run: bun install --frozen-lockfile
 
       - run: bun run typecheck
 
@@ -60,7 +53,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.2
+          bun-version: 1.4.4
 
       - uses: actions/download-artifact@v8
         with:
