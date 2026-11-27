@@ -175,20 +175,17 @@ async function fontDirectory(configured: string | undefined, cacheDirectory: str
 function mediaRequirements(
   content: readonly unknown[],
   assetNodeIds: ReadonlySet<string>,
-): { mermaid: boolean; chart: boolean } {
-  let mermaid = false
-  let chart = false
+): { chart: boolean } {
   const pending: unknown[] = [...content]
-  while (pending.length > 0 && (!mermaid || !chart)) {
+  while (pending.length > 0) {
     const value = pending.pop()
     if (!value || typeof value !== "object" || Array.isArray(value)) continue
     const node = value as Record<string, unknown>
     if (Array.isArray(node.children)) pending.push(...node.children)
     if (typeof node.id === "string" && assetNodeIds.has(node.id)) continue
-    if (node.type === "mermaid" && typeof node.source === "string" && node.source.trim()) mermaid = true
-    if (node.type === "barchart") chart = true
+    if (node.type === "barchart") return { chart: true }
   }
-  return { mermaid, chart }
+  return { chart: false }
 }
 
 /** CLI and MCP share this composition root; platform details stay behind its typed ports. */
@@ -259,7 +256,8 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
         const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || input.format === "web" || input.format === "slides" || input.format === "email" || (input.format !== "markdown" && media.chart)
         const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
-        const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
+        // Diagrams render without a browser; only printing to PDF, PNG or an email body needs Chromium.
+        const chromiumExecutablePath = input.format === "pdf" || input.format === "png" || input.format === "email" ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()
         const job = {
           target: input.target, format: input.format, options: input.options,

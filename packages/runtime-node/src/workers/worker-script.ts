@@ -9,7 +9,6 @@ const SOURCE_WORKER_EXTERNALS = [
   "@tesseract.js-data/eng",
   "heic-decode",
   "libheif-js",
-  "mermaid",
   "pdfjs-dist",
   "playwright",
   "sharp",

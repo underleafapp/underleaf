@@ -27,11 +27,10 @@ function MermaidElementBase({
   const readOnly = useReadOnly();
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
-  const storedTheme = (element.theme as MermaidTheme) || 'default';
-  // The diagram sits on the paper, so it follows the paper's darkness, not the app theme; the PDF keeps the stored theme.
+  const theme = (element.theme as MermaidTheme) || 'default';
+  // The diagram sits on the paper, so a default-theme diagram takes the document's look, as in the PDF.
   const publishing = useDocumentStore((state) => state.publishing);
-  const dark = React.useMemo(() => resolveTheme(publishing).dark, [publishing]);
-  const theme: MermaidTheme = dark && storedTheme === 'default' ? 'dark' : storedTheme;
+  const lookKey = React.useMemo(() => JSON.stringify([resolveTheme(publishing), publishing?.fontFamily ?? null]), [publishing]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
@@ -57,7 +56,7 @@ function MermaidElementBase({
 
   const renderDiagram = React.useCallback(async (src: string, th: MermaidTheme) => {
     const requestId = ++renderRequestRef.current;
-    lastRenderedInputRef.current = `${src}\u0000${th}`;
+    lastRenderedInputRef.current = `${src}\u0000${th}\u0000${lookKey}`;
     if (!src.trim()) {
       setSvgHtml(null);
       setRenderError('Empty diagram source');
@@ -67,7 +66,7 @@ function MermaidElementBase({
     setIsRendering(true);
     setRenderError(null);
     try {
-      const res = await renderMermaid(src, th);
+      const res = await renderMermaid(src, th, publishing ?? {});
       if (requestId === renderRequestRef.current) setSvgHtml(res.svg);
     } catch {
       if (requestId === renderRequestRef.current) {
@@ -77,7 +76,7 @@ function MermaidElementBase({
     } finally {
       if (requestId === renderRequestRef.current) setIsRendering(false);
     }
-  }, []);
+  }, [lookKey, publishing]);
 
   const scheduleRender = React.useCallback((nextSource: string, nextTheme: MermaidTheme, delayMs: number) => {
     if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
@@ -96,12 +95,12 @@ function MermaidElementBase({
       setLocalSource(source);
     }
     const sourceToRender = localSourceRef.current;
-    const renderKey = `${sourceToRender}\u0000${theme}`;
+    const renderKey = `${sourceToRender}\u0000${theme}\u0000${lookKey}`;
     if (lastRenderedInputRef.current !== renderKey) {
       lastRenderedInputRef.current = renderKey;
       void renderDiagram(sourceToRender, theme);
     }
-  }, [source, theme, renderDiagram]);
+  }, [source, theme, lookKey, renderDiagram]);
 
   React.useEffect(() => () => {
     if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
@@ -113,8 +112,7 @@ function MermaidElementBase({
     if (readOnly) return;
     setLocalSource(newSource);
     localSourceRef.current = newSource;
-    // Mermaid serializes its render queue globally. Coalescing keystrokes is
-    // essential for a responsive code editor and still persists the final
+    // Coalescing keystrokes keeps typing smooth and still persists the final
     // source shortly after the user pauses.
     scheduleRender(newSource, theme, 350);
   };

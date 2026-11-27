@@ -22,8 +22,8 @@ export interface MermaidBrowserOptions {
 }
 
 /**
- * Mermaid needs a real browser for text layout. Prefer browsers that are already
- * on disk, and download Playwright's headless shell only when none is available.
+ * Printing (PDF, PNG, email bodies) needs a real browser. Prefer browsers that are
+ * already on disk, and download Playwright's headless shell only when none is available.
  */
 export async function launchMermaidBrowser(options: MermaidBrowserOptions, context?: OperationContext): Promise<Browser> {
   const { chromium } = await import("playwright")
@@ -43,7 +43,7 @@ export async function launchMermaidBrowser(options: MermaidBrowserOptions, conte
   }
 
   if (!options.browsersDirectory) {
-    throw new RuntimeError("CAPABILITY_UNAVAILABLE", "No Chromium-based browser is available for Mermaid rendering. Install Google Chrome, or set a Chromium executable path.", { cause: new AggregateError(failures) })
+    throw new RuntimeError("CAPABILITY_UNAVAILABLE", "No Chromium-based browser is available for printing. Install Google Chrome, or set a Chromium executable path.", { cause: new AggregateError(failures) })
   }
   const executablePath = await downloadHeadlessShell(options.browsersDirectory, context)
   return chromium.launch({ headless: true, executablePath })

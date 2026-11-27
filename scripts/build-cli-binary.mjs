@@ -4,7 +4,7 @@
 //
 // The executable embeds the Bun runtime, the CLI and MCP server, every worker
 // (it re-executes itself in a worker role), the host's native addons (canvas,
-// keychain, sharp), the Mermaid bundle and the font catalog.
+// keychain, sharp), the Paged.js bundle and the font catalog.
 // Native addons are taken from the installed `node_modules`, so build on the
 // platform you ship for; a cross-compile `--target` only works when that
 // platform's native packages are installed too.
@@ -48,7 +48,7 @@ const specifierFor = file => {
 
 // Bun embeds files uncompressed, so text, WASM, fonts and shared libraries are
 // stored gzip-compressed (`name.gz`) when that saves at least a tenth. The
-// runtime inflates them on extraction (fonts, native files, Mermaid) and the
+// runtime inflates them on extraction (fonts, native files, Paged.js) and the
 // local editor sends them with `Content-Encoding: gzip`.
 let embeddedRaw = 0
 let embeddedStored = 0
@@ -96,7 +96,6 @@ for (const [index, relative] of fonts.entries()) {
 // `naming` below), so the OCR language directory stays a directory.
 const playwrightCore = path.dirname(Bun.resolveSync("playwright-core/package.json", path.dirname(Bun.resolveSync("playwright/package.json", root))))
 const files = {
-  mermaidBundle: specifierFor(await compressed(Bun.resolveSync("mermaid/dist/mermaid.min.js", root), path.join(work, "mermaid", "mermaid.min.js"))),
   pagedBundle: specifierFor(await compressed(path.join(path.dirname(Bun.resolveSync("pagedjs", root)), "..", "dist", "paged.min.js"), path.join(work, "pagedjs", "paged.min.js"))),
   playwrightBrowsers: path.relative(work, path.join(playwrightCore, "browsers.json")).split(path.sep).join("/"),
   ocrLanguage: path.relative(work, path.join(path.dirname(Bun.resolveSync("@tesseract.js-data/eng", root)), "4.0.0", "eng.traineddata.gz")).split(path.sep).join("/"),
@@ -169,7 +168,6 @@ const entry = [
   "",
   "await runStandalone({",
   `  version: ${JSON.stringify(assetVersion)},`,
-  "  mermaidBundle,",
   "  pagedBundle,",
   "  playwrightBrowsers,",
   "  ocrLanguageDirectory: path.dirname(ocrLanguage),",

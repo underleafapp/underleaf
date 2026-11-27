@@ -25,12 +25,10 @@ export interface StandaloneAssets {
   version: string
   /**
    * Font catalog paths relative to `public/fonts`, mapped to their embedded file paths.
-   * Here and in `nativeFiles` and `mermaidBundle`, an embedded path ending in
+   * Here and in `nativeFiles` and `pagedBundle`, an embedded path ending in
    * `.gz` (where the key does not) is stored gzip-compressed.
    */
   fonts: Readonly<Record<string, string>>
-  /** Embedded `mermaid/dist/mermaid.min.js`, injected into the diagram browser. */
-  mermaidBundle?: string
   /** Embedded `pagedjs/dist/paged.min.js`, which paginates the HTML print engine's pages. */
   pagedBundle?: string
   /** Embedded `playwright-core/browsers.json`, which pins the headless shell revision. */
@@ -50,7 +48,7 @@ export interface StandaloneAssets {
 }
 
 export type StandaloneFile =
-  | "mermaidBundle" | "pagedBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
+  | "pagedBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
   | "editorDirectory"
 
 /** Path of an embedded file inside the standalone executable, or undefined outside it. */

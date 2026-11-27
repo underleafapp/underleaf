@@ -237,7 +237,7 @@ describe("headless Node render service", () => {
     expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([])
   }, 180_000)
 
-  it("renders Mermaid in isolated Chromium before compiling a real PDF", async () => {
+  it("renders Mermaid as vector SVG in a real PDF", async () => {
     const document = makeDocument([
       { id: "diagram-title", type: "h1", children: [{ text: "Diagram" }] },
       {
