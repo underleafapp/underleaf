@@ -1,0 +1,37 @@
+{
+  "name": "@underleaf/document-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./digest": "./src/digest.ts",
+    "./create": "./src/create.ts",
+    "./identity": "./src/identity.ts",
+    "./operations": "./src/operations.ts",
+    "./templates": "./src/templates.ts",
+    "./references": "./src/references.ts",
+    "./front-matter": "./src/front-matter.ts",
+    "./theorem": "./src/theorem.ts",
+    "./entry": "./src/entry.ts",
+    "./code-language": "./src/code-language.ts",
+    "./publishing-templates": "./src/publishing-templates.ts",
+    "./format-spec": "./src/format-spec.ts",
+    "./format-spec-builtin": "./src/format-spec-builtin.ts",
+    "./theme": "./src/theme.ts",
+    "./authoring": "./src/authoring.ts",
+    "./drawing-shapes": "./src/drawing-shapes.ts",
+    "./design-policy": "./src/design-policy.ts",
+    "./bibtex": "./src/bibtex.ts",
+    "./bibtex-writer": "./src/bibtex-writer.ts",
+    "./markdown-operations": "./src/markdown-operations.ts",
+    "./bibliography-operations": "./src/bibliography-operations.ts",
+    "./numbering": "./src/numbering.ts",
+    "./citation-format": "./src/citation-format.ts",
+    "./bibliography-format": "./src/bibliography-format.ts"
+  },
+  "dependencies": {
+    "@underleaf/contracts": "workspace:*",
+    "zod": "^4.4.3"
+  }
+}

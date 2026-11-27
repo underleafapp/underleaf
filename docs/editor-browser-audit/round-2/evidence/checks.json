@@ -1,0 +1,46 @@
+{
+  "issues": 40,
+  "range": "B53\u2013B92",
+  "typecheck": "passed",
+  "fullSuite": {
+    "files": 447,
+    "tests": 4058,
+    "status": "passed"
+  },
+  "pipeline": {
+    "files": 8,
+    "tests": 283,
+    "status": "passed"
+  },
+  "productionBuild": "passed",
+  "architecture": {
+    "status": "passed",
+    "modules": 809,
+    "cycles": 0,
+    "existingBaselineForbiddenEdges": 1
+  },
+  "testInventory": {
+    "status": "passed",
+    "files": 447,
+    "tiers": 6
+  },
+  "bundleBudget": {
+    "status": "passed",
+    "shellGzipKiB": 164.2,
+    "editorGzipKiB": 691.9,
+    "cssGzipKiB": 49.0
+  },
+  "diffWhitespaceCheck": "passed",
+  "baselineUpdates": false,
+  "browser": "Codex in-app browser",
+  "browserChecks": {
+    "twoImagePickerOneUndoAndRedo": "passed",
+    "imageHomeMatchesAriaMinimum": "passed (92px)",
+    "htmlContainment": "passed at 1280px and 581px",
+    "htmlFontComputedStyle": "Source Serif 4",
+    "clipboardPasteSaveReload": "passed",
+    "uniquePastedIds": true,
+    "sourceIdOverlap": [],
+    "livePdfExtremeChartsAndNestedCode": "passed (one rendered page)"
+  }
+}

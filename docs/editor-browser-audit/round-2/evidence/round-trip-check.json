@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "counts": {
+    "p": 20,
+    "h4": 1,
+    "h5": 1,
+    "h6": 1,
+    "date": 3,
+    "a": 1,
+    "toggle": 1,
+    "video": 1,
+    "audio": 1,
+    "file": 1,
+    "media_embed": 1,
+    "barchart": 2,
+    "code_block": 1,
+    "code_line": 1,
+    "h2": 1,
+    "h1": 1,
+    "img": 5,
+    "hr": 2,
+    "table": 1,
+    "tr": 1,
+    "td": 4
+  },
+  "uniqueIds": true,
+  "dates": [
+    {
+      "date": "2026-10-06",
+      "rawDate": null
+    },
+    {
+      "date": null,
+      "rawDate": "someday"
+    },
+    {
+      "date": null,
+      "rawDate": null
+    }
+  ],
+  "media": [
+    {
+      "type": "video",
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "name": null,
+      "width": 240,
+      "caption": [
+        {
+          "text": "Video caption"
+        }
+      ]
+    },
+    {
+      "type": "audio",
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "name": null,
+      "width": null,
+      "caption": [
+        {
+          "text": "Audio caption"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "url": "http://localhost:5174/tmp/browser-audit/fixtures/file.txt",
+      "name": "audit.txt",
+      "width": null,
+      "caption": [
+        {
+          "text": "File caption"
+        }
+      ]
+    },
+    {
+      "type": "media_embed",
+      "url": "https://example.com/audit",
+      "name": null,
+      "width": 240,
+      "caption": [
+        {
+          "text": "Unsupported embed caption"
+        }
+      ]
+    }
+  ],
+  "charts": [
+    {
+      "id": "07e60e7c-cc9b-481e-9458-1509c47aad13",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Value labels and radius",
+      "labels": [
+        "First",
+        "Second"
+      ],
+      "datasets": [
+        {
+          "label": "Data",
+          "data": [
+            4,
+            -2
+          ]
+        }
+      ],
+      "showValues": true,
+      "barRadius": 14,
+      "caption": "Chart caption"
+    },
+    {
+      "id": "24b8d20f-f9e1-4d83-8aac-089291f45d57",
+      "type": "barchart",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "title": "Extreme chart",
+      "labels": [
+        "Max",
+        "Min"
+      ],
+      "datasets": [
+        {
+          "label": "Big",
+          "data": [
+            1.7e+308,
+            -1.7e+308
+          ]
+        }
+      ],
+      "showValues": true
+    }
+  ],
+  "code": [
+    {
+      "id": "06b2eeb9-6468-473a-bf88-06d8384ef444",
+      "type": "code_block",
+      "children": [
+        {
+          "id": "91ba4f55-a67d-4da3-89c2-4e69384d640a",
+          "type": "code_line",
+          "children": [
+            {
+              "text": "const sample = 42;"
+            }
+          ]
+        }
+      ],
+      "lang": "js"
+    }
+  ],
+  "fonts": [
+    {
+      "id": "750ec2b9-e455-4133-b7b5-f86d3dbe0cad",
+      "fontFamily": "caveat"
+    },
+    {
+      "id": "74cb274b-5bbb-40b7-8c52-4dfd6a4b5ba2",
+      "fontFamily": "source-serif-4"
+    }
+  ],
+  "sourceIdOverlap": []
+}

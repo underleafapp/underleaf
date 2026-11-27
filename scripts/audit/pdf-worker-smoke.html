@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PDF worker audit smoke test</title></head><body><h1>PDF worker audit</h1><pre id="result">Running browser compilation checks…</pre><script type="module">
+import { compilePlateToPdf } from '/src/editor/export/typst/compile.ts';
+import { compileEquationInWorker } from '/src/editor/export/typst/worker-client.ts';
+import { useCompileStore } from '/src/lib/compile-store.ts';
+const result = document.querySelector('#result');
+const started = performance.now();
+try {
+  const value = [
+    { id:'heading',type:'h1',children:[{text:'Agent PDF audit'}]},
+    { id:'body',type:'p',children:[{text:'Unicode: café, αβγ. Escaping: # [ ] $ * _ @. ',bold:true},{type:'inline_equation',texExpression:'x^2 + y^2 = z^2',children:[{text:''}]}]},
+    { id:'diagram',type:'mermaid',source:'flowchart LR\nA[Agent edits]-->B[Validate snapshot]\nB-->C[Compile PDF]',children:[{text:''}]},
+    { id:'table',type:'table',children:[
+      {type:'tr',children:[{type:'td',rowSpan:2,children:[{type:'p',children:[{text:'Spanning cell'}]}]},{type:'td',children:[{type:'p',children:[{text:'Row 1'}]}]}]},
+      {type:'tr',children:[{type:'td',children:[{type:'p',children:[{text:'Row 2'}]}]}]},
+      {type:'tr',children:[{type:'td',children:[{type:'p',children:[{text:'Short row'}]}]}]}
+    ]}
+  ];
+  const before = JSON.stringify(value);
+  const [pdf, second, equation] = await Promise.all([
+    compilePlateToPdf(value,{title:'Audit',publishing:{fontFamily:'inter',coverPage:{enabled:true,title:'Audit cover'}}}),
+    compilePlateToPdf([{id:'other',type:'p',children:[{text:'Independent concurrent export'}]}]),
+    compileEquationInWorker('\\frac{1}{2} + x',true)
+  ]);
+  const isPdf = bytes => new TextDecoder().decode(bytes.slice(0,5)) === '%PDF-';
+  result.textContent = JSON.stringify({passed:isPdf(pdf.pdf)&&isPdf(second.pdf)&&isPdf(equation)&&before===JSON.stringify(value),bytes:[pdf.pdf.length,second.pdf.length,equation.length],inputUnchanged:before===JSON.stringify(value),engineStatus:useCompileStore.getState().engineStatus,diagnostics:pdf.diagnostics,elapsedMs:Math.round(performance.now()-started)},null,2);
+  const link=document.createElement('a'); link.textContent='Open generated audit PDF'; link.href=URL.createObjectURL(new Blob([pdf.pdf],{type:'application/pdf'})); link.target='_blank'; document.body.append(link);
+} catch(error) { result.textContent=JSON.stringify({passed:false,name:error.name,message:error.message,details:error.details,stack:error.stack},null,2); }
+</script></body></html>

@@ -1,0 +1,160 @@
+{
+  "main": {
+    "files": [
+      "_rels/",
+      "_rels/.rels",
+      "docProps/",
+      "docProps/core.xml",
+      "word/",
+      "word/theme/",
+      "word/theme/theme1.xml",
+      "word/document.xml",
+      "word/fontTable.xml",
+      "word/styles.xml",
+      "word/numbering.xml",
+      "word/settings.xml",
+      "word/webSettings.xml",
+      "word/_rels/",
+      "word/_rels/document.xml.rels",
+      "[Content_Types].xml"
+    ],
+    "paragraphs": [
+      {
+        "text": "Explicit 1.0 line height\nSecond line\nThird line",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:line=\"240\" ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Explicit 1.0 line height\nSecond line\nThird line</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "List zero",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:numPr>\n          <ns0:ilvl ns0:val=\"0\" />\n          <ns0:numId ns0:val=\"1\" />\n        </ns0:numPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">List zero</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Nested lower-alpha",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:numPr>\n          <ns0:ilvl ns0:val=\"1\" />\n          <ns0:numId ns0:val=\"2\" />\n        </ns0:numPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Nested lower-alpha</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Roman item",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:numPr>\n          <ns0:ilvl ns0:val=\"0\" />\n          <ns0:numId ns0:val=\"1\" />\n        </ns0:numPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Roman item</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Quote first paragraphQuote second paragraph",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:ind ns0:left=\"284\" />\n        <ns0:pBdr>\n          <ns0:left ns0:val=\"single\" ns0:sz=\"18\" ns0:space=\"4\" ns0:color=\"CCCCCC\" />\n        </ns0:pBdr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Quote first paragraph</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Quote second paragraph</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Keyboard shortcut underline sub super",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:highlight ns0:val=\"lightGray\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">Keyboard shortcut </ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:u ns0:val=\"single\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">underline</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:vertAlign ns0:val=\"subscript\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> sub</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:vertAlign ns0:val=\"superscript\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> super</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Column one",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Column one</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Column two",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Column two</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      }
+    ],
+    "numbering": "<ns0:numbering xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n  <ns0:abstractNum ns0:abstractNumId=\"1\">\n    <ns0:lvl ns0:ilvl=\"0\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%1.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"360\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"360\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"1\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%2.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"720\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"720\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"2\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%3.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1080\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1080\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"3\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%4.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1440\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1440\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"4\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%5.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1800\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1800\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"5\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%6.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2160\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2160\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"6\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%7.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2520\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2520\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"7\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%8.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2880\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2880\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n  </ns0:abstractNum>\n  <ns0:abstractNum ns0:abstractNumId=\"2\">\n    <ns0:lvl ns0:ilvl=\"0\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%1.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"360\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"360\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"1\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%2.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"720\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"720\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"2\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%3.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1080\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1080\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"3\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%4.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1440\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1440\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"4\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%5.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1800\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1800\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"5\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%6.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2160\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2160\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"6\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%7.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2520\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2520\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"7\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"lowerLetter\" />\n      <ns0:lvlText ns0:val=\"%8.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2880\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2880\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n  </ns0:abstractNum>\n  <ns0:abstractNum ns0:abstractNumId=\"3\">\n    <ns0:lvl ns0:ilvl=\"0\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"360\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"360\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"1\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"720\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"720\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"2\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0a7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1080\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1080\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"3\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1440\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1440\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"4\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1800\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1800\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"5\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0a7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2160\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2160\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"6\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2520\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2520\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"7\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2880\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2880\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n  </ns0:abstractNum>\n  <ns0:num ns0:numId=\"1\">\n    <ns0:abstractNumId ns0:val=\"1\" />\n  </ns0:num>\n  <ns0:num ns0:numId=\"2\">\n    <ns0:abstractNumId ns0:val=\"2\" />\n  </ns0:num>\n  <ns0:num ns0:numId=\"3\">\n    <ns0:abstractNumId ns0:val=\"3\" />\n  </ns0:num>\n</ns0:numbering>",
+    "anchors": [
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-r3-1"
+      }
+    ],
+    "bookmarks": [
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}id": "0",
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name": "r3-1"
+      }
+    ]
+  },
+  "extras": {
+    "files": [
+      "_rels/",
+      "_rels/.rels",
+      "docProps/",
+      "docProps/core.xml",
+      "word/",
+      "word/theme/",
+      "word/theme/theme1.xml",
+      "word/document.xml",
+      "word/fontTable.xml",
+      "word/styles.xml",
+      "word/numbering.xml",
+      "word/settings.xml",
+      "word/webSettings.xml",
+      "word/_rels/",
+      "word/_rels/document.xml.rels",
+      "[Content_Types].xml"
+    ],
+    "paragraphs": [
+      {
+        "text": "Column body",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Column body</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "\u2611",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:numPr>\n          <ns0:ilvl ns0:val=\"0\" />\n          <ns0:numId ns0:val=\"2\" />\n        </ns0:numPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">\u2611</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr />\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Math \ufeff after",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">Math </ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr />\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\">\ufeff</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr />\n        <ns0:t xml:space=\"preserve\"> after</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Word style probe",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:jc ns0:val=\"right\" />\n        <ns0:spacing ns0:line=\"720\" ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:rFonts ns0:ascii=\"source-serif-4\" ns0:hAnsi=\"source-serif-4\" />\n          <ns0:sz ns0:val=\"36\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">Word style probe</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "Colored STRONG emphasis code underlined struck sub super",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:color ns0:val=\"ff0000\" />\n          <ns0:shd ns0:val=\"clear\" ns0:fill=\"00ff00\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">Colored</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:b />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> STRONG</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:i />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> emphasis</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:highlight ns0:val=\"lightGray\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> code</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:u ns0:val=\"single\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> underlined</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:strike ns0:val=\"true\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> struck</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:vertAlign ns0:val=\"subscript\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> sub</ns0:t>\n      </ns0:r>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:vertAlign ns0:val=\"superscript\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\"> super</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "const first = 1;",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:rFonts ns0:ascii=\"Courier New\" ns0:hAnsi=\"Courier New\" />\n          <ns0:sz ns0:val=\"20\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">const first = 1;</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      },
+      {
+        "text": "  const second = 2;",
+        "xml": "<ns0:p xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n      <ns0:pPr>\n        <ns0:spacing ns0:lineRule=\"auto\" />\n      </ns0:pPr>\n      <ns0:r>\n        <ns0:rPr>\n          <ns0:rFonts ns0:ascii=\"Courier New\" ns0:hAnsi=\"Courier New\" />\n          <ns0:sz ns0:val=\"20\" />\n        </ns0:rPr>\n        <ns0:t xml:space=\"preserve\">  const second = 2;</ns0:t>\n      </ns0:r>\n    </ns0:p>\n    "
+      }
+    ],
+    "numbering": "<ns0:numbering xmlns:ns0=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\n  <ns0:abstractNum ns0:abstractNumId=\"1\">\n    <ns0:lvl ns0:ilvl=\"0\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%1.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"360\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"360\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"1\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%2.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"720\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"720\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"2\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%3.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1080\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1080\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"3\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%4.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1440\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1440\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"4\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%5.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1800\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1800\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"5\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%6.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2160\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2160\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"6\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%7.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2520\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2520\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"7\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"decimal\" />\n      <ns0:lvlText ns0:val=\"%8.\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2880\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2880\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n    </ns0:lvl>\n  </ns0:abstractNum>\n  <ns0:abstractNum ns0:abstractNumId=\"2\">\n    <ns0:lvl ns0:ilvl=\"0\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"360\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"360\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"1\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"720\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"720\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"2\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0a7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1080\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1080\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"3\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1440\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1440\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"4\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"1800\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"1800\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"5\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0a7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2160\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2160\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"6\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"\uf0b7\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2520\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2520\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n    <ns0:lvl ns0:ilvl=\"7\">\n      <ns0:start ns0:val=\"1\" />\n      <ns0:numFmt ns0:val=\"bullet\" />\n      <ns0:lvlText ns0:val=\"o\" />\n      <ns0:lvlJc ns0:val=\"left\" />\n      <ns0:pPr>\n        <ns0:tabs>\n          <ns0:tab ns0:val=\"num\" ns0:pos=\"2880\" />\n        </ns0:tabs>\n        <ns0:ind ns0:left=\"2880\" ns0:hanging=\"360\" />\n      </ns0:pPr>\n      <ns0:rPr>\n        <ns0:rFonts ns0:ascii=\"Symbol\" ns0:hAnsi=\"Symbol\" ns0:hint=\"default\" />\n      </ns0:rPr>\n    </ns0:lvl>\n  </ns0:abstractNum>\n  <ns0:num ns0:numId=\"1\">\n    <ns0:abstractNumId ns0:val=\"1\" />\n  </ns0:num>\n  <ns0:num ns0:numId=\"2\">\n    <ns0:abstractNumId ns0:val=\"2\" />\n  </ns0:num>\n</ns0:numbering>",
+    "anchors": [
+      {
+        "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id": "rId6"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-x3-1"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-x3-11"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-x3-14"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-x3-21"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "block-x3-21"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}anchor": "footnote-ref-x3-25"
+      }
+    ],
+    "bookmarks": [
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}id": "1",
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name": "x3-1"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}id": "2",
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name": "x3-11"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}id": "3",
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name": "x3-14"
+      },
+      {
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}id": "4",
+        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name": "x3-21"
+      }
+    ]
+  }
+}

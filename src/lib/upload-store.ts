@@ -11,6 +11,7 @@ export interface UploadProgress {
 
 interface UploadStore {
   uploads: Record<string, UploadProgress>
+  startUpload: (blockId: string, type: UploadType) => void
   setProgress: (blockId: string, progress: number) => void
   setStatus: (blockId: string, status: UploadProgress["status"], error?: string) => void
   removeUpload: (blockId: string) => void
@@ -19,6 +20,14 @@ interface UploadStore {
 
 export const useUploadStore = create<UploadStore>((set) => ({
   uploads: {},
+
+  startUpload: (blockId, type) =>
+    set((s) => ({
+      uploads: {
+        ...s.uploads,
+        [blockId]: { blockId, type, progress: 0, status: "pending" },
+      },
+    })),
 
   setProgress: (blockId, progress) =>
     set((s) => ({
