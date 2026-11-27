@@ -5,6 +5,7 @@ import path from "node:path"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
+import { launchCommand, npmShimScript } from "./windows-shim"
 import { agentArguments, agentLineParser, agentPrompt, completionArguments, completionResult } from "./agent-commands"
 
 const STDERR_TAIL = 8 * 1024
@@ -50,6 +51,7 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
   const resolve = options.resolveCommand ?? ((agent: LocalAgentId) => findOnPath(COMMANDS[agent], env))
   const [launcher, ...entry] = options.launcher
   if (!launcher) throw new Error("The agent host needs the command that starts this CLI.")
+  const commandLine = (executable: string) => launchCommand(executable, () => findOnPath("node", env))
   const mcp = { command: launcher, args: [...entry, "mcp", "serve", "--root", path.resolve(options.root), "--no-editor"] }
 
   return {
@@ -73,7 +75,9 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
       // An empty folder, so the agent picks up no project instructions or files.
       const scratch = await mkdtemp(path.join(tmpdir(), "underleaf-ai-"))
       try {
-        const output = await runToCompletion(executable, completionArguments(agent), request.prompt, scratch, childEnvironment(env), signal)
+        const command = await commandLine(executable)
+        if (!command) throw new AgentUnavailableError(`${LOCAL_AGENT_NAMES[agent]} could not be started: Node.js was not found on PATH.`)
+        const output = await runToCompletion(command, completionArguments(agent), request.prompt, scratch, childEnvironment(env), signal)
         return completionResult(agent, output, LOCAL_AGENT_NAMES[agent])
       } finally {
         await rm(scratch, { recursive: true, force: true }).catch(() => undefined)
@@ -92,10 +96,16 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
         return
       }
       if (signal.aborted) { send({ type: "done", ok: false, cancelled: true }); return }
+      const command = await commandLine(executable)
+      if (!command) {
+        send({ type: "done", ok: false, error: `${LOCAL_AGENT_NAMES[request.agent]} could not be started: Node.js was not found on PATH.` })
+        return
+      }
+      const [program, ...prefix] = command
 
       let child: ChildProcessByStdio<Writable, Readable, Readable>
       try {
-        child = spawn(executable, agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}), ...(request.model ? { model: request.model } : {}) }), {
+        child = spawn(program, [...prefix, ...agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}), ...(request.model ? { model: request.model } : {}) })], {
           cwd: path.dirname(request.file),
           env: childEnvironment(env),
           stdio: ["pipe", "pipe", "pipe"],
@@ -148,12 +158,12 @@ export class AgentUnavailableError extends Error {
 }
 
 /** Run a command to exit with `input` on stdin; resolves stdout, rejects with the last stderr line. */
-function runToCompletion(executable: string, args: readonly string[], input: string, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<string> {
+function runToCompletion([program, ...prefix]: readonly [string, ...string[]], args: readonly string[], input: string, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<string> {
   return new Promise((resolveRun, rejectRun) => {
     if (signal.aborted) { rejectRun(new Error("Cancelled.")); return }
     let child: ChildProcessByStdio<Writable, Readable, Readable>
     try {
-      child = spawn(executable, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+      child = spawn(program, [...prefix, ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
     } catch (error) {
       rejectRun(error instanceof Error ? error : new Error(String(error)))
       return
@@ -191,18 +201,21 @@ function childEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /**
- * The first executable named `command` on PATH. On Windows only `.exe` and
- * `.com` count: a `.cmd` shim needs a shell, which would mangle the arguments.
+ * The first executable named `command` on PATH. On Windows `.exe` and `.com`
+ * count, and a `.cmd` only when it is an npm shim whose script exists: the host
+ * starts Node on that script, since running the `.cmd` needs a shell, which
+ * would mangle the arguments (`launchCommand`).
  */
 export async function findOnPath(command: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   const windows = process.platform === "win32"
-  const extensions = windows ? [".exe", ".com"] : [""]
+  const extensions = windows ? [".exe", ".com", ".cmd"] : [""]
   for (const directory of (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean)) {
     for (const extension of extensions) {
       const candidate = path.join(directory, `${command}${extension}`)
       try {
         if (!(await stat(candidate)).isFile()) continue
         await access(candidate, windows ? constants.F_OK : constants.X_OK)
+        if (extension === ".cmd" && !(await npmShimScript(candidate))) continue
         return candidate
       } catch { /* keep looking */ }
     }
