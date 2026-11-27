@@ -11,10 +11,10 @@ describe("shared document operation registry", () => {
   })
 
   it("builds target-filtered manifests from the same operation definitions", () => {
-    const manifest = createCapabilityManifest({ supportedTargets: ["cloud"] })
+    const manifest = createCapabilityManifest({ supportedTargets: ["local"] })
     expect(manifest.document).toMatchObject({ format: "UnderleafDocument", version: 2, schemaRevision: 2 })
     expect(manifest.operations.length).toBe(Object.keys(OPERATION_REGISTRY).length)
-    expect(manifest.operations.every((operation) => operation.targets.length === 1 && operation.targets[0] === "cloud")).toBe(true)
+    expect(manifest.operations.every((operation) => operation.targets.length === 1 && operation.targets[0] === "local")).toBe(true)
     expect(manifest.operations.find((operation) => operation.id === "removeTableColumn")).toMatchObject({ destructive: true, mutates: true })
     expect(manifest.operations.find((operation) => operation.id === "replaceDocumentState")).toMatchObject({ destructive: true, maxPayloadBytes: 20 * 1024 * 1024 })
     expect(manifest.operations.find((operation) => operation.id === "setTitle")?.inputSchema).toMatchObject({

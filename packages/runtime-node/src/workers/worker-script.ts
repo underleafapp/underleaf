@@ -6,7 +6,6 @@ import { checkAbort } from "../errors"
 
 const SOURCE_WORKER_EXTERNALS = [
   "@napi-rs/canvas",
-  "@napi-rs/keyring",
   "@tesseract.js-data/eng",
   "heic-decode",
   "libheif-js",

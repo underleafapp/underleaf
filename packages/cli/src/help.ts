@@ -6,16 +6,13 @@ import { COMMAND_DOCS, COMMAND_GROUPS } from "./help-commands"
 export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   json: "Write structured output to stdout; progress stays on stderr.",
   root: "The project folder. Relative file targets and output paths resolve from here, and local listing and creation happen here (default: the current directory). For agents, the only folder they may touch.",
-  target: "The document: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
-  profile: "A cloud account profile (default: default). For templates, 'local' means templates on this computer.",
-  "target-kind": "Only report capabilities for local, cloud or live targets.",
+  target: "The document: file:<path> (a local .underleaf file).",
+  "target-kind": "Only report capabilities for this target kind (local).",
   operations: "Path to a JSON file holding an array of native operations. 'underleaf capabilities --json' lists them.",
   bibtex: "Path to a UTF-8 .bib file.",
   "bibliography-id": "Merge into this bibliography block instead of the document's only one.",
   "on-conflict": "skip (default) keeps existing entries with the same key; replace overwrites them.",
-  "file-digest": "For local writes: the fileDigest from your last read. Stops you overwriting changes made since. Do not pass revision/version flags.",
-  "expect-revision": "For cloud writes: the revision from your last read.",
-  "expect-version": "For cloud writes: the serverVersion from your last read; required with --expect-revision.",
+  "file-digest": "For local writes: the fileDigest from your last read. Stops you overwriting changes made since.",
   "operation-id": "A unique name for this write. Reuse it only to retry the same request; the retry then returns the first result instead of applying twice. Generated when left out.",
   format: "render/export: pdf, png, html, markdown, docx, latex (a .zip with main.tex, references.bib and figures/), web (responsive page), slides (deck) or email. document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
   markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```chart, ```mermaid, ```underleaf).",
@@ -57,22 +54,13 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "file-name": "The name to store the asset under (default: the source's name).",
   definition: "Path to a template JSON file: {\"title\", \"description\"?, \"state\"}.",
   "template-id": "A template ID from 'templates list'.",
-  "expect-template-revision": "The template's revision from 'templates get', so you do not overwrite someone else's change.",
-  "template-profile": "Where the template lives: local (default for local documents) or a cloud profile.",
+  "expect-template-revision": "The template's revision from 'templates get', so you do not overwrite a newer change.",
   "review-id": "The import review ID from 'import preview' (or from the finished 'import start' job).",
   "source-digest": "The sourceDigest printed with the import review.",
   "selected-items": "Comma-separated import item IDs to keep (default: all).",
   "create-path": "Import into a new local file at this path.",
-  "create-profile": "Import into a new cloud document in this profile.",
   "job-id": "A job ID printed by render, export, preview or import start.",
   "artifact-id": "An artifact ID from 'jobs status'.",
-  "local-target": "The local file to copy, as file:<path>.",
-  "cloud-target": "The cloud document to copy, as cloud:<profile>/<id>.",
-  "login-id": "The login ID printed by 'auth login --no-wait'.",
-  "api-url": "The Underleaf server to sign in to (default https://underleaf.xyz).",
-  scopes: "Comma-separated permissions to request (default: all agent permissions).",
-  "client-name": "The name shown for this connection in Settings → Agent connections.",
-  "no-wait": "Print the login handle and return instead of waiting for approval.",
   watch: "render: keep re-rendering the PDF (default <name>.pdf beside the file) every time the file changes. preview: serve a live preview on localhost that updates every time the file changes.",
   port: "Port for 'preview --watch' (default 4729, or a free port if that one is taken). An explicit port must be free.",
   "no-launch": "Print the URL without opening a browser.",
@@ -83,7 +71,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   check: "connect: only report whether Underleaf is registered. update: only report whether a newer version exists.",
   "skills-only": "Only refresh Underleaf skills that are already installed (used by 'underleaf update').",
   "no-skill": "Register the MCP server without installing the Underleaf skill.",
-  tools: "all (default) or core. core registers only the document, apply, read, render and history tools, about half the tool list the agent reads every turn. Import, templates, assets, cloud copies and sign-in stay available through the CLI.",
+  tools: "all (default) or core. core registers only the document, apply, read, render and history tools, about half the tool list the agent reads every turn. Import, templates and assets stay available through the CLI.",
   topic: "Guide topic to print, e.g. quickstart, install, agents, editing, markdown, render, mcp, environment, or all. Also accepted as 'underleaf guide <topic>'.",
   "state-directory": "Where the MCP server keeps jobs and receipts (default: the Underleaf cache directory).",
 }
@@ -105,7 +93,6 @@ const OPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>
   },
   out: {
     "documents create": "With --from: the new local file to import into.",
-    pull: "The new local file to write.",
     "assets read": "The file to save the asset to.",
   },
   root: {
@@ -114,18 +101,13 @@ const OPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>
     "connect codex": "The folder the agent may use (default: the current directory).",
     "mcp serve": "The only folder whose files the agent may read or write (default: the current directory).",
   },
-  profile: {
-    "documents list": "List this cloud account's documents instead of a local folder.",
-    "documents create": "Create the document in this cloud account instead of a local folder.",
-    push: "The cloud account to copy into.",
-  },
 }
 
 function optionDescription(command: string, name: string): string {
   return OPTION_OVERRIDES[name]?.[command] ?? OPTION_DETAILS[name] ?? `${name.replaceAll("-", " ")} option.`
 }
 
-const MUTATING_FLAGS = ["file-digest", "expect-revision"]
+const MUTATING_FLAGS = ["file-digest"]
 
 /** Resolve complete commands and command groups without constructing a runtime. */
 export function cliHelp(argv: readonly string[]) {
@@ -152,8 +134,8 @@ export function cliHelp(argv: readonly string[]) {
     commandSummaries: Object.fromEntries(children.map((child) => [child, COMMAND_DOCS[child]?.summary ?? ""])),
     notes: !doc ? [`Run 'underleaf ${command ? `${command} ` : ""}<command> --help' for a command's options and examples.`, "Use <command> --help --json for machine-readable command help."] : [
       ...(command === "documents create" ? ["Blank creation returns a unique native file inside --root. Use --out only with --from for a local import."] : []),
-      "Targets are explicit: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
-      ...(writes || !command ? ["Local mutations use --file-digest. Cloud mutations use --expect-revision and --expect-version. Read the document first to get them."] : []),
+      "Targets are local files: file:<path>.",
+      ...(writes || !command ? ["Writes need --file-digest from your last read of the document."] : []),
       "Use capabilities for native operation schemas and schemas get --node-type <type> for native node properties.",
       "Use <command> --help --json for machine-readable command help.",
     ],
@@ -206,8 +188,8 @@ function formatRootHelp(help: CliHelp): string {
     "  --help           Help for any command or group, e.g. 'underleaf render --help'.",
     "  --version        Print the version.",
     "",
-    "Targets: file:<path> for a local file, cloud:<profile>/<id> for a cloud document.",
-    ...wrap("Exit codes: 0 ok, 2 invalid input, 3 sign-in or permission, 4 conflict or not found, 5 storage or unknown outcome, 6 render failed or quota, 7 timeout, 8 cancelled.", ""),
+    "Targets: file:<path> for a local .underleaf file.",
+    ...wrap("Exit codes: 0 ok, 2 invalid input, 3 permission, 4 conflict or not found, 5 storage or unknown outcome, 6 render failed, 7 timeout, 8 cancelled.", ""),
   ].join("\n")
 }
 

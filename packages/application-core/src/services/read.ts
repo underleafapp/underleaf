@@ -54,25 +54,17 @@ export function createBoundedDocumentReader(repository: DocumentRepository, opti
       if (signal?.aborted) throw new ApplicationServiceError("CANCELLED", "The read was cancelled before it started.")
       let read: Awaited<ReturnType<DocumentRepository["read"]>>
       try {
-        read = await repository.read(request.target, undefined, signal)
+        read = await repository.read(request.target, signal)
       } catch (error) {
         if (signal?.aborted) throw new ApplicationServiceError("CANCELLED", "The read was cancelled while loading the document.")
         throw normalizeAdapterError(error, "The selected document could not be read.")
       }
       if (read.kind === "not-found") throw new ApplicationServiceError("TARGET_NOT_FOUND", "The selected document target does not exist.")
-      if (read.kind === "version-not-visible") {
-        throw new ApplicationServiceError("VERSION_NOT_YET_VISIBLE", "The selected document version is not visible yet.", true, "Retry the read for the committed document version.", {
-          ...(read.actualVersion === undefined ? {} : { actualVersion: read.actualVersion }),
-        })
-      }
 
       const snapshot = read.snapshot
       if (!targetMatches(snapshot.target, request.target)) throw new ApplicationServiceError("WRONG_TARGET", "The repository returned a different document than the selected target.")
       const document = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(snapshot.document)
       if (!document.success) throw new ApplicationServiceError("DOCUMENT_INVALID", "The selected target does not contain a valid Underleaf V2 document.")
-      if (request.target.kind !== "local" && request.target.documentId !== document.data.id) {
-        throw new ApplicationServiceError("WRONG_TARGET", "The selected target does not match the document identity.")
-      }
       let revision: string
       try {
         revision = await documentRevision(document.data)
@@ -104,7 +96,6 @@ export function createBoundedDocumentReader(repository: DocumentRepository, opti
           target: request.target,
           documentId: document.data.id,
           revision,
-          ...(snapshot.serverVersion === undefined ? {} : { serverVersion: snapshot.serverVersion }),
           ...(snapshot.fileDigest === undefined ? {} : { fileDigest: snapshot.fileDigest }),
           title: document.data.title,
           publishing: document.data.publishing,

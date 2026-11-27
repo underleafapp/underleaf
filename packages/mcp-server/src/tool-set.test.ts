@@ -14,6 +14,6 @@ describe("MCP tool sets", () => {
     registerUnderleafTools(core, runtime, process.cwd(), "core")
     const coreNames = [...getRegisteredMcpToolNames(core)].sort()
     expect(coreNames).toEqual(["underleaf_apply", "underleaf_document", "underleaf_history", "underleaf_read", "underleaf_render"])
-    expect(getRegisteredMcpToolNames(all).size).toBe(12)
+    expect(getRegisteredMcpToolNames(all).size).toBe(10)
   })
 })

@@ -23,7 +23,7 @@ import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/file-download';
-import { checkDocxExport } from '@/lib/payments';
+import { downloadFrom, exportUrl } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { copyText } from '@/lib/clipboard';
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
@@ -44,17 +44,11 @@ const FORMATS = [
   { value: 'docx', label: 'Word', description: 'An editable Word document.', action: 'Export Word' },
   { value: 'markdown', label: 'Markdown', description: 'Portable plain text.', action: 'Download Markdown' },
   { value: 'html', label: 'HTML', description: 'Structured markup for the web.', action: 'Download HTML' },
-  { value: 'underleaf', label: 'Backup', description: 'A complete, lossless .underleaf copy of this document, with images, variables and page settings.', action: 'Download backup' },
+  { value: 'underleaf', label: 'Underleaf', description: 'A .uleaf file with everything in this document, images included. Open it in Underleaf with Import.', action: 'Export .uleaf' },
 ] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
 
 const PAPER_LABELS: Record<string, string> = { a4: 'A4', 'us-letter': 'US Letter', legal: 'Legal', a3: 'A3', a5: 'A5', b5: 'B5' };
 const MARGIN_LABELS: Record<string, string> = { compact: 'Narrow margins', normal: 'Normal margins', wide: 'Wide margins' };
-
-class DocxQuotaError extends Error {
-  constructor() {
-    super('Your weekly DOCX export limit has been reached, or DOCX export requires an account.');
-  }
-}
 
 /** Pick a format, see what it will contain, export. Page look and the cover page are set on the document, not here. */
 export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSettings }: ExportDialogProps) {
@@ -130,8 +124,8 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       track();
       toast.success(success);
       onOpenChange(false);
-    } catch (error) {
-      toast.error(error instanceof DocxQuotaError ? error.message : failure);
+    } catch {
+      toast.error(failure);
     } finally {
       setBusy(false);
     }
@@ -151,11 +145,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     }
     if (format === 'docx') {
       return download(
-        async () => {
-          const quota = await checkDocxExport();
-          if (!quota.allowed) throw new DocxQuotaError();
-          return createExportJob({ format: 'docx', title, value: value(), publishing, variables, docxOrientation });
-        },
+        () => createExportJob({ format: 'docx', title, value: value(), publishing, variables, docxOrientation }),
         'Downloaded Word document', 'Failed to export Word document', Analytics.exportDocx,
       );
     }
@@ -167,9 +157,17 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       return download(() => createExportJob({ format: 'html', title, htmlText: source.text, value: value(), publishing }),
         'Downloaded HTML file', 'Failed to export HTML. Please try again.', Analytics.exportHtml);
     }
+    const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
+    if (session) {
+      // The engine packs the saved file and its images into one .uleaf.
+      downloadFrom(exportUrl({ session }));
+      trackEvent('export_uleaf');
+      onOpenChange(false);
+      return;
+    }
     return download(
       () => createExportJob({ format: 'underleaf', title, value: value(), id: id || undefined, createdAt: createdAt || undefined, variables, publishing }),
-      'Downloaded Underleaf document', 'Failed to export document backup. Please try again.', () => trackEvent('export_underleaf'),
+      'Downloaded Underleaf document', 'Failed to export the document. Please try again.', () => trackEvent('export_underleaf'),
     );
   };
 

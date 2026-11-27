@@ -28,6 +28,19 @@ const TYPES: Readonly<Record<string, string>> = {
 /** The marker the editor reads to run without an account. Keep in sync with `src/lib/product-mode.ts`. */
 export const LOCAL_MODE_SCRIPT = `<script>window.__UNDERLEAF_LOCAL__={"apiVersion":1}</script>`
 
+/** Anonymous usage analytics the CLI allows for this editor: an install id and the CLI version. */
+export interface EditorTelemetry {
+  installId: string
+  version: string
+}
+
+function localModeScript(telemetry?: EditorTelemetry): string {
+  if (!telemetry) return LOCAL_MODE_SCRIPT
+  // JSON in a script element: escape "<" so a value can never close the element.
+  const marker = JSON.stringify({ apiVersion: 1, telemetry: { installId: telemetry.installId, version: telemetry.version } }).replace(/</g, "\\u003c")
+  return `<script>window.__UNDERLEAF_LOCAL__=${marker}</script>`
+}
+
 /** Find the first directory holding a built editor (an `index.html`). */
 export async function findEditorDirectory(candidates: readonly string[]): Promise<string | undefined> {
   for (const candidate of candidates) {
@@ -100,7 +113,8 @@ function acceptsGzip(header: string | undefined): boolean {
 }
 
 /** The SPA shell with the local-mode marker injected before any script runs. */
-export async function editorShell(directory: string): Promise<string> {
+export async function editorShell(directory: string, telemetry?: EditorTelemetry): Promise<string> {
   const html = await readFile(path.join(directory, "index.html"), "utf8")
-  return html.includes("<head>") ? html.replace("<head>", `<head>${LOCAL_MODE_SCRIPT}`) : `${LOCAL_MODE_SCRIPT}${html}`
+  const script = localModeScript(telemetry)
+  return html.includes("<head>") ? html.replace("<head>", () => `<head>${script}`) : `${script}${html}`
 }

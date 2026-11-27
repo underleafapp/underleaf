@@ -1,7 +1,7 @@
 /** Installed by `underleaf connect claude` as ~/.claude/skills/underleaf/SKILL.md. Detail stays in the MCP guide resources. */
 export const UNDERLEAF_SKILL = `---
 name: underleaf
-description: Write, edit, check and render Underleaf documents (.underleaf files and cloud documents) — papers, reports, theses, slides — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
+description: Write, edit, check and render Underleaf documents (.underleaf files) — papers, reports, theses, slides — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
 ---
 
 # Underleaf
@@ -52,5 +52,4 @@ You write structure; the document theme sets the look. Never hand-style: colors,
 
 - \`FORBIDDEN\` "outside the configured project root": the local path is not under the server's \`--root\`. Ask the user to move the file or reconnect with \`underleaf connect claude --root <folder>\`.
 - \`STALE_REVISION\` / \`CONFLICT\`: the error details carry the current \`expectedRevision\`; rebuild the change against it with a new \`operationId\` (read again first if someone else may have edited).
-- \`AUTH_REQUIRED\` on cloud targets: the user runs \`underleaf auth login\`.
 `

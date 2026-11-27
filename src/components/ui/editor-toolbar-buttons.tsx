@@ -16,7 +16,6 @@ import { useEditorReadOnly } from 'platejs/react';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 
 import { AiToolbarButton } from './ai-toolbar-button';
-import { hasCloudFeatures } from '@/lib/product-mode';
 import { AlignToolbarButton } from './align-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
@@ -66,7 +65,7 @@ export function EditorToolbarButtons() {
         </ToolbarGroup>
 
         <ToolbarGroup>
-          {hasCloudFeatures() && <AiToolbarButton />}
+          <AiToolbarButton />
           <ToolbarButton
             pressed={expanded}
             tooltip={expanded ? 'Fewer options' : 'More formatting'}

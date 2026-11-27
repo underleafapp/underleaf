@@ -17,7 +17,7 @@ const T = '--root ./project --target "file:report.underleaf"'
 
 export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   guide: {
-    summary: "Read the manual: install, local and cloud modes, editing, rendering, history, agents.",
+    summary: "Read the manual: install, editing, rendering, history, agents.",
     description: "With no topic, prints the overview and the list of topics. 'underleaf guide all' prints every topic in order.",
     examples: ["underleaf guide", "underleaf guide quickstart", "underleaf guide markdown", "underleaf guide --topic render --json", "underleaf guide all | less"],
   },
@@ -38,7 +38,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: ["underleaf version", "underleaf --version", "underleaf version --json"],
   },
   doctor: {
-    summary: "Check the installation: renderer, import and format capabilities, and signed-in profiles.",
+    summary: "Check the installation: renderer, import and format capabilities.",
     examples: ["underleaf doctor --json"],
     guide: "errors",
   },
@@ -70,47 +70,14 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: [`underleaf operation receipt ${T} --operation-id fix-typo-1 --json`],
     guide: "targets",
   },
-  "auth login": {
-    summary: "Sign in to an underleaf.xyz account for cloud documents.",
-    description: "Prints a verification URL and code; approve the connection in the browser. Without a terminal (or with --no-wait) it returns a login ID to finish with 'auth complete'. Credentials go to the OS credential store and are shared by the CLI and MCP server.",
-    examples: ["underleaf auth login", "underleaf auth login --profile work", "underleaf auth login --no-wait --json", "underleaf auth login --api-url http://localhost:5173 --profile development"],
-    guide: "cloud",
-  },
-  "auth status": {
-    summary: "Show whether a profile is signed in, and as whom.",
-    examples: ["underleaf auth status", "underleaf auth status --profile work --json"],
-    guide: "cloud",
-  },
-  "auth logout": {
-    summary: "Sign a profile out and revoke its token.",
-    examples: ["underleaf auth logout", "underleaf auth logout --profile work"],
-    guide: "cloud",
-  },
-  "auth complete": {
-    summary: "Finish a login started with --no-wait.",
-    examples: ["underleaf auth complete --login-id <login-id> --json"],
-    guide: "cloud",
-  },
-  "auth cancel": {
-    summary: "Abandon a pending login.",
-    examples: ["underleaf auth cancel --login-id <login-id>"],
-    guide: "cloud",
-  },
-  "profiles list": {
-    summary: "List cloud account profiles and which one is the default.",
-    examples: ["underleaf profiles list --json"],
-    guide: "cloud",
-  },
-  "profiles use": {
-    summary: "Make a profile the default.",
-    examples: ["underleaf profiles use --profile work"],
-    guide: "cloud",
-  },
-  "account overview": {
-    summary: "Show the plan, usage and account links for a cloud profile.",
-    examples: ["underleaf account overview --profile default --json"],
-    guide: "cloud",
-  },
+
+
+
+
+
+
+
+
   "fonts list": {
     summary: "List the bundled fonts you can use in publishing settings and on blocks.",
     examples: ["underleaf fonts list --json"],
@@ -137,8 +104,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "reference",
   },
   "documents list": {
-    summary: "List documents in a local folder (--root) or a cloud account (--profile).",
-    examples: ["underleaf documents list --root ./project", "underleaf documents list --profile default --query thesis --json"],
+    summary: "List the documents in a local folder (--root).",
+    examples: ["underleaf documents list --root ./project", "underleaf documents list --root ./project --query thesis --json"],
     guide: "editing",
   },
   "documents get": {
@@ -148,11 +115,10 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   "documents create": {
     summary: "Create a blank document, or a new one from a Markdown, DOCX, PDF, HTML or image file.",
-    description: "Blank creation picks a unique file name inside --root (or a new cloud document with --profile) and prints its target. With --from, the file is imported in one step; give --out for a local destination.",
+    description: "Blank creation picks a unique file name inside --root and prints its target. With --from, the file is imported in one step into the --out file.",
     examples: [
       'underleaf documents create --root ./project --title "Report"',
       "underleaf documents create --root ./project --from draft.md --out report.underleaf",
-      'underleaf documents create --profile default --title "Shared notes" --json',
     ],
     guide: "editing",
   },
@@ -188,7 +154,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   "document read": {
     summary: "Print a document, as JSON or as Underleaf Markdown (--format compact).",
-    description: "Reads are paged by top-level blocks (--offset, --limit). The result carries the fileDigest (local) or revision and serverVersion (cloud) that your next write must quote.",
+    description: "Reads are paged by top-level blocks (--offset, --limit). The result carries the fileDigest that your next write must quote.",
     examples: [`underleaf document read ${T} --format compact`, `underleaf document read ${T} --json`, `underleaf document read ${T} --offset 20 --limit 20 --format compact`],
     guide: "editing",
   },
@@ -279,41 +245,32 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "assets",
   },
   "templates list": {
-    summary: "List templates: your local ones (--profile local) or a cloud account's and the marketplace.",
-    examples: ["underleaf templates list --profile local", "underleaf templates list --profile default --query resume --json"],
+    summary: "List your templates, kept on this computer.",
+    examples: ["underleaf templates list", "underleaf templates list --query resume --json"],
     guide: "layout",
   },
   "templates get": {
     summary: "Print one template's definition.",
-    examples: ["underleaf templates get --profile local --template-id <template-id> --json"],
+    examples: ["underleaf templates get --template-id <template-id> --json"],
     guide: "layout",
   },
   "templates save": {
     summary: "Save a template from a JSON definition (title, description, state).",
-    examples: ["underleaf templates save --profile local --definition template.json", "underleaf templates save --profile local --definition template.json --template-id <id> --expect-template-revision <revision>"],
+    examples: ["underleaf templates save --definition template.json", "underleaf templates save --definition template.json --template-id <id> --expect-template-revision <revision>"],
     guide: "layout",
   },
   "templates apply": {
     summary: "Apply a template's look and starting content to a document.",
-    description: "Local documents use templates on this computer unless --template-profile names a cloud profile.",
-    examples: [`underleaf templates apply ${T} --template-id <template-id> --file-digest <fileDigest>`, `underleaf templates apply ${T} --template-profile default --template-id <template-id> --file-digest <fileDigest>`],
+    examples: [`underleaf templates apply ${T} --template-id <template-id> --file-digest <fileDigest>`],
     guide: "layout",
   },
   "templates delete": {
     summary: "Delete one of your templates.",
-    examples: ["underleaf templates delete --profile local --template-id <id> --expect-template-revision <revision>"],
+    examples: ["underleaf templates delete --template-id <id> --expect-template-revision <revision>"],
     guide: "layout",
   },
-  "templates publish": {
-    summary: "Publish a cloud template to the marketplace.",
-    examples: ["underleaf templates publish --profile default --template-id <id> --expect-template-revision <revision>"],
-    guide: "layout",
-  },
-  "templates upvote": {
-    summary: "Upvote a marketplace template.",
-    examples: ["underleaf templates upvote --profile default --template-id <id>"],
-    guide: "layout",
-  },
+
+
   "import start": {
     summary: "Import a PDF, DOCX, HTML, Markdown or image file in the background.",
     description: "Returns a job ID straight away; 'jobs status' shows the review ID once the conversion finishes. Use 'import preview' to wait for the review instead. Large scanned PDFs (OCR) are the main reason to use this.",
@@ -322,7 +279,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   "import preview": {
     summary: "Convert a file into an import review and print it (the usual way to import).",
-    description: "The review lists the converted blocks, images and diagnostics and is kept for later commands. Check it with 'import read', then write it with 'import commit' into a new document (--create-path or --create-profile) or an existing one (--target).",
+    description: "The review lists the converted blocks, images and diagnostics and is kept for later commands. Check it with 'import read', then write it with 'import commit' into a new document (--create-path) or an existing one (--target).",
     examples: ["underleaf import preview --root ./project --source notes.docx --create-path ./project/notes.underleaf --json"],
     guide: "import",
   },
@@ -363,10 +320,23 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     ],
     guide: "open",
   },
+  telemetry: {
+    summary: "Show whether anonymous usage analytics are on.",
+    description: "Underleaf counts which features are used, under a random install id, to decide what to improve. It never sends document content, titles, file names or paths. DO_NOT_TRACK=1 or UNDERLEAF_TELEMETRY=0 turns it off for one run; CI turns it off automatically.",
+    examples: ["underleaf telemetry", "underleaf telemetry --json"],
+  },
+  "telemetry on": {
+    summary: "Turn anonymous usage analytics on.",
+    examples: ["underleaf telemetry on"],
+  },
+  "telemetry off": {
+    summary: "Turn anonymous usage analytics off.",
+    examples: ["underleaf telemetry off"],
+  },
   open: {
-    summary: "Edit a document in the browser: local files on this computer, cloud ones on underleaf.xyz.",
-    description: "For a local file, serves the full editor (with its PDF pane) from 127.0.0.1 with no account and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second, and the side panel's Agent tab can ask Claude Code or Codex, if installed, to work on the file. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
-    examples: [`underleaf open ${T}`, `underleaf open ${T} --no-launch`, "underleaf open --target cloud:default/<document-id>"],
+    summary: "Open Underleaf: your documents, or one document, in the editor served from this computer.",
+    description: "Without --target it opens the home screen: the documents in this folder (or --root), where you can create, open and trash them. Running plain `underleaf` in a terminal does the same. Serves the full editor from 127.0.0.1 and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second, and the side panel's Agent tab can ask Claude Code or Codex, if installed, to work on the file. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
+    examples: ["underleaf open", `underleaf open ${T}`, `underleaf open ${T} --no-launch`],
     guide: "open",
   },
   "jobs status": {
@@ -409,28 +379,19 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: [`underleaf history restore ${T} --version 4 --file-digest <fileDigest>`, `underleaf history restore ${T} --snapshot-id <snapshot-id> --file-digest <fileDigest>`],
     guide: "history",
   },
-  push: {
-    summary: "Copy a local file to your cloud account as a new document.",
-    examples: ['underleaf push --root ./project --local-target "file:report.underleaf" --profile default'],
-    guide: "cloud",
-  },
-  pull: {
-    summary: "Copy a cloud document to a new local file.",
-    examples: ["underleaf pull --root ./project --cloud-target cloud:default/<document-id> --out report.underleaf", "underleaf pull --cloud-target cloud:default/<document-id> --out report.underleaf --overwrite"],
-    guide: "cloud",
-  },
+
+
 }
 
 /** Groups for 'underleaf --help'. Every command appears in exactly one. */
 export const COMMAND_GROUPS: readonly { title: string; commands: readonly string[] }[] = [
-  { title: "Start here", commands: ["guide", "setup", "open", "preview", "render", "update", "version", "doctor"] },
+  { title: "Start here", commands: ["guide", "setup", "open", "preview", "render", "update", "version", "doctor", "telemetry", "telemetry on", "telemetry off"] },
   { title: "Write and edit", commands: ["documents create", "document read", "document write", "document apply", "check", "bibliography import", "operation receipt"] },
   { title: "Manage documents", commands: ["documents list", "documents get", "documents rename", "documents duplicate", "documents star", "documents trash", "documents restore", "documents delete", "assets list", "assets read", "assets add", "assets replace", "assets remove"] },
-  { title: "Look and layout", commands: ["presets list", "presets apply", "publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete", "templates publish", "templates upvote"] },
+  { title: "Look and layout", commands: ["presets list", "presets apply", "publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete"] },
   { title: "Output and jobs", commands: ["export", "jobs status", "jobs cancel", "jobs artifact"] },
   { title: "History and rollback", commands: ["history list", "history get", "history diff", "history snapshot", "history restore", "document diff", "document undo"] },
   { title: "Import", commands: ["import start", "import preview", "import read", "import commit"] },
-  { title: "Cloud account", commands: ["auth login", "auth status", "auth logout", "auth complete", "auth cancel", "profiles list", "profiles use", "account overview", "push", "pull"] },
   { title: "Agents", commands: ["connect claude", "connect codex", "mcp serve"] },
   { title: "Reference", commands: ["capabilities", "schemas get", "fonts list", "formats list"] },
 ]

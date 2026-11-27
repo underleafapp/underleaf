@@ -1,18 +1,15 @@
 'use client';
 
-import { hasCloudFeatures } from '@/lib/product-mode';
-import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import {
+  CaretLeftIcon,
   ClockCounterClockwiseIcon,
   DotsThreeIcon,
   ExportIcon,
-  HouseSimpleIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
-  UsersIcon,
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
@@ -30,9 +27,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useThemeStore } from '@/lib/theme-store';
 import { useDocumentStore } from '@/editor/document/store';
-import { ExternalChangeIndicator } from './external-change-indicator';
-
-const ShareDialog = React.lazy(() => import('@/features/sharing/share-dialog').then((module) => ({ default: module.ShareDialog })));
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -60,10 +54,6 @@ export function DocumentEditorHeader({
   onTogglePageSettings,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
-  // Local-file sessions are private to whoever opened the file.
-  const documentId = useDocumentStore((s) => (s.live.sessionId ? null : s.id));
-  const role = useDocumentStore((s) => s.role);
-  const [shareOpen, setShareOpen] = React.useState(false);
 
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
@@ -72,28 +62,29 @@ export function DocumentEditorHeader({
     <>
       <header
         data-translucent="true"
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0"
+        data-app-drag
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
-        {/* Left: Home Link */}
+        {/* Left: back to the folder's documents */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {hasCloudFeatures() && <Link
-            to="/home"
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link to="/" />}
+            nativeButton={false}
             title="All documents"
-            aria-label="All documents"
-            className="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-ui font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground transition-colors shrink-0 cursor-pointer"
+            className="text-muted-foreground hover:text-foreground"
           >
-            <HouseSimpleIcon className="size-4" />
-            <span>Home</span>
-          </Link>}
+            <CaretLeftIcon className="size-4" />
+            <span className="hidden sm:inline">Documents</span>
+          </Button>
         </div>
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
         <span className="min-w-0 flex-1 truncate px-1 font-title text-base text-foreground pointer-events-none select-none sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 sm:px-0 md:max-w-md">
           {title}
-          <ExternalChangeIndicator />
         </span>
-
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
@@ -121,27 +112,6 @@ export function DocumentEditorHeader({
           >
             <MagnifyingGlassIcon className="size-4" />
           </Button>
-
-          {role === 'viewer' && (
-            <span className="hidden sm:inline-flex h-6 items-center rounded-md bg-fill-pressed px-2 text-xs text-muted-foreground" title="You can view this document but not edit it">
-              View only
-            </span>
-          )}
-
-          {/* Sharing is a cloud feature; the local editor edits one file on this computer. */}
-          {documentId && hasCloudFeatures() && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShareOpen(true)}
-              title="Share with teammates"
-              aria-label="Share document"
-              className="h-8 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground shrink-0"
-            >
-              <UsersIcon className="size-4" />
-              <span className="hidden sm:inline">Share</span>
-            </Button>
-          )}
 
           <Button
             variant="ghost"
@@ -229,11 +199,6 @@ export function DocumentEditorHeader({
           </DropdownMenu>
         </div>
       </header>
-      {documentId && shareOpen && (
-        <React.Suspense fallback={null}>
-          <ShareDialog documentId={documentId} open={shareOpen} onOpenChange={setShareOpen} />
-        </React.Suspense>
-      )}
     </>
   );
 }

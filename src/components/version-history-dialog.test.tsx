@@ -3,9 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createPlateEditor } from "platejs/react"
 
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
-import type { DocumentVersionSnapshot } from "@/editor/document/snapshot-repository"
 import { RestoreSnapshotError } from "@/editor/document/restore-snapshot"
-import type { VersionHistoryItem } from "@/editor/document/version-history"
+import type { DocumentVersionSnapshot, VersionHistoryItem } from "@/editor/document/version-history"
 import { VersionHistoryDialog } from "./version-history-dialog"
 
 const { loadMock, restoreMock, toastMock } = vi.hoisted(() => ({
@@ -27,22 +26,17 @@ vi.mock("@/editor/create-editor", () => ({
 vi.mock("sonner", () => ({ toast: toastMock }))
 
 const node = (id: string, text: string) => ({ id, type: "p", children: [{ text }] })
-const snap = (id: string, timestamp: number, extra: Partial<DocumentVersionSnapshot> = {}): DocumentVersionSnapshot => ({
+type TestSnapshot = DocumentVersionSnapshot & { data: { content: unknown[]; title: string; publishing: object; variables: unknown[] } }
+const snap = (id: string, timestamp: number): TestSnapshot => ({
   id,
-  draftId: "doc-1",
   timestamp,
-  title: `Title ${id}`,
-  nodeCount: 1,
-  type: "auto_save",
-  data: { content: [node(`n-${id}`, `body ${id}`)] as never, title: `Title ${id}`, publishing: {}, variables: [] },
-  ...extra,
+  data: { content: [node(`n-${id}`, `body ${id}`)], title: `Title ${id}`, publishing: {}, variables: [] },
 })
 
-const item = (snapshot: DocumentVersionSnapshot, extra: Partial<VersionHistoryItem> = {}): VersionHistoryItem => ({
+const item = (snapshot: TestSnapshot, extra: Partial<VersionHistoryItem> = {}): VersionHistoryItem => ({
   id: snapshot.id,
-  kind: "version",
   timestamp: snapshot.timestamp,
-  name: snapshot.label ?? snapshot.title,
+  name: snapshot.data.title,
   load: async () => snapshot,
   ...extra,
 })
@@ -148,7 +142,7 @@ describe("VersionHistoryDialog", () => {
 
   it("flags a corrupted snapshot and disables restore", async () => {
     const bad = snap("bad", Date.now())
-    bad.data = { ...bad.data, content: [{ type: "p" }] as never }
+    bad.data = { ...bad.data, content: [{ type: "p" }] }
     loadMock.mockResolvedValue(page(item(bad)))
     renderDialog()
     fireEvent.click(await screen.findByRole("button", { name: /Title bad/ }))

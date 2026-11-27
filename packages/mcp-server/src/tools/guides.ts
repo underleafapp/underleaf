@@ -72,7 +72,7 @@ export function visualsGuide(): string {
 
 /** Operation guidance. The operation list is read from the live capability manifest. */
 export function operationsGuide(runtime: UnderleafAgentRuntime): string {
-  // The manifest is local and needs no sign-in, but a guide must never fail because discovery did.
+  // The manifest is local, but a guide must never fail because discovery did.
   let operations: ReadonlyArray<{ id: string; description: string; destructive?: boolean }> = []
   let catalogNote = ""
   try {
@@ -93,19 +93,17 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "5. To meet a venue's format, run `underleaf_read` action `document_check_against` with a `spec` (an id from `format_specs`, or a spec object with page, type, length, structure and integrity rules). Every broken rule is an error diagnostic (`format-*`, or the usual reference and layout codes) naming the expected and actual value; fix them and run it again until `clean` is true. A rule that could not be measured is `format-rule-skipped` and listed in `skipped`: that is not a pass.",
     "",
     "## Targets",
-    "- cloud: `{kind:'cloud',profile,documentId}`",
-    "- local: `{kind:'local',path}` (inside the project root)",
+    "A target is a local file: `{kind:'local',path}` (inside the project root).",
     "",
     "## Revision expectations (expectedRevision)",
-    "- cloud: `{revision, serverVersion}` from the last read; no fileDigest.",
-    "- local: `{fileDigest}` (the document `revision` is accepted too).",
+    "`{fileDigest}` from the last read (the document `revision` is accepted too).",
     "Every read and write result carries `expectedRevision`: pass it as is. A STALE_REVISION error carries the current one in `details.expectedRevision`.",
     "",
     "## Retries",
     "`operationId` makes a mutation idempotent. After an uncertain acknowledgement, call `underleaf_read` action `receipt` with the same id instead of re-sending.",
     "",
     "## History and rollback",
-    "Every write is saved as a version (`v<N>`), for local files and cloud documents alike, with who made it and what changed. Pass `reason` in the operation envelope to label yours.",
+    "Every write is saved as a version (`v<N>`) beside the file, with who made it and what changed. Pass `reason` in the operation envelope to label yours.",
     "- `underleaf_read` action `history_list` lists versions newest first; `history_read` and `history_diff` inspect one.",
     "- `underleaf_history` action `undo` rolls back the latest change (repeat, or pass `steps`, to go further back); `restore` returns to any version. A rollback is itself a new version, so nothing is lost.",
     "",
@@ -113,10 +111,9 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "- Writes to a local file check the document and render `<name>.pdf` beside it before returning: `pdf` is its path and `renderError` a failed render. No separate check or render call is needed.",
     "- Every local write also returns `editorUrl`: the full editor for that file, served by this MCP server on localhost (usually http://127.0.0.1:4729/live/...). Give it to the person once, after your first write. They can read and edit there, the PDF pane updates with it, and each of your later writes appears in it before your write returns. The URL stays the same for the whole session, so never restart anything or hand out a new link. Do not run `underleaf open` or `underleaf preview` from a shell: that is for people at a terminal, not for you.",
     "- `underleaf_document` action `open` returns the same editor URL without writing. When the person edits there, your next write may get STALE_REVISION: read again and retry. `close_session` ends it.",
-    "- Cloud documents open in the editor live: your writes appear there as you make them, and the person's edits merge with yours. A conflict means they changed the same block; read again.",
     "",
     "## Settings shortcuts",
-    "`underleaf_apply` action `set_publishing` changes only the fields you pass (it wraps updatePublishing: frontMatter merges field by field, null removes a field); `set_variables` replaces all variables; `apply_preset` applies a layout preset. The document's name and the printed title (frontMatter.title) are kept in sync, so set either one. Read current values with `underleaf_read` actions `document_publishing` and `document_variables`.",
+    "`underleaf_apply` action `set_publishing` changes only the fields you pass (it wraps updatePublishing: frontMatter and coverPage merge field by field, null removes a field; `{coverPage: {enabled: true}}` adds a cover page built from the front matter); `set_variables` replaces all variables; `apply_preset` applies a layout preset. The document's name and the printed title (frontMatter.title) are kept in sync, so set either one. Read current values with `underleaf_read` actions `document_publishing` and `document_variables`.",
     "",
     `## Operation catalog (${operations.length})`,
     ...(catalogNote ? [catalogNote] : []),

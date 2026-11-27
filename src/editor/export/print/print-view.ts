@@ -88,6 +88,12 @@ export async function buildPrintView(value: Value, options: PrintViewOptions, si
  */
 export async function printDocument(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<void> {
   const view = await buildPrintView(value, options, signal)
+  // In Underleaf.app the window can't print a hidden frame; the app prints this HTML with the system panel.
+  const appPrint = (window as { webkit?: { messageHandlers?: { underleafPrint?: { postMessage(message: unknown): void } } } }).webkit?.messageHandlers?.underleafPrint
+  if (appPrint) {
+    appPrint.postMessage({ html: view.html, title: options.title })
+    return
+  }
   const frame = document.createElement("iframe")
   frame.setAttribute("sandbox", "allow-same-origin allow-modals")
   frame.setAttribute("aria-hidden", "true")

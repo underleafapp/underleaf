@@ -1,1 +1,0 @@
-export { handleMarketplaceTemplateDelete, handleMarketplaceTemplateGet, handleMarketplaceTemplateUpdate, onRequestDelete, onRequestGet, onRequestOptions, onRequestPut } from "../../../_services/templates/marketplace-item/service"

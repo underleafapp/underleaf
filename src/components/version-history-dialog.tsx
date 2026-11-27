@@ -10,9 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Editor, EditorContainer } from '@/components/ui/editor'
 import { useUnderleafEditor } from '@/editor/create-editor'
-import { loadVersionHistory, type VersionHistoryItem } from '@/editor/document/version-history'
+import { loadVersionHistory, type DocumentVersionSnapshot, type VersionHistoryItem } from '@/editor/document/version-history'
 import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'
-import type { DocumentVersionSnapshot } from '@/editor/document/snapshot-repository'
 import { formatRelativeTime } from '@/lib/use-relative-time'
 import { cn } from '@/lib/utils'
 
@@ -112,7 +111,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
       <DialogContent className="flex max-h-[85vh] flex-col gap-3 sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><ClockCounterClockwiseIcon className="size-4" />Version history</DialogTitle>
-          <DialogDescription>Every save is kept, including agent edits and live co-editing. Restoring adds a new version, so nothing is lost.</DialogDescription>
+          <DialogDescription>Every save is kept, including your agent's edits. Restoring adds a new version, so nothing is lost.</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[16rem_1fr]">
           <div className="min-h-40 overflow-y-auto rounded-md border" aria-label="Saved versions">

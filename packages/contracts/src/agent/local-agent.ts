@@ -14,6 +14,39 @@ export const LOCAL_AGENT_NAMES: Readonly<Record<LocalAgentId, string>> = {
   codex: "Codex",
 }
 
+/**
+ * The models (Claude Code) or thinking effort (Codex) the person can pick.
+ * `default` passes nothing, so the agent uses its own setting. Claude Code's
+ * ids are its `--model` aliases, which always name the latest model of each
+ * family; Codex's are `model_reasoning_effort` values.
+ */
+export interface LocalAgentModel {
+  id: string
+  label: string
+  description: string
+}
+
+export const LOCAL_AGENT_DEFAULT_MODEL = "default"
+
+export const LOCAL_AGENT_MODELS: Readonly<Record<LocalAgentId, readonly LocalAgentModel[]>> = {
+  claude: [
+    { id: "default", label: "Default", description: "Whatever Claude Code is set to" },
+    { id: "opus", label: "Opus", description: "Most capable, for hard edits" },
+    { id: "sonnet", label: "Sonnet", description: "Fast and capable" },
+    { id: "haiku", label: "Haiku", description: "Quickest, for small changes" },
+  ],
+  codex: [
+    { id: "default", label: "Default", description: "Whatever Codex is set to" },
+    { id: "high", label: "Thorough", description: "Thinks longer before it edits" },
+    { id: "medium", label: "Balanced", description: "A middle ground" },
+    { id: "low", label: "Quick", description: "Answers fastest" },
+  ],
+}
+
+export function isLocalAgentModel(agent: LocalAgentId, model: string): boolean {
+  return LOCAL_AGENT_MODELS[agent].some((candidate) => candidate.id === model)
+}
+
 export const LOCAL_AGENT_PROMPT_MAX = 20_000
 export const LOCAL_AGENT_SELECTION_MAX = 8_000
 
@@ -22,6 +55,8 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
   /** The editor session of the open file. */
   sessionId: z.uuid(),
   prompt: z.string().trim().min(1).max(LOCAL_AGENT_PROMPT_MAX),
+  /** One of `LOCAL_AGENT_MODELS[agent]`; left out (or `default`) uses the agent's own setting. */
+  model: z.string().max(32).optional(),
   /** The agent's own conversation id from an earlier run's `session` event. */
   resume: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
   /** What the person had selected when they asked. */
@@ -29,7 +64,10 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
     text: z.string().max(LOCAL_AGENT_SELECTION_MAX),
     blockIds: z.array(z.string().min(1).max(128)).max(50),
   }).strict().optional(),
-}).strict()
+}).strict().refine((request) => request.model === undefined || isLocalAgentModel(request.agent, request.model), {
+  message: "Unknown model for this agent",
+  path: ["model"],
+})
 export type LocalAgentRunRequest = z.infer<typeof LOCAL_AGENT_RUN_REQUEST_SCHEMA>
 
 export interface LocalAgentInfo {

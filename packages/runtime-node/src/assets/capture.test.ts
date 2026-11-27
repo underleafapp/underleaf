@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
-import type { AuthService } from "../auth/service"
 import { captureDocumentAssets } from "./capture"
 
 function documentWithImage(url: string): UnderleafDocument {
@@ -27,8 +26,8 @@ describe("captured data URL assets", () => {
     try {
       await expect(captureDocumentAssets(
         documentWithImage(image),
-        { kind: "cloud", profile: "test-profile", documentId: "capture-limit-test" },
-        { root: "/tmp", auth: {} as AuthService },
+        { kind: "local", path: "/tmp/capture-limit-test.underleaf" },
+        { root: "/tmp" },
       )).rejects.toMatchObject({ code: "ASSET_MISSING" })
       expect(from).not.toHaveBeenCalled()
     } finally {
@@ -41,8 +40,8 @@ describe("captured data URL assets", () => {
     const image = `data:image/png;base64,${bytes.toString("base64")}`
     const assets = await captureDocumentAssets(
       documentWithImage(image),
-      { kind: "cloud", profile: "test-profile", documentId: "capture-limit-test" },
-      { root: "/tmp", auth: {} as AuthService },
+      { kind: "local", path: "/tmp/capture-limit-test.underleaf" },
+      { root: "/tmp" },
     )
 
     expect(assets).toHaveLength(1)

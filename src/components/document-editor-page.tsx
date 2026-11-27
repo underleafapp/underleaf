@@ -1,17 +1,14 @@
 'use client';
 
 import { useBlockAnchor } from '@/editor/use-block-anchor';
-import { reloadRemoteDocument } from '@/editor/document/reload-remote-document';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
 
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
-import { Button } from '@/components/ui/button';
 import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
@@ -34,39 +31,27 @@ import { DocumentEditorCommands } from '@/features/document-workspace/document-e
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { useLiveRoom } from '@/features/live/use-live-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineOpen, useOutlineRailFits } from '@/features/document-outline/outline-rail';
-import { isLocalMode } from '@/lib/product-mode';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
-const DocumentConflictDialog = lazy(() => import('@/components/document-conflict-dialog').then((module) => ({ default: module.DocumentConflictDialog })));
-const DocumentAvailabilityNotice = lazy(() => import('@/components/document-availability-notice').then((module) => ({ default: module.DocumentAvailabilityNotice })));
 
 /**
- * The primary Underleaf editing surface: a V2 UnderleafDocument hydrated into
- * a Plate editor. The /new document route renders this page.
+ * The Underleaf editing surface: a local file's V2 UnderleafDocument, opened
+ * with `underleaf open`, hydrated into a Plate editor bound to the file's room.
  *
  * The editor is the page view: header, canvas and a docked toolbar. PDFs come
  * from Export / print.
  */
 export interface DocumentEditorPageProps {
-  /** Draft id supplied by the route's typed search params. */
-  selectedDraftId?: string;
-  /** One-shot template id supplied when creating a draft. */
-  templateId?: string;
-  /** One-shot creation hint: a not-yet-saved draft id should not be reported as missing. */
-  isNew?: boolean;
-  /** Open a local file through its live session room. */
-  liveSessionId?: string;
-  /** Called when persistence resolves a temporary/native draft id. */
-  onDraftIdChange?: (draftId: string) => void;
+  /** The local editor session showing the file. */
+  liveSessionId: string;
 }
 
 const EDITOR_ICONS = { weight: 'regular' } as const;
 
-export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
-  const document = useDocument(props);
-  const navigate = useNavigate();
+export function DocumentEditorPage({ liveSessionId }: DocumentEditorPageProps) {
+  const document = useDocument(liveSessionId);
 
   if (!document.isLoaded) {
     return (
@@ -79,59 +64,40 @@ export function DocumentEditorPage(props: DocumentEditorPageProps = {}) {
     );
   }
 
-  if (document.errorReason === 'legacy-format') {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
-        <p className="text-base font-semibold text-foreground">Unsupported legacy format</p>
-        <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-          This document uses an unsupported legacy format. Underleaf does not
-          migrate old documents; start a new document to continue.
-        </p>
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => navigate({ to: "/home" })}>
-          Back to Documents
-        </Button>
-      </div>
-    );
-  }
-
   if (document.errorReason) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
         <p className="text-base font-semibold text-foreground">Unable to open document</p>
         <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-          The document could not be loaded because its saved format is invalid
-          or the network request failed.
+          This editor session has ended or the file could not be read. Run
+          <code className="mx-1 font-mono">underleaf open</code>
+          again to keep editing.
         </p>
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => navigate({ to: "/home" })}>
-          Back to Documents
-        </Button>
       </div>
     );
   }
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} onDraftIdChange={props.onDraftIdChange} liveSessionId={props.liveSessionId} />
+      <DocumentEditor key={document.id} document={document} liveSessionId={liveSessionId} />
     </PlateDndProvider>
   );
 }
 
 interface DocumentEditorSurfaceProps {
   document: UseDocumentResult;
-  onDraftIdChange?: (draftId: string) => void;
-  liveSessionId?: string;
+  liveSessionId: string;
 }
 
 function DocumentEditor(props: DocumentEditorSurfaceProps) {
   return <DocumentEditorSurface {...props} />;
 }
 
-function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: DocumentEditorSurfaceProps) {
-  const navigate = useNavigate();
+function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfaceProps) {
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow, discardPendingChanges } = useDocumentAutosave(editor);
+  const { onValueChange, saveNow } = useDocumentAutosave();
   useLiveRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
@@ -147,11 +113,8 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
   const setPagePanelOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (pagePanelFits ? setPagePanelDockOpen : setPagePanelSheetOpen)(next);
   }, [pagePanelFits, setPagePanelDockOpen]);
-  const saveStatus = useDocumentStore((state) => state.saveStatus);
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
-  // Viewers of a shared document read it, and see collaborators, without editing.
-  const isViewer = useDocumentStore((state) => state.role === 'viewer');
-  const isReadOnly = isMutationLocked || isViewer;
+  const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
   // Beside the page the outline is a standing preference; in a narrow window
   // it is a sheet over the page, opened on request and never on load. It and
@@ -163,9 +126,8 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
   const setOutlineOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (outlineRailFits ? setOutlineRailOpen : setOutlineSheetOpen)(next);
   }, [outlineRailFits, setOutlineRailOpen]);
-  const remoteAvailability = useDocumentStore((state) => state.remoteAvailability);
-  // A file opened with `underleaf open` can hand requests to Claude Code or Codex on this computer.
-  const agentSessionId = isLocalMode() ? liveSessionId : undefined;
+  // The file can hand requests to Claude Code or Codex on this computer.
+  const agentSessionId = liveSessionId;
   const askAgent = useCallback(() => {
     setPanelTab('agent');
     setPagePanelOpen(true);
@@ -187,33 +149,6 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
   const commandBus = useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen: setPagePanelOpen });
-
-  const handleReloadRemote = useCallback((remote: import('@/editor/document/schema').UnderleafDocument, version: number) => {
-    discardPendingChanges();
-    reloadRemoteDocument(editor, remote, version);
-  }, [discardPendingChanges, editor]);
-
-  const handleUnavailableCopySaved = useCallback((draftId: string) => {
-    if (onDraftIdChange) {
-      onDraftIdChange(draftId);
-      return;
-    }
-    void navigate({
-      to: '/new',
-      search: (previous) => ({ ...previous, draft: draftId, isNew: undefined, template: undefined }),
-      replace: true,
-    });
-  }, [navigate, onDraftIdChange]);
-
-  const handleLeaveUnavailableDocument = useCallback(async () => {
-    const { discardUnavailableDocumentAndNavigate } = await import('@/editor/document/recover-unavailable-document');
-    await discardUnavailableDocumentAndNavigate({
-      documentId: document.id,
-      discardPendingChanges,
-      navigateHome: () => navigate({ to: '/home' }),
-    });
-  }, [discardPendingChanges, document.id, navigate]);
-
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     void captureMarkdownPaste(event, editor, document.id)
@@ -237,7 +172,7 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
                 outlineOpen={outlineOpen}
                 pageSettingsOpen={isReadOnly ? undefined : pagePanelOpen}
                 onExport={() => setExportOpen(true)}
-                onAskAgent={agentSessionId && !isReadOnly ? askAgent : undefined}
+                onAskAgent={!isReadOnly ? askAgent : undefined}
               />
               <DocumentEditorHeader
                 onOpenOutline={() => setOutlineOpen((current) => !current)}
@@ -248,11 +183,6 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
                 pageSettingsOpen={pagePanelOpen && !isReadOnly}
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
               />
-              {remoteAvailability !== 'available' && <Suspense fallback={<div role="status" className="border-b px-4 py-2 text-sm">Loading recovery options…</div>}><DocumentAvailabilityNotice
-                onExport={() => setExportOpen(true)}
-                onSaveCopy={handleUnavailableCopySaved}
-                onLeave={handleLeaveUnavailableDocument}
-              /></Suspense>}
               <div className="flex flex-1 min-h-0 overflow-hidden bg-desk">
                 <div className="relative flex-1 min-w-0">
                   <ProgressiveFade />
@@ -262,7 +192,6 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    readOnly={isViewer}
                     leftReservePx={outlineOpen && outlineRailFits ? OUTLINE_RAIL_RESERVE_PX : 0}
                     onPagePlaced={setPagePlacement}
                   />
@@ -286,7 +215,7 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
               </div>
               {/* A narrow window has no room beside the page: the panel opens as a sheet, still inside Plate for the editor tabs. */}
               <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
-                <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] gap-0 p-0">
+                <SheetContent side="right" className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Document panel</SheetTitle>
                     <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
@@ -321,7 +250,7 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
         {/* A narrow window has no room beside the page: the outline opens over it instead. */}
         <Sheet open={outlineSheetOpen && !outlineRailFits} onOpenChange={setOutlineSheetOpen}>
           <SheetContent
-            side="right"
+            side="left"
             className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0"
           >
             <SheetHeader className="border-b border-border/70 px-5 py-4">
@@ -333,22 +262,6 @@ function DocumentEditorSurface({ document, onDraftIdChange, liveSessionId }: Doc
             </div>
           </SheetContent>
         </Sheet>
-        {saveStatus === 'conflict' && remoteAvailability === 'available' && (
-          <Suspense fallback={null}>
-            <DocumentConflictDialog
-              editor={editor}
-              documentId={document.id}
-              open
-              onOpenChange={(open) => {
-                if (!open && useDocumentStore.getState().saveStatus === 'conflict') {
-                  useDocumentStore.getState().setSaveStatus('idle');
-                }
-              }}
-              onReloadRemote={handleReloadRemote}
-              onForkDraftIdChange={onDraftIdChange}
-            />
-          </Suspense>
-        )}
       </div>
     </TooltipProvider>
     </IconContext.Provider>

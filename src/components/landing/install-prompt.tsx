@@ -16,7 +16,7 @@ export const AGENT_INSTALL_PROMPT =
   "Then ask me which tool set I want, and explain the choice: " +
   "\"All tools\" (the default, recommended) gives you every Underleaf tool over MCP. " +
   "\"Core only\" gives you just the document, apply, read, render and history tools, which halves the tool definitions loaded on every turn, though in Underleaf's benchmarks that saved almost nothing; " +
-  "it leaves out import, templates, cloud push/pull, assets and render jobs over MCP, which you could still reach through the underleaf CLI. " +
+  "it leaves out import, templates, assets and render jobs over MCP, which you could still reach through the underleaf CLI. " +
   "If I pick core only, run `underleaf setup --tools core`. " +
   "Finally run `underleaf doctor --json` to confirm it works, and tell me to restart you so the Underleaf tools load."
 

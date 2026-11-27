@@ -4,7 +4,6 @@ import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/a
 import type { NativeDocumentState } from "@underleaf/document-core/operations"
 import type { UnderleafDocument } from "@underleaf/document-core/schema"
 import type { OperationActor, OperationSuccessResult } from "./documents"
-import { z } from "zod"
 
 export type RuntimeJsonValue = null | boolean | number | string | RuntimeJsonValue[] | { [key: string]: RuntimeJsonValue }
 
@@ -64,7 +63,6 @@ export interface TemplateSummary {
   title: string
   description?: string
   updatedAt: string
-  visibility: "personal" | "marketplace"
   revision: string
 }
 
@@ -82,25 +80,21 @@ export interface TemplateDeleteResult {
 }
 
 export interface TemplateServicePort {
-  list(request: { profile: string; query?: string; cursor?: string; limit: number }, signal?: AbortSignal): Promise<TemplateListResult>
-  read(request: { profile: string; templateId: string }, signal?: AbortSignal): Promise<{ summary: TemplateSummary; definition: TemplateDefinition }>
+  list(request: { query?: string; cursor?: string; limit: number }, signal?: AbortSignal): Promise<TemplateListResult>
+  read(request: { templateId: string }, signal?: AbortSignal): Promise<{ summary: TemplateSummary; definition: TemplateDefinition }>
   save(request: {
-    profile: string
     templateId?: string
     operationId: string
     expectedRevision?: string
     definition: TemplateDefinition
   }, actor: OperationActor, signal?: AbortSignal): Promise<TemplateSummary>
-  delete(request: { profile: string; templateId: string; operationId: string; expectedRevision: string }, actor: OperationActor, signal?: AbortSignal): Promise<TemplateDeleteResult>
+  delete(request: { templateId: string; operationId: string; expectedRevision: string }, actor: OperationActor, signal?: AbortSignal): Promise<TemplateDeleteResult>
   apply(request: {
-    profile: string
     templateId: string
     target: DocumentTarget
     expectedRevision: RevisionExpectation
     operationId: string
   }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult>
-  publish(request: { profile: string; templateId: string; operationId: string; expectedRevision: string }, actor: OperationActor, signal?: AbortSignal): Promise<TemplateSummary>
-  upvote(request: { profile: string; templateId: string; operationId: string }, actor: OperationActor, signal?: AbortSignal): Promise<{ templateId: string; upvoted: boolean }>
 }
 
 export interface HistorySnapshotSummary {
@@ -151,73 +145,6 @@ export interface HistoryServicePort {
   restore(request: { target: DocumentTarget; snapshotId: string; expectedRevision: RevisionExpectation; operationId: string }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult>
   /** Roll back the latest change: restore the version saved just before the current one. */
   undo(request: { target: DocumentTarget; expectedRevision: RevisionExpectation; operationId: string; steps?: number }, actor: OperationActor, signal?: AbortSignal): Promise<OperationResult & { restoredSnapshotId?: string }>
-}
-
-/**
- * One-way copies between a project file and a cloud document. Nothing links
- * the two afterwards: each copy is an independent document.
- */
-export interface DocumentCopyPort {
-  /** Create a new cloud document from a local file. */
-  toCloud(request: {
-    localTarget: Extract<DocumentTarget, { kind: "local" }>
-    profile: string
-    operationId: string
-  }, signal?: AbortSignal): Promise<{ target: Extract<DocumentTarget, { kind: "cloud" }>; revision: string; serverVersion: number }>
-  /** Write a cloud document to a self-contained local file. */
-  toFile(request: {
-    cloudTarget: Extract<DocumentTarget, { kind: "cloud" }>
-    destinationPath: string
-    overwrite?: boolean
-  }, signal?: AbortSignal): Promise<{ target: Extract<DocumentTarget, { kind: "local" }>; revision: string; fileDigest: string }>
-}
-
-export const ACCOUNT_OVERVIEW_SCHEMA = z.object({
-  profile: z.string().trim().min(1).max(64),
-  user: z.object({
-    id: z.string().trim().min(1).max(256),
-    email: z.string().max(320),
-    name: z.string().max(256).nullable(),
-    plan: z.string().trim().min(1).max(80),
-  }).strict(),
-  usage: z.object({
-    history: z.array(z.object({
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      total: z.number().finite().nonnegative(),
-      free: z.number().finite().nonnegative(),
-      user: z.number().finite().nonnegative(),
-    }).strict()).max(31),
-    today: z.object({
-      totalUsed: z.number().finite().nonnegative(),
-      totalLimit: z.number().finite().nonnegative(),
-      totalRemaining: z.number().finite().nonnegative(),
-      freeUsed: z.number().finite().nonnegative(),
-      freeLimit: z.number().finite().nonnegative(),
-      freeRemaining: z.number().finite().nonnegative(),
-      userUsed: z.number().finite().nonnegative(),
-      userLimit: z.number().finite().nonnegative(),
-      userRemaining: z.number().finite().nonnegative(),
-      userDailyUsed: z.number().finite().nonnegative().optional(),
-      userDailyLimit: z.number().finite().nonnegative().optional(),
-      userDailyRemaining: z.number().finite().nonnegative().optional(),
-      userWeeklyUsed: z.number().finite().nonnegative().optional(),
-      userWeeklyLimit: z.number().finite().nonnegative().optional(),
-      userWeeklyRemaining: z.number().finite().nonnegative().optional(),
-      period: z.enum(["day", "week"]).optional(),
-      periodKey: z.string().max(32).optional(),
-    }).strict(),
-  }).strict(),
-  management: z.object({
-    settingsUrl: z.string().url(),
-    usageUrl: z.string().url(),
-    billingUrl: z.string().url(),
-    agentConnectionsUrl: z.string().url(),
-  }).strict(),
-}).strict()
-export type AccountOverview = z.infer<typeof ACCOUNT_OVERVIEW_SCHEMA>
-
-export interface AccountServicePort {
-  overview(request: { profile: string }, signal?: AbortSignal): Promise<AccountOverview>
 }
 
 export interface RuntimeArtifactResult {

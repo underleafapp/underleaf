@@ -10,50 +10,19 @@ const DEFAULT_INPUT_LIMIT = DOCUMENT_POLICY.maxRequestBytes
 export type BoundedInputFileHandle = Pick<FileHandle, "read" | "stat">
 
 export function parseDocumentTarget(args: ParsedArguments): DocumentTarget {
-  return parseTargetString(requiredFlag(args, "target"), flagValue(args, "profile"), flagValue(args, "root"))
+  return parseTargetString(requiredFlag(args, "target"), flagValue(args, "root"))
 }
 
-export function parseTargetString(value: string, profileOverride?: string, localRoot?: string): DocumentTarget {
-  const separator = value.indexOf(":")
-  if (separator < 1) throw new CliInputError("Target must use cloud:<id> or file:<path>.")
-  const kind = value.slice(0, separator)
-  const identity = value.slice(separator + 1)
-
-  if (kind === "cloud") {
-    const profileFlag = profileOverride
-    const split = identity.indexOf("/")
-    const embeddedProfile = split > 0 ? identity.slice(0, split) : undefined
-    if (profileFlag && embeddedProfile && profileFlag !== embeddedProfile) {
-      throw new CliInputError(`Cloud target profile '${embeddedProfile}' conflicts with '--profile ${profileFlag}'.`)
-    }
-    const profile = profileFlag ?? embeddedProfile
-    const documentId = embeddedProfile ? identity.slice(split + 1) : identity
-    if (!profile) throw new CliInputError("Cloud targets require '--profile' or cloud:<profile>/<document-id>.")
-    if (!documentId) throw new CliInputError("A cloud document ID is required.")
-    return { kind: "cloud", profile, documentId }
-  }
-
-  if (kind === "file" || kind === "local") {
-    if (!identity) throw new CliInputError("A local document path is required.")
-    return { kind: "local", path: resolve(localRoot ?? process.cwd(), identity) }
-  }
-
-  throw new CliInputError(`Unsupported target kind '${kind}'.`)
+/** A local file, written `file:<path>` (or `local:<path>`, or just the path), resolved against the project root. */
+export function parseTargetString(value: string, localRoot?: string): DocumentTarget {
+  const identity = /^(?:file|local):/.test(value) ? value.slice(value.indexOf(":") + 1) : value
+  if (!identity) throw new CliInputError("A local document path is required.")
+  return { kind: "local", path: resolve(localRoot ?? process.cwd(), identity) }
 }
 
 export function parseRevisionExpectation(args: ParsedArguments, target: DocumentTarget): RevisionExpectation {
-  const revision = flagValue(args, "expect-revision")
-  const versionInput = flagValue(args, "expect-version")
   const fileDigest = flagValue(args, "file-digest")
-  const serverVersion = versionInput === undefined ? undefined : Number(versionInput)
-  if (versionInput !== undefined && (!Number.isSafeInteger(serverVersion) || (serverVersion as number) < 1)) {
-    throw new CliInputError("Option '--expect-version' must be a positive integer.")
-  }
-  const expectation: RevisionExpectation = {
-    ...(revision === undefined ? {} : { revision }),
-    ...(serverVersion === undefined ? {} : { serverVersion }),
-    ...(fileDigest === undefined ? {} : { fileDigest }),
-  }
+  const expectation: RevisionExpectation = fileDigest === undefined ? {} : { fileDigest }
   const problem = validateTargetRevisionPair(target, expectation)
   if (problem) throw new CliInputError(problem)
   return expectation
@@ -106,7 +75,7 @@ export function redactBinary(value: unknown): unknown {
   if (value && typeof value === "object") {
     const result: Record<string, unknown> = {}
     for (const [key, item] of Object.entries(value)) {
-      if (key === "bytes" || key === "deviceCode" || key === "accessToken" || key === "refreshToken") continue
+      if (key === "bytes") continue
       result[key] = redactBinary(item)
     }
     return result

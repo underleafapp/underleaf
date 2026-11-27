@@ -1,4 +1,3 @@
-import { AGENT_SCOPES } from "@underleaf/contracts/auth/agent"
 import { DOCUMENT_TARGET_KIND_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { spawn } from "node:child_process"
@@ -6,14 +5,12 @@ import type { CliCommandHandler } from "../context"
 import { flagBoolean, flagValue, requiredFlag } from "../arguments"
 import { operationId, parseDocumentTarget, parseRevisionExpectation } from "../helpers"
 
-const DEFAULT_API_ORIGIN = "https://underleaf.xyz"
-
 export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
   capabilities: async ({ runtime, args }) => {
     const targetKind = flagValue(args, "target-kind")
     if (targetKind === undefined) return runtime.discovery.capabilities()
     const parsed = DOCUMENT_TARGET_KIND_SCHEMA.safeParse(targetKind)
-    if (!parsed.success) throw new SystemCommandError("INVALID_INPUT", "Target kind must be cloud, local, or live.")
+    if (!parsed.success) throw new SystemCommandError("INVALID_INPUT", "Target kind must be local.")
     return runtime.discovery.capabilities({ targetKinds: [parsed.data] })
   },
   "fonts list": async ({ runtime }) => runtime.discovery.fonts(),
@@ -27,9 +24,6 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
       operationId: operationId(args),
     }, actor, signal)
   },
-  "account overview": async ({ runtime, args, signal }) => runtime.account.overview({
-    profile: flagValue(args, "profile") ?? "default",
-  }, signal),
   "formats list": async ({ runtime }) => runtime.discovery.formats(),
   "schemas get": async ({ runtime, args }) => {
     const nodeType = requiredFlag(args, "node-type")
@@ -37,68 +31,57 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
     if (!schema) throw new SystemCommandError("CAPABILITY_UNAVAILABLE", `No active document schema is registered for '${nodeType}'.`)
     return schema
   },
-  "auth login": async ({ runtime, args, io, signal }) => {
-    const pendingLoginId = flagValue(args, "login-id")
-    if (pendingLoginId) return runtime.auth.completeLogin({ loginId: pendingLoginId }, signal)
-    const name = flagValue(args, "profile") ?? "default"
-    const apiUrl = flagValue(args, "api-url") ?? (await runtime.auth.listProfiles()).find((profile) => profile.name === name)?.apiUrl ?? DEFAULT_API_ORIGIN
-    const profile = { name, apiUrl }
-    const scopes = parseScopes(flagValue(args, "scopes"))
-    const challenge = await runtime.auth.beginLogin({ profile, scopes, clientName: flagValue(args, "client-name") ?? "Underleaf CLI" }, signal)
-    if (!io.isTTY || flagBoolean(args, "no-wait")) {
-      return { pending: true, ...challenge }
-    }
-    io.writeStderr(`Sign in to Underleaf at ${challenge.verificationUri}\nCode: ${challenge.userCode}\n`)
-    try {
-      return await runtime.auth.completeLogin({ loginId: challenge.loginId }, signal)
-    } catch (error) {
-      runtime.auth.cancelLogin({ loginId: challenge.loginId })
-      throw error
-    }
-  },
-  "auth status": async ({ runtime, args }) => runtime.auth.status({ profile: flagValue(args, "profile") ?? "default" }),
-  "auth complete": async ({ runtime, args, signal }) => runtime.auth.completeLogin({ loginId: requiredFlag(args, "login-id") }, signal),
-  "auth cancel": async ({ runtime, args }) => {
-    const loginId = requiredFlag(args, "login-id")
-    runtime.auth.cancelLogin({ loginId })
-    return { loginId, cancelled: true }
-  },
-  "auth logout": async ({ runtime, args, signal }) => {
-    const profile = flagValue(args, "profile") ?? "default"
-    await runtime.auth.logout({ profile }, signal)
-    return { profile, disconnected: true }
-  },
-  "profiles list": async ({ runtime }) => runtime.auth.listProfiles(),
-  "profiles use": async ({ runtime, args }) => {
-    const profile = requiredFlag(args, "profile")
-    await runtime.auth.setDefaultProfile({ profile })
-    return { profile, selected: true }
-  },
   doctor: async ({ runtime }) => ({
     apiVersion: 1,
     capabilities: runtime.discovery.capabilities(),
-    profiles: await runtime.auth.listProfiles(),
   }),
-  open: async ({ runtime, args, io, signal }) => {
-    const target = parseDocumentTarget(args)
-    if (target.kind === "local") return openLocalFile(runtime, target, io, !flagBoolean(args, "no-launch"), signal)
-    const link = await runtime.documents.link(target, signal)
-    const location = link.webUrl ?? link.path
-    if (!location) throw new SystemCommandError("CAPABILITY_UNAVAILABLE", "The selected target has no openable website URL or local path.")
-    const launched = io.isTTY && !flagBoolean(args, "no-launch")
-    if (launched) await openLocation(location)
-    return { ...link, opened: launched }
-  },
+  open: async ({ runtime, args, io, signal }) => flagValue(args, "target") === undefined
+    ? openHome(runtime, io, !flagBoolean(args, "no-launch"), signal)
+    : openLocalFile(runtime, parseDocumentTarget(args), io, !flagBoolean(args, "no-launch"), signal),
 }
 
 /**
- * Open a local file in the local editor (served from this machine, no
- * account) and keep it written until interrupted. The URL is printed first so
+ * Start the editor on its home screen, the documents in this folder, and
+ * keep it running until interrupted.
+ */
+async function openHome(
+  runtime: Parameters<CliCommandHandler>[0]["runtime"],
+  io: Parameters<CliCommandHandler>[0]["io"],
+  launch: boolean,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  if (!runtime.live.openHome) throw new SystemCommandError("CAPABILITY_UNAVAILABLE", "This runtime has no editor home screen. Open a file with --target.")
+  const { url } = await runtime.live.openHome(signal)
+  io.writeStderr(`Underleaf is running at ${url}\nEvery change is saved to its file. Press Ctrl+C to stop.\n`)
+  if (launch && io.isTTY) await openLocation(url).catch(() => undefined)
+  await new Promise<void>((resolve) => {
+    const stop = () => {
+      process.off("SIGINT", stop)
+      process.off("SIGTERM", stop)
+      resolve()
+    }
+    process.once("SIGINT", stop)
+    process.once("SIGTERM", stop)
+    if (signal?.aborted) stop()
+    signal?.addEventListener("abort", stop, { once: true })
+    // Underleaf.app holds our stdin open; when the app goes away (even if it crashes), stop too.
+    if (process.env.UNDERLEAF_EXIT_WITH_STDIN === "1") {
+      process.stdin.once("end", stop)
+      process.stdin.once("close", stop)
+      process.stdin.resume()
+    }
+  })
+  return { url, closed: true }
+}
+
+/**
+ * Open a local file in the local editor (served from this machine) and keep
+ * it written until interrupted. The URL is printed first so
  * scripts and agents can use it.
  */
 async function openLocalFile(
   runtime: Parameters<CliCommandHandler>[0]["runtime"],
-  target: Extract<DocumentTarget, { kind: "local" }>,
+  target: DocumentTarget,
   io: Parameters<CliCommandHandler>[0]["io"],
   launch: boolean,
   signal?: AbortSignal,
@@ -139,15 +122,6 @@ function openLocation(location: string): Promise<void> {
       resolve()
     })
   })
-}
-
-function parseScopes(input: string | undefined): readonly (typeof AGENT_SCOPES)[number][] {
-  if (!input) return [...AGENT_SCOPES]
-  const wanted = input.split(",").map((scope) => scope.trim()).filter(Boolean)
-  if (wanted.length === 0 || wanted.some((scope) => !AGENT_SCOPES.includes(scope as (typeof AGENT_SCOPES)[number]))) {
-    throw new SystemCommandError("INVALID_INPUT", "Scopes must be a comma-separated list of supported Underleaf agent permissions.")
-  }
-  return [...new Set(wanted)] as (typeof AGENT_SCOPES)[number][]
 }
 
 export class SystemCommandError extends Error {

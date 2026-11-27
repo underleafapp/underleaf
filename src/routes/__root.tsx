@@ -1,17 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { NotFoundPage } from "@/components/not-found"
-import { OfflineBanner } from "@/components/offline-banner"
-import { AuthProvider, useAuth } from "@/lib/auth"
 import { bind } from "cuelume"
-import { toast } from "sonner"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-context"
-import { queryClient } from "@/lib/query-client"
-
-import { useApplicationChangeFeed } from "@/features/change-feed/use-application-change-feed"
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
@@ -100,65 +94,6 @@ function CommandMenuBridge({ onChange }: { onChange: (value: React.ContextType<t
   return null
 }
 
-function CheckoutHandler() {
-  useApplicationChangeFeed()
-  const { refreshUser } = useAuth()
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-  useEffect(() => {
-    let active = true
-    const params = new URLSearchParams(window.location.search)
-    const status = params.get("checkout")
-
-    if (status === "success") {
-      toast.success("Your 7-day Premium trial has started.")
-
-      // Poll for up to 30s until the webhook has updated the user's plan
-      let attempts = 0
-      const maxAttempts = 15
-      const poll = () => {
-        if (!active) return
-        attempts++
-        refreshUser().then((u) => {
-          if (!active) return
-          if (u?.plan === "premium") {
-            void queryClient.invalidateQueries({ queryKey: ["subscription"] })
-            const url = new URL(window.location.href)
-            url.searchParams.delete("checkout")
-            window.history.replaceState({}, "", url.toString())
-          } else if (attempts < maxAttempts) {
-            pollTimerRef.current = setTimeout(poll, 2000)
-          } else {
-            void queryClient.invalidateQueries({ queryKey: ["subscription"] })
-            const url = new URL(window.location.href)
-            url.searchParams.delete("checkout")
-            window.history.replaceState({}, "", url.toString())
-            toast.info("Plan update is processing. Your account will be upgraded shortly.")
-          }
-        }).catch(() => {
-          if (!active) return
-          const url = new URL(window.location.href)
-          url.searchParams.delete("checkout")
-          window.history.replaceState({}, "", url.toString())
-        })
-      }
-      poll()
-    } else if (status === "cancelled") {
-      toast.info("Trial cancelled. You can try again anytime.")
-      const url = new URL(window.location.href)
-      url.searchParams.delete("checkout")
-      window.history.replaceState({}, "", url.toString())
-    }
-
-    return () => {
-      active = false
-      if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
-    }
-  }, [refreshUser])
-
-  return null
-}
-
 function RootLayout() {
   useEffect(() => {
     bind()
@@ -166,18 +101,14 @@ function RootLayout() {
 
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <DeferredAnalyticsProvider>
-          <div className="min-h-screen bg-background text-foreground antialiased">
-            <OfflineBanner />
-            <DeferredCommandMenuProvider>
-              <Outlet />
-            </DeferredCommandMenuProvider>
-            <CheckoutHandler />
-          </div>
-        </DeferredAnalyticsProvider>
-        <Toaster />
-      </AuthProvider>
+      <DeferredAnalyticsProvider>
+        <div className="min-h-screen bg-background text-foreground antialiased">
+          <DeferredCommandMenuProvider>
+            <Outlet />
+          </DeferredCommandMenuProvider>
+        </div>
+      </DeferredAnalyticsProvider>
+      <Toaster />
     </ErrorBoundary>
   )
 }

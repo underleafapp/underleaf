@@ -1,12 +1,23 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowCounterClockwiseIcon, ArrowUpIcon, CheckIcon, SpinnerGapIcon, StopIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
-import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
+import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
-import { Button } from '@/components/ui/button';
-import { Segmented } from '@/components/ui/segmented';
-import { Textarea } from '@/components/ui/textarea';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
+import { Message, MessageContent } from '@/components/ui/message';
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from '@/components/ui/message-scroller';
+import { AgentMarkdown } from './agent-markdown';
+import { AgentPicker } from './agent-picker';
+import { AgentSetup, AgentWelcome, markIntroSeen } from './agent-welcome';
 import { agentStepLabel } from './agent-step-label';
 import { listLocalAgents } from './local-agent-client';
 import { useLocalAgentStore, type AgentTurn } from './local-agent-store';
@@ -55,14 +66,13 @@ function useSelectionPreview(): string | undefined {
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, turns, running, focusRequest, setAgent, send, stop, reset } = useLocalAgentStore();
+  const { agent, models, turns, running, focusRequest, setAgent, setModel, send, stop, reset } = useLocalAgentStore();
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
   const selectionPreview = useSelectionPreview();
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,18 +85,40 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   useEffect(() => { if (focusRequest > 0) composerRef.current?.focus(); }, [focusRequest]);
   useEffect(() => { setIncludeSelection(true); }, [selectionPreview]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [turns]);
 
   const current = agents?.find((candidate) => candidate.id === agent);
   const available = current?.available ?? false;
+  const noneInstalled = agents !== undefined && !agents.some((candidate) => candidate.available);
   const name = LOCAL_AGENT_NAMES[agent];
+
+  // Start on whichever assistant is installed, without asking.
+  useEffect(() => {
+    if (!agents || available || running || turns.length > 0) return;
+    const installed = agents.find((candidate) => candidate.available);
+    if (installed) setAgent(installed.id);
+  }, [agents, available, running, turns.length, setAgent]);
+
+  const pickIdea = (idea: string) => {
+    setDraft(idea);
+    requestAnimationFrame(() => {
+      const composer = composerRef.current;
+      if (!composer) return;
+      composer.focus();
+      composer.setSelectionRange(idea.length, idea.length);
+    });
+  };
 
   const submit = () => {
     const prompt = draft.trim();
     if (!prompt || running || !available) return;
     const selection = includeSelection ? readSelection(editor) : undefined;
     setDraft('');
+    markIntroSeen();
     void send({ sessionId: liveSessionId, prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX), ...(selection ? { selection } : {}) });
+  };
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    submit();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -100,104 +132,129 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1.5 px-3 pt-1.5 pb-2">
-        <Segmented
-          label="Agent"
-          value={agent}
-          options={LOCAL_AGENT_IDS.map((id) => ({ value: id, label: LOCAL_AGENT_NAMES[id], title: running ? 'Wait for the current request to finish' : `Ask ${LOCAL_AGENT_NAMES[id]}` }))}
-          onChange={setAgent}
-          className="flex-1"
-        />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title="New conversation"
-          aria-label="New conversation"
-          disabled={running || turns.length === 0}
-          onClick={reset}
-        >
-          <ArrowCounterClockwiseIcon className="size-4" />
-        </Button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 [scrollbar-width:thin]" aria-live="polite">
-        {turns.length === 0 && (
-          agents && !available
-            ? <Notice>{name} isn't installed on this computer, or isn't on your PATH. Install it and sign in, then reopen this file.</Notice>
-            : <Notice>Ask {name} to draft, rewrite or check this document. Its changes appear on the page as it works, and each one is saved as a version you can restore.</Notice>
-        )}
-        <div className="flex flex-col gap-4 pb-3">
-          {turns.map((turn) => <Turn key={turn.id} turn={turn} />)}
-        </div>
-        <div ref={endRef} />
-      </div>
-
-      <div className="shrink-0 border-t border-line px-3 pt-2.5 pb-3">
-        {selectionPreview && includeSelection && (
-          <div className="mb-1.5 flex min-w-0 items-center gap-1 rounded-md bg-secondary py-0.5 pr-0.5 pl-2 text-2xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate">Selection: {selectionPreview}</span>
-            <Button variant="ghost" size="icon-xs" aria-label="Don't send the selection" title="Don't send the selection" onClick={() => setIncludeSelection(false)}>
-              <XIcon className="size-3" />
-            </Button>
+      <div className="relative min-h-0 flex-1">
+        {turns.length === 0 ? (
+          <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+            {noneInstalled
+              ? <AgentSetup />
+              : agents && <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
           </div>
+        ) : (
+          <MessageScrollerProvider autoScroll>
+            <MessageScroller>
+              <MessageScrollerViewport aria-label="Conversation">
+                <MessageScrollerContent aria-busy={running} className="gap-4 px-3 pt-1 pb-4">
+                  {turns.flatMap((turn) => [
+                    <MessageScrollerItem key={turn.id} messageId={turn.id} scrollAnchor>
+                      <Request turn={turn} />
+                    </MessageScrollerItem>,
+                    <MessageScrollerItem key={`${turn.id}:reply`} messageId={`${turn.id}:reply`}>
+                      <Reply turn={turn} />
+                    </MessageScrollerItem>,
+                  ])}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
         )}
-        <div className="relative">
-          <Textarea
+      </div>
+
+      <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
+        <InputGroup>
+          {selectionPreview && includeSelection && (
+            <InputGroupAddon align="block-start" className="pb-0">
+              <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-background/70 py-0.5 pr-0.5 pl-2 text-2xs font-normal text-muted-foreground dark:bg-background/40">
+                <span className="min-w-0 flex-1 truncate">Selection: {selectionPreview}</span>
+                <InputGroupButton size="icon-xs" aria-label="Don't send the selection" title="Don't send the selection" onClick={() => setIncludeSelection(false)}>
+                  <XIcon className="size-3" />
+                </InputGroupButton>
+              </div>
+            </InputGroupAddon>
+          )}
+          <InputGroupTextarea
             ref={composerRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={available ? `Ask ${name}…` : `${name} isn't available`}
+            placeholder={noneInstalled ? 'Install an assistant to start' : 'Ask for an edit, a draft or a check…'}
             aria-label={`Message ${name}`}
             disabled={!available}
             maxLength={LOCAL_AGENT_PROMPT_MAX}
             rows={2}
-            className="max-h-40 min-h-16 resize-none pr-10 text-ui md:text-ui"
+            className="max-h-40 min-h-12 px-2.5 text-ui md:text-ui"
           />
-          {running ? (
-            <Button variant="secondary" size="icon-sm" className="absolute right-1.5 bottom-1.5" aria-label="Stop" title="Stop" onClick={stop}>
-              <StopIcon className="size-3.5" weight="fill" />
-            </Button>
-          ) : (
-            <Button variant="default" size="icon-sm" className="absolute right-1.5 bottom-1.5" aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available} onClick={submit}>
-              <ArrowUpIcon className="size-3.5" />
-            </Button>
-          )}
-        </div>
-      </div>
+          <InputGroupAddon align="block-end" className="gap-1 pt-0">
+            {!noneInstalled && (
+              <AgentPicker agent={agent} model={models[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} />
+            )}
+            {turns.length > 0 && !running && (
+              <InputGroupButton size="icon-sm" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New conversation" title="New conversation" onClick={reset}>
+                <ArrowCounterClockwiseIcon className="size-3.5" />
+              </InputGroupButton>
+            )}
+            {running ? (
+              <InputGroupButton variant="secondary" size="icon-sm" className="ml-auto" aria-label="Stop" title="Stop" onClick={stop}>
+                <StopIcon className="size-3.5" weight="fill" />
+              </InputGroupButton>
+            ) : (
+              <InputGroupButton type="submit" variant="default" size="icon-sm" className={turns.length > 0 ? undefined : 'ml-auto'} aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available}>
+                <ArrowUpIcon className="size-3.5" />
+              </InputGroupButton>
+            )}
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
     </div>
   );
 }
 
-function Turn({ turn }: { turn: AgentTurn }) {
+/** The person's request, with the start of the selection sent with it. */
+function Request({ turn }: { turn: AgentTurn }) {
   return (
-    <div className="flex flex-col gap-2 pt-1">
-      <div className="ml-6 self-end rounded-md bg-secondary px-2.5 py-1.5 text-ui whitespace-pre-wrap break-words text-foreground">
-        {turn.selection && <div className="mb-1 truncate border-l-2 border-line-strong pl-1.5 text-2xs text-muted-foreground">{turn.selection}</div>}
-        {turn.prompt}
-      </div>
-      {turn.items.map((item, index) => item.kind === 'text'
-        ? <p key={index} className="px-0.5 text-ui whitespace-pre-wrap break-words text-foreground/90">{item.text}</p>
-        : (
-          <div key={item.step.id} className="flex min-w-0 items-start gap-1.5 px-0.5 text-xs text-muted-foreground" title={item.step.error}>
-            <span className="mt-px shrink-0">
-              {item.step.status === 'running' && <SpinnerGapIcon className="size-3.5 animate-spin" />}
-              {item.step.status === 'done' && <CheckIcon className="size-3.5" />}
-              {item.step.status === 'failed' && <WarningCircleIcon className="size-3.5 text-destructive" />}
-            </span>
-            <span className="min-w-0 truncate">{agentStepLabel(item.step)}</span>
+    <Message align="end">
+      <MessageContent>
+        <Bubble align="end" variant="secondary">
+          <BubbleContent className="px-2.5 py-1.5 whitespace-pre-wrap">
+            {turn.selection && <div className="mb-1 truncate border-l-2 border-line-strong pl-1.5 text-2xs text-muted-foreground">{turn.selection}</div>}
+            {turn.prompt}
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
+/** What the agent said and did, in order, as it streams in. */
+function Reply({ turn }: { turn: AgentTurn }) {
+  return (
+    <Message align="start">
+      <MessageContent className="gap-2 px-0.5">
+        {turn.items.map((item, index) => item.kind === 'text'
+          ? <AgentMarkdown key={index} text={item.text} />
+          : (
+            <div key={item.step.id} className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground" title={item.step.error}>
+              <span className="mt-px shrink-0">
+                {item.step.status === 'running' && <SpinnerGapIcon className="size-3.5 animate-spin" />}
+                {item.step.status === 'done' && <CheckIcon className="size-3.5" />}
+                {item.step.status === 'failed' && <WarningCircleIcon className="size-3.5 text-destructive" />}
+              </span>
+              <span className="min-w-0 truncate">{agentStepLabel(item.step)}</span>
+            </div>
+          ))}
+        {turn.status === 'running' && turn.items.length === 0 && (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <SpinnerGapIcon className="size-3.5 animate-spin" /> Starting {LOCAL_AGENT_NAMES[turn.agent]}…
           </div>
-        ))}
-      {turn.status === 'running' && turn.items.length === 0 && (
-        <div className="flex items-center gap-1.5 px-0.5 text-xs text-muted-foreground">
-          <SpinnerGapIcon className="size-3.5 animate-spin" /> Starting {LOCAL_AGENT_NAMES[turn.agent]}…
-        </div>
-      )}
-      {turn.status === 'failed' && (
-        <p className="rounded-md bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive break-words">{turn.error ?? 'The agent stopped with an error.'}</p>
-      )}
-      {turn.status === 'cancelled' && <p className="px-0.5 text-xs text-muted-foreground">Stopped.</p>}
-    </div>
+        )}
+        {turn.status === 'failed' && (
+          <Bubble variant="destructive" className="max-w-full">
+            <BubbleContent className="px-2.5 py-1.5 text-xs">{turn.error ?? 'The agent stopped with an error.'}</BubbleContent>
+          </Bubble>
+        )}
+        {turn.status === 'cancelled' && <p className="text-xs text-muted-foreground">Stopped.</p>}
+      </MessageContent>
+    </Message>
   );
 }
 

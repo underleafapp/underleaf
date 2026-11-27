@@ -14,7 +14,7 @@ export function clampZoom(zoom: number): number {
 export function stepZoom(current: number, direction: 1 | -1): number {
   // A small tolerance so 0.899 (a fitted page) steps to 1, not to 0.9.
   if (direction > 0) return ZOOM_STEPS.find((step) => step > current + 0.005) ?? MAX_ZOOM
-  return [...ZOOM_STEPS].reverse().find((step) => step < current - 0.005) ?? MIN_ZOOM
+  return [...ZOOM_STEPS].reverse().find((step) => step < current - 0.005) ?? Math.min(current, MIN_ZOOM)
 }
 
 interface PageZoomState {

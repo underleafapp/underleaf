@@ -3,7 +3,6 @@ import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
 import { describe, expect, it, vi } from "vitest"
-import { AGENT_SCOPES } from "@underleaf/contracts/auth/agent"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { readBoundedHandle, type BoundedInputFileHandle } from "./helpers"
 import { runCli } from "./runner"
@@ -76,7 +75,7 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(apply.status).toBe(0)
     expect(apply.response.options).toContainEqual(expect.objectContaining({ name: "file-digest", type: "value", description: expect.stringContaining("fileDigest") }))
     expect(apply.response.options).toContainEqual(expect.objectContaining({ name: "operations", description: expect.stringContaining("JSON file") }))
-    expect(apply.response.notes.join(" ")).toContain("Cloud mutations use --expect-revision and --expect-version")
+    expect(apply.response.notes.join(" ")).toContain("Writes need --file-digest")
     expect((await invoke(["document", "apply", "--help", "--json=true"])).response.command).toBe("document apply")
     const group = await invoke(["documents", "--help", "--json"])
     expect(group.response.commands).toContain("documents create")
@@ -391,22 +390,6 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(JSON.parse(stdout)).toMatchObject({ ok: true, operationId: "preset-operation-1" })
   })
 
-  it("reads account overview from the explicitly selected profile", async () => {
-    const overview = vi.fn(async ({ profile }: { profile: string }) => ({ profile, user: { id: "user-1", email: "p@example.test", name: null, plan: "free" } }))
-    const runtime = { actor: { source: "internal" }, account: { overview } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-
-    const status = await runCli({
-      argv: ["account", "overview", "--profile", "personal", "--json"],
-      runtime,
-      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-    })
-
-    expect(status).toBe(0)
-    expect(overview).toHaveBeenCalledWith({ profile: "personal" }, undefined)
-    expect(JSON.parse(stdout)).toMatchObject({ profile: "personal", user: { plan: "free" } })
-  })
-
   it("writes asset output relative to the configured project and rejects paths outside it", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-asset-output-"))
     const canonicalProjectRoot = await realpath(projectRoot)
@@ -435,23 +418,6 @@ describe("Underleaf CLI subprocess integration", () => {
       expect(outside).toBe(3)
       expect(read).toHaveBeenCalledTimes(1)
       expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "FORBIDDEN" } })
-    } finally { await rm(projectRoot, { recursive: true, force: true }) }
-  })
-
-  it("resolves push source paths relative to the configured project root", async () => {
-    const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-copy-root-"))
-    const toCloud = vi.fn(async () => ({ target: { kind: "cloud", profile: "personal", documentId: "copy-1" }, revision: "sha256:r", serverVersion: 1 }))
-    const runtime = { actor: { source: "internal" }, copies: { toCloud } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-    try {
-      const status = await runCli({
-        argv: ["push", "--root", projectRoot, "--local-target", "file:draft.underleaf", "--profile", "personal", "--operation-id", "push-1", "--json"],
-        runtime,
-        io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-      })
-      expect(status).toBe(0)
-      expect(toCloud).toHaveBeenCalledWith({ localTarget: { kind: "local", path: path.join(projectRoot, "draft.underleaf") }, profile: "personal", operationId: "push-1" }, undefined)
-      expect(JSON.parse(stdout)).toMatchObject({ target: { documentId: "copy-1" } })
     } finally { await rm(projectRoot, { recursive: true, force: true }) }
   })
 
@@ -552,54 +518,5 @@ describe("Underleaf CLI subprocess integration", () => {
     })
     expect(jsonError).toBe(2)
     expect(JSON.parse(stdout)).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
-  })
-
-  it("pulls a cloud document into a new local file", async () => {
-    const toFile = vi.fn(async () => ({ target: { kind: "local", path: "/project/draft.underleaf" }, revision: "sha256:r", fileDigest: "c".repeat(64) }))
-    const runtime = { actor: { source: "internal" }, copies: { toFile } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-
-    const status = await runCli({
-      argv: ["pull", "--cloud-target", "cloud:personal/draft-1", "--out", "/project/draft.underleaf", "--json"],
-      runtime,
-      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-    })
-
-    expect(status).toBe(0)
-    expect(toFile).toHaveBeenCalledWith({
-      cloudTarget: { kind: "cloud", profile: "personal", documentId: "draft-1" },
-      destinationPath: "/project/draft.underleaf",
-      overwrite: false,
-    }, undefined)
-    expect(JSON.parse(stdout)).toMatchObject({ fileDigest: "c".repeat(64) })
-  })
-
-  it("starts the documented auth login command with an existing profile origin or production default", async () => {
-    const beginLogin = vi.fn(async () => ({
-      loginId: "login-1",
-      profile: "default",
-      userCode: "ABCD-EFGH",
-      verificationUri: "https://underleaf.xyz/auth/device",
-      verificationUriComplete: "https://underleaf.xyz/auth/device?code=ABCD-EFGH",
-      expiresIn: 600,
-      interval: 5,
-    }))
-    const runtime = {
-      actor: { source: "internal" },
-      auth: { beginLogin, listProfiles: vi.fn(async () => []) },
-    } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-
-    await runCli({
-      argv: ["auth", "login", "--json"],
-      runtime,
-      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-    })
-
-    expect(beginLogin).toHaveBeenCalledWith(expect.objectContaining({
-      profile: { name: "default", apiUrl: "https://underleaf.xyz" },
-      scopes: AGENT_SCOPES,
-    }), undefined)
-    expect(JSON.parse(stdout)).toMatchObject({ pending: true, profile: "default" })
   })
 })

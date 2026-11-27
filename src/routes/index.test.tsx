@@ -1,51 +1,31 @@
-import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest"
-import { redirect } from "@tanstack/react-router"
+import { describe, it, expect, vi, afterEach } from "vitest"
+import { render, screen } from "@testing-library/react"
 
 vi.mock("@/components/landing/landing-nav", () => ({ LandingNav: () => null }))
-vi.mock("@/components/landing/landing-hero", () => ({ LandingHero: () => null }))
-vi.mock("@/components/landing/start-cta", () => ({ StartCta: () => null }))
+vi.mock("@/components/landing/landing-hero", () => ({ LandingHero: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
+vi.mock("@/components/landing/hero-scene", () => ({ HeroScene: () => null }))
+vi.mock("@/components/landing/doodles", () => ({ DoodleDefs: () => null }))
+vi.mock("@/components/landing/use-light-landing", () => ({ useLightLanding: () => undefined }))
+vi.mock("@/components/landing/start-cta", () => ({ StartCta: () => <a href="#install">Install Underleaf</a> }))
+vi.mock("@/components/landing/install-prompt", () => ({ CopyPromptButton: () => null }))
+vi.mock("@/components/landing/landing-sections", () => ({ LandingSections: () => null }))
+vi.mock("@/features/local/local-home", () => ({ LocalHome: () => <h1>Your documents</h1> }))
+vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: unknown) => ({ options }) }))
 
-const mockNavigate = vi.fn()
-vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: any) => ({ options }),
-  useNavigate: () => mockNavigate,
-  redirect: vi.fn(),
-  Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
-  lazyRouteComponent: (fn: any) => fn,
-}))
+const { Route } = await import("./index")
+const Page = (Route as unknown as { options: { component: () => React.ReactNode } }).options.component
 
-const { mockGetInitialAuthCheck } = vi.hoisted(() => ({
-  mockGetInitialAuthCheck: vi.fn(),
-}))
+describe("/", () => {
+  afterEach(() => { delete window.__UNDERLEAF_LOCAL__ })
 
-vi.mock("@/lib/auth", () => ({
-  getInitialAuthCheck: mockGetInitialAuthCheck,
-}))
-
-const mockRedirect = vi.mocked(redirect)
-
-describe("landing route beforeLoad", () => {
-  let load: () => Promise<void>
-
-  beforeAll(async () => {
-    const mod = await import("./index")
-    load = mod.Route.options.beforeLoad as () => Promise<void>
+  it("shows the landing page on the website", () => {
+    render(<Page />)
+    expect(screen.getByRole("link", { name: "Install Underleaf" })).toBeInTheDocument()
   })
 
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGetInitialAuthCheck.mockResolvedValue(null)
-  })
-
-  it("redirects authenticated users to the documents page", async () => {
-    mockGetInitialAuthCheck.mockResolvedValue({ id: "u1" } as any)
-
-    await expect(load()).rejects.toBeUndefined()
-    expect(mockRedirect).toHaveBeenCalledWith({ to: "/home" })
-  })
-
-  it("lets anonymous visitors view the landing page", async () => {
-    await expect(load()).resolves.toBeUndefined()
-    expect(mockRedirect).not.toHaveBeenCalled()
+  it("shows the document list in the app", () => {
+    window.__UNDERLEAF_LOCAL__ = { apiVersion: 1 }
+    render(<Page />)
+    expect(screen.getByRole("heading", { name: "Your documents" })).toBeInTheDocument()
   })
 })

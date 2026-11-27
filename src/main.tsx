@@ -1,7 +1,5 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { QueryClientProvider } from "@tanstack/react-query"
-import { queryClient } from "@/lib/query-client"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { IconContext } from "@phosphor-icons/react"
 import { routeTree } from "./routeTree.gen"
@@ -10,8 +8,8 @@ import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
-import { markNewSignupPending } from "@/lib/onboarding"
 import { prefersReducedMotion } from "@/lib/layout-transition"
+import { installMacAppChrome } from "@/lib/mac-app"
 import "./index.css"
 
 function markShellPerformance(name: string): void {
@@ -20,12 +18,6 @@ function markShellPerformance(name: string): void {
   } catch {
     // Startup instrumentation must never affect the product path.
   }
-}
-
-// Capture this before route guards can redirect the OAuth callback away from
-// the landing page. The editor consumes it after the onboarding tour ends.
-if (new URLSearchParams(window.location.search).has("is_new")) {
-  markNewSignupPending()
 }
 
 // Auto-reload on stale Vite bundle hashes after deployment.
@@ -61,6 +53,7 @@ if (!isAnalyticsOptedOut()) {
   }
 }
 installGlobalErrorHandlers()
+installMacAppChrome()
 const startLongTaskObserver = () => {
   void import("@/lib/performance").then(({ observeLongTasks, observePerformanceMeasures, reportPerformanceMetric }) => {
     // Keep field measurements inexpensive and free of document content. A
@@ -87,8 +80,8 @@ if ("requestIdleCallback" in window) {
 }
 
 
-// Crossfade between pages, never on search-param or hash updates (draft
-// switches, filters, typing in a URL-backed field). Browsers without
+// Crossfade between pages, never on search-param or hash updates (typing
+// in a URL-backed field). Browsers without
 // view-transition types would crossfade every navigation, so they get none.
 const supportsViewTransitionTypes = typeof CSS !== "undefined"
   && typeof CSS.supports === "function"
@@ -96,7 +89,6 @@ const supportsViewTransitionTypes = typeof CSS !== "undefined"
 
 const router = createRouter({
   routeTree,
-  context: { queryClient },
   defaultPreload: "intent",
   defaultViewTransition: supportsViewTransitionTypes
     ? { types: ({ pathChanged }) => (pathChanged && !prefersReducedMotion() ? ["page"] : false) }
@@ -112,12 +104,10 @@ declare module "@tanstack/react-router" {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: "regular" }}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <RouterProvider router={router} />
-          <ThemeShortcut />
-        </ThemeProvider>
-      </QueryClientProvider>
+      <ThemeProvider>
+        <RouterProvider router={router} />
+        <ThemeShortcut />
+      </ThemeProvider>
     </IconContext.Provider>
   </StrictMode>
 )

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 import type { OperationActor } from "@underleaf/application-core/documents"
 import type { DocumentOperationService } from "@underleaf/application-core/operations"
 import type { DocumentRepository } from "@underleaf/application-core/documents"
-import type { AuthService } from "../auth/service"
 import { AssetService } from "./service"
 
 describe("asset upload validation", () => {
@@ -12,7 +11,6 @@ describe("asset upload validation", () => {
       "/tmp",
       {} as DocumentRepository,
       { apply } as unknown as DocumentOperationService,
-      {} as AuthService,
     )
 
     await expect(service.add({
@@ -32,7 +30,6 @@ describe("asset upload validation", () => {
       "/tmp",
       {} as DocumentRepository,
       { apply } as unknown as DocumentOperationService,
-      {} as AuthService,
     )
 
     await expect(service.add({
@@ -52,7 +49,6 @@ describe("asset upload validation", () => {
       "/tmp",
       {} as DocumentRepository,
       { apply } as unknown as DocumentOperationService,
-      {} as AuthService,
     )
 
     await expect(service.add({

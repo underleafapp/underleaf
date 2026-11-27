@@ -6,9 +6,9 @@ describe("shared publishing presets", () => {
     const result = { apiVersion: 1, ok: true, operationId: "preset-1" }
     const apply = vi.fn(async () => result)
     const outcome = await applyPublishingPreset({ apply }, {
-      target: { kind: "cloud", profile: "personal", documentId: "draft-1" },
+      target: { kind: "local", path: "/project/draft.underleaf" },
       presetId: "wide",
-      expectedRevision: { revision: "sha256:revision", serverVersion: 7 },
+      expectedRevision: { fileDigest: "sha256:file" },
       operationId: "preset-1",
     }, { source: "cli" })
 
@@ -16,8 +16,8 @@ describe("shared publishing presets", () => {
     expect(apply).toHaveBeenCalledWith({
       apiVersion: 1,
       operationId: "preset-1",
-      target: { kind: "cloud", profile: "personal", documentId: "draft-1" },
-      expectedRevision: { revision: "sha256:revision", serverVersion: 7 },
+      target: { kind: "local", path: "/project/draft.underleaf" },
+      expectedRevision: { fileDigest: "sha256:file" },
       operations: [{ name: "setPublishing", args: { publishing: { margin: "wide" } } }],
     }, { source: "cli" }, undefined)
     expect(outcome).toBe(result)

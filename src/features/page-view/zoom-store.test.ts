@@ -8,6 +8,10 @@ describe('page zoom steps', () => {
     expect(stepZoom(1, 1)).toBe(1.1)
   })
 
+  it('never zooms in when asked to zoom out from a fitted scale below the smallest step', () => {
+    expect(stepZoom(0.35, -1)).toBe(0.35)
+  })
+
   it('stops at the ends', () => {
     expect(stepZoom(MAX_ZOOM, 1)).toBe(MAX_ZOOM)
     expect(stepZoom(MIN_ZOOM, -1)).toBe(MIN_ZOOM)

@@ -17,7 +17,7 @@ import { LocalOperationIdentityStore } from "./operation-identities"
 import { prepareLocalBlankDocument } from "./blank-creation"
 
 const flagsSchema = z.object({ starred: z.boolean(), trashed: z.boolean() }).strict()
-const receiptSchema = z.object({ requestHash: z.string(), target: DOCUMENT_TARGET_SCHEMA, revision: z.string(), serverVersion: z.number().optional(), result: OPERATION_RESULT_SCHEMA.optional(), recordedAt: z.string().datetime().optional() }).strict()
+const receiptSchema = z.object({ requestHash: z.string(), target: DOCUMENT_TARGET_SCHEMA, revision: z.string(), result: OPERATION_RESULT_SCHEMA.optional(), recordedAt: z.string().datetime().optional() }).strict()
 const intentSchema = z.object({ operationId: z.string().min(1).optional(), requestHash: z.string(), beforeDigest: z.string().nullable(), afterDigest: z.string(), flags: flagsSchema.optional(), receipt: receiptSchema, deleted: z.boolean().default(false), committed: z.boolean().default(false) }).strict()
 const cursorSchema = z.object({ version: z.literal(1), scopeDigest: z.string().regex(/^[a-f0-9]{64}$/), lastName: z.string().min(1).max(255) }).strict()
 const emptyFlags = { starred: false, trashed: false }
@@ -142,7 +142,7 @@ export class LocalLifecycle implements DocumentLifecyclePort {
       const file = path.join(directory, entry.name), target = { kind: "local" as const, path: file }
       const summary = await withFileLock(file, async () => {
         await this.recoverPending(file, signal)
-        const read = await this.repository.read(target, undefined, signal)
+        const read = await this.repository.read(target, signal)
         if (read.kind !== "found") return null
         const flags = await this.flags(file)
         if (flags.trashed && !request.includeTrashed || query && !read.snapshot.document.title.toLowerCase().includes(query)) return null
@@ -207,7 +207,7 @@ export class LocalLifecycle implements DocumentLifecyclePort {
       return this.recovered(target.path, request.operationId, requestHash)
     }, { signal })
     if (previous) return { target: previous.target, revision: previous.revision }
-    const read = await this.repository.read(sourceTarget, undefined, signal)
+    const read = await this.repository.read(sourceTarget, signal)
     if (read.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The source document does not exist.")
     if (read.snapshot.fileDigest !== request.expectedRevision.fileDigest) throw new RuntimeError("STALE_REVISION", "The source document changed before duplication.")
     const cloneId = (id: string) => `copy-${suffix}-${fileDigest(new TextEncoder().encode(id)).slice(0, 24)}`
@@ -229,7 +229,7 @@ export class LocalLifecycle implements DocumentLifecyclePort {
       await this.identities.bind(file, request.operationId, "lifecycle", requestHash, signal)
       const recovered = await this.recovered(file, request.operationId, requestHash)
       if (recovered?.result?.ok) return recovered.result
-      const current = await this.repository.read(target, undefined, signal)
+      const current = await this.repository.read(target, signal)
       if (current.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The local document does not exist.")
       if (current.snapshot.fileDigest !== request.expectedRevision.fileDigest) throw new RuntimeError("STALE_REVISION", "The local document changed. Read it before retrying.")
       const previousTimestamp = Date.parse(current.snapshot.document.updatedAt)

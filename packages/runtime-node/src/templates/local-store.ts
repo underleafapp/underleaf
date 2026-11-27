@@ -6,9 +6,6 @@ import { templateRevision } from "@underleaf/document-core/templates"
 import { readBoundedFile, writeAtomicFile } from "../files/io"
 import { hasErrorCode, RuntimeError } from "../errors"
 
-/** The reserved profile name for templates kept on this computer. It is never a cloud connection. */
-export const LOCAL_TEMPLATE_PROFILE = "local"
-
 export const localTemplateSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/),
   name: z.string().min(1).max(200),

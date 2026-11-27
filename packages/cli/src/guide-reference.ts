@@ -31,7 +31,7 @@ or let a coding agent write them for you.
    Every other command takes that target with --target.
 
 3. Write in the editor. This opens the full Underleaf editor in your browser, served from
-   your own computer (no account, works offline). Every change is saved to the file:
+   your own computer (works offline). Every change is saved to the file:
 
      underleaf open --target file:my-report-1a2b.underleaf
 
@@ -81,21 +81,21 @@ The server speaks MCP over stdio; stdout carries protocol messages only, logs go
                          underleaf_document, underleaf_apply, underleaf_read, underleaf_render,
                          underleaf_history and underleaf_describe: about half the tool-definition
                          text the agent reads on every turn, which makes each turn cheaper.
-                         Import, templates, assets, cloud copies, jobs and sign-in then stay
-                         available through the CLI.
+                         Import, templates, assets and jobs then stay available through
+                         the CLI.
   --state-directory <d>  Where jobs and receipts are kept (default: the Underleaf cache).
 
 TOOLS
 
 Each tool takes an 'action'. underleaf_read holds every read-only action (documents,
-history, templates, jobs, fonts, schemas, account); the others write:
+history, templates, jobs, fonts, schemas); the others write:
   underleaf_document   create, rename, duplicate, star, trash, restore, delete, open, close_session
   underleaf_apply      operations, set_publishing, set_variables, apply_preset
   underleaf_render     start a render or export
   underleaf_history    snapshot, restore, undo
   underleaf_describe   capabilities, operation and node schemas, fonts, formats, presets
-  underleaf_asset, underleaf_template, underleaf_import, underleaf_copy, underleaf_job,
-  underleaf_artifact, underleaf_auth, underleaf_account   (not in core)
+  underleaf_asset, underleaf_template, underleaf_import, underleaf_job,
+  underleaf_artifact   (not in core)
 
 RESOURCES
 
@@ -117,14 +117,13 @@ on the same port.
   {
     id: "environment",
     title: "Environment variables and files",
-    summary: "Every UNDERLEAF_* variable, and where Underleaf keeps profiles, caches and history",
+    summary: "Every UNDERLEAF_* variable, and where Underleaf keeps settings, caches and history",
     body: `
 RUNNING
 
   UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
                                       and browser, update-check state, jobs.
-  UNDERLEAF_CONFIG_DIR=<dir>          Profile settings (default ~/.config/underleaf).
-                                      Credentials are in the OS credential store, not here.
+  UNDERLEAF_CONFIG_DIR=<dir>          Settings, jobs and templates (default ~/.config/underleaf).
   UNDERLEAF_NO_UPDATE_CHECK=1         Never check for new versions (also off when CI is set).
   CODEX_HOME=<dir>                    Where Codex, and so the Codex skill, lives (default ~/.codex).
 
@@ -143,8 +142,7 @@ INSTALLING (install.sh / install.ps1)
 DEFAULT LOCATIONS
 
   Executable    ~/.underleaf/bin/underleaf (script installs)
-  Profiles      ~/.config/underleaf
-  Credentials   macOS Keychain / Windows Credential Manager / Linux Secret Service
+  Settings      ~/.config/underleaf
   Cache         macOS ~/Library/Caches/underleaf
                 Linux $XDG_CACHE_HOME/underleaf (default ~/.cache/underleaf)
                 Windows %LOCALAPPDATA%\\underleaf\\Cache
@@ -169,7 +167,6 @@ DISCOVERY
 TARGETS
 
   file:<path>                 A local file; relative paths resolve from --root.
-  cloud:<profile>/<id>        A cloud document. cloud:<id> works with --profile.
 
 HELP
 

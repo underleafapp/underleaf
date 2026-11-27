@@ -49,6 +49,16 @@ function nativeFor(
     const merged = isRecord(patch.frontMatter) ? withoutEmpty({ ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter }) : undefined
     // New authors without a new affiliation list: drop affiliations nobody belongs to any more, or they still print.
     const frontMatter = merged && isRecord(patch.frontMatter) && "authors" in patch.frontMatter && !("affiliations" in patch.frontMatter) ? withoutUnusedAffiliations(merged) : merged
+    // coverPage merges field by field too, and naming any cover field turns the cover on unless enabled is false.
+    let coverPage: Record<string, unknown> | undefined
+    if (isRecord(patch.coverPage)) {
+      const issue = coverPageIssue(patch.coverPage)
+      if (issue) return { ok: false, error: issue }
+      const enabled = typeof patch.coverPage.enabled === "boolean" ? patch.coverPage.enabled : true
+      coverPage = withoutEmpty({ ...(isRecord(current.coverPage) ? current.coverPage : {}), ...patch.coverPage, enabled })
+    } else if (patch.coverPage !== undefined && patch.coverPage !== null) {
+      return { ok: false, error: COVER_PAGE_HINT }
+    }
     // Theme and style tokens go through the theme rules: a theme switch starts from the preset, style merges token by token.
     const { theme, style, ...rest } = patch
     if (theme !== undefined || style !== undefined) {
@@ -58,8 +68,7 @@ function nativeFor(
     const themed = theme !== undefined || style !== undefined
       ? applyStylePatch(current, { ...(theme !== undefined ? { theme: theme as string | null } : {}), ...(style !== undefined ? { style: style as Record<string, unknown> | null } : {}) })
       : current
-    const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}) }
-    for (const [key, value] of Object.entries(rest)) if (value === null && key !== "headingNumbering") delete publishing[key]
+    const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}), ...(coverPage ? { coverPage } : {}) }
     return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: [] }
   }
   if (operation.name === "replaceText") {
@@ -201,6 +210,25 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
 }
 
 /** Drop null, blank and empty-list fields so a partial update can remove them, and the result still validates. */
+const COVER_TEXT_FIELDS = ["title", "author", "subject", "date", "college", "registrationNumber", "fontFamily"]
+const COVER_PAGE_HINT = 'coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: "centered"|"minimal"|"academic", fontFamily?}; null removes the cover.'
+
+/** Reject cover fields the renderer would silently ignore. */
+function coverPageIssue(cover: Record<string, unknown>): string | undefined {
+  for (const [key, value] of Object.entries(cover)) {
+    if (value === null) continue
+    if (COVER_TEXT_FIELDS.includes(key)) { if (typeof value !== "string") return `coverPage.${key} must be a string. ${COVER_PAGE_HINT}`; continue }
+    if (key === "enabled") { if (typeof value !== "boolean") return `coverPage.enabled must be true or false. ${COVER_PAGE_HINT}`; continue }
+    if (key === "variant") { if (value !== "centered" && value !== "minimal" && value !== "academic") return `coverPage.variant must be centered, minimal or academic. ${COVER_PAGE_HINT}`; continue }
+    if (key === "lines") {
+      if (!Array.isArray(value) || !value.every((line) => isRecord(line) && typeof line.label === "string" && typeof line.value === "string")) return `coverPage.lines must be a list of {label, value} strings. ${COVER_PAGE_HINT}`
+      continue
+    }
+    return `Unknown coverPage field "${key}". ${COVER_PAGE_HINT}`
+  }
+  return undefined
+}
+
 function withoutEmpty(value: Record<string, unknown>): Record<string, unknown> {
   const kept: Record<string, unknown> = {}
   for (const [key, field] of Object.entries(value)) {

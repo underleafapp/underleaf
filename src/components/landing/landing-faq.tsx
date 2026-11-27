@@ -11,19 +11,19 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then edit together and send a polished PDF or Word file.",
+      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then send a polished PDF or Word file.",
   },
   {
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Yes. Work on your own computer without an account and your files never leave it. When you sign in, your documents are yours alone until you choose to share them, and AI only sees the text you ask it to help with.",
+      "Yes. Your documents live on your own computer and never leave it, and AI only sees the text you ask it to help with.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "PDF, Word, Markdown and HTML, plus images of any figure or equation. Set paper size and margins before you download. Word exports have weekly limits that depend on your plan; everything else is unlimited.",
+      "PDF, Word, Markdown and HTML, plus images of any figure or equation. Set paper size and margins before you download, as often as you like.",
   },
   {
     value: "import",
@@ -41,19 +41,13 @@ const FAQ_ITEMS = [
     value: "local",
     question: "Do I need an account?",
     answer:
-      "Not to get started. Your agent can work on files on your own computer, offline, with version history and PDF export included. Sign in when you want to sync, write with others, or export to Word.",
-  },
-  {
-    value: "collab",
-    question: "Can I write with teammates?",
-    answer:
-      "Yes. Write in the same document at the same time, with your agent’s changes showing up as they happen. Every version is saved, so you can always go back.",
+      "No. Install Underleaf and write on your own computer, offline, with version history and every export included.",
   },
   {
     value: "cost",
     question: "Is Underleaf free?",
     answer:
-      "Underleaf has a free plan with up to 50 blocks per document, 30 images per document, 10 saved documents, and access to basic AI models. Premium is $5/month with a 7-day free trial and adds unlimited blocks and images, advanced AI, higher limits, custom templates, and priority support. Ultra is coming soon.",
+      "Yes. Every feature, with no plans and no limits.",
   },
 ]
 

@@ -15,10 +15,7 @@ export const IMPORT_REVIEW_PAGINATION_SCHEMA = z.object({
   hasMore: z.boolean(),
 }).strict()
 
-export const IMPORT_DESTINATION_SCHEMA = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("cloud"), profile: z.string().trim().min(1).max(64) }).strict(),
-  z.object({ kind: z.literal("local"), path: z.string().trim().min(1).max(4096).refine((path) => !path.includes("\0")) }).strict(),
-])
+export const IMPORT_DESTINATION_SCHEMA = z.object({ kind: z.literal("local"), path: z.string().trim().min(1).max(4096).refine((path) => !path.includes("\0")) }).strict()
 
 export const IMPORT_REVISION_DIGEST_SCHEMA = z.string().regex(/^sha256:[a-f0-9]{64}$/i)
 export const IMPORT_SOURCE_DIGEST_SCHEMA = z.string().regex(/^[a-f0-9]{64}$/i)
@@ -93,5 +90,5 @@ export interface ImportCommitRequest {
 export interface ImportService {
   preview(request: ImportPreviewRequest, context?: OperationContext): Promise<ImportReview>
   readReview(reviewId: string, options?: { offset?: number; limit?: number }, context?: OperationContext): Promise<ImportReview>
-  commit(request: ImportCommitRequest, context?: OperationContext): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number; nextSteps?: readonly string[] }>
+  commit(request: ImportCommitRequest, context?: OperationContext): Promise<{ target: DocumentTarget; revision: string; nextSteps?: readonly string[] }>
 }

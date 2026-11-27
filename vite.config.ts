@@ -49,15 +49,9 @@ export default defineConfig({
       { find: "@", replacement: path.resolve(__dirname, "./src") },
     ],
   },
+  // The editor's /api routes are served by `underleaf open` (packages/runtime-node/src/local-editor);
+  // `vite` alone serves the public website.
   server: {
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8788',
-        changeOrigin: true,
-        // Live rooms use WebSockets under /api/live.
-        ws: true,
-      }
-    },
     strictPort: true,
   },
   envPrefix: ["VITE_", "TAURI_"],

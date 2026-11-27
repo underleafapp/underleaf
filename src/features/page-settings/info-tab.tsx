@@ -10,7 +10,6 @@ const SAVE_LABELS: Record<SaveState, string> = {
   saving: 'Saving…',
   saved: 'Saved',
   error: 'Not saved',
-  conflict: 'Changed elsewhere',
 };
 
 const NUMBER = new Intl.NumberFormat();

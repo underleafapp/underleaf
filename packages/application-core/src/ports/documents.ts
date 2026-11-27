@@ -16,7 +16,6 @@ export interface RepositoryDocument {
   target: DocumentTarget
   document: UnderleafDocument
   revision: string
-  serverVersion?: number
   fileDigest?: string
   writable: boolean
 }
@@ -24,7 +23,6 @@ export interface RepositoryDocument {
 export type RepositoryReadOutcome =
   | { kind: "found"; snapshot: RepositoryDocument }
   | { kind: "not-found" }
-  | { kind: "version-not-visible"; actualVersion?: number }
 
 export interface MutationReceipt {
   operationId: string
@@ -51,7 +49,7 @@ export interface CommitMutationRequest {
 
 export type CommitMutationOutcome =
   | { kind: "committed"; receipt: MutationReceipt }
-  | { kind: "conflict"; currentRevision: string; currentServerVersion?: number }
+  | { kind: "conflict"; currentRevision: string }
   | { kind: "operation-id-reused" }
   | { kind: "unknown"; traceId?: string }
 
@@ -60,23 +58,13 @@ export type CommitMutationOutcome =
  * the supplied expectation and store the operation receipt atomically.
  */
 export interface DocumentRepository {
-  read(
-    target: DocumentTarget,
-    options?: { minimumServerVersion?: number },
-    signal?: AbortSignal,
-  ): Promise<RepositoryReadOutcome>
+  read(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryReadOutcome>
   findMutationReceipt(
     target: DocumentTarget,
     operationId: string,
     signal?: AbortSignal,
   ): Promise<MutationReceipt | null>
   commitMutation(request: CommitMutationRequest, signal?: AbortSignal): Promise<CommitMutationOutcome>
-  /**
-   * A repository that can merge concurrent changes (a live room) may accept an
-   * expectation that no longer matches exactly. It still decides at commit
-   * time whether the touched content changed since that expectation.
-   */
-  acceptsExpectation?(expected: RevisionExpectation): boolean
 }
 
 export interface DocumentSummary {
@@ -84,14 +72,11 @@ export interface DocumentSummary {
   title: string
   updatedAt: string
   revision: string
-  serverVersion?: number
   starred: boolean
   trashed: boolean
 }
 
-export type DocumentCollectionTarget =
-  | { kind: "cloud"; profile: string }
-  | { kind: "local"; rootPath: string }
+export type DocumentCollectionTarget = { kind: "local"; rootPath: string }
 
 export interface DocumentListRequest {
   scope: DocumentCollectionTarget
@@ -114,9 +99,9 @@ export interface DocumentLifecyclePort {
     scope: DocumentCollectionTarget
     operationId: string
     actor: OperationActor
-    /** Local only: the file name inside the collection folder. */
+    /** The file name inside the collection folder. */
     fileName?: string
-  } & ({ document: UnderleafDocument } | { title: string }), signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
+  } & ({ document: UnderleafDocument } | { title: string }), signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string }>
   rename(request: {
     target: DocumentTarget
     title: string
@@ -129,7 +114,7 @@ export interface DocumentLifecyclePort {
     operationId: string
     expectedRevision: RevisionExpectation
     actor: OperationActor
-  }, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
+  }, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string }>
   setStarred(request: {
     target: DocumentTarget
     starred: boolean

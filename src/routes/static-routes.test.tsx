@@ -12,10 +12,6 @@ vi.mock("@tanstack/react-router", () => ({
   lazyRouteComponent: (loader: any) => Object.assign(() => null, { __routeLoader: loader }),
 }))
 
-vi.mock("@/features/navigation/app-sidebar", () => ({
-  AppSidebar: () => <aside data-testid="sidebar" />,
-}))
-
 const components = new Map<string, any>()
 
 const routePaths = [

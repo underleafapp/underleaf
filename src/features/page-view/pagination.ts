@@ -6,8 +6,8 @@
  * much space to open before a block, or between two lines of a paragraph, so
  * that nothing sits in a page margin or in the gap between sheets. It follows
  * the print stylesheet's rules: headings stay with what follows, figures and
- * tables are not split, paragraphs split between lines with two lines kept on
- * each side.
+ * tables are not split unless taller than a page (then they split between
+ * rows), paragraphs split between lines with two lines kept on each side.
  *
  * All lengths are CSS pixels. Vertical positions are measured from the top of
  * the first page's text area.
@@ -139,13 +139,15 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       }
       const fits = top + need <= pageLimit(page) + EPSILON
       const atPageTop = top <= pageTop(page) + (block.topMargin ?? 0) + EPSILON
-      if (!fits && block.kind === "text") {
+      // A table or code block taller than a page splits between its rows, as print splits it.
+      const tallKeep = block.kind === "keep" && block.height > contentHeight + EPSILON
+      if (!fits && (block.kind === "text" || tallKeep)) {
         const lines = readLines?.(block.id)
         const planned = lines ? splitLines(lines, top, page, pageLimit, pageTop) : undefined
         if (planned) {
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
-        } else if (!atPageTop && block.height <= contentHeight) {
+        } else if (!atPageTop && (block.height <= contentHeight || tallKeep)) {
           moveToNextPage(false)
         }
       } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {

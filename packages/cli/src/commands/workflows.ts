@@ -2,10 +2,9 @@ import { writeAtomicFile } from "@underleaf/runtime-node/files/io"
 import { z } from "zod"
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA } from "@underleaf/document-core/schema"
 import type { ImportPreviewRequest } from "@underleaf/application-core/import"
-import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
-import { operationId, parseDocumentTarget, parseRevisionExpectation, parseTargetString, readBoundedInputFile, readJsonInput, resolveCliOutputPath } from "../helpers"
+import { operationId, parseDocumentTarget, parseRevisionExpectation, readBoundedInputFile, readJsonInput, resolveCliOutputPath } from "../helpers"
 
 const TEMPLATE_DEFINITION_SCHEMA = z.object({
   title: z.string().trim().min(1).max(500),
@@ -65,18 +64,16 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     }, actor, signal)
   },
   "templates list": async ({ runtime, args, signal }) => runtime.templates.list({
-    profile: profileFor(args),
     query: flagValue(args, "query"),
     cursor: flagValue(args, "cursor"),
     limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }),
   }, signal),
-  "templates get": async ({ runtime, args, signal }) => runtime.templates.read({ profile: profileFor(args), templateId: requiredFlag(args, "template-id") }, signal),
+  "templates get": async ({ runtime, args, signal }) => runtime.templates.read({ templateId: requiredFlag(args, "template-id") }, signal),
   "templates save": async ({ runtime, actor, args, signal }) => {
     const definition = TEMPLATE_DEFINITION_SCHEMA.safeParse(await readJsonInput(requiredFlag(args, "definition")))
     if (!definition.success) throw new CliInputError("Template definition JSON must contain title, optional description, and a valid native state.")
     const templateId = flagValue(args, "template-id")
     return runtime.templates.save({
-      profile: profileFor(args),
       ...(templateId ? { templateId, expectedRevision: requiredFlag(args, "expect-template-revision") } : {}),
       operationId: operationId(args),
       definition: definition.data,
@@ -84,10 +81,7 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
   },
   "templates apply": async ({ runtime, actor, args, signal }) => {
     const target = parseDocumentTarget(args)
-    // Local documents use templates kept on this computer unless a cloud profile is named.
-    const profile = flagValue(args, "template-profile") ?? (target.kind === "cloud" ? target.profile : "local")
     return runtime.templates.apply({
-      profile,
       templateId: requiredFlag(args, "template-id"),
       target,
       expectedRevision: parseRevisionExpectation(args, target),
@@ -95,21 +89,9 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     }, actor, signal)
   },
   "templates delete": async ({ runtime, actor, args, signal }) => runtime.templates.delete({
-    profile: profileFor(args),
     templateId: requiredFlag(args, "template-id"),
     operationId: operationId(args),
     expectedRevision: requiredFlag(args, "expect-template-revision"),
-  }, actor, signal),
-  "templates publish": async ({ runtime, actor, args, signal }) => runtime.templates.publish({
-    profile: profileFor(args),
-    templateId: requiredFlag(args, "template-id"),
-    operationId: operationId(args),
-    expectedRevision: requiredFlag(args, "expect-template-revision"),
-  }, actor, signal),
-  "templates upvote": async ({ runtime, actor, args, signal }) => runtime.templates.upvote({
-    profile: profileFor(args),
-    templateId: requiredFlag(args, "template-id"),
-    operationId: operationId(args),
   }, actor, signal),
   "import start": async ({ runtime, args, signal }) => runtime.imports.start(await importRequest(args), { signal }),
   "import preview": async ({ runtime, args, signal }) => runtime.imports.preview(await importRequest(args), { signal }),
@@ -159,41 +141,11 @@ export const workflowCommands: Readonly<Record<string, CliCommandHandler>> = {
     const snapshotId = version !== undefined ? `v${version}` : requiredFlag(args, "snapshot-id")
     return runtime.history.restore({ target, snapshotId, expectedRevision: parseRevisionExpectation(args, target), operationId: operationId(args) }, actor, signal)
   },
-  push: async ({ runtime, args, signal }) => runtime.copies.toCloud({
-    localTarget: requireLocalTarget(requiredFlag(args, "local-target"), flagValue(args, "root")),
-    profile: profileFor(args),
-    operationId: operationId(args),
-  }, signal),
-  pull: async ({ runtime, args, signal }) => runtime.copies.toFile({
-    cloudTarget: requireCloudTarget(requiredFlag(args, "cloud-target"), flagValue(args, "profile")),
-    destinationPath: requiredFlag(args, "out"),
-    overwrite: flagBoolean(args, "overwrite"),
-  }, signal),
-}
-
-function profileFor(args: Parameters<CliCommandHandler>[0]["args"]): string {
-  return requiredFlag(args, "profile")
-}
-
-function requireLocalTarget(value: string, localRoot?: string): Extract<DocumentTarget, { kind: "local" }> {
-  const target = parseTargetString(value, undefined, localRoot)
-  if (target.kind !== "local") throw new CliInputError("The selected target must be a local file.")
-  return target
-}
-
-function requireCloudTarget(value: string, profile?: string): Extract<DocumentTarget, { kind: "cloud" }> {
-  const target = parseTargetString(value, profile)
-  if (target.kind !== "cloud") throw new CliInputError("The selected target must be a cloud document.")
-  return target
 }
 
 function newImportDestination(args: Parameters<CliCommandHandler>[0]["args"]) {
-  const profile = flagValue(args, "create-profile")
   const path = flagValue(args, "create-path")
-  if (profile && path) throw new CliInputError("An import destination must be cloud or local, not both.")
-  if (profile) return { kind: "cloud" as const, profile }
-  if (path) return { kind: "local" as const, path }
-  return undefined
+  return path ? { kind: "local" as const, path } : undefined
 }
 
 async function importRequest(args: Parameters<CliCommandHandler>[0]["args"]): Promise<ImportPreviewRequest> {

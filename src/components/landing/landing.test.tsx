@@ -22,10 +22,6 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }))
 
-vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ user: null }),
-}))
-
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
@@ -33,14 +29,11 @@ describe("landing components", () => {
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 
-  it("LandingNav shows the brand and calls onSignIn", async () => {
-    const onSignIn = vi.fn()
-    const userEvent = (await import("@testing-library/user-event")).default
-    const user = userEvent.setup()
-    render(<LandingNav onSignIn={onSignIn} />)
+  it("LandingNav shows the brand and points at the install steps", () => {
+    render(<LandingNav />)
     expect(screen.getByText("Underleaf")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /sign in/i }))
-    expect(onSignIn).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("link", { name: "Install" })).toHaveAttribute("href", "#install")
+    expect(screen.queryByText(/sign in|pricing/i)).not.toBeInTheDocument()
   })
 
   it("LandingFooter renders contact and product links", () => {
@@ -58,7 +51,7 @@ describe("landing components", () => {
 
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("Write together, roll back anything")).toBeInTheDocument()
+    expect(screen.getByText("Write with your agent, roll back anything")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -81,19 +74,10 @@ describe("landing components", () => {
     expect(screen.getByText("My description.")).toBeInTheDocument()
   })
 
-  it("StartCta calls onSignIn when the sign-in button is clicked", async () => {
-    const onSignIn = vi.fn()
-    const userEvent = (await import("@testing-library/user-event")).default
-    const user = userEvent.setup()
-    render(<StartCta onSignIn={onSignIn} />)
-    await user.click(screen.getByRole("button", { name: /sign in/i }))
-    expect(onSignIn).toHaveBeenCalledTimes(1)
-  })
-
-  it("StartCta hides the sign-in button when showSignIn is false", () => {
-    render(<StartCta onSignIn={vi.fn()} showSignIn={false} />)
-    expect(screen.queryByRole("button", { name: /sign in/i })).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /start writing/i })).toBeInTheDocument()
+  it("StartCta points at the install steps", () => {
+    render(<StartCta />)
+    expect(screen.getByRole("link", { name: /install underleaf/i })).toHaveAttribute("href", "#install")
+    expect(screen.queryByText(/sign in/i)).not.toBeInTheDocument()
   })
 
 

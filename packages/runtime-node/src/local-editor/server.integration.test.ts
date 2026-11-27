@@ -74,7 +74,101 @@ describe("local editor server", () => {
     expect((await get(`${running.url}/assets/../../report.underleaf`)).body).not.toContain("local-doc")
     const loaded = JSON.parse((await get(`${running.url}/api/live/sessions/${session.sessionId}`)).body)
     expect(loaded.document.title).toBe("Local")
-    expect(JSON.parse((await get(`${running.url}/api/drafts`)).body).code).toBe("CLOUD_ONLY")
+    expect((await get(`${running.url}/api/drafts`)).status).toBe(404)
+    expect(shell.body).not.toContain("telemetry")
+  })
+
+  it("passes the analytics install id to the page only when the CLI allows it", async () => {
+    server = await startLocalEditorServer({ root, editorDirectories: [editor], telemetry: { installId: "11111111-1111-4111-8111-111111111111", version: "1.0.0</script>" } })
+    const shell = (await get(`${server.url}/`)).body
+    expect(shell).toContain('"installId":"11111111-1111-4111-8111-111111111111"')
+    expect(shell).not.toContain("1.0.0</script>")
+  })
+
+  it("lists, creates, opens and trashes the folder's documents for pages it served", async () => {
+    await mkdir(path.join(root, "drafts"))
+    await writeFile(path.join(root, "drafts", "notes.underleaf"), `${JSON.stringify({ ...document, id: "notes", title: "Notes" }, null, 2)}\n`)
+    await mkdir(path.join(root, ".hidden"))
+    await writeFile(path.join(root, ".hidden", "skip.underleaf"), "{}")
+    const running = await start()
+    const post = (route: string, body: unknown, origin = running.url) =>
+      fetch(`${running.url}/api/local/${route}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) })
+    const list = async () => JSON.parse((await get(`${running.url}/api/local/files`)).body) as { folder: string; files: { path: string; title: string; open: boolean }[] }
+
+    const listed = await list()
+    expect(listed.folder).toBe(path.basename(root))
+    expect(listed.files.map((entry) => [entry.path, entry.title]).sort()).toEqual([["drafts/notes.underleaf", "Notes"], ["report.underleaf", "Local"]])
+
+    expect((await post("files", { title: "Paper" }, "https://evil.example")).status).toBe(403)
+    const created = await post("files", { title: "Paper: draft/1" })
+    expect(created.status).toBe(201)
+    const made = await created.json() as { path: string; url: string }
+    expect(made.path).toBe("Paper draft1.underleaf")
+    expect(made.url).toMatch(/^\/live\/[0-9a-f-]{36}$/)
+    expect(JSON.parse(await readFile(path.join(root, made.path), "utf8")).title).toBe("Paper: draft/1")
+    expect(((await (await post("files", { title: "Paper: draft/1" })).json()) as { path: string }).path).toBe("Paper draft1 2.underleaf")
+
+    const opened = await (await post("open", { path: "report.underleaf" })).json() as { url: string }
+    expect(opened.url).toMatch(/^\/live\//)
+    expect((await list()).files.find((entry) => entry.path === "report.underleaf")?.open).toBe(true)
+    expect((await post("open", { path: "../outside.underleaf" })).status).toBeGreaterThanOrEqual(400)
+
+    expect((await post("trash", { path: "drafts/notes.underleaf" })).status).toBe(200)
+    expect((await list()).files.some((entry) => entry.path === "drafts/notes.underleaf")).toBe(false)
+    expect(JSON.parse(await readFile(path.join(root, "drafts", ".notes.underleaf.state.json"), "utf8"))).toEqual({ starred: false, trashed: true })
+    const trash = JSON.parse((await get(`${running.url}/api/local/files?trashed=1`)).body) as { files: { path: string }[] }
+    expect(trash.files.map((entry) => entry.path)).toEqual(["drafts/notes.underleaf"])
+    expect((await post("delete", { path: "report.underleaf" })).status).toBe(409)
+    expect((await post("restore", { path: "drafts/notes.underleaf" })).status).toBe(200)
+    expect((await list()).files.some((entry) => entry.path === "drafts/notes.underleaf")).toBe(true)
+    await post("trash", { path: "drafts/notes.underleaf" })
+    expect((await post("delete", { path: "drafts/notes.underleaf" })).status).toBe(200)
+    await expect(readFile(path.join(root, "drafts", "notes.underleaf"))).rejects.toThrow()
+  })
+
+  it("exports a document with its images as .uleaf and imports it back as a copy", async () => {
+    const withImage = { ...document, content: [{ id: "img", type: "img", url: "report.assets/photo.png", children: [{ text: "" }] }] }
+    await writeFile(path.join(root, "report.underleaf"), `${JSON.stringify(withImage, null, 2)}\n`)
+    await mkdir(path.join(root, "report.assets"))
+    await writeFile(path.join(root, "report.assets", "photo.png"), Buffer.from([137, 80, 78, 71]))
+    const running = await start()
+    const exported = await fetch(`${running.url}/api/local/export?path=report.underleaf`)
+    expect(exported.status).toBe(200)
+    expect(exported.headers.get("content-disposition")).toContain('filename="Local.uleaf"')
+    const bytes = new Uint8Array(await exported.arrayBuffer())
+
+    expect((await fetch(`${running.url}/api/local/import`, { method: "POST", headers: { Origin: "https://evil.example" }, body: bytes })).status).toBe(403)
+    expect((await fetch(`${running.url}/api/local/import`, { method: "POST", headers: { Origin: running.url }, body: "not a document" })).status).toBe(400)
+    const imported = await fetch(`${running.url}/api/local/import`, { method: "POST", headers: { Origin: running.url }, body: bytes })
+    expect(imported.status).toBe(201)
+    const made = await imported.json() as { path: string; url: string }
+    expect(made.path).toBe("Local.underleaf")
+    expect(made.url).toMatch(/^\/live\//)
+    const copy = JSON.parse(await readFile(path.join(root, "Local.underleaf"), "utf8"))
+    expect(copy.id).not.toBe(document.id)
+    expect(copy.content[0].url).toBe("Local.assets/photo.png")
+    expect([...await readFile(path.join(root, "Local.assets", "photo.png"))]).toEqual([137, 80, 78, 71])
+  })
+
+  it("answers inline AI with the local agent, for pages it served", async () => {
+    const prompts: string[] = []
+    const agents: LocalAgentHost = {
+      list: async () => [],
+      run: async () => undefined,
+      complete: async (request) => { prompts.push(request.prompt); return "```\nBetter text.\n```" },
+    }
+    server = await startLocalEditorServer({ root, editorDirectories: [editor], agents })
+    const ask = (body: unknown, origin = server!.url) => fetch(`${server!.url}/api/inline-ai`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) })
+    expect((await ask({ text: "x", action: "rewrite" }, "https://evil.example")).status).toBe(403)
+    expect((await ask({ text: "x", action: "nonsense" })).status).toBe(400)
+    const answer = await ask({ text: "Bad text.", action: "rewrite", context: "code" })
+    expect(await answer.json()).toEqual({ result: "Better text." })
+    expect(prompts[0]).toContain("Bad text.")
+    const without = await startLocalEditorServer({ root, editorDirectories: [editor] })
+    try {
+      const response = await fetch(`${without.url}/api/inline-ai`, { method: "POST", headers: { "Content-Type": "application/json", Origin: without.url }, body: "{}" })
+      expect(response.status).toBe(503)
+    } finally { await without.close() }
   })
 
   it("serves gzip-stored assets compressed, or inflated when gzip is not accepted", async () => {
@@ -212,6 +306,7 @@ describe("local editor server", () => {
         emit({ type: "text", text: "Done." })
         emit({ type: "done", ok: true })
       },
+      complete: async () => "",
     }
     server = await startLocalEditorServer({ root, editorDirectories: [editor], snapshotDelayMs: 20, agents })
     const session = await server.openFile({ kind: "local", path: "report.underleaf" })

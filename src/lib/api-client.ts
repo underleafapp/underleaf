@@ -1,30 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
 import { AppError } from "@underleaf/contracts/errors"
-import {
-  apiAckSchema,
-  apiProblemSchema,
-  authMeResponseSchema,
-  checkoutResponseSchema,
-  docxExportResponseSchema,
-  marketplaceListResponseSchema,
-  marketplacePublishResponseSchema,
-  marketplaceTemplateResponseSchema,
-  marketplaceUpvoteResponseSchema,
-  portalResponseSchema,
-  subscriptionResponseSchema,
-  usageHistoryResponseSchema,
-} from "@/contracts/api"
-import type {
-  AuthMeResponse,
-  CheckoutResponse,
-  DocxExportResponse,
-  MarketplaceListResponse,
-  MarketplacePublishResponse,
-  MarketplaceTemplateResponse,
-  MarketplaceUpvoteResponse,
-  PortalResponse,
-  UsageHistoryResponse,
-} from "@/contracts/api"
+import { apiProblemSchema } from "@/contracts/api"
 
 export type ApiProblem = {
   error?: string
@@ -171,38 +147,6 @@ async function performApiRequest<T>(path: string, options: ApiRequestOptions): P
   return body as T
 }
 
-export type {
-  AuthMeResponse,
-  CheckoutResponse,
-  DocxExportResponse,
-  PortalResponse,
-}
-
-export interface SubscriptionResponse {
-  subscription: {
-    id: string
-    dodoSubscriptionId: string
-    productId: string | null
-    currency: string | null
-    amountMinor: number | null
-    status: string
-    plan: string
-    currentPeriodStart: number
-    currentPeriodEnd: number
-    paidThrough: number | null
-    graceEndsAt: number | null
-    createdAt: number
-  } | null
-}
-
-export interface MarketplaceListQuery {
-  category?: string
-  sort?: "top" | "upvotes" | "newest" | "name" | "usage"
-  search?: string
-  cursor?: string
-  limit?: number
-}
-
 /** Parse a successful endpoint response at the transport boundary. */
 export async function apiRequestParsed<T>(
   path: string,
@@ -244,64 +188,4 @@ export function apiBeacon(path: string, payload: unknown): boolean {
   } catch {
     return false
   }
-}
-
-export const apiClient = {
-  auth: {
-    me: () => apiRequestParsed<AuthMeResponse>("/api/auth/me", authMeResponseSchema),
-    signOut: () => apiRequestParsed("/api/auth/signout", apiAckSchema, { method: "POST" }),
-    deleteAccount: () => apiRequestParsed("/api/auth/delete-account", apiAckSchema, { method: "POST", relative: true }),
-    completeOnboarding: () => apiRequestParsed("/api/auth/onboarding-complete", apiAckSchema, { method: "POST" }),
-  },
-  payments: {
-    createCheckout: (plan: "monthly", signal?: AbortSignal) => apiRequestParsed<CheckoutResponse>("/api/payments/create-checkout", checkoutResponseSchema, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan }),
-      signal,
-      credentials: "include",
-    }),
-    createPortal: (signal?: AbortSignal) => apiRequestParsed<PortalResponse>("/api/payments/portal", portalResponseSchema, {
-      method: "POST",
-      signal,
-      credentials: "include",
-    }),
-    subscription: (signal?: AbortSignal) => apiRequestParsed<SubscriptionResponse>("/api/payments/subscription", subscriptionResponseSchema, {
-      signal,
-      credentials: "include",
-    }),
-  },
-  exports: {
-    docx: (signal?: AbortSignal) => apiRequestParsed<DocxExportResponse>("/api/exports/docx", docxExportResponseSchema, {
-      method: "POST",
-      signal,
-      credentials: "include",
-    }),
-  },
-  usage: {
-    history: () => apiRequestParsed<UsageHistoryResponse>("/api/usage/history", usageHistoryResponseSchema, { wrapNetworkErrors: false }),
-  },
-  templates: {
-    marketplace: {
-      list: (query: MarketplaceListQuery = {}, options?: ApiRequestOptions) => {
-        const params = new URLSearchParams()
-        if (query.category) params.set("category", query.category)
-        if (query.sort) params.set("sort", query.sort)
-        if (query.search) params.set("search", query.search)
-        if (query.cursor) params.set("cursor", query.cursor)
-        if (query.limit) params.set("limit", String(query.limit))
-        const path = params.size > 0 ? `/api/templates/marketplace?${params.toString()}` : "/api/templates/marketplace"
-        return apiRequestParsed<MarketplaceListResponse>(path, marketplaceListResponseSchema, options)
-      },
-      get: (id: string, options?: ApiRequestOptions) => apiRequestParsed<MarketplaceTemplateResponse>(`/api/templates/marketplace/${encodeURIComponent(id)}`, marketplaceTemplateResponseSchema, options),
-      publish: (payload: unknown, options?: ApiRequestOptions) => apiRequestParsed<MarketplacePublishResponse>("/api/templates/marketplace", marketplacePublishResponseSchema, {
-        ...options,
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...options?.headers },
-        body: JSON.stringify(payload),
-      }),
-      remove: (id: string, options?: ApiRequestOptions) => apiRequestParsed<unknown>(`/api/templates/marketplace/${encodeURIComponent(id)}`, apiAckSchema, { method: "DELETE", ...options }),
-      upvote: (id: string, options?: ApiRequestOptions) => apiRequestParsed<MarketplaceUpvoteResponse>(`/api/templates/marketplace/${encodeURIComponent(id)}/upvote`, marketplaceUpvoteResponseSchema, { method: "POST", ...options }),
-    },
-  },
 }

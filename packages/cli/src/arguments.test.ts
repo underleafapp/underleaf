@@ -27,7 +27,7 @@ describe("CLI command grammar", () => {
   })
 
   it("rejects options that belong to a different command", () => {
-    expect(() => parseArguments(["documents", "list", "--profile", "default", "--no-launch"]))
+    expect(() => parseArguments(["documents", "list", "--query", "thesis", "--no-launch"]))
       .toThrow("Option '--no-launch' is not supported by 'documents list'.")
   })
 
@@ -63,8 +63,7 @@ describe("CLI command grammar", () => {
       "--file-digest", `sha256:${"a".repeat(64)}`,
       "--operation-id", "operation-1", "--operations", "operations.json", "--root", "/tmp", "--json",
     ]).flags.get("operation-id")).toBe("operation-1")
-    expect(parseArguments(["pull", "--cloud-target", "cloud:default/doc", "--out", "draft.underleaf", "--overwrite"]).command)
-      .toEqual(["pull"])
+    expect(() => parseArguments(["pull", "--out", "draft.underleaf"])).toThrow()
   })
 
   it("expands a quoted or inline ~ in --root", () => {

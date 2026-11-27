@@ -39,7 +39,17 @@ function asError(value: unknown): { error?: string; detail?: string } {
   }
 }
 
-/** The transport boundary for all inline-AI contexts. */
+/** The agent picked in the Agent panel, which also answers inline AI. */
+function chosenAgent(): "claude" | "codex" | undefined {
+  try {
+    const stored = window.localStorage.getItem("underleaf:local-agent")
+    return stored === "claude" || stored === "codex" ? stored : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The transport boundary for all inline-AI contexts, answered by Claude Code or Codex through the local server. */
 export function createInlineAiService({
   fetchImpl,
   endpoint = getApiUrl("/api/inline-ai"),
@@ -59,6 +69,7 @@ export function createInlineAiService({
           action: request.action,
           context: request.context,
           ...(request.prompt ? { prompt: request.prompt } : {}),
+          ...(chosenAgent() ? { agent: chosenAgent() } : {}),
         }),
       })
       if (!response.ok) {

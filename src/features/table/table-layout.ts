@@ -111,6 +111,11 @@ export function calculateAdjacentColumnResize({
   step?: number
 }): TableColumnResizeResult {
   const complement = (width: number) => currentInitial + (nextInitial ?? 0) - width
+  // Two columns already narrower than two minimums together have no room to trade:
+  // clamping one to the minimum would shrink the other, against the drag.
+  if (nextInitial !== undefined && nextInitial > 0 && complement(minColumnWidth) < minColumnWidth) {
+    return { currentWidth: currentInitial, nextWidth: nextInitial }
+  }
   const currentWidth = roundTableSizeToStep(
     clampTableLength(currentInitial + delta, {
       max: nextInitial ? complement(minColumnWidth) : undefined,

@@ -22,19 +22,16 @@ export function action<Schema extends z.ZodObject>(definition: ActionDefinition<
 
 /** Short, shared explanations for structured fields. Full detail lives in the guide resources. */
 const FIELD_HINTS: Readonly<Record<string, string>> = {
-  target: "{kind:'cloud',profile,documentId}|{kind:'local',path}",
-  scope: "{kind:'cloud',profile}|{kind:'local',rootPath}",
-  destination: "{kind:'cloud',profile}|{kind:'local',path}",
-  localTarget: "{kind:'local',path}",
-  cloudTarget: "{kind:'cloud',profile,documentId}",
-  expectedRevision: "Observed revision: cloud {revision,serverVersion}; local {fileDigest}; live {revision}",
+  target: "{kind:'local',path}",
+  scope: "{kind:'local',rootPath}",
+  destination: "{kind:'local',path}",
+  expectedRevision: "{fileDigest} from the last read",
   document: "Full UnderleafDocument V2 value",
   definition: "{title,description?,state}",
   operations: "[{name,args}]; see underleaf://guide/operations",
   variables: "[{key,value}]",
   publishing: "Publishing settings object",
   spec: "Built-in spec id or {id,name,page?,type?,length?,structure?,integrity?}",
-  createAt: "{profile}",
 }
 
 type Compact =
@@ -150,7 +147,7 @@ export function registerReadTool(server: McpServer, context: McpToolContext): vo
   const bucket = readBuckets.get(server)
   if (!bucket || Object.keys(bucket).length === 0) return
   registerActionTool(server, context, READ_TOOL_NAME,
-    "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets, templates, import reviews, jobs and auth status. Mutations live in the other underleaf_* tools and need the revision returned by document_read.",
+    "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets, templates, import reviews and jobs. Mutations live in the other underleaf_* tools and need the revision returned by document_read.",
     bucket, { split: false })
   readBuckets.delete(server)
 }

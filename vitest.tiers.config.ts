@@ -47,7 +47,7 @@ export default defineConfig({
     },
     {
       resolve: { alias },
-      test: { name: "integration-node", ...node, testTimeout: 30_000, include: ["packages/**/*integration.test.{ts,tsx}", "packages/**/integration/**/*.test.{ts,tsx}", "functions/**/*integration.test.{ts,tsx}", "functions/**/integration/**/*.test.{ts,tsx}"] },
+      test: { name: "integration-node", ...node, testTimeout: 30_000, include: ["packages/**/*integration.test.{ts,tsx}", "packages/**/integration/**/*.test.{ts,tsx}"] },
     },
     {
       resolve: { alias },
@@ -71,29 +71,9 @@ export default defineConfig({
     {
       resolve: { alias },
       test: {
-        name: "unit-functions",
-        ...node,
-        include: ["functions/**/*.test.{ts,tsx}"],
-        exclude: [
-          "**/*.adversarial.test.*",
-          "**/*.fragile.test.*",
-          "**/*integration.test.*",
-          "**/integration/**/*.test.*",
-          "functions/api/schema-contract.test.ts",
-          "functions/api/[[route]].test.ts",
-          "functions/**/*.contract.test.*",
-        ],
-      },
-    },
-    {
-      resolve: { alias },
-      test: {
         name: "contract",
         ...node,
         include: [
-          "functions/api/schema-contract.test.ts",
-          "functions/api/[[route]].test.ts",
-          "functions/**/*.contract.test.{ts,tsx}",
           "src/contracts/**/*.contract.test.{ts,tsx}",
           "packages/**/*.contract.test.{ts,tsx}",
         ],
@@ -108,8 +88,6 @@ export default defineConfig({
         include: [
           "src/**/*.adversarial.test.{ts,tsx}",
           "src/**/*.fragile.test.{ts,tsx}",
-          "functions/**/*.adversarial.test.{ts,tsx}",
-          "functions/**/*.fragile.test.{ts,tsx}",
         ],
       },
     },

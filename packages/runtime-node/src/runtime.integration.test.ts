@@ -5,8 +5,6 @@ import path from "node:path"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
 import { createNodeRuntime, type NodeRuntime } from "./runtime"
-import { AuthService } from "./auth/service"
-import { ProfileStore } from "./auth/profiles"
 import { DetachedJobRunner } from "./jobs/detached"
 
 let root: string
@@ -27,10 +25,8 @@ it("keeps local document operations available when the diagram helper is damaged
   expect((await runtime.documents.capture(capture.target)).document.title).toBe("Renamed")
 })
 
-it("rejects deterministic render failures before reserving DOCX quota", async () => {
-  const auth = new AuthService({ profiles: new ProfileStore(path.join(root, "state")) })
-  const reserve = vi.spyOn(auth, "request")
-  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), fontDirectory: path.join(root, "missing-fonts"), auth })
+it("rejects deterministic render failures before starting a job", async () => {
+  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), fontDirectory: path.join(root, "missing-fonts") })
   const target = { kind: "local" as const, path: "document.underleaf" }
   await expect(runtime.render.start({ target, format: "docx", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })
   await expect(runtime.render.start({ target, format: "docx", operationId: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" })
@@ -42,7 +38,6 @@ it("rejects deterministic render failures before reserving DOCX quota", async ()
   ], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
   await writeFile(path.join(root, "document.underleaf"), JSON.stringify(chartDocument))
   await expect(runtime.render.start({ target, format: "docx", operationId: "missing-chart-fonts" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
-  expect(reserve).not.toHaveBeenCalled()
 })
 
 it("starts text-only renders without resolving configured fonts or Chromium", async () => {

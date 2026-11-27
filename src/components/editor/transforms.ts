@@ -101,7 +101,10 @@ const insertStarterTable = (editor: PlateEditor) => {
   editor.getTransforms(TablePlugin).insert.table({ ...STARTER_TABLE, header: true }, { select: true });
   const table = editor.api.above({ match: { type: editor.getType(KEYS.table) } });
   if (!table) return;
-  const textWidth = editor.api.toDOMNode(editor)?.clientWidth ?? 0;
+  const dom = editor.api.toDOMNode(editor);
+  // clientWidth includes the page margins, which are the editor's padding.
+  const padding = dom ? parseFloat(getComputedStyle(dom).paddingLeft) + parseFloat(getComputedStyle(dom).paddingRight) : 0;
+  const textWidth = Math.max(0, (dom?.clientWidth ?? 0) - (Number.isFinite(padding) ? padding : 0));
   editor.tf.setNodes(
     { colSizes: equalTableColumnSizes(STARTER_TABLE.colCount, textWidth) },
     { at: table[1] }

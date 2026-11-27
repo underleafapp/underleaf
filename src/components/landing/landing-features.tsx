@@ -1,6 +1,6 @@
 import { landingPaperCard } from "@/components/landing/landing-card"
 import { useRef, type CSSProperties, type ReactNode } from "react"
-import { ArrowsLeftRightIcon, CloudIcon, LaptopIcon } from "@phosphor-icons/react"
+import { LaptopIcon, WifiSlashIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { Caret, LineChartArt, TextLines } from "@/components/landing/landing-art"
 import { Reveal, useLoop } from "@/components/landing/motion"
@@ -12,15 +12,15 @@ function LiveArt() {
     <div className="space-y-3 rounded-xl border border-border/60 bg-background p-4 text-[12px] leading-relaxed text-foreground/80 shadow-sm">
       <div className="flex items-center gap-2 pb-1">
         <div className="flex -space-x-2">
-          {["Maya", "Agent", "Jun"].map((name) => (
+          {["You", "Agent"].map((name) => (
             <DoodleAvatar key={name} name={name} className="size-8 rounded-full bg-background" ring={false} />
           ))}
         </div>
-        <span className="text-[11px] text-muted-foreground">3 here now</span>
+        <span className="text-[11px] text-muted-foreground">Writing now</span>
       </div>
       <p>
         Our results hold for any noise below one half
-        <Caret name="Maya" className="ml-0.5" colorClassName="bg-sky-500" />
+        <Caret name="You" className="ml-0.5" colorClassName="bg-sky-500" />
       </p>
       <TextLines widths={[100, 88]} />
       <AgentTyping />
@@ -64,21 +64,16 @@ function HistoryArt() {
   )
 }
 
-function LocalCloudArt() {
+function LocalArt() {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f4f4f5] p-4">
+    <div className="flex items-center justify-around gap-2 rounded-xl bg-[#f4f4f5] p-4">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <LaptopIcon className="size-8 text-foreground/70" weight="duotone" />
         <span className="font-mono text-[10px] text-muted-foreground">report.underleaf</span>
       </div>
-      <div className="flex flex-col items-center gap-1 font-mono text-[10px] text-muted-foreground">
-        <span>push</span>
-        <ArrowsLeftRightIcon className="size-4 text-foreground/60" />
-        <span>pull</span>
-      </div>
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <CloudIcon className="size-8 text-foreground/70" weight="duotone" />
-        <span className="text-[10px] text-muted-foreground">Your account</span>
+        <WifiSlashIcon className="size-8 text-foreground/70" weight="duotone" />
+        <span className="text-[10px] text-muted-foreground">Works offline</span>
       </div>
     </div>
   )
@@ -108,8 +103,8 @@ function PreviewArt() {
 
 const FEATURES: Array<{ title: string; description: string; art: () => ReactNode; className?: string }> = [
   {
-    title: "Live co-editing",
-    description: "Work in the same document as your teammates and your agent, and watch every change land as it happens.",
+    title: "Write alongside your agent",
+    description: "You and your agent in the same document. Watch every change land as it happens.",
     art: LiveArt,
     className: "md:col-span-2",
   },
@@ -124,9 +119,9 @@ const FEATURES: Array<{ title: string; description: string; art: () => ReactNode
     art: PreviewArt,
   },
   {
-    title: "On your laptop or in the cloud",
-    description: "Work offline on your own files with no account, or sign in to sync and share. Move documents between the two whenever you like.",
-    art: LocalCloudArt,
+    title: "Your files, on your computer",
+    description: "Documents are files you keep wherever you like. No account, no uploads, and it works offline.",
+    art: LocalArt,
     className: "md:col-span-2",
   },
 ]
@@ -135,8 +130,8 @@ export function LandingFeatures() {
   return (
     <section id="together" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="Write together, roll back anything"
-        description="Your team and your agent in one document, the finished page in front of you, and every version kept."
+        title="Write with your agent, roll back anything"
+        description="You and your agent in one document, the finished page in front of you, and every version kept."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">

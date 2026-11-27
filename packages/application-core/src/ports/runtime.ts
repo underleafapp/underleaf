@@ -1,4 +1,3 @@
-import type { AgentScope } from "@underleaf/contracts/auth/agent"
 import type { CapabilityManifest, OperationCapability } from "@underleaf/contracts/agent/capabilities"
 import type { Diagnostic } from "@underleaf/contracts/agent/results"
 import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
@@ -12,11 +11,9 @@ import type { ImportPreviewRequest, ImportService } from "./import"
 import type { MutationReceipt, OperationActor, RepositoryDocument } from "./documents"
 import type { RenderFormat } from "./render"
 import type {
-  AccountServicePort,
   AssetServicePort,
   HistoryServicePort,
   RuntimeArtifactResult,
-  DocumentCopyPort,
   TemplateServicePort,
 } from "./runtime-workflows"
 import type { RuntimeJsonValue } from "./runtime-workflows"
@@ -36,44 +33,6 @@ export interface FormatCheckResult extends FormatReport {
   spec: { id: string; name: string }
   /** Page count from the print render; absent when nothing was rendered. */
   pageCount?: number
-}
-
-export interface RuntimeConnectionProfile {
-  name: string
-  apiUrl: string
-}
-
-export interface RuntimeLoginChallenge {
-  /** Opaque in-memory handle. The underlying device code is never returned to a transport. */
-  loginId: string
-  profile: string
-  userCode: string
-  verificationUri: string
-  verificationUriComplete: string
-  expiresIn: number
-  interval: number
-}
-
-export interface RuntimeAuthStatus {
-  connected: boolean
-  profile: string
-  user?: { id: string; email: string; name: string | null }
-  grant?: { id: string; name: string }
-}
-
-export interface RuntimeProfileSummary extends RuntimeConnectionProfile {
-  connected: boolean
-  isDefault: boolean
-}
-
-export interface AuthRuntimePort {
-  beginLogin(request: { profile: RuntimeConnectionProfile; scopes: readonly AgentScope[]; clientName: string }, signal?: AbortSignal): Promise<RuntimeLoginChallenge>
-  completeLogin(request: { loginId: string }, signal?: AbortSignal): Promise<RuntimeAuthStatus>
-  cancelLogin(request: { loginId: string }): void
-  status(request: { profile: string }): Promise<RuntimeAuthStatus>
-  logout(request: { profile: string }, signal?: AbortSignal): Promise<void>
-  listProfiles(): Promise<readonly RuntimeProfileSummary[]>
-  setDefaultProfile(request: { profile: string }): Promise<void>
 }
 
 export interface RuntimeCatalogItem {
@@ -132,7 +91,6 @@ export interface RuntimeJobPort {
 export interface UnderleafAgentRuntime {
   actor: OperationActor
   discovery: RuntimeDiscoveryPort
-  auth: AuthRuntimePort
   documents: DocumentLifecycleService & {
     read: BoundedDocumentReader["read"]
     capture(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument>
@@ -142,7 +100,7 @@ export interface UnderleafAgentRuntime {
     checkAgainst(request: FormatCheckRequest, signal?: AbortSignal): Promise<FormatCheckResult>
     /** The built-in format specs. */
     formatSpecs(): readonly { id: string; name: string; description?: string }[]
-    link(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; webUrl?: string; path?: string }>
+    link(target: DocumentTarget, signal?: AbortSignal): Promise<{ target: DocumentTarget; path: string }>
   }
   operations: Pick<DocumentOperationService, "apply"> & {
     receipt(request: { target: DocumentTarget; operationId: string }, signal?: AbortSignal): Promise<MutationReceipt | null>
@@ -155,9 +113,7 @@ export interface UnderleafAgentRuntime {
   assets: AssetServicePort
   templates: TemplateServicePort
   history: HistoryServicePort
-  copies: DocumentCopyPort
   live: LiveSessionPort
-  account: AccountServicePort
 }
 
 /** A local file open in the local editor. The file stays the stored copy. */
@@ -179,5 +135,7 @@ export interface LiveSessionPort {
    * Open a local file in the local editor (a loopback server in this process)
    * and keep it written while the session runs. Needs no account or network.
    */
-  openFile(request: { target: Extract<DocumentTarget, { kind: "local" }> }, signal?: AbortSignal): Promise<LiveFileSession>
+  openFile(request: { target: DocumentTarget }, signal?: AbortSignal): Promise<LiveFileSession>
+  /** Start the editor on its home screen (the folder's documents); resolves its URL. */
+  openHome?(signal?: AbortSignal): Promise<{ url: string }>
 }

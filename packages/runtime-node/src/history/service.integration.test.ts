@@ -5,7 +5,6 @@ import path from "node:path"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { createDocumentOperationService } from "@underleaf/application-core/operations"
 import { LocalDocumentRepository } from "../documents/local-repository"
-import { AuthService } from "../auth/service"
 import { HistoryService } from "./service"
 import { historyDirectory, listLocalVersions, recordLocalVersion } from "./local-store"
 
@@ -18,7 +17,7 @@ async function fixture() {
   await writeFile(path.join(root, target.path), JSON.stringify(document))
   const repository = new LocalDocumentRepository(root)
   const operations = createDocumentOperationService({ repository })
-  const history = new HistoryService(root, repository, operations, new AuthService())
+  const history = new HistoryService(root, repository, operations)
   const current = await repository.read(target)
   if (current.kind !== "found") throw new Error("Missing fixture")
   return { target, document, repository, operations, history, expectedRevision: { fileDigest: current.snapshot.fileDigest } }

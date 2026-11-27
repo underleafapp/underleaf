@@ -203,6 +203,7 @@ const EquationPopoverContent = ({
       className="flex gap-2"
       onEscapeKeyDown={(e) => {
         e.preventDefault();
+        onClose();
       }}
       contentEditable={false}
     >

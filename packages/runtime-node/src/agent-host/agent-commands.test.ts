@@ -34,6 +34,25 @@ describe("agentArguments", () => {
   })
 })
 
+describe("agentArguments with a model", () => {
+  it("passes Claude Code's model alias before --resume", () => {
+    const args = agentArguments("claude", { mcp, model: "opus", resume: "abc-123" })
+    expect(args.slice(-4)).toEqual(["--model", "opus", "--resume", "abc-123"])
+    expect(agentArguments("claude", { mcp, model: "default" })).not.toContain("--model")
+  })
+
+  it("passes Codex's thinking effort as config, also on a resumed run", () => {
+    const args = agentArguments("codex", { mcp, model: "high", resume: "thread-1" })
+    expect(args[args.indexOf("model_reasoning_effort=\"high\"") - 1]).toBe("-c")
+    expect(args.slice(-2)).toEqual(["thread-1", "-"])
+  })
+
+  it("ignores a model the agent does not offer", () => {
+    expect(agentArguments("claude", { mcp, model: "high" })).not.toContain("--model")
+    expect(agentArguments("codex", { mcp, model: "opus" }).join(" ")).not.toContain("model_reasoning_effort")
+  })
+})
+
 describe("agentPrompt", () => {
   it("names the open file on the first turn and quotes the selection", () => {
     const prompt = agentPrompt({ prompt: "Tighten this.", selection: { text: "First line\nSecond line", blockIds: ["p1", "p2"] } }, file)

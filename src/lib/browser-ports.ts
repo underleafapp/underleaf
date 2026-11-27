@@ -45,47 +45,6 @@ export function createStoragePort(storage?: StorageLike | null): StoragePort {
   }
 }
 
-/** Create a safe adapter for sessionStorage without exposing it to features. */
-export function createSessionStoragePort(): StoragePort {
-  let storage: StorageLike | null = null
-  if (typeof window !== "undefined") {
-    try {
-      storage = window.sessionStorage
-    } catch {
-      storage = null
-    }
-  }
-  return createStoragePort(storage)
-}
-
-export interface OnlinePort {
-  isOnline(): boolean
-  subscribe(listener: () => void): () => void
-}
-
-type OnlineTarget = {
-  navigator?: Pick<Navigator, "onLine">
-  addEventListener?: (type: "online" | "offline", listener: EventListener) => void
-  removeEventListener?: (type: "online" | "offline", listener: EventListener) => void
-}
-
-export function createOnlinePort(target?: OnlineTarget | null): OnlinePort {
-  const source = target ?? (typeof window !== "undefined" ? window : null)
-  return {
-    isOnline: () => source?.navigator?.onLine !== false,
-    subscribe(listener) {
-      if (!source?.addEventListener || !source.removeEventListener) return () => undefined
-      const handler: EventListener = () => listener()
-      source.addEventListener("online", handler)
-      source.addEventListener("offline", handler)
-      return () => {
-        source.removeEventListener?.("online", handler)
-        source.removeEventListener?.("offline", handler)
-      }
-    },
-  }
-}
-
 export interface ClipboardPort {
   writeText(text: string): Promise<void>
 }
@@ -129,34 +88,6 @@ export function createDownloadPort(dependencies: DownloadDependencies = {}): Dow
       anchor.download = filename
       anchor.click()
       schedule(() => urlRef.revokeObjectURL(url), 0)
-    },
-  }
-}
-
-export type PageLifecycleEvent = "visibilitychange" | "beforeunload" | "pagehide" | "online"
-export type PageLifecycleListener = (event: Event) => void
-
-export interface PageLifecyclePort {
-  subscribe(event: PageLifecycleEvent, listener: PageLifecycleListener): () => void
-}
-
-type LifecycleTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
-
-export interface PageLifecycleDependencies {
-  document?: LifecycleTarget | null
-  window?: LifecycleTarget | null
-}
-
-export function createPageLifecyclePort(dependencies: PageLifecycleDependencies = {}): PageLifecyclePort {
-  const documentRef = dependencies.document ?? (typeof document !== "undefined" ? document : null)
-  const windowRef = dependencies.window ?? (typeof window !== "undefined" ? window : null)
-  return {
-    subscribe(event, listener) {
-      const target = event === "visibilitychange" ? documentRef : windowRef
-      if (!target) return () => undefined
-      const handler: EventListener = (event) => listener(event)
-      target.addEventListener(event, handler)
-      return () => target.removeEventListener(event, handler)
     },
   }
 }

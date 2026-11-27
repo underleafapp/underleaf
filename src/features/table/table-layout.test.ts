@@ -51,6 +51,11 @@ describe("table layout policy", () => {
     expect(shouldDeferTableColumnResize(21, 58)).toBe(true)
   })
 
+  it("leaves two columns that are together narrower than two minimums as they are", () => {
+    expect(calculateAdjacentColumnResize({ currentInitial: 30, nextInitial: 30, delta: 10, minColumnWidth: 40 }))
+      .toEqual({ currentWidth: 30, nextWidth: 30 })
+  })
+
   it("keeps adjacent columns within the minimum width", () => {
     expect(calculateAdjacentColumnResize({
       currentInitial: 120,

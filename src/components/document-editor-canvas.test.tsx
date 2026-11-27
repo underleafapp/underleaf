@@ -61,7 +61,7 @@ describe('canvas file drops', () => {
 
 describe('placePage', () => {
   it('uses the chosen zoom and starts a page wider than the desk at its left edge', () => {
-    expect(placePage(1600, 794, 0, 1.5)).toEqual({ zoom: 1.5, pageLeft: 204.5 })
+    expect(placePage(1600, 794, 0, 1.5)).toEqual({ zoom: 1.5, pageLeft: 205 })
     expect(placePage(1000, 794, 264, 2)).toEqual({ zoom: 2, pageLeft: 264 })
   })
 
@@ -69,12 +69,14 @@ describe('placePage', () => {
     expect(placePage(4000, 794, 0).zoom).toBe(1)
   })
 
-  it('centers the page when the desk has room on both sides', () => {
-    expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 403 })
+  it('centers the page on a desk with nothing docked', () => {
+    expect(placePage(1600, 794, 0)).toEqual({ zoom: 1, pageLeft: 403 })
   })
 
-  it('slides the page right to clear the outline before shrinking it', () => {
-    expect(placePage(1144, 794, 264)).toEqual({ zoom: 1, pageLeft: 264 })
+  it('centers the page in the space beside the outline', () => {
+    // 1600 desk, 264 outline, 12 gutter: equal room on each side of the page.
+    expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 529 })
+    expect(placePage(1144, 794, 264)).toEqual({ zoom: 1, pageLeft: 301 })
   })
 
   it('scales the page down only when it cannot fit beside the outline', () => {

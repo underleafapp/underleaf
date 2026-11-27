@@ -17,7 +17,7 @@ import type { OperationExpander } from "../ports/markdown"
 import { createBoundedDocumentReader } from "./read"
 import { createDocumentOperationService, deriveDocumentChanges } from "./operations"
 
-const TARGET: DocumentTarget = { kind: "cloud", profile: "work", documentId: "doc-1" }
+const TARGET: DocumentTarget = { kind: "local", path: "/project/doc.underleaf" }
 const ACTOR = { source: "cli" as const, principalId: "user-1", grantId: "grant-1" }
 
 function makeDocument(content?: UnderleafDocument["content"]): UnderleafDocument {
@@ -35,13 +35,12 @@ function makeDocument(content?: UnderleafDocument["content"]): UnderleafDocument
 }
 
 function targetKey(target: DocumentTarget): string {
-  return `${target.kind}:${target.kind === "local" ? target.path : target.documentId}`
+  return `${target.kind}:${target.path}`
 }
 
 class MemoryDocumentRepository implements DocumentRepository {
   document: UnderleafDocument
   revision: string
-  serverVersion = 1
   readonly receipts = new Map<string, MutationReceipt>()
   commits = 0
   nextCommitOutcome: CommitMutationOutcome | undefined
@@ -55,18 +54,14 @@ class MemoryDocumentRepository implements DocumentRepository {
     return new MemoryDocumentRepository(document, await documentRevision(document))
   }
 
-  async read(target: DocumentTarget, options?: { minimumServerVersion?: number }): Promise<RepositoryReadOutcome> {
+  async read(target: DocumentTarget): Promise<RepositoryReadOutcome> {
     if (targetKey(target) !== targetKey(TARGET)) return { kind: "not-found" }
-    if (options?.minimumServerVersion !== undefined && this.serverVersion < options.minimumServerVersion) {
-      return { kind: "version-not-visible", actualVersion: this.serverVersion }
-    }
     return {
       kind: "found",
       snapshot: {
         target,
         document: this.document,
         revision: this.revision,
-        serverVersion: this.serverVersion,
         writable: true,
       },
     }
@@ -84,20 +79,17 @@ class MemoryDocumentRepository implements DocumentRepository {
       return outcome
     }
     if (targetKey(request.target) !== targetKey(TARGET)
-      || request.expectedRevision.revision !== this.revision
-      || request.expectedRevision.serverVersion !== this.serverVersion) {
-      return { kind: "conflict", currentRevision: this.revision, currentServerVersion: this.serverVersion }
+      || request.expectedRevision.revision !== this.revision) {
+      return { kind: "conflict", currentRevision: this.revision }
     }
 
     this.document = request.document
     this.revision = await documentRevision(request.document)
-    this.serverVersion += 1
     const result = {
       ...request.preparedResult,
       persisted: true,
       writeKnown: true,
       revision: this.revision,
-      serverVersion: this.serverVersion,
     }
     const receipt: MutationReceipt = {
       operationId: request.operationId,
@@ -110,12 +102,12 @@ class MemoryDocumentRepository implements DocumentRepository {
   }
 }
 
-function cloudEnvelope(operationId: string, operations: Array<{ name: string; args: Record<string, unknown> }>, revision: string, serverVersion: number) {
+function envelopeFor(operationId: string, operations: Array<{ name: string; args: Record<string, unknown> }>, revision: string) {
   return {
     apiVersion: 1,
     operationId,
     target: TARGET,
-    expectedRevision: { revision, serverVersion },
+    expectedRevision: { revision },
     operations,
   }
 }
@@ -164,13 +156,13 @@ describe("document application services", () => {
   it("commits one atomic batch, returns its durable receipt, and replays by operation ID", async () => {
     const repository = await MemoryDocumentRepository.create()
     const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
-    const envelope = cloudEnvelope("op-1", [
+    const envelope = envelopeFor("op-1", [
       { name: "setText", args: { nodeId: "paragraph-1", path: [0], text: "Edited" } },
       { name: "setTitle", args: { title: "Final" } },
-    ], repository.revision, repository.serverVersion)
+    ], repository.revision)
 
     const committed = await service.apply(envelope, ACTOR)
-    expect(committed).toMatchObject({ ok: true, applied: true, persisted: true, writeKnown: true, serverVersion: 2, target: TARGET })
+    expect(committed).toMatchObject({ ok: true, applied: true, persisted: true, writeKnown: true, target: TARGET })
     expect(repository.document).toMatchObject({ title: "Final", content: [{ children: [{ text: "Edited" }] }] })
     expect(repository.commits).toBe(1)
 
@@ -189,11 +181,11 @@ describe("document application services", () => {
   it("reports broken references and citations in the write result, before any render", async () => {
     const repository = await MemoryDocumentRepository.create()
     const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
-    const result = await service.apply(cloudEnvelope("op-refs", [
+    const result = await service.apply(envelopeFor("op-refs", [
       { name: "insertNodes", args: { nodes: [
         { id: "see", type: "p", children: [{ text: "See " }, { type: "ref", target: "no-such-figure", children: [{ text: "" }] }, { type: "cite", keys: ["smith2020"], children: [{ text: "" }] }] },
       ] } },
-    ], repository.revision, repository.serverVersion), ACTOR)
+    ], repository.revision), ACTOR)
     expect(result).toMatchObject({ ok: true, applied: true })
     expect(result.ok && result.diagnostics).toEqual([
       expect.objectContaining({ code: "reference-unresolved", severity: "error", path: ["see"] }),
@@ -205,9 +197,9 @@ describe("document application services", () => {
     const repository = await MemoryDocumentRepository.create()
     const checkDocument = vi.fn(async () => Array.from({ length: 800 }, (_, index) => ({ code: "equation-unconvertible", severity: "error" as const, message: `Problem ${index}`, path: [`b${index}`] })))
     const service = createDocumentOperationService({ repository, checkDocument, now: () => "2026-01-01T00:00:02.000Z" })
-    const result = await service.apply(cloudEnvelope("op-check", [
+    const result = await service.apply(envelopeFor("op-check", [
       { name: "insertNodes", args: { nodes: [{ id: "see", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }] }] } },
-    ], repository.revision, repository.serverVersion), ACTOR)
+    ], repository.revision), ACTOR)
     expect(result).toMatchObject({ ok: true, applied: true })
     expect(checkDocument).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: "see" })]), expect.anything())
     expect(result.ok && result.diagnostics).toHaveLength(500)
@@ -218,9 +210,9 @@ describe("document application services", () => {
     const repository = await MemoryDocumentRepository.create()
     const checkDocument = vi.fn(async () => { throw new Error("loader failed") })
     const service = createDocumentOperationService({ repository, checkDocument, now: () => "2026-01-01T00:00:02.000Z" })
-    const result = await service.apply(cloudEnvelope("op-check-throws", [
+    const result = await service.apply(envelopeFor("op-check-throws", [
       { name: "insertNodes", args: { nodes: [{ id: "see", type: "p", children: [{ type: "ref", target: "missing", children: [{ text: "" }] }] }] } },
-    ], repository.revision, repository.serverVersion), ACTOR)
+    ], repository.revision), ACTOR)
     expect(checkDocument).toHaveBeenCalled()
     expect(result).toMatchObject({ ok: true, applied: true })
     expect(result.ok && result.diagnostics.map((item) => item.code)).toEqual(["reference-unresolved"])
@@ -233,7 +225,7 @@ describe("document application services", () => {
     async function run(operationId: string, args: Record<string, unknown>, document = makeDocument()) {
       const repository = await MemoryDocumentRepository.create(document)
       const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
-      const result = await service.apply(cloudEnvelope(operationId, [{ name: "importBibtex", args }], repository.revision, repository.serverVersion), ACTOR)
+      const result = await service.apply(envelopeFor(operationId, [{ name: "importBibtex", args }], repository.revision), ACTOR)
       return { repository, result }
     }
 
@@ -277,11 +269,11 @@ describe("document application services", () => {
     it("replays a retried import by operation ID and merges a re-import under a new ID without a second bibliography", async () => {
       const repository = await MemoryDocumentRepository.create()
       const service = createDocumentOperationService({ repository, now: () => "2026-01-01T00:00:02.000Z" })
-      const envelope = cloudEnvelope("import-a", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision, repository.serverVersion)
+      const envelope = envelopeFor("import-a", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision)
       const first = await service.apply(envelope, ACTOR)
       expect(await service.apply(envelope, ACTOR)).toEqual(first)
       expect(repository.commits).toBe(1)
-      const again = await service.apply(cloudEnvelope("import-b", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision, repository.serverVersion), ACTOR)
+      const again = await service.apply(envelopeFor("import-b", [{ name: "importBibtex", args: { bibtex: SMITH } }], repository.revision), ACTOR)
       expect(again).toMatchObject({ ok: true, applied: false })
       expect(repository.document.content.filter((node) => node.type === "bibliography")).toHaveLength(1)
     })
@@ -317,18 +309,18 @@ describe("document application services", () => {
     const repository = await MemoryDocumentRepository.create()
     const service = createDocumentOperationService({ repository })
     const originalRevision = repository.revision
-    const first = await service.apply(cloudEnvelope("op-1", [{ name: "setTitle", args: { title: "Committed" } }], originalRevision, 1), ACTOR)
+    const first = await service.apply(envelopeFor("op-1", [{ name: "setTitle", args: { title: "Committed" } }], originalRevision), ACTOR)
     expect(first.ok).toBe(true)
 
-    const stale = await service.apply(cloudEnvelope("op-2", [{ name: "setTitle", args: { title: "Lost update" } }], originalRevision, 1), ACTOR)
+    const stale = await service.apply(envelopeFor("op-2", [{ name: "setTitle", args: { title: "Lost update" } }], originalRevision), ACTOR)
     expect(stale).toMatchObject({ ok: false, error: { code: "STALE_REVISION" } })
 
     const revision = repository.revision
     const before = structuredClone(repository.document)
-    const invalidBatch = await service.apply(cloudEnvelope("op-3", [
+    const invalidBatch = await service.apply(envelopeFor("op-3", [
       { name: "setTitle", args: { title: "Staged" } },
       { name: "setText", args: { nodeId: "missing", path: [0], text: "No node" } },
-    ], revision, repository.serverVersion), ACTOR)
+    ], revision), ACTOR)
     expect(invalidBatch).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { operationIndex: 1 } } })
     expect(repository.document).toEqual(before)
     expect(repository.commits).toBe(1)
@@ -338,7 +330,7 @@ describe("document application services", () => {
     const repository = await MemoryDocumentRepository.create()
     repository.nextCommitOutcome = { kind: "unknown", traceId: "trace-1" }
     const service = createDocumentOperationService({ repository })
-    const result = await service.apply(cloudEnvelope("op-unknown", [{ name: "setTitle", args: { title: "Maybe saved" } }], repository.revision, 1), ACTOR)
+    const result = await service.apply(envelopeFor("op-unknown", [{ name: "setTitle", args: { title: "Maybe saved" } }], repository.revision), ACTOR)
 
     expect(result).toMatchObject({ ok: false, error: { code: "COMMIT_UNKNOWN", retryable: true, traceId: "trace-1" } })
     expect(repository.document.title).toBe("Draft")
@@ -415,7 +407,7 @@ describe("document application services", () => {
     it("expands before the engine runs, reports codec diagnostics, and keeps receipts keyed on the original request", async () => {
       const repository = await MemoryDocumentRepository.create()
       const service = createDocumentOperationService({ repository, expandOperations })
-      const envelope = cloudEnvelope("md-op", [{ name: "insertMarkdown", args: { markdown: "Inserted", afterId: "paragraph-1" } }], repository.revision, repository.serverVersion)
+      const envelope = envelopeFor("md-op", [{ name: "insertMarkdown", args: { markdown: "Inserted", afterId: "paragraph-1" } }], repository.revision)
       const result = await service.apply(envelope, ACTOR)
 
       expect(result).toMatchObject({ ok: true, applied: true, changes: { inserted: ["md-md-op-1"] }, diagnostics: [{ code: "markdown-test", path: ["md-md-op-1"] }] })
@@ -432,10 +424,10 @@ describe("document application services", () => {
     it("reports conversion errors with the failing operation index and never commits", async () => {
       const repository = await MemoryDocumentRepository.create()
       const service = createDocumentOperationService({ repository, expandOperations })
-      const result = await service.apply(cloudEnvelope("md-fail", [
+      const result = await service.apply(envelopeFor("md-fail", [
         { name: "setTitle", args: { title: "T" } },
         { name: "insertMarkdown", args: { markdown: "fail" } },
-      ], repository.revision, repository.serverVersion), ACTOR)
+      ], repository.revision), ACTOR)
 
       expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { operationIndex: 1 } } })
       expect(repository.commits).toBe(0)
@@ -444,17 +436,17 @@ describe("document application services", () => {
     it("maps native failures after expansion back to the original operation index", async () => {
       const repository = await MemoryDocumentRepository.create()
       const service = createDocumentOperationService({ repository, expandOperations })
-      const result = await service.apply(cloudEnvelope("md-index", [
+      const result = await service.apply(envelopeFor("md-index", [
         { name: "insertMarkdown", args: { markdown: "A" } },
         { name: "removeNodes", args: { nodeIds: ["missing"] } },
-      ], repository.revision, repository.serverVersion), ACTOR)
+      ], repository.revision), ACTOR)
 
       expect(result).toMatchObject({ ok: false, error: { code: "INVALID_INPUT", details: { operationIndex: 1 } } })
     })
 
     it("declines Markdown operations when the runtime has no codec", async () => {
       const repository = await MemoryDocumentRepository.create()
-      const result = await createDocumentOperationService({ repository }).apply(cloudEnvelope("md-none", [{ name: "insertMarkdown", args: { markdown: "x" } }], repository.revision, repository.serverVersion), ACTOR)
+      const result = await createDocumentOperationService({ repository }).apply(envelopeFor("md-none", [{ name: "insertMarkdown", args: { markdown: "x" } }], repository.revision), ACTOR)
       expect(result).toMatchObject({ ok: false, error: { code: "CAPABILITY_UNAVAILABLE" } })
     })
   })
@@ -474,7 +466,7 @@ describe("document application services", () => {
       const first = await reader.read({ target: TARGET, offset: 1, limit: 3, format: "compact" })
       const json = await reader.read({ target: TARGET, offset: 1, limit: 3 })
 
-      expect(first).toMatchObject({ format: "compact", content: [], offset: 1, returned: 3, total: 5, truncated: true, nextOffset: 4, revision: json.revision, serverVersion: json.serverVersion })
+      expect(first).toMatchObject({ format: "compact", content: [], offset: 1, returned: 3, total: 5, truncated: true, nextOffset: 4, revision: json.revision })
       expect(first.markdown).toBe("block n1 {#n1}\n\nblock n2 {#n2}\nblock n3 {#n3}")
       expect(json.format).toBeUndefined()
 
@@ -497,7 +489,7 @@ describe("document application services", () => {
     it("drops hand styling from agent writes and reports it", async () => {
       const repository = await MemoryDocumentRepository.create()
       const service = createDocumentOperationService({ repository })
-      const result = await service.apply(cloudEnvelope("agent-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], repository.revision, repository.serverVersion), ACTOR)
+      const result = await service.apply(envelopeFor("agent-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], repository.revision), ACTOR)
       expect(result.ok).toBe(true)
       expect(repository.document.content[1]).toEqual({ id: "loud", type: "p", children: [{ text: "Loud", bold: true }] })
       expect(result.ok && result.diagnostics.map((diagnostic) => [diagnostic.code, diagnostic.path])).toEqual([["design-style-dropped", ["loud"]]])
@@ -505,12 +497,12 @@ describe("document application services", () => {
 
     it("keeps styling written by people and by restores", async () => {
       const website = await MemoryDocumentRepository.create()
-      await createDocumentOperationService({ repository: website }).apply(cloudEnvelope("person-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], website.revision, website.serverVersion), { source: "website", principalId: "user-1" })
+      await createDocumentOperationService({ repository: website }).apply(envelopeFor("person-style", [{ name: "insertNodes", args: { nodes: [styled], afterId: "paragraph-1" } }], website.revision), { source: "website", principalId: "user-1" })
       expect(website.document.content[1]).toEqual(styled)
 
       const restored = await MemoryDocumentRepository.create()
       const state = { content: [styled], title: "Draft", publishing: {}, variables: [] }
-      await createDocumentOperationService({ repository: restored }).apply(cloudEnvelope("restore", [{ name: "replaceDocumentState", args: { state } }], restored.revision, restored.serverVersion), ACTOR)
+      await createDocumentOperationService({ repository: restored }).apply(envelopeFor("restore", [{ name: "replaceDocumentState", args: { state } }], restored.revision), ACTOR)
       expect(restored.document.content[0]).toEqual(styled)
     })
   })

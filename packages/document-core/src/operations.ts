@@ -263,11 +263,15 @@ export function generateNativeDocumentOperation(
     return extended ?? rejected(`Unsupported document operation: ${name}`)
   }
   if (name === "importBibtex") return generateImportBibtex(rawArgs, state)
+  let cleared: string[] = []
   if (name === "setPublishing" && rawArgs.publishing && typeof rawArgs.publishing === "object") {
     // Theme and style get their own messages: they list what is allowed instead of a schema path.
     const requested = rawArgs.publishing as Record<string, unknown>
     const issues = styleIssues(requested.theme, requested.style)
     if (issues.length > 0) return rejected(issues.map((issue) => issue.message).join(" "))
+    // null removes a setting (JSON cannot carry undefined); headingNumbering has its own handling below.
+    cleared = Object.keys(requested).filter((key) => requested[key] === null && key !== "headingNumbering")
+    if (cleared.length > 0) rawArgs = { ...rawArgs, publishing: Object.fromEntries(Object.entries(requested).filter(([key]) => !cleared.includes(key))) }
   }
   const parsedArguments = NATIVE_DOCUMENT_OPERATION_ARGUMENT_SCHEMAS[name].safeParse(rawArgs)
   if (!parsedArguments.success) {
@@ -378,6 +382,7 @@ export function generateNativeDocumentOperation(
       if (!parsed.success) return rejected("Invalid publishing settings")
       const merged: PublishingSettings = { ...state.publishing, ...parsed.data }
       if (numberingOff) delete merged.headingNumbering
+      for (const key of cleared) delete (merged as Record<string, unknown>)[key]
       return { success: true, operation: { type: "setPublishing", publishing: merged } }
     }
     case "setVariables": {

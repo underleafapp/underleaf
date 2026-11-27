@@ -70,6 +70,7 @@ export function buildPreamble(ctx: LatexContext): string {
     ["xcolor", "\\usepackage{xcolor}"], ["cancel", "\\usepackage{cancel}"], ["mathrsfs", "\\usepackage{mathrsfs}"], ["mhchem", "\\usepackage[version=4]{mhchem}"],
   ]
   for (const [name, line] of optional) if (used.has(name)) lines.push(line)
+  if (used.has("underleaf-f-macro")) lines.push("\\providecommand{\\f}[2]{#1(#2)}")
   if (used.has("natbib")) lines.push(`\\usepackage[${bibliographyStyle(ctx.numbering.citationStyle).natbibOptions}]{natbib}`)
   lines.push("\\usepackage[hidelinks]{hyperref}")
   if (title.trim() && pdfString(title)) lines.push(`\\hypersetup{pdftitle={${pdfString(title)}}}`)

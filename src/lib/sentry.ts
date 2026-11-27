@@ -1,11 +1,13 @@
 import * as Sentry from "@sentry/react"
+import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 const APP_VERSION = "1.0.0"
 
 export function initSentry() {
-  if (!SENTRY_DSN) return
+  // Crash reports follow the analytics choice (`underleaf telemetry` in the app).
+  if (!SENTRY_DSN || isAnalyticsOptedOut()) return
 
   Sentry.init({
     dsn: SENTRY_DSN,
