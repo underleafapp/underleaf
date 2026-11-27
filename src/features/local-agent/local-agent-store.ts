@@ -1,9 +1,12 @@
 import { create } from 'zustand';
-import { LOCAL_AGENT_IDS, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
+import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_IDS, isLocalAgentModel, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
 import { runLocalAgent } from './local-agent-client';
 
 const AGENT_KEY = 'underleaf:local-agent';
+const MODELS_KEY = 'underleaf:local-agent-models';
+
+type AgentModels = Record<LocalAgentId, string>;
 
 export interface AgentStep {
   id: string;
@@ -54,6 +57,8 @@ export function applyAgentEvent(turn: AgentTurn, event: LocalAgentEvent): AgentT
 
 interface LocalAgentState {
   agent: LocalAgentId;
+  /** The model (or thinking effort) picked for each agent. */
+  models: AgentModels;
   /** The editor session the conversation belongs to; another file starts a new one. */
   liveSessionId?: string;
   /** The agent's conversation id, sent back so a follow-up keeps its context. */
@@ -64,6 +69,8 @@ interface LocalAgentState {
   /** Bumped to ask the composer to take focus. */
   focusRequest: number;
   setAgent(agent: LocalAgentId): void;
+  /** Takes effect from the next request; the conversation carries on. */
+  setModel(model: string): void;
   send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'>): Promise<void>;
   stop(): void;
   reset(): void;
@@ -79,6 +86,18 @@ function storedAgent(): LocalAgentId {
   }
 }
 
+function storedModels(): AgentModels {
+  const models = Object.fromEntries(LOCAL_AGENT_IDS.map((id) => [id, LOCAL_AGENT_DEFAULT_MODEL])) as AgentModels;
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(MODELS_KEY) ?? '{}') as Record<string, unknown>;
+    for (const id of LOCAL_AGENT_IDS) {
+      const value = stored[id];
+      if (typeof value === 'string' && isLocalAgentModel(id, value)) models[id] = value;
+    }
+  } catch { /* defaults */ }
+  return models;
+}
+
 /**
  * The agent panel's conversation. It lives outside the panel so a run keeps
  * going while another tab is open. Nothing is stored: the agents keep their
@@ -86,6 +105,7 @@ function storedAgent(): LocalAgentId {
  */
 export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   agent: storedAgent(),
+  models: storedModels(),
   turns: [],
   running: false,
   focusRequest: 0,
@@ -95,10 +115,18 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     // Each agent has its own conversation; switching starts a new one.
     set({ agent, resume: undefined, turns: [] });
   },
+  setModel(model) {
+    const { agent, models } = get();
+    if (!isLocalAgentModel(agent, model)) return;
+    const next = { ...models, [agent]: model };
+    try { window.localStorage.setItem(MODELS_KEY, JSON.stringify(next)); } catch { /* remembered for this visit only */ }
+    set({ models: next });
+  },
   async send({ sessionId, prompt, selection }) {
     if (get().running) return;
     if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [] });
-    const { agent, resume } = get();
+    const { agent, resume, models } = get();
+    const model = models[agent];
     const controller = new AbortController();
     const id = crypto.randomUUID();
     const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running' };
@@ -108,7 +136,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
       set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
     };
     try {
-      await runLocalAgent({ agent, sessionId, prompt, ...(resume ? { resume } : {}), ...(selection ? { selection } : {}) }, update, controller.signal);
+      await runLocalAgent({ agent, sessionId, prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(resume ? { resume } : {}), ...(selection ? { selection } : {}) }, update, controller.signal);
       // A stream cut short without a `done` (the editor server stopped).
       update({ type: 'done', ok: false, error: 'The connection to the editor closed before the agent finished.' });
     } catch (error) {

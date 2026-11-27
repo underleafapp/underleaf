@@ -4,7 +4,6 @@ import type { DocumentRepository, RepositoryDocument, OperationActor, OperationS
 import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { captureDocumentAssets, documentImageReferences } from "./capture"
 import { canRenderImageDirectly, normalizeImageBytes } from "./normalize"
-import { AuthService } from "../auth/service"
 import { RuntimeError, checkAbort } from "../errors"
 import { fileDigest } from "../files/io"
 
@@ -66,15 +65,15 @@ async function prepareImage(
 }
 
 export class AssetService implements AssetServicePort {
-  constructor(private readonly root: string, private readonly repository: DocumentRepository, private readonly operations: DocumentOperationService, private readonly auth: AuthService) {}
+  constructor(private readonly root: string, private readonly repository: DocumentRepository, private readonly operations: DocumentOperationService) {}
   private async snapshot(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument> {
-    const value = await this.repository.read(target, undefined, signal)
+    const value = await this.repository.read(target, signal)
     if (value.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The document could not be read.")
     return value.snapshot
   }
   async list(request: Parameters<AssetServicePort["list"]>[0], signal?: AbortSignal) {
     const snapshot = await this.snapshot(request.target, signal)
-    const captured = await captureDocumentAssets(snapshot.document, request.target, { root: this.root, auth: this.auth, signal })
+    const captured = await captureDocumentAssets(snapshot.document, request.target, { root: this.root, signal })
     const start = request.cursor ? captured.findIndex(asset => asset.assetId === request.cursor) + 1 : 0
     if (request.cursor && !start) throw new RuntimeError("INVALID_INPUT", "The asset list changed. Restart the list.")
     const assets: AssetReference[] = captured.slice(start, start + request.limit).map(({ bytes, ...metadata }) => ({ ...metadata, byteLength: bytes.byteLength }))
@@ -83,7 +82,7 @@ export class AssetService implements AssetServicePort {
   }
   async read(request: Parameters<AssetServicePort["read"]>[0], signal?: AbortSignal) {
     const snapshot = await this.snapshot(request.target, signal)
-    const asset = (await captureDocumentAssets(snapshot.document, request.target, { root: this.root, auth: this.auth, signal })).find(value => value.assetId === request.assetId)
+    const asset = (await captureDocumentAssets(snapshot.document, request.target, { root: this.root, signal })).find(value => value.assetId === request.assetId)
     if (!asset) throw new RuntimeError("ASSET_MISSING", "The selected asset is no longer in this document.")
     const { bytes, ...metadata } = asset
     return { asset: { ...metadata, byteLength: bytes.byteLength }, bytes }

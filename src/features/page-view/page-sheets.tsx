@@ -19,7 +19,7 @@ export function PageSheets({ count, geometry, publishing, title, hasCover }: Pag
   // 4mm between the text area and a margin box, as in the `@page` rules.
   const offset = (4 * 96) / 25.4
   // Print draws the watermark as each page's background (print-css); a sheet shows the same image.
-  const watermark = publishing?.watermark?.trim().slice(0, 24).toUpperCase()
+  const watermark = Array.from(publishing?.watermark?.trim() ?? '').slice(0, 24).join('').toUpperCase()
   const watermarkImage = watermark ? `url("${watermarkDataUri(watermark)}") center / 100% 100% no-repeat` : undefined
   return (
     <div aria-hidden="true" contentEditable={false} className="pointer-events-none absolute inset-0 select-none">

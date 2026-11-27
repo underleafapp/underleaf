@@ -102,10 +102,12 @@ export async function openLocalFileRoom(options: {
       lastContent = key
       const bytes = encode(parsed.data)
       writing = writing.then(async () => {
+        const writtenBefore = lastWritten
         lastWritten = fileDigest(bytes)
         let before: Uint8Array | undefined
         try { before = await readBoundedFile(file) } catch { before = undefined }
-        await writeAtomicFile(file, bytes, { overwrite: true })
+        // The file still holds what was there: the watcher must not read it as an outside change.
+        try { await writeAtomicFile(file, bytes, { overwrite: true }) } catch (error) { lastWritten = writtenBefore; throw error }
         // Editor saves fold into one version per editing session.
         await recordLocalVersion(file, {
           bytes,
@@ -114,7 +116,13 @@ export async function openLocalFileRoom(options: {
           summary: "Edited in the editor",
           coalesce: true,
         }).catch(() => undefined)
-      }).catch((error: unknown) => report(`The file could not be written: ${error instanceof Error ? error.message : String(error)}`))
+      }).catch((error: unknown) => {
+        const message = `The file could not be written: ${error instanceof Error ? error.message : String(error)}`
+        report(message)
+        room.reportSaveError(message)
+        // Write the next snapshot even if its content is the same.
+        lastContent = ""
+      })
     },
   })
 

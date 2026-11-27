@@ -9,7 +9,6 @@ import {
   assertImageDecodable,
   HEIC_UNSUPPORTED_MESSAGE,
 } from "./image-compression"
-import { validateImageFile, isImageFile } from "./validation"
 
 const mockCompress = vi.hoisted(() => vi.fn())
 vi.mock("browser-image-compression", () => ({
@@ -73,39 +72,6 @@ function setupCanvasMock() {
 }
 
 describe("Image Processing & Upload Pipeline Adversarial Tests", () => {
-  describe("validateImageFile & isImageFile boundary & security tests", () => {
-    it("rejects files exceeding 20MB limit", () => {
-      const hugeFile = new File([new ArrayBuffer(21 * 1024 * 1024)], "huge.png", { type: "image/png" })
-      expect(validateImageFile(hugeFile)).toBe("Image must be smaller than 20MB")
-    })
-
-    it("rejects non-image files masquerading as images", () => {
-      const htmlFile = new File(["<script>alert(1)</script>"], "payload.html", { type: "text/html" })
-      expect(validateImageFile(htmlFile)).toContain("Unsupported image type")
-
-      const exeFile = new File(["MZ..."], "virus.exe", { type: "application/x-msdownload" })
-      expect(validateImageFile(exeFile)).toContain("Unsupported image type")
-    })
-
-    it("accepts all supported image formats across extensions and MIME types", () => {
-      const validCases = [
-        new File(["dummy"], "photo.jpg", { type: "image/jpeg" }),
-        new File(["dummy"], "photo.jpeg", { type: "image/jpeg" }),
-        new File(["dummy"], "photo.png", { type: "image/png" }),
-        new File(["dummy"], "anim.gif", { type: "image/gif" }),
-        new File(["dummy"], "modern.webp", { type: "image/webp" }),
-        new File(["dummy"], "vector.svg", { type: "image/svg+xml" }),
-        new File(["dummy"], "iphone.heic", { type: "image/heic" }),
-        new File(["dummy"], "iphone.heif", { type: "image/heif" }),
-      ]
-
-      for (const file of validCases) {
-        expect(isImageFile(file)).toBe(true)
-        expect(validateImageFile(file)).toBeNull()
-      }
-    })
-  })
-
   describe("getTargetWidth extreme math bounds", () => {
     it("never returns values smaller than 100 or larger than naturalWidth", () => {
       expect(getTargetWidth(100, 1920, 160, 200)).toBe(1260)

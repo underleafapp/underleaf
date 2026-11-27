@@ -144,12 +144,6 @@ async function createZip(entries: readonly { path: string; bytes: Uint8Array }[]
   })
 }
 
-function assertTargetMatchesDocument(request: RenderRequest, document: UnderleafDocument): void {
-  if (request.target.kind === "cloud" && request.target.documentId !== document.id) {
-    throw new RuntimeError("WRONG_TARGET", "The captured document id does not match the selected target.")
-  }
-}
-
 async function validateCapture(request: RenderRequest, context?: OperationContext): Promise<UnderleafDocument> {
   checkAbort(context?.signal)
   const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(request.capture.document)
@@ -157,7 +151,6 @@ async function validateCapture(request: RenderRequest, context?: OperationContex
     const issue = parsed.error.issues[0]
     throw new RuntimeError("DOCUMENT_INVALID", `The captured V2 document is invalid${issue ? `: ${issue.message}` : "."}`)
   }
-  assertTargetMatchesDocument(request, parsed.data)
   const actualRevision = await documentRevision(parsed.data)
   if (actualRevision !== request.capture.revision) {
     throw new RuntimeError("STALE_REVISION", "The document capture does not match its declared revision.")

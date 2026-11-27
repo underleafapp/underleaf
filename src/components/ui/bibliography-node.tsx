@@ -136,7 +136,7 @@ export function BibliographyElement(props: PlateElementProps) {
             />
           )}
           {!readOnly && (
-            <div className={cn('flex items-center gap-0.5', !panel && editing === null && 'opacity-0 transition-opacity duration-150 group-hover/bib:opacity-100 group-focus-within/bib:opacity-100 max-md:opacity-100 motion-reduce:transition-none')}>
+            <div className={cn('flex items-center gap-0.5', !panel && editing === null && 'opacity-0 transition-opacity duration-150 group-hover/bib:opacity-100 group-focus-within/bib:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none')}>
               <Select value={style} onValueChange={(next) => { if (next) commit({ style: next }); }}>
                 <SelectTrigger {...uiProps} size="sm" aria-label="Citation style" className="h-7 gap-1 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground dark:bg-transparent">
                   <SelectValue>{STYLE_LABELS[style] ?? style}</SelectValue>
@@ -167,7 +167,7 @@ export function BibliographyElement(props: PlateElementProps) {
         ) : (
           <>
             {!primary && <p role="status" className="mb-2 text-xs text-destructive">Only the first bibliography in the document is rendered.</p>}
-            {primary && uncited > 0 && <p role="status" className="mb-2 text-xs text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/bib:opacity-100 max-md:opacity-100">{uncited} {uncited === 1 ? 'entry is' : 'entries are'} never cited and will not appear in the PDF.</p>}
+            {primary && uncited > 0 && <p role="status" className="mb-2 text-xs text-muted-foreground">{uncited} {uncited === 1 ? 'entry is' : 'entries are'} never cited and will not appear in the PDF.</p>}
             {entries!.length === 0 && editing !== 'new' && <p className="text-muted-foreground">No entries yet. Only cited entries appear in the PDF.</p>}
             <ul className="space-y-1">
               {entries!.map((entry) => {
@@ -189,8 +189,8 @@ export function BibliographyElement(props: PlateElementProps) {
                         <span className="w-6 shrink-0 text-xs tabular-nums text-muted-foreground" title={position ? (numeric ? 'Citation number' : 'Cited') : 'Never cited'}>{position && numeric ? position : position ? '•' : '–'}</span>
                         {/* The entry as the chosen style prints it. */}
                         <span className="min-w-0 flex-1">{bibliographyRunsText(formatBibliographyRuns(entry, style as CitationStyle))}</span>
-                        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground group-hover:inline">{entry.key}</span>
-                        {!readOnly && <Button {...uiProps} type="button" variant="ghost" size="sm" aria-label={`Edit ${entry.key}`} onClick={() => setEditing(entry.key)} className={`${toolbarButton} opacity-0 group-hover:opacity-100 focus-visible:opacity-100`}>Edit</Button>}
+                        <span className="invisible shrink-0 font-mono text-xs text-muted-foreground group-hover:visible pointer-coarse:visible">{entry.key}</span>
+                        {!readOnly && <Button {...uiProps} type="button" variant="ghost" size="sm" aria-label={`Edit ${entry.key}`} onClick={() => setEditing(entry.key)} className={`${toolbarButton} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100`}>Edit</Button>}
                       </div>
                     )}
                   </li>

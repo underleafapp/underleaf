@@ -1,6 +1,5 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiCredentials, getApiUrl } from '@/lib/api-url';
-import { useAuthStore } from '@/lib/auth-store';
 import type { Value } from 'platejs';
 import { captureEditorTarget } from '../selection-target';
 import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
@@ -17,12 +16,10 @@ export async function requestInlineAi(
   text: string,
   options: RunAiOptions
 ): Promise<string> {
-  const userId = useAuthStore.getState().effectiveUserId;
   const res = await fetch(getApiUrl('/api/inline-ai'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-user-id': userId,
     },
     credentials: getApiCredentials(),
     body: JSON.stringify({

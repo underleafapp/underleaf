@@ -197,7 +197,10 @@ function MermaidElementBase({
                 </Button>
               )}
 
-              {renderError ? (
+              {!localSource.trim() ? (
+                // Clearing the source to start again is not an error.
+                <div className="text-xs text-muted-foreground">Write Mermaid source to draw a diagram</div>
+              ) : renderError ? (
                 <div className="flex flex-col items-center gap-1.5 text-destructive p-3 text-center">
                   <AlertTriangle className="size-5" />
                   <p className="text-xs font-medium">{renderError}</p>

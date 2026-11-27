@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { useAuthStore } from "@/lib/auth-store"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/image-compression", async () => {
   const actual = await vi.importActual<typeof import("@/lib/image-compression")>("@/lib/image-compression")
@@ -10,10 +9,6 @@ vi.mock("@/lib/image-compression", async () => {
 })
 
 describe("uploadWithRetry fragile status handling", () => {
-  beforeEach(() => {
-    useAuthStore.setState({ effectiveUserId: "test-user-id" })
-  })
-
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()

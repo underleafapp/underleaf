@@ -99,7 +99,7 @@ function ChartElementBase({
 
   const addSeries = () => updateData(labels, [...datasets, { label: `Series ${datasets.length + 1}`, data: labels.map(() => 0) }]);
   const renameSeries = (index: number, label: string) => updateData(labels, datasets.map((dataset, i) => i === index ? { ...dataset, label } : dataset));
-  const removeSeries = (index: number) => updateData(labels, datasets.filter((_, i) => i !== index));
+  const removeSeries = (index: number) => datasets.length > 1 && updateData(labels, datasets.filter((_, i) => i !== index));
 
   return (
     <PlateElement

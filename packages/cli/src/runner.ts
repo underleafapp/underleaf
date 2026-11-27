@@ -9,6 +9,9 @@ import { connectClaude, connectCodex } from "./commands/connect"
 import { underleafLauncher } from "./launcher"
 import { runSetup } from "./commands/setup"
 import { runUpdate, versionResult } from "./commands/update"
+import { runTelemetry } from "./commands/telemetry"
+import { defaultConfigDirectory } from "@underleaf/runtime-node/cache-directory"
+import { TELEMETRY_NOTICE, telemetryStatus } from "@underleaf/runtime-node/telemetry/settings"
 import { buildInfo } from "./distribution/build-info"
 import { updateNotice } from "./distribution/update-notice"
 
@@ -17,6 +20,9 @@ const STANDALONE_COMMANDS: Readonly<Record<string, (args: ParsedArguments) => Pr
   setup: args => runSetup(args),
   update: args => runUpdate(args),
   version: async () => versionResult(),
+  telemetry: args => runTelemetry(args),
+  "telemetry on": args => runTelemetry(args),
+  "telemetry off": args => runTelemetry(args),
 }
 import { renderCommands } from "./commands/render"
 import { systemCommands } from "./commands/system"
@@ -30,7 +36,7 @@ export interface CliRunnerOptions {
   argv?: readonly string[]
   io?: CliIO
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
-  createRuntime?: (options: { projectRoot: string; source: "cli"; agentLauncher?: readonly string[] }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
+  createRuntime?: (options: { projectRoot: string; source: "cli"; agentLauncher?: readonly string[]; editorTelemetry?: { installId: string; version: string } }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
 }
 
@@ -46,19 +52,16 @@ const EXIT_STATUS: Readonly<Record<AgentErrorCode, number>> = {
   TARGET_REQUIRED: 2,
   TARGET_NOT_FOUND: 4,
   WRONG_TARGET: 4,
-  AUTH_REQUIRED: 3,
   FORBIDDEN: 3,
   CAPABILITY_UNAVAILABLE: 2,
   STALE_REVISION: 4,
   CONFLICT: 4,
   BUSY: 4,
   ASSET_MISSING: 4,
-  QUOTA_EXCEEDED: 6,
   RENDER_FAILED: 6,
   TIMEOUT: 7,
   CANCELLED: 8,
   COMMIT_UNKNOWN: 5,
-  VERSION_NOT_YET_VISIBLE: 5,
   OPERATION_ID_REUSED: 4,
   DOCUMENT_INVALID: 4,
   STORAGE_UNAVAILABLE: 5,
@@ -180,7 +183,9 @@ async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void
 
 /** Run one CLI command without taking ownership of process exit. */
 export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
-  const argv = guideTopicAsFlag(options.argv ?? process.argv.slice(2))
+  const given = options.argv ?? process.argv.slice(2)
+  // `underleaf` on its own in a terminal opens the app on this folder.
+  const argv = guideTopicAsFlag(given.length === 0 && !options.io && process.stdin.isTTY && process.stdout.isTTY ? ["open"] : given)
   const io = options.io ?? defaultIO()
   const earlyJson = requestsJson(argv)
 
@@ -258,8 +263,10 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   let ownedRuntime: (UnderleafAgentRuntime & { close?: () => Promise<void> }) | undefined
   try {
     // The editor `open` serves can start Claude Code or Codex, which need this CLI's MCP server.
-    const agentLauncher = commandName(args) === "open" ? underleafLauncher() : undefined
-    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli", ...(agentLauncher ? { agentLauncher } : {}) })
+    const opening = commandName(args) === "open"
+    const agentLauncher = opening ? underleafLauncher() : undefined
+    const editorTelemetry = opening && !options.runtime ? await editorAnalytics(io) : undefined
+    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli", ...(agentLauncher ? { agentLauncher } : {}), ...(editorTelemetry ? { editorTelemetry } : {}) })
     if (!options.runtime) ownedRuntime = runtime
     const actor = actorForCli(runtime)
     const result = await handler({ runtime, actor, io, args, ...(options.signal ? { signal: options.signal } : {}) })
@@ -275,6 +282,17 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
     await ownedRuntime?.close?.().catch((error: unknown) => {
       io.writeStderr(`The runtime did not close cleanly: ${error instanceof Error ? error.message : "unknown error"}\n`)
     })
+  }
+}
+
+/** The editor's analytics identity, when allowed; prints the notice the first time. */
+async function editorAnalytics(io: CliIO): Promise<{ installId: string; version: string } | undefined> {
+  try {
+    const status = await telemetryStatus(defaultConfigDirectory())
+    if (status.showNotice) io.writeStderr(`${TELEMETRY_NOTICE}\n`)
+    return status.enabled ? { installId: status.installId, version: buildInfo().version } : undefined
+  } catch {
+    return undefined
   }
 }
 

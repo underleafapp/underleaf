@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
 import { useDrop } from 'react-dnd';
-import { NativeTypes } from 'react-dnd-html5-backend';
 import { resolveTheme } from '@underleaf/document-core/theme';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
@@ -8,7 +7,7 @@ import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/b
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
-import { insertDroppedFiles } from '@/components/editor/plugins/dnd-kit';
+import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
 import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
@@ -44,7 +43,7 @@ const DESK_GUTTER_PX = 12;
 const ZOOM_CONTROL_MIN_DESK_PX = 960;
 
 /**
- * Scale and left edge of the page on a desk `deskWidth` wide, keeping `leftReserve` free.
+ * Scale and left edge of the page on a desk `deskWidth` wide, centered in the part right of `leftReserve`.
  * `chosenZoom` is the person's zoom; without one the page fits the desk, never above 100%.
  * A page zoomed wider than the desk starts at the left edge and the desk scrolls sideways.
  */
@@ -54,7 +53,10 @@ export function placePage(deskWidth: number, pageWidth: number, leftReserve: num
   const left = Math.max(DESK_GUTTER_PX, leftReserve);
   const zoom = chosenZoom ?? Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
   const width = pageWidth * zoom;
-  return { zoom, pageLeft: Math.max(left, (deskWidth - width) / 2) };
+  // Centered in the desk left free beside the outline, so it stays centered
+  // between the outline and the side panel. Whole pixels, so the paper's edges
+  // and text are not drawn at a half pixel.
+  return { zoom, pageLeft: Math.round(left + Math.max(0, (deskWidth - left - DESK_GUTTER_PX - width) / 2)) };
 }
 
 /**
@@ -72,15 +74,14 @@ export function DocumentEditorCanvas({
   leftReservePx = 0,
   onPagePlaced,
 }: DocumentEditorCanvasProps) {
-  const [, dropRef] = useDrop<{ files: File[] }>(() => ({
-    accept: NativeTypes.FILE,
+  // Each block is a drop target for its own box only. The canvas catches
+  // everything released outside them (the handle column, the space between
+  // blocks and pages, the desk) and places it beside the nearest block.
+  const [, dropRef] = useDrop<Parameters<typeof dropOutsideBlocks>[1]>(() => ({
+    accept: DESK_DROP_TYPES,
     canDrop: () => !isMutationLocked && !readOnly,
-    drop: (item, monitor) => {
-      // Block targets handle precise placement. The canvas also accepts files
-      // in the blank space below the last block, without inserting them twice.
-      if (monitor.didDrop()) return;
-      insertDroppedFiles(editor, Array.from(item.files ?? []));
-    },
+    hover: (item, monitor) => hoverOutsideBlocks(editor, item, monitor),
+    drop: (item, monitor) => dropOutsideBlocks(editor, item, monitor),
   }), [editor, isMutationLocked, readOnly]);
   const setCanvasRef = useCallback((node: HTMLDivElement | null) => {
     setScrollContainerRef(node);
@@ -99,7 +100,7 @@ export function DocumentEditorCanvas({
   const darkPaper = useMemo(() => resolveTheme(publishing).dark, [publishing]);
 
   // The page sits centered on the desk. With the outline docked on the left it
-  // slides right to stay clear of it, and only when that is not enough is it
+  // is centered in the space right of it, and only when that is too narrow is it
   // scaled down. Only a page the person zoomed past the desk scrolls sideways.
   const [deskWidth, setDeskWidth] = useState(0);
   useEffect(() => {
@@ -156,6 +157,18 @@ export function DocumentEditorCanvas({
   }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
+  // The sheet is scaled with a transform, which leaves its layout box at full
+  // size, so the column holding it takes the scaled height from it.
+  const [sheetHeight, setSheetHeight] = useState(0);
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setSheetHeight(sheet.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, []);
   const pageCount = usePageLayout({
     editor,
     sheetRef,
@@ -181,12 +194,15 @@ export function DocumentEditorCanvas({
     >
       <style>{sheetCss}</style>
       {/* Bottom room so the last page clears the floating toolbar. */}
-      <main className="pt-6 pb-28" style={{ width: geometry.widthPx * zoom, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className="pt-6 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 8.5rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
           data-dark-paper={darkPaper || undefined}
-          style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), zoom }}
+          // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,
+          // and WebKit (the Mac app) rounds each line there, so lines crept against
+          // the pages as the zoom changed. A transform keeps print layout at every zoom.
+          style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
           <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} />

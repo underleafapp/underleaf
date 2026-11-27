@@ -25,6 +25,8 @@ const FORBIDDEN = new Set([
 ])
 const PACKAGE_FOR: Readonly<Record<string, string>> = {
   cancel: "cancel", bcancel: "cancel", xcancel: "cancel", cancelto: "cancel",
+  // Not a package: the \f macro the editor's KaTeX defines (equationRenderOptions), written into the preamble.
+  f: "underleaf-f-macro",
   mathscr: "mathrsfs", ce: "mhchem", pu: "mhchem", textcolor: "xcolor", color: "xcolor", colorbox: "xcolor", fcolorbox: "xcolor",
 }
 

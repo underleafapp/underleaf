@@ -1,6 +1,5 @@
 import type { PlateEditor } from "platejs/react"
-import type { PublishingSettings, VariableDefinition } from "./schema"
-import type { DocumentSnapshotData } from "./snapshot-repository"
+import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
 import { isDocumentEditingLocked, useDocumentStore } from "./store"
 import { migrateDocumentContent } from "./migration"
 
@@ -15,6 +14,14 @@ export interface MetadataUndoEntry {
     publishing: PublishingSettings
     variables: VariableDefinition[]
   }
+}
+
+/** A document's persisted fields: what a version holds and what a restore applies. */
+export interface DocumentSnapshotData {
+  content: UnderleafDocument["content"]
+  title: string
+  publishing: PublishingSettings
+  variables: VariableDefinition[]
 }
 
 const WRAPPED_EDITORS = new WeakSet<object>()

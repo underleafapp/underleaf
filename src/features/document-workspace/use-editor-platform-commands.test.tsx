@@ -9,8 +9,8 @@ import { useEditorPlatformCommands } from "./use-editor-platform-commands"
 
 afterEach(resetDocumentStore)
 
-describe("platform commands on unavailable documents", () => {
-  it.each(["trashed", "deleted"] as const)("preserves %s content through shortcuts and menu actions while allowing export", availability => {
+describe("platform commands on a locked document", () => {
+  it("preserves content through shortcuts and menu actions while allowing export", () => {
     const editor = createPlateEditor({ plugins: [ParagraphPlugin, BlockSelectionPlugin], value: [
       { id: "first", type: "p", children: [{ text: "Preserved first block" }] },
       { id: "second", type: "p", children: [{ text: "Preserved second block" }] },
@@ -24,7 +24,7 @@ describe("platform commands on unavailable documents", () => {
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
       editor, saveNow, setExportOpen, setVersionHistoryOpen: vi.fn(), setOutlineOpen: vi.fn(),
     }))
-    act(() => useDocumentStore.getState().setRemoteAvailability(availability))
+    act(() => useDocumentStore.getState().setMutationLocked(true))
     act(() => {
       result.current.execute(EDITOR_ACTIONS.duplicateBlocks.id)
       result.current.execute(EDITOR_ACTIONS.moveBlockUp.id)

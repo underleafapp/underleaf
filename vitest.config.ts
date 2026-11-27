@@ -13,7 +13,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
-      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",
@@ -32,15 +32,6 @@ export default defineConfig({
         test: { name: "packages", include: ["packages/**/*.test.{ts,tsx}"], environment: "node", globals: true, testTimeout: 30_000,
           // The shipped Node bundle resolves this upstream package's extensionless ESM imports.
           server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
-        },
-      },
-      {
-        resolve: { alias },
-        test: {
-          name: "functions",
-          include: ["functions/**/*.test.{ts,tsx}"],
-          environment: "node",
-          globals: true,
         },
       },
       {

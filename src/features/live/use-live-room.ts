@@ -6,11 +6,9 @@ import { RoomConnection, type RoomSocket } from "@underleaf/live-room/client"
 import { contentRoot, metadataMap } from "@underleaf/live-room/document"
 import type { RoomStatus } from "@underleaf/live-room/protocol"
 import { canonicalJson } from "@underleaf/document-core/digest"
-import { useAuthStore } from "@/lib/auth-store"
 import { useDocumentStore } from "@/editor/document/store"
 import { logger } from "@/lib/client-logger"
 import type { CursorData } from "@/features/live/remote-cursors"
-import { isLocalMode } from "@/lib/product-mode"
 
 /** Live editing is on unless explicitly disabled; tests never open sockets. */
 export function liveEditingEnabled(): boolean {
@@ -19,7 +17,7 @@ export function liveEditingEnabled(): boolean {
 
 const PRESENCE_COLORS = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#7c3aed", "#0891b2"]
 
-/** A stable colour per account, so a teammate looks the same in every tab. */
+/** A stable colour per participant, so the same person looks the same in every tab. */
 export function presenceColor(userId: string): string {
   return PRESENCE_COLORS[Math.abs([...userId].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) | 0, 0)) % PRESENCE_COLORS.length]!
 }
@@ -70,27 +68,25 @@ function bindMetadata(ydoc: Y.Doc): () => void {
 }
 
 /**
- * Join the open document's room. Once the first sync completes, Plate is
- * bound to the room's Y.Doc and the room owns persistence. If the room can't
- * be reached the REST autosave path stays in charge.
+ * Join the open file's room. Once the first sync completes, Plate is bound to
+ * the room's Y.Doc and the room owns persistence: it writes the file.
  */
 export function useLiveRoom(editor: PlateEditor): void {
   const documentId = useDocumentStore((state) => state.id)
   const loaded = useDocumentStore((state) => state.isLoaded)
   const failed = useDocumentStore((state) => state.errorReason !== null)
   const sessionId = useDocumentStore((state) => state.live.sessionId)
-  const user = useAuthStore((state) => state.user)
 
   useEffect(() => {
-    if (!liveEditingEnabled() || !loaded || failed || !documentId || (!user && !isLocalMode())) return
-    const path = sessionId ? `/api/live/sessions/${encodeURIComponent(sessionId)}/connect` : `/api/live/documents/${encodeURIComponent(documentId)}`
+    if (!liveEditingEnabled() || !loaded || failed || !documentId || !sessionId) return
+    const path = `/api/live/sessions/${encodeURIComponent(sessionId)}/connect`
     const ydoc = new Y.Doc()
     const store = useDocumentStore.getState()
     let bound = false
     let unbindMetadata: (() => void) | undefined
     store.setLiveMode("connecting")
-    // The local editor has no account; it is the only person in its room.
-    const cursorData: CursorData = user ? { name: user.name || user.email, color: presenceColor(user.id) } : { name: "You", color: presenceColor("local") }
+    // Each tab on this computer joins as "You"; agents join as themselves.
+    const cursorData: CursorData = { name: "You", color: presenceColor("local") }
 
     const connection = new RoomConnection({
       ydoc,
@@ -115,7 +111,7 @@ export function useLiveRoom(editor: PlateEditor): void {
         if (state === "connected" && bound) useDocumentStore.getState().setLive({ message: null })
         if (state !== "disconnected") return
         if (!bound) {
-          // The room is unavailable: keep the REST autosave path.
+          // The room is unavailable: the session has ended.
           connection.destroy()
           useDocumentStore.getState().setLiveMode("off")
           return
@@ -133,5 +129,5 @@ export function useLiveRoom(editor: PlateEditor): void {
       ydoc.destroy()
       if (useDocumentStore.getState().id === documentId) useDocumentStore.getState().setLiveMode("off")
     }
-  }, [documentId, editor, failed, loaded, sessionId, user])
+  }, [documentId, editor, failed, loaded, sessionId])
 }

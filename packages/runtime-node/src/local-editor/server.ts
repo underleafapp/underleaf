@@ -8,10 +8,12 @@ import type { LiveFileSession } from "@underleaf/application-core/runtime"
 import { RuntimeError } from "../errors"
 import { resolveProjectPath } from "../files/paths"
 import { openLocalFileRoom, type LocalFileRoom } from "./file-room"
-import { editorShell, findEditorDirectory, serveStatic } from "./static-files"
+import { editorShell, findEditorDirectory, serveStatic, type EditorTelemetry } from "./static-files"
 import { handleLocalUpload, serveLocalAsset } from "./uploads"
 import { handleLocalHistory } from "./history-routes"
 import { createLocalAgentRoutes } from "./agent-routes"
+import { handleLocalFiles } from "./files-routes"
+import { handleInlineAi } from "./inline-ai-routes"
 import type { LocalAgentHost } from "../agent-host/host"
 
 /** Extra routes tried before the editor's own, e.g. the CLI live preview. */
@@ -32,6 +34,8 @@ export interface LocalEditorServerOptions {
   snapshotDelayMs?: number
   /** Lets the editor hand requests to Claude Code or Codex on this computer. */
   agents?: LocalAgentHost
+  /** When set, the editor sends anonymous usage analytics under this install id. */
+  telemetry?: EditorTelemetry
 }
 
 export interface LocalEditorServer {
@@ -55,9 +59,9 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 /**
  * The local editor: a loopback-only HTTP server that serves the web editor in
  * local mode and hosts one in-process live room per open file. It needs no
- * account. With `agents`, the editor can also start Claude Code or Codex on
- * the open file. Cloud features (sync, sharing, collaboration, inline AI) answer
- * with a clear "sign in at underleaf.xyz" error instead.
+ * account. It also serves the home screen's file list for its folder. With
+ * `agents`, the editor can start Claude Code or Codex on the open file and
+ * answer inline AI requests with them.
  */
 export async function startLocalEditorServer(options: LocalEditorServerOptions): Promise<LocalEditorServer> {
   const editorDirectory = await findEditorDirectory(options.editorDirectories)
@@ -104,10 +108,12 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     }
     if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return
     if (await agentRoutes.handle(request, response, url, rooms, sameOrigin(request))) return
+    if (await handleInlineAi(request, response, url, options.agents, sameOrigin(request))) return
+    if (await handleLocalFiles(request, response, url, { root: options.root, sameOrigin: sameOrigin(request), rooms: rooms.values(), openFile: (file) => openFile({ kind: "local", path: file }), closeFile: async (file) => { const room = byPath.get(file); if (room) await endRoom(room) } })) return
     if (url.pathname.startsWith("/api/")) {
-      // Telemetry and logging are dropped locally; everything else is a cloud feature.
+      // Client error logs stay on this computer.
       if (/^\/api\/log/.test(url.pathname)) { response.writeHead(204).end(); return }
-      json(response, 404, { error: "This feature needs an Underleaf account. Copy the file to the cloud with `underleaf push` and open it on underleaf.xyz.", code: "CLOUD_ONLY" })
+      json(response, 404, { error: "Not found" })
       return
     }
     if (method !== "GET" && method !== "HEAD") { json(response, 405, { error: "Method not allowed" }); return }
@@ -118,7 +124,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
       if (url.pathname.startsWith(prefix) && await serveStatic(response, directories, url.pathname.slice(prefix.length - 1), method, request.headers["accept-encoding"])) return
     }
     if (/\.[a-z0-9]+$/i.test(url.pathname)) { json(response, 404, { error: "Not found" }); return }
-    const shell = await editorShell(editorDirectory)
+    const shell = await editorShell(editorDirectory, options.telemetry)
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
     response.end(method === "HEAD" ? undefined : shell)
   }
@@ -177,19 +183,21 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     await room.close()
   }
 
+  async function openFile(target: Extract<DocumentTarget, { kind: "local" }>): Promise<LiveFileSession> {
+    const existing = byPath.get(await resolveProjectPath(options.root, target.path))
+    const room = existing ?? await openLocalFileRoom({ root: options.root, target, ...(options.onError ? { onError: options.onError } : {}), ...(options.snapshotDelayMs !== undefined ? { snapshotDelayMs: options.snapshotDelayMs } : {}) })
+    if (!existing) {
+      const again = byPath.get(room.path)
+      if (again) { await room.close(); return sessionHandle(again) }
+      rooms.set(room.sessionId, room)
+      byPath.set(room.path, room)
+    }
+    return sessionHandle(room)
+  }
+
   return {
     url: origin,
-    async openFile(target) {
-      const existing = byPath.get(await resolveProjectPath(options.root, target.path))
-      const room = existing ?? await openLocalFileRoom({ root: options.root, target, ...(options.onError ? { onError: options.onError } : {}), ...(options.snapshotDelayMs !== undefined ? { snapshotDelayMs: options.snapshotDelayMs } : {}) })
-      if (!existing) {
-        const again = byPath.get(room.path)
-        if (again) { await room.close(); return sessionHandle(again) }
-        rooms.set(room.sessionId, room)
-        byPath.set(room.path, room)
-      }
-      return sessionHandle(room)
-    },
+    openFile,
     session: (sessionId) => rooms.get(sessionId),
     async close() {
       agentRoutes.stopAll()

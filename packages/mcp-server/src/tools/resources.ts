@@ -1,13 +1,9 @@
 import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import type { ImportDestination } from "@underleaf/application-core/import"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { z } from "zod"
 
 const MAX_RESOURCE_BYTES = 512_000
 const PAGE_SCHEMA = z.object({
-  profile: z.string().trim().min(1).max(64).optional(),
-  documentId: z.string().trim().min(1).max(256).optional(),
   templateId: z.string().trim().min(1).max(256).optional(),
   reviewId: z.string().trim().min(1).max(256).optional(),
   artifactId: z.string().trim().min(1).max(256).optional(),
@@ -17,17 +13,6 @@ const PAGE_SCHEMA = z.object({
 
 /** Read-only URI resources reuse domain service access checks and impose a hard response cap. */
 export function registerUnderleafResources(server: McpServer, runtime: UnderleafAgentRuntime): void {
-  registerTemplate(server, "underleaf-document", "underleaf://documents/{profile}/{documentId}/{offset}/{limit}", "A bounded page of one cloud document, including native title, publishing settings, variables, and revision.", async (uri, values, signal) => {
-    const page = parsePage(values, ["profile", "documentId", "offset", "limit"])
-    const result = await runtime.documents.read({
-      target: { kind: "cloud", profile: page.profile!, documentId: page.documentId! },
-      offset: page.offset!,
-      limit: boundedLimit(page.limit!, 100),
-      maxBytes: 250_000,
-    }, signal)
-    return jsonResource(uri, result)
-  })
-
   registerTemplate(server, "underleaf-import-review", "underleaf://reviews/{reviewId}/{offset}/{limit}", "A bounded native-content page from an import review. Asset bytes are omitted and represented by metadata.", async (uri, values, signal) => {
     const page = parsePage(values, ["reviewId", "offset", "limit"])
     const review = await runtime.imports.readReview(page.reviewId!, {
@@ -42,8 +27,9 @@ export function registerUnderleafResources(server: McpServer, runtime: Underleaf
       settingsDigest: review.settingsDigest,
       ...(review.principalId === undefined ? {} : { principalId: review.principalId }),
       expiresAt: review.expiresAt,
-      ...(review.target === undefined ? {} : { target: resourceTarget(review.target) }),
-      ...(review.destination === undefined ? {} : { destination: resourceDestination(review.destination) }),
+      // Local paths stay out of resources; only the kind is shown.
+      ...(review.target === undefined ? {} : { target: { kind: "local" as const } }),
+      ...(review.destination === undefined ? {} : { destination: { kind: "local" as const } }),
       candidate: review.candidate,
       diagnostics: review.diagnostics,
       ...(review.pagination === undefined ? {} : { pagination: review.pagination }),
@@ -61,9 +47,9 @@ export function registerUnderleafResources(server: McpServer, runtime: Underleaf
     return jsonResource(uri, { artifact: result.artifact })
   })
 
-  registerTemplate(server, "underleaf-template-page", "underleaf://templates/{profile}/{templateId}/{offset}/{limit}", "A bounded page of one authorized native template, with its title, publishing settings, and variables.", async (uri, values, signal) => {
-    const page = parsePage(values, ["profile", "templateId", "offset", "limit"])
-    const { summary, definition } = await runtime.templates.read({ profile: page.profile!, templateId: page.templateId! }, signal)
+  registerTemplate(server, "underleaf-template-page", "underleaf://templates/{templateId}/{offset}/{limit}", "A bounded page of one local native template, with its title, publishing settings, and variables.", async (uri, values, signal) => {
+    const page = parsePage(values, ["templateId", "offset", "limit"])
+    const { summary, definition } = await runtime.templates.read({ templateId: page.templateId! }, signal)
     const offset = page.offset!
     const limit = boundedLimit(page.limit!, 50)
     const content = definition.state.content.slice(offset, offset + limit)
@@ -84,18 +70,6 @@ export function registerUnderleafResources(server: McpServer, runtime: Underleaf
     })
   })
 
-  registerTemplate(server, "underleaf-account-overview", "underleaf://account/{profile}", "The signed-in profile's sanitized plan, bounded AI usage, and settings links.", async (uri, values, signal) => {
-    const { profile } = requiredVariables(values, ["profile"])
-    return jsonResource(uri, await runtime.account.overview({ profile: profile! }, signal))
-  })
-}
-
-function resourceTarget(target: DocumentTarget) {
-  return target.kind === "local" ? { kind: "local" as const } : target
-}
-
-function resourceDestination(destination: ImportDestination) {
-  return destination.kind === "local" ? { kind: "local" as const } : destination
 }
 
 interface JsonResourceContent {
@@ -178,7 +152,7 @@ function sanitizeResource(value: unknown, ancestors = new WeakSet<object>()): un
   if (ancestors.has(value)) throw new ResourceInputError("Resource data contains a cycle.")
   ancestors.add(value)
   try {
-    const omitted = new Set(["bytes", "accessToken", "refreshToken", "resumeToken", "deviceCode", "filePath", "localPath"])
+    const omitted = new Set(["bytes", "resumeToken", "filePath", "localPath"])
     return Object.fromEntries(Object.entries(value as Record<string, unknown>)
       .filter(([key, item]) => !omitted.has(key) && item !== undefined)
       .map(([key, item]) => [key, sanitizeResource(item, ancestors)]))

@@ -3,9 +3,6 @@
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
 import {
-  FilePlus,
-  FileText,
-  House,
   Keyboard,
   MagnifyingGlass,
   Palette,
@@ -13,8 +10,6 @@ import {
   Scales,
   ShieldCheck,
 } from "@phosphor-icons/react"
-import { modDisplay } from "@/lib/platform"
-import { hasCloudFeatures } from "@/lib/product-mode"
 
 import {
   CommandDialog,
@@ -25,9 +20,6 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { useTheme } from "@/lib/theme-provider"
-import type { DraftMeta } from "@/editor/document/repository"
-import { useDraftMetas } from "@/hooks/use-draft-metas"
-import { useRelativeTime } from "@/lib/use-relative-time"
 import { COMMAND_MENU_OPEN_EVENT, CommandMenuContext, type Command } from "./command-menu-context"
 
 const RECENT_COMMANDS_KEY = "underleaf-command-menu-recent:v1"
@@ -113,32 +105,6 @@ function CommandMenuProvider({ children, initialOpen = false }: { children: Reac
   )
 }
 
-function RecentDocumentsItem({
-  draft,
-  onSelect,
-}: {
-  draft: DraftMeta
-  onSelect: () => void
-}) {
-  const relative = useRelativeTime(draft.updatedAt)
-  return (
-    <CommandItem
-      value={draft.title}
-      keywords={[draft.title, "draft", "document", "open"]}
-      onSelect={onSelect}
-    >
-      <FileText className="size-4 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 truncate">
-          <span className="truncate">{draft.title || "Untitled"}</span>
-        </div>
-        <div className="truncate text-xs text-muted-foreground">Updated {relative}</div>
-      </div>
-      <span className="shrink-0 text-xs text-muted-foreground">Open</span>
-    </CommandItem>
-  )
-}
-
 function CommandRow({
   command,
   onSelect,
@@ -185,7 +151,6 @@ function CommandMenu({
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
   const navigate = useNavigate()
-  const { data: recentDrafts = [] } = useDraftMetas({ enabled: open })
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [query, setQuery] = React.useState("")
   const [recentCommandIds, setRecentCommandIds] = React.useState<string[]>(loadRecentCommandIds)
@@ -203,14 +168,6 @@ function CommandMenu({
       : theme === "dark" ? "Dark" : "Light"
 
   const globalGroups = React.useMemo<CommandGroupDefinition[]>(() => [
-    // Local files have no document list or new-draft flow.
-    ...(hasCloudFeatures() ? [{
-      group: "File",
-      commands: [
-        { id: "new-draft", label: "New Draft", description: "Start with a blank document", icon: FilePlus, shortcut: modDisplay("Cmd+Alt+N"), keywords: ["document", "create"], onSelect: () => navigate({ to: "/new" }) },
-        { id: "dashboard", label: "Dashboard", description: "Browse all of your documents", icon: House, keywords: ["home", "documents"], onSelect: () => navigate({ to: "/home" }) },
-      ],
-    }] : []),
     {
       group: "Help & navigation",
       commands: [
@@ -278,27 +235,13 @@ function CommandMenu({
       className="max-w-2xl overflow-hidden border border-border/80 shadow-2xl"
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
-        <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions, content, documents…" />
+        <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions and content…" />
       </div>
       <CommandList className="max-h-[min(540px,calc(100vh-12rem))] p-3">
         <CommandEmpty className="py-12">No results found.</CommandEmpty>
         {!query && suggestedCommands.length > 0 && (
           <CommandGroup heading="Suggested">
             {suggestedCommands.map((command) => <CommandRow key={command.id} command={command} onSelect={selectCommand} />)}
-          </CommandGroup>
-        )}
-        {!query && recentDrafts.length > 0 && (
-          <CommandGroup heading="Recent Documents">
-            {recentDrafts.slice(0, 5).map((draft) => (
-              <RecentDocumentsItem
-                key={draft.id}
-                draft={draft}
-                onSelect={() => {
-                  setOpen(false)
-                  navigate({ to: "/new", search: { draft: draft.id } })
-                }}
-              />
-            ))}
           </CommandGroup>
         )}
         {globalGroups.map(renderGroup)}

@@ -89,6 +89,88 @@ function readLineBottoms(inner: HTMLElement, zoom: number, height: number, appli
   return lines.map((line, index) => (index === lines.length - 1 ? height : (line.bottom + lines[index + 1]!.top) / 2))
 }
 
+/** The rows a tall table or code block may split between: its own table rows, or its code lines. */
+function rowsOf(inner: HTMLElement): HTMLElement[] {
+  const table = inner.querySelector("table")
+  if (table) return Array.from(table.rows)
+  return Array.from(inner.querySelectorAll<HTMLElement>(".slate-code_line"))
+}
+
+/** Row boundaries of a table or code block, from its top, with any opened gaps taken back out. */
+function readRowBottoms(inner: HTMLElement, zoom: number, height: number, applied: readonly BlockSplit[]): number[] | undefined {
+  const rows = rowsOf(inner)
+  if (rows.length === 0) return undefined
+  const blockTop = inner.getBoundingClientRect().top
+  let shift = 0
+  let next = 0
+  const tops = rows.map((row) => {
+    const top = (row.getBoundingClientRect().top - blockTop) / zoom
+    // A row that carries an opened gap starts that much lower.
+    while (next < applied.length && top - shift - applied[next]!.size >= applied[next]!.offset - 0.5) {
+      shift += applied[next]!.size
+      next += 1
+    }
+    return top - shift
+  })
+  return tops.map((_, index) => (index === tops.length - 1 ? height : tops[index + 1]!))
+}
+
+const ROW_GAP = "data-pv-row-gap"
+
+/** Remove the space opened between rows (row gaps are a margin on a code line, or padding on a table row's cells). */
+function clearRowGaps(inner: HTMLElement): void {
+  for (const element of Array.from(inner.querySelectorAll<HTMLElement>(`[${ROW_GAP}]`))) {
+    if (element.dataset.pvBase !== undefined) element.style.paddingTop = element.dataset.pvBase
+    else element.style.marginTop = ""
+    element.removeAttribute(ROW_GAP)
+    delete element.dataset.pvBase
+  }
+}
+
+/** Open each split's space above the first row that starts at or below it. */
+function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], zoom: number): void {
+  clearRowGaps(inner)
+  const blockTop = inner.getBoundingClientRect().top
+  const rows = rowsOf(inner).map((row) => ({ row, top: (row.getBoundingClientRect().top - blockTop) / zoom }))
+  for (const split of splits) {
+    const target = rows.find((candidate) => candidate.top >= split.offset - 0.5)?.row
+    if (!target) continue
+    if (target instanceof HTMLTableRowElement) {
+      for (const cell of Array.from(target.cells)) {
+        cell.dataset.pvBase = cell.style.paddingTop
+        cell.style.paddingTop = `calc(${getComputedStyle(cell).paddingTop} + ${split.size}px)`
+        cell.setAttribute(ROW_GAP, "")
+      }
+    } else {
+      target.style.marginTop = `${split.size}px`
+      target.setAttribute(ROW_GAP, "")
+    }
+  }
+}
+
+/**
+ * A mask for the block's drag wrapper that hides the gaps opened inside it, so
+ * what is drawn over the whole block (the selection tint) stays on the paper
+ * and leaves the space between pages, with its footer and header, alone.
+ */
+function gapMask(splits: readonly BlockSplit[], innerTop: number): string {
+  const stops: string[] = []
+  let shift = 0
+  for (const split of splits) {
+    const top = innerTop + split.offset + shift
+    const bottom = top + split.size
+    stops.push(`#000 ${top}px`, `transparent ${top}px`, `transparent ${bottom}px`, `#000 ${bottom}px`)
+    shift += split.size
+  }
+  return `linear-gradient(to bottom, #000 0, ${stops.join(", ")})`
+}
+
+/** The drag wrapper between the block's outer element and its own element, while editing. */
+function wrapperOf(inner: HTMLElement): HTMLElement | null {
+  const wrapper = inner.parentElement?.closest<HTMLElement>(".slate-blockWrapper")
+  return wrapper && wrapper.contains(inner) ? wrapper : null
+}
+
 function splitShape(splits: readonly BlockSplit[]): { height: number; shape: string } {
   const points: string[] = []
   let shift = 0
@@ -176,7 +258,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!lineCache.has(id)) {
           const inner = inners.get(id)
           const outer = outerOf.get(id)
-          lineCache.set(id, inner && outer ? readLineBottoms(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
+          const read = blockKind(types.get(id)) === "keep" ? readRowBottoms : readLineBottoms
+          lineCache.set(id, inner && outer ? read(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
         }
         return lineCache.get(id)
       })
@@ -196,15 +279,23 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           changed = true
         }
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
+          const rowSplit = block.kind === "keep"
           if (placement.splits.length > 0) {
-            const { height, shape } = splitShape(placement.splits)
-            inner.setAttribute("data-pv-split", "")
-            inner.style.setProperty("--pv-float-height", `${height}px`)
-            inner.style.setProperty("--pv-float-shape", shape)
+            if (rowSplit) applyRowGaps(inner, placement.splits, zoom)
+            else {
+              const { height, shape } = splitShape(placement.splits)
+              inner.setAttribute("data-pv-split", "")
+              inner.style.setProperty("--pv-float-height", `${height}px`)
+              inner.style.setProperty("--pv-float-shape", shape)
+            }
+            const wrapper = wrapperOf(inner)
+            if (wrapper) wrapper.style.setProperty("--pv-gap-mask", gapMask(placement.splits, (inner.getBoundingClientRect().top - wrapper.getBoundingClientRect().top) / zoom))
           } else {
+            if (rowSplit) clearRowGaps(inner)
             inner.removeAttribute("data-pv-split")
             inner.style.removeProperty("--pv-float-height")
             inner.style.removeProperty("--pv-float-shape")
+            wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
           }
           changed = true
         }
@@ -259,10 +350,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!(outer instanceof HTMLElement)) continue
         outer.style.marginTop = ""
         const inner = innerElement(outer)
+        clearRowGaps(inner)
         if (inner.hasAttribute("data-pv-split")) {
           inner.removeAttribute("data-pv-split")
           inner.style.removeProperty("--pv-float-height")
           inner.style.removeProperty("--pv-float-shape")
+          wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
         }
         if (inner.dataset.slateType === "pagebreak" || inner.classList.contains("slate-pagebreak")) inner.style.height = ""
       }

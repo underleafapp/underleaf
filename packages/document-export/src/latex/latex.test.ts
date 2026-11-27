@@ -454,4 +454,9 @@ describe("sample paper", () => {
   it("is deterministic", () => {
     expect(sample().tex).toBe(sample().tex)
   })
+
+  it("defines the editor's \\f macro when an equation uses it", () => {
+    expect(latex([equation("\\f{g}{x}")]).tex).toContain("\\providecommand{\\f}[2]{#1(#2)}")
+    expect(latex([equation("x^2")]).tex).not.toContain("\\providecommand{\\f}")
+  })
 })

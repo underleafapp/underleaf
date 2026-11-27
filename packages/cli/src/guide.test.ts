@@ -20,7 +20,7 @@ describe("underleaf guide", () => {
 
   it("prints one topic by name or by --topic, and as JSON", async () => {
     expect((await run(["guide", "markdown"])).stdout).toContain("```chart")
-    expect((await run(["guide", "--topic", "cloud"])).stdout).toContain("underleaf push")
+    expect((await run(["guide", "--topic", "targets"])).stdout).toContain("--file-digest")
     const json = JSON.parse((await run(["guide", "render", "--json"])).stdout)
     expect(json).toMatchObject({ topic: "render", title: "Render and export" })
   })

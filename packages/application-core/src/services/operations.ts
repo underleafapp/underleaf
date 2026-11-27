@@ -89,25 +89,16 @@ function nativeState(document: RepositoryDocument["document"]): NativeDocumentSt
   }
 }
 
-function targetDocumentIdMatches(target: DocumentTarget, documentId: string): boolean {
-  return target.kind === "local" || target.documentId === documentId
-}
-
-function expectedRevisionMatches(target: DocumentTarget, expected: RevisionExpectation, current: RepositoryDocument): boolean {
+function expectedRevisionMatches(expected: RevisionExpectation, current: RepositoryDocument): boolean {
   if (current.revision !== expected.revision && expected.revision !== undefined) return false
-  switch (target.kind) {
-    case "cloud": return current.serverVersion === expected.serverVersion && current.revision === expected.revision
-    // A local file is also matched by its document revision, passed as revision or, commonly, in
-    // the fileDigest field: the content is identical, and the commit re-checks the digest it read.
-    case "local": return current.fileDigest === expected.fileDigest || current.revision === (expected.fileDigest ?? expected.revision)
-  }
+  // A local file is also matched by its document revision, passed as revision or, commonly, in
+  // the fileDigest field: the content is identical, and the commit re-checks the digest it read.
+  return current.fileDigest === expected.fileDigest || current.revision === (expected.fileDigest ?? expected.revision)
 }
 
 /** The expectation to hand back so an agent can retry or continue without another read. */
-export function nextExpectation(target: DocumentTarget, current: { revision: string; serverVersion?: number; fileDigest?: string }): RevisionExpectation {
-  return target.kind === "cloud"
-    ? { revision: current.revision, ...(current.serverVersion === undefined ? {} : { serverVersion: current.serverVersion }) }
-    : current.fileDigest ? { fileDigest: current.fileDigest } : { revision: current.revision }
+export function nextExpectation(current: { revision: string; fileDigest?: string }): RevisionExpectation {
+  return current.fileDigest ? { fileDigest: current.fileDigest } : { revision: current.revision }
 }
 
 function collectElements(value: unknown, result = new Map<string, string>()): Map<string, string> {
@@ -224,7 +215,6 @@ function preparedSuccess(
   applied: boolean,
   revision: string,
   changes: ChangeSet,
-  serverVersion?: number,
   diagnostics: Diagnostic[] = [],
 ): OperationSuccessResult {
   return {
@@ -236,7 +226,6 @@ function preparedSuccess(
     persisted: false,
     writeKnown: false,
     revision,
-    ...(serverVersion === undefined ? {} : { serverVersion }),
     changes,
     diagnostics,
   }
@@ -314,11 +303,7 @@ export function createDocumentOperationService(options: DocumentOperationService
 
     let read: Awaited<ReturnType<DocumentRepository["read"]>>
     try {
-      read = await repository.read(
-        envelope.target,
-        envelope.target.kind === "cloud" ? { minimumServerVersion: envelope.expectedRevision.serverVersion } : undefined,
-        signal,
-      )
+      read = await repository.read(envelope.target, signal)
     } catch (error) {
       if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled while reading its target.")
       const normalized = normalizeAdapterError(error, "The document could not be read from its selected target.")
@@ -329,16 +314,9 @@ export function createDocumentOperationService(options: DocumentOperationService
       })
     }
     if (read.kind === "not-found") return withRequest("TARGET_NOT_FOUND", "The selected document target does not exist.")
-    if (read.kind === "version-not-visible") {
-      return withRequest("VERSION_NOT_YET_VISIBLE", "The expected saved version is not visible yet.", {
-        retryable: true,
-        recoveryAction: "Retry the read for the same committed version before applying changes.",
-        details: read.actualVersion === undefined ? undefined : { actualVersion: read.actualVersion },
-      })
-    }
 
     const current = read.snapshot
-    if (!sameTarget(current.target, envelope.target) || !targetDocumentIdMatches(envelope.target, current.document.id)) {
+    if (!sameTarget(current.target, envelope.target)) {
       return withRequest("WRONG_TARGET", "The repository returned a different document than the explicitly selected target.")
     }
     const validatedDocument = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(current.document)
@@ -355,16 +333,15 @@ export function createDocumentOperationService(options: DocumentOperationService
       })
     }
     if (!current.writable) return withRequest("BUSY", "The selected document is currently locked for writing.", { retryable: true })
-    if (!expectedRevisionMatches(envelope.target, envelope.expectedRevision, { ...current, document: validatedDocument.data })
-      && !repository.acceptsExpectation?.(envelope.expectedRevision)) {
+    if (!expectedRevisionMatches(envelope.expectedRevision, current)) {
       return withRequest("STALE_REVISION", "The document changed since it was read. Read the latest revision and retry with a new operationId.", {
         recoveryAction: "Read the current document revision and submit a new operationId.",
-        details: { currentRevision: current.revision, currentServerVersion: current.serverVersion, expectedRevision: nextExpectation(envelope.target, current) },
+        details: { currentRevision: current.revision, expectedRevision: nextExpectation(current) },
       })
     }
     if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before applying changes.")
     // Commit against exactly what was read: for a local file matched by revision, that is its digest.
-    const commitExpectation = envelope.target.kind === "local" && current.fileDigest ? { fileDigest: current.fileDigest } : envelope.expectedRevision
+    const commitExpectation = current.fileDigest ? { fileDigest: current.fileDigest } : envelope.expectedRevision
 
     const before = nativeState(validatedDocument.data)
     let operations = envelope.operations
@@ -425,7 +402,6 @@ export function createDocumentOperationService(options: DocumentOperationService
       applied,
       candidateRevision,
       changes,
-      envelope.target.kind === "cloud" ? envelope.expectedRevision.serverVersion : undefined,
       diagnostics,
     )
 
@@ -458,7 +434,7 @@ export function createDocumentOperationService(options: DocumentOperationService
           return withRequest("STALE_REVISION", "The selected document changed before the operation committed.", {
             retryable: true,
             recoveryAction: "Read the latest document and apply a new operation against its revision.",
-            details: { currentRevision: committed.currentRevision, currentServerVersion: committed.currentServerVersion },
+            details: { currentRevision: committed.currentRevision },
           })
         case "operation-id-reused":
           return withRequest("OPERATION_ID_REUSED", "This operationId is already bound to a different request.")

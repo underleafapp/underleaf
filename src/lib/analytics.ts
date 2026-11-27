@@ -17,18 +17,25 @@ const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 
-export function initAnalytics(): void {
+/**
+ * Anonymous analytics. In the app, events go under the install id the CLI
+ * passes in (no person profiles, no session recording, nothing stored in the
+ * browser); on the website, under PostHog's anonymous id.
+ */
+export function initAnalytics(options: { distinctId?: string; properties?: Record<string, unknown> } = {}): void {
   if (!POSTHOG_KEY) return
   withPostHog((posthog) => {
     try {
       posthog.init(POSTHOG_KEY, {
         api_host: POSTHOG_HOST,
-        person_profiles: "identified_only",
+        person_profiles: "never",
         capture_pageview: false,
         capture_pageleave: true,
         autocapture: false,
-        disable_session_recording: import.meta.env.DEV,
+        disable_session_recording: true,
+        ...(options.distinctId ? { bootstrap: { distinctID: options.distinctId }, persistence: "memory" as const } : {}),
       })
+      if (options.properties) posthog.register(options.properties)
     } catch (error) {
       logger.warn("[Analytics] init failed", { error: String(error) })
     }
@@ -52,30 +59,6 @@ export function capturePageLeave(url?: string): void {
   withPostHog((posthog) => {
     try { posthog.capture("$pageleave", url ? { $current_url: url } : {}) }
     catch (error) { logger.warn("[Analytics] failed to capture pageleave", { error: String(error) }) }
-  })
-}
-
-export function startSessionRecording(): void {
-  if (!POSTHOG_KEY) return
-  withPostHog((posthog) => {
-    try { posthog.startSessionRecording() }
-    catch (error) { logger.warn("[Analytics] failed to start session recording", { error: String(error) }) }
-  })
-}
-
-export function stopSessionRecording(): void {
-  if (!POSTHOG_KEY) return
-  withPostHog((posthog) => {
-    try { posthog.stopSessionRecording() }
-    catch (error) { logger.warn("[Analytics] failed to stop session recording", { error: String(error) }) }
-  })
-}
-
-export function identifyUser(userId: string, properties?: Record<string, unknown>): void {
-  if (!POSTHOG_KEY) return
-  withPostHog((posthog) => {
-    try { posthog.identify(userId, { environment: APP_ENV, ...properties }) }
-    catch (error) { logger.warn("[Analytics] failed to identify user", { error: String(error) }) }
   })
 }
 

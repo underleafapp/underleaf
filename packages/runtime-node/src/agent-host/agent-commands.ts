@@ -1,4 +1,4 @@
-import type { LocalAgentEvent, LocalAgentId, LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
+import { LOCAL_AGENT_DEFAULT_MODEL, isLocalAgentModel, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
 
 /** How the agent starts this CLI's MCP server: a command and its arguments. */
 export interface McpServerCommand {
@@ -18,7 +18,8 @@ const ACTION_TEXT_MAX = 120
  * read-only shell (it has no switch for that) and gets the Underleaf tools
  * pre-approved, since `codex exec` cannot ask the person.
  */
-export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCommand; resume?: string }): string[] {
+export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCommand; resume?: string; model?: string }): string[] {
+  const model = modelArguments(agent, options.model)
   if (agent === "claude") {
     const config = JSON.stringify({ mcpServers: { underleaf: { type: "stdio", command: options.mcp.command, args: options.mcp.args } } })
     return [
@@ -26,6 +27,7 @@ export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCom
       "--mcp-config", config, "--strict-mcp-config",
       "--tools", "",
       "--allowedTools", "mcp__underleaf",
+      ...model,
       ...(options.resume ? ["--resume", options.resume] : []),
     ]
   }
@@ -37,9 +39,48 @@ export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCom
     "-c", `mcp_servers.underleaf.command=${toml(options.mcp.command)}`,
     "-c", `mcp_servers.underleaf.args=[${options.mcp.args.map(toml).join(",")}]`,
     "-c", `mcp_servers.underleaf.default_tools_approval_mode=${toml("approve")}`,
+    ...model,
     ...(options.resume ? [options.resume] : []),
     "-",
   ]
+}
+
+/** The picked model as flags: Claude Code's `--model` alias, Codex's thinking effort. Unknown ids pass nothing. */
+function modelArguments(agent: LocalAgentId, model: string | undefined): string[] {
+  if (!model || model === LOCAL_AGENT_DEFAULT_MODEL || !isLocalAgentModel(agent, model)) return []
+  return agent === "claude" ? ["--model", model] : ["-c", `model_reasoning_effort=${toml(model)}`]
+}
+
+/**
+ * The command line for a one-shot answer (inline AI): no tools, no MCP
+ * servers, prompt on stdin, one JSON result (Claude) or event stream (Codex).
+ */
+export function completionArguments(agent: LocalAgentId): string[] {
+  if (agent === "claude") return ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"]
+  return ["exec", "--json", "--skip-git-repo-check", "-c", `sandbox_mode=${toml("read-only")}`, "-"]
+}
+
+/** The final answer in a completion run's output; throws the agent's error. */
+export function completionResult(agent: LocalAgentId, output: string, name: string): string {
+  let answer: string | undefined
+  let failure: string | undefined
+  for (const line of output.split(/\r?\n/)) {
+    let value: unknown
+    try { value = JSON.parse(line) } catch { continue }
+    if (!isRecord(value)) continue
+    if (agent === "claude" && value.type === "result") {
+      if (value.is_error === true) failure = typeof value.result === "string" && value.result.trim() ? value.result : `${name} stopped with an error.`
+      else if (typeof value.result === "string") answer = value.result
+    }
+    if (agent === "codex") {
+      if (value.type === "turn.failed") failure = isRecord(value.error) && typeof value.error.message === "string" ? value.error.message : `${name} stopped with an error.`
+      const item = isRecord(value.item) ? value.item : undefined
+      if (value.type === "item.completed" && item?.type === "agent_message" && typeof item.text === "string") answer = item.text
+    }
+  }
+  if (failure) throw new Error(clip(failure, ERROR_TEXT_MAX))
+  if (answer === undefined) throw new Error(`${name} returned no answer.`)
+  return answer
 }
 
 /** A TOML basic string. JSON's escapes (`\"`, `\\`, `\uXXXX`) are all valid TOML. */

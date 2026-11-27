@@ -9,13 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TrashRouteImport } from './routes/trash'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as PreviewRouteImport } from './routes/preview'
-import { Route as NewRouteImport } from './routes/new'
-import { Route as HomeRouteImport } from './routes/home'
 import { Route as DesignRouteImport } from './routes/design'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as IndexRouteImport } from './routes/index'
@@ -24,41 +19,15 @@ import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as LiveSessionIdRouteImport } from './routes/live.$sessionId'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
-import { Route as AuthDeviceRouteImport } from './routes/auth.device'
 
-const TrashRoute = TrashRouteImport.update({
-  id: '/trash',
-  path: '/trash',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PreviewRoute = PreviewRouteImport.update({
-  id: '/preview',
-  path: '/preview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NewRoute = NewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesignRoute = DesignRouteImport.update({
@@ -101,24 +70,13 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
-const AuthDeviceRoute = AuthDeviceRouteImport.update({
-  id: '/auth/device',
-  path: '/auth/device',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
   '/design': typeof DesignRoute
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/trash': typeof TrashRoute
-  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -128,14 +86,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design': typeof DesignRoute
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/trash': typeof TrashRoute
-  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -147,14 +99,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
   '/design': typeof DesignRoute
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/trash': typeof TrashRoute
-  '/auth/device': typeof AuthDeviceRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -167,14 +113,8 @@ export interface FileRouteTypes {
     | '/'
     | '/blog'
     | '/design'
-    | '/home'
-    | '/new'
-    | '/preview'
     | '/privacy'
-    | '/settings'
     | '/terms'
-    | '/trash'
-    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -184,14 +124,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/design'
-    | '/home'
-    | '/new'
-    | '/preview'
     | '/privacy'
-    | '/settings'
     | '/terms'
-    | '/trash'
-    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -202,14 +136,8 @@ export interface FileRouteTypes {
     | '/'
     | '/blog'
     | '/design'
-    | '/home'
-    | '/new'
-    | '/preview'
     | '/privacy'
-    | '/settings'
     | '/terms'
-    | '/trash'
-    | '/auth/device'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -221,14 +149,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BlogRoute: typeof BlogRouteWithChildren
   DesignRoute: typeof DesignRoute
-  HomeRoute: typeof HomeRoute
-  NewRoute: typeof NewRoute
-  PreviewRoute: typeof PreviewRoute
   PrivacyRoute: typeof PrivacyRoute
-  SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
-  TrashRoute: typeof TrashRoute
-  AuthDeviceRoute: typeof AuthDeviceRoute
   HelpTopicRoute: typeof HelpTopicRoute
   LiveSessionIdRoute: typeof LiveSessionIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
@@ -236,13 +158,6 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/trash': {
-      id: '/trash'
-      path: '/trash'
-      fullPath: '/trash'
-      preLoaderRoute: typeof TrashRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/terms': {
       id: '/terms'
       path: '/terms'
@@ -250,39 +165,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/preview': {
-      id: '/preview'
-      path: '/preview'
-      fullPath: '/preview'
-      preLoaderRoute: typeof PreviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/new': {
-      id: '/new'
-      path: '/new'
-      fullPath: '/new'
-      preLoaderRoute: typeof NewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/design': {
@@ -341,13 +228,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
     }
-    '/auth/device': {
-      id: '/auth/device'
-      path: '/auth/device'
-      fullPath: '/auth/device'
-      preLoaderRoute: typeof AuthDeviceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -367,14 +247,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BlogRoute: BlogRouteWithChildren,
   DesignRoute: DesignRoute,
-  HomeRoute: HomeRoute,
-  NewRoute: NewRoute,
-  PreviewRoute: PreviewRoute,
   PrivacyRoute: PrivacyRoute,
-  SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
-  TrashRoute: TrashRoute,
-  AuthDeviceRoute: AuthDeviceRoute,
   HelpTopicRoute: HelpTopicRoute,
   LiveSessionIdRoute: LiveSessionIdRoute,
   HelpIndexRoute: HelpIndexRoute,

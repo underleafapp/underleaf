@@ -15,7 +15,7 @@ export type ImportConfidence = "high" | "medium" | "low"
 
 export type ImportEngine = "text" | "docx" | "local-ocr" | "vision"
 
-export type ImportPageStatus = "text" | "docx" | "local-ocr" | "cloud-vision" | "blank" | "skipped" | "failed"
+export type ImportPageStatus = "text" | "docx" | "local-ocr" | "blank" | "skipped" | "failed"
 
 export type ImportWarningSeverity = "info" | "warning" | "error"
 

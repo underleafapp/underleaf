@@ -10,7 +10,7 @@ describe("import review contract", () => {
       sourceDigest: "a".repeat(64),
       settingsDigest: `sha256:${"b".repeat(64)}`,
       expiresAt: "2026-10-12T12:00:00.000Z",
-      target: { kind: "cloud", profile: "work", documentId: "doc-1" },
+      target: { kind: "local", path: "/project/doc.underleaf" },
       candidate: { content: [{ id: "paragraph-1", type: "p", children: [{ text: "Imported" }] }], title: "Imported", publishing: {}, variables: [] },
       assets: [{ nodeId: "image-1", assetId: "asset-1", mimeType: "image/png", sha256: "a".repeat(64), bytes: new Uint8Array([1, 2, 3]) }],
       diagnostics: [],
@@ -19,7 +19,7 @@ describe("import review contract", () => {
 
     expect(review.success).toBe(true)
     if (review.success) {
-      expect(review.data.target).toEqual({ kind: "cloud", profile: "work", documentId: "doc-1" })
+      expect(review.data.target).toEqual({ kind: "local", path: "/project/doc.underleaf" })
       expect(review.data.pagination).toEqual({ offset: 0, limit: 20, totalItems: 1, hasMore: false })
     }
   })

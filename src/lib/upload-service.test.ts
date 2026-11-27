@@ -1,5 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { useAuthStore } from "@/lib/auth-store"
+import { describe, it, expect, vi, afterEach } from "vitest"
 
 vi.mock("@/lib/image-compression", async () => {
   const actual = await vi.importActual<typeof import("@/lib/image-compression")>("@/lib/image-compression")
@@ -7,10 +6,6 @@ vi.mock("@/lib/image-compression", async () => {
     ...actual,
     compressImage: vi.fn(async (file: File) => file),
   }
-})
-
-beforeEach(() => {
-  useAuthStore.setState({ effectiveUserId: "test-user-id" })
 })
 
 afterEach(() => {
@@ -403,7 +398,7 @@ describe("uploadBlob", () => {
     const [, req] = mockFetch.mock.calls[0]
     expect(req.headers["x-draft-id"]).toBe("draft-42")
     expect(req.headers["x-upload-type"]).toBe("draft-image")
-    expect(req.headers["x-user-id"]).toBe("test-user-id")
+    expect(req.headers["x-user-id"]).toBeUndefined()
   })
 })
 

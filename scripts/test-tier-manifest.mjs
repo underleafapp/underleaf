@@ -30,7 +30,7 @@ async function walk(directory) {
 
 /** Return repository-relative test files from the supported production roots. */
 export async function discoverTests(root = process.cwd()) {
-  const roots = ["src", "functions", "packages"]
+  const roots = ["src", "packages"]
   const files = (await Promise.all(roots.map((directory) => walk(path.join(root, directory))))).flat()
   return files.map((file) => path.relative(root, file).split(path.sep).join("/")).sort()
 }
@@ -44,10 +44,10 @@ export function classifyTestPath(file) {
   if (SPECIAL_FILE_RE.test(normalized)) return "adversarial"
   if (normalized.includes("/integration/") || /[-.]integration\.test\./.test(normalized)) return "integration"
   if (PIPELINE_FILES.has(normalized)) return "pipeline"
-  if (normalized === "functions/api/schema-contract.test.ts" || normalized === "functions/api/[[route]].test.ts" || /\.contract\.test\./.test(normalized)) {
+  if (/\.contract\.test\./.test(normalized)) {
     return "contract"
   }
-  if (normalized.startsWith("src/") || normalized.startsWith("functions/") || normalized.startsWith("packages/")) return "unit"
+  if (normalized.startsWith("src/") || normalized.startsWith("packages/")) return "unit"
   return null
 }
 

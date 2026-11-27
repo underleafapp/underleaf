@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
 import type { ReactNode } from "react"
 
@@ -13,14 +12,6 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
 
-vi.mock("@/editor/document/repository", () => ({
-  apiHeaders: vi.fn(() => ({})),
-  loadDraftMetas: vi.fn().mockResolvedValue([
-    { id: "d1", title: "Draft One", updatedAt: 100, nodeCount: 2 },
-    { id: "d2", title: "Draft Two", updatedAt: 200, nodeCount: 0 },
-  ]),
-}))
-
 vi.mock("@/lib/theme-provider", () => ({
   ThemeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   ThemeProviderContext: { Provider: ({ children }: { children: ReactNode }) => <>{children}</> },
@@ -28,16 +19,8 @@ vi.mock("@/lib/theme-provider", () => ({
 }))
 
 describe("CommandMenu", () => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-
   function TestWrapper({ children }: { children: ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>
-        <CommandMenuProvider>{children}</CommandMenuProvider>
-      </QueryClientProvider>
-    )
+    return <CommandMenuProvider>{children}</CommandMenuProvider>
   }
 
   type FixtureCommand = { id: string; label: string; description?: string; keywords?: string[]; shortcut?: string; onSelect: () => void }
@@ -57,7 +40,6 @@ describe("CommandMenu", () => {
   }
 
   afterEach(() => {
-    queryClient.clear()
     localStorage.removeItem("underleaf-command-menu-recent:v1")
     cleanup()
   })
@@ -85,15 +67,14 @@ describe("CommandMenu", () => {
     })
   })
 
-  it("shows the Dashboard command", async () => {
+  it("shows the help and navigation commands", async () => {
     render(
       <TestWrapper>
         <div>Content</div>
       </TestWrapper>,
     )
     await openMenu()
-    expect(screen.getByText("Dashboard")).toBeDefined()
-    expect(screen.getByText("New Draft")).toBeDefined()
+    expect(screen.queryByText("Dashboard")).toBeNull()
     expect(screen.getByText("Help")).toBeDefined()
   })
 
@@ -148,7 +129,7 @@ describe("CommandMenu", () => {
     )
     await openMenu()
     await userEvent.keyboard("zzzz")
-    expect(screen.getByText("No results found.")).toBeDefined()
+    expect(await screen.findByText("No results found.")).toBeDefined()
     expect(screen.queryByText("Archive Draft")).toBeNull()
   })
 
@@ -260,20 +241,6 @@ describe("CommandMenu", () => {
     expect(JSON.parse(localStorage.getItem("underleaf-command-menu-recent:v1")!)).toEqual([
       "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
     ])
-  })
-
-  it("shows recent documents from draft storage", async () => {
-    render(
-      <TestWrapper>
-        <div>Content</div>
-      </TestWrapper>,
-    )
-    await openMenu()
-    await waitFor(() => {
-      expect(screen.getByText("Draft One")).toBeDefined()
-    })
-    expect(screen.getByText("Draft Two")).toBeDefined()
-    expect(screen.getByText("Recent Documents")).toBeDefined()
   })
 
   it("cycles the theme when the theme item is selected", async () => {

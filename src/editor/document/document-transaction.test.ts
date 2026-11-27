@@ -146,36 +146,4 @@ describe("document transaction with metadata undo/redo", () => {
     const wrappedUndo2 = editor.undo
     expect(wrappedUndo2).toBe(wrappedUndo1)
   })
-
-  it.each(["trashed", "deleted"] as const)("preserves content, metadata and history while the document is %s", (availability) => {
-    const initialContent = [{ id: "n-1", type: "p", children: [{ text: "Initial" }] }]
-    const editor = createTestEditor(initialContent)
-    useDocumentStore.getState().setTitle("Initial title")
-    const snapshot: UnderleafDocument = {
-      title: "Changed title",
-      content: [{ id: "n-2", type: "p", children: [{ text: "Changed" }] }],
-      publishing: {}, variables: [],
-    }
-    applyAgentSnapshot(editor, snapshot)
-    const undoHistory = structuredClone(editor.history)
-    useDocumentStore.getState().setRemoteAvailability(availability)
-    editor.undo()
-    expect(editor.children).toEqual(snapshot.content)
-    expect(useDocumentStore.getState().title).toBe(snapshot.title)
-    expect(editor.history).toEqual(undoHistory)
-
-    useDocumentStore.getState().setRemoteAvailability("available")
-    editor.undo()
-    const redoHistory = structuredClone(editor.history)
-    useDocumentStore.getState().setRemoteAvailability(availability)
-    editor.redo()
-    expect(editor.children).toEqual(initialContent)
-    expect(useDocumentStore.getState().title).toBe("Initial title")
-    expect(editor.history).toEqual(redoHistory)
-
-    useDocumentStore.getState().setRemoteAvailability("available")
-    editor.redo()
-    expect(editor.children).toEqual(snapshot.content)
-    expect(useDocumentStore.getState().title).toBe(snapshot.title)
-  })
 })

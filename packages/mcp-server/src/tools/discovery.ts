@@ -4,7 +4,6 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { z } from "zod"
 import { action, registerActionTool } from "./action-tool"
 import { actorForMcp } from "./common"
-import { PROFILE } from "./shared"
 
 const NONE = z.object({}).strict()
 
@@ -33,15 +32,6 @@ export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgen
       formats: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.formats() }),
       presets: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.presets() }),
     }, { readPrefix: "" })
-
-  registerActionTool(server, context, "underleaf_account",
-    "Read a signed-in profile's plan and bounded usage (needs the account:read grant).", {
-      overview: action({
-        schema: z.object({ profile: PROFILE }).strict(),
-        readOnly: true,
-        run: ({ profile }, { runtime: service }, signal) => service.account.overview({ profile }, signal),
-      }),
-    })
 
   server.registerResource("underleaf-capabilities", "underleaf://capabilities", {
     description: "Bounded manifest of the active Underleaf document capabilities and limits.",

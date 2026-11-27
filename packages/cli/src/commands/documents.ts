@@ -13,11 +13,8 @@ function readFormat(args: Parameters<CliCommandHandler>[0]["args"]): "json" | "c
 
 export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   "documents list": async ({ runtime, actor, args, signal }) => {
-    const profile = flagValue(args, "profile")
-    const rootPath = flagValue(args, "root")
-    if ((profile === undefined) === (rootPath === undefined)) throw new CliInputError("Choose exactly one document scope with '--profile' or '--root'.")
     return runtime.documents.list({
-      scope: profile !== undefined ? { kind: "cloud", profile } : { kind: "local", rootPath: rootPath as string },
+      scope: { kind: "local", rootPath: flagValue(args, "root") ?? process.cwd() },
       ...(flagValue(args, "query") ? { query: flagValue(args, "query") } : {}),
       ...(flagValue(args, "cursor") ? { cursor: flagValue(args, "cursor") } : {}),
       limit: numericFlag(args, "limit", 20, { min: 1, max: 100 }),
@@ -34,18 +31,12 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
   }, signal),
   "documents create": async ({ runtime, actor, args, signal }) => {
     const from = flagValue(args, "from")
-    const profile = flagValue(args, "profile")
-    const root = flagValue(args, "root")
     const title = flagValue(args, "title") ?? "Untitled document"
     if (!from && flagValue(args, "out")) throw new CliInputError("'--out' requires '--from'. Blank creation generates a unique native file inside '--root' and returns its path.")
-    if (profile && flagValue(args, "out")) throw new CliInputError("Cloud creation uses '--profile' and does not accept '--out'.")
     if (from) {
-      const destination = profile
-        ? { kind: "cloud" as const, profile }
-        : flagValue(args, "out")
-          ? { kind: "local" as const, path: flagValue(args, "out") as string }
-          : null
-      if (!destination) throw new CliInputError("Importing into a new local document requires '--out'; cloud creation requires '--profile'.")
+      const out = flagValue(args, "out")
+      if (!out) throw new CliInputError("Importing into a new local document requires '--out'.")
+      const destination = { kind: "local" as const, path: out }
       const bytes = await readBoundedInputFile(from, DOCUMENT_POLICY.maxRequestBytes)
       const review = await runtime.imports.preview({
         source: { fileName: basename(from), mimeType: mimeFromName(from), bytes },
@@ -53,9 +44,8 @@ export const documentCommands: Readonly<Record<string, CliCommandHandler>> = {
       }, { signal })
       return runtime.imports.commit({ reviewId: review.reviewId, sourceDigest: review.sourceDigest, operationId: operationId(args), destination }, { signal })
     }
-    if ((profile === undefined) === (root === undefined)) throw new CliInputError("Choose exactly one create scope with '--profile' or '--root'.")
     return runtime.documents.create({
-      scope: profile ? { kind: "cloud", profile } : { kind: "local", rootPath: root as string },
+      scope: { kind: "local", rootPath: flagValue(args, "root") ?? process.cwd() },
       operationId: operationId(args),
       title,
     }, actor, signal)

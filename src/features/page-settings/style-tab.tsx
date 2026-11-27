@@ -90,7 +90,7 @@ export function StyleTab() {
       <PanelSection title="Text">
         <PanelRow label="Font">
           <Select value={fontId} onValueChange={(value) => value && applyFont(value)}>
-            <SelectTrigger size="sm" aria-label="Font" className={FIELD}>
+            <SelectTrigger size="sm" aria-label="Font" className={cn(FIELD, 'w-40')}>
               <SelectValue>
                 {(value: string | null) => {
                   const font = FONT_CATALOG.find((candidate) => candidate.id === value);

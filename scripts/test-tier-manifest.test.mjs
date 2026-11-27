@@ -12,7 +12,6 @@ describe("test tier manifest", () => {
     assert.equal(classifyTestPath("src/lib/integration/ref-labels-wasm.test.ts"), "integration")
     assert.equal(classifyTestPath("src/components/editor-diff-integration.test.tsx"), "integration")
     assert.equal(classifyTestPath("src/editor/export/media/media.test.ts"), "pipeline")
-    assert.equal(classifyTestPath("functions/api/schema-contract.test.ts"), "contract")
     assert.equal(classifyTestPath("src/contracts/document/schema.contract.test.ts"), "contract")
     assert.equal(classifyTestPath("src/lib/fonts.test.ts"), "unit")
   })

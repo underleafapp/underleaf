@@ -175,23 +175,23 @@ describe("Node import review lifecycle", () => {
     await resumed.close()
   })
 
-  it("rejects a cloud review when a different authenticated principal reads it", async () => {
+  it("rejects a review when a different workspace reads it", async () => {
     const directory = await temporaryDirectory()
-    let currentPrincipal = "account-a"
-    const destination = { kind: "cloud" as const, profile: "work" }
+    let currentPrincipal = "local:/workspace-a"
+    const destination = { kind: "local" as const, path: "created.underleaf" }
     const service = createNodeImportService({
       reviews: new FileImportReviewStore(directory),
       principalId: () => currentPrincipal,
-      commit: async () => ({ target: { kind: "cloud", profile: "work", documentId: "created" }, revision: `sha256:${"a".repeat(64)}` }),
+      commit: async () => ({ target: { kind: "local", path: "created.underleaf" }, revision: `sha256:${"a".repeat(64)}` }),
     })
 
     const review = await service.preview({
       source: { fileName: "notes.md", mimeType: "text/markdown", bytes: encoder.encode("A private note") },
       destination,
     })
-    expect(review.principalId).toBe("account-a")
+    expect(review.principalId).toBe("local:/workspace-a")
 
-    currentPrincipal = "account-b"
+    currentPrincipal = "local:/workspace-b"
     await expect(service.readReview(review.reviewId)).rejects.toMatchObject({ code: "FORBIDDEN" })
     await service.close()
   })

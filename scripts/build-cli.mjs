@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 const output = path.join(root, "dist-cli")
 const external = [
-  "@napi-rs/canvas", "@napi-rs/keyring",
+  "@napi-rs/canvas",
   "pdfjs-dist", "playwright", "mermaid", "tesseract.js", "@tesseract.js-data/eng",
   "sharp", "heic-decode", "libheif-js", "ws",
   "esbuild",

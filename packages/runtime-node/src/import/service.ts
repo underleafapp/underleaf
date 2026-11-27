@@ -38,7 +38,6 @@ export interface ImportReviewStore {
 export type ImportCommitResult = {
   target: DocumentTarget
   revision: string
-  serverVersion?: number
   nextSteps?: readonly string[]
 }
 
@@ -91,16 +90,11 @@ async function resolvePrincipalId(
   scope: { target?: DocumentTarget; destination?: ImportDestination },
   context?: OperationContext,
 ): Promise<string | undefined> {
-  const cloudScoped = scope.target?.kind === "cloud" || scope.destination?.kind === "cloud"
-  if (!options.principalId) {
-    if (cloudScoped) throw new RuntimeError("FORBIDDEN", "Cloud import reviews require an authenticated principal binding.")
-    return undefined
-  }
+  if (!options.principalId) return undefined
   const principalId = await options.principalId(scope, context)
   if (principalId !== undefined && (principalId.trim().length === 0 || principalId.length > 256)) {
     throw new RuntimeError("FORBIDDEN", "The import review owner could not be resolved safely.")
   }
-  if (cloudScoped && !principalId) throw new RuntimeError("FORBIDDEN", "Sign in to the selected cloud profile before importing.")
   return principalId
 }
 
@@ -112,17 +106,11 @@ function reviewScope(review: ImportReview): { target?: DocumentTarget; destinati
 }
 
 function sameTarget(left: DocumentTarget, right: DocumentTarget): boolean {
-  if (left.kind !== right.kind) return false
-  switch (left.kind) {
-    case "cloud": return right.kind === "cloud" && left.profile === right.profile && left.documentId === right.documentId
-    case "local": return right.kind === "local" && left.path === right.path
-  }
+  return left.path === right.path
 }
 
 function sameDestination(left: ImportDestination, right: ImportDestination): boolean {
-  return left.kind === "cloud"
-    ? right.kind === "cloud" && left.profile === right.profile
-    : right.kind === "local" && left.path === right.path
+  return left.path === right.path
 }
 
 function parseOptions(format: ReturnType<typeof validateImportSource>["format"], value: Readonly<Record<string, unknown>> | undefined): { localOcr: boolean } {

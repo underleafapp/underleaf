@@ -6,8 +6,8 @@ import { registerAssetTools } from "./assets"
 import { registerDiscoveryTools } from "./discovery"
 import { registerDocumentTools } from "./documents"
 import { registerGuideResources } from "./guides"
-import { registerImportHistoryCopyTools } from "./import-history-copy"
-import { registerRenderAuthTools } from "./render-auth"
+import { registerImportHistoryTools } from "./import-history"
+import { registerRenderTools } from "./render"
 import { registerUnderleafResources } from "./resources"
 import { registerTemplateTools } from "./templates"
 
@@ -15,8 +15,8 @@ export type McpToolSet = "all" | "core"
 
 /**
  * `core` offers only what writing a document needs (document, apply, read, render, history,
- * describe): a smaller tool list on every agent turn. Import, templates, assets, cloud copy,
- * jobs and auth stay available through the CLI.
+ * describe): a smaller tool list on every agent turn. Import, templates, assets and jobs stay
+ * available through the CLI.
  */
 export function registerUnderleafTools(server: McpServer, runtime: UnderleafAgentRuntime, projectRoot: string, toolSet: McpToolSet = "all"): void {
   if (toolSet === "core") limitMcpTools(server, CORE_TOOL_NAMES)
@@ -24,8 +24,8 @@ export function registerUnderleafTools(server: McpServer, runtime: UnderleafAgen
   registerDocumentTools(server, runtime)
   registerAssetTools(server, runtime, projectRoot)
   registerTemplateTools(server, runtime)
-  registerImportHistoryCopyTools(server, runtime, projectRoot)
-  registerRenderAuthTools(server, runtime, projectRoot)
+  registerImportHistoryTools(server, runtime, projectRoot)
+  registerRenderTools(server, runtime, projectRoot)
   registerReadTool(server, { runtime, actor: actorForMcp(runtime) })
   registerUnderleafResources(server, runtime)
   registerGuideResources(server, runtime)

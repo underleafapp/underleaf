@@ -14,7 +14,6 @@ const { buildPrintView, printDocument, plateToDocxBlob, exportMarkdown, plateToH
   plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
   downloadBlob: vi.fn(),
 }))
-const { checkDocxExport } = vi.hoisted(() => ({ checkDocxExport: vi.fn() }))
 
 vi.mock('@/editor/export/print/print-view', () => ({
   buildPrintView,
@@ -24,7 +23,6 @@ vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ underleafMarkdown: { exportDocument: exportMarkdown } }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
-vi.mock('@/lib/payments', () => ({ checkDocxExport }))
 vi.mock('@/components/print-frame', () => ({
   PrintFrame: () => <div data-testid="print-frame" />,
 }))
@@ -55,8 +53,6 @@ describe('ExportDialog', () => {
     buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })
     printDocument.mockClear()
     plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
-    checkDocxExport.mockResolvedValue({ allowed: true, remaining: 49 })
-    checkDocxExport.mockClear()
     downloadBlob.mockClear()
     vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
   })
@@ -110,21 +106,10 @@ describe('ExportDialog', () => {
     expect(screen.getByRole('radio', { name: 'Portrait' })).toHaveAttribute('aria-checked', 'true')
     await user.click(screen.getByRole('radio', { name: 'Landscape' }))
     await user.click(screen.getByRole('button', { name: /Export Word/i }))
-    expect(checkDocxExport).toHaveBeenCalledOnce()
     await waitFor(() => expect(plateToDocxBlob).toHaveBeenCalledWith(
       editor.children,
       expect.objectContaining({ orientation: 'landscape' })
     ))
-  })
-
-  it('does not generate or download DOCX when the weekly quota denies export', async () => {
-    checkDocxExport.mockResolvedValueOnce({ allowed: false, remaining: 0 })
-    const user = userEvent.setup()
-    renderDialog()
-    await user.click(screen.getByRole('radio', { name: 'Word' }))
-    await user.click(screen.getByRole('button', { name: /Export Word/i }))
-    expect(plateToDocxBlob).not.toHaveBeenCalled()
-    expect(downloadBlob).not.toHaveBeenCalled()
   })
 
   it('shows, copies and downloads Markdown', async () => {

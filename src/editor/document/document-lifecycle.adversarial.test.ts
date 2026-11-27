@@ -6,7 +6,6 @@ import {
   createEmptyContent,
   type UnderleafDocument,
 } from "./schema"
-import { validateUnderleafFile } from "@/lib/validation"
 
 const makeValidDoc = (overrides: Partial<UnderleafDocument> = {}): UnderleafDocument => ({
   version: CURRENT_DOCUMENT_VERSION,
@@ -149,8 +148,8 @@ describe("Document Lifecycle & Schema Boundary Adversarial Tests", () => {
       })
 
       const raw = JSON.parse(maliciousJson)
-      const result = validateUnderleafFile(raw)
-      expect(result.valid).toBe(true)
+      const result = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...raw, variables: [], publishing: {} })
+      expect(result.success).toBe(true)
       expect(({} as any).isAdmin).toBeUndefined()
     })
   })

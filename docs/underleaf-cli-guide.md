@@ -10,7 +10,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Install, set up and remove](#install): Install the CLI, connect agents, update and uninstall
 - [Connect your agent](#agents): Claude Code, Codex and other MCP clients
 - [Open, watch and preview](#open): The local editor, live PDF and page previews
-- [Targets, roots and safe writes](#targets): file: and cloud: targets, --root, digests and operation IDs
+- [Targets, roots and safe writes](#targets): file: targets, --root, digests and operation IDs
 - [Create, read and edit](#editing): documents create, document read/write/apply, check
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): Presets, publishing settings, fonts and templates
@@ -18,10 +18,9 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Render and export](#render): PDF, PNG, DOCX, HTML, Markdown and LaTeX source
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
-- [Cloud documents](#cloud): Sign in, push, pull and work on underleaf.xyz documents
 - [Exit codes and troubleshooting](#errors): What a failure means and what to do
 - [The MCP server](#mcp): mcp serve, --root, --tools core, the tool list, resources, and the live preview URL
-- [Environment variables and files](#environment): Every UNDERLEAF_* variable, and where Underleaf keeps profiles, caches and history
+- [Environment variables and files](#environment): Every UNDERLEAF_* variable, and where Underleaf keeps settings, caches and history
 - [Reference: discovery commands and JSON output](#reference): capabilities, schemas, fonts and formats; targets; scripting with --json
 
 <a id="quickstart"></a>
@@ -48,7 +47,7 @@ or let a coding agent write them for you.
    Every other command takes that target with --target.
 
 3. Write in the editor. This opens the full Underleaf editor in your browser, served from
-   your own computer (no account, works offline). Every change is saved to the file:
+   your own computer (works offline). Every change is saved to the file:
 
      underleaf open --target file:my-report-1a2b.underleaf
 
@@ -103,13 +102,13 @@ afterwards. These variables change what it does:
   UNDERLEAF_NO_SETUP=1          do not connect agents
 
 Everything is in one program: the editor, fonts, OCR data and the MCP
-server. No account is needed for local files.
+server. It needs no account and works offline.
 
 Keep it up to date:
   underleaf update              install the latest version, refresh skills
   underleaf update --check      only report whether one exists
   underleaf version             version, install method and platform
-  underleaf doctor              what this install can do, signed-in accounts
+  underleaf doctor              what this install can do
 Interactive commands mention a new version at most once a day.
 UNDERLEAF_NO_UPDATE_CHECK=1 turns that off.
 
@@ -117,8 +116,7 @@ Uninstall:
   underleaf connect claude --remove
   underleaf connect codex --remove
   rm -rf ~/.underleaf           (or: npm uninstall -g underleaf)
-Your documents are never touched. To stop cloud access too, revoke the
-connection in Settings > Agent connections on underleaf.xyz.
+Your documents are never touched.
 ````
 
 <a id="agents"></a>
@@ -173,15 +171,13 @@ The local editor, live PDF and page previews. In the terminal: `underleaf guide 
 ````text
   underleaf open --root ./project --target "file:report.underleaf"
 
-serves the full Underleaf editor from your computer (127.0.0.1, no account,
-no network) and opens it in your browser. Every edit is written to the file
+serves the full Underleaf editor from your computer (127.0.0.1, no
+network) and opens it in your browser. Every edit is written to the file
 as you type, and changes made to the file from outside, by your agent or
 another command, appear in the editor live. Images you add go to a
 report.assets folder beside the file. Press Ctrl+C to stop.
 
   --no-launch    print the address without opening a browser
-  underleaf open --target cloud:default/<document-id>
-                 print a cloud document's underleaf.xyz link
 
 Using an agent through the Underleaf MCP server? You don't need to run
 this: the MCP server hosts the same editor, and every write returns its
@@ -200,20 +196,17 @@ Keep a PDF up to date while you or an agent edits:
 
 ## Targets, roots and safe writes
 
-file: and cloud: targets, --root, digests and operation IDs. In the terminal: `underleaf guide targets`.
+file: targets, --root, digests and operation IDs. In the terminal: `underleaf guide targets`.
 
 ````text
 Every document command names its document with --target:
   file:<path>               a local .underleaf file
-  cloud:<profile>/<id>      a cloud document (profile is usually 'default')
 
 --root is the folder local paths resolve from; files outside it are refused.
 It defaults to the current directory.
 
-Writes are checked against what you last read, so nobody's work is
-overwritten by accident:
-  local files      --file-digest <fileDigest from the last read>
-  cloud documents  --expect-revision <revision> --expect-version <serverVersion>
+Writes are checked against what you last read, so no change is
+overwritten by accident: pass --file-digest <fileDigest from the last read>.
 A stale value returns a conflict (exit code 4). Read again and retry.
 
 --operation-id <id> names a write. Retrying with the same ID after a network
@@ -276,7 +269,7 @@ file is JSON; every rule is optional:
 Only write rules you can cite from the venue's own instructions.
 
 Manage documents:
-  underleaf documents list --root ./project     (or --profile default)
+  underleaf documents list --root ./project
   underleaf documents rename    --target <t> --title "New" <revision flags>
   underleaf documents duplicate --target <t> <revision flags>
   underleaf documents star      --target <t> --starred true <revision flags>
@@ -355,12 +348,11 @@ send an updatePublishing operation with 'document apply'.
   underleaf fonts list
 
 Templates:
-  underleaf templates list [--profile local]
+  underleaf templates list
   underleaf templates get --template-id <id>
-  underleaf templates save --definition template.json --profile local
+  underleaf templates save --definition template.json
   underleaf templates apply --target <t> --template-id <id> <revision flags>
-Local templates use the profile 'local'. Publishing to the marketplace and
-upvoting need an account (templates publish / templates upvote).
+Templates are kept on this computer, beside Underleaf's settings.
 ````
 
 <a id="assets"></a>
@@ -400,8 +392,7 @@ PDF, PNG, DOCX, HTML, Markdown and LaTeX source. In the terminal: `underleaf gui
   underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
   underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
 Formats: pdf, png, html, markdown, docx, latex, web, slides, email ('underleaf formats list').
-Local files export every format offline with no limits. DOCX exports of cloud
-documents count toward your plan's weekly DOCX quota. --overwrite replaces an
+Every format exports offline with no limits. --overwrite replaces an
 existing output file.
 
 LaTeX source (for journals that ask for it): --format latex writes one .zip with
@@ -464,8 +455,7 @@ List, compare, restore and snapshot versions. In the terminal: `underleaf guide 
 ````text
 Every write to a local file is recorded in a hidden .<name>.history folder
 beside it, including saves from the local editor. A change made to the file
-outside Underleaf is recorded before the next write. Cloud documents keep a
-version for every save by anyone, person or agent.
+outside Underleaf is recorded before the next write.
 
   underleaf history list --target <t>
   underleaf history get --target <t> --snapshot-id <id>
@@ -479,37 +469,6 @@ A restore or undo is an ordinary write, so it becomes a version too and can
 itself be undone.
 ````
 
-<a id="cloud"></a>
-
-## Cloud documents
-
-Sign in, push, pull and work on underleaf.xyz documents. In the terminal: `underleaf guide cloud`.
-
-````text
-  underleaf auth login             approve the connection in your browser
-  underleaf auth status
-  underleaf auth logout
-  underleaf profiles list / profiles use --profile <name>
-  underleaf account overview       plan, usage and settings links
-
-The credential is kept in your operating system's keychain and shared by the
-CLI and MCP server. A profile is one signed-in account; 'default' is used
-unless you pass --profile. If a command cannot open a browser, it prints a
-login ID; finish with 'underleaf auth complete --login-id <id>'.
-
-Local files and cloud documents are separate. Copy between them:
-  underleaf push --local-target "file:report.underleaf" --profile default
-  underleaf pull --cloud-target cloud:default/<id> --out report.underleaf
-Images travel with the copy, and nothing stays linked afterwards.
-
-Every document command works on cloud targets too:
-  underleaf documents list --profile default
-  underleaf document read --target cloud:default/<id> --format compact
-Use --expect-revision and --expect-version instead of --file-digest.
-Changes appear live in any open editor, and teammates you shared the document
-with see them too. Sharing and permissions are managed on underleaf.xyz.
-````
-
 <a id="errors"></a>
 
 ## Exit codes and troubleshooting
@@ -519,10 +478,10 @@ What a failure means and what to do. In the terminal: `underleaf guide errors`.
 ````text
   0  success
   2  invalid input or a missing --target         fix the command
-  3  sign-in needed, or not allowed              underleaf auth login
+  3  not allowed (outside --root)                pick a path inside --root
   4  not found, conflict or stale revision       read again, then retry
   5  storage problem or unknown outcome          underleaf operation receipt
-  6  quota exceeded or render failed             underleaf check
+  6  render failed                               underleaf check
   7  timed out                                   retry, or raise --timeout-ms
   8  cancelled
 
@@ -556,21 +515,21 @@ The server speaks MCP over stdio; stdout carries protocol messages only, logs go
                          underleaf_document, underleaf_apply, underleaf_read, underleaf_render,
                          underleaf_history and underleaf_describe: about half the tool-definition
                          text the agent reads on every turn, which makes each turn cheaper.
-                         Import, templates, assets, cloud copies, jobs and sign-in then stay
-                         available through the CLI.
+                         Import, templates, assets and jobs then stay available through
+                         the CLI.
   --state-directory <d>  Where jobs and receipts are kept (default: the Underleaf cache).
 
 TOOLS
 
 Each tool takes an 'action'. underleaf_read holds every read-only action (documents,
-history, templates, jobs, fonts, schemas, account); the others write:
+history, templates, jobs, fonts, schemas); the others write:
   underleaf_document   create, rename, duplicate, star, trash, restore, delete, open, close_session
   underleaf_apply      operations, set_publishing, set_variables, apply_preset
   underleaf_render     start a render or export
   underleaf_history    snapshot, restore, undo
   underleaf_describe   capabilities, operation and node schemas, fonts, formats, presets
-  underleaf_asset, underleaf_template, underleaf_import, underleaf_copy, underleaf_job,
-  underleaf_artifact, underleaf_auth, underleaf_account   (not in core)
+  underleaf_asset, underleaf_template, underleaf_import, underleaf_job,
+  underleaf_artifact   (not in core)
 
 RESOURCES
 
@@ -593,15 +552,14 @@ on the same port.
 
 ## Environment variables and files
 
-Every UNDERLEAF_* variable, and where Underleaf keeps profiles, caches and history. In the terminal: `underleaf guide environment`.
+Every UNDERLEAF_* variable, and where Underleaf keeps settings, caches and history. In the terminal: `underleaf guide environment`.
 
 ````text
 RUNNING
 
   UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
                                       and browser, update-check state, jobs.
-  UNDERLEAF_CONFIG_DIR=<dir>          Profile settings (default ~/.config/underleaf).
-                                      Credentials are in the OS credential store, not here.
+  UNDERLEAF_CONFIG_DIR=<dir>          Settings, jobs and templates (default ~/.config/underleaf).
   UNDERLEAF_NO_UPDATE_CHECK=1         Never check for new versions (also off when CI is set).
   CODEX_HOME=<dir>                    Where Codex, and so the Codex skill, lives (default ~/.codex).
 
@@ -620,8 +578,7 @@ INSTALLING (install.sh / install.ps1)
 DEFAULT LOCATIONS
 
   Executable    ~/.underleaf/bin/underleaf (script installs)
-  Profiles      ~/.config/underleaf
-  Credentials   macOS Keychain / Windows Credential Manager / Linux Secret Service
+  Settings      ~/.config/underleaf
   Cache         macOS ~/Library/Caches/underleaf
                 Linux $XDG_CACHE_HOME/underleaf (default ~/.cache/underleaf)
                 Windows %LOCALAPPDATA%\underleaf\Cache
@@ -648,7 +605,6 @@ DISCOVERY
 TARGETS
 
   file:<path>                 A local file; relative paths resolve from --root.
-  cloud:<profile>/<id>        A cloud document. cloud:<id> works with --profile.
 
 HELP
 

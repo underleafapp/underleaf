@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { AGENT_API_VERSION, OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
-import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA } from "@underleaf/contracts/agent/targets"
+import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
@@ -13,10 +13,7 @@ import { action, registerActionTool } from "./action-tool"
 import { actorForMcp } from "./common"
 import { OPERATION_ID } from "./shared"
 
-const COLLECTION_TARGET_SCHEMA = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("cloud"), profile: z.string().trim().min(1).max(64) }).strict(),
-  z.object({ kind: z.literal("local"), rootPath: z.string().trim().min(1).max(4096) }).strict(),
-])
+const COLLECTION_TARGET_SCHEMA = z.object({ kind: z.literal("local"), rootPath: z.string().trim().min(1).max(4096) }).strict()
 const PAGE = {
   offset: z.number().int().nonnegative().max(1_000_000).default(0),
   // Larger limits are clamped rather than rejected: asking for "everything" should not cost a retry.
@@ -34,7 +31,7 @@ export function fileSessionFor(path: string): LiveFileSession | undefined {
 }
 
 /** Open a local file in the editor, or return its running session: one per path, shared by `open` and writes. */
-export async function openFileSession(service: UnderleafAgentRuntime, target: { kind: "local"; path: string }, path: string): Promise<LiveFileSession> {
+export async function openFileSession(service: UnderleafAgentRuntime, target: DocumentTarget, path: string): Promise<LiveFileSession> {
   const existing = fileSessions.get(path)
   if (existing) return existing
   const pending = opening.get(path) ?? service.live.openFile({ target }).then((session) => {
@@ -61,9 +58,8 @@ type Json = Record<string, unknown>
 const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The exact expectedRevision to pass to the next mutation, so agents never pick the wrong field. */
-function expectationOf(target: { kind: string }, value: Json): Json | undefined {
-  if (target.kind === "local") return typeof value.fileDigest === "string" ? { fileDigest: value.fileDigest } : undefined
-  return typeof value.revision === "string" && typeof value.serverVersion === "number" ? { revision: value.revision, serverVersion: value.serverVersion } : undefined
+function expectationOf(value: Json): Json | undefined {
+  return typeof value.fileDigest === "string" ? { fileDigest: value.fileDigest } : undefined
 }
 
 /**
@@ -71,16 +67,16 @@ function expectationOf(target: { kind: string }, value: Json): Json | undefined 
  * generated block IDs (a fresh paper inserts hundreds) to the IDs the agent named plus a count.
  */
 /** Fields every write result carries that an agent never acts on; `expectedRevision` replaces the revision fields. */
-const QUIET_WRITE_FIELDS = ["apiVersion", "operationId", "target", "persisted", "writeKnown", "revision", "fileDigest", "serverVersion", "documentId"]
+const QUIET_WRITE_FIELDS = ["apiVersion", "operationId", "target", "persisted", "writeKnown", "revision", "fileDigest", "documentId"]
 
-export function shapeWriteResult(value: unknown, target: { kind: string }): unknown {
+export function shapeWriteResult(value: unknown): unknown {
   if (!isRecord(value)) return value
   const shaped: Json = { ...value }
   if (value.ok === true && "applied" in value) {
     for (const key of QUIET_WRITE_FIELDS) delete shaped[key]
     if (value.applied === true) delete shaped.applied
   }
-  const expectedRevision = expectationOf(target, value)
+  const expectedRevision = expectationOf(value)
   if (expectedRevision && value.ok !== false) shaped.expectedRevision = expectedRevision
   if (isRecord(value.changes)) {
     const changes: Json = { ...value.changes }
@@ -103,7 +99,7 @@ export function shapeWriteResult(value: unknown, target: { kind: string }): unkn
  * matter a write accepts) plus only what the next write needs. Document IDs, both revision forms and
  * the raw publishing object are left out; `expectedRevision` is the one to pass back.
  */
-export function shapeCompactRead(value: unknown, target: { kind: string }): unknown {
+export function shapeCompactRead(value: unknown): unknown {
   if (!isRecord(value) || typeof value.markdown !== "string") return value
   const publishing = isRecord(value.publishing) ? value.publishing : {}
   const { frontMatter, headingNumbering, ...otherPublishing } = publishing
@@ -111,7 +107,7 @@ export function shapeCompactRead(value: unknown, target: { kind: string }): unkn
   const variables = Array.isArray(value.variables) && value.variables.length ? { variables: value.variables } : {}
   return {
     format: "compact",
-    expectedRevision: expectationOf(target, value),
+    expectedRevision: expectationOf(value),
     offset: value.offset, returned: value.returned, total: value.total,
     ...(value.truncated ? { truncated: true, nextOffset: value.nextOffset } : {}),
     ...(Object.keys(otherPublishing).length ? { publishing: otherPublishing } : {}),
@@ -124,7 +120,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
   const context = { runtime, actor: actorForMcp(runtime) }
 
   registerActionTool(server, context, "underleaf_document",
-    "Create, rename, duplicate, star, trash, restore and delete whole documents (cloud profile or local file). Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations.", {
+    "Create, rename, duplicate, star, trash, restore and delete whole local documents. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations.", {
       list: action({
         schema: z.object({
           scope: COLLECTION_TARGET_SCHEMA,
@@ -159,20 +155,20 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           const id = operationId ?? randomUUID()
           const created = await service.documents.create({ scope, operationId: id, ...(fileName === undefined ? {} : { fileName }), ...(document ? { document } : { title }) }, actor, signal)
           const read = await service.documents.read({ target: created.target, offset: 0, limit: 2, maxBytes: 250_000, format: "json" }, signal) as Json
-          if (markdown === undefined || markdown.trim() === "") return shapeWriteResult({ ...created, ...(typeof read.fileDigest === "string" ? { fileDigest: read.fileDigest } : {}) }, created.target)
+          if (markdown === undefined || markdown.trim() === "") return shapeWriteResult({ ...created, ...(typeof read.fileDigest === "string" ? { fileDigest: read.fileDigest } : {}) })
           // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
           const content = Array.isArray(read.content) ? read.content as Json[] : []
           const blank = content.length === 1 && isRecord(content[0]) && JSON.stringify(content[0].children) === JSON.stringify([{ text: "" }]) ? content[0].id : undefined
           const result = await service.operations.apply({
             apiVersion: AGENT_API_VERSION,
             target: created.target,
-            expectedRevision: expectationOf(created.target, read) ?? { revision: created.revision, ...(created.serverVersion === undefined ? {} : { serverVersion: created.serverVersion }) },
+            expectedRevision: expectationOf(read) ?? { revision: created.revision },
             operationId: `${id}:content`,
             operations: [typeof blank === "string"
               ? { name: "replaceWithMarkdown", args: { nodeIds: [blank], markdown } }
               : { name: "insertMarkdown", args: { markdown } }],
           }, actor, signal)
-          return shapeWriteResult(result, created.target)
+          return shapeWriteResult(result)
         },
       }),
       read: action({
@@ -185,7 +181,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
             ...(expectedRevision === undefined ? {} : { expectedRevision }),
             offset, limit: limit ?? (format === "compact" ? COMPACT_DEFAULT_LIMIT : 20), maxBytes, format,
           }, signal)
-          return format === "compact" ? shapeCompactRead(read, target) : shapeWriteResult(read, target)
+          return format === "compact" ? shapeCompactRead(read) : shapeWriteResult(read)
         },
       }),
       check: action({
@@ -207,11 +203,9 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
       }),
       open: action({
         schema: z.object(TARGET).strict(),
-        note: "editor URL; a local file opens in the local editor (no account) and stays live until close_session or server exit",
+        note: "opens the file in the local editor; the URL stays live until close_session or server exit",
         run: async ({ target }, { runtime: service }, signal) => {
-          if (target.kind === "cloud") return service.documents.link(target, signal)
-          const linked = await service.documents.link(target, signal)
-          const path = linked.path ?? target.path
+          const { path } = await service.documents.link(target, signal)
           const session = await openFileSession(service, target, path)
           return { target, sessionId: session.sessionId, url: session.url, path, note: "Give the person url: they edit there, and your writes to this file appear in it within a second. Do not run `underleaf open` yourself." }
         },
@@ -287,7 +281,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         schema: operationShape,
         destructive: true,
         note: "batch of {name,args}; apiVersion=1; the result carries expectedRevision for your next write",
-        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply(envelope, actor, signal), envelope.target),
+        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply(envelope, actor, signal)),
       }),
       set_publishing: action({
         schema: z.object({ ...LIFECYCLE, publishing: z.record(z.string(), z.unknown()) }).strict(),

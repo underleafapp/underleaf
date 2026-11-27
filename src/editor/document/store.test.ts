@@ -47,7 +47,6 @@ describe("useDocumentStore", () => {
     actions.setSaveStatus("saving")
     actions.touchContent()
     actions.setMutationLocked(true)
-    actions.bumpSnapshotRevision()
     actions.markSaved()
 
     expect(useDocumentStore.getState()).toMatchObject({
@@ -58,7 +57,6 @@ describe("useDocumentStore", () => {
       variables: [{ key: "author", value: "Ada" }],
       saveStatus: "saved",
       isMutationLocked: true,
-      snapshotRevision: 1,
     })
   })
 })

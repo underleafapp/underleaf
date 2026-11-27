@@ -12,22 +12,13 @@ import { documentChecker } from "./check/document-checker"
 import { checkAgainstSpec, listFormatSpecs } from "./check/format-spec-check"
 import { compactReadRenderer, markdownOperationExpander } from "./markdown/codec"
 import { IMPORT_DESTINATION_SCHEMA } from "@underleaf/application-core/import"
-import { OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
 import { DOCUMENT_TARGET_SCHEMA } from "@underleaf/contracts/agent/targets"
-import { digest } from "@underleaf/document-core/digest"
-import { AuthService } from "./auth/service"
-import { ProfileStore, defaultConfigDirectory } from "./auth/profiles"
-import { createAuthRuntime } from "./auth/runtime"
-import { CloudDocuments } from "./cloud/documents"
-import { CloudLifecycle } from "./cloud/lifecycle"
 import { LocalDocumentRepository } from "./documents/local-repository"
 import { LocalLifecycle } from "./documents/local-lifecycle"
-import { createRoutingRepository, createRoutingLifecycle } from "./documents/routing"
 import { AssetService } from "./assets/service"
 import { captureDocumentAssets } from "./assets/capture"
 import { TemplateService } from "./templates/service"
 import { HistoryService } from "./history/service"
-import { DocumentCopyService } from "./copy/service"
 import { createLocalEditorHost } from "./local-editor/host"
 import { createLocalAgentHost } from "./agent-host/host"
 import { LocalTemplateStore } from "./templates/local-store"
@@ -38,14 +29,12 @@ import { FileJobStore, JobManager } from "./jobs/store"
 import { DetachedJobRunner } from "./jobs/detached"
 import { validateImportSource } from "./import/source"
 import { createDiscovery } from "./discovery"
-import { AccountService } from "./account/service"
 import { RuntimeError, checkAbort, hasErrorCode } from "./errors"
-import { reserveDocxExport } from "./render/entitlements"
 import { validateRenderOptions } from "./render/options"
 import { writeAtomicFile } from "./files/io"
 import { resolveProjectPath } from "./files/paths"
 import { hasStandaloneFonts, standaloneFontDirectory } from "./standalone"
-import { defaultCacheDirectory } from "./cache-directory"
+import { defaultCacheDirectory, defaultConfigDirectory } from "./cache-directory"
 
 export interface NodeRuntimeOptions {
   projectRoot?: string
@@ -55,7 +44,6 @@ export interface NodeRuntimeOptions {
   source?: "cli" | "mcp"
   fontDirectory?: string
   chromiumExecutablePath?: string
-  auth?: AuthService
   /** Directory holding the built web editor for `open`; defaults to the installed or source build. */
   editorDirectory?: string
   /** Extra routes on the local editor server, e.g. the live preview. */
@@ -68,6 +56,8 @@ export interface NodeRuntimeOptions {
    * CLI's MCP server.
    */
   agentLauncher?: readonly string[]
+  /** Anonymous usage analytics the editor may send (install id and CLI version); omit to send none. */
+  editorTelemetry?: { installId: string; version: string }
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
 
@@ -209,57 +199,44 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const actor = { source: options.source ?? "cli" } as const
   let chromium: Promise<string | undefined> | undefined
   const getChromium = () => chromium ??= chromiumExecutable(options.chromiumExecutablePath)
-  const auth = options.auth ?? new AuthService({ profiles: new ProfileStore(directory) })
   const localEditor = createLocalEditorHost({
     root,
     ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
     ...(options.editorMounts ? { mount: options.editorMounts } : {}),
     ...(options.editorPort !== undefined ? { port: options.editorPort, portFallback: true } : {}),
     ...(options.agentLauncher?.length ? { agents: createLocalAgentHost({ root, launcher: options.agentLauncher }) } : {}),
+    ...(options.editorTelemetry ? { telemetry: options.editorTelemetry } : {}),
     fontDirectories: async () => [await fontDirectory(options.fontDirectory, cacheDirectory)],
   })
-  const cloud = new CloudDocuments(auth), local = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
-  const repository = createRoutingRepository(local, cloud)
+  const repository = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)
   const localOperations = createDocumentOperationService({ repository, expandOperations: markdownOperationExpander, checkDocument: documentChecker })
   const operations: UnderleafAgentRuntime["operations"] = {
-    async apply(raw, operationActor, signal) {
-      const parsed = OPERATION_ENVELOPE_SCHEMA.safeParse(raw)
-      if (parsed.success && parsed.data.target.kind === "cloud") return cloud.apply(parsed.data, signal)
-      return localOperations.apply(raw, operationActor, signal)
-    },
+    apply: (raw, operationActor, signal) => localOperations.apply(raw, operationActor, signal),
     async receipt(request, signal) {
-      const receipt = await repository.findMutationReceipt(request.target, request.operationId, signal)
-      if (receipt || request.target.kind !== "local") return receipt
-      return localLifecycle.findMutationReceipt(request.target, request.operationId, signal)
+      return await repository.findMutationReceipt(request.target, request.operationId, signal)
+        ?? localLifecycle.findMutationReceipt(request.target, request.operationId, signal)
     },
   }
-  const lifecycle = createDocumentLifecycleService(createRoutingLifecycle(localLifecycle, new CloudLifecycle(auth)))
+  const lifecycle = createDocumentLifecycleService(localLifecycle)
   const reader = createBoundedDocumentReader(repository, { compact: compactReadRenderer })
   const store = new FileJobStore(directory), jobs = new JobManager(store)
   const detachedJobs = new DetachedJobRunner(jobs)
   const capture: UnderleafAgentRuntime["documents"]["capture"] = async (target, signal) => {
     checkAbort(signal)
-    const read = await repository.read(target, undefined, signal)
-    if (read.kind === "version-not-visible") throw new RuntimeError("VERSION_NOT_YET_VISIBLE", "The committed document is not visible yet. Retry its read.", { retryable: true })
+    const read = await repository.read(target, signal)
     if (read.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The selected document does not exist.")
     return read.snapshot
   }
   let importer: Promise<import("./import/service").NodeImportService> | undefined
-  const principalId: NonNullable<import("./import/service").NodeImportServiceOptions["principalId"]> = async scope => {
-    const profile = scope.target?.kind === "cloud" ? scope.target.profile : scope.destination?.kind === "cloud" ? scope.destination.profile : undefined
-    if (!profile) return `local:${root}`
-    const status = await auth.status(profile)
-    if (!status.connected || !status.user) throw new RuntimeError("AUTH_REQUIRED", "Sign in before reviewing or committing cloud imports.")
-    return status.user.id
-  }
+  const principalId = async () => `local:${root}`
   const captureAssets = async (document: import("@underleaf/document-core/schema").UnderleafDocument, target: import("@underleaf/contracts/agent/targets").DocumentTarget, signal?: AbortSignal) => {
-    return captureDocumentAssets(document, target, { root, auth, signal })
+    return captureDocumentAssets(document, target, { root, signal })
   }
   const importService = () => importer ??= (async () => (await import("./import/service")).createNodeImportService({
-    reviews: new FileImportReviewStore(directory), commit: createImportCommit(operations, lifecycle, localLifecycle, actor), principalId,
+    reviews: new FileImportReviewStore(directory), commit: createImportCommit(operations, localLifecycle, actor), principalId,
   }))()
   const runtime: NodeRuntime = {
-    actor, discovery: createDiscovery(), auth: createAuthRuntime(auth),
+    actor, discovery: createDiscovery(),
     documents: { ...lifecycle, read: reader.read, capture, async check(target, signal) {
       const snapshot = await capture(target, signal)
       return { target: snapshot.target, revision: snapshot.revision, diagnostics: (await documentChecker(snapshot.document.content, snapshot.document.publishing)).slice(0, 500) }
@@ -267,12 +244,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
       return checkAgainstSpec({ capture, render: runtime.render, jobs: runtime.jobs }, request, signal)
     }, formatSpecs: listFormatSpecs, async link(target, signal) {
       await capture(target, signal)
-      if (target.kind === "local") return { target, path: await resolveProjectPath(root, target.path) }
-      if (target.kind !== "cloud") throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Choose a cloud document or local file.")
-      const profile = await auth.profiles.get(target.profile)
-      const url = new URL("/new", profile.apiUrl)
-      url.searchParams.set("draft", target.documentId)
-      return { target, webUrl: url.href }
+      return { target, path: await resolveProjectPath(root, target.path) }
     } }, operations,
     render: {
       async start(request, context) {
@@ -289,11 +261,6 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
         const chromiumExecutablePath = input.format !== "markdown" && media.mermaid ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()
-        // Local files export on this machine without an account; only cloud documents use the weekly quota.
-        if (input.format === "docx" && snapshot.target.kind === "cloud") {
-          const requestHash = await digest({ target: snapshot.target, documentId: snapshot.document.id, revision: snapshot.revision, format: input.format, options: input.options ?? {}, pages: input.pages, ppi: input.ppi, assets: assets.map(({ nodeId, assetId, mimeType, sha256 }) => ({ nodeId, assetId, mimeType, sha256 })) })
-          await reserveDocxExport(auth, snapshot.target, operationId, requestHash, context?.signal)
-        }
         const job = {
           target: input.target, format: input.format, options: input.options,
           pages: input.pages ? [...input.pages] : undefined, ppi: input.ppi,
@@ -326,8 +293,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         })
         const source = validateImportSource(request.source)
         const importOptions = parseImportStartOptions(source.format, scope.options)
-        const owner = await principalId({ ...(scope.target ? { target: scope.target } : {}), ...(scope.destination ? { destination: scope.destination } : {}) }, context)
-        if (!owner) throw new RuntimeError("FORBIDDEN", "The import owner could not be resolved.")
+        const owner = await principalId()
         return detachedJobs.start({ kind: "import", root, directory, fileName: source.fileName, mimeType: source.mimeType, bytes: Buffer.from(source.bytes).toString("base64"), target: scope.target, destination: scope.destination, options: importOptions, principalId: owner }, context?.signal)
       },
       preview: async (request, context) => (await importService()).preview(request, context),
@@ -347,12 +313,10 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         return { artifact: artifact.metadata, path: destination }
       },
     },
-    assets: new AssetService(root, repository, operations, auth),
-    templates: new TemplateService(auth, operations, new LocalTemplateStore(path.join(directory, "templates"))),
-    history: new HistoryService(root, repository, operations, auth),
-    copies: new DocumentCopyService(root, cloud),
+    assets: new AssetService(root, repository, operations),
+    templates: new TemplateService(operations, new LocalTemplateStore(path.join(directory, "templates"))),
+    history: new HistoryService(root, repository, operations),
     live: localEditor,
-    account: new AccountService(auth),
     async close() { await localEditor.close(); await jobs.close(); if (importer) await (await importer).close(); },
   }
   return runtime

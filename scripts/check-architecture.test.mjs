@@ -50,7 +50,6 @@ describe("runtime-neutral contract boundaries", () => {
       "src/editor",
       "src/lib",
       "src/types",
-      "functions",
     ])
   })
 })
@@ -70,28 +69,13 @@ describe("source glue policies", () => {
     ])
   })
 
-  it("allows approved browser adapters and excludes agent and generated migration sources", () => {
+  it("allows approved browser adapters and excludes generated sources", () => {
     const browserSource = "const value = fetch(getApiUrl('/api'))"
     assert.deepEqual(scanSourcePolicyViolations("src/lib/api-client.ts", browserSource), [])
-    assert.deepEqual(scanSourcePolicyViolations("functions/api/agent/cloud-repository.ts", "const value = context.env.DB"), [])
-    assert.deepEqual(scanSourcePolicyViolations("functions/api/admin/migrate-v2-content.ts", "const value = context.env.DB"), [])
     assert.deepEqual(scanSourcePolicyViolations("src/routeTree.gen.ts", browserSource), [])
     assert.deepEqual(scanSourcePolicyViolations("src/test/settings-test-harness.tsx", browserSource), [])
   })
 
-  it("finds direct server bindings", () => {
-    assert.deepEqual(scanSourcePolicyViolations("functions/api/example.ts", [
-      "const db = context.env.DB",
-      "const { DATA_BUCKET } = env",
-      "const bucket = env['DATA_BUCKET']",
-      "const optional = context.env?.DB",
-    ].join("\n")), [
-      { file: "functions/api/example.ts", line: 1, rule: "server-direct-storage-binding" },
-      { file: "functions/api/example.ts", line: 2, rule: "server-destructured-storage-binding" },
-      { file: "functions/api/example.ts", line: 3, rule: "server-direct-storage-binding" },
-      { file: "functions/api/example.ts", line: 4, rule: "server-direct-storage-binding" },
-    ])
-  })
 })
 
 describe("source glue ratchets", () => {

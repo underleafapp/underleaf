@@ -9,7 +9,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { z } from "zod"
 
 const MAX_STRUCTURED_RESULT_BYTES = 2_000_000
-const SECRET_FIELDS = new Set(["deviceCode", "accessToken", "refreshToken", "authorization", "bytes"])
+const SECRET_FIELDS = new Set(["bytes"])
 const registeredToolNames = new WeakMap<McpServer, Set<string>>()
 
 export interface McpToolContext {

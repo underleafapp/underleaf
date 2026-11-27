@@ -50,7 +50,7 @@ export class LocalDocumentRepository implements DocumentRepository {
     return path.join(path.dirname(file), `.${path.basename(file)}.operations`, `${key}.json`)
   }
 
-  async read(target: DocumentTarget, _options?: { minimumServerVersion?: number }, signal?: AbortSignal): Promise<RepositoryReadOutcome> {
+  async read(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryReadOutcome> {
     try {
       const file = await this.resolve(target)
       const bytes = await readBoundedFile(file, undefined, signal)
@@ -119,7 +119,7 @@ export class LocalDocumentRepository implements DocumentRepository {
         const receipt = await this.recover(file, previous, signal)
         if (receipt) return { kind: "committed", receipt }
       }
-      const current = await this.read(request.target, undefined, signal)
+      const current = await this.read(request.target, signal)
       if (current.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The local document no longer exists.")
       if (request.expectedRevision.fileDigest !== current.snapshot.fileDigest || (request.expectedRevision.revision && request.expectedRevision.revision !== current.snapshot.revision)) {
         return { kind: "conflict", currentRevision: current.snapshot.revision }

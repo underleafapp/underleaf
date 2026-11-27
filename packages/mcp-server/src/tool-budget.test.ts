@@ -6,7 +6,7 @@ import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools } from "./tools/index"
 
 /** Agents load the entire tools/list into context, so its size is a hard product budget. */
-const MAX_ESTIMATED_TOKENS = 8_000
+const MAX_ESTIMATED_TOKENS = 4_800
 const CHARACTERS_PER_TOKEN = 3.5
 const MAX_TOOLS = 20
 

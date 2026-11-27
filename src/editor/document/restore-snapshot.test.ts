@@ -4,15 +4,15 @@ import { createPlateEditor } from "platejs/react"
 import { resetDocumentStore, useDocumentStore } from "./store"
 import { BEFORE_RESTORE_LABEL, RestoreSnapshotError, restoreSnapshot } from "./restore-snapshot"
 import { enableMetadataUndo } from "./apply-agent-snapshot"
-import type { DocumentVersionSnapshot } from "./snapshot-repository"
+import type { DocumentVersionSnapshot } from "./version-history"
 
 const { events, saveMock } = vi.hoisted(() => ({
   events: [] as string[],
   saveMock: vi.fn(),
 }))
 
-vi.mock("./storage", () => ({
-  saveDocumentSnapshot: saveMock,
+vi.mock("./version-history", () => ({
+  saveCheckpoint: saveMock,
 }))
 
 const node = (id: string, text: string) => ({ id, type: "p", children: [{ text }] })
@@ -23,14 +23,10 @@ function makeEditor(text: string) {
   return editor
 }
 
-function snapshot(overrides: Partial<DocumentVersionSnapshot["data"]> = {}): DocumentVersionSnapshot {
+function snapshot(overrides: Record<string, unknown> = {}): DocumentVersionSnapshot {
   return {
     id: "snap-1",
-    draftId: "doc-1",
     timestamp: 1_700_000_000_000,
-    title: "Old title",
-    nodeCount: 2,
-    type: "auto_save",
     data: {
       content: [node("old-1", "old one"), node("old-2", "old two")] as never,
       title: "Old title",
@@ -44,29 +40,24 @@ function snapshot(overrides: Partial<DocumentVersionSnapshot["data"]> = {}): Doc
 beforeEach(() => {
   events.length = 0
   saveMock.mockReset()
-  saveMock.mockImplementation(async () => { events.push("saved"); return "backup-1" })
+  saveMock.mockImplementation(async () => { events.push("saved"); return true })
   resetDocumentStore()
   useDocumentStore.setState({ id: "doc-1", title: "Current title" })
 })
 
 describe("restoreSnapshot", () => {
-  it("saves a Before restore snapshot of the current state before replacing content", async () => {
+  it("records a Before restore version of the current file before replacing content", async () => {
     const editor = makeEditor("current text")
-    saveMock.mockImplementation(async (_key: string, data: { content: unknown[] }) => {
-      events.push(`saved:${JSON.stringify(data.content).includes("current text")}`)
+    saveMock.mockImplementation(async () => {
       // Content must still be the current document while the backup is written.
-      expect(JSON.stringify(editor.children)).toContain("current text")
-      return "backup-1"
+      events.push(`saved:${JSON.stringify(editor.children).includes("current text")}`)
+      return true
     })
 
     await restoreSnapshot(editor, snapshot())
 
     expect(events).toEqual(["saved:true"])
-    expect(saveMock).toHaveBeenCalledWith(
-      "doc-1",
-      expect.objectContaining({ title: "Current title" }),
-      { type: "manual_save", label: BEFORE_RESTORE_LABEL },
-    )
+    expect(saveMock).toHaveBeenCalledWith("doc-1", BEFORE_RESTORE_LABEL)
     expect(JSON.stringify(editor.children)).toContain("old two")
     expect(useDocumentStore.getState().title).toBe("Old title")
   })
@@ -87,14 +78,6 @@ describe("restoreSnapshot", () => {
     expect(useDocumentStore.getState().title).toBe("Current title")
   })
 
-  it("strips transient editor nodes from the pre-restore snapshot", async () => {
-    const editor = createPlateEditor({
-      value: [{ id: "a", type: "p", children: [{ text: "x" }, { type: "slash_input", children: [{ text: "/" }] }, { text: "" }] }] as never,
-    })
-    await restoreSnapshot(editor, snapshot())
-    expect(JSON.stringify(saveMock.mock.calls[0][1])).not.toContain("slash_input")
-  })
-
   it("refuses a corrupted snapshot without saving or touching the document", async () => {
     const editor = makeEditor("current text")
     const corrupted = snapshot({ content: [{ type: "p" }, "nope"] as never })
@@ -107,7 +90,7 @@ describe("restoreSnapshot", () => {
 
   it("does not replace content when the pre-restore snapshot cannot be saved", async () => {
     const editor = makeEditor("current text")
-    saveMock.mockResolvedValue("")
+    saveMock.mockResolvedValue(false)
 
     const error = await restoreSnapshot(editor, snapshot()).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(RestoreSnapshotError)

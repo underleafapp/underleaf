@@ -1,18 +1,18 @@
 /**
- * Underleaf runs as two products from one build:
- *
- * - **Cloud** (underleaf.xyz): an account, synced documents, collaboration,
- *   the template marketplace and inline AI.
- * - **Local** (`underleaf open`): the same editor served from the CLI on
- *   localhost for one `.underleaf` file. No account, no network, nothing
- *   leaves the machine.
- *
- * The local editor server marks its pages with `window.__UNDERLEAF_LOCAL__`
- * (see `packages/runtime-node/src/local-editor/static-files.ts`).
+ * Underleaf runs on the person's computer: `underleaf open` serves this
+ * build from a loopback server and marks its pages with
+ * `window.__UNDERLEAF_LOCAL__` (see
+ * `packages/runtime-node/src/local-editor/static-files.ts`). The same build
+ * also serves the public website (landing page, blog, help), which has no
+ * marker.
  */
 declare global {
   interface Window {
-    __UNDERLEAF_LOCAL__?: { apiVersion: number }
+    __UNDERLEAF_LOCAL__?: {
+      apiVersion: number
+      /** Present when the person allows anonymous usage analytics (`underleaf telemetry`). */
+      telemetry?: { installId: string; version: string }
+    }
   }
 }
 
@@ -25,7 +25,9 @@ export function isLocalMode(): boolean {
   return scope.name === LOCAL_WORKER_NAME
 }
 
-/** Features that need an underleaf.xyz account. They are hidden in the local editor. */
-export function hasCloudFeatures(): boolean {
-  return !isLocalMode()
+/** The install id and CLI version to report analytics under, when the CLI allows it. */
+export function localTelemetry(): { installId: string; version: string } | undefined {
+  if (typeof window === "undefined") return undefined
+  const telemetry = window.__UNDERLEAF_LOCAL__?.telemetry
+  return telemetry && typeof telemetry.installId === "string" && typeof telemetry.version === "string" ? telemetry : undefined
 }

@@ -1,10 +1,11 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process"
-import { access, constants, stat } from "node:fs/promises"
+import { access, constants, mkdtemp, rm, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
-import { agentArguments, agentLineParser, agentPrompt } from "./agent-commands"
+import { agentArguments, agentLineParser, agentPrompt, completionArguments, completionResult } from "./agent-commands"
 
 const STDERR_TAIL = 8 * 1024
 const KILL_GRACE_MS = 5_000
@@ -18,6 +19,11 @@ export interface LocalAgentHost {
    * signal stops the agent.
    */
   run(request: Omit<LocalAgentRunRequest, "sessionId"> & { file: string }, emit: (event: LocalAgentEvent) => void, signal: AbortSignal): Promise<void>
+  /**
+   * One answer to one prompt, with no tools and no document access: the
+   * editor's inline AI. Uses `agent` when given, else the first one installed.
+   */
+  complete(request: { agent?: LocalAgentId; prompt: string }, signal: AbortSignal): Promise<string>
 }
 
 export interface LocalAgentHostOptions {
@@ -31,6 +37,7 @@ export interface LocalAgentHostOptions {
 }
 
 const COMMANDS: Readonly<Record<LocalAgentId, string>> = { claude: "claude", codex: "codex" }
+const COMPLETION_TIMEOUT_MS = 180_000
 
 /**
  * Runs Claude Code or Codex from the local editor, as the person's own CLI
@@ -49,6 +56,29 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
     async list() {
       return Promise.all(LOCAL_AGENT_IDS.map(async (id) => ({ id, name: LOCAL_AGENT_NAMES[id], available: (await resolve(id)) !== undefined })))
     },
+    async complete(request, signal) {
+      let agent = request.agent
+      let executable = agent ? await resolve(agent) : undefined
+      if (!agent) {
+        for (const id of LOCAL_AGENT_IDS) {
+          executable = await resolve(id)
+          if (executable) { agent = id; break }
+        }
+      }
+      if (!agent || !executable) {
+        throw new AgentUnavailableError(agent
+          ? `${LOCAL_AGENT_NAMES[agent]} was not found on this computer. Install it and sign in, then try again.`
+          : "AI needs Claude Code or Codex on this computer. Install one and sign in, then try again.")
+      }
+      // An empty folder, so the agent picks up no project instructions or files.
+      const scratch = await mkdtemp(path.join(tmpdir(), "underleaf-ai-"))
+      try {
+        const output = await runToCompletion(executable, completionArguments(agent), request.prompt, scratch, childEnvironment(env), signal)
+        return completionResult(agent, output, LOCAL_AGENT_NAMES[agent])
+      } finally {
+        await rm(scratch, { recursive: true, force: true }).catch(() => undefined)
+      }
+    },
     async run(request, emit, signal) {
       let finished = false
       const send = (event: LocalAgentEvent) => {
@@ -65,7 +95,7 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
 
       let child: ChildProcessByStdio<Writable, Readable, Readable>
       try {
-        child = spawn(executable, agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}) }), {
+        child = spawn(executable, agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}), ...(request.model ? { model: request.model } : {}) }), {
           cwd: path.dirname(request.file),
           env: childEnvironment(env),
           stdio: ["pipe", "pipe", "pipe"],
@@ -108,6 +138,46 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
       send(code === 0 ? { type: "done", ok: true } : { type: "done", ok: false, error: detail ?? `${LOCAL_AGENT_NAMES[request.agent]} exited with status ${code ?? "unknown"}.` })
     },
   }
+}
+
+export class AgentUnavailableError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "AgentUnavailableError"
+  }
+}
+
+/** Run a command to exit with `input` on stdin; resolves stdout, rejects with the last stderr line. */
+function runToCompletion(executable: string, args: readonly string[], input: string, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal): Promise<string> {
+  return new Promise((resolveRun, rejectRun) => {
+    if (signal.aborted) { rejectRun(new Error("Cancelled.")); return }
+    let child: ChildProcessByStdio<Writable, Readable, Readable>
+    try {
+      child = spawn(executable, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true })
+    } catch (error) {
+      rejectRun(error instanceof Error ? error : new Error(String(error)))
+      return
+    }
+    const stdout: Buffer[] = []
+    let stderr = ""
+    child.stdout.on("data", (chunk: Buffer) => { stdout.push(chunk) })
+    child.stderr.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL) })
+    const stop = () => { child.kill("SIGTERM") }
+    const timer = setTimeout(stop, COMPLETION_TIMEOUT_MS)
+    timer.unref?.()
+    signal.addEventListener("abort", stop, { once: true })
+    child.once("error", (error) => { clearTimeout(timer); rejectRun(error) })
+    child.once("close", (code) => {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", stop)
+      if (signal.aborted) { rejectRun(new Error("Cancelled.")); return }
+      const out = Buffer.concat(stdout).toString("utf8")
+      if (code === 0 || out.trim()) { resolveRun(out); return }
+      rejectRun(new Error(stderr.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? `The agent exited with status ${code ?? "unknown"}.`))
+    })
+    child.stdin.on("error", () => undefined)
+    child.stdin.end(input)
+  })
 }
 
 /**

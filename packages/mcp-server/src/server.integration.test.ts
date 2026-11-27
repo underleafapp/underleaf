@@ -100,7 +100,6 @@ describe("Underleaf MCP server protocol integration", () => {
         changes: { inserted: [], updated: ["paragraph-1"], removed: [] },
         diagnostics: [],
         bytes: new Uint8Array([1, 2, 3]),
-        accessToken: "must-not-leak",
       }
     })
     const startRender = vi.fn(async (request: unknown) => ({ jobId: "render-job-1", status: "queued", request }))
@@ -125,7 +124,7 @@ describe("Underleaf MCP server protocol integration", () => {
       const tools = await client.listTools()
       const toolNames = new Set(tools.tools.map((tool) => tool.name))
       expect([...toolNames].sort()).toEqual([
-        "underleaf_apply", "underleaf_artifact", "underleaf_asset", "underleaf_auth", "underleaf_copy", "underleaf_document",
+        "underleaf_apply", "underleaf_artifact", "underleaf_asset", "underleaf_document",
         "underleaf_history", "underleaf_import", "underleaf_job", "underleaf_read", "underleaf_render", "underleaf_template",
       ])
       for (const tool of tools.tools) {
@@ -135,7 +134,7 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(tools.tools.find(tool => tool.name === "underleaf_read")?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false })
       // Every read-only action lives in underleaf_read, so no other tool may advertise one.
       const readActions = (tools.tools.find(tool => tool.name === "underleaf_read")?.inputSchema.properties?.action as { enum: string[] }).enum
-      expect(readActions).toEqual(expect.arrayContaining(["capabilities", "document_read", "document_list", "history_diff", "job_wait", "receipt", "auth_status"]))
+      expect(readActions).toEqual(expect.arrayContaining(["capabilities", "document_read", "document_list", "history_diff", "job_wait", "receipt"]))
       expect(tools.tools.find(tool => tool.name === "underleaf_apply")?.annotations?.destructiveHint).toBe(true)
       expect(tools.tools.find(tool => tool.name === "underleaf_document")?.annotations?.destructiveHint).toBe(true)
 
@@ -155,8 +154,6 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(structured).toMatchObject({ ok: true })
       expect(structured).not.toHaveProperty("apiVersion")
       expect(structured).not.toHaveProperty("bytes")
-      expect(JSON.stringify(structured)).not.toContain("must-not-leak")
-      expect(JSON.stringify(structured)).not.toContain("accessToken")
 
       await client.callTool({
         name: "underleaf_render",
@@ -200,18 +197,15 @@ describe("Underleaf MCP server protocol integration", () => {
     const client = new Client({ name: "underleaf-resource-test-client", version: "1.0.0" })
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
     const bytes = new Uint8Array([0, 1, 2, 3])
-    let documentPayload: unknown = {
-      documentId: "doc-1",
-      title: "Resource document",
-      revision: "sha256:revision",
-      publishing: {},
-      variables: [],
-      content: [{ id: "p-1", type: "p", children: [{ text: "bounded content" }] }],
-      pagination: { offset: 0, limit: 10, totalItems: 1, hasMore: false },
+    let summaryPayload: unknown = {
+      id: "template-1",
+      title: "Template",
+      updatedAt: "2026-10-11T00:00:00.000Z",
+      revision: "sha256:template",
       embeddedBytes: bytes,
       optionalMetadata: undefined,
       optionalSequence: [undefined],
-      accessToken: "resource-secret",
+      localPath: "/private/local/template.json",
     }
     const runtime = {
       actor: { source: "internal" },
@@ -222,9 +216,6 @@ describe("Underleaf MCP server protocol integration", () => {
         fonts: async () => [],
         presets: async () => [],
         formats: async () => [],
-      },
-      documents: {
-        read: vi.fn(async () => documentPayload),
       },
       imports: {
         readReview: vi.fn(async (reviewId: string) => ({
@@ -248,12 +239,9 @@ describe("Underleaf MCP server protocol integration", () => {
       },
       templates: {
         read: vi.fn(async () => ({
-          summary: { id: "template-1", title: "Template", updatedAt: "2026-10-11T00:00:00.000Z", visibility: "personal", revision: "sha256:template" },
+          summary: summaryPayload,
           definition: { title: "Template", state: { title: "Template", content: [{ id: "template-p", type: "p", children: [{ text: "template content" }] }] } },
         })),
-      },
-      account: {
-        overview: vi.fn(async () => ({ profile: "personal", user: { id: "user-1", email: "user@example.test", name: "Test User" }, usage: { history: [], today: {} }, management: { settings: "https://underleaf.test/settings" } })),
       },
       operations: { apply: vi.fn(), receipt: async () => null },
     } as unknown as UnderleafAgentRuntime
@@ -264,17 +252,15 @@ describe("Underleaf MCP server protocol integration", () => {
       await client.connect(clientTransport)
       const templates = await client.listResourceTemplates()
       const templateNames = new Set(templates.resourceTemplates.map((item) => item.name))
-      for (const name of ["underleaf-document", "underleaf-import-review", "underleaf-render-artifact", "underleaf-template-page", "underleaf-account-overview"]) {
+      for (const name of ["underleaf-import-review", "underleaf-render-artifact", "underleaf-template-page"]) {
         expect(templateNames).toContain(name)
       }
 
       const resources = [
-        "underleaf://documents/personal/doc-1/0/10",
+        "underleaf://templates/template-1/0/10",
         "underleaf://reviews/review-1/0/10",
         "underleaf://reviews/review-target/0/10",
         "underleaf://artifacts/artifact-1",
-        "underleaf://templates/personal/template-1/0/10",
-        "underleaf://account/personal",
       ]
       const readText = async (uri: string): Promise<string> => {
         const content = (await client.readResource({ uri })).contents[0]
@@ -288,20 +274,19 @@ describe("Underleaf MCP server protocol integration", () => {
         if (!content || !("text" in content)) throw new Error(`Expected a text resource for '${uri}'.`)
         const text = content.text
         expect(new TextEncoder().encode(text).byteLength).toBeLessThan(512_000)
-        expect(text).not.toContain("resource-secret")
         expect(text).not.toContain("/private/local")
         expect(text).not.toContain("/private/import-target")
         expect(text).not.toContain("/private/review-target")
         expect(text).not.toContain("data:image/")
       }
-      const documentText = await readText(resources[0]!)
-      expect(JSON.parse(documentText)).toMatchObject({ documentId: "doc-1", title: "Resource document", embeddedBytes: { byteLength: 4 }, optionalSequence: [null] })
-      expect(JSON.parse(documentText)).not.toHaveProperty("optionalMetadata")
+      const templateText = JSON.parse(await readText(resources[0]!)) as { summary: Record<string, unknown> }
+      expect(templateText.summary).toMatchObject({ id: "template-1", title: "Template", embeddedBytes: { byteLength: 4 }, optionalSequence: [null] })
+      expect(templateText.summary).not.toHaveProperty("optionalMetadata")
       expect(JSON.parse(await readText(resources[1]!))).toMatchObject({ assets: [{ byteLength: 4, nodeId: "image-1" }], destination: { kind: "local" } })
       expect(JSON.parse(await readText(resources[2]!))).toMatchObject({ target: { kind: "local" } })
-      expect(runtime.documents.read).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 10, maxBytes: 250_000 }), expect.anything())
+      expect(runtime.templates.read).toHaveBeenCalledWith({ templateId: "template-1" }, expect.anything())
 
-      documentPayload = { documentId: "doc-1", invalidFunction: () => "not JSON" }
+      summaryPayload = { id: "template-1", invalidFunction: () => "not JSON" }
       await expect(client.readResource({ uri: resources[0]! })).rejects.toThrow("Resource data is not JSON serializable.")
     } finally {
       await client.close().catch(() => undefined)

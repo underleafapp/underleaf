@@ -40,7 +40,7 @@ describe("consolidated tool annotations and strictness", () => {
       expect(read.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false })
       expect(read.inputSchema.required).toContain("action")
       const readActions = (read.inputSchema.properties!.action as { enum: string[] }).enum
-      for (const mutating of ["create", "rename", "delete", "operations", "set_publishing", "cancel", "export", "add", "restore", "commit", "push", "logout"]) {
+      for (const mutating of ["create", "rename", "delete", "operations", "set_publishing", "cancel", "export", "add", "restore", "commit"]) {
         expect(readActions).not.toContain(mutating)
       }
       for (const tool of tools.filter((candidate) => candidate.name !== "underleaf_read")) {
@@ -48,7 +48,7 @@ describe("consolidated tool annotations and strictness", () => {
         expect(tool.inputSchema.required ?? [], tool.name).toContain(tool.name === "underleaf_render" ? "target" : "action")
         // No read-only verb may be hidden in a tool that prompts for approval.
         const actions = (tool.inputSchema.properties?.action as { enum?: string[] } | undefined)?.enum ?? []
-        for (const name of ["list", "status", "wait", "diff", "receipt", "preview", "profiles", "variables", "publishing", "link"]) expect(actions, tool.name).not.toContain(name)
+        for (const name of ["list", "status", "wait", "diff", "receipt", "preview", "variables", "publishing", "link"]) expect(actions, tool.name).not.toContain(name)
       }
     } finally { await close() }
   })
@@ -72,20 +72,20 @@ describe("consolidated tool annotations and strictness", () => {
       const extra = await client.callTool({ name: "underleaf_apply", arguments: { ...envelope, expectedRevision: { fileDigest: "d" }, surprise: 1 } })
       expect(extra.isError).toBe(true)
       // Revision/target pairing from the envelope refinement must still be enforced.
-      const mismatched = await client.callTool({ name: "underleaf_apply", arguments: { ...envelope, expectedRevision: { revision: "r", serverVersion: 1 } } })
+      const mismatched = await client.callTool({ name: "underleaf_apply", arguments: { ...envelope, expectedRevision: { revision: "r", fileDigest: "d" } } })
       expect(mismatched.isError).toBe(true)
       expect(apply).not.toHaveBeenCalled()
     } finally { await close() }
   })
 
-  it("strips secrets from read action results", async () => {
+  it("strips raw bytes from read action results", async () => {
     const { client, close } = await connect({
       actor: { source: "internal" },
-      auth: { listProfiles: async () => [{ name: "default", accessToken: "leak", refreshToken: "leak", bytes: new Uint8Array([1]) }] },
+      discovery: { fonts: async () => [{ id: "default", label: "Default", bytes: new Uint8Array([1]) }] },
     })
     try {
-      const result = await client.callTool({ name: "underleaf_read", arguments: { action: "auth_profiles" } })
-      expect(JSON.stringify(result)).not.toMatch(/leak|bytes/)
+      const result = await client.callTool({ name: "underleaf_read", arguments: { action: "fonts" } })
+      expect(JSON.stringify(result)).not.toMatch(/bytes/)
       expect(JSON.stringify(result.structuredContent)).toContain("default")
     } finally { await close() }
   })

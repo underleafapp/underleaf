@@ -38,6 +38,8 @@ export function BlockSelection(props: PlateElementProps) {
         active: isBlockSelected && !isDragging,
       })}
       data-slot="block-selection"
+      // Set by the page layout on a block split across pages: keeps the tint off the gap between them.
+      style={{ maskImage: 'var(--pv-gap-mask, none)' }}
     />
   );
 }

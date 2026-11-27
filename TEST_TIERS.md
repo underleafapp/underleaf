@@ -2,11 +2,11 @@
 
 The repository keeps one Vitest project per verification tier. The tier
 manifest is checked before Vitest starts so every test under `src/`,
-`functions/`, and `packages/` is assigned exactly once.
+and `packages/` is assigned exactly once.
 
 | Tier | Selection rule | Command |
 |---|---|---|
-| `unit` | General `*.test.ts[x]` files under `src/` and `functions/` (run as browser and Worker-compatible projects) | `bun run test:unit` |
+| `unit` | General `*.test.ts[x]` files under `src/` and `packages/` | `bun run test:unit` |
 | `contract` | Route/schema contracts and future `*.contract.test.ts[x]` files | `bun run test:contract` |
 | `adversarial` | `*.adversarial.test.ts[x]` and `*.fragile.test.ts[x]` | `bun run test:adversarial` |
 | `pipeline` | Markdown codec and print-media contract suite | `bun run test:pipeline:tier` |

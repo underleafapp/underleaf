@@ -93,6 +93,19 @@ describe("agent authoring shortcuts", () => {
     expect(dropped.publishing.frontMatter).toMatchObject({ authors: [{ name: "A" }, { name: "B", affiliations: [0] }], affiliations: ["Y"] })
   })
 
+  it("updatePublishing adds, merges and validates a cover page", () => {
+    const added = apply(state(PAPER), "updatePublishing", { coverPage: { title: "Report", college: "Some College" } }).state!
+    expect(added.publishing.coverPage).toEqual({ title: "Report", college: "Some College", enabled: true })
+    const merged = apply(added, "updatePublishing", { coverPage: { variant: "academic", college: null } }).state!
+    expect(merged.publishing.coverPage).toEqual({ title: "Report", variant: "academic", enabled: true })
+    const hidden = apply(merged, "updatePublishing", { coverPage: { enabled: false } }).state!
+    expect(hidden.publishing.coverPage).toMatchObject({ title: "Report", enabled: false })
+    const removed = apply(hidden, "updatePublishing", { coverPage: null }).state!
+    expect(removed.publishing).not.toHaveProperty("coverPage")
+    expect(apply(state(PAPER), "updatePublishing", { coverPage: { heading: "X" } }).error).toMatch(/Unknown coverPage field "heading"/)
+    expect(apply(state(PAPER), "updatePublishing", { coverPage: { variant: "fancy" } }).error).toMatch(/variant/)
+  })
+
   it("equations with a negative thin space still convert", () => {
     expect(equationConversionProblem("\\mathrm{softmax}\\!\\left(x\\right)", true)).toBeUndefined()
   })

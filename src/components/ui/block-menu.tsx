@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { PaletteIcon } from '@phosphor-icons/react'
 
 import {
@@ -331,7 +332,8 @@ export function BlockMenu() {
         if (!open && isOpen) close()
       }}
     >
-      <DropdownMenuTrigger
+      {/* In the body, not in the page: the page is scaled with a transform, which would move a fixed box inside it. */}
+      {typeof document !== 'undefined' && createPortal(<DropdownMenuTrigger
         type="button"
         aria-hidden="true"
         tabIndex={-1}
@@ -342,7 +344,7 @@ export function BlockMenu() {
           left: isOpen ? position.x : -10000,
           top: isOpen ? position.y : -10000,
         }}
-      />
+      />, document.body)}
 
       <DropdownMenuContent
         ref={menuRef}

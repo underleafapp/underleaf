@@ -6,22 +6,15 @@ import type { HistoryServicePort, HistorySnapshotSummary } from "@underleaf/appl
 import { DOCUMENT_SNAPSHOT_DATA_SCHEMA, UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { documentRevision, digest } from "@underleaf/document-core/digest"
 import { validateTargetRevisionPair, type DocumentTarget, type RevisionExpectation } from "@underleaf/contracts/agent/targets"
-import { AuthService } from "../auth/service"
 import { readBoundedFile, fileDigest, writeAtomicFile } from "../files/io"
 import { withFileLock } from "../files/lock"
 import { resolveProjectPath } from "../files/paths"
-import { RuntimeError, hasErrorCode } from "../errors"
+import { RuntimeError, checkAbort, hasErrorCode } from "../errors"
 import { listLocalVersions, readLocalVersion, type LocalVersionEntry } from "./local-store"
 
 const actorSchema = z.object({ source: z.enum(["website", "cli", "mcp", "internal"]), principalId: z.string().optional(), grantId: z.string().optional() }).strict()
 const snapshotSchema = z.object({ id: z.string(), draftId: z.string(), timestamp: z.number().finite().nonnegative().max(8.64e15), data: DOCUMENT_SNAPSHOT_DATA_SCHEMA, label: z.string().optional(), requestHash: z.string().optional(), actor: actorSchema.optional() }).passthrough()
 type Snapshot = z.infer<typeof snapshotSchema>
-const listSchema = z.object({ snapshots: z.array(snapshotSchema).max(500) })
-const authorSchema = z.object({ type: z.enum(["user", "agent", "unknown"]), name: z.string().optional(), grantId: z.string().optional() }).passthrough()
-const cloudVersionSchema = z.object({ version: z.number().int().positive(), createdAt: z.number(), actor: authorSchema, summary: z.string(), fromVersion: z.number().int().positive(), versionCount: z.number().int().positive() }).passthrough()
-const cloudVersionListSchema = z.object({ currentVersion: z.number().int().nonnegative(), versions: z.array(cloudVersionSchema).max(100), nextCursor: z.string().optional() })
-const cloudVersionReadSchema = cloudVersionSchema.extend({ document: UNDERLEAF_DOCUMENT_SCHEMA })
-type CloudVersion = z.infer<typeof cloudVersionSchema>
 const stateOf = (document: UnderleafDocument) => ({ content: document.content, title: document.title, publishing: document.publishing, variables: document.variables })
 
 /** `v12` names saved version 12; anything else names a checkpoint. */
@@ -30,29 +23,24 @@ export const versionId = (version: number) => `v${version}`
 const parseVersionId = (id: string) => { const match = VERSION_ID.exec(id); return match ? Number(match[1]) : null }
 
 /**
- * Every save is a version: local files keep theirs beside the file, cloud
- * documents read the server's immutable commit log. Named checkpoints are the
+ * Every save is a version, kept beside the file. Named checkpoints are the
  * older snapshot list. Restoring is an ordinary guarded write, so it is itself
  * a new version that can be undone.
  */
 export class HistoryService implements HistoryServicePort {
-  constructor(private readonly root: string, private readonly repository: DocumentRepository, private readonly operations: DocumentOperationService, private readonly auth: AuthService) {}
+  constructor(private readonly root: string, private readonly repository: DocumentRepository, private readonly operations: DocumentOperationService) {}
 
   private async capture(target: DocumentTarget, signal?: AbortSignal): Promise<RepositoryDocument> {
-    const value = await this.repository.read(target, undefined, signal)
+    const value = await this.repository.read(target, signal)
     if (value.kind !== "found") throw new RuntimeError("TARGET_NOT_FOUND", "The selected document could not be read.")
     return value.snapshot
   }
   private async file(target: DocumentTarget) {
-    if (target.kind !== "local") throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Read cloud or local history for this document.")
     return resolveProjectPath(this.root, target.path)
-  }
-  private draftRoute(target: Extract<DocumentTarget, { kind: "cloud" }>, suffix: string) {
-    return `/api/drafts/${encodeURIComponent(target.documentId)}/${suffix}`
   }
 
   private async checkpoints(target: DocumentTarget, signal?: AbortSignal): Promise<Snapshot[]> {
-    if (target.kind === "cloud") return (await this.auth.request(target.profile, this.draftRoute(target, "snapshots"), listSchema, { signal })).snapshots
+    checkAbort(signal)
     const file = await this.file(target)
     try { return z.array(snapshotSchema).max(500).parse(JSON.parse(new TextDecoder().decode(await readBoundedFile(`${file}.versions`)))) }
     catch (error) { if (hasErrorCode(error, "ENOENT")) return []; throw new RuntimeError("STORAGE_UNAVAILABLE", "The history file could not be read.", { cause: error }) }
@@ -64,23 +52,10 @@ export class HistoryService implements HistoryServicePort {
   private localSummary(entry: LocalVersionEntry, target: DocumentTarget, currentDigest: string | undefined): HistorySnapshotSummary {
     return { snapshotId: versionId(entry.version), kind: "version", version: entry.version, target, createdAt: entry.createdAt, reason: entry.label ?? entry.summary, author: entry.author, versionCount: 1, ...(entry.fileDigest === currentDigest ? { current: true } : {}) }
   }
-  private cloudSummary(entry: CloudVersion, target: DocumentTarget, currentVersion: number): HistorySnapshotSummary {
-    const author = { type: entry.actor.type === "user" ? "person" as const : entry.actor.type, ...(entry.actor.name ? { name: entry.actor.name } : {}) }
-    return { snapshotId: versionId(entry.version), kind: "version", version: entry.version, target, createdAt: new Date(entry.createdAt).toISOString(), reason: entry.summary, author, versionCount: entry.versionCount, ...(entry.version === currentVersion ? { current: true } : {}) }
-  }
 
   /** One page of versions, newest first, with checkpoints placed in time order. */
   private async page(target: DocumentTarget, cursor: string | undefined, limit: number, signal?: AbortSignal) {
     const checkpoints = await this.checkpoints(target, signal)
-    if (target.kind === "cloud") {
-      const query = new URLSearchParams({ limit: String(limit), ...(cursor ? { before: cursor } : {}) })
-      const page = await this.auth.request(target.profile, `${this.draftRoute(target, "versions")}?${query}`, cloudVersionListSchema, { signal })
-      const versions = page.versions.map(entry => this.cloudSummary(entry, target, page.currentVersion))
-      const newest = cursor ? Date.parse(versions[0]?.createdAt ?? "") : Number.POSITIVE_INFINITY
-      const oldest = page.nextCursor ? Date.parse(versions[versions.length - 1]?.createdAt ?? "") : Number.NEGATIVE_INFINITY
-      const marks = await Promise.all(checkpoints.filter(value => value.timestamp <= newest && value.timestamp > oldest).map(value => this.checkpointSummary(value, target)))
-      return { items: sortByTime([...versions, ...marks]), nextCursor: page.nextCursor }
-    }
     const file = await this.file(target)
     let currentDigest: string | undefined
     try { currentDigest = fileDigest(await readBoundedFile(file, undefined, signal)) } catch { currentDigest = undefined }
@@ -102,10 +77,6 @@ export class HistoryService implements HistoryServicePort {
   private async readFull(request: { target: DocumentTarget; snapshotId: string }, signal?: AbortSignal): Promise<{ snapshot: HistorySnapshotSummary; document: UnderleafDocument }> {
     const version = parseVersionId(request.snapshotId)
     if (version !== null) {
-      if (request.target.kind === "cloud") {
-        const read = await this.auth.request(request.target.profile, this.draftRoute(request.target, `versions/${version}`), cloudVersionReadSchema, { signal })
-        return { snapshot: { ...this.cloudSummary(read, request.target, -1), revision: await documentRevision(read.document) }, document: read.document }
-      }
       const { entry, document } = await readLocalVersion(await this.file(request.target), version)
       return { snapshot: { ...this.localSummary(entry, request.target, undefined), revision: await documentRevision(document) }, document }
     }
@@ -133,7 +104,7 @@ export class HistoryService implements HistoryServicePort {
   private check(snapshot: RepositoryDocument, expected: RevisionExpectation) {
     const invalid = validateTargetRevisionPair(snapshot.target, expected)
     if (invalid) throw new RuntimeError("INVALID_INPUT", invalid)
-    if (snapshot.target.kind === "cloud" ? expected.revision !== snapshot.revision || expected.serverVersion !== snapshot.serverVersion : expected.fileDigest !== snapshot.fileDigest) throw new RuntimeError("STALE_REVISION", "The document changed before this snapshot was requested.")
+    if (expected.fileDigest !== snapshot.fileDigest) throw new RuntimeError("STALE_REVISION", "The document changed before this snapshot was requested.")
   }
 
   /** Name the current state as a checkpoint. */
@@ -147,32 +118,27 @@ export class HistoryService implements HistoryServicePort {
       return this.checkpointSummary(existing, request.target)
     }
     this.check(captured, request.expectedRevision)
-    const snapshot: Snapshot = { id, draftId: request.target.kind === "local" ? request.target.path : captured.document.id, timestamp: Date.now(), data: stateOf(captured.document), label: request.reason, requestHash, actor }
-    if (request.target.kind === "cloud") {
-      await this.auth.request(request.target.profile, this.draftRoute(request.target, "snapshots"), z.object({ success: z.literal(true) }), { method: "POST", body: { ...snapshot, type: "manual_save", expectedRevision: request.expectedRevision, operationId: request.operationId }, signal })
-    } else if (request.target.kind === "local") {
-      const file = await this.file(request.target)
-      const recorded = await withFileLock(file, async () => {
-        const versionFile = `${file}.versions`
-        let previous: Uint8Array | undefined
-        try { previous = await readBoundedFile(versionFile) } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error }
-        const list = await this.checkpoints(request.target, signal)
-        const existing = list.find(value => value.id === id)
-        if (existing) {
-          if (existing.requestHash !== requestHash) throw new RuntimeError("OPERATION_ID_REUSED", "This snapshot operation ID was used with different arguments.")
-          return existing
-        }
-        const current = await this.capture(request.target, signal)
-        this.check(current, request.expectedRevision)
-        const data = new TextEncoder().encode(JSON.stringify([snapshot, ...list].slice(0, 50), null, 2))
-        // The document lock coordinates CLI snapshots with native writes.
-        if (previous) await writeAtomicFile(versionFile, data, { expectedDigest: fileDigest(previous), signal })
-        else await writeAtomicFile(versionFile, data, { signal })
-        return snapshot
-      }, { signal })
-      return this.checkpointSummary(recorded, request.target)
-    } else throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Create a snapshot on a local or cloud document.")
-    return this.checkpointSummary(snapshot, request.target)
+    const snapshot: Snapshot = { id, draftId: request.target.path, timestamp: Date.now(), data: stateOf(captured.document), label: request.reason, requestHash, actor }
+    const file = await this.file(request.target)
+    const recorded = await withFileLock(file, async () => {
+      const versionFile = `${file}.versions`
+      let previous: Uint8Array | undefined
+      try { previous = await readBoundedFile(versionFile) } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error }
+      const list = await this.checkpoints(request.target, signal)
+      const existing = list.find(value => value.id === id)
+      if (existing) {
+        if (existing.requestHash !== requestHash) throw new RuntimeError("OPERATION_ID_REUSED", "This snapshot operation ID was used with different arguments.")
+        return existing
+      }
+      const current = await this.capture(request.target, signal)
+      this.check(current, request.expectedRevision)
+      const data = new TextEncoder().encode(JSON.stringify([snapshot, ...list].slice(0, 50), null, 2))
+      // The document lock coordinates CLI snapshots with native writes.
+      if (previous) await writeAtomicFile(versionFile, data, { expectedDigest: fileDigest(previous), signal })
+      else await writeAtomicFile(versionFile, data, { signal })
+      return snapshot
+    }, { signal })
+    return this.checkpointSummary(recorded, request.target)
   }
 
   async diff(request: Parameters<HistoryServicePort["diff"]>[0], signal?: AbortSignal) {

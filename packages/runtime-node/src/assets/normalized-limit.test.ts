@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 import type { OperationActor } from "@underleaf/application-core/documents"
 import type { DocumentOperationService } from "@underleaf/application-core/operations"
 import type { DocumentRepository } from "@underleaf/application-core/documents"
-import type { AuthService } from "../auth/service"
 import type { ImportWorkerResult } from "../import/worker-protocol"
 import { runImportWorker } from "../import/worker-client"
 import { AssetService } from "./service"
@@ -27,7 +26,6 @@ describe("normalized image asset limits", () => {
       "/tmp",
       {} as DocumentRepository,
       { apply } as unknown as DocumentOperationService,
-      {} as AuthService,
     )
 
     await expect(service.add({

@@ -81,4 +81,23 @@ describe("paginate", () => {
     expect(layout.placements.get("b")).toMatchObject({ page: 2, top: 2710, before: 0 })
     expect(layout.pageCount).toBe(3)
   })
+
+  it("splits a table taller than a page between its rows instead of running across the gap", () => {
+    // Sixty 25px rows (1500px) starting at 110.
+    const rows = Array.from({ length: 60 }, (_, index) => (index + 1) * 25)
+    const layout = paginate([block("a", 100, { gapBefore: 0 }), block("tall", 1500), block("b", 50)], metrics, (id) => (id === "tall" ? rows : undefined))
+    const tall = layout.placements.get("tall")!
+    // It stays where it starts and breaks after row 35 (bottom 875 + 110 = 985 fits before 1000).
+    expect(tall).toMatchObject({ page: 0, top: 110 })
+    expect(tall.splits).toEqual([{ offset: 875, size: 215 }])
+    // The next block follows the last row on the second page.
+    expect(layout.placements.get("b")!.page).toBe(1)
+    expect(layout.pageCount).toBe(2)
+  })
+
+  it("keeps a table that fits on a page whole, even with rows to split at", () => {
+    const rows = Array.from({ length: 20 }, (_, index) => (index + 1) * 25)
+    const layout = paginate([block("a", 800, { gapBefore: 0 }), block("t", 500)], metrics, () => rows)
+    expect(layout.placements.get("t")).toMatchObject({ page: 1, top: 1200, splits: [] })
+  })
 })

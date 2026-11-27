@@ -11,10 +11,7 @@ import type {
 import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/agent/targets"
 import { ApplicationServiceError, normalizeAdapterError } from "./errors"
 
-const COLLECTION_TARGET_SCHEMA = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("cloud"), profile: z.string().trim().min(1).max(64) }).strict(),
-  z.object({ kind: z.literal("local"), rootPath: z.string().trim().min(1).max(4096).refine((path) => !path.includes("\0")) }).strict(),
-])
+const COLLECTION_TARGET_SCHEMA = z.object({ kind: z.literal("local"), rootPath: z.string().trim().min(1).max(4096).refine((path) => !path.includes("\0")) }).strict()
 const ACTOR_SCHEMA = z.object({
   source: z.enum(["website", "cli", "mcp", "internal"]),
   principalId: z.string().max(256).optional(),
@@ -31,7 +28,7 @@ const LIST_SCHEMA = z.object({
 const CREATE_BASE = z.object({
   scope: COLLECTION_TARGET_SCHEMA,
   operationId: OPERATION_ID_SCHEMA,
-  /** Local only: the file name inside rootPath (".underleaf" is added when missing). */
+  /** The file name inside rootPath (".underleaf" is added when missing). */
   fileName: z.string().trim().min(1).max(200).regex(/^[^/\\\0]+$/, "fileName must not contain path separators").optional(),
 }).strict()
 const CREATE_SCHEMA = z.union([
@@ -63,9 +60,9 @@ const TARGET_MUTATION_SCHEMA = z.object({
 
 export interface DocumentLifecycleService {
   list(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<DocumentListResult>
-  create(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
+  create(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string }>
   rename(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationSuccessResult>
-  duplicate(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string; serverVersion?: number }>
+  duplicate(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<{ target: DocumentTarget; revision: string }>
   setStarred(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationSuccessResult>
   trash(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationSuccessResult>
   restore(request: unknown, actor: OperationActor, signal?: AbortSignal): Promise<OperationSuccessResult>
@@ -95,7 +92,7 @@ function callPort<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   })
 }
 
-/** Validated lifecycle use cases over the selected cloud/local repository port. */
+/** Validated lifecycle use cases over the local repository port. */
 export function createDocumentLifecycleService(port: DocumentLifecyclePort): DocumentLifecycleService {
   return {
     async list(rawRequest, rawActor, signal) {

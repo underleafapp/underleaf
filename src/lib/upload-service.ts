@@ -1,5 +1,4 @@
 import { getApiUrl } from "@/lib/api-url"
-import { useAuthStore } from "@/lib/auth-store"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
@@ -91,7 +90,6 @@ async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<Fi
 function buildHeaders(type: UploadType, file: File, draftId?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": file.type || "application/octet-stream",
-    "x-user-id": useAuthStore.getState().effectiveUserId,
     "x-upload-type": type,
     "x-filename": encodeURIComponent(file.name),
   }

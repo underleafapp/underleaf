@@ -25,13 +25,14 @@ export function RemoteCursorOverlay({ editor }: { editor: PlateEditor }) {
   useEffect(() => {
     const overlay = overlayRef.current
     if (!live || !overlay || !CursorEditor.isCursorEditor(editor)) {
-      setCursors([])
+      setCursors((current) => (current.length === 0 ? current : []))
       return
     }
     const cursorEditor = editor as unknown as CursorEditor<CursorData>
     const lastMoved = new Map<number, { key: string; at: number }>()
     let frame = 0
     let labelTimer: ReturnType<typeof setTimeout> | undefined
+    let shown = "[]"
 
     const measure = () => {
       frame = 0
@@ -47,7 +48,12 @@ export function RemoteCursorOverlay({ editor }: { editor: PlateEditor }) {
         return { ...box, showLabel: now - lastMoved.get(box.clientId)!.at < LABEL_MS }
       })
       for (const id of [...lastMoved.keys()]) if (!present.has(id)) lastMoved.delete(id)
-      setCursors(positioned)
+      // Every keystroke lands here; with nothing new to draw, leave React alone.
+      const key = JSON.stringify(positioned)
+      if (key !== shown) {
+        shown = key
+        setCursors(positioned)
+      }
       clearTimeout(labelTimer)
       if (positioned.some((cursor) => cursor.showLabel)) labelTimer = setTimeout(schedule, LABEL_MS)
     }

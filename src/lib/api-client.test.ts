@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { AppError } from "@underleaf/contracts/errors"
 import { ApiError, apiRequest, apiRequestParsed } from "./api-client"
-import { checkoutResponseSchema } from "@/contracts/api"
+import { z } from "zod"
 
 function response(body: unknown, status = 200, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(body), { status, headers })
@@ -54,7 +54,7 @@ describe("api client transport", () => {
   it("validates successful endpoint bodies before returning them", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response({ session_id: "s-1" }))
 
-    await expect(apiRequestParsed("/api/payments/create-checkout", checkoutResponseSchema, { fetchImpl }))
+    await expect(apiRequestParsed("/api/live/sessions/s-1", z.object({ document: z.object({}) }), { fetchImpl }))
       .rejects.toMatchObject({ code: "MALFORMED_RESPONSE", status: 502 })
   })
 
