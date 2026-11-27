@@ -1,0 +1,55 @@
+import { useRef } from "react"
+import type { Value } from "platejs"
+
+import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
+import { useLiveSessionLoader } from "@/features/live/use-live-session-loader"
+import {
+  useDocumentPersistence,
+  type UseDocumentAutosaveResult,
+} from "./use-document-persistence"
+
+export interface UseDocumentResult {
+  isLoaded: boolean
+  errorReason: string | null
+  /** Stable initial value for the editor (only meaningful once loaded). */
+  initialContent: Value | null
+  id: string
+  title: string
+  publishing: DocumentState["publishing"]
+  variables: DocumentState["variables"]
+  saveStatus: DocumentState["saveStatus"]
+  setTitle: (title: string) => void
+  setPublishing: DocumentActions["setPublishing"]
+  setVariables: DocumentActions["setVariables"]
+}
+
+/**
+ * Loads a local file's document from its editor session and exposes its
+ * metadata. Plate owns the document value; the loader writes the stable
+ * initial value into a ref and the file's room saves every change.
+ */
+export function useDocument(sessionId: string): UseDocumentResult {
+  const initialContentRef = useRef<Value | null>(null)
+  useLiveSessionLoader(sessionId, initialContentRef)
+
+  return {
+    isLoaded: useDocumentStore((state) => state.isLoaded),
+    errorReason: useDocumentStore((state) => state.errorReason),
+    initialContent: initialContentRef.current,
+    id: useDocumentStore((state) => state.id),
+    title: useDocumentStore((state) => state.title),
+    publishing: useDocumentStore((state) => state.publishing),
+    variables: useDocumentStore((state) => state.variables),
+    saveStatus: useDocumentStore((state) => state.saveStatus),
+    setTitle: useDocumentStore.getState().setTitle,
+    setPublishing: useDocumentStore.getState().setPublishing,
+    setVariables: useDocumentStore.getState().setVariables,
+  }
+}
+
+/** Track edits on the open editor; the file's room saves them. */
+export function useDocumentAutosave(): UseDocumentAutosaveResult {
+  return useDocumentPersistence()
+}
+
+export type { UseDocumentAutosaveResult }

@@ -1,3 +1,5 @@
+import { apiBeacon, apiJson } from "@/lib/api-client"
+
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
 interface LogEvent {
@@ -13,10 +15,25 @@ const FLUSH_INTERVAL_MS = 10_000
 const FLUSH_THRESHOLD = 20
 const ENV = import.meta.env.VITE_APP_ENV || "development"
 
+/** A document window can send page telemetry; workers deliberately cannot. */
+function isPageContext(): boolean {
+  return typeof window !== "undefined" && typeof window.addEventListener === "function"
+}
+
+function runtimeMetadata(): Pick<LogEvent, "url" | "userAgent"> {
+  const runtimeLocation = typeof location === "undefined" ? undefined : location
+  const runtimeNavigator = typeof navigator === "undefined" ? undefined : navigator
+  return {
+    url: runtimeLocation?.href ?? "",
+    userAgent: runtimeNavigator?.userAgent ?? "",
+  }
+}
+
 class ClientLogger {
   private buffer: LogEvent[] = []
   private timer: ReturnType<typeof setInterval> | null = null
   private traceId: string | null = null
+  private lastLogTimes = new Map<string, number>()
 
   constructor() {
     if (typeof window === "undefined") return
@@ -32,8 +49,7 @@ class ClientLogger {
       timestamp: Date.now(),
       level,
       message,
-      url: window.location.href,
-      userAgent: navigator.userAgent,
+      ...runtimeMetadata(),
       context,
     }
 
@@ -52,6 +68,20 @@ class ClientLogger {
       }
     }
 
+    // Workers keep their development console output, but do not retain a
+    // worker forever with a page-only
+    // telemetry interval or attempt to send logs through the document API.
+    if (!isPageContext()) return
+
+    // Throttle rapid repeated identical logs to avoid cascading 429 floods
+    const logKey = `${level}:${message}`
+    const now = Date.now()
+    const lastTime = this.lastLogTimes.get(logKey) ?? 0
+    if (now - lastTime < 1000) {
+      return
+    }
+    this.lastLogTimes.set(logKey, now)
+
     this.buffer.push(event)
     if (this.buffer.length >= FLUSH_THRESHOLD) {
       this.flush()
@@ -65,36 +95,25 @@ class ClientLogger {
   }
 
   private async flush() {
-    if (this.buffer.length === 0) return
+    if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
-    const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
 
     try {
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon("/api/log", body)
-      } else {
-        fetch("/api/log", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          keepalive: true,
-        }).catch(() => {
-          if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
-        })
-      }
+      const payload = { events: batch, traceId: this.traceId ?? undefined, environment: ENV }
+      if (apiBeacon("/api/log", payload)) return
+      void apiJson("/api/log", payload, { keepalive: true }).catch(() => {
+        if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
+      })
     } catch {
       if (import.meta.env.DEV) console.warn("[logger] sendBeacon flush failed")
     }
   }
 
   private flushSync() {
-    if (this.buffer.length === 0) return
+    if (!isPageContext() || this.buffer.length === 0) return
     const batch = this.buffer.splice(0)
-    const body = JSON.stringify({ events: batch, traceId: this.traceId, environment: ENV })
-    try {
-      navigator.sendBeacon("/api/log", body)
-    } catch {
-      if (import.meta.env.DEV) console.warn("[logger] sync flush failed")
+    if (!apiBeacon("/api/log", { events: batch, traceId: this.traceId ?? undefined, environment: ENV }) && import.meta.env.DEV) {
+      console.warn("[logger] sync flush failed")
     }
   }
 

@@ -1,15 +1,17 @@
-import { useMemo, useState } from "react"
-import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon, XIcon, CheckIcon, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react"
+import { useMemo, useReducer, useState } from "react"
+import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { Analytics } from "@/lib/analytics"
-import { getApiUrl } from "@/lib/api-url"
 import { captureSentryException } from "@/lib/sentry"
-import { deepEqual } from "@/lib/diff-utils"
 import { normalizeStructuredData } from "@/lib/inline-ai-format"
 import { renderMermaid } from "@/lib/mermaid"
-import type { MermaidTheme } from "@/types/block"
+import type { MermaidTheme } from "@/lib/mermaid"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
+import { inlineAiService, type InlineAiResponse } from "@/features/inline-ai/inline-ai-service"
+import { InlineAiDiffReview } from "@/features/inline-ai/inline-ai-diff-review"
+import { mermaidProposal, structuredProposal, textProposal, type MermaidProposal, type StructuredProposal, type TextProposal } from "@/features/inline-ai/proposal-adapters"
+import { createProposalState, proposalReducer } from "@/features/inline-ai/proposal-state"
 
 const INLINE_AI_ACTIONS = [
   { id: "rewrite", label: "Rewrite", icon: ArrowsClockwiseIcon },
@@ -27,22 +29,15 @@ const CODE_AI_ACTIONS = [
 
 type AiPreset = { id: string; label: string; icon: typeof ArrowsClockwiseIcon }
 
-interface InlineAiProposal {
-  original: string
-  proposed: string
-}
-
-interface MermaidAiProposal extends InlineAiProposal {
-  /** Rendered SVG of the proposed diagram, shown in the diff review. */
-  preview: string
-}
+type InlineAiProposal = TextProposal
+type MermaidAiProposal = MermaidProposal
 
 /**
  * Shared fetch/error pipeline for all inline AI variants (text, math,
  * structured). Posts to /api/inline-ai, toasts + reports failures, and
  * returns the parsed response body (or null on any error).
  */
-function useInlineAiRun({ context = "text", analyticsId, sentryContext = "inlineAi" }: {
+export function useInlineAiRun({ context = "text", analyticsId, sentryContext = "inlineAi" }: {
   context?: string
   analyticsId?: string
   sentryContext?: string
@@ -52,26 +47,13 @@ function useInlineAiRun({ context = "text", analyticsId, sentryContext = "inline
   const run = async (
     action: string,
     opts: { text: string; prompt?: string },
-  ): Promise<Record<string, unknown> | null> => {
+  ): Promise<InlineAiResponse | null> => {
     Analytics.inlineAiAction(analyticsId ?? action)
     setLoading(action)
     try {
-      const body: Record<string, string> = { text: opts.text, action, context }
-      if (opts.prompt) body.prompt = opts.prompt
-      const res = await fetch(getApiUrl("/api/inline-ai"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string; detail?: string }
-        const msg = err.error || "AI request failed"
-        throw new Error(err.detail ? `${msg}: ${err.detail}` : msg)
-      }
-      return (await res.json()) as Record<string, unknown>
+      return await inlineAiService.run({ text: opts.text, action, context, prompt: opts.prompt })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      toast.error(msg)
+      toast.error("The AI request failed. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: sentryContext })
       return null
     } finally {
@@ -109,6 +91,9 @@ function InlineAiPanel({
   onReject: () => void
 }) {
   const [customPrompt, setCustomPrompt] = useState("")
+  const loadingLabel = loading === "custom"
+    ? "Working on your request…"
+    : `${presets.find((action) => action.id === loading)?.label ?? "Working"}…`
 
   const submitCustom = () => {
     if (!customPrompt.trim() || loading !== null || proposedChange !== null) return
@@ -117,49 +102,54 @@ function InlineAiPanel({
   }
 
   return (
-    <div className="space-y-2 mb-2">
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {hasData && presets.map((action) => {
-          const Icon = action.icon
-          return (
-            <Button
-              key={action.id}
-              variant="outline"
-              size="xs"
-              onClick={() => onAction(action.id)}
-              disabled={loading !== null || proposedChange !== null}
-              className="text-xs"
-            >
-              {loading === action.id ? (
-                <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
-              ) : (
-                <Icon className="size-3" data-icon="inline-start" />
-              )}
-              {action.label}
-            </Button>
-          )
-        })}
-      </div>
-      <div className="flex items-center gap-2">
+    <div className="space-y-1.5" aria-busy={loading !== null}>
+      {loading && <InlineAiLoadingState label={loadingLabel} />}
+      <div className="flex items-center gap-1.5">
         <InputBorderless
           value={customPrompt}
           onChange={(e) => setCustomPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submitCustom()
           }}
-          placeholder="Describe what you want..."
-          className="flex-1 h-8 px-2 text-xs font-mono"
+          placeholder="What should change?"
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
+          disabled={loading !== null || proposedChange !== null}
         />
         <Button
           variant="default"
-          size="sm"
+          size="xs"
           onClick={submitCustom}
-          disabled={loading !== null || !customPrompt.trim()}
+          disabled={loading !== null || proposedChange !== null || !customPrompt.trim()}
+          className="h-7 px-2 text-xs shrink-0"
         >
           {loading === "custom" ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           Go
         </Button>
       </div>
+      {hasData && (
+        <div className="flex items-center gap-1 flex-wrap pt-0.5">
+          {presets.map((action) => {
+            const Icon = action.icon
+            return (
+              <Button
+                key={action.id}
+                variant="outline"
+                size="xs"
+                onClick={() => onAction(action.id)}
+                disabled={loading !== null || proposedChange !== null}
+                className="h-5 text-2xs px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
+              >
+                {loading === action.id ? (
+                  <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" />
+                ) : (
+                  <Icon className="size-3" data-icon="inline-start" />
+                )}
+                {action.label}
+              </Button>
+            )
+          })}
+        </div>
+      )}
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
@@ -172,22 +162,30 @@ function InlineAiPanel({
   )
 }
 
+function InlineAiLoadingState({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground" role="status" aria-live="polite" data-testid="inline-ai-loading">
+      <SpinnerGapIcon className="size-3 animate-spin" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  )
+}
+
 export function InlineAiActions({ text, onResult, context }: { text: string; onResult: (newText: string) => void; context?: string }) {
   const { loading, run } = useInlineAiRun({ context })
-  const [proposedChange, setProposedChange] = useState<InlineAiProposal | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<InlineAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const hasText = text.trim().length > 0
 
   const handleAction = async (action: string, prompt?: string) => {
     if (!hasText && action !== "custom") return
     const data = await run(action, { text, prompt })
     if (!data) return
-    const result = data.result
-    if (typeof result === "string" && result) {
-      if (result !== text) {
-        setProposedChange({ original: text, proposed: result })
-      } else {
-        toast.success("No changes suggested")
-      }
+    const proposal = textProposal(text, data.result)
+    if (proposal) {
+      dispatchProposal({ type: "propose", proposal })
+    } else if (typeof data.result === "string" && data.result) {
+      toast.success("No changes suggested")
     }
   }
 
@@ -200,11 +198,16 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
       onAction={handleAction}
       onAccept={() => {
         if (proposedChange) {
+          if (text !== proposedChange.original) {
+            toast.error("This block changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+            dispatchProposal({ type: "clear" })
+            return
+          }
           onResult(proposedChange.proposed)
-          setProposedChange(null)
+          dispatchProposal({ type: "clear" })
         }
       }}
-      onReject={() => setProposedChange(null)}
+      onReject={() => dispatchProposal({ type: "clear" })}
     />
   )
 }
@@ -212,7 +215,8 @@ export function InlineAiActions({ text, onResult, context }: { text: string; onR
 export function MathInlineAi({ text, onResult }: { text: string; onResult: (newText: string) => void }) {
   const { loading, run } = useInlineAiRun({ context: "math", analyticsId: "math-ai", sentryContext: "inlineAiMath" })
   const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string } | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<InlineAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const isEmpty = !text.trim()
 
   const handleSubmit = async () => {
@@ -220,33 +224,34 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
     if (!trimmed || loading || proposedChange) return
     const data = await run("custom", { text, prompt: trimmed })
     if (!data) return
-    const result = data.result
-    if (typeof result === "string" && result) {
-      if (result !== text) {
-        setProposedChange({ original: text, proposed: result })
-      } else {
-        toast.success("No changes suggested")
-      }
+    const proposal = textProposal(text, data.result)
+    if (proposal) {
+      dispatchProposal({ type: "propose", proposal })
+    } else if (typeof data.result === "string" && data.result) {
+      toast.success("No changes suggested")
     }
   }
 
   return (
-    <div className="space-y-2 mb-2">
-      <div className="flex items-center gap-2">
+    <div className="space-y-1.5" aria-busy={loading !== null}>
+      {loading && <InlineAiLoadingState label="Working on your equation…" />}
+      <div className="flex items-center gap-1.5">
         <InputBorderless
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSubmit()
           }}
-          placeholder={isEmpty ? "Describe the equation you want... e.g. quadratic formula" : "Describe how to change the equation..."}
-          className="flex-1 h-8 px-2 text-xs font-mono"
+          placeholder={isEmpty ? "Describe an equation, e.g. the quadratic formula" : "How should the equation change?"}
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
+          disabled={Boolean(loading) || proposedChange !== null}
         />
         <Button
           variant="default"
-          size="sm"
+          size="xs"
           onClick={handleSubmit}
           disabled={Boolean(loading) || !prompt.trim() || proposedChange !== null}
+          className="h-7 px-2 text-xs shrink-0"
         >
           {loading ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
           {isEmpty ? "Generate" : "Go"}
@@ -257,10 +262,15 @@ export function MathInlineAi({ text, onResult }: { text: string; onResult: (newT
           original={proposedChange.original}
           proposed={proposedChange.proposed}
           onAccept={() => {
+            if (text !== proposedChange.original) {
+              toast.error("This equation changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+              dispatchProposal({ type: "clear" })
+              return
+            }
             onResult(proposedChange.proposed)
-            setProposedChange(null)
+            dispatchProposal({ type: "clear" })
           }}
-          onReject={() => setProposedChange(null)}
+          onReject={() => dispatchProposal({ type: "clear" })}
         />
       )}
     </div>
@@ -294,7 +304,8 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   })
   const [pending, setPending] = useState(false)
   const [prompt, setPrompt] = useState("")
-  const [proposedChange, setProposedChange] = useState<MermaidAiProposal | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<MermaidAiProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const hasSource = source.trim().length > 0
 
   const handleSubmit = async (userPrompt: string) => {
@@ -318,7 +329,8 @@ export function MermaidInlineAi({ source, theme, onResult }: {
         } else {
           try {
             const rendered = await renderMermaid(result, theme)
-            setProposedChange({ original: source, proposed: result, preview: rendered.svg })
+            const proposal = mermaidProposal(source, result, rendered.svg)
+            if (proposal) dispatchProposal({ type: "propose", proposal })
             return
           } catch (err) {
             lastAttempt = result
@@ -348,9 +360,32 @@ export function MermaidInlineAi({ source, theme, onResult }: {
   }
 
   return (
-    <div className="space-y-2 mb-2">
+    <div className="space-y-1.5" aria-busy={pending}>
+      {pending && <InlineAiLoadingState label="Working on your diagram…" />}
+      <div className="flex items-center gap-1.5">
+        <InputBorderless
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submitCustom()
+          }}
+          placeholder={hasSource ? "How should the diagram change?" : "Describe a diagram, e.g. a sign-up flow"}
+          className="flex-1 h-7 px-2 text-xs font-mono rounded-md bg-muted/40"
+          disabled={pending || proposedChange !== null}
+        />
+        <Button
+          variant="default"
+          size="xs"
+          onClick={submitCustom}
+          disabled={pending || !prompt.trim() || proposedChange !== null}
+          className="h-7 px-2 text-xs shrink-0"
+        >
+          {pending ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
+          {hasSource ? "Go" : "Generate"}
+        </Button>
+      </div>
       {hasSource && (
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1 flex-wrap pt-0.5">
           {MERMAID_PRESETS.map((preset) => (
             <Button
               key={preset.id}
@@ -358,7 +393,7 @@ export function MermaidInlineAi({ source, theme, onResult }: {
               size="xs"
               onClick={() => void handleSubmit(preset.prompt)}
               disabled={pending || proposedChange !== null}
-              className="text-xs"
+              className="h-5 text-2xs px-1.5 py-0 gap-1 rounded-md font-normal text-muted-foreground hover:text-foreground"
             >
               {pending ? <SpinnerGapIcon className="size-3 animate-spin" data-icon="inline-start" /> : null}
               {preset.label}
@@ -366,36 +401,21 @@ export function MermaidInlineAi({ source, theme, onResult }: {
           ))}
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <InputBorderless
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submitCustom()
-          }}
-          placeholder={hasSource ? "Describe how to change the diagram..." : "Describe the diagram you want... e.g. signup flow"}
-          className="flex-1 h-8 px-2 text-xs font-mono"
-        />
-        <Button
-          variant="default"
-          size="sm"
-          onClick={submitCustom}
-          disabled={pending || !prompt.trim() || proposedChange !== null}
-        >
-          {pending ? <SpinnerGapIcon className="size-3 animate-spin" /> : <CursorIcon className="size-3" />}
-          {hasSource ? "Go" : "Generate"}
-        </Button>
-      </div>
       {proposedChange && (
         <InlineAiDiffReview
           original={proposedChange.original}
           proposed={proposedChange.proposed}
           preview={proposedChange.preview}
           onAccept={() => {
+            if (source !== proposedChange.original) {
+              toast.error("This diagram changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+              dispatchProposal({ type: "clear" })
+              return
+            }
             onResult(proposedChange.proposed)
-            setProposedChange(null)
+            dispatchProposal({ type: "clear" })
           }}
-          onReject={() => setProposedChange(null)}
+          onReject={() => dispatchProposal({ type: "clear" })}
         />
       )}
     </div>
@@ -430,19 +450,22 @@ export function InlineStructuredAi({
     analyticsId: `${context}-ai`,
     sentryContext: context === "table" ? "inlineAiTable" : "inlineAiChart",
   })
-  const [proposedChange, setProposedChange] = useState<{ original: string; proposed: string; data: Record<string, unknown> } | null>(null)
+  const [proposalState, dispatchProposal] = useReducer(proposalReducer<StructuredProposal>, createProposalState())
+  const proposedChange = proposalState.proposal
   const normalizedCurrent = useMemo(() => normalizeStructuredData(context, current), [context, current])
 
   const handleAction = async (action: string, prompt?: string) => {
     if (!hasData && action !== "custom") return
     const data = await run(action, { text, prompt })
     if (!data || typeof data.data !== "object" || data.data === null) return
-    const proposed = data.data as Record<string, unknown>
-    if (deepEqual(proposed, normalizedCurrent)) {
+    const proposal = structuredProposal(display, normalizedCurrent, data.data, displayProposed, (value) => normalizeStructuredData(context, value))
+    if (!proposal) {
+      if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
       toast.success("No changes suggested")
+      }
       return
     }
-    setProposedChange({ original: display, proposed: displayProposed(proposed), data: proposed })
+    dispatchProposal({ type: "propose", proposal })
   }
 
   return (
@@ -453,82 +476,16 @@ export function InlineStructuredAi({
       onAction={handleAction}
       onAccept={() => {
         if (proposedChange) {
+          if (display !== proposedChange.original) {
+            toast.error("This block changed after the AI suggestion was generated. Request a new suggestion to avoid overwriting your edits.")
+            dispatchProposal({ type: "clear" })
+            return
+          }
           onApply(proposedChange.data)
-          setProposedChange(null)
+          dispatchProposal({ type: "clear" })
         }
       }}
-      onReject={() => setProposedChange(null)}
+      onReject={() => dispatchProposal({ type: "clear" })}
     />
-  )
-}
-
-export function InlineAiDiffReview({
-  original,
-  proposed,
-  preview,
-  onAccept,
-  onReject,
-}: {
-  original: string
-  proposed: string
-  /** Optional rendered SVG markup shown below the source diff (e.g. a mermaid preview). */
-  preview?: string
-  onAccept: () => void
-  onReject: () => void
-}) {
-  const [expanded, setExpanded] = useState(true)
-
-  return (
-    <div className="rounded-lg border bg-card text-card-foreground shadow-xs">
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <button type="button"
-          onClick={() => setExpanded(!expanded)}
-          className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {expanded ? <CaretUpIcon className="size-3" /> : <CaretDownIcon className="size-3" />}
-          AI suggested edit
-        </button>
-        <div className="flex items-center">
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onReject}
-            className="rounded-r-none border-r-0"
-          >
-            <XIcon weight="regular" className="size-3" />
-            Reject
-          </Button>
-          <div className="w-px self-stretch bg-border" />
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={onAccept}
-            className="rounded-l-none bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:bg-green-500/20 dark:text-green-400 dark:hover:bg-green-500/30 border-green-500/20"
-          >
-            <CheckIcon weight="regular" className="size-3" />
-            Keep
-          </Button>
-        </div>
-      </div>
-      {expanded && (original || proposed) && (
-        <div className="px-3 pb-2 space-y-1.5">
-          {original && (
-            <div className="text-xs font-mono bg-red-500/10 rounded-md p-2 border border-red-500/20 text-red-700 dark:text-red-300 line-through whitespace-pre-wrap">
-              {original}
-            </div>
-          )}
-          {proposed && (
-            <div className="text-xs font-mono bg-green-500/10 rounded-md p-2 border border-green-500/20 text-green-700 dark:text-green-300 whitespace-pre-wrap">
-              {proposed}
-            </div>
-          )}
-          {preview && (
-            <div className="rounded-lg border bg-white overflow-hidden p-3">
-              <div className="svg-fit" dangerouslySetInnerHTML={{ __html: preview }} />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
   )
 }

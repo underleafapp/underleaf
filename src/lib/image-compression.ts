@@ -1,5 +1,11 @@
-import imageCompression from "browser-image-compression"
-import type { CropRect } from "@/types/block"
+import type imageCompression from "browser-image-compression"
+export { getTargetWidth, qualityFromLevel } from "@underleaf/document-export/image-settings"
+export interface CropRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface CompressOptions {
   maxWidth?: number
@@ -10,23 +16,6 @@ export interface CompressOptions {
   keepWhenLarger?: boolean
   /** Throw on decode/compression failure instead of returning the original file. */
   strict?: boolean
-}
-
-export function getTargetWidth(
-  displayWidthPct: number,
-  naturalWidth: number,
-  contentAreaWidthMM: number,
-  dpi = 200,
-): number {
-  const targetPx = Math.round(contentAreaWidthMM * (displayWidthPct / 100) * (dpi / 25.4))
-  return Math.max(100, Math.min(naturalWidth, targetPx))
-}
-
-export function qualityFromLevel(level: number, fileSize: number): number {
-  const baseQuality = 0.1 + (level / 100) * 0.85
-  const mb = fileSize / (1024 * 1024)
-  const sizeFactor = Math.max(0.4, 1 - Math.log2(Math.max(1, mb)) * 0.12)
-  return Math.round(Math.max(0.1, Math.min(0.95, baseQuality * sizeFactor)) * 100) / 100
 }
 
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -48,7 +37,8 @@ export async function compressImage(file: File, opts: CompressOptions): Promise<
   if (opts.format) options.fileType = opts.format
 
   try {
-    const compressed = await imageCompression(file, options)
+    const { default: compress } = await import('browser-image-compression')
+    const compressed = await compress(file, options)
     if (!opts.keepWhenLarger && compressed.size >= file.size) return file
     return compressed
   } catch (err) {
@@ -119,9 +109,10 @@ function isUnsupportedCropType(type: string): boolean {
   return UNSUPPORTED_CROP_TYPES.includes(t)
 }
 
-export function isCropSupported(type: string | undefined, url: string | undefined): boolean {
-  if (type != null && type !== "") {
-    return !isUnsupportedCropType(type)
+export function isCropSupported(type: string | File | undefined, url: string | undefined): boolean {
+  const mimeType = typeof type === "string" ? type : type && typeof type === "object" && "type" in type ? (type as File).type : undefined
+  if (mimeType != null && mimeType !== "") {
+    return !isUnsupportedCropType(mimeType)
   }
   if (!url) return false
   const path = url.split(/[?#]/)[0]
@@ -146,10 +137,15 @@ export async function applyImageCrop(file: File, crop: CropRect): Promise<File> 
     return file
   }
 
-  const sx = Math.round(crop.x * img.naturalWidth)
-  const sy = Math.round(crop.y * img.naturalHeight)
-  const sw = Math.round(crop.width * img.naturalWidth)
-  const sh = Math.round(crop.height * img.naturalHeight)
+  const rawX = Math.max(0, Math.min(1, Number(crop.x) || 0))
+  const rawY = Math.max(0, Math.min(1, Number(crop.y) || 0))
+  const rawW = Math.max(0, Math.min(1 - rawX, Number(crop.width) || 0))
+  const rawH = Math.max(0, Math.min(1 - rawY, Number(crop.height) || 0))
+
+  const sx = Math.round(rawX * img.naturalWidth)
+  const sy = Math.round(rawY * img.naturalHeight)
+  const sw = Math.round(rawW * img.naturalWidth)
+  const sh = Math.round(rawH * img.naturalHeight)
 
   if (sw <= 0 || sh <= 0) return file
 

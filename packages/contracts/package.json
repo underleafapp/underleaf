@@ -1,0 +1,22 @@
+{
+  "name": "@underleaf/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts",
+    "./config/policy": "./src/config/policy.ts",
+    "./document-integrity": "./src/document-integrity.ts",
+    "./format-spec": "./src/format-spec.ts",
+    "./agent/targets": "./src/agent/targets.ts",
+    "./agent/operations": "./src/agent/operations.ts",
+    "./agent/results": "./src/agent/results.ts",
+    "./agent/jobs": "./src/agent/jobs.ts",
+    "./agent/capabilities": "./src/agent/capabilities.ts",
+    "./agent/document-digest": "./src/agent/document-digest.ts",
+    "./agent/local-agent": "./src/agent/local-agent.ts"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
+}

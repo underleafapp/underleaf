@@ -22,20 +22,7 @@ function Message({
       data-slot="message"
       data-align={align}
       className={cn(
-        "group/message relative flex w-full min-w-0 gap-2 text-sm data-[align=end]:flex-row-reverse",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function MessageAvatar({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="message-avatar"
-      className={cn(
-        "flex w-fit min-w-8 shrink-0 items-center justify-center self-end overflow-hidden rounded-full bg-muted group-has-data-[slot=message-footer]/message:-translate-y-8",
+        "group/message relative flex w-full min-w-0 gap-2 text-ui data-[align=end]:flex-row-reverse",
         className
       )}
       {...props}
@@ -82,11 +69,4 @@ function MessageFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export {
-  MessageGroup,
-  Message,
-  MessageAvatar,
-  MessageContent,
-  MessageFooter,
-  MessageHeader,
-}
+export { MessageGroup, Message, MessageContent, MessageFooter, MessageHeader }

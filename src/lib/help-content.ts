@@ -4,6 +4,10 @@ export type ContentBlock =
   | { type: "kbd-list"; items: { key: string; desc: string }[] }
   | { type: "badges"; items: string[] }
   | { type: "separator" }
+  | { type: "callout"; text: string; variant?: "tip" | "warning" | "info" }
+  | { type: "shortcut-table"; shortcuts: { keys: string; action: string; context?: string }[] }
+  /** Terminal commands, shown monospaced. One command per line; lines starting with # are comments. */
+  | { type: "code"; text: string }
 
 export interface GuideSection {
   heading: string
@@ -14,27 +18,37 @@ export const guides = [
   {
     slug: "getting-started",
     title: "Getting Started",
-    description: "Learn how to create your first document with Underleaf",
+    description: "Write your first document, in the browser or on your computer",
   },
   {
-    slug: "block-types",
-    title: "Block Types Guide",
-    description: "Comprehensive reference for all 24 block types",
+    slug: "command-line",
+    title: "Command Line and Agents",
+    description: "Install the CLI, connect your agent, and every command you need",
+  },
+  {
+    slug: "cloud-and-sharing",
+    title: "Cloud, Sharing and History",
+    description: "Sync, invite teammates, permissions, live editing and version history",
+  },
+  {
+    slug: "node-types",
+    title: "Blocks",
+    description: "Every kind of content a document can hold",
   },
   {
     slug: "keyboard-shortcuts",
     title: "Keyboard Shortcuts",
-    description: "All available keyboard shortcuts to speed up your workflow",
+    description: "Shortcuts for formatting, blocks and the workspace",
   },
   {
     slug: "tips",
-    title: "Tips & Tricks",
-    description: "Power-user tips, hidden features, and best practices",
+    title: "Tips & Troubleshooting",
+    description: "Imports, exports, render errors and common fixes",
   },
   {
     slug: "about",
     title: "About Underleaf",
-    description: "Technology, data privacy, and version information",
+    description: "How it works, where your data goes, and where to get help",
   },
 ]
 
@@ -45,312 +59,278 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a document editor that turns assignments and reports into beautiful PDFs. You compose documents as blocks (cover page, sections, code, images, math, charts, and more), arrange them with drag-and-drop, and compile to PDF using the Typst typesetting engine, entirely in your browser." },
-          { type: "badges", items: ["Cloud storage", "No account needed", "Optional AI (opt-in)", "Free"] },
+          { type: "p", text: "Underleaf is a document editor for writing papers, reports, resumes and other documents that need to look finished. You write with structured blocks (headings, tables, equations, charts, drawings, citations) and Underleaf lays them out as a print-ready PDF. Your agent can work on the same document through the Underleaf CLI and MCP server, using blocks instead of hand-written markup, so edits are faster and cheaper than with LaTeX." },
+          { type: "badges", items: ["Structured blocks", "Print-ready PDF", "Works offline", "Agent-native", "Teammates and history"] },
         ],
       },
       {
-        heading: "Quick Start",
+        heading: "Two ways to use Underleaf",
         content: [
           { type: "ul", items: [
-            "Press ⌥⌘N (macOS) / Ctrl+Alt+N (Windows, Linux) or click File → New Draft to create a document",
-            "Give it a title, then add blocks from the Insert menu or the blocks toolbar",
-            "Select a block in the left sidebar and edit its content in the center panel",
-            "Click the Compile button (▶) or press ⌘⏎ (macOS) / Ctrl+⏎ (Windows, Linux) to preview your PDF",
-            "Press ⌘⇧⏎ (macOS) / Ctrl+Shift+⏎ (Windows, Linux) to compile and download the PDF file",
-          ]},
+            "On your computer (local): install the free underleaf command. Documents are .underleaf files in your folders. You edit them in the same editor, served from your own machine, or let your agent edit them. No account, no network, nothing leaves your computer.",
+            "In the cloud (underleaf.xyz): sign in with Google. Documents sync across your devices, and you can share them with teammates, edit together live, use inline AI and publish templates.",
+          ] },
+          { type: "p", text: "The two are separate. Copy a local file to the cloud with underleaf push, and a cloud document to a file with underleaf pull. Nothing stays linked after a copy." },
         ],
       },
       {
-        heading: "The Editor Interface",
+        heading: "Quick start on your computer",
         content: [
-          { type: "p", text: "Desktop layout has three columns: left sidebar (block list), center (block editor), right panel (PDF preview). On mobile, the sidebars become slide-in sheets." },
+          { type: "p", text: "Install the CLI, then open a new document in the local editor. Install details and every command are in the Command Line and Agents guide." },
+          { type: "code", text: "curl -fsSL https://underleaf.xyz/install.sh | sh\nunderleaf documents create --root ~/Documents --title \"My report\"\nunderleaf open --root ~/Documents --target \"file:<returned file name>.underleaf\"" },
+          { type: "p", text: "The editor opens in your browser at a 127.0.0.1 address. Every change is written to the file as you type. Press Ctrl+C in the terminal when you are done." },
         ],
       },
       {
-        heading: "Adding Blocks",
+        heading: "Quick start in the browser",
         content: [
           { type: "ul", items: [
-            "Insert menu: File → Insert (desktop only)",
-            "Blocks toolbar: the grid of block type buttons at the bottom of the left sidebar",
-            "Quick-add: buttons shown in empty states when no blocks exist",
-            "Image drag-drop: drag image files from your computer onto the block list",
-          ]},
-          { type: "badges", items: ["24 block types", "Cover, Section, Code, Image, Math, Bar Chart, Problem, Table, TOC, Appendix, Divider, Page Break, Callout, Block Quote, Definition, Contact, Experience, Education, Project, List, Footnote, Cross-Reference, Bibliography, Shape"] },
+            "Sign in at underleaf.xyz and create a document with New Document, or start from a template",
+            "Type / to insert a block, or use the hover toolbar beside any block to move, duplicate or convert it",
+            "Open document settings to pick a page template, paper size, margins, fonts and heading numbering",
+            "The editor shows the document as it will print; export PDF, DOCX, HTML or Markdown from the export menu",
+          ] },
         ],
       },
       {
-        heading: "Selecting & Editing Blocks",
+        heading: "Saving",
         content: [
-          { type: "p", text: "Click any block in the sidebar to select it. The center panel shows its editor. Each block type has unique fields and controls." },
-          { type: "p", text: "Double-click a block's name in the sidebar to rename it inline. Press Enter to confirm or Escape to cancel. This helps keep your document organized." },
-        ],
-      },
-      {
-        heading: "Arranging & Organizing",
-        content: [
-          { type: "p", text: "Drag the grip handle (six dots) on any block to reorder it in the sidebar." },
-          { type: "ul", items: [
-            "Selection mode: click the ⋯ menu next to the title → \"Select blocks\" to enter multi-select mode",
-            "Bulk operations: select multiple blocks to delete or rearrange them",
-          ]},
-        ],
-      },
-      {
-        heading: "Compiling & Exporting",
-        content: [
+          { type: "p", text: "Documents save automatically a moment after you stop typing, in the cloud and in the local editor. Every save becomes a version you can go back to; see Cloud, Sharing and History." },
           { type: "kbd-list", items: [
-            { key: "Cmd+Enter", desc: "Compile PDF (preview in right panel)" },
-            { key: "Cmd+Shift+Enter", desc: "Compile and download PDF immediately" },
-          ]},
-          { type: "p", text: "The preview panel shows the rendered PDF. Enable \"Show Source Tab\" in Settings to view the generated Typst source code alongside the preview, which is useful for learning or debugging." },
-          { type: "p", text: "Export as Word (.docx) from File → Export → Export as Word. Layout may differ from PDF since Typst handles typesetting differently than Word." },
+            { key: "Cmd+S", desc: "Save now" },
+            { key: "Cmd+Z", desc: "Undo" },
+            { key: "Cmd+Shift+Z", desc: "Redo" },
+          ] },
         ],
       },
       {
-        heading: "Document Settings",
+        heading: "Working with your agent",
         content: [
-          { type: "p", text: "Open Settings (gear icon in the toolbar) or use the Document menu to configure:" },
-          { type: "badges", items: ["Page numbers", "Header & Footer", "Syntax highlighting", "Label prefixes", "Accent color", "Margins", "Paper size"] },
-          { type: "ul", items: [
-            "Page numbers: toggle on/off, set starting number and offset",
-            "Label prefixes: customize auto-numbering for figures, tables, code, and equations (e.g. \"Fig.\" instead of \"Figure\")",
-            "Accent color: sets the color for headings, links, table strokes, and list markers throughout the PDF",
-            "Margins: Compact (1.5cm), Normal (2.5cm), Wide (3.5cm)",
-            "Paper size: A4, US Letter, Legal, A3, A5, or B5",
-            "Enforce mandatory fields: require cover title and author before compiling",
-          ]},
-        ],
-      },
-      {
-        heading: "Saving, Versions & Undo",
-        content: [
-          { type: "ul", items: [
-            "Auto-save: saves to the cloud 1.5 seconds after any change",
-            "Manual save: press Cmd+S (Ctrl+S on Windows, Linux) or go to File → Save",
-            "Version snapshots: created every 30 seconds and after every successful compile (up to 100 per draft)",
-            "Version history: press Cmd+Alt+Y (Ctrl+Alt+Y on Windows, Linux) to browse and restore any previous version",
-            "Undo/redo: supports up to 50 steps (Z to undo, ⇧Z or Y to redo)",
-          ]},
-        ],
-      },
-      {
-        heading: "Customizing the Toolbar",
-        content: [
-          { type: "p", text: "The top toolbar is fully customizable. Hold Cmd (macOS) / Ctrl (Windows, Linux) and drag any button to reorder. Use View → Quick Actions to show/hide individual buttons and add visual separators between groups." },
-        ],
-      },
-      {
-        heading: "Theme",
-        content: [
-          { type: "p", text: "Switch between Light, Dark, and System themes from the toolbar toggle, View menu (desktop), or Settings (mobile). The System option follows your OS preference." },
-        ],
-      },
-      {
-        heading: "Privacy & Offline Use",
-        content: [
-          { type: "p", text: "Your documents are securely stored in the cloud via Cloudflare's global network. PDF compilation runs entirely in-browser via WebAssembly. Your document content stays on your device during editing and is saved to the cloud on each auto-save." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat message to a Cloudflare function, which forwards it to a cloud AI model to generate a response. Chat sessions are stored in the cloud so you can resume conversations. This feature is entirely optional. You can use every other part of Underleaf without ever opening it." },
-          { type: "badges", items: ["Cloud storage", "No tracking", "Optional AI (opt-in)", "Auto-save"] },
+          { type: "p", text: "Underleaf does not have its own chat assistant. Instead, your coding agent (Claude Code, Codex or any MCP client) edits documents through the Underleaf CLI and MCP server. Run underleaf setup once after installing and restart your agent. Ask it to write or change a document and its edits appear live in any editor that has the document open." },
+          { type: "callout", variant: "tip", text: "The landing page has a prompt you can paste into your agent. It installs Underleaf and connects the agent for you." },
         ],
       },
     ],
   },
-  "block-types": {
-    title: "Block Types Guide",
+  "command-line": {
+    title: "Command Line and Agents",
     sections: [
       {
-        heading: "Cover Page",
+        heading: "Install",
         content: [
-          { type: "badges", items: ["Centered", "Minimal", "Academic"] },
-          { type: "p", text: "Fields: title, author, subject, date, college, registration number, and custom label/value lines." },
+          { type: "p", text: "The underleaf command is one self-contained program. It includes the editor, fonts and the MCP server, so you do not need Node, LaTeX or an account to use it. PDFs are printed by a Chromium-based browser: Chrome or Edge if installed, otherwise a headless Chromium it downloads the first time." },
+          { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"\n# Any platform with Node 18 or later\nnpm install -g underleaf && underleaf setup" },
+          { type: "p", text: "The install script downloads the package for your platform from npm, checks its checksum, puts it in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin), adds that folder to your PATH and runs underleaf setup. Open a new terminal afterwards so the PATH change applies." },
           { type: "ul", items: [
-            "Centered: large centered title with metadata below (default style)",
-            "Minimal: left-aligned bold title with gray separator line and compact metadata",
-            "Academic: college header with rule, structured fields, and custom lines",
-          ]},
-          { type: "p", text: "Custom label/value lines are supported in all three styles." },
-          { type: "p", text: "Tip: enable \"Enforce Mandatory Fields\" in Document settings to require title and author before compiling." },
+            "UNDERLEAF_VERSION installs a specific version",
+            "UNDERLEAF_INSTALL_DIR installs somewhere else",
+            "UNDERLEAF_NO_MODIFY_PATH=1 leaves your PATH alone",
+            "UNDERLEAF_NO_SETUP=1 skips connecting agents",
+          ] },
         ],
       },
       {
-        heading: "Section",
+        heading: "Connect your agent",
         content: [
-          { type: "badges", items: ["Plain", "Decorative"] },
+          { type: "p", text: "underleaf setup finds Claude Code and Codex on your PATH, registers the Underleaf MCP server with each one for every folder, and installs the Underleaf skill. Restart the agent afterwards. Run setup again if you install another agent later. Add --tools core for a smaller tool set (documents, edits, reads, render and history) that keeps each agent turn cheaper; the CLI still has every command." },
+          { type: "code", text: "underleaf setup\nunderleaf connect claude --check\nunderleaf connect codex --root ~/Documents\nunderleaf connect claude --remove" },
+          { type: "p", text: "Any other MCP client can start the server itself over stdio. The --root folder is the only place the server reads and writes local files." },
+          { type: "code", text: "underleaf mcp serve --root ~/Documents" },
+          { type: "callout", variant: "info", text: "Your agent decides when to ask before a write. Underleaf marks its read tools as read-only, so clients that prompt on writes never prompt for reads." },
+        ],
+      },
+      {
+        heading: "Open a document in the editor",
+        content: [
+          { type: "p", text: "underleaf open serves the full editor from your computer for one local file and opens it in your browser. Edits are written to the file as you type, and changes made to the file from outside (by your agent or another command) show up in the editor live. Images you add are saved in a <name>.assets folder beside the file." },
+          { type: "code", text: "underleaf open --root ./project --target \"file:report.underleaf\"\nunderleaf open --target cloud:default/<document-id>" },
+          { type: "p", text: "Opening a cloud document prints its underleaf.xyz link instead. --no-launch prints the address without opening a browser. Press Ctrl+C to stop; the file keeps its last saved content." },
+        ],
+      },
+      {
+        heading: "Targets, roots and the --json flag",
+        content: [
           { type: "ul", items: [
-            "Variants: Plain (standard Typst heading), Decorative (vertical accent bar, colored via the block's Accent Color, falling back to the document accent color, then indigo)",
-            "Heading level: H1 through H6",
-            "Alignment: left, center, or right",
-          ]},
-          { type: "p", text: "The body editor supports bold, italic, underline, inline code, bullet lists, ordered lists, blockquotes, code blocks, links, and headings. Tip: use consistent heading levels to get a useful auto-generated Table of Contents." },
+            "Every command that works on a document takes an explicit --target: file:<path> for a local file, or cloud:<profile>/<id> for a cloud document",
+            "--root is the folder local paths are resolved from. Files outside it are refused",
+            "--json prints one machine-readable result on stdout; progress and warnings go to stderr",
+            "Writes are checked against what you last read: pass --file-digest for local files, or --expect-revision and --expect-version for cloud documents, all from the last document read. A stale value returns a conflict instead of overwriting newer work",
+            "--operation-id names a write so a retry after a network failure is not applied twice. Reuse it only for the same request",
+          ] },
         ],
       },
       {
-        heading: "Code Block",
+        heading: "Create, read and write",
         content: [
-          { type: "badges", items: ["Python", "JavaScript", "TypeScript", "Java", "C++", "Go", "Rust", "Bash", "SQL", "HTML", "CSS", "JSON", "YAML", "Markdown"] },
-          { type: "p", text: "Fields: language (14 options), code editor." },
-          { type: "p", text: "Syntax highlighting can be toggled globally in settings." },
+          { type: "code", text: "underleaf documents create --root ./project --title \"Report\"\nunderleaf documents list --root ./project\nunderleaf document read --root ./project --target \"file:report.underleaf\" --format compact\nunderleaf document write --root ./project --target \"file:report.underleaf\" --markdown section.md --after <block-id> --file-digest <digest> --operation-id <id>\nunderleaf document apply --root ./project --target \"file:report.underleaf\" --operations ops.json --file-digest <digest> --operation-id <id>\nunderleaf check --root ./project --target \"file:report.underleaf\"" },
+          { type: "p", text: "--format compact reads the document as Underleaf Markdown, with a {#id} after every block. document write inserts Markdown at the end, --after or --before a block, or --replace a run of blocks. The Markdown supports GitHub tables, $math$, [@key] citations, @id cross-references, ```bibtex bibliographies, ```chart, ```drawing and ```mermaid fences, and ```underleaf fences holding any other block as JSON. underleaf guide markdown in a terminal has the full reference. document apply takes a JSON list of native operations; underleaf capabilities and underleaf schemas get --node-type <type> describe them. check reports broken references, citations and invalid blocks without writing anything." },
+          { type: "code", text: "underleaf documents rename --target \"file:report.underleaf\" --title \"Final report\" --file-digest <digest>\nunderleaf documents duplicate --target \"file:report.underleaf\" --file-digest <digest>\nunderleaf documents trash --target cloud:default/<id> --expect-revision <r> --expect-version <v>\nunderleaf documents delete --target cloud:default/<id> --force --expect-revision <r> --expect-version <v>" },
         ],
       },
       {
-        heading: "Image",
+        heading: "Page setup, variables and templates",
         content: [
-          { type: "p", text: "Fields: image file (drag or pick), caption, alignment (left/center/right), width (25–100% slider), border radius (0–20pt)." },
-          { type: "p", text: "Accepts JPEG, PNG, GIF, WebP, SVG, and HEIC (HEIC is converted to PNG in the browser). Max file size: 20 MB. Tip: drag image files directly onto the block list to add them. No Insert menu needed." },
+          { type: "code", text: "underleaf presets list\nunderleaf presets apply --target \"file:report.underleaf\" --preset conference --file-digest <digest> --operation-id <id>\nunderleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
+          { type: "p", text: "Presets set margins, columns and font size in one step: compact, normal, wide, article, conference and thesis. Publishing settings cover paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
         ],
       },
       {
-        heading: "Math Equation",
+        heading: "Images and references",
         content: [
-          { type: "p", text: "Fields: equation (LaTeX/Typst notation), display mode (block or inline), caption. Block mode centers the equation; inline mode flows with text." },
-          { type: "p", text: "A live preview compiles 600ms after you stop typing and renders as a mini PDF. Check your notation before compiling the full document." },
+          { type: "code", text: "underleaf assets add --target \"file:report.underleaf\" --source figure.png --node-id <image-block-id> --file-digest <digest> --operation-id <id>\nunderleaf assets list --target \"file:report.underleaf\"\nunderleaf assets read --target \"file:report.underleaf\" --asset-id <id> --out figure.png\nunderleaf bibliography import --target \"file:report.underleaf\" --bibtex refs.bib --file-digest <digest> --operation-id <id>" },
+          { type: "p", text: "bibliography import adds BibTeX entries to the document's bibliography (it creates one in IEEE style if there is none). Existing keys are kept unless you pass --on-conflict replace." },
         ],
       },
       {
-        heading: "Table",
+        heading: "Render, preview and export",
         content: [
-          { type: "badges", items: ["Default", "Minimal"] },
-          { type: "p", text: "Fields: caption, toggle header visibility, editable rows/columns. Add or remove columns and rows with buttons around the table grid." },
-          { type: "p", text: "Variants: Default (grid with shaded header row), Minimal (no strokes). Enable table labels in settings to auto-number with a custom prefix (default \"Table\")." },
+          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch\nunderleaf export --target \"file:report.underleaf\" --format docx --out report.docx" },
+          { type: "p", text: "Formats are pdf, png, html, markdown and docx. Local files export every format offline with no limits; DOCX exports of cloud documents count toward your plan's weekly DOCX quota. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
+          { type: "callout", variant: "info", text: "Mermaid diagrams need a Chromium-based browser for text layout. Underleaf uses Chrome or Edge if installed, and otherwise downloads a headless Chromium (about 200 MB) the first time a diagram renders." },
         ],
       },
       {
-        heading: "Bar Chart",
+        heading: "Import PDF, Word, Markdown and HTML",
         content: [
-          { type: "p", text: "Fields: title, data labels, datasets (label, values, color), caption, bar corner radius (0–10), show values on bars toggle." },
-          { type: "p", text: "Each dataset has an individual color picker with 22 preset swatches. Charts render as native Typst drawings (not images) in the PDF. Click \"Sample\" to auto-fill example data." },
+          { type: "code", text: "underleaf import start --root ./project --source paper.pdf --create-path ./project/paper.underleaf\nunderleaf import read --review-id <id>\nunderleaf import commit --review-id <id> --source-digest <digest> --operation-id <id> --create-path ./project/paper.underleaf" },
+          { type: "p", text: "An import first produces a review you can read, then commit in full or in part with --selected-items. PDF text extraction and English OCR run on your computer." },
         ],
       },
       {
-        heading: "Problem",
+        heading: "Local history and undo",
         content: [
-          { type: "badges", items: ["Standard", "Compact", "Boxed"] },
-          { type: "p", text: "Fields: number, question, solution." },
+          { type: "p", text: "Every write to a local file is recorded in a hidden .<name>.history folder beside it, including saves from the local editor. A change made to the file outside Underleaf is recorded before the next write, so it is never lost." },
+          { type: "code", text: "underleaf history list --target \"file:report.underleaf\"\nunderleaf history diff --target \"file:report.underleaf\" --from-snapshot <a> --to-snapshot <b>\nunderleaf history snapshot --target \"file:report.underleaf\" --reason \"Before rewrite\" --file-digest <digest> --operation-id <id>\nunderleaf history restore --target \"file:report.underleaf\" --snapshot-id <id> --file-digest <digest> --operation-id <id>\nunderleaf document undo --target \"file:report.underleaf\" --steps 1 --file-digest <digest> --operation-id <id>" },
+          { type: "p", text: "Restoring and undoing are ordinary writes, so they become versions themselves and can be undone too." },
+        ],
+      },
+      {
+        heading: "Cloud from the command line",
+        content: [
+          { type: "code", text: "underleaf auth login\nunderleaf auth status\nunderleaf documents list --profile default\nunderleaf push --root ./project --local-target \"file:report.underleaf\" --profile default\nunderleaf pull --root ./project --cloud-target cloud:default/<id> --out report.underleaf\nunderleaf account overview --profile default\nunderleaf auth logout" },
+          { type: "p", text: "auth login shows a link to approve the connection in your browser. The CLI and MCP server share the credential, which is kept in your operating system's keychain. A profile is one signed-in account; default is used unless you pass --profile, and profiles use changes the default. push creates a new cloud document from a file, pull writes a cloud document to a new file. Revoke a connection any time in Settings, Agent connections, on underleaf.xyz." },
+        ],
+      },
+      {
+        heading: "Update, check and remove",
+        content: [
+          { type: "code", text: "underleaf update\nunderleaf update --check\nunderleaf version\nunderleaf doctor" },
+          { type: "p", text: "update installs the latest version the same way you installed it, then refreshes the installed agent skills. Interactive commands mention a new version at most once a day; set UNDERLEAF_NO_UPDATE_CHECK=1 to turn that off. doctor reports what this installation can do and which accounts are signed in. To uninstall, run underleaf connect claude --remove and underleaf connect codex --remove, then delete ~/.underleaf (or run npm uninstall -g underleaf). Your documents are not touched." },
+        ],
+      },
+      {
+        heading: "Getting help in the terminal",
+        content: [
+          { type: "code", text: "underleaf guide\nunderleaf guide editing\nunderleaf --help\nunderleaf document write --help\nunderleaf render --help --json" },
+          { type: "p", text: "underleaf guide prints this manual in the terminal, one topic at a time. --help on any command lists its options and examples; add --json for a machine-readable version." },
+        ],
+      },
+      {
+        heading: "Exit codes",
+        content: [
           { type: "ul", items: [
-            "Standard: section heading \"Problem N\" with separated question and solution",
-            "Compact: inline bold problem number with italic solution text",
-            "Boxed: bordered container around the problem",
-          ]},
-          { type: "p", text: "The problem number is a manual field; set it yourself (defaults to 1)." },
+            "0: success",
+            "2: invalid input or a missing --target",
+            "3: sign-in needed, or not allowed",
+            "4: not found, conflict or stale revision (read again and retry)",
+            "5: storage problem, or the outcome is unknown (check with underleaf operation receipt before retrying)",
+            "6: quota exceeded or render failed",
+            "7: timed out",
+            "8: cancelled",
+          ] },
+        ],
+      },
+    ],
+  },
+  "cloud-and-sharing": {
+    title: "Cloud, Sharing and History",
+    sections: [
+      {
+        heading: "Your account",
+        content: [
+          { type: "p", text: "Sign in at underleaf.xyz with Google. Cloud documents are saved to Underleaf's servers and are available on any device you sign in on. Settings has your plan, usage, billing, privacy choices and the agents you have connected." },
         ],
       },
       {
-        heading: "Table of Contents",
+        heading: "Share with teammates",
         content: [
-          { type: "p", text: "Auto-generates a TOC from your section headings. Fields: title (default \"Table of Contents\"). Rendered as Typst's #outline() during compilation." },
-          { type: "p", text: "Tip: place the TOC early and use consistent heading levels in Section blocks for best results." },
-        ],
-      },
-      {
-        heading: "Appendix",
-        content: [
-          { type: "p", text: "Supplementary material with a title and rich text body (same editor as Section blocks). Appendices appear after the main content in the compiled PDF." },
-        ],
-      },
-      {
-        heading: "Divider (Horizontal Rule)",
-        content: [
-          { type: "badges", items: ["Line", "Dashed", "Dotted", "Thick", "Spacer"] },
-          { type: "p", text: "A thematic break between sections. Five variants: Line (thin solid), Dashed, Dotted, Thick (3pt gray), Spacer (vertical space only)." },
-        ],
-      },
-      {
-        heading: "Definition",
-        content: [
-          { type: "p", text: "A term-definition pair for glossaries, terminology lists, and key concepts. Fields: term, definition (Markdown), variant (inline, card)." },
+          { type: "p", text: "Open a document and choose Share. Invite people by email and pick a role for each one. They see the document under Shared with you once they sign in with that Google address; until then the invite shows as pending." },
           { type: "ul", items: [
-            "Inline: bold term followed by definition in the same line",
-            "Card: boxed layout with term as heading",
-          ]},
+            "Owner: the person who created the document. Can edit, invite, change roles and remove people",
+            "Can edit: can change the document and see who else has access",
+            "Can view: can read the document and its PDF, but not change it",
+          ] },
+          { type: "p", text: "A document can be shared with up to 50 people, counting pending invites. Removing someone or lowering their role takes effect immediately, even in an editor they already have open." },
         ],
       },
       {
-        heading: "Page Break",
+        heading: "Editing together",
         content: [
-          { type: "p", text: "Forces a page break at the block's position. No configuration needed. Use to ensure sections or appendices start on a fresh page." },
+          { type: "p", text: "Everyone with a document open edits the same live copy. You see your teammates' cursors and selections with their names, and their changes as they type. Edits from a connected agent arrive the same way, so you can watch your agent work and keep typing." },
         ],
       },
       {
-        heading: "Callout",
+        heading: "Version history",
         content: [
-          { type: "badges", items: ["Info", "Warning", "Tip", "Danger", "Note"] },
-          { type: "p", text: "A highlighted callout box for important information, warnings, tips, or notes. Content is written in Markdown." },
-          { type: "ul", items: [
-            "Info: blue accent (default) for general information",
-            "Warning: amber accent for cautions and warnings",
-            "Tip: green accent for helpful tips and suggestions",
-            "Danger: red accent for critical warnings",
-            "Note: gray accent for neutral notes",
-          ]},
+          { type: "p", text: "Every save is a version, whether it came from you, a teammate or an agent. Open Version history from the command menu or the document's more options menu. Versions are listed newest first with who made them and a short summary; a person's saves within ten minutes are grouped into one entry. Pick a version to preview it, then restore it." },
+          { type: "p", text: "Restoring replaces the document with that version as a new version of its own, so nothing is lost and a restore can itself be undone. Cmd+Z also undoes a restore you just made." },
+          { type: "callout", variant: "tip", text: "Local files have version history too: the local editor shows the history kept beside the file, and the CLI has history list and history restore." },
         ],
       },
       {
-        heading: "Block Quote",
+        heading: "Inline AI",
         content: [
-          { type: "badges", items: ["Bordered", "Minimal"] },
-          { type: "p", text: "A styled block quotation with optional citation. Fields: quote (Markdown), citation (optional plain text)." },
-          { type: "ul", items: [
-            "Bordered: left stroke border with muted background (default style)",
-            "Minimal: soft background without border",
-          ]},
-          { type: "p", text: "The citation appears as an right-aligned attribution below the quote when provided." },
+          { type: "p", text: "In cloud documents, select text or a block and use inline AI to rewrite, fix grammar, summarize, make it more formal, or draft a table, chart, equation or Mermaid diagram. Each suggestion is shown as a change you accept or reject. Inline AI is not available in the local editor; use your agent there instead." },
         ],
       },
       {
-        heading: "Contact Header",
+        heading: "Templates",
         content: [
-          { type: "badges", items: ["Horizontal", "Stacked"] },
-          { type: "p", text: "A resume header with name, title, email, phone, location, and linked profile URLs. Variants: Horizontal (inline) or Stacked (centered)." },
+          { type: "p", text: "Start a document from a template, or save your own page setup and content as one. Premium members can publish templates to the marketplace for others to use and upvote." },
         ],
       },
       {
-        heading: "Work Experience",
+        heading: "Moving documents between local and cloud",
         content: [
-          { type: "p", text: "A timeline entry with company, location, role, start/end dates (with a \"Present\" toggle), description (Markdown), bullet points, and technology tags." },
+          { type: "p", text: "underleaf push copies a local file into a new cloud document, and underleaf pull copies a cloud document into a new local file. Images travel with the copy. The two copies are independent afterwards; editing one does not change the other." },
         ],
       },
       {
-        heading: "Education",
+        heading: "Plans",
         content: [
-          { type: "p", text: "A degree entry with school, degree, field of study, start/end dates, GPA, honors, and relevant coursework." },
+          { type: "p", text: "Underleaf is free to use. Premium raises the inline AI and cloud DOCX limits and lets you publish templates to the marketplace. Current plans and limits are on the pricing page. The local CLI and editor are free, with no account and no export limits." },
+        ],
+      },
+    ],
+  },
+  "node-types": {
+    title: "Blocks",
+    sections: [
+      {
+        heading: "Text and structure",
+        content: [
+          { type: "p", text: "Paragraphs, six heading levels, quotes, bulleted, numbered and to-do lists, toggles, columns, dividers and page breaks. Text can be bold, italic, underlined, struck through, highlighted, coloured, inline code, subscript or superscript, and can hold links and dates." },
+          { type: "badges", items: ["Paragraph", "Heading", "Quote", "Lists", "Toggle", "Columns", "Divider", "Page break"] },
         ],
       },
       {
-        heading: "Project",
+        heading: "Academic writing",
         content: [
-          { type: "p", text: "A portfolio project card with name, role, URL, start/end dates, description (Markdown), bullet points, and technology tags." },
+          { type: "p", text: "Display and inline equations, theorems, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in IEEE or APA style. Headings can be numbered (1, 1.1, 1.1.1) or left plain from document settings." },
+          { type: "badges", items: ["Equation", "Theorem", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography"] },
         ],
       },
       {
-        heading: "List",
+        heading: "Figures and data",
         content: [
-          { type: "p", text: "Full bullet or numbered lists with nested items (indent/outdent with the buttons or Tab/Shift+Tab) and a custom start number for ordered lists." },
+          { type: "p", text: "Images, tables, code blocks with syntax highlighting, callouts, Mermaid diagrams, freehand and shape drawings, and charts. Charts come as bar, horizontal bar, stacked bar, stacked horizontal bar, line, area, scatter, pie and donut, and are edited as data rather than pictures." },
+          { type: "badges", items: ["Image", "Table", "Code", "Callout", "Mermaid", "Drawing", "Chart"] },
         ],
       },
       {
-        heading: "Footnote",
+        heading: "Block IDs",
         content: [
-          { type: "p", text: "Add a numbered footnote anywhere in your document. Content is written in Markdown and rendered at the bottom of the page." },
-        ],
-      },
-      {
-        heading: "Cross-Reference",
-        content: [
-          { type: "p", text: "Link to a figure, table, or section with automatic numbering. Set the target label (e.g. \"fig:my-image\") on the referenced block and the reference renders the correct number and link in the PDF." },
-        ],
-      },
-      {
-        heading: "Bibliography",
-        content: [
-          { type: "p", text: "A reference list with a customizable title and entries containing key, author, title, year, journal/publisher, volume, and URL. Rendered as an auto-formatted bibliography in the PDF." },
-        ],
-      },
-      {
-        heading: "Shape",
-        content: [
-          { type: "badges", items: ["Rectangle", "Circle", "Line"] },
-          { type: "p", text: "Decorative shapes with adjustable width, height, fill color, stroke color, and stroke width." },
+          { type: "p", text: "Every block has a stable ID. Agents use it to point at the exact block to change, so an edit stays targeted even while other content moves around it. You never need to type IDs yourself; refer to content by its heading or a short description and your agent finds the block." },
         ],
       },
     ],
@@ -359,128 +339,93 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
     title: "Keyboard Shortcuts",
     sections: [
       {
-        heading: "Global",
+        heading: "Workspace",
         content: [
           { type: "kbd-list", items: [
-            { key: "Cmd+Alt+N", desc: "New draft" },
+            { key: "Cmd+Shift+K", desc: "Open the command menu" },
             { key: "Cmd+S", desc: "Save now" },
-            { key: "Cmd+Z", desc: "Undo" },
-            { key: "Cmd+Shift+Z", desc: "Redo (or Y)" },
-            { key: "Cmd+Alt+Y", desc: "Open version history" },
-            { key: "Cmd+Enter", desc: "Compile PDF (show preview)" },
-            { key: "Cmd+Shift+Enter", desc: "Compile & download PDF" },
-            { key: "Cmd+/", desc: "Open help center" },
-          ]},
+            { key: "Cmd+Alt+D", desc: "Cycle light, dark and system theme" },
+            { key: "Escape", desc: "Close the open menu or dialog" },
+          ] },
         ],
       },
       {
-        heading: "Menubar (Desktop)",
+        heading: "Blocks",
         content: [
           { type: "kbd-list", items: [
-            { key: "Cmd+Alt+N", desc: "New draft" },
-            { key: "Cmd+S", desc: "Save" },
-            { key: "Cmd+Z", desc: "Undo" },
-            { key: "Cmd+Shift+Z", desc: "Redo" },
-            { key: "Cmd+Enter", desc: "Compile PDF" },
-            { key: "Cmd+Shift+Enter", desc: "Download PDF" },
-            { key: "Cmd+Alt+Y", desc: "Version history" },
-          ]},
+            { key: "/", desc: "Insert a block" },
+            { key: "Cmd+D", desc: "Duplicate the selected blocks" },
+            { key: "Alt+Shift+Up", desc: "Move the block up" },
+            { key: "Alt+Shift+Down", desc: "Move the block down" },
+            { key: "Cmd+Alt+1", desc: "Heading 1 (Cmd+Alt+2 to Cmd+Alt+6 for the other levels)" },
+            { key: "Cmd+Alt+8", desc: "Code block" },
+            { key: "Cmd+Shift+.", desc: "Quote" },
+            { key: "Cmd+Enter", desc: "Start a new page at the cursor (inside a table, code block or callout: continue below it)" },
+            { key: "Cmd+Shift+Enter", desc: "Start a new paragraph before the current block" },
+          ] },
         ],
       },
       {
-        heading: "Rich Text Editor",
+        heading: "Formatting",
         content: [
-          { type: "p", text: "These shortcuts work when editing Section or Appendix block content." },
           { type: "kbd-list", items: [
             { key: "Cmd+B", desc: "Bold" },
             { key: "Cmd+I", desc: "Italic" },
             { key: "Cmd+U", desc: "Underline" },
-            { key: "Cmd+K", desc: "Insert link" },
-            { key: "Cmd+Shift+7", desc: "Ordered list" },
-            { key: "Cmd+Shift+8", desc: "Bullet list" },
-          ]},
-        ],
-      },
-      {
-        heading: "Block Editing",
-        content: [
-          { type: "kbd-list", items: [
-            { key: "Double-click", desc: "Rename block in sidebar" },
-            { key: "Enter", desc: "Confirm rename" },
-            { key: "Escape", desc: "Cancel rename" },
-            { key: "Tab", desc: "Insert 2 spaces in textareas" },
-          ]},
+            { key: "Cmd+Shift+M", desc: "Strikethrough" },
+            { key: "Cmd+E", desc: "Inline code" },
+            { key: "Cmd+Shift+H", desc: "Highlight" },
+            { key: "Cmd+,", desc: "Subscript" },
+            { key: "Cmd+.", desc: "Superscript" },
+            { key: "Cmd+Z", desc: "Undo" },
+            { key: "Cmd+Shift+Z", desc: "Redo" },
+          ] },
+          { type: "callout", variant: "info", text: "On Windows and Linux, use Ctrl in place of Cmd." },
         ],
       },
     ],
   },
-  "tips": {
-    title: "Tips & Tricks",
+  tips: {
+    title: "Tips & Troubleshooting",
     sections: [
       {
-        heading: "Rename Blocks for Clarity",
+        heading: "Keep documents organized",
         content: [
-          { type: "p", text: "Double-click any block's name in the sidebar to rename it. This is useful when you have multiple sections or code blocks. Giving them descriptive names keeps your document organized." },
+          { type: "ul", items: [
+            "Use headings in order (no jumping from level 1 to level 3) for a clean outline and table of contents",
+            "Use the outline sidebar to jump around a long document",
+            "Save a named checkpoint before a big rewrite with underleaf history snapshot, or rely on version history to go back",
+          ] },
         ],
       },
       {
-        heading: "Drag Images from Your Computer",
+        heading: "Fixing a render error",
         content: [
-          { type: "p", text: "Drag image files (JPEG, PNG, GIF, WebP, SVG, HEIC) directly from your file explorer onto the block list. Multiple files can be dropped at once. Each becomes an Image block. Much faster than using the Insert menu." },
+          { type: "p", text: "If the PDF does not render, the preview names the block that failed. Fix that block and the preview updates. From the terminal, underleaf check lists problems such as unknown citation keys, broken references and equations that cannot be typeset, without rendering. In cloud documents, inline AI can suggest a fix." },
         ],
       },
       {
-        heading: "Use Tab in Textareas",
+        heading: "Imports",
         content: [
-          { type: "p", text: "In code editors, math equations, and problem fields, pressing Tab inserts 2 spaces instead of moving focus. Great for indenting code or aligning equations." },
+          { type: "p", text: "PDF, Word, Markdown and HTML files can be imported. Check tables, images and page breaks afterwards, because they are reconstructed from the source rather than copied." },
         ],
       },
       {
-        heading: "Selection Mode for Bulk Operations",
+        heading: "The CLI says a command is not found",
         content: [
-          { type: "p", text: "Click the ⋯ (ellipsis) next to the document title → \"Select blocks\" to enter selection mode. Checkboxes appear. Select multiple blocks to delete them all at once. Essential for reorganizing large documents." },
+          { type: "p", text: "Open a new terminal so the PATH change from the installer applies, or run ~/.underleaf/bin/underleaf directly. If your agent does not see the Underleaf tools, run underleaf connect claude --check (or codex) and restart the agent." },
         ],
       },
       {
-        heading: "Equation Live Preview",
+        heading: "macOS blocks the program",
         content: [
-          { type: "p", text: "Math blocks automatically compile a live preview 600ms after you stop typing. It renders as a mini PDF so you can verify your notation before compiling the full document. Errors are hidden to avoid distraction." },
+          { type: "p", text: "Install through the install script, npm or underleaf update. Copies installed that way run normally. A copy downloaded through a web browser is quarantined by macOS, so do not download the binary by hand." },
         ],
       },
       {
-        heading: "Customize the Toolbar",
+        heading: "Unsupported old files",
         content: [
-          { type: "p", text: "Hold Cmd (macOS) / Ctrl (Windows, Linux) and drag any toolbar button to reorder it. Open View → Quick Actions to show/hide individual buttons and add visual separators. Your layout is saved automatically." },
-        ],
-      },
-      {
-        heading: "Version History as Safety Net",
-        content: [
-          { type: "p", text: "Versions save automatically every 30 seconds and after every compile (up to 100 per draft). Press Cmd+Alt+Y (Ctrl+Alt+Y on Windows, Linux) anytime to see each version's timestamp, title, and block count. Click any version to restore your entire document." },
-        ],
-      },
-      {
-        heading: "Custom Label Prefixes",
-        content: [
-          { type: "p", text: "In Document settings, set separate prefixes for figures, tables, code, and equations, e.g. \"Fig.\" instead of \"Figure\". Each can be independently enabled or disabled. The prefix applies to all blocks of that type." },
-        ],
-      },
-      {
-        heading: "Accent Color for Theming",
-        content: [
-          { type: "p", text: "Set an accent color in Document settings → Appearance to theme your PDF headings, links, table strokes, and decorative section accents. Pick any hex color or choose from 22 preset swatches." },
-        ],
-      },
-      {
-        heading: "View the Typst Source",
-        content: [
-          { type: "p", text: "Enable \"Show Source Tab\" in Settings to see the Typst code generated from your blocks. You can copy it to clipboard or download as a .typ file. Great for learning Typst or debugging layout." },
-        ],
-      },
-      {
-        heading: "Work Across Multiple Drafts",
-        content: [
-          { type: "p", text: "Switch between recent drafts using the dropdown (chevron icon) next to the title. The menubar lists your 10 most recent drafts. Drafts save automatically when you switch." },
+          { type: "callout", variant: "warning", text: "Documents in the old block format from early versions of Underleaf are not converted and cannot be opened. Import a PDF, Word or Markdown copy instead." },
         ],
       },
     ],
@@ -489,23 +434,28 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
     title: "About Underleaf",
     sections: [
       {
-        heading: "What is Underleaf?",
+        heading: "How it works",
         content: [
-          { type: "p", text: "Underleaf (stylized in lowercase) is a document editor for students and professionals that transforms assignments into beautiful PDFs. It runs entirely in the browser with no installation required, and PDFs are compiled locally on your device." },
+          { type: "p", text: "Documents are stored as structured JSON, not as markup. The editor is built on Plate. Every block renders to print HTML and CSS, math is typeset with KaTeX, and Chromium prints the pages. The editor preview, the CLI and the MCP server all print the same HTML, so they produce the same PDF." },
+          { type: "badges", items: ["Plate", "HTML and CSS", "KaTeX", "MCP"] },
         ],
       },
       {
-        heading: "Technology Stack",
+        heading: "Your data",
         content: [
-          { type: "p", text: "Built with React 19, TypeScript, Vite, and TanStack Router. PDF compilation uses Typst via WebAssembly (@myriaddreamin/typst-ts-web-compiler). The entire typesetting engine runs in your browser. Rich text editing uses TipTap. Charts are drawn with Chart.js. The desktop app adds native file dialogs." },
+          { type: "ul", items: [
+            "Local files stay on your computer. The CLI and local editor send nothing about your documents anywhere. The CLI checks npm for a new version at most once a day, which you can turn off",
+            "Cloud documents are stored by Underleaf so they can sync and be shared with the people you invite",
+            "Inline AI sends the selected part of a document to an AI provider only when you use it",
+            "Your agent runs under your own account with its own provider. What it reads is up to the scopes and folders you give it",
+          ] },
+          { type: "p", text: "The Privacy Policy has the full details, including analytics and how to opt out." },
         ],
       },
       {
-        heading: "Data Privacy",
+        heading: "Help and feedback",
         content: [
-          { type: "p", text: "Your documents, images, and version history are stored securely in the cloud via Cloudflare R2 + D1. PDF compilation runs entirely in-browser via WebAssembly. Anonymous usage is logged (Sentry, PostHog, and Axiom) for reliability and product analytics; you can opt out of tracking from the cookie banner." },
-          { type: "p", text: "The optional AI Agent (Sparkles icon) sends your current document blocks and chat messages to a Cloudflare function, which forwards them to a cloud AI model. Chat sessions are stored in the cloud for continuity. The AI feature is opt-in. No document data is sent anywhere unless you explicitly open and use it." },
-          { type: "badges", items: ["Cloud storage", "Opt-out tracking", "Optional AI (opt-in)", "Local PDF compilation"] },
+          { type: "p", text: "Search these guides from the Help Center, or run underleaf guide in a terminal. To report a problem or ask a question, open an issue on the Underleaf GitHub repository." },
         ],
       },
     ],
