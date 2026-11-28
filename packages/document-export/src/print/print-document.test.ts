@@ -14,6 +14,16 @@ describe("renderPrintHtml", () => {
     expect(html).toContain("Toggle body")
     expect(html).not.toMatch(/<details\b/)
   })
+
+  it("draws an image with no stored width across the text width, as the editor does", async () => {
+    const { html } = await renderPrintHtml({
+      title: "Images",
+      content: [
+        { id: "im", type: "img", url: "https://example.com/a.png", children: [{ text: "" }] },
+      ],
+    } as never)
+    expect(html).toMatch(/<img[^>]*src="https:\/\/example.com\/a.png"[^>]*style="width:100%"/)
+  })
 })
 
 describe("page geometry", () => {

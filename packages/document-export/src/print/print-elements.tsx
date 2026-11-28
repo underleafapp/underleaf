@@ -133,7 +133,8 @@ export function PrintImageElement(props: SlateElementProps<TImageElement>) {
   return (
     <SlateElement {...props}>
       <figure style={{ ...(width ? { width } : {}), ...(margin ? { margin } : {}) }}>
-        {source ? <img src={source} alt={text(element.alt)} style={{ width: width ? "100%" : undefined }} /> : null}
+        {/* The editor draws an image across its figure's full width, so print does too. */}
+        {source ? <img src={source} alt={text(element.alt)} style={{ width: "100%" }} /> : null}
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}
