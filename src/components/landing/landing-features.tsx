@@ -1,8 +1,9 @@
 import { landingPaperCard } from "@/components/landing/landing-card"
 import { useRef, type CSSProperties, type ReactNode } from "react"
-import { LaptopIcon, WifiSlashIcon } from "@phosphor-icons/react"
+import { WifiSlashIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
-import { Caret, LineChartArt, TextLines } from "@/components/landing/landing-art"
+import { Caret, TextLines } from "@/components/landing/landing-art"
+import { StyleDemo } from "@/components/landing/style-demo/style-demo"
 import { Reveal, useLoop } from "@/components/landing/motion"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
 import { cn } from "@/lib/utils"
@@ -64,38 +65,36 @@ function HistoryArt() {
   )
 }
 
+/** The home screen `underleaf` opens: the documents in this folder. */
 function LocalArt() {
+  const docs = ["Thesis draft", "Lab report 4", "Grant proposal"]
   return (
-    <div className="flex items-center justify-around gap-2 rounded-xl bg-[#f4f4f5] p-4">
-      <div className="flex flex-col items-center gap-1.5 text-center">
-        <LaptopIcon className="size-8 text-foreground/70" weight="duotone" />
-        <span className="font-mono text-[10px] text-muted-foreground">report.underleaf</span>
+    <div className="relative overflow-hidden rounded-xl bg-[#f4f4f5] px-4 pt-4 sm:px-5 sm:pt-5">
+      <div className="relative z-10 -mb-2.5 ml-auto mr-3 flex w-max items-center gap-1.5 rounded-lg bg-[#1d1d1f] px-3 py-1.5 font-mono text-[11px] text-white/90 shadow-lg">
+        <span className="text-[#f0a46e]">$</span> underleaf
       </div>
-      <div className="flex flex-col items-center gap-1.5 text-center">
-        <WifiSlashIcon className="size-8 text-foreground/70" weight="duotone" />
-        <span className="text-[10px] text-muted-foreground">Works offline</span>
-      </div>
-    </div>
-  )
-}
-
-function PreviewArt() {
-  return (
-    <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f4f4f5] p-4">
-      <div className="space-y-1.5 rounded-lg bg-white p-2.5 ring-1 ring-[rgb(15_15_25/0.08)]">
-        {[["H2", "2 Method"], ["¶", ""], ["∑", "Equation"], ["▤", "Figure 2"]].map(([tag, label], index) => (
-          <div key={index} className="landing-line flex items-center gap-1.5 rounded-md bg-[#f4f4f5] px-1.5 py-1" style={{ "--line-delay": `${200 + index * 120}ms` } as CSSProperties}>
-            <span className="w-3 text-center font-mono text-[8px] text-muted-foreground">{tag}</span>
-            {label ? <span className="text-[9px] font-medium text-foreground/80">{label}</span> : <TextLines widths={[90]} className="flex-1" />}
+      <div className="rounded-t-lg bg-white px-4 pt-3.5 pb-0 ring-1 ring-[rgb(15_15_25/0.08)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-title text-[15px] text-foreground">Your documents</p>
+            <p className="font-mono text-[10px] text-muted-foreground">~/papers</p>
           </div>
-        ))}
-      </div>
-      <div className="rounded-sm bg-white p-2.5 shadow-md ring-1 ring-black/5">
-        <p className="text-[7px] font-semibold text-neutral-800">2 Method</p>
-        <TextLines widths={[100, 92, 96]} tone="paper" className="mt-1" />
-        <p className="py-1 text-center font-serif text-[7px] text-neutral-800">(1 − 2p)² n log n</p>
-        <LineChartArt className="h-8 w-full text-neutral-800" />
-        <TextLines widths={[100, 70]} tone="paper" className="mt-1" />
+          <span className="mt-3 inline-flex items-center gap-1 rounded-md bg-[#d96a2b] px-2 py-1 text-[10px] font-medium text-white">+ New document</span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2.5 pb-3">
+          {docs.map((name, index) => (
+            <div key={name} className="landing-line min-w-0" style={{ "--line-delay": `${200 + index * 120}ms` } as CSSProperties}>
+              <div className="rounded-md bg-[#f4f4f5] px-2.5 pt-2.5">
+                <div className="space-y-1 rounded-t-sm bg-white px-2 pt-2 pb-3 shadow-sm">
+                  <div className="h-1.5 w-3/4 rounded-full bg-foreground/60" />
+                  <TextLines widths={[100, 90, 96, 70]} tone="paper" />
+                </div>
+              </div>
+              <p className="mt-1.5 truncate text-[10.5px] font-medium text-foreground">{name}</p>
+              <p className="flex items-center gap-1 text-[9.5px] text-muted-foreground"><WifiSlashIcon className="size-2.5" /> On this computer</p>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -104,23 +103,23 @@ function PreviewArt() {
 const FEATURES: Array<{ title: string; description: string; art: () => ReactNode; className?: string }> = [
   {
     title: "Write alongside your agent",
-    description: "You and your agent in the same document. Watch every change land as it happens.",
+    description: "Your agent edits the file you have open. Watch every change land on the page as it happens, and keep typing while it works.",
     art: LiveArt,
     className: "md:col-span-2",
   },
   {
     title: "Version history",
-    description: "Every change is saved. Go back to any earlier version in one click.",
+    description: "Every change, yours or your agent’s, is saved as a version. Go back to any of them in one click.",
     art: HistoryArt,
   },
   {
-    title: "See the final page as you write",
-    description: "No compile button. The finished PDF updates while you or your agent work.",
-    art: PreviewArt,
+    title: "The page you write on is the page you print",
+    description: "Pick a style, paper, margins and columns in one panel. No compile button: the PDF matches what you see.",
+    art: StyleDemo,
   },
   {
     title: "Your files, on your computer",
-    description: "Documents are files you keep wherever you like. No account, no uploads, and it works offline.",
+    description: "Type underleaf in a terminal and your documents open in the browser. They are files in a folder you choose: no account, no uploads, and it works offline.",
     art: LocalArt,
     className: "md:col-span-2",
   },

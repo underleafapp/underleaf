@@ -17,31 +17,31 @@ const FAQ_ITEMS = [
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Yes. Your documents live on your own computer and never leave it, and AI only sees the text you ask it to help with.",
+      "Yes. Your documents are files on your own computer and Underleaf never uploads them. When you ask an agent for help, it is your own Claude Code or Codex doing the work, under your own account.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "PDF, Word, Markdown and HTML, plus images of any figure or equation. Set paper size and margins before you download, as often as you like.",
+      "PDF, Word, Markdown, HTML and LaTeX source with your bibliography and figures. Set paper size and margins before you download, as often as you like.",
   },
   {
     value: "import",
     question: "Can I import existing documents?",
     answer:
-      "Yes. Bring in Word files, PDFs, Markdown, code and images. Underleaf turns them into something you can edit, so you pick up where you left off instead of starting over.",
+      "Yes. Bring in Word files, PDFs, Markdown, HTML, plain text and images. Underleaf turns them into something you can edit, so you pick up where you left off instead of starting over.",
   },
   {
     value: "agents",
-    question: "How do I connect my agent?",
+    question: "Which agents work with Underleaf?",
     answer:
-      "Copy the prompt near the top of this page and paste it into your agent. It installs Underleaf and connects itself, and from then on you can ask it to write, edit and check your documents.",
+      "Claude Code and Codex. If either is installed, pick it in the editor's side panel and ask away. You can also paste the prompt near the top of this page into your agent: it installs Underleaf and connects itself, so you can ask from your terminal too.",
   },
   {
     value: "local",
     question: "Do I need an account?",
     answer:
-      "No. Install Underleaf and write on your own computer, offline, with version history and every export included.",
+      "No. Install Underleaf, type underleaf in a terminal, and your documents open in your browser. Everything runs on your computer, offline, with version history and every export included.",
   },
   {
     value: "cost",

@@ -5,6 +5,7 @@ import {
   FileDocIcon,
   FileHtmlIcon,
   FilePdfIcon,
+  FileTextIcon,
   ShieldIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
@@ -14,15 +15,15 @@ import { Reveal } from "@/components/landing/motion"
 const INPUTS = [
   { icon: FileDocIcon, label: "DOCX" },
   { icon: FilePdfIcon, label: "PDF" },
-  { icon: FileCodeIcon, label: "Markdown & code" },
+  { icon: FileCodeIcon, label: "Markdown & HTML" },
   { icon: UploadSimpleIcon, label: "Images" },
 ]
 
 const OUTPUTS = [
   { icon: FilePdfIcon, label: "PDF" },
   { icon: FileDocIcon, label: "DOCX" },
-  { icon: FileCodeIcon, label: "Markdown" },
-  { icon: FileHtmlIcon, label: "HTML" },
+  { icon: FileHtmlIcon, label: "Markdown & HTML" },
+  { icon: FileTextIcon, label: "LaTeX" },
 ]
 
 function FileGroup({ title, items }: { title: string; items: ReadonlyArray<{ icon: ElementType; label: string }> }) {
@@ -54,7 +55,7 @@ export function ImportExport() {
       </Reveal>
       <Reveal delay={120} className="mt-5 flex items-start gap-3 px-2 text-sm text-muted-foreground">
         <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" weight="regular" />
-        <p><span className="font-medium text-foreground">Private where it matters.</span> Your PDF is made on your own device, so your writing never has to leave it.</p>
+        <p><span className="font-medium text-foreground">Private where it matters.</span> Imports and exports, PDF included, are made on your own computer, so your writing never has to leave it.</p>
       </Reveal>
     </div>
   )
