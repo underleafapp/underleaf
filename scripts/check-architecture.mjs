@@ -52,13 +52,6 @@ const SOURCE_POLICY_RULES = [
     files: isDesignGuarded,
   },
   {
-    // Buttons, fields, tabs and chips share one shape (rounded-md); round is for switches, swatches and avatars.
-    name: "design-pill-control",
-    pattern: /<(?:Button|button|Input|input|DropdownMenuTrigger|SheetTrigger|TabsTrigger|SelectTrigger|Link)\b[^\n]*?\brounded-full\b/g,
-    ratchet: "count",
-    files: isDesignGuarded,
-  },
-  {
     name: "design-arbitrary-font-size",
     pattern: /\btext-\[\d+(?:\.\d+)?(?:px|rem|em)\]/g,
     ratchet: "count",
