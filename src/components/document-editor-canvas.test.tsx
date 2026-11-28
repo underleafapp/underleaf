@@ -73,15 +73,27 @@ describe('placePage', () => {
     expect(placePage(1600, 794, 0)).toEqual({ zoom: 1, pageLeft: 403 })
   })
 
-  it('centers the page in the space beside the outline', () => {
+  it('centers the page on the full desk when the right panel is hidden and room allows', () => {
+    expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 403 })
+    expect(placePage(1440, 794, 264)).toEqual({ zoom: 1, pageLeft: 323 })
+    expect(placePage(1144, 794, 264)).toEqual({ zoom: 1, pageLeft: 264 })
+  })
+
+  it('centers the page between the outline and the right panel when the right panel is docked', () => {
     // 1600 desk, 264 outline, 12 gutter: equal room on each side of the page.
-    expect(placePage(1600, 794, 264)).toEqual({ zoom: 1, pageLeft: 529 })
-    expect(placePage(1144, 794, 264)).toEqual({ zoom: 1, pageLeft: 301 })
+    expect(placePage(1600, 794, 264, null, true)).toEqual({ zoom: 1, pageLeft: 529 })
+    expect(placePage(1144, 794, 264, null, true)).toEqual({ zoom: 1, pageLeft: 301 })
   })
 
   it('scales the page down only when it cannot fit beside the outline', () => {
     const { zoom, pageLeft } = placePage(800, 794, 264)
     expect(pageLeft).toBe(264)
     expect(264 + 794 * zoom).toBeCloseTo(800 - 12)
+  })
+
+  it('keeps the page centered on the desk when the right panel is hidden at 1440px', () => {
+    const { pageLeft } = placePage(1440, 794, 264, null, false)
+    expect(pageLeft).toBe(323)
+    expect(1440 - (pageLeft! + 794)).toBe(pageLeft)
   })
 })
