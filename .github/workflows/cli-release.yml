@@ -132,6 +132,6 @@ jobs:
             # Re-running a release skips what is already published.
             if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; continue; fi
             # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
-            # No --provenance: npm only attests builds from public repositories.
-            npm $PUBLISH "./$dir" --access public --tag "$tag" $DRY_RUN
+            # Provenance links each package to this workflow run (public repository only).
+            npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
           done
