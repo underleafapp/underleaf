@@ -118,9 +118,10 @@ jobs:
       - name: Publish (platform packages first, then underleaf)
         shell: bash
         env:
-          # npm tries the job's OIDC identity first; the token is only for
-          # bootstrapping new packages (see the top of this file).
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # Publishing uses only the job's OIDC identity: with a token present npm
+          # silently falls back to it when the exchange fails. The token is only
+          # for staging new packages (see the top of this file).
+          NODE_AUTH_TOKEN: ${{ github.event.inputs.stage == 'true' && secrets.NPM_TOKEN || '' }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
           PUBLISH: ${{ github.event.inputs.stage == 'true' && 'stage publish' || 'publish' }}
         run: |
@@ -137,6 +138,7 @@ jobs:
             # Provenance links each package to this workflow run (public repository only).
             # One platform failing must not hold back the others or `underleaf`:
             # the installers only download the package for their own platform.
-            npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN || failed="$failed $name"
+            # Verbose output is filtered to npm's OIDC lines, which explain a failed exchange.
+            npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN --loglevel verbose 2> >(grep -i -E 'oidc|npm (error|notice)' >&2) || failed="$failed $name"
           done
           if [ -n "${failed:-}" ]; then echo "Not published:$failed" >&2; exit 1; fi
