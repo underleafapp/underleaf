@@ -24,6 +24,7 @@ import {
 } from '@/editor/document/use-document';
 import { useBrowserAutosave } from '@/features/browser-editor/use-browser-document';
 import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
+import { DownloadDialog } from '@/features/browser-editor/download-dialog';
 import { cn } from '@/lib/utils';
 import { setBrowserEditorActive } from '@/lib/product-mode';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
@@ -185,6 +186,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     <TooltipProvider>
       <div className="flex h-dvh flex-col overflow-hidden select-text bg-desk">
       {inBrowser && <AppDownloadBanner />}
+      {inBrowser && <DownloadDialog />}
       <div className="flex min-h-0 flex-1 overflow-hidden bg-desk">
         {/* Flat document workspace canvas */}
         <main

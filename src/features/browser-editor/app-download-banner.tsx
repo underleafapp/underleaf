@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { ArrowRightIcon, XIcon } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
-import { INSTALL_PAGE_HREF } from '@/lib/install-commands';
-import { trackEvent } from '@/lib/analytics';
+import { openDownloadDialog } from './download-dialog';
 
 const DISMISSED_KEY = 'underleaf:download-banner-dismissed';
 
@@ -29,12 +28,7 @@ export function AppDownloadBanner() {
         <span className="text-foreground">You're using the browser version.</span>
         <span className="hidden sm:inline"> The app brings your AI agent.</span>
       </p>
-      <Button
-        size="xs"
-        render={<a href={INSTALL_PAGE_HREF} />}
-        nativeButton={false}
-        onClick={() => trackEvent('browser_download_clicked', { from: 'banner' })}
-      >
+      <Button size="xs" onClick={() => openDownloadDialog('banner')}>
         Download
         <ArrowRightIcon data-icon="inline-end" />
       </Button>
