@@ -135,5 +135,11 @@ jobs:
             if [ "$PUBLISH" = "stage publish" ] && npm view "$name" name >/dev/null 2>&1; then echo "$name already exists"; continue; fi
             # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
             # Provenance links each package to this workflow run (public repository only).
-            npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
+            if [ "$PUBLISH" = "stage publish" ]; then
+              # Bootstrapping is independent per package: try them all, fail at the end.
+              npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN || failed="$failed $name"
+            else
+              npm $PUBLISH "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
+            fi
           done
+          if [ -n "${failed:-}" ]; then echo "Could not stage:$failed" >&2; exit 1; fi
