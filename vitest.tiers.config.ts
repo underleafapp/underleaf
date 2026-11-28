@@ -1,7 +1,9 @@
-import { defineConfig } from "vitest/config"
+import { configDefaults, defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import path from "node:path"
 
+// A custom `exclude` replaces Vitest's defaults, which keep node_modules out;
+// Bun 1.4 links workspace dependencies into packages/*/node_modules.
 const alias = [
   { find: "@", replacement: path.resolve(__dirname, "./src") },
 ]
@@ -43,7 +45,7 @@ export default defineConfig({
     projects: [
     {
       resolve: { alias },
-      test: { name: "unit-packages", ...node, include: ["packages/**/*.test.{ts,tsx}"], exclude: ["**/*integration.test.*", "**/integration/**/*.test.*", "**/*.contract.test.*", "**/*.adversarial.test.*", "**/*.fragile.test.*"] },
+      test: { name: "unit-packages", ...node, include: ["packages/**/*.test.{ts,tsx}"], exclude: [...configDefaults.exclude, "**/*integration.test.*", "**/integration/**/*.test.*", "**/*.contract.test.*", "**/*.adversarial.test.*", "**/*.fragile.test.*"] },
     },
     {
       resolve: { alias },
@@ -57,6 +59,7 @@ export default defineConfig({
         ...browser,
         include: ["src/**/*.test.{ts,tsx}"],
         exclude: [
+          ...configDefaults.exclude,
           "**/*.adversarial.test.*",
           "**/*.fragile.test.*",
           "**/*integration.test.*",
