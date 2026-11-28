@@ -7,7 +7,7 @@ name: CLI release
 # download from those npm packages.
 #
 # Publishing uses npm trusted publishing: each package on npmjs.com trusts
-# this workflow (electr1fy0/talex, cli-release.yml), and npm exchanges the job's
+# this workflow (underleafapp/underleaf, cli-release.yml), and npm exchanges the job's
 # GitHub OIDC token for a short-lived publish token. No npm token is stored.
 #
 # Bootstrapping a package that does not exist yet (trusted publishing is set
