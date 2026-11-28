@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
@@ -22,14 +23,19 @@ import { cn } from '@/lib/utils';
  * area. Render it inside `<Plate>` in a positioned parent. Hidden when the
  * editor is read-only and in print. The selection toolbar stays separate.
  */
-/** Room the pill needs on one row; with less, it centers on the whole desk instead of the page. */
-const DOCK_ROW_PX = 680;
+/** Desk kept clear on each side of the pill (the container's `px-3`). */
+const DOCK_EDGE_PX = 12;
 
-/** The dock's box: symmetric around the page's center, or the whole desk when that is too narrow. */
-export function dockInsets(centerPx: number, deskWidthPx: number): { left: number; right: number } | undefined {
-  const half = Math.min(centerPx, deskWidthPx - centerPx);
-  if (half * 2 < DOCK_ROW_PX) return undefined;
-  return { left: Math.max(0, centerPx - half), right: Math.max(0, deskWidthPx - centerPx - half) };
+/**
+ * How far to slide the pill from the desk's center: under the page's center,
+ * then back left just enough to clear `rightReservePx` (the zoom buttons), and
+ * never past the desk's left edge.
+ */
+export function dockShift(centerPx: number, deskWidthPx: number, rightReservePx: number, pillWidthPx: number): number {
+  if (pillWidthPx <= 0) return 0;
+  const maxLeft = deskWidthPx - rightReservePx - pillWidthPx;
+  const left = Math.max(DOCK_EDGE_PX, Math.min(centerPx - pillWidthPx / 2, maxLeft));
+  return Math.round(left - (deskWidthPx - pillWidthPx) / 2);
 }
 
 export function EditorDock({ className, placement }: {
@@ -38,26 +44,38 @@ export function EditorDock({ className, placement }: {
   placement?: PagePlacement;
 }) {
   const readOnly = useEditorReadOnly();
+  const pillRef = useRef<HTMLDivElement>(null);
+  const [pillWidth, setPillWidth] = useState(0);
+  useLayoutEffect(() => {
+    const pill = pillRef.current;
+    if (!pill) return;
+    const measure = () => setPillWidth(pill.offsetWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pill);
+    return () => observer.disconnect();
+  }, [readOnly]);
   if (readOnly) return null;
-  const insets = placement ? dockInsets(placement.centerPx, placement.deskWidthPx) : undefined;
+  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
 
   return (
     <div
       data-slot="editor-dock"
-      style={insets}
       className={cn(
         'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
         className,
       )}
     >
       <Toolbar
+        ref={pillRef}
+        style={shift ? { transform: `translateX(${shift}px)` } : undefined}
         aria-label="Editing toolbar"
         // Keep the editor selection when pressing the pill's padding or separators.
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) event.preventDefault();
         }}
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
-        className="pointer-events-auto max-w-full justify-center rounded-xl bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
+        className="pointer-events-auto max-w-full justify-center rounded-full bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
       >
         <ToolbarGroup>
           <UndoToolbarButton />

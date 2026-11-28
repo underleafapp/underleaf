@@ -53,12 +53,11 @@ Letter-spacing tightens with size and is part of each token. Weights are 400,
 ## Size, radius, elevation
 
 - Controls are 24, 28 or 32px tall. Menu rows are 28px (`menu-row`).
-- Radius: 6px controls and rows (`rounded-md`), 10px cards (`rounded-lg`),
-  12px floating menus and the editing toolbar, 16px panels and dialogs.
-- One shape for every control. Buttons (including `brand`), fields, tabs,
-  segmented controls, chips and badges are all rounded rectangles; nothing
-  clickable is a pill. Round is only for things that are round by nature:
-  switches, color swatches, avatars, slider thumbs and dots.
+- Radius: buttons, tabs, segmented controls, toolbar buttons and the editing
+  toolbar are pills (`rounded-full`); fields and menu rows 6px (`rounded-md`),
+  10px cards (`rounded-lg`), 12px floating menus, 16px panels and dialogs.
+- Every button is a pill, `brand` included, and so are tab lists, segmented
+  tracks and their keys. Icon-only buttons come out as circles.
 - Floating surfaces use `surface-floating` (menus, popovers, the command
   palette, select lists); panels and dialogs use `surface-panel`. Both draw a
   hairline edge with a shadow from the elevation scale; neither has a border.
@@ -76,8 +75,7 @@ controls).
 ## Guard
 
 `bun run check:architecture` rejects new raw palette colors
-(`bg-neutral-200`, `text-blue-500`), arbitrary font sizes and pill-shaped
-controls (`rounded-full` on a button, field, trigger or link) in app UI. Existing
+(`bg-neutral-200`, `text-blue-500`) and arbitrary font sizes in app UI. Existing
 uses are counted per file in `scripts/architecture-baseline.json`; a file may
 lose them but not gain more. Marketing pages, vendored kits and the miniature
 page thumbnails (`src/components/page-preview.tsx`) are exempt.

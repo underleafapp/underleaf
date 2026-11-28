@@ -34,6 +34,8 @@ export interface PagePlacement {
   /** Horizontal center of the page, from the desk's left edge. */
   centerPx: number;
   deskWidthPx: number;
+  /** Desk on the right kept clear for the zoom buttons, so the toolbar never runs under them. */
+  rightReservePx: number;
 }
 
 /** Desk left on each side of the sheet when the window is narrower than the paper. */
@@ -41,6 +43,8 @@ const DESK_GUTTER_PX = 12;
 
 /** Below this desk width the zoom buttons would crowd the toolbar; the shortcuts and pinch still work. */
 const ZOOM_CONTROL_MIN_DESK_PX = 960;
+/** The zoom buttons' footprint from the desk's right edge (16px inset, ~112px wide), plus a gap. */
+const ZOOM_CONTROL_RESERVE_PX = 140;
 
 /**
  * Scale and left edge of the page on a desk `deskWidth` wide, centered in the part right of `leftReserve`.
@@ -153,7 +157,11 @@ export function DocumentEditorCanvas({
   useEffect(() => {
     if (deskWidth <= 0) return;
     const width = geometry.widthPx * zoom;
-    onPagePlaced?.({ centerPx: pageLeft === undefined ? deskWidth / 2 : pageLeft + width / 2, deskWidthPx: deskWidth });
+    onPagePlaced?.({
+      centerPx: pageLeft === undefined ? deskWidth / 2 : pageLeft + width / 2,
+      deskWidthPx: deskWidth,
+      rightReservePx: deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : 0,
+    });
   }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced]);
 
   const sheetRef = useRef<HTMLDivElement>(null);

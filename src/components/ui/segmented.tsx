@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /** The recessed track compact controls sit in: a faint ink tint, no border. */
-export const CONTROL_TRACK = "rounded-md bg-secondary"
+export const CONTROL_TRACK = "rounded-full bg-secondary"
 /** A raised key inside a track, for the selected segment. */
 const CONTROL_KEY = "bg-background text-foreground shadow-xs ring-1 ring-line dark:bg-white/12"
 
@@ -34,7 +34,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             title={option.title}
             onClick={() => onChange(option.value)}
             className={cn(
-              "min-w-0 flex-1 cursor-pointer truncate rounded-[4px] px-1.5 text-xs transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+              "min-w-0 flex-1 cursor-pointer truncate rounded-full px-1.5 text-xs transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
               selected ? cn(CONTROL_KEY, "font-medium") : "text-muted-foreground hover:text-foreground",
             )}
           >

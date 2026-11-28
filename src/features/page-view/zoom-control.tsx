@@ -32,13 +32,13 @@ export function ZoomControl({ shownZoom, className }: { shownZoom: number; class
   const zoom = usePageZoom((state) => state.zoom);
   const setZoom = usePageZoom((state) => state.setZoom);
   const percent = `${Math.round(shownZoom * 100)}%`;
-  const button = 'flex h-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+  const button = 'flex h-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
 
   return (
     <div
       role="group"
       aria-label="Zoom"
-      className={cn('pointer-events-auto flex items-center gap-0.5 rounded-lg bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
+      className={cn('pointer-events-auto flex items-center gap-0.5 rounded-full bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
     >
       <Tooltip>
         <TooltipTrigger asChild>

@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md text-ui font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,box-shadow,transform] duration-100 ease-out outline-none select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-invalid:ring-2 aria-invalid:ring-destructive/30 focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-full text-ui font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,box-shadow,transform] duration-100 ease-out outline-none select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-invalid:ring-2 aria-invalid:ring-destructive/30 focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -18,7 +18,7 @@ const buttonVariants = cva(
           "text-foreground hover:bg-fill-hover active:bg-fill-pressed aria-expanded:bg-fill-pressed",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25 focus-visible:ring-destructive/30 dark:bg-destructive/20 dark:hover:bg-destructive/30",
-        /* The main call to action on a screen: the only button in the accent. Same shape as every other button. */
+        /* The main call to action on a screen: the only button in the accent. A pill, like every other button. */
         brand:
           "bg-brand text-brand-foreground hover:bg-brand/90 active:bg-brand/85",
         link: "text-foreground underline-offset-4 hover:underline",

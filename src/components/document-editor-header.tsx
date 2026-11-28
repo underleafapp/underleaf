@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
+import { DocumentTitle } from '@/components/document-title';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +27,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useThemeStore } from '@/lib/theme-store';
-import { useDocumentStore } from '@/editor/document/store';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -56,8 +56,6 @@ export function DocumentEditorHeader({
   onTogglePageSettings,
   inBrowser = false,
 }: DocumentEditorHeaderProps) {
-  const title = useDocumentStore((s) => s.title) || 'Untitled document';
-
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
 
@@ -85,9 +83,10 @@ export function DocumentEditorHeader({
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
-        <span className="min-w-0 flex-1 truncate px-1 font-title text-base text-foreground pointer-events-none select-none sm:absolute sm:left-1/2 sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 sm:px-0 md:max-w-md">
-          {title}
-        </span>
+        <DocumentTitle
+          editable={Boolean(onTogglePageSettings)}
+          className="min-w-0 flex-1 px-1 font-title text-base text-foreground sm:absolute sm:left-1/2 sm:w-auto sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
+        />
 
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
