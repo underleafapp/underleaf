@@ -9,26 +9,26 @@ import { Reveal, useLoop } from "@/components/landing/motion"
 const AGENT_POINTS = [
   {
     icon: PlugsConnectedIcon,
-    title: "Set up in one paste",
-    description: "Paste one prompt into your agent and it installs everything it needs to start writing for you.",
+    title: "The agent you already pay for",
+    description: "Pick Claude Code or Codex in the side panel. It runs on your own computer and your own plan, with nothing else to sign up for.",
   },
   {
     icon: EyeIcon,
     title: "Watch it write",
-    description: "See the document come together page by page while your agent works.",
+    description: "Every edit shows up on the page as it happens, and each one is kept in history so you can undo it.",
   },
   {
     icon: QuotesIcon,
     title: "Quick help on any sentence",
-    description: "Select text to rewrite, shorten or fix grammar, and keep only the changes you like.",
+    description: "Select any text to rewrite, shorten or fix grammar, or turn a sentence into a table, chart or diagram. Keep only what you like.",
   },
 ]
 
 /** The checker at work: an agent writes, a missing figure is caught, the agent adds it. */
 const CHECK_LOG = [
-  { kind: "call", text: "Writing the Method section", detail: "6 paragraphs" },
+  { kind: "call", text: "Edited the document", detail: "Method, 6 paragraphs" },
   { kind: "error", text: "Figure 3 is mentioned but missing", detail: "page 4" },
-  { kind: "call", text: "Adding Figure 3", detail: "Cost as noise grows" },
+  { kind: "call", text: "Added Figure 3", detail: "Cost as noise grows" },
   { kind: "ok", text: "Everything checks out", detail: "ready to share" },
 ] as const
 
@@ -64,7 +64,7 @@ export function AiAgent() {
     <section id="ai" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
         title="Your agent drafts. You don’t clean up."
-        description="Ask for a section, a figure or a whole first draft. It lands on the page formatted, numbered and ready for you to edit."
+        description="Ask from the side panel for a section, a figure or a whole first draft. It lands on the page formatted, numbered and ready for you to edit."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 gap-4 md:grid-cols-5">
@@ -73,7 +73,7 @@ export function AiAgent() {
           <div className="space-y-2">
             <h3 className="font-display text-lg font-medium text-foreground">Mistakes caught before you see them</h3>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              If your agent cites a source that doesn’t exist or points to a missing figure, it hears about it right away and fixes it. You never open a broken PDF.
+              If your agent cites a source that doesn’t exist, points to a missing figure or runs past the page limit, it hears about it right away and fixes it. You never open a broken PDF.
             </p>
           </div>
         </Reveal>

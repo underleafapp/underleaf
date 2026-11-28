@@ -71,8 +71,8 @@ export function LandingHero({ children }: LandingHeroProps) {
         </Reveal>
 
         <Reveal as="p" delay={340} className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-pretty">
-          Hand the first draft to your agent, shape it together, and send a paper you’re proud of.
-          No formatting fights, no broken references, no lost work.
+          Ask Claude Code or Codex for a draft right beside the page, shape it together, and send a paper you’re proud of.
+          Free, on your own computer, with no account.
         </Reveal>
 
         {children && <Reveal delay={460} className="pt-2">{children}</Reveal>}

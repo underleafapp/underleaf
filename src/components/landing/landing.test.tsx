@@ -112,7 +112,8 @@ describe("landing components", () => {
     render(<ImportExport />)
     expect(screen.getByText("Bring in")).toBeInTheDocument()
     expect(screen.getByText("Take out")).toBeInTheDocument()
-    expect(screen.getByText(/made on your own device/i)).toBeInTheDocument()
+    expect(screen.getByText(/made on your own computer/i)).toBeInTheDocument()
+    expect(screen.getByText("LaTeX")).toBeInTheDocument()
   })
 
   it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
