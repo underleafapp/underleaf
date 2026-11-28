@@ -78,6 +78,8 @@ export function Caption({
 export interface CaptionTextareaProps
   extends Omit<TextareaAutosizeProps, 'value' | 'defaultValue'> {
   readOnly?: boolean;
+  /** The number the PDF prints before the caption ("Figure 1"), shown in the same place. */
+  label?: string;
 }
 
 export function CaptionTextarea({
@@ -90,6 +92,7 @@ export function CaptionTextarea({
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
+  label,
   ...props
 }: CaptionTextareaProps) {
   const element = useElement();
@@ -102,6 +105,7 @@ export function CaptionTextarea({
     mediaCaptionText(element.caption)
   );
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const [labelWidth, setLabelWidth] = React.useState(0);
 
   // Sync external changes (e.g. undo, redo, agent updates)
   const externalText = mediaCaptionText(element.caption);
@@ -186,7 +190,7 @@ export function CaptionTextarea({
     onBlur?.(e);
   };
 
-  return (
+  const textarea = (
     <TextareaAutosize
       ref={textareaRef}
       readOnly={readOnly}
@@ -205,8 +209,47 @@ export function CaptionTextarea({
         className
       )}
       {...props}
+      style={label ? { ...props.style, textIndent: labelWidth } : props.style}
     />
   );
+  if (!label) return textarea;
+  return (
+    <div className="relative">
+      <CaptionLabel label={captionValue ? `${label}: ` : `${label} `} text={captionValue || placeholder} onWidth={setLabelWidth} />
+      {textarea}
+    </div>
+  );
+}
+
+/**
+ * The label laid out as print sets it, "Figure 1: " and then the caption, with
+ * the caption itself invisible: the textarea above indents its first line by
+ * the label's width, so its text lands where the PDF puts it and wraps there too.
+ */
+function CaptionLabel({ label, text, onWidth }: { label: string; text: string; onWidth: (width: number) => void }) {
+  const labelRef = React.useRef<HTMLSpanElement | null>(null);
+  React.useLayoutEffect(() => {
+    const node = labelRef.current;
+    if (!node) return;
+    const report = () => onWidth(node.getBoundingClientRect().width / scaleOf(node));
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [label, onWidth]);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 text-center break-words whitespace-pre-wrap select-none">
+      <span ref={labelRef} className="ul-caption-label">{label}</span>
+      <span className="invisible">{text}</span>
+    </div>
+  );
+}
+
+/** The page is drawn scaled; the label's width is wanted in the page's own pixels. */
+function scaleOf(node: HTMLElement): number {
+  const sheet = node.closest<HTMLElement>('.ul-sheet');
+  if (!sheet || sheet.offsetWidth === 0) return 1;
+  return sheet.getBoundingClientRect().width / sheet.offsetWidth || 1;
 }
 
 export const CaptionButton = createPrimitiveComponent(Button)({

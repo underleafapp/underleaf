@@ -8,8 +8,10 @@ import { useEffect, useState } from 'react';
 import { useDraggable } from '@platejs/dnd';
 import { Image, ImagePlugin, useMediaState } from '@platejs/media/react';
 import { ResizableProvider, useResizableValue } from '@platejs/resizable';
-import { PlateElement, withHOC } from 'platejs/react';
+import { PlateElement, useEditorSelector, withHOC } from 'platejs/react';
 
+import { useDocumentStore } from '@/editor/document/store';
+import { numberingFor } from '@/editor/features/references/numbering';
 import { cn } from '@/lib/utils';
 import { safeMediaUrl } from '@/lib/media-policy';
 
@@ -26,6 +28,15 @@ export const ImageElement = withHOC(
   function ImageElement(props: PlateElementProps<TImageElement>) {
     const { align = 'center', focused, readOnly, selected } = useMediaState();
     const width = useResizableValue('width');
+    // "Figure 1", as the PDF prints it before the caption; none while unnumbered.
+    const publishing = useDocumentStore((state) => state.publishing);
+    const figureLabel = useEditorSelector(
+      (current) => {
+        const target = typeof props.element.id === 'string' ? numberingFor(current.children, publishing).byId.get(props.element.id) : undefined;
+        return target && !target.provisional ? target.label : undefined;
+      },
+      [publishing, props.element.id],
+    );
     const [failed, setFailed] = useState(false);
     useEffect(() => { setFailed(false); }, [props.element.url]);
 
@@ -78,6 +89,7 @@ export const ImageElement = withHOC(
             <Caption style={{ width }} align={align}>
               <CaptionTextarea
                 readOnly={readOnly}
+                label={figureLabel}
                 onFocus={(e) => {
                   e.preventDefault();
                 }}
