@@ -1,8 +1,7 @@
 import { toast } from "sonner"
 
 import { isBrowserEditor } from "@/lib/product-mode"
-import { INSTALL_PAGE_HREF } from "@/lib/install-commands"
-import { trackEvent } from "@/lib/analytics"
+import { openDownloadDialog } from "./download-dialog"
 
 /** Thrown when a feature runs only in the app; the person has already been told. */
 export class AppRequiredError extends Error {
@@ -27,10 +26,7 @@ export function requireApp(feature: string): void {
     description: "Download Underleaf to write with Claude Code or Codex on your computer.",
     action: {
       label: "Download",
-      onClick: () => {
-        trackEvent("browser_download_clicked", { from: feature })
-        window.location.assign(INSTALL_PAGE_HREF)
-      },
+      onClick: () => openDownloadDialog(feature),
     },
   })
   throw new AppRequiredError(feature)

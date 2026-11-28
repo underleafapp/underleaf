@@ -1,14 +1,25 @@
-import { ArrowRightIcon } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { ArrowRightIcon, CheckIcon, CopyIcon } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
-import { INSTALL_PAGE_HREF } from '@/lib/install-commands';
+import { AGENT_INSTALL_PROMPT } from '@/lib/install-commands';
+import { openDownloadDialog } from './download-dialog';
 import { trackEvent } from '@/lib/analytics';
 
 /**
  * The Agent tab in the browser editor: the agent works on the person's own
- * computer, so this points them to the app.
+ * computer, so this points them to the app, or hands them a prompt their
+ * agent can install it from.
  */
 export function AgentDownloadPrompt() {
+  const [copied, setCopied] = useState(false);
+  const copyPrompt = () => {
+    trackEvent('browser_download_clicked', { from: 'agent_prompt' });
+    void navigator.clipboard?.writeText(AGENT_INSTALL_PROMPT).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }, () => undefined);
+  };
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-4 px-6 py-8 text-center">
       <div className="flex flex-col gap-1.5">
@@ -17,15 +28,16 @@ export function AgentDownloadPrompt() {
           Claude Code or Codex, editing right on the page.
         </p>
       </div>
-      <Button
-        size="sm"
-        render={<a href={INSTALL_PAGE_HREF} />}
-        nativeButton={false}
-        onClick={() => trackEvent('browser_download_clicked', { from: 'agent' })}
-      >
-        Download Underleaf
-        <ArrowRightIcon data-icon="inline-end" />
-      </Button>
+      <div className="flex flex-col items-stretch gap-2">
+        <Button size="sm" onClick={() => openDownloadDialog('agent')}>
+          Download Underleaf
+          <ArrowRightIcon data-icon="inline-end" />
+        </Button>
+        <Button variant="outline" size="sm" onClick={copyPrompt}>
+          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+          {copied ? 'Copied, paste it into your agent' : 'Copy prompt for your agent'}
+        </Button>
+      </div>
     </div>
   );
 }
