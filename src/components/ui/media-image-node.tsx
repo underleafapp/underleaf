@@ -59,7 +59,8 @@ export const ImageElement = withHOC(
                   )}
                   alt={typeof props.element.alt === 'string' ? props.element.alt : ''}
                   onError={() => setFailed(true)}
-                  style={{ maxHeight: 'min(70vh, 600px)', objectFit: 'contain' }}
+                  // The page's print stylesheet caps the height at the text block, as in the PDF.
+                  style={{ objectFit: 'contain' }}
                   setProps={({ src, ...imageProps }) => ({
                     ...imageProps,
                     src: safeMediaUrl(src) ?? '',
