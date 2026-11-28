@@ -3,12 +3,7 @@ import { CheckIcon, CopyIcon } from "@phosphor-icons/react"
 import { landingPaperCard } from "@/components/landing/landing-card"
 import { Doodle, Scrawl } from "@/components/landing/doodles"
 import { cn } from "@/lib/utils"
-
-export const INSTALL_COMMANDS = [
-  { label: "macOS / Linux", command: "curl -fsSL https://underleaf.xyz/install.sh | sh" },
-  { label: "Windows", command: 'powershell -c "irm https://underleaf.xyz/install.ps1 | iex"' },
-  { label: "npm", command: "npm install -g underleaf && underleaf setup" },
-] as const
+import { INSTALL_COMMANDS } from "@/lib/install-commands"
 
 export const AGENT_INSTALL_PROMPT =
   `Install Underleaf for me. On macOS or Linux run \`${INSTALL_COMMANDS[0].command}\`; on Windows run \`${INSTALL_COMMANDS[1].command}\`. ` +

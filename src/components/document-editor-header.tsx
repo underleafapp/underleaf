@@ -42,6 +42,8 @@ export interface DocumentEditorHeaderProps {
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
+  /** A draft kept in this browser: back goes to the website, not the folder. */
+  inBrowser?: boolean;
 }
 
 export function DocumentEditorHeader({
@@ -52,6 +54,7 @@ export function DocumentEditorHeader({
   onOpenVersionHistory,
   pageSettingsOpen = false,
   onTogglePageSettings,
+  inBrowser = false,
 }: DocumentEditorHeaderProps) {
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
 
@@ -72,11 +75,11 @@ export function DocumentEditorHeader({
             size="sm"
             render={<Link to="/" />}
             nativeButton={false}
-            title="All documents"
+            title={inBrowser ? 'Underleaf home' : 'All documents'}
             className="text-muted-foreground hover:text-foreground"
           >
             <CaretLeftIcon className="size-4" />
-            <span className="hidden sm:inline">Documents</span>
+            <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
           </Button>
         </div>
 

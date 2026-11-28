@@ -19,9 +19,13 @@ import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
   useDocument,
   useDocumentAutosave,
+  type DocumentSource,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
+import { useBrowserAutosave } from '@/features/browser-editor/use-browser-document';
+import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
 import { cn } from '@/lib/utils';
+import { setBrowserEditorActive } from '@/lib/product-mode';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
@@ -37,21 +41,27 @@ const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then(
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 
 /**
- * The Underleaf editing surface: a local file's V2 UnderleafDocument, opened
- * with `underleaf open`, hydrated into a Plate editor bound to the file's room.
+ * The Underleaf editing surface: a V2 UnderleafDocument hydrated into a Plate
+ * editor. In the app it is a local file opened with `underleaf open`, bound to
+ * the file's room; on the website it is a draft kept in this browser, with the
+ * agent and inline AI pointing to the app.
  *
  * The editor is the page view: header, canvas and a docked toolbar. PDFs come
  * from Export / print.
  */
 export interface DocumentEditorPageProps {
-  /** The local editor session showing the file. */
-  liveSessionId: string;
+  source: DocumentSource;
 }
 
 const EDITOR_ICONS = { weight: 'regular' } as const;
 
-export function DocumentEditorPage({ liveSessionId }: DocumentEditorPageProps) {
-  const document = useDocument(liveSessionId);
+export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
+  const document = useDocument(source);
+  const inBrowser = source.kind === 'browser';
+  useEffect(() => {
+    setBrowserEditorActive(inBrowser);
+    return () => setBrowserEditorActive(false);
+  }, [inBrowser]);
 
   if (!document.isLoaded) {
     return (
@@ -68,25 +78,32 @@ export function DocumentEditorPage({ liveSessionId }: DocumentEditorPageProps) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
         <p className="text-base font-semibold text-foreground">Unable to open document</p>
-        <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-          This editor session has ended or the file could not be read. Run
-          <code className="mx-1 font-mono">underleaf open</code>
-          again to keep editing.
-        </p>
+        {source.kind === 'browser' ? (
+          <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
+            This browser can't keep documents here (private windows often can't). Download Underleaf to keep your documents as files on your computer.
+          </p>
+        ) : (
+          <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
+            This editor session has ended or the file could not be read. Run
+            <code className="mx-1 font-mono">underleaf open</code>
+            again to keep editing.
+          </p>
+        )}
       </div>
     );
   }
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} liveSessionId={liveSessionId} />
+      <DocumentEditor key={document.id} document={document} liveSessionId={source.kind === 'live' ? source.sessionId : undefined} />
     </PlateDndProvider>
   );
 }
 
 interface DocumentEditorSurfaceProps {
   document: UseDocumentResult;
-  liveSessionId: string;
+  /** Absent for a draft kept in this browser. */
+  liveSessionId?: string;
 }
 
 function DocumentEditor(props: DocumentEditorSurfaceProps) {
@@ -97,11 +114,18 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow } = useDocumentAutosave();
+  const inBrowser = liveSessionId === undefined;
+  const { onValueChange, saveNow: saveRoomNow } = useDocumentAutosave();
+  const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
+  const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
   useLiveRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
-  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  // History lives beside the file, so a browser draft has none.
+  const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
+  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
+    if (!inBrowser) setVersionHistoryOpenState(next);
+  }, [inBrowser]);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
@@ -126,7 +150,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const setOutlineOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (outlineRailFits ? setOutlineRailOpen : setOutlineSheetOpen)(next);
   }, [outlineRailFits, setOutlineRailOpen]);
-  // The file can hand requests to Claude Code or Codex on this computer.
+  // The file can hand requests to Claude Code or Codex on this computer; in a
+  // browser the Agent tab asks the person to download the app instead.
   const agentSessionId = liveSessionId;
   const askAgent = useCallback(() => {
     setPanelTab('agent');
@@ -158,7 +183,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     // The editor's icons are plain line icons; the rest of the app keeps its duotone set (main.tsx).
     <IconContext.Provider value={EDITOR_ICONS}>
     <TooltipProvider>
-      <div className="flex h-dvh overflow-hidden select-text bg-desk">
+      <div className="flex h-dvh flex-col overflow-hidden select-text bg-desk">
+      {inBrowser && <AppDownloadBanner />}
+      <div className="flex min-h-0 flex-1 overflow-hidden bg-desk">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
@@ -179,7 +206,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 outlineOpen={outlineOpen}
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
-                onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
+                onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                inBrowser={inBrowser}
                 pageSettingsOpen={pagePanelOpen && !isReadOnly}
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
               />
@@ -208,6 +236,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     tab={panelTab}
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
+                    agentDownloadPrompt={inBrowser}
                     className="shrink-0 bg-desk print:hidden"
                     style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
@@ -220,7 +249,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     <SheetTitle>Document panel</SheetTitle>
                     <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
                   </SheetHeader>
-                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} inSheet className="h-full" />
+                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} agentDownloadPrompt={inBrowser} inSheet className="h-full" />
                 </SheetContent>
               </Sheet>
           </Plate>
@@ -262,6 +291,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
             </div>
           </SheetContent>
         </Sheet>
+      </div>
       </div>
     </TooltipProvider>
     </IconContext.Provider>

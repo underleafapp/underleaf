@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WriteRouteImport } from './routes/write'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as DesignRouteImport } from './routes/design'
@@ -20,6 +21,11 @@ import { Route as LiveSessionIdRouteImport } from './routes/live.$sessionId'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 
+const WriteRoute = WriteRouteImport.update({
+  id: '/write',
+  path: '/write',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
@@ -77,6 +83,7 @@ export interface FileRoutesByFullPath {
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/design'
     | '/privacy'
     | '/terms'
+    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/design'
     | '/privacy'
     | '/terms'
+    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/design'
     | '/privacy'
     | '/terms'
+    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -151,6 +163,7 @@ export interface RootRouteChildren {
   DesignRoute: typeof DesignRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  WriteRoute: typeof WriteRoute
   HelpTopicRoute: typeof HelpTopicRoute
   LiveSessionIdRoute: typeof LiveSessionIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
@@ -158,6 +171,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/write': {
+      id: '/write'
+      path: '/write'
+      fullPath: '/write'
+      preLoaderRoute: typeof WriteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terms': {
       id: '/terms'
       path: '/terms'
@@ -249,6 +269,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignRoute: DesignRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  WriteRoute: WriteRoute,
   HelpTopicRoute: HelpTopicRoute,
   LiveSessionIdRoute: LiveSessionIdRoute,
   HelpIndexRoute: HelpIndexRoute,

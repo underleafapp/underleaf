@@ -1,4 +1,5 @@
 import { getApiUrl } from "@/lib/api-url"
+import { isBrowserEditor } from "@/lib/product-mode"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
@@ -212,6 +213,29 @@ async function putWithProgress(
   })
 }
 
+/** Largest file the browser editor keeps inline in its draft. */
+const INLINE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+
+/**
+ * The browser editor has no server to upload to: the file is kept in the
+ * draft as a data URL. Images are always scaled down first.
+ */
+async function inlineUpload(key: string, file: File, options: UploadOptions): Promise<UploadResult> {
+  const processed = await compressBeforeUpload(file, { ...options, compress: options.compress || true })
+  if (processed.size > INLINE_UPLOAD_MAX_BYTES) {
+    throw new UploadError("Files over 10 MB need the Underleaf app", 413)
+  }
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new UploadError("The file could not be read", undefined, reader.error))
+    reader.readAsDataURL(processed)
+  })
+  if (options.signal?.aborted) throw new DOMException("Upload aborted", "AbortError")
+  options.onProgress?.(100)
+  return { url, contentType: processed.type || "application/octet-stream", key }
+}
+
 export async function uploadBlob(
   key: string,
   file: File,
@@ -220,6 +244,8 @@ export async function uploadBlob(
   if (options.signal?.aborted) {
     throw new DOMException("Upload aborted", "AbortError")
   }
+
+  if (isBrowserEditor()) return inlineUpload(key, file, options)
 
   const processed = await compressBeforeUpload(file, options)
   const headers = buildHeaders(options.type, processed, options.draftId)
