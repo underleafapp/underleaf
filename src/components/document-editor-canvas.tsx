@@ -26,6 +26,8 @@ interface DocumentEditorCanvasProps {
   readOnly?: boolean;
   /** Desk on the left covered by something docked over it (the outline); the page keeps clear of it. */
   leftReservePx?: number;
+  /** Whether a panel is docked on the right of the desk; centers between the outline and panel instead of on the full desk. */
+  rightPanelDocked?: boolean;
   /** Told where the page's center sits on the desk, so the floating toolbar can sit under it. */
   onPagePlaced?: (placement: PagePlacement) => void;
 }
@@ -47,20 +49,30 @@ const ZOOM_CONTROL_MIN_DESK_PX = 960;
 const ZOOM_CONTROL_RESERVE_PX = 140;
 
 /**
- * Scale and left edge of the page on a desk `deskWidth` wide, centered in the part right of `leftReserve`.
+ * Scale and left edge of the page on a desk `deskWidth` wide.
+ * When `rightDocked` is false, the page centers on the desk and only slides
+ * right to keep `leftReserve` clear; when `rightDocked` is true, it centers
+ * in the space between `leftReserve` and the right panel.
  * `chosenZoom` is the person's zoom; without one the page fits the desk, never above 100%.
  * A page zoomed wider than the desk starts at the left edge and the desk scrolls sideways.
  */
-export function placePage(deskWidth: number, pageWidth: number, leftReserve: number, chosenZoom: number | null = null): { zoom: number; pageLeft: number | undefined } {
+export function placePage(
+  deskWidth: number,
+  pageWidth: number,
+  leftReserve: number,
+  chosenZoom: number | null = null,
+  rightDocked = false,
+): { zoom: number; pageLeft: number | undefined } {
   // Not measured yet: centered at full size.
   if (deskWidth <= 0) return { zoom: chosenZoom ?? 1, pageLeft: undefined };
   const left = Math.max(DESK_GUTTER_PX, leftReserve);
   const zoom = chosenZoom ?? Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
   const width = pageWidth * zoom;
-  // Centered in the desk left free beside the outline, so it stays centered
-  // between the outline and the side panel. Whole pixels, so the paper's edges
-  // and text are not drawn at a half pixel.
-  return { zoom, pageLeft: Math.round(left + Math.max(0, (deskWidth - left - DESK_GUTTER_PX - width) / 2)) };
+  // Whole pixels, so the paper's edges and text are not drawn at a half pixel.
+  const pageLeft = rightDocked
+    ? Math.round(left + Math.max(0, (deskWidth - left - DESK_GUTTER_PX - width) / 2))
+    : Math.max(left, Math.round((deskWidth - width) / 2));
+  return { zoom, pageLeft };
 }
 
 /**
@@ -76,6 +88,7 @@ export function DocumentEditorCanvas({
   isMutationLocked,
   readOnly,
   leftReservePx = 0,
+  rightPanelDocked = false,
   onPagePlaced,
 }: DocumentEditorCanvasProps) {
   // Each block is a drop target for its own box only. The canvas catches
@@ -103,9 +116,9 @@ export function DocumentEditorCanvas({
   );
   const darkPaper = useMemo(() => resolveTheme(publishing).dark, [publishing]);
 
-  // The page sits centered on the desk. With the outline docked on the left it
-  // is centered in the space right of it, and only when that is too narrow is it
-  // scaled down. Only a page the person zoomed past the desk scrolls sideways.
+  // The page sits centered on the desk (and only slides right to clear the
+  // outline), or centered between the outline and the right panel when docked.
+  // Only a page the person zoomed past the desk scrolls sideways.
   const [deskWidth, setDeskWidth] = useState(0);
   useEffect(() => {
     const canvas = scrollContainerRef.current;
@@ -119,8 +132,8 @@ export function DocumentEditorCanvas({
   const chosenZoom = usePageZoom((state) => state.zoom);
   const setChosenZoom = usePageZoom((state) => state.setZoom);
   const { zoom, pageLeft } = useMemo(
-    () => placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom),
-    [deskWidth, geometry.widthPx, leftReservePx, chosenZoom],
+    () => placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked),
+    [deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked],
   );
   usePageZoomShortcuts(zoom);
 
@@ -201,8 +214,8 @@ export function DocumentEditorCanvas({
       className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
-      {/* Bottom room so the last page clears the floating toolbar. */}
-      <main className="pt-6 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 8.5rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      {/* Top room clears the progressive fade; bottom room clears the floating toolbar. */}
+      <main className="pt-12 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 10rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"

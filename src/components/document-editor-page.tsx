@@ -223,6 +223,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
                     leftReservePx={outlineOpen && outlineRailFits ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    rightPanelDocked={pagePanelDocked}
                     onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen && outlineRailFits && (
