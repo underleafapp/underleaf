@@ -1,4 +1,4 @@
-# AGENTS.md — Underleaf / talex
+# AGENTS.md — Underleaf
 
 Local-first AI document editor, launched from the CLI and running on the person's computer (no accounts, no hosted API), powered by the Plate editor (rich text, code, image, math, tables, charts, etc.) → PDF by printing HTML/CSS (KaTeX math, Paged.js pagination) in Chromium: the browser for the editor, headless Chromium for the CLI/MCP. The canonical persisted format is `UnderleafDocument` V2: a Plate value plus document metadata, publishing settings, and variables. Product requirements live in `PRD.md` (living doc); `FEATURES.md` is the feature-complete pitch inventory.
 
