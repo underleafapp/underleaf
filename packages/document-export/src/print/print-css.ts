@@ -220,7 +220,8 @@ caption { break-after: avoid; }
 figure { margin: 1em auto; break-inside: avoid; text-align: center; max-width: 100%; }
 figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin-top: 0.45em; font-style: normal !important; }
 img, svg { max-width: 100%; height: auto; }
-figure img { border-radius: var(--ul-radius); }
+/* A block, as in the editor: an inline image leaves descender room under itself, above the caption. */
+figure img { display: block; margin: 0 auto; border-radius: var(--ul-radius); }
 .ul-chart { width: 88%; }
 /* A figure never outgrows one page: tall images scale down to the text block's height. */
 figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
