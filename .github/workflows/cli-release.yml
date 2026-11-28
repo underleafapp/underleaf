@@ -116,5 +116,6 @@ jobs:
             name=$(node -p "require('./$dir/package.json').name")
             # Re-running a release skips what is already published.
             if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; continue; fi
-            npm publish "$dir" --access public --tag "$tag" --provenance $DRY_RUN
+            # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
+          npm publish "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
           done
