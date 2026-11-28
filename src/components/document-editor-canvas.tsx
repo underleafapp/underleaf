@@ -214,8 +214,8 @@ export function DocumentEditorCanvas({
       className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
-      {/* Top room clears the progressive fade; bottom room clears the floating toolbar. */}
-      <main className="pt-12 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 10rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      {/* Top room keeps the page (and its shadow) clear of the 40px progressive fade at the top; bottom room clears the floating toolbar. */}
+      <main className="pt-16 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
