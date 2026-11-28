@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute } from "@tanstack/react-router"
+import { trackEvent } from "@/lib/analytics"
 import { Suspense } from "react"
 import { isLocalMode } from "@/lib/product-mode"
 import { LocalHome } from "@/features/local/local-home"
@@ -37,6 +38,13 @@ function Landing() {
             <StartCta />
             <CopyPromptButton />
           </div>
+          <Link
+            to="/write"
+            className="mt-4 inline-block text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            onClick={() => trackEvent("landing_cta_clicked", { action: "try_in_browser" })}
+          >
+            Or try it in your browser →
+          </Link>
         </LandingHero>
 
         <HeroScene />

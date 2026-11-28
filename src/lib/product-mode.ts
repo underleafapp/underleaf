@@ -31,3 +31,18 @@ export function localTelemetry(): { installId: string; version: string } | undef
   const telemetry = window.__UNDERLEAF_LOCAL__?.telemetry
   return telemetry && typeof telemetry.installId === "string" && typeof telemetry.version === "string" ? telemetry : undefined
 }
+
+/**
+ * Whether the editor on screen is the website's browser editor (`/write`):
+ * a draft kept in this browser, with no local server behind it. Set by the
+ * editor page while it is open.
+ */
+let browserEditorActive = false
+
+export function setBrowserEditorActive(active: boolean): void {
+  browserEditorActive = active
+}
+
+export function isBrowserEditor(): boolean {
+  return browserEditorActive
+}

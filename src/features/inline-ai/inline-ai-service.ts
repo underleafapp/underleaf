@@ -1,4 +1,5 @@
 import { getApiCredentials, getApiUrl } from "@/lib/api-url"
+import { requireApp } from "@/features/browser-editor/app-required"
 
 export type InlineAiContext = "text" | "code" | "math" | "table" | "chart" | "mermaid" | string
 export type InlineAiAction = "rewrite" | "grammar" | "summarize" | "formal" | "optimize" | "simplify" | "comment" | "decomment" | "custom" | string
@@ -59,6 +60,7 @@ export function createInlineAiService({
 } = {}): InlineAiService {
   return {
     async run(request) {
+      requireApp("inline_ai")
       const requestFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
       const response = await requestFetch(endpoint, {
         method: "POST",

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
+import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
 import { cn } from '@/lib/utils';
 import { FormatTab } from './format-tab';
 import { InfoTab } from './info-tab';
@@ -64,17 +65,20 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
  * the Agent tab, which hands requests to Claude Code or Codex on this computer.
+ * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
+ * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = false, className, style }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, inSheet = false, className, style }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
+  agentDownloadPrompt?: boolean;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
-  const tabs = agentSessionId ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
+  const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'style';
   return (
     <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
@@ -101,6 +105,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = 
             className={candidate.id === 'agent' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
           >
             {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
+            {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
             {candidate.id === 'insert' && <InsertTab />}
             {candidate.id === 'format' && <FormatTab />}
             {candidate.id === 'style' && <StyleTab />}

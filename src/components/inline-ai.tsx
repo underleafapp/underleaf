@@ -9,6 +9,7 @@ import type { MermaidTheme } from "@/lib/mermaid"
 import { Button } from "@/components/ui/button"
 import { InputBorderless } from "@/components/ui/input-borderless"
 import { inlineAiService, type InlineAiResponse } from "@/features/inline-ai/inline-ai-service"
+import { isAppRequiredError } from "@/features/browser-editor/app-required"
 import { InlineAiDiffReview } from "@/features/inline-ai/inline-ai-diff-review"
 import { mermaidProposal, structuredProposal, textProposal, type MermaidProposal, type StructuredProposal, type TextProposal } from "@/features/inline-ai/proposal-adapters"
 import { createProposalState, proposalReducer } from "@/features/inline-ai/proposal-state"
@@ -53,6 +54,7 @@ export function useInlineAiRun({ context = "text", analyticsId, sentryContext = 
     try {
       return await inlineAiService.run({ text: opts.text, action, context, prompt: opts.prompt })
     } catch (err) {
+      if (isAppRequiredError(err)) return null
       toast.error("The AI request failed. Please try again.")
       captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: sentryContext })
       return null

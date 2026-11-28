@@ -10,7 +10,10 @@ vi.mock("@/components/landing/start-cta", () => ({ StartCta: () => <a href="#ins
 vi.mock("@/components/landing/install-prompt", () => ({ CopyPromptButton: () => null }))
 vi.mock("@/components/landing/landing-sections", () => ({ LandingSections: () => null }))
 vi.mock("@/features/local/local-home", () => ({ LocalHome: () => <h1>Your documents</h1> }))
-vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: unknown) => ({ options }) }))
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to}>{children}</a>,
+}))
 
 const { Route } = await import("./index")
 const Page = (Route as unknown as { options: { component: () => React.ReactNode } }).options.component
@@ -21,6 +24,7 @@ describe("/", () => {
   it("shows the landing page on the website", () => {
     render(<Page />)
     expect(screen.getByRole("link", { name: "Install Underleaf" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /try it in your browser/i })).toHaveAttribute("href", "/write")
   })
 
   it("shows the document list in the app", () => {

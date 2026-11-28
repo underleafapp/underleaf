@@ -1,5 +1,6 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiCredentials, getApiUrl } from '@/lib/api-url';
+import { requireApp } from '@/features/browser-editor/app-required';
 import type { Value } from 'platejs';
 import { captureEditorTarget } from '../selection-target';
 import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
@@ -16,6 +17,7 @@ export async function requestInlineAi(
   text: string,
   options: RunAiOptions
 ): Promise<string> {
+  requireApp('ai_toolbar');
   const res = await fetch(getApiUrl('/api/inline-ai'), {
     method: 'POST',
     headers: {

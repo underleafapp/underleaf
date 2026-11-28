@@ -12,7 +12,7 @@ function LiveSessionPage() {
   const { sessionId } = Route.useParams()
   return (
     <ErrorBoundary>
-      <DocumentEditorPage liveSessionId={sessionId} />
+      <DocumentEditorPage source={{ kind: "live", sessionId }} />
     </ErrorBoundary>
   )
 }
