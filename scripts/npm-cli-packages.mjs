@@ -27,7 +27,7 @@ const binaries = path.resolve(values.binaries)
 const out = path.resolve(values.out ?? path.join(root, "release-npm"))
 const template = path.join(root, "npm/underleaf")
 const { PLATFORMS } = JSON.parse(await readFile(path.join(template, "platforms.json"), "utf8"))
-const repository = { type: "git", url: "git+https://github.com/electr1fy0/talex.git" }
+const repository = { type: "git", url: "git+https://github.com/underleafapp/underleaf.git" }
 const common = { version, homepage: "https://underleaf.xyz", repository, license: "UNLICENSED" }
 
 await rm(out, { recursive: true, force: true })
