@@ -85,12 +85,12 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
         <div className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet && 'pr-11')}>
           {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
-          <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-0 group-data-horizontal/tabs:h-7">
+          <TabsList className="h-7 min-w-0 flex-1 rounded-full bg-secondary p-0 group-data-horizontal/tabs:h-7">
             {tabs.map((candidate) => (
               <TabsTrigger
                 key={candidate.id}
                 value={candidate.id}
-                className="h-full rounded-md border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
+                className="h-full rounded-full border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
               >
                 {candidate.label}
               </TabsTrigger>

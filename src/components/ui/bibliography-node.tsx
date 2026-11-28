@@ -147,7 +147,7 @@ export function BibliographyElement(props: PlateElementProps) {
               </Select>
               <Button {...uiProps} type="button" variant="ghost" size="sm" disabled={!entries} onClick={() => setEditing('new')} className={toolbarButton}><PlusIcon className="size-3.5" />Add entry</Button>
               <Button {...uiProps} type="button" variant="ghost" size="sm" aria-pressed={panel === 'import'} onClick={() => toggle('import')} className={toolbarButton}>{panel === 'import' ? 'Close import' : 'Import BibTeX'}</Button>
-              <Button {...uiProps} type="button" variant="ghost" size="icon" aria-label={panel === 'json' ? 'Close bibliography data' : 'Edit bibliography data'} title="Edit as JSON" aria-pressed={panel === 'json'} onClick={() => toggle('json')} className="size-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><BracesIcon className="size-3.5" /></Button>
+              <Button {...uiProps} type="button" variant="ghost" size="icon" aria-label={panel === 'json' ? 'Close bibliography data' : 'Edit bibliography data'} title="Edit as JSON" aria-pressed={panel === 'json'} onClick={() => toggle('json')} className="size-7 text-muted-foreground hover:bg-muted hover:text-foreground"><BracesIcon className="size-3.5" /></Button>
             </div>
           )}
         </div>
