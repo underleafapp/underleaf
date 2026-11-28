@@ -6,8 +6,14 @@ name: CLI release
 # install scripts (public/install.sh, public/install.ps1) and `underleaf update`
 # download from those npm packages.
 #
-# Needs the repository secret NPM_TOKEN (an npm automation token that can
-# publish `underleaf` and `underleaf-*`).
+# Publishing uses npm trusted publishing: each package on npmjs.com trusts
+# this workflow (electr1fy0/talex, cli-release.yml), and npm exchanges the job's
+# GitHub OIDC token for a short-lived publish token. No npm token is stored.
+#
+# Bootstrapping a package that does not exist yet (trusted publishing is set
+# on the package's own settings page): add a `Read and write (stage only)`
+# token as the NPM_TOKEN secret and run with `stage` ticked. That creates the
+# packages as staged versions for a maintainer to review on npmjs.com.
 
 on:
   push:
@@ -21,6 +27,10 @@ on:
         description: 'Build and pack everything but do not publish'
         type: boolean
         default: true
+      stage:
+        description: 'Stage the packages for approval on npmjs.com instead of publishing them'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,6 +108,8 @@ jobs:
         with:
           node-version: 24.21.0
           registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1+, staged publishing 11.15.0+.
+      - run: npm install --global npm@11
       - uses: actions/download-artifact@v7
         with:
           path: binaries
@@ -106,8 +118,11 @@ jobs:
       - name: Publish (platform packages first, then underleaf)
         shell: bash
         env:
+          # npm tries the job's OIDC identity first; the token is only for
+          # bootstrapping new packages (see the top of this file).
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+          PUBLISH: ${{ github.event.inputs.stage == 'true' && 'stage publish' || 'publish' }}
         run: |
           version="${{ needs.version.outputs.version }}"
           tag=latest
@@ -117,5 +132,6 @@ jobs:
             # Re-running a release skips what is already published.
             if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; continue; fi
             # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
-            npm publish "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
+            # No --provenance: npm only attests builds from public repositories.
+            npm $PUBLISH "./$dir" --access public --tag "$tag" $DRY_RUN
           done
