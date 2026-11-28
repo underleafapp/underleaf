@@ -1,13 +1,14 @@
 import { useState, useCallback } from "react"
 import { isAnalyticsOptedOut, setAnalyticsOptOut } from "@/lib/consent-manager"
 
-let posthogPromise: Promise<typeof import("posthog-js")> | null = null
+type PostHogModule = typeof import("posthog-js")
+let posthogPromise: Promise<PostHogModule | null> | null = null
 
-function getPosthog() {
+function getPosthog(): Promise<PostHogModule | null> {
   if (!posthogPromise) {
     posthogPromise = import("posthog-js").catch(() => {
       posthogPromise = null
-      return null as unknown as typeof import("posthog-js")
+      return null
     })
   }
   return posthogPromise

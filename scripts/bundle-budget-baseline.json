@@ -1,0 +1,2713 @@
+{
+  "version": 1,
+  "generatedAt": "2026-09-12T05:55:16.927Z",
+  "budgets": {
+    "shellGzipBytes": 256000,
+    "editorGzipBytes": 717824,
+    "globalCssGzipBytes": 76800
+  },
+  "gates": {
+    "shellGzipBytes": 146402,
+    "editorGzipBytes": 716984,
+    "globalCssBytes": 46980
+  },
+  "chunks": {
+    "route": {
+      "chunkCount": 16,
+      "rawBytes": 2294061,
+      "gzipBytes": 679468,
+      "chunks": [
+        {
+          "fileName": "assets/new-BaFg1r8c.js",
+          "name": "new",
+          "rawBytes": 1262364,
+          "gzipBytes": 363086,
+          "moduleCount": 550
+        },
+        {
+          "fileName": "assets/index-CKtUyC59.js",
+          "name": "index",
+          "rawBytes": 465992,
+          "gzipBytes": 146402,
+          "moduleCount": 213
+        },
+        {
+          "fileName": "assets/settings-DbEB4eAe.js",
+          "name": "settings",
+          "rawBytes": 350817,
+          "gzipBytes": 100209,
+          "moduleCount": 289
+        },
+        {
+          "fileName": "assets/home-Ds9DoXfq.js",
+          "name": "home",
+          "rawBytes": 117280,
+          "gzipBytes": 33831,
+          "moduleCount": 58
+        },
+        {
+          "fileName": "assets/terms-CDmPlFkG.js",
+          "name": "terms",
+          "rawBytes": 17314,
+          "gzipBytes": 5903,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/help._topic-BnRkmuN_.js",
+          "name": "help._topic",
+          "rawBytes": 11466,
+          "gzipBytes": 4336,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/privacy-S6R-oQUK.js",
+          "name": "privacy",
+          "rawBytes": 11312,
+          "gzipBytes": 4120,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/preview-DEh6q7V4.js",
+          "name": "preview",
+          "rawBytes": 11569,
+          "gzipBytes": 3697,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/index-Cnpi9VLG.js",
+          "name": "index",
+          "rawBytes": 10349,
+          "gzipBytes": 3547,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/trash-DHlpGDVM.js",
+          "name": "trash",
+          "rawBytes": 8616,
+          "gzipBytes": 3444,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/blog._slug-bxDO_QaQ.js",
+          "name": "blog._slug",
+          "rawBytes": 8504,
+          "gzipBytes": 3392,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-BhwSTtAN.js",
+          "name": "index",
+          "rawBytes": 7328,
+          "gzipBytes": 2907,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/compare-07-D1Yct9By.js",
+          "name": "compare-07",
+          "rawBytes": 4413,
+          "gzipBytes": 1669,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/blog.index-tVA73aZ0.js",
+          "name": "blog.index",
+          "rawBytes": 3382,
+          "gzipBytes": 1290,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/blog-B1n0cIbQ.js",
+          "name": "blog",
+          "rawBytes": 2803,
+          "gzipBytes": 1275,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/blog._slug-DzoyNFAn.js",
+          "name": "blog._slug",
+          "rawBytes": 552,
+          "gzipBytes": 360,
+          "moduleCount": 2
+        }
+      ]
+    },
+    "editor": {
+      "chunkCount": 14,
+      "rawBytes": 4858775,
+      "gzipBytes": 1457377,
+      "chunks": [
+        {
+          "fileName": "assets/markdown-DkOo4a2Y.js",
+          "name": "markdown",
+          "rawBytes": 1714396,
+          "gzipBytes": 508910,
+          "moduleCount": 520
+        },
+        {
+          "fileName": "assets/export-dialog-C8sZHclZ.js",
+          "name": "export-dialog",
+          "rawBytes": 1492297,
+          "gzipBytes": 455328,
+          "moduleCount": 276
+        },
+        {
+          "fileName": "assets/new-BaFg1r8c.js",
+          "name": "new",
+          "rawBytes": 1262364,
+          "gzipBytes": 363086,
+          "moduleCount": 550
+        },
+        {
+          "fileName": "assets/app-sidebar-DuGygo1D.js",
+          "name": "app-sidebar",
+          "rawBytes": 169525,
+          "gzipBytes": 58303,
+          "moduleCount": 61
+        },
+        {
+          "fileName": "assets/drawing-C01aFC8S.js",
+          "name": "drawing",
+          "rawBytes": 87379,
+          "gzipBytes": 27984,
+          "moduleCount": 35
+        },
+        {
+          "fileName": "assets/compile-CQPb5G93.js",
+          "name": "compile",
+          "rawBytes": 43049,
+          "gzipBytes": 14503,
+          "moduleCount": 24
+        },
+        {
+          "fileName": "assets/document-diff-DhwJO1lk.js",
+          "name": "document-diff",
+          "rawBytes": 44896,
+          "gzipBytes": 12922,
+          "moduleCount": 10
+        },
+        {
+          "fileName": "assets/storage-T5yVc1H0.js",
+          "name": "storage",
+          "rawBytes": 20406,
+          "gzipBytes": 6567,
+          "moduleCount": 11
+        },
+        {
+          "fileName": "assets/template-registry-JWxuIlSg.js",
+          "name": "template-registry",
+          "rawBytes": 9168,
+          "gzipBytes": 3197,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/worker-client-ERmz3kIm.js",
+          "name": "worker-client",
+          "rawBytes": 5712,
+          "gzipBytes": 2321,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/document-conflict-WpaOFGx1.js",
+          "name": "document-conflict",
+          "rawBytes": 3770,
+          "gzipBytes": 1539,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/html-BvPoL15p.js",
+          "name": "html",
+          "rawBytes": 2913,
+          "gzipBytes": 1435,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/repository-BROrULQl.js",
+          "name": "repository",
+          "rawBytes": 1397,
+          "gzipBytes": 727,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/store-DtZmlfXZ.js",
+          "name": "store",
+          "rawBytes": 1503,
+          "gzipBytes": 555,
+          "moduleCount": 1
+        }
+      ]
+    },
+    "print": {
+      "chunkCount": 4,
+      "rawBytes": 198713,
+      "gzipBytes": 61958,
+      "chunks": [
+        {
+          "fileName": "assets/drawing-C01aFC8S.js",
+          "name": "drawing",
+          "rawBytes": 87379,
+          "gzipBytes": 27984,
+          "moduleCount": 35
+        },
+        {
+          "fileName": "assets/markdown-BaO58dJz.js",
+          "name": "markdown",
+          "rawBytes": 62573,
+          "gzipBytes": 17150,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/compile-CQPb5G93.js",
+          "name": "compile",
+          "rawBytes": 43049,
+          "gzipBytes": 14503,
+          "moduleCount": 24
+        },
+        {
+          "fileName": "assets/worker-client-ERmz3kIm.js",
+          "name": "worker-client",
+          "rawBytes": 5712,
+          "gzipBytes": 2321,
+          "moduleCount": 4
+        }
+      ]
+    },
+    "vendor": {
+      "chunkCount": 161,
+      "rawBytes": 14401496,
+      "gzipBytes": 4273398,
+      "chunks": [
+        {
+          "fileName": "assets/markdown-DkOo4a2Y.js",
+          "name": "markdown",
+          "rawBytes": 1714396,
+          "gzipBytes": 508910,
+          "moduleCount": 520
+        },
+        {
+          "fileName": "assets/export-dialog-C8sZHclZ.js",
+          "name": "export-dialog",
+          "rawBytes": 1492297,
+          "gzipBytes": 455328,
+          "moduleCount": 276
+        },
+        {
+          "fileName": "assets/new-BaFg1r8c.js",
+          "name": "new",
+          "rawBytes": 1262364,
+          "gzipBytes": 363086,
+          "moduleCount": 550
+        },
+        {
+          "fileName": "assets/index-L1I-R6vr.js",
+          "name": "index",
+          "rawBytes": 1057898,
+          "gzipBytes": 300142,
+          "moduleCount": 82
+        },
+        {
+          "fileName": "assets/dash.all.min-CoxZaEkH.js",
+          "name": "dash.all.min",
+          "rawBytes": 859063,
+          "gzipBytes": 256502,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-EYnWQP2O.js",
+          "name": "react",
+          "rawBytes": 598394,
+          "gzipBytes": 187174,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/cynefin-VYW2F7L2-Bj_pVYGp.js",
+          "name": "cynefin-VYW2F7L2",
+          "rawBytes": 688778,
+          "gzipBytes": 153927,
+          "moduleCount": 32
+        },
+        {
+          "fileName": "assets/index-CKtUyC59.js",
+          "name": "index",
+          "rawBytes": 465992,
+          "gzipBytes": 146402,
+          "moduleCount": 213
+        },
+        {
+          "fileName": "assets/cytoscape.esm-CNiYdHpY.js",
+          "name": "cytoscape.esm",
+          "rawBytes": 443796,
+          "gzipBytes": 141781,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/mermaid.core-iEbzD6eG.js",
+          "name": "mermaid.core",
+          "rawBytes": 596319,
+          "gzipBytes": 140491,
+          "moduleCount": 166
+        },
+        {
+          "fileName": "assets/index-BZ0c8Jgo.js",
+          "name": "index",
+          "rawBytes": 498255,
+          "gzipBytes": 131070,
+          "moduleCount": 369
+        },
+        {
+          "fileName": "assets/pdfjs-setup-DtGlcFQR.js",
+          "name": "pdfjs-setup",
+          "rawBytes": 431969,
+          "gzipBytes": 126189,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/settings-DbEB4eAe.js",
+          "name": "settings",
+          "rawBytes": 350817,
+          "gzipBytes": 100209,
+          "moduleCount": 289
+        },
+        {
+          "fileName": "assets/katex-HP8lGamR.js",
+          "name": "katex",
+          "rawBytes": 258470,
+          "gzipBytes": 77249,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/module-ByUFxitv.js",
+          "name": "module",
+          "rawBytes": 230873,
+          "gzipBytes": 76868,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/app-sidebar-DuGygo1D.js",
+          "name": "app-sidebar",
+          "rawBytes": 169525,
+          "gzipBytes": 58303,
+          "moduleCount": 61
+        },
+        {
+          "fileName": "assets/server.browser-Ce8fNbTk.js",
+          "name": "server.browser",
+          "rawBytes": 189715,
+          "gzipBytes": 58262,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/swimlanes-SLNWSIFB-FMYW0cPp.js",
+          "name": "swimlanes-SLNWSIFB",
+          "rawBytes": 118641,
+          "gzipBytes": 43241,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chat-sidebar-BZ92_nXU.js",
+          "name": "chat-sidebar",
+          "rawBytes": 143195,
+          "gzipBytes": 42970,
+          "moduleCount": 50
+        },
+        {
+          "fileName": "assets/architectureDiagram-T3A2C74G-CDWxMwlq.js",
+          "name": "architectureDiagram-T3A2C74G",
+          "rawBytes": 151856,
+          "gzipBytes": 42823,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/react-C2Zc40ot.js",
+          "name": "react",
+          "rawBytes": 122750,
+          "gzipBytes": 40082,
+          "moduleCount": 259
+        },
+        {
+          "fileName": "assets/sheet-CNG-JJIx.js",
+          "name": "sheet",
+          "rawBytes": 122864,
+          "gzipBytes": 39065,
+          "moduleCount": 86
+        },
+        {
+          "fileName": "assets/landing-sections-vA07vvSj.js",
+          "name": "landing-sections",
+          "rawBytes": 117296,
+          "gzipBytes": 36268,
+          "moduleCount": 71
+        },
+        {
+          "fileName": "assets/home-Ds9DoXfq.js",
+          "name": "home",
+          "rawBytes": 117280,
+          "gzipBytes": 33831,
+          "moduleCount": 58
+        },
+        {
+          "fileName": "assets/index-BN_S3pm0.js",
+          "name": "index",
+          "rawBytes": 111428,
+          "gzipBytes": 32603,
+          "moduleCount": 127
+        },
+        {
+          "fileName": "assets/sequenceDiagram-SI44F4Z6-BbWb-QQu.js",
+          "name": "sequenceDiagram-SI44F4Z6",
+          "rawBytes": 116993,
+          "gzipBytes": 30889,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/drawing-C01aFC8S.js",
+          "name": "drawing",
+          "rawBytes": 87379,
+          "gzipBytes": 27984,
+          "moduleCount": 35
+        },
+        {
+          "fileName": "assets/image-compression-CmBu4Rus.js",
+          "name": "image-compression",
+          "rawBytes": 60531,
+          "gzipBytes": 23841,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/cose-bilkent-JH36ORCC-BNKXjzq2.js",
+          "name": "cose-bilkent-JH36ORCC",
+          "rawBytes": 81729,
+          "gzipBytes": 22399,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/blockDiagram-VBNYF7ZC-DaMTKmI5.js",
+          "name": "blockDiagram-VBNYF7ZC",
+          "rawBytes": 73767,
+          "gzipBytes": 21097,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/schemas-ca0lWF32.js",
+          "name": "schemas",
+          "rawBytes": 73386,
+          "gzipBytes": 19559,
+          "moduleCount": 17
+        },
+        {
+          "fileName": "assets/c4Diagram-5PPSVZJV-KAw366po.js",
+          "name": "c4Diagram-5PPSVZJV",
+          "rawBytes": 69969,
+          "gzipBytes": 19485,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/flowDiagram-UKHOOZJN-BrYXkv0c.js",
+          "name": "flowDiagram-UKHOOZJN",
+          "rawBytes": 60711,
+          "gzipBytes": 19241,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ganttDiagram-PKOTCBZU-SZg66PGo.js",
+          "name": "ganttDiagram-PKOTCBZU",
+          "rawBytes": 54872,
+          "gzipBytes": 18857,
+          "moduleCount": 18
+        },
+        {
+          "fileName": "assets/DialogRoot-BLz6wc8b.js",
+          "name": "DialogRoot",
+          "rawBytes": 50471,
+          "gzipBytes": 17224,
+          "moduleCount": 55
+        },
+        {
+          "fileName": "assets/markdown-BaO58dJz.js",
+          "name": "markdown",
+          "rawBytes": 62573,
+          "gzipBytes": 17150,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/command-menu-context-D0PRHat7.js",
+          "name": "command-menu-context",
+          "rawBytes": 47201,
+          "gzipBytes": 16425,
+          "moduleCount": 38
+        },
+        {
+          "fileName": "assets/react-CIRyyLq-.js",
+          "name": "react",
+          "rawBytes": 52310,
+          "gzipBytes": 16407,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/vennDiagram-T6HMQDX7-6IGHQuGj.js",
+          "name": "vennDiagram-T6HMQDX7",
+          "rawBytes": 41991,
+          "gzipBytes": 15572,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/chunk-GF5L2VYU-CxPirlyg.js",
+          "name": "chunk-GF5L2VYU",
+          "rawBytes": 49190,
+          "gzipBytes": 15554,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-DjsAUQ6r.js",
+          "name": "index",
+          "rawBytes": 46146,
+          "gzipBytes": 15456,
+          "moduleCount": 67
+        },
+        {
+          "fileName": "assets/document-diff-DhwJO1lk.js",
+          "name": "document-diff",
+          "rawBytes": 44896,
+          "gzipBytes": 12922,
+          "moduleCount": 10
+        },
+        {
+          "fileName": "assets/chunk-5RXB4S5H-BfuHThs-.js",
+          "name": "chunk-5RXB4S5H",
+          "rawBytes": 38106,
+          "gzipBytes": 12412,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/xychartDiagram-ELKLHX3M-HdcGdU1D.js",
+          "name": "xychartDiagram-ELKLHX3M",
+          "rawBytes": 40744,
+          "gzipBytes": 11495,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/layout-D-LzfAck.js",
+          "name": "layout",
+          "rawBytes": 30997,
+          "gzipBytes": 11186,
+          "moduleCount": 77
+        },
+        {
+          "fileName": "assets/timeline-definition-Z64GVDOM-GCrOV4C8.js",
+          "name": "timeline-definition-Z64GVDOM",
+          "rawBytes": 30862,
+          "gzipBytes": 10118,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/quadrantDiagram-CIZ2JOQS-DAVSJNQ_.js",
+          "name": "quadrantDiagram-CIZ2JOQS",
+          "rawBytes": 34033,
+          "gzipBytes": 9870,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/help-search-CMtNtCSi.js",
+          "name": "help-search",
+          "rawBytes": 25486,
+          "gzipBytes": 9633,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/requirementDiagram-LRYGKXZP-C17K6Mse.js",
+          "name": "requirementDiagram-LRYGKXZP",
+          "rawBytes": 31029,
+          "gzipBytes": 9628,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/erDiagram-JOGREHBK-D1Xk137S.js",
+          "name": "erDiagram-JOGREHBK",
+          "rawBytes": 27126,
+          "gzipBytes": 9335,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/gitGraphDiagram-DS77QQ5N-Lwl7u1ui.js",
+          "name": "gitGraphDiagram-DS77QQ5N",
+          "rawBytes": 29444,
+          "gzipBytes": 8682,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/sankeyDiagram-W5VNT64P-DgksRWfy.js",
+          "name": "sankeyDiagram-W5VNT64P",
+          "rawBytes": 23226,
+          "gzipBytes": 8526,
+          "moduleCount": 15
+        },
+        {
+          "fileName": "assets/journeyDiagram-NVQOT4AX-B2-i2vO3.js",
+          "name": "journeyDiagram-NVQOT4AX",
+          "rawBytes": 23597,
+          "gzipBytes": 8314,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/graph-DOmOIIwC.js",
+          "name": "graph",
+          "rawBytes": 23924,
+          "gzipBytes": 8302,
+          "moduleCount": 152
+        },
+        {
+          "fileName": "assets/index-H8uDEosD.js",
+          "name": "index",
+          "rawBytes": 21672,
+          "gzipBytes": 8118,
+          "moduleCount": 24
+        },
+        {
+          "fileName": "assets/noop-DErBYTha.js",
+          "name": "noop",
+          "rawBytes": 24288,
+          "gzipBytes": 7932,
+          "moduleCount": 40
+        },
+        {
+          "fileName": "assets/mindmap-definition-FAOFIHXS-ScdRuyjU.js",
+          "name": "mindmap-definition-FAOFIHXS",
+          "rawBytes": 23205,
+          "gzipBytes": 7763,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/command-menu-DH8jFhD7.js",
+          "name": "command-menu",
+          "rawBytes": 23388,
+          "gzipBytes": 7657,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/ocr-DoPZLRls.js",
+          "name": "ocr",
+          "rawBytes": 17174,
+          "gzipBytes": 7405,
+          "moduleCount": 26
+        },
+        {
+          "fileName": "assets/Ruler.es-B9R4Tefg.js",
+          "name": "Ruler.es",
+          "rawBytes": 30589,
+          "gzipBytes": 7276,
+          "moduleCount": 20
+        },
+        {
+          "fileName": "assets/kanban-definition-27J2QSJJ-D16Pjr-t.js",
+          "name": "kanban-definition-27J2QSJJ",
+          "rawBytes": 20322,
+          "gzipBytes": 7147,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/wardleyDiagram-T6FBY63Y-se55kH_L.js",
+          "name": "wardleyDiagram-T6FBY63Y",
+          "rawBytes": 25529,
+          "gzipBytes": 6770,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/ishikawaDiagram-WSZJBQD7-CLJK95EL.js",
+          "name": "ishikawaDiagram-WSZJBQD7",
+          "rawBytes": 17513,
+          "gzipBytes": 6617,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/diagram-Q27KOJAE-zrv87cZX.js",
+          "name": "diagram-Q27KOJAE",
+          "rawBytes": 15989,
+          "gzipBytes": 5714,
+          "moduleCount": 22
+        },
+        {
+          "fileName": "assets/tabs-CiH13y7J.js",
+          "name": "tabs",
+          "rawBytes": 14855,
+          "gzipBytes": 5436,
+          "moduleCount": 14
+        },
+        {
+          "fileName": "assets/react-eviDSjQF.js",
+          "name": "react",
+          "rawBytes": 13209,
+          "gzipBytes": 5011,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/time-DJKhsGq1.js",
+          "name": "time",
+          "rawBytes": 15140,
+          "gzipBytes": 4876,
+          "moduleCount": 17
+        },
+        {
+          "fileName": "assets/mixin-CIQovb8d.js",
+          "name": "mixin",
+          "rawBytes": 17944,
+          "gzipBytes": 4787,
+          "moduleCount": 13
+        },
+        {
+          "fileName": "assets/chunk-6Q2QTUOP-CXkseM9T.js",
+          "name": "chunk-6Q2QTUOP",
+          "rawBytes": 15735,
+          "gzipBytes": 4407,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-BiS1WSbe.js",
+          "name": "react",
+          "rawBytes": 11039,
+          "gzipBytes": 4331,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/diagram-B4RE2ZJO-B6KDIEHt.js",
+          "name": "diagram-B4RE2ZJO",
+          "rawBytes": 10765,
+          "gzipBytes": 4159,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-C2nT3-gp.js",
+          "name": "react",
+          "rawBytes": 10148,
+          "gzipBytes": 4069,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/sentry-DI45Rxyj.js",
+          "name": "sentry",
+          "rawBytes": 11461,
+          "gzipBytes": 3754,
+          "moduleCount": 25
+        },
+        {
+          "fileName": "assets/diagram-7IWD3JNH-C6QcGYV1.js",
+          "name": "diagram-7IWD3JNH",
+          "rawBytes": 8299,
+          "gzipBytes": 3732,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/preview-DEh6q7V4.js",
+          "name": "preview",
+          "rawBytes": 11569,
+          "gzipBytes": 3697,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/stateDiagram-OKZ733FA-CwRAGmBL.js",
+          "name": "stateDiagram-OKZ733FA",
+          "rawBytes": 10453,
+          "gzipBytes": 3661,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/useQuery-GLT5rQSw.js",
+          "name": "useQuery",
+          "rawBytes": 10221,
+          "gzipBytes": 3652,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/react-RsJJvy-d.js",
+          "name": "react",
+          "rawBytes": 8478,
+          "gzipBytes": 3626,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/cynefinDiagram-MW4NZA55-D4TBcUD0.js",
+          "name": "cynefinDiagram-MW4NZA55",
+          "rawBytes": 10108,
+          "gzipBytes": 3623,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-B6Y4vFhz.js",
+          "name": "react",
+          "rawBytes": 8876,
+          "gzipBytes": 3578,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/dagre-VZM6K2ZE-DZafCp_W.js",
+          "name": "dagre-VZM6K2ZE",
+          "rawBytes": 8623,
+          "gzipBytes": 3322,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-D4xrKKn6.js",
+          "name": "react",
+          "rawBytes": 6333,
+          "gzipBytes": 3075,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/pdf-viewer-DlQV1Wrd.js",
+          "name": "pdf-viewer",
+          "rawBytes": 7637,
+          "gzipBytes": 3044,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/input-kUwYbIPV.js",
+          "name": "input",
+          "rawBytes": 7326,
+          "gzipBytes": 2931,
+          "moduleCount": 12
+        },
+        {
+          "fileName": "assets/chunk-RYQCIY6F-BN-JbdAS.js",
+          "name": "chunk-RYQCIY6F",
+          "rawBytes": 7081,
+          "gzipBytes": 2723,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/en-US-BZ0UpF_e.js",
+          "name": "en-US",
+          "rawBytes": 7644,
+          "gzipBytes": 2693,
+          "moduleCount": 16
+        },
+        {
+          "fileName": "assets/pieDiagram-7S7Q4E2Y-Cq_FXySx.js",
+          "name": "pieDiagram-7S7Q4E2Y",
+          "rawBytes": 6339,
+          "gzipBytes": 2647,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/web-vitals-KxcImaOG.js",
+          "name": "web-vitals",
+          "rawBytes": 7242,
+          "gzipBytes": 2633,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/diagram-UB23O5K3-ryBaKFli.js",
+          "name": "diagram-UB23O5K3",
+          "rawBytes": 6106,
+          "gzipBytes": 2623,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/linear-fnKckVlr.js",
+          "name": "linear",
+          "rawBytes": 5797,
+          "gzipBytes": 2382,
+          "moduleCount": 20
+        },
+        {
+          "fileName": "assets/FileHtml.es-B2FaZVC-.js",
+          "name": "FileHtml.es",
+          "rawBytes": 8958,
+          "gzipBytes": 2304,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/useControlled-Ct7lZLED.js",
+          "name": "useControlled",
+          "rawBytes": 8364,
+          "gzipBytes": 2213,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/defaultLocale-DX6XiGOO.js",
+          "name": "defaultLocale",
+          "rawBytes": 4685,
+          "gzipBytes": 2165,
+          "moduleCount": 12
+        },
+        {
+          "fileName": "assets/useOpenChangeComplete-DXAKx4Jn.js",
+          "name": "useOpenChangeComplete",
+          "rawBytes": 4904,
+          "gzipBytes": 2122,
+          "moduleCount": 13
+        },
+        {
+          "fileName": "assets/map-DxJ2ADlA.js",
+          "name": "map",
+          "rawBytes": 5070,
+          "gzipBytes": 2063,
+          "moduleCount": 31
+        },
+        {
+          "fileName": "assets/Square.es-DY2WDxyJ.js",
+          "name": "Square.es",
+          "rawBytes": 9299,
+          "gzipBytes": 1983,
+          "moduleCount": 10
+        },
+        {
+          "fileName": "assets/index-DSQpqg3o.js",
+          "name": "index",
+          "rawBytes": 4104,
+          "gzipBytes": 1913,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/diagram-LBJQPF4R-JblNKfv_.js",
+          "name": "diagram-LBJQPF4R",
+          "rawBytes": 4247,
+          "gzipBytes": 1838,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/schema-BDJj0sq-.js",
+          "name": "schema",
+          "rawBytes": 4452,
+          "gzipBytes": 1813,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/CompositeList-ifJrp7Uc.js",
+          "name": "CompositeList",
+          "rawBytes": 4017,
+          "gzipBytes": 1673,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/use-media-query-B5_R5crG.js",
+          "name": "use-media-query",
+          "rawBytes": 3645,
+          "gzipBytes": 1588,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/document-conflict-WpaOFGx1.js",
+          "name": "document-conflict",
+          "rawBytes": 3770,
+          "gzipBytes": 1539,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/sign-in-dialog-CosGW7nQ.js",
+          "name": "sign-in-dialog",
+          "rawBytes": 3096,
+          "gzipBytes": 1466,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/arc-CJIbCFY3.js",
+          "name": "arc",
+          "rawBytes": 3453,
+          "gzipBytes": 1463,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Lightbulb.es-CKa6pFU6.js",
+          "name": "Lightbulb.es",
+          "rawBytes": 4319,
+          "gzipBytes": 1426,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Shield.es-Fm5qFFai.js",
+          "name": "Shield.es",
+          "rawBytes": 4693,
+          "gzipBytes": 1408,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/Sparkle.es-DsgEfjht.js",
+          "name": "Sparkle.es",
+          "rawBytes": 4445,
+          "gzipBytes": 1396,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Palette.es-B0QLpZOZ.js",
+          "name": "Palette.es",
+          "rawBytes": 4284,
+          "gzipBytes": 1361,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/index-BPDLZauB.js",
+          "name": "index",
+          "rawBytes": 2950,
+          "gzipBytes": 1335,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/blog.index-tVA73aZ0.js",
+          "name": "blog.index",
+          "rawBytes": 3382,
+          "gzipBytes": 1290,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/Quotes.es-DfvyydRW.js",
+          "name": "Quotes.es",
+          "rawBytes": 5305,
+          "gzipBytes": 1230,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/use-relative-time-B7mOMUN_.js",
+          "name": "use-relative-time",
+          "rawBytes": 2800,
+          "gzipBytes": 1224,
+          "moduleCount": 11
+        },
+        {
+          "fileName": "assets/DialogTitle-B5Ylw3Hm.js",
+          "name": "DialogTitle",
+          "rawBytes": 2816,
+          "gzipBytes": 1033,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/ClockCounterClockwise.es-DYBMTn30.js",
+          "name": "ClockCounterClockwise.es",
+          "rawBytes": 2604,
+          "gzipBytes": 1029,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Question.es-BwgKblY8.js",
+          "name": "Question.es",
+          "rawBytes": 2736,
+          "gzipBytes": 1022,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Code.es-BRmi9vj1.js",
+          "name": "Code.es",
+          "rawBytes": 2835,
+          "gzipBytes": 958,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/pegDiagram-VL7TDLO6-BtYfFJNu.js",
+          "name": "pegDiagram-VL7TDLO6",
+          "rawBytes": 1983,
+          "gzipBytes": 942,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/abnfDiagram-N423BO3Z-B0y8qoiQ.js",
+          "name": "abnfDiagram-N423BO3Z",
+          "rawBytes": 1836,
+          "gzipBytes": 910,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/NotePencil.es-BXrMh81l.js",
+          "name": "NotePencil.es",
+          "rawBytes": 2723,
+          "gzipBytes": 906,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ebnfDiagram-BXEA7PRR-CmNXaueb.js",
+          "name": "ebnfDiagram-BXEA7PRR",
+          "rawBytes": 2032,
+          "gzipBytes": 899,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Lightning.es-Bv7LvpfL.js",
+          "name": "Lightning.es",
+          "rawBytes": 2356,
+          "gzipBytes": 895,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Keyboard.es-BeRmICPR.js",
+          "name": "Keyboard.es",
+          "rawBytes": 3263,
+          "gzipBytes": 846,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/BookOpen.es-DjCgtCb_.js",
+          "name": "BookOpen.es",
+          "rawBytes": 2554,
+          "gzipBytes": 842,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/chunk-2GRJ4B5K-C658jq58.js",
+          "name": "chunk-2GRJ4B5K",
+          "rawBytes": 1883,
+          "gzipBytes": 830,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Preview-DRh-5keS.js",
+          "name": "Preview",
+          "rawBytes": 1504,
+          "gzipBytes": 828,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/badge-BW6KguXw.js",
+          "name": "badge",
+          "rawBytes": 1633,
+          "gzipBytes": 815,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/index-B6_3PTYU.js",
+          "name": "index",
+          "rawBytes": 2339,
+          "gzipBytes": 805,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/FileText.es-BK4nGYWu.js",
+          "name": "FileText.es",
+          "rawBytes": 2613,
+          "gzipBytes": 789,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/railroadDiagram-AXF67PYL-CZRa8Dk5.js",
+          "name": "railroadDiagram-AXF67PYL",
+          "rawBytes": 1633,
+          "gzipBytes": 772,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/ArrowCounterClockwise.es-DdmPgvgW.js",
+          "name": "ArrowCounterClockwise.es",
+          "rawBytes": 2076,
+          "gzipBytes": 764,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ArrowClockwise.es-CnpAXpC_.js",
+          "name": "ArrowClockwise.es",
+          "rawBytes": 1984,
+          "gzipBytes": 758,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/analytics-provider-P86NBcox.js",
+          "name": "analytics-provider",
+          "rawBytes": 1337,
+          "gzipBytes": 711,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ListBullets.es-BQs6uLwM.js",
+          "name": "ListBullets.es",
+          "rawBytes": 2421,
+          "gzipBytes": 701,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/CodeSimple.es-D8EBIlTm.js",
+          "name": "CodeSimple.es",
+          "rawBytes": 1902,
+          "gzipBytes": 683,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/band-CquvqAHh.js",
+          "name": "band",
+          "rawBytes": 1541,
+          "gzipBytes": 674,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/SignIn.es-B-4VNuzN.js",
+          "name": "SignIn.es",
+          "rawBytes": 2081,
+          "gzipBytes": 666,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/DownloadSimple.es-D0rI_VeA.js",
+          "name": "DownloadSimple.es",
+          "rawBytes": 1994,
+          "gzipBytes": 660,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/UploadSimple.es-CPXj0N39.js",
+          "name": "UploadSimple.es",
+          "rawBytes": 2025,
+          "gzipBytes": 655,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Book.es-D6kVF82c.js",
+          "name": "Book.es",
+          "rawBytes": 1794,
+          "gzipBytes": 651,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Table.es-DzqetQv0.js",
+          "name": "Table.es",
+          "rawBytes": 1828,
+          "gzipBytes": 641,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/WarningCircle.es-BLAmqVwO.js",
+          "name": "WarningCircle.es",
+          "rawBytes": 1829,
+          "gzipBytes": 638,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ArrowRight.es-D2BR-GU0.js",
+          "name": "ArrowRight.es",
+          "rawBytes": 1530,
+          "gzipBytes": 595,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ordinal-DILIJJjt.js",
+          "name": "ordinal",
+          "rawBytes": 1196,
+          "gzipBytes": 578,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/sizeCapture-X5ZJPWSS-CJExn5nU.js",
+          "name": "sizeCapture-X5ZJPWSS",
+          "rawBytes": 987,
+          "gzipBytes": 544,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-tFQomdd2.js",
+          "name": "index",
+          "rawBytes": 1064,
+          "gzipBytes": 493,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/infoDiagram-6WML65LV-Bai8AaYM.js",
+          "name": "infoDiagram-6WML65LV",
+          "rawBytes": 609,
+          "gzipBytes": 415,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/swimlanesDiagram-ULZ7WXOC-C_BokBBK.js",
+          "name": "swimlanesDiagram-ULZ7WXOC",
+          "rawBytes": 575,
+          "gzipBytes": 382,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-KBJHAD2P-C5i63LvQ.js",
+          "name": "chunk-KBJHAD2P",
+          "rawBytes": 506,
+          "gzipBytes": 353,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/classDiagram-JCYQIIEL-DwSHv7pl.js",
+          "name": "classDiagram-JCYQIIEL",
+          "rawBytes": 494,
+          "gzipBytes": 331,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/classDiagram-v2-OCEON4UE-DwSHv7pl.js",
+          "name": "classDiagram-v2-OCEON4UE",
+          "rawBytes": 494,
+          "gzipBytes": 331,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/stateDiagram-v2-UEYNNEHI-fGayPKxQ.js",
+          "name": "stateDiagram-v2-UEYNNEHI",
+          "rawBytes": 455,
+          "gzipBytes": 314,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-5VM5RSS4-Bw0pto5z.js",
+          "name": "chunk-5VM5RSS4",
+          "rawBytes": 366,
+          "gzipBytes": 270,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/endOfMonth-DvfujaVA.js",
+          "name": "endOfMonth",
+          "rawBytes": 309,
+          "gzipBytes": 216,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/chunk-XXDRQBXY-D1Of8epg.js",
+          "name": "chunk-XXDRQBXY",
+          "rawBytes": 235,
+          "gzipBytes": 207,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/init-Dmth1JHB.js",
+          "name": "init",
+          "rawBytes": 377,
+          "gzipBytes": 191,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-JWPE2WC7-DDVNFkyM.js",
+          "name": "chunk-JWPE2WC7",
+          "rawBytes": 227,
+          "gzipBytes": 170,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-2Q5K7J3B-Rb-c6s4R.js",
+          "name": "chunk-2Q5K7J3B",
+          "rawBytes": 193,
+          "gzipBytes": 161,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-BaJN9MlJ.js",
+          "name": "index",
+          "rawBytes": 162,
+          "gzipBytes": 154,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/channel-B-WoU374.js",
+          "name": "channel",
+          "rawBytes": 113,
+          "gzipBytes": 126,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/useBaseUiId-3_dedgV2.js",
+          "name": "useBaseUiId",
+          "rawBytes": 108,
+          "gzipBytes": 123,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/tiny-invariant-CopsF_GD.js",
+          "name": "tiny-invariant",
+          "rawBytes": 82,
+          "gzipBytes": 98,
+          "moduleCount": 1
+        }
+      ]
+    },
+    "unique": {
+      "chunkCount": 178,
+      "rawBytes": 14568301,
+      "gzipBytes": 4333656,
+      "chunks": [
+        {
+          "fileName": "assets/markdown-DkOo4a2Y.js",
+          "name": "markdown",
+          "rawBytes": 1714396,
+          "gzipBytes": 508910,
+          "moduleCount": 520
+        },
+        {
+          "fileName": "assets/export-dialog-C8sZHclZ.js",
+          "name": "export-dialog",
+          "rawBytes": 1492297,
+          "gzipBytes": 455328,
+          "moduleCount": 276
+        },
+        {
+          "fileName": "assets/new-BaFg1r8c.js",
+          "name": "new",
+          "rawBytes": 1262364,
+          "gzipBytes": 363086,
+          "moduleCount": 550
+        },
+        {
+          "fileName": "assets/index-L1I-R6vr.js",
+          "name": "index",
+          "rawBytes": 1057898,
+          "gzipBytes": 300142,
+          "moduleCount": 82
+        },
+        {
+          "fileName": "assets/dash.all.min-CoxZaEkH.js",
+          "name": "dash.all.min",
+          "rawBytes": 859063,
+          "gzipBytes": 256502,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-EYnWQP2O.js",
+          "name": "react",
+          "rawBytes": 598394,
+          "gzipBytes": 187174,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/cynefin-VYW2F7L2-Bj_pVYGp.js",
+          "name": "cynefin-VYW2F7L2",
+          "rawBytes": 688778,
+          "gzipBytes": 153927,
+          "moduleCount": 32
+        },
+        {
+          "fileName": "assets/index-CKtUyC59.js",
+          "name": "index",
+          "rawBytes": 465992,
+          "gzipBytes": 146402,
+          "moduleCount": 213
+        },
+        {
+          "fileName": "assets/cytoscape.esm-CNiYdHpY.js",
+          "name": "cytoscape.esm",
+          "rawBytes": 443796,
+          "gzipBytes": 141781,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/mermaid.core-iEbzD6eG.js",
+          "name": "mermaid.core",
+          "rawBytes": 596319,
+          "gzipBytes": 140491,
+          "moduleCount": 166
+        },
+        {
+          "fileName": "assets/index-BZ0c8Jgo.js",
+          "name": "index",
+          "rawBytes": 498255,
+          "gzipBytes": 131070,
+          "moduleCount": 369
+        },
+        {
+          "fileName": "assets/pdfjs-setup-DtGlcFQR.js",
+          "name": "pdfjs-setup",
+          "rawBytes": 431969,
+          "gzipBytes": 126189,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/settings-DbEB4eAe.js",
+          "name": "settings",
+          "rawBytes": 350817,
+          "gzipBytes": 100209,
+          "moduleCount": 289
+        },
+        {
+          "fileName": "assets/katex-HP8lGamR.js",
+          "name": "katex",
+          "rawBytes": 258470,
+          "gzipBytes": 77249,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/module-ByUFxitv.js",
+          "name": "module",
+          "rawBytes": 230873,
+          "gzipBytes": 76868,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/app-sidebar-DuGygo1D.js",
+          "name": "app-sidebar",
+          "rawBytes": 169525,
+          "gzipBytes": 58303,
+          "moduleCount": 61
+        },
+        {
+          "fileName": "assets/server.browser-Ce8fNbTk.js",
+          "name": "server.browser",
+          "rawBytes": 189715,
+          "gzipBytes": 58262,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/swimlanes-SLNWSIFB-FMYW0cPp.js",
+          "name": "swimlanes-SLNWSIFB",
+          "rawBytes": 118641,
+          "gzipBytes": 43241,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chat-sidebar-BZ92_nXU.js",
+          "name": "chat-sidebar",
+          "rawBytes": 143195,
+          "gzipBytes": 42970,
+          "moduleCount": 50
+        },
+        {
+          "fileName": "assets/architectureDiagram-T3A2C74G-CDWxMwlq.js",
+          "name": "architectureDiagram-T3A2C74G",
+          "rawBytes": 151856,
+          "gzipBytes": 42823,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/react-C2Zc40ot.js",
+          "name": "react",
+          "rawBytes": 122750,
+          "gzipBytes": 40082,
+          "moduleCount": 259
+        },
+        {
+          "fileName": "assets/sheet-CNG-JJIx.js",
+          "name": "sheet",
+          "rawBytes": 122864,
+          "gzipBytes": 39065,
+          "moduleCount": 86
+        },
+        {
+          "fileName": "assets/landing-sections-vA07vvSj.js",
+          "name": "landing-sections",
+          "rawBytes": 117296,
+          "gzipBytes": 36268,
+          "moduleCount": 71
+        },
+        {
+          "fileName": "assets/home-Ds9DoXfq.js",
+          "name": "home",
+          "rawBytes": 117280,
+          "gzipBytes": 33831,
+          "moduleCount": 58
+        },
+        {
+          "fileName": "assets/index-BN_S3pm0.js",
+          "name": "index",
+          "rawBytes": 111428,
+          "gzipBytes": 32603,
+          "moduleCount": 127
+        },
+        {
+          "fileName": "assets/sequenceDiagram-SI44F4Z6-BbWb-QQu.js",
+          "name": "sequenceDiagram-SI44F4Z6",
+          "rawBytes": 116993,
+          "gzipBytes": 30889,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/drawing-C01aFC8S.js",
+          "name": "drawing",
+          "rawBytes": 87379,
+          "gzipBytes": 27984,
+          "moduleCount": 35
+        },
+        {
+          "fileName": "assets/image-compression-CmBu4Rus.js",
+          "name": "image-compression",
+          "rawBytes": 60531,
+          "gzipBytes": 23841,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/cose-bilkent-JH36ORCC-BNKXjzq2.js",
+          "name": "cose-bilkent-JH36ORCC",
+          "rawBytes": 81729,
+          "gzipBytes": 22399,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/blockDiagram-VBNYF7ZC-DaMTKmI5.js",
+          "name": "blockDiagram-VBNYF7ZC",
+          "rawBytes": 73767,
+          "gzipBytes": 21097,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/schemas-ca0lWF32.js",
+          "name": "schemas",
+          "rawBytes": 73386,
+          "gzipBytes": 19559,
+          "moduleCount": 17
+        },
+        {
+          "fileName": "assets/c4Diagram-5PPSVZJV-KAw366po.js",
+          "name": "c4Diagram-5PPSVZJV",
+          "rawBytes": 69969,
+          "gzipBytes": 19485,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/flowDiagram-UKHOOZJN-BrYXkv0c.js",
+          "name": "flowDiagram-UKHOOZJN",
+          "rawBytes": 60711,
+          "gzipBytes": 19241,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ganttDiagram-PKOTCBZU-SZg66PGo.js",
+          "name": "ganttDiagram-PKOTCBZU",
+          "rawBytes": 54872,
+          "gzipBytes": 18857,
+          "moduleCount": 18
+        },
+        {
+          "fileName": "assets/DialogRoot-BLz6wc8b.js",
+          "name": "DialogRoot",
+          "rawBytes": 50471,
+          "gzipBytes": 17224,
+          "moduleCount": 55
+        },
+        {
+          "fileName": "assets/markdown-BaO58dJz.js",
+          "name": "markdown",
+          "rawBytes": 62573,
+          "gzipBytes": 17150,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/command-menu-context-D0PRHat7.js",
+          "name": "command-menu-context",
+          "rawBytes": 47201,
+          "gzipBytes": 16425,
+          "moduleCount": 38
+        },
+        {
+          "fileName": "assets/react-CIRyyLq-.js",
+          "name": "react",
+          "rawBytes": 52310,
+          "gzipBytes": 16407,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/vennDiagram-T6HMQDX7-6IGHQuGj.js",
+          "name": "vennDiagram-T6HMQDX7",
+          "rawBytes": 41991,
+          "gzipBytes": 15572,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/chunk-GF5L2VYU-CxPirlyg.js",
+          "name": "chunk-GF5L2VYU",
+          "rawBytes": 49190,
+          "gzipBytes": 15554,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-DjsAUQ6r.js",
+          "name": "index",
+          "rawBytes": 46146,
+          "gzipBytes": 15456,
+          "moduleCount": 67
+        },
+        {
+          "fileName": "assets/compile-CQPb5G93.js",
+          "name": "compile",
+          "rawBytes": 43049,
+          "gzipBytes": 14503,
+          "moduleCount": 24
+        },
+        {
+          "fileName": "assets/document-diff-DhwJO1lk.js",
+          "name": "document-diff",
+          "rawBytes": 44896,
+          "gzipBytes": 12922,
+          "moduleCount": 10
+        },
+        {
+          "fileName": "assets/chunk-5RXB4S5H-BfuHThs-.js",
+          "name": "chunk-5RXB4S5H",
+          "rawBytes": 38106,
+          "gzipBytes": 12412,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/xychartDiagram-ELKLHX3M-HdcGdU1D.js",
+          "name": "xychartDiagram-ELKLHX3M",
+          "rawBytes": 40744,
+          "gzipBytes": 11495,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/layout-D-LzfAck.js",
+          "name": "layout",
+          "rawBytes": 30997,
+          "gzipBytes": 11186,
+          "moduleCount": 77
+        },
+        {
+          "fileName": "assets/timeline-definition-Z64GVDOM-GCrOV4C8.js",
+          "name": "timeline-definition-Z64GVDOM",
+          "rawBytes": 30862,
+          "gzipBytes": 10118,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/quadrantDiagram-CIZ2JOQS-DAVSJNQ_.js",
+          "name": "quadrantDiagram-CIZ2JOQS",
+          "rawBytes": 34033,
+          "gzipBytes": 9870,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/help-search-CMtNtCSi.js",
+          "name": "help-search",
+          "rawBytes": 25486,
+          "gzipBytes": 9633,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/requirementDiagram-LRYGKXZP-C17K6Mse.js",
+          "name": "requirementDiagram-LRYGKXZP",
+          "rawBytes": 31029,
+          "gzipBytes": 9628,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/erDiagram-JOGREHBK-D1Xk137S.js",
+          "name": "erDiagram-JOGREHBK",
+          "rawBytes": 27126,
+          "gzipBytes": 9335,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/gitGraphDiagram-DS77QQ5N-Lwl7u1ui.js",
+          "name": "gitGraphDiagram-DS77QQ5N",
+          "rawBytes": 29444,
+          "gzipBytes": 8682,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/sankeyDiagram-W5VNT64P-DgksRWfy.js",
+          "name": "sankeyDiagram-W5VNT64P",
+          "rawBytes": 23226,
+          "gzipBytes": 8526,
+          "moduleCount": 15
+        },
+        {
+          "fileName": "assets/journeyDiagram-NVQOT4AX-B2-i2vO3.js",
+          "name": "journeyDiagram-NVQOT4AX",
+          "rawBytes": 23597,
+          "gzipBytes": 8314,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/graph-DOmOIIwC.js",
+          "name": "graph",
+          "rawBytes": 23924,
+          "gzipBytes": 8302,
+          "moduleCount": 152
+        },
+        {
+          "fileName": "assets/index-H8uDEosD.js",
+          "name": "index",
+          "rawBytes": 21672,
+          "gzipBytes": 8118,
+          "moduleCount": 24
+        },
+        {
+          "fileName": "assets/noop-DErBYTha.js",
+          "name": "noop",
+          "rawBytes": 24288,
+          "gzipBytes": 7932,
+          "moduleCount": 40
+        },
+        {
+          "fileName": "assets/mindmap-definition-FAOFIHXS-ScdRuyjU.js",
+          "name": "mindmap-definition-FAOFIHXS",
+          "rawBytes": 23205,
+          "gzipBytes": 7763,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/command-menu-DH8jFhD7.js",
+          "name": "command-menu",
+          "rawBytes": 23388,
+          "gzipBytes": 7657,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/ocr-DoPZLRls.js",
+          "name": "ocr",
+          "rawBytes": 17174,
+          "gzipBytes": 7405,
+          "moduleCount": 26
+        },
+        {
+          "fileName": "assets/Ruler.es-B9R4Tefg.js",
+          "name": "Ruler.es",
+          "rawBytes": 30589,
+          "gzipBytes": 7276,
+          "moduleCount": 20
+        },
+        {
+          "fileName": "assets/kanban-definition-27J2QSJJ-D16Pjr-t.js",
+          "name": "kanban-definition-27J2QSJJ",
+          "rawBytes": 20322,
+          "gzipBytes": 7147,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/wardleyDiagram-T6FBY63Y-se55kH_L.js",
+          "name": "wardleyDiagram-T6FBY63Y",
+          "rawBytes": 25529,
+          "gzipBytes": 6770,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/ishikawaDiagram-WSZJBQD7-CLJK95EL.js",
+          "name": "ishikawaDiagram-WSZJBQD7",
+          "rawBytes": 17513,
+          "gzipBytes": 6617,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/storage-T5yVc1H0.js",
+          "name": "storage",
+          "rawBytes": 20406,
+          "gzipBytes": 6567,
+          "moduleCount": 11
+        },
+        {
+          "fileName": "assets/terms-CDmPlFkG.js",
+          "name": "terms",
+          "rawBytes": 17314,
+          "gzipBytes": 5903,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/diagram-Q27KOJAE-zrv87cZX.js",
+          "name": "diagram-Q27KOJAE",
+          "rawBytes": 15989,
+          "gzipBytes": 5714,
+          "moduleCount": 22
+        },
+        {
+          "fileName": "assets/tabs-CiH13y7J.js",
+          "name": "tabs",
+          "rawBytes": 14855,
+          "gzipBytes": 5436,
+          "moduleCount": 14
+        },
+        {
+          "fileName": "assets/react-eviDSjQF.js",
+          "name": "react",
+          "rawBytes": 13209,
+          "gzipBytes": 5011,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/time-DJKhsGq1.js",
+          "name": "time",
+          "rawBytes": 15140,
+          "gzipBytes": 4876,
+          "moduleCount": 17
+        },
+        {
+          "fileName": "assets/mixin-CIQovb8d.js",
+          "name": "mixin",
+          "rawBytes": 17944,
+          "gzipBytes": 4787,
+          "moduleCount": 13
+        },
+        {
+          "fileName": "assets/chunk-6Q2QTUOP-CXkseM9T.js",
+          "name": "chunk-6Q2QTUOP",
+          "rawBytes": 15735,
+          "gzipBytes": 4407,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/help._topic-BnRkmuN_.js",
+          "name": "help._topic",
+          "rawBytes": 11466,
+          "gzipBytes": 4336,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-BiS1WSbe.js",
+          "name": "react",
+          "rawBytes": 11039,
+          "gzipBytes": 4331,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/diagram-B4RE2ZJO-B6KDIEHt.js",
+          "name": "diagram-B4RE2ZJO",
+          "rawBytes": 10765,
+          "gzipBytes": 4159,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/privacy-S6R-oQUK.js",
+          "name": "privacy",
+          "rawBytes": 11312,
+          "gzipBytes": 4120,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/react-C2nT3-gp.js",
+          "name": "react",
+          "rawBytes": 10148,
+          "gzipBytes": 4069,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/sentry-DI45Rxyj.js",
+          "name": "sentry",
+          "rawBytes": 11461,
+          "gzipBytes": 3754,
+          "moduleCount": 25
+        },
+        {
+          "fileName": "assets/diagram-7IWD3JNH-C6QcGYV1.js",
+          "name": "diagram-7IWD3JNH",
+          "rawBytes": 8299,
+          "gzipBytes": 3732,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/preview-DEh6q7V4.js",
+          "name": "preview",
+          "rawBytes": 11569,
+          "gzipBytes": 3697,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/stateDiagram-OKZ733FA-CwRAGmBL.js",
+          "name": "stateDiagram-OKZ733FA",
+          "rawBytes": 10453,
+          "gzipBytes": 3661,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/useQuery-GLT5rQSw.js",
+          "name": "useQuery",
+          "rawBytes": 10221,
+          "gzipBytes": 3652,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/react-RsJJvy-d.js",
+          "name": "react",
+          "rawBytes": 8478,
+          "gzipBytes": 3626,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/cynefinDiagram-MW4NZA55-D4TBcUD0.js",
+          "name": "cynefinDiagram-MW4NZA55",
+          "rawBytes": 10108,
+          "gzipBytes": 3623,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/react-B6Y4vFhz.js",
+          "name": "react",
+          "rawBytes": 8876,
+          "gzipBytes": 3578,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/index-Cnpi9VLG.js",
+          "name": "index",
+          "rawBytes": 10349,
+          "gzipBytes": 3547,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/trash-DHlpGDVM.js",
+          "name": "trash",
+          "rawBytes": 8616,
+          "gzipBytes": 3444,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/blog._slug-bxDO_QaQ.js",
+          "name": "blog._slug",
+          "rawBytes": 8504,
+          "gzipBytes": 3392,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/dagre-VZM6K2ZE-DZafCp_W.js",
+          "name": "dagre-VZM6K2ZE",
+          "rawBytes": 8623,
+          "gzipBytes": 3322,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/template-registry-JWxuIlSg.js",
+          "name": "template-registry",
+          "rawBytes": 9168,
+          "gzipBytes": 3197,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/react-D4xrKKn6.js",
+          "name": "react",
+          "rawBytes": 6333,
+          "gzipBytes": 3075,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/pdf-viewer-DlQV1Wrd.js",
+          "name": "pdf-viewer",
+          "rawBytes": 7637,
+          "gzipBytes": 3044,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/input-kUwYbIPV.js",
+          "name": "input",
+          "rawBytes": 7326,
+          "gzipBytes": 2931,
+          "moduleCount": 12
+        },
+        {
+          "fileName": "assets/index-BhwSTtAN.js",
+          "name": "index",
+          "rawBytes": 7328,
+          "gzipBytes": 2907,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/chunk-RYQCIY6F-BN-JbdAS.js",
+          "name": "chunk-RYQCIY6F",
+          "rawBytes": 7081,
+          "gzipBytes": 2723,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/en-US-BZ0UpF_e.js",
+          "name": "en-US",
+          "rawBytes": 7644,
+          "gzipBytes": 2693,
+          "moduleCount": 16
+        },
+        {
+          "fileName": "assets/pieDiagram-7S7Q4E2Y-Cq_FXySx.js",
+          "name": "pieDiagram-7S7Q4E2Y",
+          "rawBytes": 6339,
+          "gzipBytes": 2647,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/web-vitals-KxcImaOG.js",
+          "name": "web-vitals",
+          "rawBytes": 7242,
+          "gzipBytes": 2633,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/diagram-UB23O5K3-ryBaKFli.js",
+          "name": "diagram-UB23O5K3",
+          "rawBytes": 6106,
+          "gzipBytes": 2623,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/linear-fnKckVlr.js",
+          "name": "linear",
+          "rawBytes": 5797,
+          "gzipBytes": 2382,
+          "moduleCount": 20
+        },
+        {
+          "fileName": "assets/worker-client-ERmz3kIm.js",
+          "name": "worker-client",
+          "rawBytes": 5712,
+          "gzipBytes": 2321,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/FileHtml.es-B2FaZVC-.js",
+          "name": "FileHtml.es",
+          "rawBytes": 8958,
+          "gzipBytes": 2304,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/useControlled-Ct7lZLED.js",
+          "name": "useControlled",
+          "rawBytes": 8364,
+          "gzipBytes": 2213,
+          "moduleCount": 7
+        },
+        {
+          "fileName": "assets/defaultLocale-DX6XiGOO.js",
+          "name": "defaultLocale",
+          "rawBytes": 4685,
+          "gzipBytes": 2165,
+          "moduleCount": 12
+        },
+        {
+          "fileName": "assets/useOpenChangeComplete-DXAKx4Jn.js",
+          "name": "useOpenChangeComplete",
+          "rawBytes": 4904,
+          "gzipBytes": 2122,
+          "moduleCount": 13
+        },
+        {
+          "fileName": "assets/map-DxJ2ADlA.js",
+          "name": "map",
+          "rawBytes": 5070,
+          "gzipBytes": 2063,
+          "moduleCount": 31
+        },
+        {
+          "fileName": "assets/Square.es-DY2WDxyJ.js",
+          "name": "Square.es",
+          "rawBytes": 9299,
+          "gzipBytes": 1983,
+          "moduleCount": 10
+        },
+        {
+          "fileName": "assets/index-DSQpqg3o.js",
+          "name": "index",
+          "rawBytes": 4104,
+          "gzipBytes": 1913,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/diagram-LBJQPF4R-JblNKfv_.js",
+          "name": "diagram-LBJQPF4R",
+          "rawBytes": 4247,
+          "gzipBytes": 1838,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/schema-BDJj0sq-.js",
+          "name": "schema",
+          "rawBytes": 4452,
+          "gzipBytes": 1813,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/CompositeList-ifJrp7Uc.js",
+          "name": "CompositeList",
+          "rawBytes": 4017,
+          "gzipBytes": 1673,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/compare-07-D1Yct9By.js",
+          "name": "compare-07",
+          "rawBytes": 4413,
+          "gzipBytes": 1669,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/use-media-query-B5_R5crG.js",
+          "name": "use-media-query",
+          "rawBytes": 3645,
+          "gzipBytes": 1588,
+          "moduleCount": 8
+        },
+        {
+          "fileName": "assets/document-conflict-WpaOFGx1.js",
+          "name": "document-conflict",
+          "rawBytes": 3770,
+          "gzipBytes": 1539,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/sign-in-dialog-CosGW7nQ.js",
+          "name": "sign-in-dialog",
+          "rawBytes": 3096,
+          "gzipBytes": 1466,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/arc-CJIbCFY3.js",
+          "name": "arc",
+          "rawBytes": 3453,
+          "gzipBytes": 1463,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/html-BvPoL15p.js",
+          "name": "html",
+          "rawBytes": 2913,
+          "gzipBytes": 1435,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Lightbulb.es-CKa6pFU6.js",
+          "name": "Lightbulb.es",
+          "rawBytes": 4319,
+          "gzipBytes": 1426,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Shield.es-Fm5qFFai.js",
+          "name": "Shield.es",
+          "rawBytes": 4693,
+          "gzipBytes": 1408,
+          "moduleCount": 4
+        },
+        {
+          "fileName": "assets/Sparkle.es-DsgEfjht.js",
+          "name": "Sparkle.es",
+          "rawBytes": 4445,
+          "gzipBytes": 1396,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Palette.es-B0QLpZOZ.js",
+          "name": "Palette.es",
+          "rawBytes": 4284,
+          "gzipBytes": 1361,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/index-BPDLZauB.js",
+          "name": "index",
+          "rawBytes": 2950,
+          "gzipBytes": 1335,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/blog.index-tVA73aZ0.js",
+          "name": "blog.index",
+          "rawBytes": 3382,
+          "gzipBytes": 1290,
+          "moduleCount": 3
+        },
+        {
+          "fileName": "assets/blog-B1n0cIbQ.js",
+          "name": "blog",
+          "rawBytes": 2803,
+          "gzipBytes": 1275,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Quotes.es-DfvyydRW.js",
+          "name": "Quotes.es",
+          "rawBytes": 5305,
+          "gzipBytes": 1230,
+          "moduleCount": 6
+        },
+        {
+          "fileName": "assets/use-relative-time-B7mOMUN_.js",
+          "name": "use-relative-time",
+          "rawBytes": 2800,
+          "gzipBytes": 1224,
+          "moduleCount": 11
+        },
+        {
+          "fileName": "assets/DialogTitle-B5Ylw3Hm.js",
+          "name": "DialogTitle",
+          "rawBytes": 2816,
+          "gzipBytes": 1033,
+          "moduleCount": 5
+        },
+        {
+          "fileName": "assets/ClockCounterClockwise.es-DYBMTn30.js",
+          "name": "ClockCounterClockwise.es",
+          "rawBytes": 2604,
+          "gzipBytes": 1029,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Question.es-BwgKblY8.js",
+          "name": "Question.es",
+          "rawBytes": 2736,
+          "gzipBytes": 1022,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Code.es-BRmi9vj1.js",
+          "name": "Code.es",
+          "rawBytes": 2835,
+          "gzipBytes": 958,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/pegDiagram-VL7TDLO6-BtYfFJNu.js",
+          "name": "pegDiagram-VL7TDLO6",
+          "rawBytes": 1983,
+          "gzipBytes": 942,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/abnfDiagram-N423BO3Z-B0y8qoiQ.js",
+          "name": "abnfDiagram-N423BO3Z",
+          "rawBytes": 1836,
+          "gzipBytes": 910,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/NotePencil.es-BXrMh81l.js",
+          "name": "NotePencil.es",
+          "rawBytes": 2723,
+          "gzipBytes": 906,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ebnfDiagram-BXEA7PRR-CmNXaueb.js",
+          "name": "ebnfDiagram-BXEA7PRR",
+          "rawBytes": 2032,
+          "gzipBytes": 899,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Lightning.es-Bv7LvpfL.js",
+          "name": "Lightning.es",
+          "rawBytes": 2356,
+          "gzipBytes": 895,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Keyboard.es-BeRmICPR.js",
+          "name": "Keyboard.es",
+          "rawBytes": 3263,
+          "gzipBytes": 846,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/BookOpen.es-DjCgtCb_.js",
+          "name": "BookOpen.es",
+          "rawBytes": 2554,
+          "gzipBytes": 842,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/chunk-2GRJ4B5K-C658jq58.js",
+          "name": "chunk-2GRJ4B5K",
+          "rawBytes": 1883,
+          "gzipBytes": 830,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/Preview-DRh-5keS.js",
+          "name": "Preview",
+          "rawBytes": 1504,
+          "gzipBytes": 828,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/badge-BW6KguXw.js",
+          "name": "badge",
+          "rawBytes": 1633,
+          "gzipBytes": 815,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/index-B6_3PTYU.js",
+          "name": "index",
+          "rawBytes": 2339,
+          "gzipBytes": 805,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/FileText.es-BK4nGYWu.js",
+          "name": "FileText.es",
+          "rawBytes": 2613,
+          "gzipBytes": 789,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/railroadDiagram-AXF67PYL-CZRa8Dk5.js",
+          "name": "railroadDiagram-AXF67PYL",
+          "rawBytes": 1633,
+          "gzipBytes": 772,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/ArrowCounterClockwise.es-DdmPgvgW.js",
+          "name": "ArrowCounterClockwise.es",
+          "rawBytes": 2076,
+          "gzipBytes": 764,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ArrowClockwise.es-CnpAXpC_.js",
+          "name": "ArrowClockwise.es",
+          "rawBytes": 1984,
+          "gzipBytes": 758,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/repository-BROrULQl.js",
+          "name": "repository",
+          "rawBytes": 1397,
+          "gzipBytes": 727,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/analytics-provider-P86NBcox.js",
+          "name": "analytics-provider",
+          "rawBytes": 1337,
+          "gzipBytes": 711,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ListBullets.es-BQs6uLwM.js",
+          "name": "ListBullets.es",
+          "rawBytes": 2421,
+          "gzipBytes": 701,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/CodeSimple.es-D8EBIlTm.js",
+          "name": "CodeSimple.es",
+          "rawBytes": 1902,
+          "gzipBytes": 683,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/band-CquvqAHh.js",
+          "name": "band",
+          "rawBytes": 1541,
+          "gzipBytes": 674,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/SignIn.es-B-4VNuzN.js",
+          "name": "SignIn.es",
+          "rawBytes": 2081,
+          "gzipBytes": 666,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/DownloadSimple.es-D0rI_VeA.js",
+          "name": "DownloadSimple.es",
+          "rawBytes": 1994,
+          "gzipBytes": 660,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/UploadSimple.es-CPXj0N39.js",
+          "name": "UploadSimple.es",
+          "rawBytes": 2025,
+          "gzipBytes": 655,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Book.es-D6kVF82c.js",
+          "name": "Book.es",
+          "rawBytes": 1794,
+          "gzipBytes": 651,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/Table.es-DzqetQv0.js",
+          "name": "Table.es",
+          "rawBytes": 1828,
+          "gzipBytes": 641,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/WarningCircle.es-BLAmqVwO.js",
+          "name": "WarningCircle.es",
+          "rawBytes": 1829,
+          "gzipBytes": 638,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ArrowRight.es-D2BR-GU0.js",
+          "name": "ArrowRight.es",
+          "rawBytes": 1530,
+          "gzipBytes": 595,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/ordinal-DILIJJjt.js",
+          "name": "ordinal",
+          "rawBytes": 1196,
+          "gzipBytes": 578,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/store-DtZmlfXZ.js",
+          "name": "store",
+          "rawBytes": 1503,
+          "gzipBytes": 555,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/sizeCapture-X5ZJPWSS-CJExn5nU.js",
+          "name": "sizeCapture-X5ZJPWSS",
+          "rawBytes": 987,
+          "gzipBytes": 544,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-tFQomdd2.js",
+          "name": "index",
+          "rawBytes": 1064,
+          "gzipBytes": 493,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/infoDiagram-6WML65LV-Bai8AaYM.js",
+          "name": "infoDiagram-6WML65LV",
+          "rawBytes": 609,
+          "gzipBytes": 415,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/swimlanesDiagram-ULZ7WXOC-C_BokBBK.js",
+          "name": "swimlanesDiagram-ULZ7WXOC",
+          "rawBytes": 575,
+          "gzipBytes": 382,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/blog._slug-DzoyNFAn.js",
+          "name": "blog._slug",
+          "rawBytes": 552,
+          "gzipBytes": 360,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/chunk-KBJHAD2P-C5i63LvQ.js",
+          "name": "chunk-KBJHAD2P",
+          "rawBytes": 506,
+          "gzipBytes": 353,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/classDiagram-JCYQIIEL-DwSHv7pl.js",
+          "name": "classDiagram-JCYQIIEL",
+          "rawBytes": 494,
+          "gzipBytes": 331,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/classDiagram-v2-OCEON4UE-DwSHv7pl.js",
+          "name": "classDiagram-v2-OCEON4UE",
+          "rawBytes": 494,
+          "gzipBytes": 331,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/stateDiagram-v2-UEYNNEHI-fGayPKxQ.js",
+          "name": "stateDiagram-v2-UEYNNEHI",
+          "rawBytes": 455,
+          "gzipBytes": 314,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-5VM5RSS4-Bw0pto5z.js",
+          "name": "chunk-5VM5RSS4",
+          "rawBytes": 366,
+          "gzipBytes": 270,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/endOfMonth-DvfujaVA.js",
+          "name": "endOfMonth",
+          "rawBytes": 309,
+          "gzipBytes": 216,
+          "moduleCount": 2
+        },
+        {
+          "fileName": "assets/chunk-XXDRQBXY-D1Of8epg.js",
+          "name": "chunk-XXDRQBXY",
+          "rawBytes": 235,
+          "gzipBytes": 207,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/init-Dmth1JHB.js",
+          "name": "init",
+          "rawBytes": 377,
+          "gzipBytes": 191,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-JWPE2WC7-DDVNFkyM.js",
+          "name": "chunk-JWPE2WC7",
+          "rawBytes": 227,
+          "gzipBytes": 170,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/chunk-2Q5K7J3B-Rb-c6s4R.js",
+          "name": "chunk-2Q5K7J3B",
+          "rawBytes": 193,
+          "gzipBytes": 161,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/index-BaJN9MlJ.js",
+          "name": "index",
+          "rawBytes": 162,
+          "gzipBytes": 154,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/channel-B-WoU374.js",
+          "name": "channel",
+          "rawBytes": 113,
+          "gzipBytes": 126,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/useBaseUiId-3_dedgV2.js",
+          "name": "useBaseUiId",
+          "rawBytes": 108,
+          "gzipBytes": 123,
+          "moduleCount": 1
+        },
+        {
+          "fileName": "assets/tiny-invariant-CopsF_GD.js",
+          "name": "tiny-invariant",
+          "rawBytes": 82,
+          "gzipBytes": 98,
+          "moduleCount": 1
+        }
+      ]
+    }
+  },
+  "duplicateLibraries": {
+    "ui-primitives": {
+      "@base-ui/react": {
+        "chunkCount": 16,
+        "rawBytes": 3811063,
+        "gzipBytes": 1149895
+      },
+      "@radix-ui/react-checkbox": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      },
+      "@radix-ui/react-dropdown-menu": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      },
+      "@radix-ui/react-hover-card": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      },
+      "@radix-ui/react-popover": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      },
+      "@radix-ui/react-slot": {
+        "chunkCount": 1,
+        "rawBytes": 2950,
+        "gzipBytes": 1335
+      },
+      "@radix-ui/react-toolbar": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      },
+      "@radix-ui/react-tooltip": {
+        "chunkCount": 1,
+        "rawBytes": 1262364,
+        "gzipBytes": 363086
+      }
+    },
+    "icons": {
+      "@phosphor-icons/react": {
+        "chunkCount": 48,
+        "rawBytes": 4839303,
+        "gzipBytes": 1450373
+      }
+    }
+  }
+}

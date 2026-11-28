@@ -1,23 +1,22 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { IconContext } from "@phosphor-icons/react"
 import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
 import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
-import { reportWebVitals } from "@/lib/web-vitals"
-import { initSentry } from "@/lib/sentry"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
-import { isDesktop, isMacOS } from "@/lib/desktop-env"
+import { prefersReducedMotion } from "@/lib/layout-transition"
+import { installMacAppChrome } from "@/lib/mac-app"
 import "./index.css"
 
-if (isDesktop()) {
-  document.documentElement.classList.add("desktop")
-  if (isMacOS()) {
-    document.documentElement.classList.add("mac")
+function markShellPerformance(name: string): void {
+  try {
+    performance.mark(name)
+  } catch {
+    // Startup instrumentation must never affect the product path.
   }
 }
 
@@ -26,8 +25,9 @@ if (isDesktop()) {
 // and a session guard to prevent infinite refresh loops.
 window.addEventListener("vite:preloadError", () => {
   if (staleReloadGuard()) {
-    window.location.href =
-      window.location.pathname + window.location.search + "?_t=" + Date.now()
+    const url = new URL(window.location.href)
+    url.searchParams.set("_t", String(Date.now()))
+    window.location.href = url.toString()
   }
 })
 
@@ -42,18 +42,57 @@ window.addEventListener("error", (event) => {
   }
 })
 
-initSentry()
 if (!isAnalyticsOptedOut()) {
-  reportWebVitals()
+  const startTelemetry = () => {
+    void import("@/lib/web-vitals").then(({ reportWebVitals }) => reportWebVitals())
+  }
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(startTelemetry, { timeout: 2500 })
+  } else {
+    globalThis.setTimeout(startTelemetry, 1000)
+  }
 }
 installGlobalErrorHandlers()
+installMacAppChrome()
+const startLongTaskObserver = () => {
+  void import("@/lib/performance").then(({ observeLongTasks, observePerformanceMeasures, reportPerformanceMetric }) => {
+    // Keep field measurements inexpensive and free of document content. A
+    // session-level sample also prevents a pathological document from turning
+    // into a telemetry flood.
+    const sampled = Math.random() < 0.1
+    observeLongTasks((durationMs) => {
+      try {
+        performance.mark("underleaf.long-task", { detail: { durationMs: Math.round(durationMs) } })
+      } catch {
+        // Startup instrumentation must never affect the product path.
+      }
+      if (sampled) reportPerformanceMetric("underleaf.long-task", durationMs)
+    })
+    observePerformanceMeasures((name, durationMs) => {
+      if (sampled) reportPerformanceMetric(name, durationMs)
+    })
+  })
+}
+if ("requestIdleCallback" in window) {
+  window.requestIdleCallback(startLongTaskObserver, { timeout: 3000 })
+} else {
+  globalThis.setTimeout(startLongTaskObserver, 1500)
+}
 
-const queryClient = new QueryClient()
+
+// Crossfade between pages, never on search-param or hash updates (typing
+// in a URL-backed field). Browsers without
+// view-transition types would crossfade every navigation, so they get none.
+const supportsViewTransitionTypes = typeof CSS !== "undefined"
+  && typeof CSS.supports === "function"
+  && CSS.supports("selector(:active-view-transition-type(a))")
 
 const router = createRouter({
   routeTree,
-  context: { queryClient },
   defaultPreload: "intent",
+  defaultViewTransition: supportsViewTransitionTypes
+    ? { types: ({ pathChanged }) => (pathChanged && !prefersReducedMotion() ? ["page"] : false) }
+    : false,
 })
 
 declare module "@tanstack/react-router" {
@@ -64,13 +103,14 @@ declare module "@tanstack/react-router" {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <IconContext.Provider value={{ weight: isMacOS() ? "regular" : "duotone" }}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <RouterProvider router={router} />
-          <ThemeShortcut />
-        </ThemeProvider>
-      </QueryClientProvider>
+    <IconContext.Provider value={{ weight: "regular" }}>
+      <ThemeProvider>
+        <RouterProvider router={router} />
+        <ThemeShortcut />
+      </ThemeProvider>
     </IconContext.Provider>
   </StrictMode>
 )
+
+markShellPerformance("underleaf.app-mounted")
+window.requestAnimationFrame(() => markShellPerformance("underleaf.shell-ready"))

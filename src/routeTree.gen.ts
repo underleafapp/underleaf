@@ -10,16 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as PreviewRouteImport } from './routes/preview'
-import { Route as NewRouteImport } from './routes/new'
-import { Route as HomeRouteImport } from './routes/home'
-import { Route as Compare07RouteImport } from './routes/compare-07'
+import { Route as DesignRouteImport } from './routes/design'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as LiveSessionIdRouteImport } from './routes/live.$sessionId'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 
@@ -28,34 +25,14 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PreviewRoute = PreviewRouteImport.update({
-  id: '/preview',
-  path: '/preview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NewRoute = NewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HomeRoute = HomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Compare07Route = Compare07RouteImport.update({
-  id: '/compare-07',
-  path: '/compare-07',
+const DesignRoute = DesignRouteImport.update({
+  id: '/design',
+  path: '/design',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogRoute = BlogRouteImport.update({
@@ -78,6 +55,11 @@ const BlogIndexRoute = BlogIndexRouteImport.update({
   path: '/',
   getParentRoute: () => BlogRoute,
 } as any)
+const LiveSessionIdRoute = LiveSessionIdRouteImport.update({
+  id: '/live/$sessionId',
+  path: '/live/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HelpTopicRoute = HelpTopicRouteImport.update({
   id: '/help/$topic',
   path: '/help/$topic',
@@ -92,29 +74,23 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
-  '/compare-07': typeof Compare07Route
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
+  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/compare-07': typeof Compare07Route
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
+  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog': typeof BlogIndexRoute
   '/help': typeof HelpIndexRoute
 }
@@ -122,15 +98,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
-  '/compare-07': typeof Compare07Route
-  '/home': typeof HomeRoute
-  '/new': typeof NewRoute
-  '/preview': typeof PreviewRoute
+  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
-  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
+  '/live/$sessionId': typeof LiveSessionIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -139,44 +112,35 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/blog'
-    | '/compare-07'
-    | '/home'
-    | '/new'
-    | '/preview'
+    | '/design'
     | '/privacy'
-    | '/settings'
     | '/terms'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog/'
     | '/help/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/compare-07'
-    | '/home'
-    | '/new'
-    | '/preview'
+    | '/design'
     | '/privacy'
-    | '/settings'
     | '/terms'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog'
     | '/help'
   id:
     | '__root__'
     | '/'
     | '/blog'
-    | '/compare-07'
-    | '/home'
-    | '/new'
-    | '/preview'
+    | '/design'
     | '/privacy'
-    | '/settings'
     | '/terms'
     | '/blog/$slug'
     | '/help/$topic'
+    | '/live/$sessionId'
     | '/blog/'
     | '/help/'
   fileRoutesById: FileRoutesById
@@ -184,14 +148,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BlogRoute: typeof BlogRouteWithChildren
-  Compare07Route: typeof Compare07Route
-  HomeRoute: typeof HomeRoute
-  NewRoute: typeof NewRoute
-  PreviewRoute: typeof PreviewRoute
+  DesignRoute: typeof DesignRoute
   PrivacyRoute: typeof PrivacyRoute
-  SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   HelpTopicRoute: typeof HelpTopicRoute
+  LiveSessionIdRoute: typeof LiveSessionIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
 }
 
@@ -204,13 +165,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -218,32 +172,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/preview': {
-      id: '/preview'
-      path: '/preview'
-      fullPath: '/preview'
-      preLoaderRoute: typeof PreviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/new': {
-      id: '/new'
-      path: '/new'
-      fullPath: '/new'
-      preLoaderRoute: typeof NewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/home': {
-      id: '/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof HomeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/compare-07': {
-      id: '/compare-07'
-      path: '/compare-07'
-      fullPath: '/compare-07'
-      preLoaderRoute: typeof Compare07RouteImport
+    '/design': {
+      id: '/design'
+      path: '/design'
+      fullPath: '/design'
+      preLoaderRoute: typeof DesignRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog': {
@@ -273,6 +206,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/blog/'
       preLoaderRoute: typeof BlogIndexRouteImport
       parentRoute: typeof BlogRoute
+    }
+    '/live/$sessionId': {
+      id: '/live/$sessionId'
+      path: '/live/$sessionId'
+      fullPath: '/live/$sessionId'
+      preLoaderRoute: typeof LiveSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/help/$topic': {
       id: '/help/$topic'
@@ -306,14 +246,11 @@ const BlogRouteWithChildren = BlogRoute._addFileChildren(BlogRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BlogRoute: BlogRouteWithChildren,
-  Compare07Route: Compare07Route,
-  HomeRoute: HomeRoute,
-  NewRoute: NewRoute,
-  PreviewRoute: PreviewRoute,
+  DesignRoute: DesignRoute,
   PrivacyRoute: PrivacyRoute,
-  SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   HelpTopicRoute: HelpTopicRoute,
+  LiveSessionIdRoute: LiveSessionIdRoute,
   HelpIndexRoute: HelpIndexRoute,
 }
 export const routeTree = rootRouteImport

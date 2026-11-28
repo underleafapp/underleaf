@@ -1,5 +1,7 @@
 import { logger } from "@/lib/client-logger"
 import { captureSentryException } from "@/lib/sentry"
+import { routePerformanceBucket } from "@/lib/performance"
+import { apiBeacon, apiJson } from "@/lib/api-client"
 
 export type VitalName = "CLS" | "FCP" | "FID" | "INP" | "LCP" | "TTFB"
 
@@ -34,23 +36,16 @@ function sendVital(report: VitalReport) {
     rating: report.rating,
     delta: report.delta,
     id: report.id,
+    route: routePerformanceBucket(),
     url: window.location.href,
     userAgent: navigator.userAgent,
   }
 
-  if (navigator.sendBeacon) {
-    navigator.sendBeacon("/api/log-vitals", JSON.stringify(payload))
-  } else {
-    fetch("/api/log-vitals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch((err) => {
-      logger.warn("[web-vitals] fetch beacon failed", { error: err instanceof Error ? err.message : String(err) })
-      captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "webVitalsFetch" })
-    })
-  }
+  if (apiBeacon("/api/log-vitals", payload)) return
+  void apiJson("/api/log-vitals", payload, { keepalive: true }).catch((err) => {
+    logger.warn("[web-vitals] fetch beacon failed", { error: err instanceof Error ? err.message : String(err) })
+    captureSentryException(err instanceof Error ? err : new Error(String(err)), { context: "webVitalsFetch" })
+  })
 }
 
 export async function reportWebVitals() {

@@ -1,1 +1,0 @@
-ALTER TABLE waitlist ADD COLUMN pre_approved INTEGER NOT NULL DEFAULT 0;

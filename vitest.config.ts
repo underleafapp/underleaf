@@ -1,30 +1,19 @@
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
-import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
-import tailwindcss from "@tailwindcss/vite"
 import path from "path"
 
+const alias = [
+  { find: "@", replacement: path.resolve(__dirname, "./src") },
+]
+
 export default defineConfig({
-  plugins: [
-    TanStackRouterVite({ target: "react", autoCodeSplitting: true }),
-    react(),
-    tailwindcss(),
-  ],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
   test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}", "functions/**/*.test.{ts,tsx}", "electron/**/*.test.{ts,tsx}"],
     maxWorkers: 2,
+    globals: true,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
-      include: ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}", "electron/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
         "src/**/*.d.ts",
@@ -32,12 +21,35 @@ export default defineConfig({
         "src/routeTree.gen.ts",
         "src/main.tsx",
         "src/index.css",
-        "electron/**/*.test.{ts,tsx}",
         "src/types/session.ts",
         "src/types/template.ts",
         "src/lib/templates/renderer.ts",
-        "functions/api/test_fetch.ts",
       ],
     },
+    projects: [
+      {
+        resolve: { alias },
+        test: { name: "packages", include: ["packages/**/*.test.{ts,tsx}"], environment: "node", globals: true, testTimeout: 30_000,
+          // The shipped Node bundle resolves this upstream package's extensionless ESM imports.
+          server: { deps: { inline: [/@platejs\/docx-io/, /virtual-dom/, /html-to-vdom/] } },
+        },
+      },
+      {
+        resolve: { alias },
+        plugins: [react()],
+        test: {
+          name: "frontend",
+          include: ["src/**/*.test.{ts,tsx}"],
+          environment: "jsdom",
+          globals: true,
+          setupFiles: ["./src/test/setup.ts"],
+          server: {
+            deps: {
+              inline: [/@platejs\/docx-io/, /@platejs\/math/, /virtual-dom/, /html-to-vdom/],
+            },
+          },
+        },
+      },
+    ],
   },
 })

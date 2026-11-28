@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync, readFileSync } from "node:fs"
 import { join, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
-import { FONT_CATALOG } from "../../src/lib/fonts.ts"
+import { FONT_CATALOG, fontFacesForFamily } from "../../src/lib/fonts.ts"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const WORK = join(ROOT, ".fonts-work")
@@ -39,7 +39,6 @@ async function download(url, dest) {
 // Maps an instance spec to the upstream file that provides it.
 // Variable fonts carry every weight in one file; ibm-plex-mono ships statics.
 const STATIC_ONLY = new Set(["ibm-plex-mono"])
-const INSTANCES = ["regular", "bold", "italic", "boldItalic"]
 
 function googleDir(family) {
   const m = /google\/fonts\/tree\/main\/(ofl\/[a-z0-9]+)/.exec(family.source ?? "")
@@ -50,6 +49,7 @@ function googleDir(family) {
 const manifest = { fonts: [] }
 
 for (const family of FONT_CATALOG) {
+  const faces = fontFacesForFamily(family)
   const dir = googleDir(family)
   const files = await listDir(dir)
   const ttf = files.filter((e) => e.type === "file" && e.name.endsWith(".ttf"))
@@ -81,7 +81,7 @@ for (const family of FONT_CATALOG) {
   }
 
   if (!sources.regular) throw new Error(`no regular source for ${family.id}`)
-  if (sources.regular.kind === "variable" && !sources.italic) {
+  if (faces.some((face) => face === "italic" || face === "boldItalic") && sources.regular.kind === "variable" && !sources.italic) {
     throw new Error(`no italic variable font for ${family.id}`)
   }
 
@@ -106,7 +106,7 @@ for (const family of FONT_CATALOG) {
   manifest.fonts.push({
     id: family.id,
     family: family.family,
-    instances: INSTANCES.map((name) => {
+    instances: faces.map((name) => {
       const [weight, style] = name === "regular"
         ? [400, "upright"]
         : name === "bold"

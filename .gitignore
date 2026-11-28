@@ -11,12 +11,34 @@ dist/
 
 *.dmg
 release/
-dist-electron/
 
 package-lock.json
 
 # Coverage reports
 coverage/
 
+# One-off document rendering and review artifacts
+latex_pdf_qa*/
+review1_docx_qa*/
+output/pdf/
+screenshots/
+tmp/pdf-qa/
+tmp/light-captures/
+tmp/preview/
+SentinelDSL_*
+build_review1_*.py
+
 # Font acquisition working directory (scripts/fonts/)
 .fonts-work/
+
+# Standalone CLI build and release artifacts
+dist-cli/
+dist-cli-binary/
+dist-mac/
+.cli-binary/
+release-cli/
+.cli-runtime-cache/
+__pycache__/
+
+# Leftover temp executables from interrupted `bun build --compile` runs
+.*.bun-build

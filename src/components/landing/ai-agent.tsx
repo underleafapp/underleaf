@@ -1,92 +1,96 @@
-import { useEffect, useState } from "react"
-import { motion } from "motion/react"
-import { CursorIcon, EyeIcon, QuotesIcon } from "@phosphor-icons/react"
+import { useRef } from "react"
+import { EyeIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
+import { landingPaperCard } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
-import { MultiStepLoader } from "@/components/ui/multi-step-loader"
+import { cn } from "@/lib/utils"
+import { InstallPrompt } from "@/components/landing/install-prompt"
+import { Reveal, useLoop } from "@/components/landing/motion"
 
 const AGENT_POINTS = [
   {
-    icon: CursorIcon,
-    title: "Describe in English",
-    description: "\u201cMake this a two-column layout\u201d or \u201cAdd a bibliography\u201d. The AI understands.",
+    icon: PlugsConnectedIcon,
+    title: "Set up in one paste",
+    description: "Paste one prompt into your agent and it installs everything it needs to start writing for you.",
   },
   {
     icon: EyeIcon,
-    title: "Review Before Applying",
-    description: "Review changes and accept or reject each edit.",
+    title: "Watch it write",
+    description: "See the document come together page by page while your agent works.",
   },
   {
     icon: QuotesIcon,
-    title: "Inline AI Writing",
-    description: "Highlight text to rewrite, summarize, or fix grammar without opening chat.",
+    title: "Quick help on any sentence",
+    description: "Select text to rewrite, shorten or fix grammar, and keep only the changes you like.",
   },
 ]
 
-export function AiAgent() {
-  const [agentInView, setAgentInView] = useState(false)
-  const [agentLoading, setAgentLoading] = useState(false)
-  const agentRef = (node: HTMLDivElement | null) => {
-    if (!node) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setAgentInView(true)
-          observer.disconnect()
-        }
-      },
-      { threshold: 0 }
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }
+/** The checker at work: an agent writes, a missing figure is caught, the agent adds it. */
+const CHECK_LOG = [
+  { kind: "call", text: "Writing the Method section", detail: "6 paragraphs" },
+  { kind: "error", text: "Figure 3 is mentioned but missing", detail: "page 4" },
+  { kind: "call", text: "Adding Figure 3", detail: "Cost as noise grows" },
+  { kind: "ok", text: "Everything checks out", detail: "ready to share" },
+] as const
 
-  useEffect(() => {
-    if (agentInView && !agentLoading) {
-      const timer = setTimeout(() => setAgentLoading(true), 300)
-      return () => clearTimeout(timer)
-    }
-  }, [agentInView, agentLoading])
-
+function CheckLoop() {
+  const ref = useRef<HTMLDivElement>(null)
+  // Frames 0-3 add a line each; 4-6 hold the finished log before it starts over
+  const frame = useLoop(ref, CHECK_LOG.length + 3, 1100)
   return (
-    <section className="w-full max-w-4xl mx-auto">
+    <div ref={ref} className="flex flex-1 flex-col justify-center space-y-3 rounded-xl bg-[#f4f4f5] px-5 py-6 text-[13px]" aria-label="Your agent writes a section, notices a missing figure and adds it">
+      {CHECK_LOG.map((line, index) => (
+        <p key={index} className="landing-step flex items-center gap-2.5" data-on={index <= frame || undefined}>
+          <span
+            className={cn(
+              "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white",
+              line.kind === "call" && "bg-foreground/25",
+              line.kind === "error" && "bg-red-500",
+              line.kind === "ok" && "bg-emerald-500",
+            )}
+            aria-hidden
+          >
+            {line.kind === "error" ? "!" : line.kind === "ok" ? "✓" : "›"}
+          </span>
+          <span className={cn(line.kind === "error" ? "text-red-600" : line.kind === "ok" ? "text-emerald-700" : "text-foreground/85")}>{line.text}</span>
+          <span className="text-muted-foreground">{line.detail}</span>
+        </p>
+      ))}
+    </div>
+  )
+}
+
+export function AiAgent() {
+  return (
+    <section id="ai" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="An agent that understands you"
-        description="Describe changes in English and the AI builds, rewrites, and fixes it for you."
+        title="Your agent drafts. You don’t clean up."
+        description="Ask for a section, a figure or a whole first draft. It lands on the page formatted, numbered and ready for you to edit."
       />
 
-      <div ref={agentRef} className="flex flex-col items-center text-center max-w-2xl mx-auto mt-10 mb-12">
-        <div className="relative h-36 md:h-64 w-full pt-8 overflow-hidden">
-          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)] to-transparent z-10 pointer-events-none" />
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-[oklch(0.97_0_0)] dark:to-[oklch(0.12_0_0)] z-10 pointer-events-none" />
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: agentInView ? 1 : 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-          >
-            <MultiStepLoader
-              loadingStates={[
-                { text: "Reading your document..." },
-                { text: "Adding blocks to canvas..." },
-                { text: "Arranging content..." },
-                { text: "Polishing typography..." },
-                { text: "Ready!" },
-              ]}
-              loading={agentLoading}
-              duration={1800}
-            />
-          </motion.div>
+      <div className="mt-10 md:mt-14 grid grid-cols-1 gap-4 md:grid-cols-5">
+        <Reveal className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:col-span-3 md:p-7")}>
+          <CheckLoop />
+          <div className="space-y-2">
+            <h3 className="font-display text-lg font-medium text-foreground">Mistakes caught before you see them</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              If your agent cites a source that doesn’t exist or points to a missing figure, it hears about it right away and fixes it. You never open a broken PDF.
+            </p>
+          </div>
+        </Reveal>
+        <div className="grid gap-4 md:col-span-2">
+          {AGENT_POINTS.map((point, index) => (
+            <Reveal key={point.title} delay={120 * (index + 1)} className={cn(landingPaperCard, "flex gap-3.5 p-5")}>
+              <point.icon className="mt-0.5 size-5 shrink-0 text-foreground/70" weight="regular" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">{point.description}</p>
+              </div>
+            </Reveal>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-        {AGENT_POINTS.map((point) => (
-          <div key={point.title} className="rounded-2xl bg-muted/40 p-6 md:p-8 space-y-3 transition-colors hover:bg-muted/60">
-            <point.icon className="size-6 md:size-7 text-primary" weight="regular" />
-            <h3 className="font-display text-base md:text-lg font-medium text-foreground">{point.title}</h3>
-            <p className="text-sm md:text-base text-muted-foreground leading-relaxed">{point.description}</p>
-          </div>
-        ))}
-      </div>
+      <InstallPrompt />
     </section>
   )
 }
