@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPlateEditor } from 'platejs/react'
+import type { ClipboardEvent } from 'react'
+import { captureMarkdownPaste } from './markdown-paste-capture'
+
+const { handle } = vi.hoisted(() => ({ handle: vi.fn() }))
+vi.mock('./markdown-paste', () => ({ handleMarkdownPaste: handle }))
+
+function editor() {
+  const value = createPlateEditor({ value: [
+    { id: 'first', type: 'p', children: [{ text: 'one' }] },
+    { id: 'second', type: 'p', children: [{ text: 'two' }] },
+  ] })
+  value.tf.select({ path: [0, 0], offset: 1 })
+  return value
+}
+
+function event(data = '**bold**', html = '') {
+  const values = new Map([['text/plain', data], ['text/html', html]])
+  return {
+    target: document.createElement('div'),
+    clipboardData: { files: [], types: [...values.keys()], getData: (type: string) => values.get(type) ?? '' },
+    preventDefault: vi.fn(), stopPropagation: vi.fn(),
+    expire: () => values.clear(),
+  } as unknown as ClipboardEvent<HTMLDivElement> & { expire(): void }
+}
+
+beforeEach(() => { handle.mockReset().mockResolvedValue(true) })
+
+describe('lazy Markdown clipboard capture', () => {
+  it('owns the event and snapshots data before loading the codec', async () => {
+    const e = editor(), paste = event()
+    const pending = captureMarkdownPaste(paste, e)
+    expect(paste.preventDefault).toHaveBeenCalledOnce()
+    expect(paste.stopPropagation).toHaveBeenCalledOnce()
+    paste.expire()
+    await pending
+    const [captured, , , options] = handle.mock.calls[0]
+    expect(captured.clipboardData.getData('text/plain')).toBe('**bold**')
+    expect(options.claimPlainText).toBe(true)
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+
+  it('tracks the original caret when it moves before the lazy import resolves', async () => {
+    const e = editor()
+    handle.mockImplementation(async (_event, _editor, _id, options) => {
+      expect(options.target.resolve().anchor).toEqual({ path: [0, 0], offset: 1 })
+      return true
+    })
+    const pending = captureMarkdownPaste(event(), e)
+    e.tf.select({ path: [1, 0], offset: 2 })
+    await pending
+    expect(e.selection?.anchor.path).toEqual([1, 0])
+  })
+
+  it('cancels conversion when the original block is removed during loading', async () => {
+    const e = editor()
+    const pending = captureMarkdownPaste(event(), e)
+    e.tf.removeNodes({ at: [0] })
+    await pending
+    expect(handle).not.toHaveBeenCalled()
+    expect(e.api.rangeRefs().size).toBe(0)
+    expect(e.children[0].children).toEqual([{ text: 'two' }])
+  })
+
+  it('hands semantic HTML to native Plate insertion at the original caret', async () => {
+    const e = editor(), insert = vi.spyOn(e.tf, 'insertData').mockImplementation(() => {})
+    handle.mockResolvedValue(false)
+    const pending = captureMarkdownPaste(event('bold', '<b>bold</b>'), e)
+    e.tf.select({ path: [1, 0], offset: 2 })
+    await pending
+    expect(insert.mock.calls[0][0].getData('text/html')).toBe('<b>bold</b>')
+    expect(e.selection?.anchor).toEqual({ path: [0, 0], offset: 1 })
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+
+  it('falls back to native insertion if loading or conversion fails', async () => {
+    const e = editor(), insert = vi.spyOn(e.tf, 'insertData').mockImplementation(() => {})
+    handle.mockRejectedValue(new Error('chunk load failed'))
+    await captureMarkdownPaste(event('source'), e)
+    expect(insert.mock.calls[0][0].getData('text/plain')).toBe('source')
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+
+  it('leaves native fragments and input controls to their original handler', async () => {
+    const e = editor(), native = event('copied', '<div data-slate-fragment="encoded">copied</div>')
+    expect(await captureMarkdownPaste(native, e)).toBe(false)
+    expect(native.preventDefault).not.toHaveBeenCalled()
+    const input = event()
+    Object.defineProperty(input, 'target', { value: document.createElement('textarea') })
+    expect(await captureMarkdownPaste(input, e)).toBe(false)
+    expect(handle).not.toHaveBeenCalled()
+  })
+
+  it('leaves file clipboard items to native upload handling even without a File list', async () => {
+    const paste = event()
+    Object.defineProperty(paste.clipboardData, 'items', { value: [{ kind: 'file' }] })
+    expect(await captureMarkdownPaste(paste, editor())).toBe(false)
+    expect(paste.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('does not insert if the editor becomes read-only while loading', async () => {
+    const e = editor(), readonly = vi.spyOn(e.api, 'isReadOnly').mockReturnValue(false)
+    const pending = captureMarkdownPaste(event(), e)
+    readonly.mockReturnValue(true)
+    await pending
+    expect(handle).not.toHaveBeenCalled()
+    expect(e.api.rangeRefs().size).toBe(0)
+  })
+})

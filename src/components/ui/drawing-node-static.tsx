@@ -1,0 +1,41 @@
+import type { SlateElementProps } from 'platejs/static';
+import { SlateElement } from 'platejs/static';
+import { renderDrawingSvg } from '@/lib/drawing';
+import { cn } from '@/lib/utils';
+
+export function DrawingElementStatic({
+  children,
+  className,
+  element,
+  ...props
+}: SlateElementProps) {
+  const strokes = element.strokes;
+  const caption = typeof element.caption === 'string' ? element.caption : '';
+
+  let svgHtml: string | null = null;
+  try {
+    const res = renderDrawingSvg(strokes);
+    svgHtml = res.svg;
+  } catch {
+    svgHtml = null;
+  }
+
+  return (
+    <SlateElement className={cn('my-4', className)} element={element} {...props}>
+      <div className="rounded-xl border border-border/80 bg-card p-4 overflow-x-auto shadow-xs">
+        {svgHtml ? (
+          <div
+            className="w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
+            dangerouslySetInnerHTML={{ __html: svgHtml }}
+          />
+        ) : (
+          <div className="text-center text-xs text-muted-foreground italic">Drawing</div>
+        )}
+        {caption && (
+          <p className="mt-2 text-center text-xs text-muted-foreground italic">{caption}</p>
+        )}
+      </div>
+      {children}
+    </SlateElement>
+  );
+}

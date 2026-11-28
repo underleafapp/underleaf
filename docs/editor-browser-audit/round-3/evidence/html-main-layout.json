@@ -1,0 +1,105 @@
+{
+  "caption": [
+    {
+      "height": 25.59375,
+      "lineHeight": "25.6px",
+      "rendered": "Table caption line one line two",
+      "text": "Table caption line one\nline two",
+      "whiteSpace": "normal"
+    }
+  ],
+  "imageCaptions": [
+    {
+      "html": "Bold caption italic caption",
+      "text": "Bold caption italic caption"
+    }
+  ],
+  "lists": [
+    {
+      "left": 288,
+      "margin": "24px",
+      "parent": {
+        "bottom": 348.765625,
+        "height": 25.59375,
+        "left": 264,
+        "right": 1040,
+        "top": 323.171875,
+        "width": 776,
+        "x": 264,
+        "y": 323.171875
+      },
+      "parentMargin": "24px",
+      "start": "0",
+      "text": "List zero"
+    },
+    {
+      "left": 288,
+      "margin": "24px",
+      "parent": {
+        "bottom": 374.359375,
+        "height": 25.59375,
+        "left": 264,
+        "right": 1040,
+        "top": 348.765625,
+        "width": 776,
+        "x": 264,
+        "y": 348.765625
+      },
+      "parentMargin": "24px",
+      "start": null,
+      "text": "List continued"
+    },
+    {
+      "left": 336,
+      "margin": "48px",
+      "parent": {
+        "bottom": 399.953125,
+        "height": 25.59375,
+        "left": 288,
+        "right": 1040,
+        "top": 374.359375,
+        "width": 752,
+        "x": 288,
+        "y": 374.359375
+      },
+      "parentMargin": "48px",
+      "start": null,
+      "text": "Nested lower-alpha"
+    },
+    {
+      "left": 288,
+      "margin": "24px",
+      "parent": {
+        "bottom": 425.546875,
+        "height": 25.59375,
+        "left": 264,
+        "right": 1040,
+        "top": 399.953125,
+        "width": 776,
+        "x": 264,
+        "y": 399.953125
+      },
+      "parentMargin": "24px",
+      "start": null,
+      "text": "Roman item"
+    },
+    {
+      "left": 288,
+      "margin": "24px",
+      "parent": {
+        "bottom": 451.140625,
+        "height": 25.59375,
+        "left": 264,
+        "right": 1040,
+        "top": 425.546875,
+        "width": 776,
+        "x": 264,
+        "y": 425.546875
+      },
+      "parentMargin": "24px",
+      "start": null,
+      "text": "﻿"
+    }
+  ],
+  "tocTitle": false
+}

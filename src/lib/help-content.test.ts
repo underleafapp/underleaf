@@ -7,7 +7,7 @@ describe("help-content", () => {
 
     const slugs = guides.map(g => g.slug)
     expect(slugs).toContain("getting-started")
-    expect(slugs).toContain("block-types")
+    expect(slugs).toContain("node-types")
     expect(slugs).toContain("keyboard-shortcuts")
     expect(slugs).toContain("tips")
     expect(slugs).toContain("about")

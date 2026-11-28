@@ -5,31 +5,21 @@ import { reportError } from "@/lib/report-error"
 
 interface ErrorBoundaryProps {
   children: ReactNode
-}
-
-interface ErrorBoundaryState {
-  hasError: boolean
-  error: Error | null
-}
-
-interface ErrorBoundaryProps {
-  children: ReactNode
   onReset?: () => void
 }
 
 interface ErrorBoundaryState {
   hasError: boolean
-  error: Error | null
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props)
-    this.state = { hasError: false, error: null }
+    this.state = { hasError: false }
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, error }
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -37,17 +27,22 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   handleRetry = () => {
-    this.setState({ hasError: false, error: null })
+    this.setState({ hasError: false })
   }
 
   handleClearCache = async () => {
-    if ("caches" in window) {
-      const keys = await caches.keys()
-      await Promise.all(keys.map((k) => caches.delete(k)))
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys()
+        await Promise.all(keys.map((key) => caches.delete(key)))
+      }
+      sessionStorage.removeItem("underleaf_stale_reload")
+    } catch {
+      // A disabled or failed Cache Storage API must not block recovery.
     }
-    sessionStorage.removeItem("underleaf_stale_reload")
-    window.location.href =
-      window.location.pathname + window.location.search + "?_t=" + Date.now()
+    const url = new URL(window.location.href)
+    url.searchParams.set("_t", String(Date.now()))
+    window.location.assign(url.href)
   }
 
   render() {
@@ -67,17 +62,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <p className="text-sm text-muted-foreground leading-relaxed whitespace-nowrap">
               An unexpected error occurred. Please try reloading the page.
             </p>
-
-            {this.state.error && (
-              <details className="w-full text-left">
-                <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground">
-                  Error details
-                </summary>
-                <pre className="mt-2 p-3 rounded-lg bg-muted text-xs text-muted-foreground overflow-auto max-h-32">
-                  {this.state.error.message}
-                </pre>
-              </details>
-            )}
 
             <div className="flex gap-2">
               <Button

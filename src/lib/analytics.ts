@@ -1,34 +1,53 @@
-import posthog from "posthog-js"
-import type { BlockType } from "@/types/block"
 import { logger } from "@/lib/client-logger"
+
+type PostHog = typeof import("posthog-js").default
+let posthogPromise: Promise<PostHog> | null = null
+
+function loadPostHog(): Promise<PostHog> {
+  return posthogPromise ??= import("posthog-js").then((module) => module.default)
+}
+
+function withPostHog(action: (posthog: PostHog) => void): void {
+  void loadPostHog().then(action).catch((error) => {
+    logger.warn("[Analytics] posthog load failed", { error: String(error) })
+  })
+}
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 
-export function initAnalytics(): void {
+/**
+ * Anonymous analytics. In the app, events go under the install id the CLI
+ * passes in (no person profiles, no session recording, nothing stored in the
+ * browser); on the website, under PostHog's anonymous id.
+ */
+export function initAnalytics(options: { distinctId?: string; properties?: Record<string, unknown> } = {}): void {
   if (!POSTHOG_KEY) return
-  try {
-    posthog.init(POSTHOG_KEY, {
-      api_host: POSTHOG_HOST,
-      person_profiles: "identified_only",
-      capture_pageview: false,
-      capture_pageleave: true,
-      autocapture: false,
-      disable_session_recording: import.meta.env.DEV,
-    })
-  } catch (error) {
-    logger.warn("[Analytics] init failed", { error: String(error) })
-  }
+  withPostHog((posthog) => {
+    try {
+      posthog.init(POSTHOG_KEY, {
+        api_host: POSTHOG_HOST,
+        person_profiles: "never",
+        capture_pageview: false,
+        capture_pageleave: true,
+        autocapture: false,
+        disable_session_recording: true,
+        ...(options.distinctId ? { bootstrap: { distinctID: options.distinctId }, persistence: "memory" as const } : {}),
+      })
+      if (options.properties) posthog.register(options.properties)
+    } catch (error) {
+      logger.warn("[Analytics] init failed", { error: String(error) })
+    }
+  })
 }
 
 export function capturePageView(): void {
   if (!POSTHOG_KEY) return
-  try {
-    posthog.capture("$pageview")
-  } catch (error) {
-    logger.warn("[Analytics] failed to capture pageview", { error: String(error) })
-  }
+  withPostHog((posthog) => {
+    try { posthog.capture("$pageview") }
+    catch (error) { logger.warn("[Analytics] failed to capture pageview", { error: String(error) }) }
+  })
 }
 
 // With capture_pageview: false PostHog never instruments SPA route changes, so
@@ -37,38 +56,10 @@ export function capturePageView(): void {
 // since window.location has already moved on by the time this runs.
 export function capturePageLeave(url?: string): void {
   if (!POSTHOG_KEY) return
-  try {
-    posthog.capture("$pageleave", url ? { $current_url: url } : {})
-  } catch (error) {
-    logger.warn("[Analytics] failed to capture pageleave", { error: String(error) })
-  }
-}
-
-export function startSessionRecording(): void {
-  if (!POSTHOG_KEY) return
-  try {
-    posthog.startSessionRecording()
-  } catch (error) {
-    logger.warn("[Analytics] failed to start session recording", { error: String(error) })
-  }
-}
-
-export function stopSessionRecording(): void {
-  if (!POSTHOG_KEY) return
-  try {
-    posthog.stopSessionRecording()
-  } catch (error) {
-    logger.warn("[Analytics] failed to stop session recording", { error: String(error) })
-  }
-}
-
-export function identifyUser(userId: string, properties?: Record<string, unknown>): void {
-  if (!POSTHOG_KEY) return
-  try {
-    posthog.identify(userId, { environment: APP_ENV, ...properties })
-  } catch (error) {
-    logger.warn("[Analytics] failed to identify user", { error: String(error) })
-  }
+  withPostHog((posthog) => {
+    try { posthog.capture("$pageleave", url ? { $current_url: url } : {}) }
+    catch (error) { logger.warn("[Analytics] failed to capture pageleave", { error: String(error) }) }
+  })
 }
 
 export function trackEvent(event: string, properties?: Record<string, unknown>): void {
@@ -76,40 +67,21 @@ export function trackEvent(event: string, properties?: Record<string, unknown>):
     logger.debug(`[Analytics] ${event}`, properties ?? undefined)
   }
   if (!POSTHOG_KEY) return
-  try {
-    posthog.capture(event, { ...properties, environment: APP_ENV })
-  } catch (error) {
-    logger.warn(`[Analytics] failed to capture ${event}`, { error: String(error) })
-  }
+  withPostHog((posthog) => {
+    try { posthog.capture(event, { ...properties, environment: APP_ENV }) }
+    catch (error) { logger.warn(`[Analytics] failed to capture ${event}`, { error: String(error) }) }
+  })
 }
 
 export interface CompileFailureInfo {
   durationMs?: number
   message?: string
   errorCount?: number
+  initWaitMs?: number
+  engineWasReady?: boolean
 }
 
 export const Analytics = {
-  blockAdded(type: BlockType, blockCount: number): void {
-    trackEvent("block_added", { block_type: type, block_count: blockCount })
-  },
-
-  blockRemoved(type: BlockType, blockCount: number): void {
-    trackEvent("block_removed", { block_type: type, block_count: blockCount })
-  },
-
-  blockReordered(blockCount: number): void {
-    trackEvent("block_reordered", { block_count: blockCount })
-  },
-
-  blockContentEdited(blockType: BlockType, charCount: number): void {
-    trackEvent("block_content_edited", { block_type: blockType, char_count: charCount })
-  },
-
-  blockToggled(blockType: BlockType, enabled: boolean): void {
-    trackEvent("block_toggled", { block_type: blockType, enabled })
-  },
-
   draftCreated(template: string): void {
     trackEvent("draft_created", { template })
   },
@@ -122,8 +94,8 @@ export const Analytics = {
     trackEvent("draft_renamed")
   },
 
-  manualSave(blockCount: number): void {
-    trackEvent("manual_save", { block_count: blockCount })
+  manualSave(nodeCount: number): void {
+    trackEvent("manual_save", { node_count: nodeCount })
   },
 
   compileStarted(): void {
@@ -139,6 +111,8 @@ export const Analytics = {
     if (info?.durationMs !== undefined) properties.duration_ms = info.durationMs
     if (info?.message !== undefined) properties.error_message = info.message
     if (info?.errorCount !== undefined) properties.error_count = info.errorCount
+    if (info?.initWaitMs !== undefined) properties.init_wait_ms = info.initWaitMs
+    if (info?.engineWasReady !== undefined) properties.engine_was_ready = info.engineWasReady
     trackEvent("compile_failed", properties)
   },
 
@@ -150,32 +124,20 @@ export const Analytics = {
     trackEvent("export_docx")
   },
 
-  chatMessageSent(charCount: number): void {
-    trackEvent("chat_message_sent", { char_count: charCount })
+  exportBlock(format: "png" | "svg", blockType: string): void {
+    trackEvent("export_block", { format, block_type: blockType })
   },
 
-  agentTabOpened(): void {
-    trackEvent("agent_tab_opened")
+  exportMarkdown(): void {
+    trackEvent("export_markdown")
   },
 
-  agentTabClosed(): void {
-    trackEvent("agent_tab_closed")
-  },
-
-  agentChangesAccepted(blockCount: number): void {
-    trackEvent("agent_changes_accepted", { block_count: blockCount })
-  },
-
-  agentChangesRejected(blockCount: number): void {
-    trackEvent("agent_changes_rejected", { block_count: blockCount })
+  exportHtml(): void {
+    trackEvent("export_html")
   },
 
   inlineAiAction(action: string): void {
     trackEvent("inline_ai_action", { action })
-  },
-
-  agentToolUsed(toolName: string): void {
-    trackEvent("agent_tool_used", { tool_name: toolName })
   },
 
   templateSelected(templateId: string): void {
@@ -230,8 +192,22 @@ export const Analytics = {
     trackEvent("source_view_toggled", { enabled })
   },
 
-  fileImported(fileType: string, blockCount: number): void {
-    trackEvent("file_imported", { file_type: fileType, block_count: blockCount })
+  fileImported(fileType: string, nodeCount: number, metadata?: {
+    pageCount?: number
+    warningCount?: number
+    durationMs?: number
+    partial?: boolean
+    localOcr?: boolean
+  }): void {
+    trackEvent("file_imported", {
+      file_type: fileType,
+      node_count: nodeCount,
+      ...(metadata?.pageCount !== undefined ? { page_count: metadata.pageCount } : {}),
+      ...(metadata?.warningCount !== undefined ? { warning_count: metadata.warningCount } : {}),
+      ...(metadata?.durationMs !== undefined ? { duration_ms: metadata.durationMs } : {}),
+      ...(metadata?.partial !== undefined ? { partial: metadata.partial } : {}),
+      ...(metadata?.localOcr !== undefined ? { local_ocr: metadata.localOcr } : {}),
+    })
   },
 
   templateChanged(templateId: string): void {
@@ -244,10 +220,6 @@ export const Analytics = {
 
   draftSwitched(): void {
     trackEvent("draft_switched")
-  },
-
-  versionHistoryOpened(): void {
-    trackEvent("version_history_opened")
   },
 
   versionRestored(versionCount: number): void {
@@ -308,6 +280,17 @@ export const Analytics = {
 
   codeBlockExecuted(language: string): void {
     trackEvent("code_block_executed", { language })
+  },
+
+  codeBlockRunResult(language: string, result: { exitCode: number | null; timedOut: boolean; durationMs: number; artifacts: number; outputLines: number }): void {
+    trackEvent("code_block_run_result", {
+      language,
+      exit_code: result.exitCode,
+      timed_out: result.timedOut,
+      duration_ms: result.durationMs,
+      artifact_count: result.artifacts,
+      output_lines: result.outputLines,
+    })
   },
 
   offlineDetected(): void {

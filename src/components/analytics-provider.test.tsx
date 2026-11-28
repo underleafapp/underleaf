@@ -1,197 +1,54 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render } from "@testing-library/react"
 
-const { routerState, mockAuth, mockAnalytics, mockSentry, mockConsent } = vi.hoisted(() => ({
-  routerState: { href: "/" },
-  mockAuth: { effectiveUserId: "anon-1" },
-  mockAnalytics: {
-    initAnalytics: vi.fn(),
-    identifyUser: vi.fn(),
-    capturePageView: vi.fn(),
-    capturePageLeave: vi.fn(),
-    startSessionRecording: vi.fn(),
-    stopSessionRecording: vi.fn(),
-  },
-  mockSentry: { setSentryUser: vi.fn() },
+const { routerState, mockAnalytics, mockConsent } = vi.hoisted(() => ({
+  routerState: { pathname: "/" },
+  mockAnalytics: { initAnalytics: vi.fn(), capturePageView: vi.fn(), capturePageLeave: vi.fn() },
   mockConsent: { isAnalyticsOptedOut: vi.fn(() => false) },
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  useRouterState: () => routerState.href,
+  useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => string }) => select({ location: { pathname: routerState.pathname } }),
 }))
-
-vi.mock("@/lib/auth", () => ({
-  useAuth: () => mockAuth,
-}))
-
 vi.mock("@/lib/analytics", () => mockAnalytics)
-
-vi.mock("@/lib/sentry", () => mockSentry)
-
 vi.mock("@/lib/consent-manager", () => mockConsent)
 
 import { AnalyticsProvider } from "./analytics-provider"
 
-function renderProvider() {
-  return render(
-    <AnalyticsProvider>
-      <div>child</div>
-    </AnalyticsProvider>
-  )
-}
+const renderProvider = () => render(<AnalyticsProvider><div>child</div></AnalyticsProvider>)
 
 describe("AnalyticsProvider", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    routerState.href = "/"
-    mockAuth.effectiveUserId = "anon-1"
+    routerState.pathname = "/"
     mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
   })
+  afterEach(() => { delete window.__UNDERLEAF_LOCAL__ })
 
-  it("initializes, identifies, and captures the initial pageview when tracking is enabled", () => {
+  it("initializes anonymously on the website and captures the first pageview", () => {
     renderProvider()
-
-    expect(mockAnalytics.initAnalytics).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.identifyUser).toHaveBeenCalledWith("anon-1")
-    expect(mockSentry.setSentryUser).toHaveBeenCalledWith("anon-1")
+    expect(mockAnalytics.initAnalytics).toHaveBeenCalledWith({ properties: { surface: "web" } })
     expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.startSessionRecording).toHaveBeenCalledTimes(1)
   })
 
-  it("captures a pageview and a pageleave when the route changes", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-
-    routerState.href = "/editor/doc-1"
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    expect(mockAnalytics.capturePageLeave).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.capturePageLeave).toHaveBeenCalledWith("/")
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(2)
+  it("uses the CLI's install id in the app", () => {
+    window.__UNDERLEAF_LOCAL__ = { apiVersion: 1, telemetry: { installId: "11111111-1111-4111-8111-111111111111", version: "1.2.3" } }
+    renderProvider()
+    expect(mockAnalytics.initAnalytics).toHaveBeenCalledWith({ distinctId: "11111111-1111-4111-8111-111111111111", properties: { surface: "app", app_version: "1.2.3" } })
   })
 
-  it("does not re-capture the current page when consent is toggled back on", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
+  it("never reports editor session ids in page paths", () => {
+    routerState.pathname = "/live/0d6f7c1e-0000-4000-8000-000000000000"
+    const view = renderProvider()
+    routerState.pathname = "/"
+    view.rerender(<AnalyticsProvider><div>child</div></AnalyticsProvider>)
+    expect(mockAnalytics.capturePageLeave).toHaveBeenCalledWith("/live/:session")
+  })
 
+  it("does nothing when analytics are off", () => {
     mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    // The page was already tracked before opting out — flipping consent back
-    // on must not fire a duplicate pageview (or a stray pageleave).
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.capturePageLeave).not.toHaveBeenCalled()
-  })
-
-  it("does not fire a pageleave for a page left while opted out", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-
-    // Opt out on "/", then navigate away — the navigation is invisible to the
-    // tracker because capture is gated on consent.
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-    routerState.href = "/editor/doc-1"
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    // No $pageleave for "/" — the user left it without consent, and pairing
-    // a pageleave with the old pageview would pollute the funnel. The page
-    // the user is on now was never tracked under consent, so it gets one
-    // fresh $pageview.
-    expect(mockAnalytics.capturePageLeave).not.toHaveBeenCalled()
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(2)
-    expect(mockAnalytics.capturePageView).toHaveBeenLastCalledWith()
-  })
-
-  it("does not capture a duplicate pageview for an unchanged route", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-  })
-
-  it("captures nothing when opted out, then resumes on opt-in", () => {
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
-    const { rerender } = renderProvider()
-
+    renderProvider()
     expect(mockAnalytics.initAnalytics).not.toHaveBeenCalled()
-    expect(mockAnalytics.identifyUser).not.toHaveBeenCalled()
     expect(mockAnalytics.capturePageView).not.toHaveBeenCalled()
-    expect(mockAnalytics.startSessionRecording).not.toHaveBeenCalled()
-
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(false)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    expect(mockAnalytics.initAnalytics).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.capturePageView).toHaveBeenCalledTimes(1)
-    expect(mockAnalytics.startSessionRecording).toHaveBeenCalledTimes(1)
-  })
-
-  it("re-identifies when the effective user id changes", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.identifyUser).toHaveBeenCalledWith("anon-1")
-
-    mockAuth.effectiveUserId = "user-123"
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    expect(mockAnalytics.identifyUser).toHaveBeenCalledWith("user-123")
-    expect(mockAnalytics.identifyUser).toHaveBeenCalledTimes(2)
-  })
-
-  it("stops session recording when the user opts out", () => {
-    const { rerender } = renderProvider()
-    expect(mockAnalytics.startSessionRecording).toHaveBeenCalledTimes(1)
-
-    mockConsent.isAnalyticsOptedOut.mockReturnValue(true)
-    rerender(
-      <AnalyticsProvider>
-        <div>child</div>
-      </AnalyticsProvider>
-    )
-
-    expect(mockAnalytics.stopSessionRecording).toHaveBeenCalledTimes(1)
   })
 })

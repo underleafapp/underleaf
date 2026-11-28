@@ -47,11 +47,10 @@ describe("sentry", () => {
         environment: "production",
         release: "underleaf@1.0.0",
         tracesSampleRate: 0.1,
-        replaysSessionSampleRate: 0.1,
-        replaysOnErrorSampleRate: 1.0,
+        replaysSessionSampleRate: 0,
+        replaysOnErrorSampleRate: 0,
         integrations: [
           { name: "browserTracing" },
-          { name: "replay" },
         ],
       })
     })
@@ -67,7 +66,7 @@ describe("sentry", () => {
         release: "underleaf@1.0.0",
         tracesSampleRate: 1.0,
         replaysSessionSampleRate: 0,
-        replaysOnErrorSampleRate: 1.0,
+        replaysOnErrorSampleRate: 0,
         integrations: [],
       })
     })

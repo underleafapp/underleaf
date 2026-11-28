@@ -3,10 +3,9 @@ export type SnapshotType =
   | "auto_save"
 
 export interface SnapshotData {
-  blocks: StoredSnapshotBlock[]
+  content: unknown[]
   title: string
-  selectedId: string | null
-  pdfOptions: Record<string, unknown>
+  publishing: Record<string, unknown>
   variables?: Array<{ key: string; value: string }>
 }
 
@@ -24,7 +23,7 @@ export interface VersionSnapshot {
   draftId: string
   timestamp: number
   title: string
-  blockCount: number
+  nodeCount: number
   type: SnapshotType
   parentSnapshotId?: string
   label?: string

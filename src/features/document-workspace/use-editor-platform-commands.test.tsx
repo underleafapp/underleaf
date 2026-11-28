@@ -1,0 +1,57 @@
+import { act, renderHook } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { createPlateEditor, ParagraphPlugin } from "platejs/react"
+import { BlockSelectionPlugin } from "@platejs/selection/react"
+import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
+import { EDITOR_ACTIONS } from "@/editor/action-registry"
+import { PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
+import { useEditorPlatformCommands } from "./use-editor-platform-commands"
+
+afterEach(resetDocumentStore)
+
+describe("platform commands on a locked document", () => {
+  it("preserves content through shortcuts and menu actions while allowing export", () => {
+    const editor = createPlateEditor({ plugins: [ParagraphPlugin, BlockSelectionPlugin], value: [
+      { id: "first", type: "p", children: [{ text: "Preserved first block" }] },
+      { id: "second", type: "p", children: [{ text: "Preserved second block" }] },
+    ] })
+    editor.getApi(BlockSelectionPlugin).blockSelection.set("second")
+    const baseline = structuredClone(editor.children)
+    const undo = vi.spyOn(editor, "undo")
+    const redo = vi.spyOn(editor, "redo")
+    const saveNow = vi.fn().mockResolvedValue(true)
+    const setExportOpen = vi.fn()
+    const { result, unmount } = renderHook(() => useEditorPlatformCommands({
+      editor, saveNow, setExportOpen, setVersionHistoryOpen: vi.fn(), setOutlineOpen: vi.fn(),
+    }))
+    act(() => useDocumentStore.getState().setMutationLocked(true))
+    act(() => {
+      result.current.execute(EDITOR_ACTIONS.duplicateBlocks.id)
+      result.current.execute(EDITOR_ACTIONS.moveBlockUp.id)
+      result.current.execute(EDITOR_ACTIONS.moveBlockDown.id)
+      result.current.execute(PLATFORM_COMMAND_IDS.save)
+      result.current.execute(PLATFORM_COMMAND_IDS.undo)
+      result.current.execute(PLATFORM_COMMAND_IDS.redo)
+      result.current.execute(PLATFORM_COMMAND_IDS.exportPdf)
+    })
+    expect(editor.children).toEqual(baseline)
+    expect(saveNow).not.toHaveBeenCalled()
+    expect(undo).not.toHaveBeenCalled()
+    expect(redo).not.toHaveBeenCalled()
+    expect(setExportOpen).toHaveBeenCalledWith(true)
+    unmount()
+  })
+})
+
+describe("version history command", () => {
+  it("opens version history from the canonical command", () => {
+    const editor = createPlateEditor({ plugins: [ParagraphPlugin], value: [{ id: "a", type: "p", children: [{ text: "x" }] }] })
+    const setVersionHistoryOpen = vi.fn()
+    const { result, unmount } = renderHook(() => useEditorPlatformCommands({
+      editor, saveNow: vi.fn(), setExportOpen: vi.fn(), setVersionHistoryOpen, setOutlineOpen: vi.fn(),
+    }))
+    act(() => { result.current.execute(PLATFORM_COMMAND_IDS.versionHistory) })
+    expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)
+    unmount()
+  })
+})

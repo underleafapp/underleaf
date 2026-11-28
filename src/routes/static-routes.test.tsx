@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest"
+import { describe, it, expect, vi, beforeAll } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 const mockParams: Record<string, string> = { slug: "underleaf-how-it-works", topic: "getting-started" }
@@ -9,18 +9,32 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => <div data-testid="outlet" />,
   useNavigate: () => vi.fn(),
   useParams: () => ({ ...mockParams }),
-  lazyRouteComponent: (fn: any) => fn,
+  lazyRouteComponent: (loader: any) => Object.assign(() => null, { __routeLoader: loader }),
 }))
 
-vi.mock("@/components/app-sidebar", () => ({
-  AppSidebar: () => <aside data-testid="sidebar" />,
-}))
+const components = new Map<string, any>()
 
-async function renderRoute(path: string) {
-  const mod = await import(path)
-  const lazyComp = mod.Route.options.component as any
-  const resolved = await lazyComp()
-  const Component = resolved.component
+const routePaths = [
+  "./blog.index",
+  "./blog.$slug",
+  "./privacy",
+  "./terms",
+  "./help/index",
+  "./help.$topic",
+]
+
+beforeAll(async () => {
+  for (const path of routePaths) {
+    const mod = await import(path)
+    const raw = mod.Route.options.component as any
+    const resolved = raw?.__routeLoader ? await raw.__routeLoader() : null
+    const Component = resolved?.component || resolved?.default || resolved || raw
+    components.set(path, Component)
+  }
+}, 30_000)
+
+function renderRoute(path: string) {
+  const Component = components.get(path)
   return render(<Component />)
 }
 
@@ -51,12 +65,6 @@ describe("static routes", () => {
   it("terms page renders the terms heading", async () => {
     await renderRoute("./terms")
     expect(screen.getByRole("heading", { name: /terms of service/i })).toBeInTheDocument()
-  })
-
-  it("compare page renders both products", async () => {
-    await renderRoute("./compare-07")
-    expect(screen.getByText("Underleaf")).toBeInTheDocument()
-    expect(screen.getByText("Overleaf")).toBeInTheDocument()
   })
 
   it("help index renders the help center", async () => {

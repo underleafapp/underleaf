@@ -1,74 +1,76 @@
 import {
-  BookOpenIcon,
   FileTextIcon,
   CodeSimpleIcon,
   CalculatorIcon,
   ChartBarHorizontalIcon,
   TableIcon,
   ImageIcon,
-  BriefcaseIcon,
-  GraduationCapIcon,
-  GitForkIcon,
-  UserIcon,
-  StackSimpleIcon,
   WarningCircleIcon,
   QuotesIcon,
-  BookBookmarkIcon,
   ListNumbersIcon,
   NotePencilIcon,
-  ArrowSquareOutIcon,
-  BooksIcon,
-  LightbulbIcon,
   MinusIcon,
-  ShapesIcon,
+  NetworkIcon,
+  IdentificationCardIcon,
+  UserListIcon,
+  SealCheckIcon,
+  LinkSimpleIcon,
+  BooksIcon,
+  PencilSimpleIcon,
+  ListBulletsIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
+import { BlockSpecimens } from "@/components/landing/block-specimens"
+import { Reveal } from "@/components/landing/motion"
+import type { CSSProperties } from "react"
 
 const BLOCK_TYPES_SHOWCASE = [
-  { id: "cover", icon: BookOpenIcon, title: "Cover Pages", description: "Academic title pages with college name, subject, registration number, and design variants." },
-  { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Markdown editor with callout banners, block quotes, and structured headings." },
-  { id: "code", icon: CodeSimpleIcon, title: "Syntax Highlighting", description: "Multi-language code snippets with line numbers and syntax highlighting." },
-  { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and block equations rendered with publication-grade precision." },
-  { id: "chart", icon: ChartBarHorizontalIcon, title: "Charts & Visuals", description: "Native bar charts built into your canvas, with customizable colors and labels." },
-  { id: "table", icon: TableIcon, title: "Data Tables", description: "Structured data tables with custom headers, cell alignment, and captions." },
-  { id: "contact", icon: UserIcon, title: "Contact Header", description: "Professional header block with name, title, and linked profiles for your resume." },
-  { id: "experience", icon: BriefcaseIcon, title: "Work Experience", description: "Timeline entries with bullet points, descriptions, and technology tags." },
-  { id: "education", icon: GraduationCapIcon, title: "Education", description: "Degree entries with institution, GPA, honors, and relevant coursework." },
-  { id: "project", icon: GitForkIcon, title: "Projects", description: "Portfolio project cards with descriptions, tech stacks, and links." },
-  { id: "structure", icon: StackSimpleIcon, title: "TOC & Appendix", description: "Auto-generated Table of Contents and formatted Appendix sections." },
-  { id: "image", icon: ImageIcon, title: "Image Attachments", description: "Drag-and-drop image uploads with custom sizing, AI captions, and figure styling." },
-  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, danger, and note banners that highlight what matters." },
-  { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Pull quotes with citations and custom accent colors." },
-  { id: "definition", icon: BookBookmarkIcon, title: "Definition Lists", description: "Term/definition pairs for glossaries, in inline or card format." },
-  { id: "lists", icon: ListNumbersIcon, title: "Lists", description: "Full bullet and numbered lists with custom start numbers." },
-  { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Add numbered footnotes anywhere in your document." },
-  { id: "cross-refs", icon: ArrowSquareOutIcon, title: "Cross-References", description: "Link to figures, tables, or sections with automatic numbering." },
-  { id: "bibliography", icon: BooksIcon, title: "Bibliography", description: "Full citations with author, title, DOI, and URL, auto-formatted." },
-  { id: "problem", icon: LightbulbIcon, title: "Problem/Solution", description: "Numbered problems with separate solutions, perfect for assignments." },
-  { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers, and explicit page breaks." },
-  { id: "shapes", icon: ShapesIcon, title: "Shapes", description: "Rectangles, circles, and lines to decorate or annotate." },
+  { id: "cover", icon: IdentificationCardIcon, title: "Cover Pages", description: "Centered, minimal or academic cover layouts with authors, dates and institution details." },
+  { id: "front-matter", icon: UserListIcon, title: "Front Matter", description: "Title, authors, affiliations, abstract and keywords." },
+  { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Headings, formatting and shortcuts as you type." },
+  { id: "math", icon: CalculatorIcon, title: "Math & Equations", description: "Inline and numbered equations that look like they came out of a journal." },
+  { id: "theorem", icon: SealCheckIcon, title: "Theorems & Proofs", description: "Theorems, lemmas, definitions and proofs, numbered for you." },
+  { id: "references", icon: LinkSimpleIcon, title: "Cross-references", description: "Point to any figure, table or equation and the number stays right as things move." },
+  { id: "citations", icon: BooksIcon, title: "Citations & Bibliography", description: "Cite from your library and switch between ten citation styles in a click." },
+  { id: "chart", icon: ChartBarHorizontalIcon, title: "Charts", description: "Charts built from a visual data table, with colors and value labels." },
+  { id: "table", icon: TableIcon, title: "Data Tables", description: "Structured tables with headers, cell alignment and captions." },
+  { id: "image", icon: ImageIcon, title: "Figures & Images", description: "Upload, crop, size and caption images as numbered figures." },
+  { id: "drawing", icon: PencilSimpleIcon, title: "Drawings", description: "Freehand drawings that render as figures in the PDF." },
+  { id: "mermaid", icon: NetworkIcon, title: "Diagrams", description: "Describe a flowchart and get a clean diagram." },
+  { id: "code", icon: CodeSimpleIcon, title: "Code", description: "Syntax highlighting for many languages, with optional line numbers." },
+  { id: "callout", icon: WarningCircleIcon, title: "Callouts", description: "Info, warning, tip, note, success and error banners." },
+  { id: "blockquote", icon: QuotesIcon, title: "Blockquotes", description: "Quotes with an author citation." },
+  { id: "lists", icon: ListBulletsIcon, title: "Lists", description: "Bullet, numbered, task and nested lists with custom start numbers." },
+  { id: "footnotes", icon: NotePencilIcon, title: "Footnotes", description: "Numbered footnotes with rich definitions." },
+  { id: "toc", icon: ListNumbersIcon, title: "Table of Contents", description: "An outline generated from your headings." },
+  { id: "dividers", icon: MinusIcon, title: "Dividers & Page Breaks", description: "Control document flow with spacers, dividers and explicit page breaks." },
 ]
 
 export function BlockLibrary() {
   return (
-    <section className="w-full max-w-5xl mx-auto">
+    <section id="blocks" className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="Every block you need"
-        description="Compose documents, resumes, and reports using 24 specialized, composable block types."
+        title="Everything a paper needs"
+        description="Equations, theorems, citations, figures and charts that number themselves and stay in order, whether you add them or your agent does."
       />
 
-      <div className="mt-10 md:mt-14 flex flex-wrap justify-center gap-2.5">
-        {BLOCK_TYPES_SHOWCASE.map((block) => (
+      <div className="mt-10 md:mt-14">
+        <BlockSpecimens />
+      </div>
+
+      <Reveal className="mt-12 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
+        {BLOCK_TYPES_SHOWCASE.map((block, index) => (
           <div
             key={block.id}
             title={block.description}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-muted/40 text-sm text-foreground/80 hover:bg-accent hover:text-foreground transition-colors cursor-default"
+            className="landing-line flex items-center gap-2.5 text-sm text-foreground/75"
+            style={{ "--line-delay": `${index * 35}ms` } as CSSProperties}
           >
-            <block.icon className="size-4 text-primary shrink-0" weight="regular" />
+            <block.icon className="size-4 shrink-0 text-foreground/50" weight="regular" />
             {block.title}
           </div>
         ))}
-      </div>
+      </Reveal>
     </section>
   )
 }

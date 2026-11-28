@@ -1,6 +1,6 @@
 /* Derived from src/lib/fonts.ts — keep in sync with FONT_CATALOG (enforced
    by src/lib/fonts.test.ts). @font-face declarations so the editor UI can
-   mirror the PDF fonts. Same subsetted files the Typst WASM preloads. */
+   mirror the PDF fonts. Same subsetted files the print view loads. */
 
 @font-face {
   font-family: "Source Serif 4";
@@ -223,6 +223,22 @@
   src: url("/fonts/catalog/ibm-plex-sans/bold-italic.ttf") format("truetype");
   font-weight: 700;
   font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Caveat";
+  src: url("/fonts/catalog/caveat/regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Caveat";
+  src: url("/fonts/catalog/caveat/bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
   font-display: swap;
 }
 

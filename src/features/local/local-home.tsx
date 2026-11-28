@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { FileTextIcon, ListIcon, PlusIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import {
+  createLocalDocument, deleteLocalDocument, downloadFrom, exportUrl, importLocalDocument, inMacApp, listLocalDocuments,
+  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
+} from "./local-home-client"
+import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
+
+const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
+const IMPORTABLE = ".uleaf,.underleaf"
+
+/**
+ * The app's home screen: every document in the library, newest first, plus
+ * the trash. Documents come in and go out as `.uleaf` files.
+ */
+export function LocalHome() {
+  const navigate = useNavigate()
+  const [view, setView] = useState<"documents" | "trash">("documents")
+  const [list, setList] = useState<LocalDocumentList | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [layout, setLayout] = useState<"cards" | "list">(() => (typeof localStorage !== "undefined" && localStorage.getItem("underleaf-home-layout") === "list" ? "list" : "cards"))
+  const cards = layout === "cards"
+  const chooseLayout = (next: "cards" | "list") => { setLayout(next); try { localStorage.setItem("underleaf-home-layout", next) } catch { /* private mode */ } }
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const app = inMacApp()
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    try {
+      setList(await listLocalDocuments({ trashed: view === "trash", ...(signal ? { signal } : {}) }))
+      setError(null)
+    } catch (caught) {
+      if (!signal?.aborted) setError(message(caught))
+    }
+  }, [view])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setList(null)
+    void refresh(controller.signal)
+    // Agents and the CLI change documents too: look again when the window comes back.
+    const onFocus = () => { void refresh() }
+    window.addEventListener("focus", onFocus)
+    return () => { controller.abort(); window.removeEventListener("focus", onFocus) }
+  }, [refresh])
+
+  const go = (url: string) => { void navigate({ to: url }) }
+  const run = async (key: string, action: () => Promise<void>) => {
+    setBusy(key)
+    try { await action() }
+    catch (caught) { toast.error(message(caught)) }
+    finally { setBusy(null) }
+  }
+
+  const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
+  const open = (document: LocalDocument) => run(document.path, async () => go((await openLocalDocument(document.path)).url))
+  const importFiles = (files: FileList | File[]) => run("import", async () => {
+    const chosen = [...files].filter((candidate) => /\.(uleaf|underleaf)$/i.test(candidate.name))
+    if (chosen.length === 0) { toast.error("Choose a .uleaf file."); return }
+    let last: string | undefined
+    for (const candidate of chosen) last = (await importLocalDocument(candidate)).url
+    if (chosen.length === 1 && last) go(last)
+    else { toast.success(`Imported ${chosen.length} documents`); await refresh() }
+  })
+  const trash = (document: LocalDocument) => run(document.path, async () => {
+    await trashLocalDocument(document.path)
+    toast.success(`Moved “${document.title}” to the trash`, { action: { label: "Undo", onClick: () => { void restoreLocalDocument(document.path).then(() => refresh()) } } })
+    await refresh()
+  })
+  const rename = (document: LocalDocument, title: string) => { setRenaming(null); return run(document.path, async () => { await renameLocalDocument(document.path, title); await refresh() }) }
+  const duplicate = (document: LocalDocument) => run(document.path, async () => { await duplicateLocalDocument(document.path); await refresh(); toast.success(`Duplicated “${document.title}”`) })
+  const restore = (document: LocalDocument) => run(document.path, async () => { await restoreLocalDocument(document.path); await refresh() })
+  const destroy = (document: LocalDocument) => run(document.path, async () => {
+    if (!window.confirm(`Delete “${document.title}” for good? This can't be undone.`)) return
+    await deleteLocalDocument(document.path)
+    await refresh()
+  })
+
+  // Native app menu items (File > New Document, Import…) call these.
+  useEffect(() => {
+    const target = window as { underleafHome?: { create(): void; import(): void } }
+    target.underleafHome = { create: () => { void create() }, import: () => picker.current?.click() }
+    return () => { delete target.underleafHome }
+  })
+
+  const trashView = view === "trash"
+  return (
+    <main
+      className="min-h-screen bg-desk text-foreground"
+      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true) } }}
+      onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false) }}
+      onDrop={(event) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) }}
+    >
+      {app ? <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 h-13" /> : null}
+      <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+      <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-14">
+        <header className="mb-8 flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-title text-2xl font-normal">{trashView ? "Trash" : "Your documents"}</h1>
+            {!app && list && !trashView ? <p className="mt-1 truncate text-ui text-muted-foreground">{list.folder}</p> : null}
+          </div>
+          {trashView ? (
+            <Button variant="secondary" onClick={() => setView("documents")}><XIcon className="size-4" />Close trash</Button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
+                <Button variant="ghost" size="icon-sm" aria-label="Card view" aria-pressed={cards} className={cn(cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("cards")}><SquaresFourIcon className="size-4" /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label="List view" aria-pressed={!cards} className={cn(!cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("list")}><ListIcon className="size-4" /></Button>
+              </div>
+              <Button variant="ghost" size="icon-sm" title="Trash" aria-label="Trash" onClick={() => setView("trash")}><TrashIcon className="size-4" /></Button>
+              <Button variant="secondary" onClick={() => picker.current?.click()} disabled={busy !== null}>
+                {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
+                Import
+              </Button>
+              <Button variant="brand" onClick={() => { void create() }} disabled={busy !== null}>
+                {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}
+                New document
+              </Button>
+            </div>
+          )}
+        </header>
+
+        {error ? (
+          <div className="surface-panel p-6 text-ui">
+            <p className="font-medium">The documents could not be listed.</p>
+            <p className="mt-1 text-muted-foreground">{error}</p>
+            <Button className="mt-4" variant="secondary" onClick={() => { void refresh() }}>Try again</Button>
+          </div>
+        ) : !list ? (
+          <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
+        ) : list.files.length === 0 ? (
+          <div className={cn("surface-panel flex flex-col items-center px-6 py-14 text-center", dragging && "ring-2 ring-brand")}>
+            {trashView ? <TrashIcon className="size-8 text-muted-foreground" /> : <FileTextIcon className="size-8 text-muted-foreground" />}
+            <p className="mt-3 font-medium">{trashView ? "The trash is empty" : "No documents yet"}</p>
+            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a .uleaf file, or ask Claude Code or Codex to write one for you.</p> : null}
+          </div>
+        ) : (
+          <ul
+            className={cn(cards ? "grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4" : "surface-panel divide-y divide-line overflow-hidden", dragging && "rounded-xl ring-2 ring-brand")}
+            aria-label={trashView ? "Trash" : "Documents"}
+          >
+            {list.files.map((document) => {
+              const actions: DocumentActions = {
+                trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
+                renaming: renaming === document.path,
+                onOpen: () => { void open(document) },
+                onStartRename: () => setRenaming(document.path),
+                onRename: (title) => { void rename(document, title) },
+                onCancelRename: () => setRenaming(null),
+                onDuplicate: () => { void duplicate(document) },
+                onExport: () => downloadFrom(exportUrl({ path: document.path })),
+                onTrash: () => { void trash(document) },
+                onRestore: () => { void restore(document) },
+                onDestroy: () => { void destroy(document) },
+              }
+              return cards ? <DocumentCard key={document.path} document={document} actions={actions} /> : <DocumentRow key={document.path} document={document} actions={actions} />
+            })}
+          </ul>
+        )}
+        {list?.truncated ? <p className="mt-3 text-xs text-muted-foreground">Showing the 500 most recent documents.</p> : null}
+      </div>
+    </main>
+  )
+}

@@ -1,26 +1,16 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CommandMenuProvider, useRegisterCommands } from "./command-menu"
 import type { ReactNode } from "react"
 
-const { mockTheme, mockDesktop } = vi.hoisted(() => ({
+const { mockTheme } = vi.hoisted(() => ({
   mockTheme: { current: "light", resolved: "light", setTheme: vi.fn() },
-  mockDesktop: { isDesktop: false },
 }))
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
-
-vi.mock("@/lib/draft-storage", () => ({
-  loadDraftMetas: vi.fn().mockResolvedValue([
-    { id: "d1", title: "Draft One", updatedAt: 100, blockCount: 2 },
-    { id: "d2", title: "Draft Two", updatedAt: 200, blockCount: 0 },
-  ]),
-  getMaxDrafts: vi.fn().mockReturnValue(5),
-}))
 
 vi.mock("@/lib/theme-provider", () => ({
   ThemeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -28,24 +18,12 @@ vi.mock("@/lib/theme-provider", () => ({
   useTheme: () => ({ theme: mockTheme.current, setTheme: mockTheme.setTheme, resolvedTheme: mockTheme.resolved }),
 }))
 
-vi.mock("@/lib/desktop-env", () => ({
-  isDesktop: () => mockDesktop.isDesktop,
-}))
-
 describe("CommandMenu", () => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-
   function TestWrapper({ children }: { children: ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>
-        <CommandMenuProvider>{children}</CommandMenuProvider>
-      </QueryClientProvider>
-    )
+    return <CommandMenuProvider>{children}</CommandMenuProvider>
   }
 
-  type FixtureCommand = { id: string; label: string; onSelect: () => void }
+  type FixtureCommand = { id: string; label: string; description?: string; keywords?: string[]; shortcut?: string; onSelect: () => void }
 
   function RegisteringFixture({ commands }: { commands: FixtureCommand[] }) {
     useRegisterCommands("Custom", commands)
@@ -62,8 +40,7 @@ describe("CommandMenu", () => {
   }
 
   afterEach(() => {
-    queryClient.clear()
-    mockDesktop.isDesktop = false
+    localStorage.removeItem("underleaf-command-menu-recent:v1")
     cleanup()
   })
 
@@ -90,8 +67,7 @@ describe("CommandMenu", () => {
     })
   })
 
-  it("hides the Dashboard command on desktop", async () => {
-    mockDesktop.isDesktop = true
+  it("shows the help and navigation commands", async () => {
     render(
       <TestWrapper>
         <div>Content</div>
@@ -99,7 +75,6 @@ describe("CommandMenu", () => {
     )
     await openMenu()
     expect(screen.queryByText("Dashboard")).toBeNull()
-    expect(screen.getByText("New Draft")).toBeDefined()
     expect(screen.getByText("Help")).toBeDefined()
   })
 
@@ -154,7 +129,7 @@ describe("CommandMenu", () => {
     )
     await openMenu()
     await userEvent.keyboard("zzzz")
-    expect(screen.getByText("No results found.")).toBeDefined()
+    expect(await screen.findByText("No results found.")).toBeDefined()
     expect(screen.queryByText("Archive Draft")).toBeNull()
   })
 
@@ -219,18 +194,53 @@ describe("CommandMenu", () => {
     expect(screen.getByText("⇧⌘E")).toBeDefined()
   })
 
-  it("shows recent documents from draft storage", async () => {
+  it("renders command descriptions in the action hub", async () => {
     render(
       <TestWrapper>
-        <div>Content</div>
+        <RegisteringFixture commands={[{ id: "c1", label: "Export PDF", description: "Build and download a PDF", onSelect: () => {} }]} />
       </TestWrapper>,
     )
     await openMenu()
-    await waitFor(() => {
-      expect(screen.getByText("Draft One")).toBeDefined()
-    })
-    expect(screen.getByText("Draft Two")).toBeDefined()
-    expect(screen.getByText("Recent Documents")).toBeDefined()
+    expect(screen.getByText("Build and download a PDF")).toBeDefined()
+  })
+
+  it("promotes selected commands to Suggested and removes their duplicate", async () => {
+    const action = vi.fn()
+    render(
+      <TestWrapper>
+        <RegisteringFixture commands={[{ id: "c1", label: "Archive Draft", onSelect: action }]} />
+      </TestWrapper>,
+    )
+    await openMenu()
+    fireEvent.click(screen.getByText("Archive Draft"))
+    expect(action).toHaveBeenCalledTimes(1)
+
+    await openMenu()
+    expect(screen.getByText("Suggested")).toBeDefined()
+    expect(screen.getAllByText("Archive Draft")).toHaveLength(1)
+  })
+
+  it("deduplicates recent commands and keeps the history capped at eight", async () => {
+    localStorage.setItem(
+      "underleaf-command-menu-recent:v1",
+      JSON.stringify(["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]),
+    )
+    render(
+      <TestWrapper>
+        <RegisteringFixture
+          commands={Array.from({ length: 9 }, (_, index) => ({
+            id: `c${index + 1}`,
+            label: `Command ${index + 1}`,
+            onSelect: () => {},
+          }))}
+        />
+      </TestWrapper>,
+    )
+    await openMenu()
+    fireEvent.click(screen.getByText("Command 1"))
+    expect(JSON.parse(localStorage.getItem("underleaf-command-menu-recent:v1")!)).toEqual([
+      "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+    ])
   })
 
   it("cycles the theme when the theme item is selected", async () => {

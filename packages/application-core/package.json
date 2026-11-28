@@ -1,0 +1,25 @@
+{
+  "name": "@underleaf/application-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./documents": "./src/ports/documents.ts",
+    "./render": "./src/ports/render.ts",
+    "./import": "./src/ports/import.ts",
+    "./markdown": "./src/ports/markdown.ts",
+    "./check": "./src/ports/check.ts",
+    "./runtime": "./src/ports/runtime.ts",
+    "./runtime-workflows": "./src/ports/runtime-workflows.ts",
+    "./operations": "./src/services/operations.ts",
+    "./presets": "./src/services/presets.ts",
+    "./lifecycle": "./src/services/lifecycle.ts",
+    "./read": "./src/services/read.ts",
+    "./errors": "./src/services/errors.ts",
+    "./registry": "./src/registry/documents.ts"
+  },
+  "dependencies": {
+    "@underleaf/contracts": "workspace:*",
+    "@underleaf/document-core": "workspace:*",
+    "zod": "^4.4.3"
+  }
+}

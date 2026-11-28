@@ -1,5 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { useAuthStore } from "@/lib/auth-store"
+import { describe, it, expect, vi, afterEach } from "vitest"
 
 vi.mock("@/lib/image-compression", async () => {
   const actual = await vi.importActual<typeof import("@/lib/image-compression")>("@/lib/image-compression")
@@ -7,10 +6,6 @@ vi.mock("@/lib/image-compression", async () => {
     ...actual,
     compressImage: vi.fn(async (file: File) => file),
   }
-})
-
-beforeEach(() => {
-  useAuthStore.setState({ effectiveUserId: "test-user-id" })
 })
 
 afterEach(() => {
@@ -34,6 +29,7 @@ describe("uploadWithRetry", () => {
   })
 
   it("retries on failure up to maxRetries", async () => {
+    vi.useFakeTimers()
     const mockFetch = vi.fn()
       .mockRejectedValueOnce(new Error("Network error"))
       .mockRejectedValueOnce(new Error("Network error"))
@@ -45,24 +41,34 @@ describe("uploadWithRetry", () => {
 
     const { uploadWithRetry } = await import("./upload-service")
     const file = new File(["data"], "test.png", { type: "image/png" })
-    const result = await uploadWithRetry("key2", file, { type: "draft-image" }, 2)
+    const promise = uploadWithRetry("key2", file, { type: "draft-image" }, 2)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    const result = await promise
 
     expect(result.url).toBe("/api/uploads/key2")
     expect(mockFetch).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
   })
 
   it("throws after exhausting all retries", async () => {
+    vi.useFakeTimers()
     const mockFetch = vi.fn().mockRejectedValue(new Error("Persistent error"))
     vi.stubGlobal("fetch", mockFetch)
 
     const { uploadWithRetry, UploadError } = await import("./upload-service")
     const file = new File(["data"], "test.png", { type: "image/png" })
 
-    await expect(
-      uploadWithRetry("key3", file, { type: "draft-image" }, 1),
-    ).rejects.toThrow(UploadError)
+    const promise = uploadWithRetry("key3", file, { type: "draft-image" }, 1)
+    const assertion = expect(promise).rejects.toThrow(UploadError)
 
+    await vi.advanceTimersByTimeAsync(1000)
+
+    await assertion
     expect(mockFetch).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 
   it("does not retry on AbortError", async () => {
@@ -152,6 +158,34 @@ describe("uploadWithRetry", () => {
 })
 
 describe("uploadBlob", () => {
+  it("rejects a successful response with an incomplete upload envelope", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ url: "/api/uploads/key-missing-type" }),
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadBlob, UploadError } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+    await expect(uploadBlob("key-missing-type", file, { type: "draft-image" })).rejects.toThrow(UploadError)
+  })
+
+  it("wraps malformed successful JSON in UploadError", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new SyntaxError("unexpected end of JSON input")),
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const { uploadBlob, UploadError } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+
+    const error = await uploadBlob("key-invalid-json", file, { type: "draft-image" }).catch((value: unknown) => value)
+    expect(error).toBeInstanceOf(UploadError)
+    expect(error).toMatchObject({ message: "Upload returned an invalid response" })
+  })
+
   it("throws UploadError on non-ok response with error body", async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
@@ -280,6 +314,35 @@ describe("uploadBlob", () => {
     expect(onProgress).toHaveBeenNthCalledWith(2, 100)
   })
 
+  it("rejects an XHR status 0 instead of leaving the upload pending", async () => {
+    class FailedXHR {
+      timeout = 0
+      withCredentials = false
+      status = 0
+      statusText = ""
+      responseText = ""
+      upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null }
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      onabort: (() => void) | null = null
+      ontimeout: (() => void) | null = null
+      open() {}
+      setRequestHeader() {}
+      send() {
+        this.onload?.()
+      }
+      getResponseHeader() { return null }
+      abort() {}
+    }
+    vi.stubGlobal("XMLHttpRequest", FailedXHR)
+
+    const { uploadBlob, UploadError } = await import("./upload-service")
+    const file = new File(["data"], "test.png", { type: "image/png" })
+
+    await expect(uploadBlob("key-xhr-status-0", file, { type: "chat-image", onProgress: vi.fn() }))
+      .rejects.toBeInstanceOf(UploadError)
+  })
+
   it("transcodes decodable HEIC to JPEG before uploading", async () => {
     const { compressImage } = await import("@/lib/image-compression")
     vi.mocked(compressImage).mockResolvedValueOnce(
@@ -335,7 +398,7 @@ describe("uploadBlob", () => {
     const [, req] = mockFetch.mock.calls[0]
     expect(req.headers["x-draft-id"]).toBe("draft-42")
     expect(req.headers["x-upload-type"]).toBe("draft-image")
-    expect(req.headers["x-user-id"]).toBe("test-user-id")
+    expect(req.headers["x-user-id"]).toBeUndefined()
   })
 })
 

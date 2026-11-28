@@ -1,0 +1,121 @@
+name: CLI release
+
+# Push a tag like `cli-v1.2.3` (or run manually) to build the single-file
+# executable on every platform, smoke-test it, and publish it to npm as
+# `underleaf` plus one `underleaf-<os>-<cpu>` package per platform. The
+# install scripts (public/install.sh, public/install.ps1) and `underleaf update`
+# download from those npm packages.
+#
+# Needs the repository secret NPM_TOKEN (an npm automation token that can
+# publish `underleaf` and `underleaf-*`).
+
+on:
+  push:
+    tags: ['cli-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. 1.2.3'
+        required: true
+      dry_run:
+        description: 'Build and pack everything but do not publish'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          version="${{ github.event.inputs.version }}"
+          if [ -z "$version" ]; then version="${GITHUB_REF_NAME#cli-v}"; fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Not a semver version: $version" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: bun-darwin-arm64, package: underleaf-darwin-arm64, exe: underleaf }
+          - { runner: macos-15-intel, target: bun-darwin-x64, package: underleaf-darwin-x64, exe: underleaf }
+          - { runner: ubuntu-24.04, target: bun-linux-x64, package: underleaf-linux-x64, exe: underleaf }
+          - { runner: ubuntu-24.04-arm, target: bun-linux-arm64, package: underleaf-linux-arm64, exe: underleaf }
+          - { runner: windows-2025, target: bun-windows-x64, package: underleaf-win32-x64, exe: underleaf.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+      - run: bun install --frozen-lockfile
+      - name: Build the web editor that the binary embeds
+        run: bun run build
+      - name: Build the executable
+        shell: bash
+        env:
+          UNDERLEAF_REQUIRE_EDITOR: '1'
+        run: bun scripts/build-cli-binary.mjs --target ${{ matrix.target }} --version ${{ needs.version.outputs.version }} --outfile "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+      - name: Ad-hoc sign (macOS; no notarization)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --sign - "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+          codesign --verify --verbose "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+      - name: Smoke-test the executable
+        shell: bash
+        run: |
+          reported=$("binaries/${{ matrix.package }}/${{ matrix.exe }}" --version)
+          test "$reported" = "${{ needs.version.outputs.version }}"
+          node scripts/smoke-cli-binary.mjs "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: binaries/${{ matrix.package }}/${{ matrix.exe }}
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v7
+        with:
+          path: binaries
+      - name: Assemble npm packages
+        run: node scripts/npm-cli-packages.mjs --version ${{ needs.version.outputs.version }} --binaries binaries --out release-npm
+      - name: Publish (platform packages first, then underleaf)
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}
+        run: |
+          version="${{ needs.version.outputs.version }}"
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          for dir in release-npm/underleaf-* release-npm/underleaf; do
+            name=$(node -p "require('./$dir/package.json').name")
+            # Re-running a release skips what is already published.
+            if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; continue; fi
+            # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
+            npm publish "./$dir" --access public --tag "$tag" --provenance $DRY_RUN
+          done

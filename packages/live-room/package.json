@@ -1,0 +1,22 @@
+{
+  "name": "@underleaf/live-room",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./document": "./src/document.ts",
+    "./block-diff": "./src/block-diff.ts",
+    "./id-repair": "./src/id-repair.ts",
+    "./room": "./src/room.ts",
+    "./protocol": "./src/protocol.ts",
+    "./client": "./src/client.ts",
+    "./test-fixtures": "./src/test-fixtures.ts"
+  },
+  "dependencies": {
+    "@slate-yjs/core": "1.0.2",
+    "@underleaf/document-core": "workspace:*",
+    "lib0": "^0.2.119",
+    "slate": "0.126.2",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  }
+}

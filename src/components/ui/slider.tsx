@@ -26,7 +26,7 @@ function WidthSlider({
       {...props}
     >
       <div className="flex items-center justify-between mb-1">
-        <span className="text-[11px] text-muted-foreground">{value}{suffix}</span>
+        <span className="text-2xs text-muted-foreground">{value}{suffix}</span>
       </div>
       <SliderPrimitive.Control className="relative flex items-center h-7">
         <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-muted">

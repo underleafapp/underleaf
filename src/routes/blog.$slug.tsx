@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, BookOpenIcon, ListBulletsIcon } from "@phosphor-icons/react"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useMemo } from "react"
 import { motion, AnimatePresence } from "motion/react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -31,7 +31,10 @@ function BlogPostPage() {
   const { slug } = useParams({ from: "/blog/$slug" })
   const post = getBlogPost(slug)
 
-  const toc = (post ? extractHeadings(post.blocks) : [])
+  // `extractHeadings` returns a new array. Keep it stable for a given post so
+  // the route-change effect does not reset the active section after every
+  // scroll-driven state update.
+  const toc = useMemo(() => post ? extractHeadings(post.blocks) : [], [post])
   const tocRef = useRef(toc)
   useEffect(() => { tocRef.current = toc }, [toc])
 

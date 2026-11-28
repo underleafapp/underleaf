@@ -2,6 +2,13 @@ name: Web
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -11,18 +18,24 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.2
+          bun-version: 1.4.4
 
       - run: bun install --frozen-lockfile
 
       - run: bun run typecheck
 
-      - run: bun run test:run
+      - name: Validate test inventory and run all test tiers
+        run: bun run test:tiers
+
+      - name: Check architecture guardrails
+        run: bun run check:architecture
 
       - run: bun run build
         env:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+
+      - run: bun run check:bundle
 
       - uses: actions/upload-artifact@v7
         with:
@@ -40,7 +53,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.2.2
+          bun-version: 1.4.4
 
       - uses: actions/download-artifact@v8
         with:

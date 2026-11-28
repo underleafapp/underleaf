@@ -1,6 +1,7 @@
 "use client"
 
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react"
+import { useReducedMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 export type FluidGradientTextProps = {
@@ -25,6 +26,7 @@ export function FluidGradientText({
   svgViewBoxHeight = 300,
   className,
 }: FluidGradientTextProps) {
+  const reducedMotion = useReducedMotion()
   const mouseX = useMotionValue(0.5)
   const mouseY = useMotionValue(0.5)
 
@@ -39,12 +41,14 @@ export function FluidGradientText({
   })
 
   const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (reducedMotion) return
     const rect = event.currentTarget.getBoundingClientRect()
     mouseX.set((event.clientX - rect.left) / rect.width)
     mouseY.set((event.clientY - rect.top) / rect.height)
   }
 
   const handleMouseLeave = () => {
+    if (reducedMotion) return
     mouseX.set(0.5)
     mouseY.set(0.5)
   }
@@ -67,8 +71,8 @@ export function FluidGradientText({
         <defs>
           <motion.linearGradient
             id="fluid_pixel_gradient"
-            x1={springX}
-            y1={springY}
+            x1={reducedMotion ? svgViewBoxWidth / 2 : springX}
+            y1={reducedMotion ? svgViewBoxHeight / 2 : springY}
             x2={svgViewBoxWidth / 2}
             y2={svgViewBoxHeight}
             gradientUnits="userSpaceOnUse"

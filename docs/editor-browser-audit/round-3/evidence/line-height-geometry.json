@@ -1,0 +1,221 @@
+[
+  {
+    "view": [
+      0,
+      0,
+      595.2756,
+      841.8898
+    ],
+    "items": [
+      {
+        "str": "First baseline",
+        "dir": "ltr",
+        "width": 64.77900000000001,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          763.5106
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          744.9976
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "Second baseline",
+        "dir": "ltr",
+        "width": 75.229,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          744.9976
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          726.4846
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "Third baseline",
+        "dir": "ltr",
+        "width": 69.157,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          726.4846
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          705.7716
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "Fourth baseline",
+        "dir": "ltr",
+        "width": 74.206,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          705.7716
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          676.2586
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "Fifth baseline",
+        "dir": "ltr",
+        "width": 65.615,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          676.2586
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          646.7456
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "Sixth baseline",
+        "dir": "ltr",
+        "width": 66.99,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          70.86614,
+          646.7456
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      },
+      {
+        "str": "",
+        "dir": "ltr",
+        "width": 0,
+        "height": 0,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          294.8878,
+          42.093323
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": true
+      },
+      {
+        "str": "1",
+        "dir": "ltr",
+        "width": 5.5,
+        "height": 11,
+        "transform": [
+          11,
+          0,
+          0,
+          11,
+          294.8878,
+          42.093323
+        ],
+        "fontName": "g_d1_f1",
+        "hasEOL": false
+      }
+    ],
+    "annotations": []
+  }
+]

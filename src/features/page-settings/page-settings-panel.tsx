@@ -1,0 +1,114 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AgentTab } from '@/features/local-agent/agent-tab';
+import { cn } from '@/lib/utils';
+import { FormatTab } from './format-tab';
+import { InfoTab } from './info-tab';
+import { InsertTab } from './insert-tab';
+import { PageTab } from './page-tab';
+import { StyleTab } from './style-tab';
+
+const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
+const PANEL_TAB_KEY = 'underleaf:panel-tab';
+/** Below this the panel would squeeze the page too far: it opens as a sheet instead. */
+export const PAGE_SETTINGS_DOCK_QUERY = '(min-width: 1024px)';
+/** Width the docked panel takes from the desk, for anything laid out beside it. */
+export const PAGE_SETTINGS_PANEL_PX = 340;
+
+export const PANEL_TABS = [
+  { id: 'agent', label: 'Agent' },
+  { id: 'insert', label: 'Insert' },
+  { id: 'format', label: 'Format' },
+  { id: 'style', label: 'Style' },
+  { id: 'page', label: 'Page' },
+  { id: 'info', label: 'Info' },
+] as const;
+export type PanelTab = (typeof PANEL_TABS)[number]['id'];
+
+/** Whether the page panel is shown, remembered between documents. Closed by default. */
+export function usePageSettingsOpen(): [boolean, (next: boolean | ((current: boolean) => boolean)) => void] {
+  return useStoredState(PANEL_OPEN_KEY, false, (stored) => stored === 'true');
+}
+
+/** The panel's open tab, remembered between documents. */
+export function usePanelTab(): [PanelTab, (next: PanelTab) => void] {
+  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'style', (stored) => PANEL_TABS.find((candidate) => candidate.id === stored)?.id ?? 'style');
+  return [tab, setTab];
+}
+
+function useStoredState<T>(key: string, fallback: T, parse: (stored: string | null) => T): [T, (next: T | ((current: T) => T)) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      return parse(window.localStorage.getItem(key));
+    } catch {
+      return fallback;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, String(value));
+    } catch {
+      // Private windows: the choice lasts for this visit only.
+    }
+  }, [key, value]);
+  return [value, setValue];
+}
+
+/**
+ * The column beside the page, in tabs: insert blocks, format the text at the
+ * caret, the document's style and page setup, and counts. Style and Page write
+ * `publishing` on the document, so the page and the PDF change together.
+ * Docked flush to the right of the desk in a wide window (closed from the header), or the body of a sheet.
+ * Render inside `<Plate>`: Insert, Format and Info work on the editor.
+ *
+ * With `agentSessionId` (a file opened with `underleaf open`) it leads with
+ * the Agent tab, which hands requests to Claude Code or Codex on this computer.
+ */
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = false, className, style }: {
+  tab: PanelTab;
+  onTabChange: (tab: PanelTab) => void;
+  agentSessionId?: string;
+  /** In a sheet, whose close button sits in the top right corner beside the tabs. */
+  inSheet?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const tabs = agentSessionId ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
+  const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'style';
+  return (
+    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
+      <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
+        <div className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet && 'pr-11')}>
+          {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
+          <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-0 group-data-horizontal/tabs:h-7">
+            {tabs.map((candidate) => (
+              <TabsTrigger
+                key={candidate.id}
+                value={candidate.id}
+                className="h-full rounded-md border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
+              >
+                {candidate.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        {tabs.map((candidate) => (
+          <TabsContent
+            key={candidate.id}
+            value={candidate.id}
+            // The agent tab scrolls its own transcript and keeps its composer pinned.
+            className={candidate.id === 'agent' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
+          >
+            {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
+            {candidate.id === 'insert' && <InsertTab />}
+            {candidate.id === 'format' && <FormatTab />}
+            {candidate.id === 'style' && <StyleTab />}
+            {candidate.id === 'page' && <PageTab />}
+            {candidate.id === 'info' && <InfoTab />}
+          </TabsContent>
+        ))}
+      </Tabs>
+    </aside>
+  );
+}

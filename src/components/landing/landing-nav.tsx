@@ -1,21 +1,27 @@
 import { Link } from "@tanstack/react-router"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
-interface LandingNavProps {
-  onSignIn: () => void
-}
-
-export function LandingNav({ onSignIn }: LandingNavProps) {
+export function LandingNav() {
   return (
-    <nav className="relative z-10 flex items-center justify-between w-full max-w-5xl px-6 py-4 md:py-6 mx-auto">
+    <nav className="relative z-10 flex items-center justify-between w-full max-w-6xl px-6 py-4 md:py-6 mx-auto">
       <Link to="/" className="flex items-center gap-2">
         <img src="/underleaf-icon.png" alt="Underleaf" className="h-6" />
         <span className="text-base font-medium tracking-tight">Underleaf</span>
       </Link>
-      <div className="flex items-center gap-3">
-        <Button className="h-9 px-5 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]" onClick={onSignIn}>
-          Sign in
-        </Button>
+      <div className="flex items-center gap-4">
+        <div className="hidden md:flex items-center gap-5 text-xs font-medium text-muted-foreground">
+          <a href="#ai" className="hover:text-foreground transition-colors">Agents</a>
+          <a href="#blocks" className="hover:text-foreground transition-colors">Blocks</a>
+          <a href="#together" className="hover:text-foreground transition-colors">Features</a>
+          <a href="#templates" className="hover:text-foreground transition-colors">Templates</a>
+        </div>
+        <a
+          href="#install"
+          className={cn(buttonVariants(), "h-9 px-5 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]")}
+        >
+          Install
+        </a>
       </div>
     </nav>
   )

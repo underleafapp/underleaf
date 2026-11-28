@@ -1,0 +1,12 @@
+{
+  "pickerAllowsMultiple": true,
+  "imagesBeforePicker": 2,
+  "imagesAfterTwoFileUpload": 4,
+  "imagesAfterOneUndo": 2,
+  "placeholderAfterUndo": 1,
+  "imagesAfterOneRedo": 4,
+  "resizeMin": 92,
+  "resizeMax": 592,
+  "widthAfterHome": 92,
+  "oneUploadStartPerFile": "verified by mounted component regression"
+}

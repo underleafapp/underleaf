@@ -1,13 +1,23 @@
 import { getApiUrl } from "@/lib/api-url"
-import { useAuthStore } from "@/lib/auth-store"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
+import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
-export type UploadType = "draft-image" | "chat-image"
+export type UploadType = "draft-image" | "chat-image" | "chat-attachment"
 
 export interface UploadResult {
   url: string
   contentType: string
   key: string
+}
+
+function parseUploadResult(value: unknown): UploadResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  const body = value as Record<string, unknown>
+  return typeof body.url === "string" && body.url.length > 0
+    && typeof body.contentType === "string" && body.contentType.length > 0
+    && typeof body.key === "string" && body.key.length > 0
+    ? { url: body.url, contentType: body.contentType, key: body.key }
+    : null
 }
 
 export interface UploadOptions {
@@ -19,28 +29,39 @@ export interface UploadOptions {
   timeoutMs?: number
 }
 
-export class UploadError extends Error {
+export class UploadError extends UploadDomainError {
   constructor(message: string, public readonly status?: number, public readonly cause?: unknown) {
-    super(message)
+    const code: UploadErrorCode = status === 413
+      ? "UPLOAD_TOO_LARGE"
+      : status === 415
+        ? "UPLOAD_UNSUPPORTED"
+        : message.toLowerCase().includes("abort")
+          ? "UPLOAD_ABORTED"
+          : "UPLOAD_FAILED"
+    super(code, message, { status, cause, retryable: status === 429 || (status !== undefined && status >= 500) })
     this.name = "UploadError"
   }
 }
 
 const DEFAULT_TIMEOUT_MS = 60_000
 
-// These statuses are permanent — retrying will always fail. Only network
-// errors, 429 (rate limit), and 5xx are worth retrying.
-const PERMANENT_STATUSES = new Set([400, 401, 403, 404, 409, 413, 415])
+function isAbortLike(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError"
+    || !!err && typeof err === "object" && (err as { name?: unknown }).name === "AbortError"
+}
 
+// Only network errors, 429 (rate limit), and 5xx are worth retrying.
+// Other 4xx responses are client/request failures and retrying the same
+// upload cannot make them succeed.
 function isRetryableError(err: unknown): boolean {
   if (err instanceof UploadError && err.status != null) {
-    return !PERMANENT_STATUSES.has(err.status)
+    return err.status === 429 || err.status >= 500
   }
   return true
 }
 
 async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<File> {
-  if (!opts.compress) return file
+  if (!opts.compress || !file.type.startsWith("image/")) return file
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
   if (!isHeicFile(file) && file.size < 100 * 1024) return file
 
@@ -52,23 +73,25 @@ async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<Fi
   try {
     if (isHeicFile(file)) {
       // Native support only: when the browser can decode HEIC it is
-      // transcoded to JPEG so raw HEIC never reaches storage (Typst and
-      // previews can't render it). Browsers that can't decode HEIC are
+      // transcoded to JPEG so raw HEIC never reaches storage (browsers and
+      // the print view can't render it). Browsers that can't decode HEIC are
       // rejected instead of uploading an undecodable blob.
       return await compressImage(file, { ...compressOpts, format: "image/jpeg", strict: true, keepWhenLarger: true })
     }
     return await compressImage(file, compressOpts)
-  } catch {
-    throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
+  } catch (err) {
+    if (isHeicFile(file)) {
+      throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
+    }
+    throw err
   }
 }
 
 function buildHeaders(type: UploadType, file: File, draftId?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": file.type || "application/octet-stream",
-    "x-user-id": useAuthStore.getState().effectiveUserId,
     "x-upload-type": type,
-    "x-filename": file.name,
+    "x-filename": encodeURIComponent(file.name),
   }
   if (type === "draft-image" && draftId) {
     headers["x-draft-id"] = draftId
@@ -85,23 +108,58 @@ async function putWithProgress(
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
   if (!onProgress && !signal) {
+    const controller = new AbortController()
+    let requestSignal: AbortSignal | undefined
+    try {
+      // Some fetch interceptors (notably the Node/MSW bridge) reject a
+      // cross-realm AbortSignal. Keep the timeout fallback there while using
+      // native cancellation in browsers.
+      if (typeof Request === "function") {
+        new Request(url, { signal: controller.signal })
+        requestSignal = controller.signal
+      }
+    } catch {
+      requestSignal = undefined
+    }
     return new Promise<Response>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let settled = false
+      let timedOut = false
+      const timeout = setTimeout(() => {
+        timedOut = true
+        if (requestSignal) controller.abort()
+        settled = true
         reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
       }, timeoutMs)
-      fetch(url, { method: "PUT", headers, body, credentials: "same-origin" })
+      fetch(url, { method: "PUT", headers, body, credentials: "same-origin", ...(requestSignal ? { signal: requestSignal } : {}) })
         .then((res) => {
-          clearTimeout(timer)
+          clearTimeout(timeout)
+          if (settled) return
+          settled = true
           resolve(res)
         })
         .catch((err) => {
-          clearTimeout(timer)
-          reject(err)
+          clearTimeout(timeout)
+          if (settled) return
+          settled = true
+          reject(isAbortLike(err) && timedOut
+            ? new UploadError(`Upload timed out after ${timeoutMs / 1000}s`, undefined, err)
+            : err)
         })
     })
   }
 
   return new Promise((resolve, reject) => {
+    let settled = false
+    const succeed = (response: Response) => {
+      if (settled) return
+      settled = true
+      resolve(response)
+    }
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
     xhr.timeout = timeoutMs
@@ -118,21 +176,33 @@ async function putWithProgress(
     }
 
     xhr.onload = () => {
-      const resp = new Response(xhr.responseText, {
-        status: xhr.status,
-        statusText: xhr.statusText,
-        headers: { "Content-Type": xhr.getResponseHeader("Content-Type") ?? "" },
-      })
-      resolve(resp)
+      // XHR uses status 0 when the request never received an HTTP response
+      // (for example a DNS failure or a blocked CORS request). `Response`
+      // rejects status 0, so handle it before constructing the wrapper or the
+      // callback would throw and leave the upload promise pending forever.
+      if (xhr.status === 0) {
+        fail(new UploadError("Network error"))
+        return
+      }
+      try {
+        const resp = new Response(xhr.responseText, {
+          status: xhr.status,
+          statusText: xhr.statusText,
+          headers: { "Content-Type": xhr.getResponseHeader("Content-Type") ?? "" },
+        })
+        succeed(resp)
+      } catch (error) {
+        fail(new UploadError("Upload response could not be read", xhr.status, error))
+      }
     }
 
-    xhr.onerror = () => reject(new UploadError("Network error"))
-    xhr.onabort = () => reject(new DOMException("Upload aborted", "AbortError"))
-    xhr.ontimeout = () => reject(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
+    xhr.onerror = () => fail(new UploadError("Network error"))
+    xhr.onabort = () => fail(new DOMException("Upload aborted", "AbortError"))
+    xhr.ontimeout = () => fail(new UploadError(`Upload timed out after ${timeoutMs / 1000}s`))
 
     if (signal) {
       if (signal.aborted) {
-        xhr.abort()
+        fail(new DOMException("Upload aborted", "AbortError"))
         return
       }
       signal.addEventListener("abort", () => xhr.abort(), { once: true })
@@ -159,7 +229,7 @@ export async function uploadBlob(
   try {
     res = await putWithProgress(url, processed, headers, options.onProgress, options.signal, options.timeoutMs)
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
+    if (isAbortLike(err)) {
       throw err
     }
     if (err instanceof UploadError) {
@@ -175,14 +245,22 @@ export async function uploadBlob(
   if (!res.ok) {
     let errorMessage = `Failed to upload file (${res.status})`
     try {
-      const body = await res.json() as Record<string, unknown>
-      if (body.error) errorMessage = String(body.error)
+      const body: unknown = await res.json()
+      if (body && typeof body === "object" && !Array.isArray(body)) {
+        const record = body as Record<string, unknown>
+        if (typeof record.error === "string") errorMessage = record.error
+      }
     } catch {}
     throw new UploadError(errorMessage, res.status)
   }
 
-  const data = await res.json() as UploadResult
-  if (!data.url || typeof data.url !== "string") {
+  let data: UploadResult | null
+  try {
+    data = parseUploadResult(await res.json())
+  } catch (error) {
+    throw new UploadError("Upload returned an invalid response", res.status, error)
+  }
+  if (!data) {
     throw new UploadError("Upload succeeded but no URL returned")
   }
 
@@ -200,7 +278,7 @@ export async function uploadWithRetry(
     try {
       return await uploadBlob(key, file, options)
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+      if (isAbortLike(err)) {
         throw err
       }
       if (!isRetryableError(err)) {
@@ -208,7 +286,22 @@ export async function uploadWithRetry(
       }
       lastError = err
       if (attempt < maxRetries) {
-        await new Promise(r => setTimeout(r, (attempt + 1) * 1000))
+        await new Promise<void>((resolve, reject) => {
+          if (options.signal?.aborted) {
+            reject(new DOMException("Upload aborted", "AbortError"))
+            return
+          }
+          let timer: ReturnType<typeof setTimeout>
+          const onAbort = () => {
+            clearTimeout(timer)
+            reject(new DOMException("Upload aborted", "AbortError"))
+          }
+          timer = setTimeout(() => {
+            options.signal?.removeEventListener("abort", onAbort)
+            resolve()
+          }, (attempt + 1) * 1000)
+          options.signal?.addEventListener("abort", onAbort, { once: true })
+        })
       }
     }
   }
