@@ -79,8 +79,8 @@
     "@sindresorhus/slugify": "^3.0.0",
     "@slate-yjs/core": "1.0.2",
     "@tailwindcss/typography": "^0.5.20",
-    "@tailwindcss/vite": "^4.3.2",
-    "@tanstack/react-router": "^1.114.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-router": "^1.170.46",
     "@tesseract.js-data/eng": "1.0.0",
     "@types/turndown": "^5.0.6",
     "@udecode/cn": "^52.3.4",
@@ -155,7 +155,9 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
-    "@tanstack/router-plugin": "^1.114.0",
+    "@babel/core": "^8.1.4",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tanstack/router-plugin": "^1.170.0",
     "@testing-library/jest-dom": "^6",
     "@testing-library/react": "^16",
     "@testing-library/user-event": "^14",
@@ -166,8 +168,8 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@types/unist": "^3.0.3",
-    "@vitejs/plugin-react": "^4.4.1",
-    "@vitest/coverage-v8": "^3",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.4.21",
     "babel-plugin-react-compiler": "^1.0.0",
     "esbuild": "^0.28.1",
@@ -177,8 +179,8 @@
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.6",
     "typescript": "^7.0.2",
-    "vite": "^6.3.5",
-    "vitest": "^3"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "@napi-rs/canvas": "1.0.11"

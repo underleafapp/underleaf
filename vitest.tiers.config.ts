@@ -5,7 +5,7 @@ import path from "node:path"
 // A custom `exclude` replaces Vitest's defaults, which keep node_modules out;
 // Bun 1.4 links workspace dependencies into packages/*/node_modules.
 const alias = [
-  { find: "@", replacement: path.resolve(__dirname, "./src") },
+  { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
 ]
 
 const pipelineFiles = [
@@ -19,7 +19,6 @@ const maxWorkers = Number(process.env.VITEST_MAX_WORKERS) || 2
 const shared = {
   globals: true,
   maxWorkers,
-  minWorkers: 1,
   // A few WASM/editor characterization tests perform real async scheduling.
   // Keep the tier runner deterministic under CI contention without changing
   // the default Vitest timeout used by the compatibility config.

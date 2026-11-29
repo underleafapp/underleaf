@@ -8,7 +8,7 @@ Local-first AI document editor, launched from the CLI and running on the person'
 |---|---|
 | Package mgr | bun (v1.2.2, `bun.lock`) |
 | Lang | TypeScript (strict, `src/` only) |
-| Build | Vite 6 + React 19 + Tailwind CSS v4 |
+| Build | Vite 8 (Rolldown) + React 19 (React Compiler via Babel) + Tailwind CSS v4 |
 | Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
 | API | The local editor server in the CLI process (`packages/runtime-node/src/local-editor/`) |
 | Storage | `.underleaf` files on disk (V2 JSON), history in `.<name>.history/` beside each file |

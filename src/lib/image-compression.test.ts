@@ -28,7 +28,7 @@ const { mockImage, triggerImageLoad, triggerImageError } = vi.hoisted(() => {
 })
 
 beforeAll(() => {
-  vi.stubGlobal("Image", vi.fn(() => {
+  vi.stubGlobal("Image", vi.fn(function () {
     mockImage.onload = null
     mockImage.onerror = null
     mockImage.src = ""
