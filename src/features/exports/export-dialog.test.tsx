@@ -6,10 +6,9 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { buildPrintView, printDocument, plateToDocxBlob, exportMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
+const { buildPrintView, printDocument, exportMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
   buildPrintView: vi.fn(),
   printDocument: vi.fn(async () => undefined),
-  plateToDocxBlob: vi.fn(),
   exportMarkdown: vi.fn(() => '# Report'),
   plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
   downloadBlob: vi.fn(),
@@ -19,7 +18,6 @@ vi.mock('@/editor/export/print/print-view', () => ({
   buildPrintView,
   printDocument,
 }))
-vi.mock('@/editor/export/docx', () => ({ plateToDocxBlob }))
 vi.mock('@/editor/export/markdown', () => ({ underleafMarkdown: { exportDocument: exportMarkdown } }))
 vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
@@ -52,7 +50,6 @@ describe('ExportDialog', () => {
     })
     buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })
     printDocument.mockClear()
-    plateToDocxBlob.mockResolvedValue(new Blob(['docx']))
     downloadBlob.mockClear()
     vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
   })
@@ -97,19 +94,9 @@ describe('ExportDialog', () => {
     ), { timeout: 1000 })
   })
 
-  it('exposes only orientation for Word and defaults to portrait', async () => {
-    const user = userEvent.setup()
+  it('does not offer Word export', () => {
     renderDialog()
-
-    await user.click(screen.getByRole('radio', { name: 'Word' }))
-
-    expect(screen.getByRole('radio', { name: 'Portrait' })).toHaveAttribute('aria-checked', 'true')
-    await user.click(screen.getByRole('radio', { name: 'Landscape' }))
-    await user.click(screen.getByRole('button', { name: /Export Word/i }))
-    await waitFor(() => expect(plateToDocxBlob).toHaveBeenCalledWith(
-      editor.children,
-      expect.objectContaining({ orientation: 'landscape' })
-    ))
+    expect(screen.queryByRole('radio', { name: 'Word' })).not.toBeInTheDocument()
   })
 
   it('shows, copies and downloads Markdown', async () => {

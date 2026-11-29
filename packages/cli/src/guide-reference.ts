@@ -52,7 +52,7 @@ or let a coding agent write them for you.
 
      underleaf preview --target file:my-report-1a2b.underleaf --watch
 
-6. Make the PDF (or DOCX, HTML, Markdown, PNG):
+6. Make the PDF (or HTML, Markdown, PNG):
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
@@ -162,7 +162,8 @@ DISCOVERY
   underleaf schemas get --node-type table     Exact properties of one block type.
   underleaf fonts list                        Bundled fonts (use their IDs in publishing).
   underleaf formats list                      Render formats and their options.
-  underleaf presets list                      Publishing presets.
+  underleaf presets list                      Margin presets and styles.
+  underleaf styles list                       Styles, built-in and saved.
 
 TARGETS
 

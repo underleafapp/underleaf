@@ -5,11 +5,12 @@ import { spawn } from "node:child_process"
 import { createPreviewWriter, previewPathFor } from "@underleaf/runtime-node/render/preview-writer"
 import { startLivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
 import type { RenderFormat } from "@underleaf/application-core/render"
+import { RENDER_FORMATS, RENDER_FORMATS_TEXT } from "@underleaf/contracts/render-formats"
 import type { CliCommandHandler } from "../context"
 import { CliInputError, flagBoolean, flagValue, numericFlag, requiredFlag } from "../arguments"
 import { parseDocumentTarget, readJsonInput, resolveCliOutputPath } from "../helpers"
 
-const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"])
+const RENDER_FORMAT_SCHEMA = z.enum(RENDER_FORMATS)
 
 export const renderCommands: Readonly<Record<string, CliCommandHandler>> = {
   export: async ({ runtime, args, signal, io }) => startRender(runtime, args, signal, io.writeStderr.bind(io), "pdf"),
@@ -40,7 +41,7 @@ async function startRender(
   const target = parseDocumentTarget(args)
   const formatInput = flagValue(args, "format") ?? defaultFormat
   const format = RENDER_FORMAT_SCHEMA.safeParse(formatInput)
-  if (!format.success) throw new CliInputError("Format must be pdf, png, html, markdown, docx, latex, web, slides, or email.")
+  if (!format.success) throw new CliInputError(`Format must be ${RENDER_FORMATS_TEXT}.`)
   const optionsFile = flagValue(args, "options")
   const options = optionsFile ? await readJsonInput(optionsFile) : undefined
   if (options !== undefined && (!options || typeof options !== "object" || Array.isArray(options))) throw new CliInputError("Render options must be a JSON object.")

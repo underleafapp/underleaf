@@ -53,7 +53,7 @@ Everything in a document is a native block.
 - **Free and offline.** The CLI and MCP create, edit, check, render and export local `.underleaf` files. No account is needed and nothing leaves the machine.
 - **Local editor.** `underleaf open` serves the same visual editor from your machine at a 127.0.0.1 address, with a live preview. Every change is written to the file.
 - **Local history and templates.** Version history, checkpoints and templates work without an account.
-- **Render formats.** PDF, PNG, HTML, Markdown and DOCX. Local DOCX is not metered.
+- **Render formats.** PDF, PNG, HTML, Markdown, a responsive web page, slides and email. Word (DOCX) and LaTeX export are switched off for now.
 - **Reviewed imports.** Imported files are reviewed before they are committed.
 - **Clearly separate from the cloud.** `push` and `pull` copy a document between a local file and a cloud document. Each copy is one-way and nothing stays linked.
 
@@ -63,14 +63,13 @@ Everything in a document is a native block.
 - **Template marketplace.** Browse, use and upvote templates. Publishing a template needs Premium.
 - **Inline AI.** Select a block to rewrite, summarize, fix grammar or make it formal. Math, tables, charts and Mermaid diagrams can be drafted too. Every suggestion appears as a diff you accept or reject. Mermaid output is rendered and checked before you see it.
 - **Imports.** Import a DOCX file or a PDF. Text PDFs are read in the browser. Scanned pages use OCR.
-- **DOCX export.** Weekly quota by plan. See the pricing page.
 - **Accounts.** Sign in with Google. Paid plans are billed through Dodo.
 
 ## Bring your own agent
 Underleaf has no built-in chat. Agents such as Claude Code and Codex use the same blocks you write with, through the CLI and the MCP server.
 - **Underleaf Markdown.** Agents read and write a compact Markdown dialect (GitHub-flavored Markdown, `$...$` math, `{#id}` block IDs, `[@key]` citations, a BibTeX fence). Anything it cannot express round-trips as a JSON fence, so nothing is lost.
 - **Operations.** Insert or replace Markdown, find and replace text, update publishing settings and variables, manage assets, templates and history.
-- **Check and render.** `underleaf check` reports diagnostics. Render jobs produce PDF, PNG, HTML, Markdown or DOCX.
+- **Check and render.** `underleaf check` reports diagnostics. Render jobs produce PDF, PNG, HTML, Markdown, a web page, slides or email.
 - **Device sign-in.** Connect with a named, scoped token you can revoke in Settings.
 - **Open editors follow.** When an agent changes a document, open editors pick the change up.
 - **Guides.** `underleaf guide` and the `underleaf://guide/*` MCP resources hold the manual.

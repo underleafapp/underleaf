@@ -1,30 +1,22 @@
-
 import type { TColumnElement } from 'platejs';
 import type { SlateElementProps } from 'platejs/static';
 
+import { COLUMN_GAP, columnFlexStyle } from '@underleaf/document-export/column-layout';
 import { SlateElement } from 'platejs/static';
 
+/** A column of a side-by-side block, laid out as print lays it out (`column-layout.ts`). */
 export function ColumnElementStatic(props: SlateElementProps<TColumnElement>) {
-  const { width } = props.element;
-
   return (
-    <div className="group/column relative" style={{ width: width ?? '100%', minWidth: 0 }}>
-      <SlateElement
-        className="h-full px-2 pt-2 group-first/column:pl-0 group-last/column:pr-0"
-        {...props}
-      >
-        <div className="relative h-full border border-transparent p-1.5">
-          {props.children}
-        </div>
-      </SlateElement>
-    </div>
+    <SlateElement {...props} style={columnFlexStyle(props.element.width)}>
+      {props.children}
+    </SlateElement>
   );
 }
 
 export function ColumnGroupElementStatic(props: SlateElementProps) {
   return (
-    <SlateElement className="mb-2" {...props}>
-      <div className="flex size-full rounded" style={{ display: "flex", width: "100%", gap: 16 }}>{props.children}</div>
+    <SlateElement {...props}>
+      <div style={{ display: 'flex', width: '100%', gap: COLUMN_GAP }}>{props.children}</div>
     </SlateElement>
   );
 }

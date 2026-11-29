@@ -28,16 +28,20 @@ it("keeps local document operations available when the diagram helper is damaged
 it("rejects deterministic render failures before starting a job", async () => {
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), fontDirectory: path.join(root, "missing-fonts") })
   const target = { kind: "local" as const, path: "document.underleaf" }
-  await expect(runtime.render.start({ target, format: "docx", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "docx", operationId: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "docx", operationId: "invalid-pages", pages: [1, 1] })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "docx", operationId: "invalid-ppi", ppi: 601 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  // Word and LaTeX export are switched off.
+  for (const format of ["docx", "latex"]) {
+    await expect(runtime.render.start({ target, format: format as "pdf", operationId: `off-${format}` })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  }
+  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "html", operationId: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-pages", pages: [1, 1] })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-ppi", ppi: 601 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
 
   const chartDocument = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Local", content: [
     { id: "chart", type: "barchart", labels: ["Q1"], datasets: [{ label: "Net", data: [4] }], children: [{ text: "" }] },
   ], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
   await writeFile(path.join(root, "document.underleaf"), JSON.stringify(chartDocument))
-  await expect(runtime.render.start({ target, format: "docx", operationId: "missing-chart-fonts" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
+  await expect(runtime.render.start({ target, format: "html", operationId: "missing-chart-fonts" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
 })
 
 it("starts text-only renders without resolving configured fonts or Chromium", async () => {

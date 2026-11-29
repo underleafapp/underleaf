@@ -7,8 +7,6 @@ import {
   BookBookmarkIcon,
   BracesIcon,
   CalendarIcon,
-  CheckSquare,
-  ChevronRightIcon,
   Code2,
   Columns3Icon,
   GitFork,
@@ -30,16 +28,12 @@ import {
   SuperscriptIcon,
   Table,
   TableOfContentsIcon,
-  BriefcaseIcon,
-  ExamIcon,
-  GraduationCap,
-  IdentificationCardIcon,
-  RocketLaunchIcon,
 } from "@/components/ui/icons";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
 import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
-import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, type EntryKind } from '@underleaf/document-core/entry';
+import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
+import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_INSERT_KEYWORDS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
 
 import {
   insertBlock,
@@ -66,22 +60,6 @@ type SlashItemSet = {
     focusEditor?: boolean;
     onSelect: (editor: PlateEditor, value: string) => void;
   }[];
-};
-
-const ENTRY_SLASH_ICONS: Record<EntryKind, React.ReactNode> = {
-  experience: <BriefcaseIcon className="size-4" />,
-  education: <GraduationCap className="size-4" />,
-  project: <RocketLaunchIcon className="size-4" />,
-  contact: <IdentificationCardIcon className="size-4" />,
-  problem: <ExamIcon className="size-4" />,
-};
-
-const ENTRY_SLASH_KEYWORDS: Record<EntryKind, string[]> = {
-  experience: ['experience', 'job', 'work', 'resume', 'cv', 'position', 'role'],
-  education: ['education', 'degree', 'school', 'university', 'resume', 'cv'],
-  project: ['project', 'portfolio', 'resume', 'cv'],
-  contact: ['contact', 'header', 'name', 'email', 'resume', 'cv'],
-  problem: ['problem', 'exercise', 'question', 'solution', 'homework', 'assignment'],
 };
 
 const itemSets: SlashItemSet[] = [
@@ -123,18 +101,6 @@ const itemSets: SlashItemSet[] = [
         keywords: ['ordered', 'ol', 'numbered', '1.'],
         label: 'Numbered list',
         value: KEYS.ol,
-      },
-      {
-        icon: <CheckSquare className="size-4" />,
-        keywords: ['checklist', 'task', 'checkbox', 'todo', '[]'],
-        label: 'To-do list',
-        value: KEYS.listTodo,
-      },
-      {
-        icon: <ChevronRightIcon className="size-4" />,
-        keywords: ['collapsible', 'expandable', 'toggle', 'accordion'],
-        label: 'Toggle list',
-        value: KEYS.toggle,
       },
       {
         icon: <Quote className="size-4" />,
@@ -207,18 +173,18 @@ const itemSets: SlashItemSet[] = [
       },
     })),
   },
-  {
-    group: 'Records',
-    items: ENTRY_KINDS.map((kind) => ({
-      icon: ENTRY_SLASH_ICONS[kind],
-      keywords: ENTRY_SLASH_KEYWORDS[kind],
+  ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
+    group,
+    items: kinds.map((kind) => ({
+      icon: ENTRY_INSERT_ICONS[kind],
+      keywords: ENTRY_INSERT_KEYWORDS[kind],
       label: ENTRY_KIND_DEFINITIONS[kind].name,
       value: `entry:${kind}`,
       onSelect: (editor: PlateEditor, value: string) => {
         insertBlock(editor, value, { upsert: true });
       },
     })),
-  },
+  })),
   {
     group: 'Academic',
     items: [
@@ -253,8 +219,8 @@ const itemSets: SlashItemSet[] = [
     items: [
       {
         icon: <Columns3Icon className="size-4" />,
-        keywords: ['columns', 'column', 'grid', 'split', 'layout'],
-        label: 'Columns',
+        keywords: ['side by side', 'columns', 'column', 'split', 'layout'],
+        label: 'Side by side',
         value: 'action_three_columns',
       },
       {
@@ -283,7 +249,7 @@ const itemSets: SlashItemSet[] = [
         focusEditor: false,
         icon: <RadicalIcon className="size-4" />,
         keywords: ['math', 'latex', 'inline', 'formula', '$'],
-        label: 'Inline math',
+        label: 'Inline equation',
         value: KEYS.inlineEquation,
       },
       {

@@ -19,6 +19,7 @@
     "./format-spec": "./src/format-spec.ts",
     "./format-spec-builtin": "./src/format-spec-builtin.ts",
     "./theme": "./src/theme.ts",
+    "./style": "./src/style.ts",
     "./authoring": "./src/authoring.ts",
     "./drawing-shapes": "./src/drawing-shapes.ts",
     "./design-policy": "./src/design-policy.ts",

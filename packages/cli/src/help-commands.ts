@@ -84,13 +84,23 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "reference",
   },
   "presets list": {
-    summary: "List publishing presets (compact, normal, wide, article, conference, thesis).",
+    summary: "List publishing presets: margin sizes and the built-in styles.",
     examples: ["underleaf presets list --json"],
     guide: "layout",
   },
   "presets apply": {
-    summary: "Apply a publishing preset: margins, columns, font size.",
-    examples: [`underleaf presets apply ${T} --preset conference --file-digest <fileDigest>`],
+    summary: "Apply a margin preset, or a style (typefaces, size, spacing and color).",
+    examples: [`underleaf presets apply ${T} --preset humanities --file-digest <fileDigest>`],
+    guide: "layout",
+  },
+  "styles list": {
+    summary: "List the styles you can apply: built-in ones and those you saved in the editor.",
+    examples: ["underleaf styles list --json"],
+    guide: "layout",
+  },
+  "styles apply": {
+    summary: "Apply a style: fonts, colors, size, spacing, columns and numbering together.",
+    examples: [`underleaf styles apply ${T} --style humanities --file-digest <fileDigest>`],
     guide: "layout",
   },
   "formats list": {
@@ -294,8 +304,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "import",
   },
   export: {
-    summary: "Export a document to PDF, PNG, HTML, Markdown, DOCX or LaTeX (same as render).",
-    examples: [`underleaf export ${T} --format docx --out report.docx`],
+    summary: "Export a document to PDF, PNG, HTML, Markdown, a web page, slides or email (same as render).",
+    examples: [`underleaf export ${T} --format markdown --out report.md`],
     guide: "render",
   },
   render: {
@@ -303,8 +313,6 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     description: "With --out or --wait it waits and writes the file; otherwise it prints a job ID straight away. --watch keeps <name>.pdf beside a local file up to date until you press Ctrl+C.",
     examples: [
       `underleaf render ${T} --out report.pdf`,
-      `underleaf render ${T} --format docx --out report.docx`,
-      `underleaf render ${T} --format latex --out paper-latex.zip`,
       `underleaf render ${T} --format html --out report.html --overwrite`,
       `underleaf render ${T} --watch`,
     ],
@@ -388,7 +396,7 @@ export const COMMAND_GROUPS: readonly { title: string; commands: readonly string
   { title: "Start here", commands: ["guide", "setup", "open", "preview", "render", "update", "version", "doctor", "telemetry", "telemetry on", "telemetry off"] },
   { title: "Write and edit", commands: ["documents create", "document read", "document write", "document apply", "check", "bibliography import", "operation receipt"] },
   { title: "Manage documents", commands: ["documents list", "documents get", "documents rename", "documents duplicate", "documents star", "documents trash", "documents restore", "documents delete", "assets list", "assets read", "assets add", "assets replace", "assets remove"] },
-  { title: "Look and layout", commands: ["presets list", "presets apply", "publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete"] },
+  { title: "Look and layout", commands: ["styles list", "styles apply", "presets list", "presets apply", "publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete"] },
   { title: "Output and jobs", commands: ["export", "jobs status", "jobs cancel", "jobs artifact"] },
   { title: "History and rollback", commands: ["history list", "history get", "history diff", "history snapshot", "history restore", "document diff", "document undo"] },
   { title: "Import", commands: ["import start", "import preview", "import read", "import commit"] },

@@ -6,8 +6,6 @@
   Cache-Control: public, max-age=31536000, immutable
 /favicon.ico
   Cache-Control: public, max-age=31536000, immutable
-/logo-embossed-*
-  Cache-Control: public, max-age=31536000, immutable
 /opengraph-image.png
   Cache-Control: public, max-age=31536000, immutable
 /install.sh

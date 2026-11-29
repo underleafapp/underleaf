@@ -10,6 +10,7 @@ import {
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
+  SparkleIcon,
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useThemeStore } from '@/lib/theme-store';
+import { Analytics } from '@/lib/analytics';
+import { useTourStore } from '@/features/onboarding/tour-store';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -182,6 +185,10 @@ export function DocumentEditorHeader({
               <DropdownMenuItem onClick={onOpenExportDialog}>
                 <ExportIcon className="size-4" />
                 Export document
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { Analytics.tourStarted(); useTourStore.getState().start(); }}>
+                <SparkleIcon className="size-4" />
+                Take the tour
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuSub>

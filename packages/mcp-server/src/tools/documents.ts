@@ -4,6 +4,7 @@ import { AGENT_API_VERSION, OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contrac
 import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
+import { savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
 import type { LiveFileSession, UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
@@ -301,11 +302,12 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         }, actor, signal),
       }),
       apply_preset: action({
-        schema: z.object({ ...LIFECYCLE, presetId: z.enum(["compact", "normal", "wide"]) }).strict(),
+        schema: z.object({ ...LIFECYCLE, presetId: z.string().trim().min(1).max(80) }).strict(),
         destructive: true,
+        note: "margins (compact|normal|wide), a style id from underleaf_read presets, or a saved user:<id>",
         run: ({ target, presetId, expectedRevision, operationId }, { runtime: service, actor }, signal) => applyPublishingPreset(service.operations, {
           target, presetId, expectedRevision, operationId: operationId ?? randomUUID(),
-        }, actor, signal),
+        }, actor, signal, savedStyleResolver()),
       }),
       receipt: action({
         schema: z.object({ ...TARGET, operationId: z.string().trim().min(1).max(128) }).strict(),

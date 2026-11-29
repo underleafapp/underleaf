@@ -140,6 +140,7 @@ export const PlaceholderElement = withHOC(
             )}
             onClick={() => !loading && isImage && openFilePicker()}
             contentEditable={false}
+            data-underleaf-ui
           >
             <div className="relative mr-3 flex text-muted-foreground/80 [&_svg]:size-6">
               {currentContent.icon}

@@ -5,13 +5,17 @@
 #
 # Downloads the self-contained executable for this machine from the npm
 # registry, checks it against the registry's sha512 checksum, installs it to
-# ~/.underleaf/bin, and connects Claude Code / Codex (`underleaf setup`).
+# ~/.underleaf/bin, and connects Claude Code / Codex (`underleaf setup`). On
+# macOS it also installs Underleaf.app into ~/Applications, so it is in
+# Launchpad and Spotlight; the app runs the installed CLI as its engine.
 #
 # Environment:
 #   UNDERLEAF_VERSION=1.2.3        install this version instead of the latest
 #   UNDERLEAF_INSTALL_DIR=<dir>    install here instead of ~/.underleaf/bin
 #   UNDERLEAF_NO_MODIFY_PATH=1     do not add the install directory to shell startup files
 #   UNDERLEAF_NO_SETUP=1           do not run `underleaf setup` afterwards
+#   UNDERLEAF_NO_APP=1             macOS: do not install Underleaf.app
+#   UNDERLEAF_APP_DIR=<dir>        macOS: install Underleaf.app here instead of ~/Applications
 #   UNDERLEAF_TOOLS=core           connect agents to the smaller core MCP tool set
 #   UNDERLEAF_NPM_REGISTRY=<url>   use an npm registry mirror
 set -eu
@@ -96,6 +100,22 @@ mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
 installed=$("$install_dir/underleaf" --version 2>/dev/null) || fail "The installed executable does not run on this machine."
 say "Installed Underleaf $installed to $install_dir/underleaf"
 
+app_installed=0
+if [ "$os" = darwin ] && [ "${UNDERLEAF_NO_APP:-0}" != 1 ] && tar -xzf "$tmp/package.tgz" -C "$tmp" package/app 2>/dev/null && [ -d "$tmp/package/app/Underleaf.app" ]; then
+  app_dir="${UNDERLEAF_APP_DIR:-$HOME/Applications}"
+  mkdir -p "$app_dir"
+  # ditto keeps the app's signature; nothing here sets the quarantine flag, so
+  # Gatekeeper lets the ad-hoc signed app open without a warning.
+  rm -rf "$app_dir/.Underleaf.app.new"
+  ditto "$tmp/package/app/Underleaf.app" "$app_dir/.Underleaf.app.new"
+  rm -rf "$app_dir/Underleaf.app"
+  mv "$app_dir/.Underleaf.app.new" "$app_dir/Underleaf.app"
+  # Tell Launch Services (Launchpad, Spotlight, Open With) about it now.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app_dir/Underleaf.app" >/dev/null 2>&1 || true
+  app_installed=1
+  say "Installed Underleaf.app to $app_dir"
+fi
+
 case ":$PATH:" in
   *":$install_dir:"*) on_path=1 ;;
   *) on_path=0 ;;
@@ -123,4 +143,8 @@ if [ "${UNDERLEAF_NO_SETUP:-0}" != 1 ]; then
 fi
 
 say ""
-say "Done. Try: underleaf --help"
+if [ "$app_installed" = 1 ]; then
+  say "Done. Open Underleaf from Launchpad or Spotlight, or try: underleaf --help"
+else
+  say "Done. Try: underleaf --help"
+fi

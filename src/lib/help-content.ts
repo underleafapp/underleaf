@@ -88,7 +88,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Sign in at underleaf.xyz and create a document with New Document, or start from a template",
             "Type / to insert a block, or use the hover toolbar beside any block to move, duplicate or convert it",
             "Open document settings to pick a page template, paper size, margins, fonts and heading numbering",
-            "The editor shows the document as it will print; export PDF, DOCX, HTML or Markdown from the export menu",
+            "The editor shows the document as it will print; export PDF, HTML or Markdown from the export menu",
           ] },
         ],
       },
@@ -170,8 +170,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Page setup, variables and templates",
         content: [
-          { type: "code", text: "underleaf presets list\nunderleaf presets apply --target \"file:report.underleaf\" --preset conference --file-digest <digest> --operation-id <id>\nunderleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
-          { type: "p", text: "Presets set margins, columns and font size in one step: compact, normal, wide, article, conference and thesis. Publishing settings cover paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
+          { type: "code", text: "underleaf presets list\nunderleaf presets apply --target \"file:report.underleaf\" --preset humanities --file-digest <digest> --operation-id <id>\nunderleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
+          { type: "p", text: "Presets set the margins (compact, normal, wide) or a whole style (classic, humanities, report, memo, spec, editorial). Columns, chapter breaks and line spacing are publishing settings of their own. Publishing settings cover paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
         ],
       },
       {
@@ -184,8 +184,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Render, preview and export",
         content: [
-          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch\nunderleaf export --target \"file:report.underleaf\" --format docx --out report.docx" },
-          { type: "p", text: "Formats are pdf, png, html, markdown and docx. Local files export every format offline with no limits; DOCX exports of cloud documents count toward your plan's weekly DOCX quota. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
+          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch\nunderleaf export --target \"file:report.underleaf\" --format markdown --out report.md" },
+          { type: "p", text: "Formats are pdf, png, html, markdown, web, slides and email, and every one exports offline with no limits. Word (DOCX) and LaTeX export are switched off for now. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
           { type: "callout", variant: "info", text: "Mermaid diagrams need a Chromium-based browser for text layout. Underleaf uses Chrome or Edge if installed, and otherwise downloads a headless Chromium (about 200 MB) the first time a diagram renders." },
         ],
       },
@@ -298,7 +298,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Plans",
         content: [
-          { type: "p", text: "Underleaf is free to use. Premium raises the inline AI and cloud DOCX limits and lets you publish templates to the marketplace. Current plans and limits are on the pricing page. The local CLI and editor are free, with no account and no export limits." },
+          { type: "p", text: "Underleaf is free to use. Premium raises the inline AI limits and lets you publish templates to the marketplace. Current plans and limits are on the pricing page. The local CLI and editor are free, with no account and no export limits." },
         ],
       },
     ],
@@ -309,8 +309,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Text and structure",
         content: [
-          { type: "p", text: "Paragraphs, six heading levels, quotes, bulleted, numbered and to-do lists, toggles, columns, dividers and page breaks. Text can be bold, italic, underlined, struck through, highlighted, coloured, inline code, subscript or superscript, and can hold links and dates." },
-          { type: "badges", items: ["Paragraph", "Heading", "Quote", "Lists", "Toggle", "Columns", "Divider", "Page break"] },
+          { type: "p", text: "Paragraphs, six heading levels, quotes, bulleted, numbered and to-do lists, toggles, side-by-side columns, dividers and page breaks. Text can be bold, italic, underlined, struck through, highlighted, coloured, inline code, subscript or superscript, and can hold links and dates." },
+          { type: "badges", items: ["Paragraph", "Heading", "Quote", "Lists", "Toggle", "Side by side", "Divider", "Page break"] },
         ],
       },
       {

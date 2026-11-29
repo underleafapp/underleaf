@@ -9,8 +9,9 @@ import { BaseColumnItemPlugin, BaseColumnPlugin } from "@platejs/layout"
 import { SlateElement, SlateLeaf, type SlateElementProps, type SlateLeafProps } from "platejs/static"
 import { createSlatePlugin, KEYS, NodeApi, type RenderStaticNodeWrapper, type SlateEditor, type TElement, type TListElement } from "platejs"
 import type { ReactNode } from "react"
-import { normalizeCalloutVariant, CALLOUT_VARIANTS } from "./callout-colors"
-import { resolveCalloutEmoji } from "./callout-icons"
+import { calloutVariantOf, CALLOUT_VARIANTS } from "./callout-colors"
+import { COLUMN_GAP, columnFlexStyle } from "./column-layout"
+import { resolveCalloutEmoji, resolveCalloutIcon, resolveCalloutId } from "./callout-icons"
 import { normalizeChartData } from "./chart-model"
 import { mediaCaptionText } from "./media-caption"
 import { dividerStyle } from "./divider-style"
@@ -248,13 +249,16 @@ export function FootnoteDefinitionElementStatic(props: SlateElementProps<TFootno
 
 export function CalloutElementStatic(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
-  const variant = normalizeCalloutVariant(element.variant)
+  const variant = calloutVariantOf(element, resolveCalloutId(element.icon))
   const palette = CALLOUT_VARIANTS[variant]
+  const accent = `var(--ul-callout-${variant}-accent, ${palette.accent})`
+  const Icon = resolveCalloutIcon(element.icon)
   // Theme variables (print CSS) retint callouts for dark pages; other exports use the light palette.
   const background = typeof element.backgroundColor === "string" ? element.backgroundColor : `var(--ul-callout-${variant}-fill, ${palette.fill})`
   return (
-    <SlateElement {...props} as="aside" attributes={{ ...props.attributes, role: "note" }} style={{ margin: "0.5rem 0", padding: "0.75rem 1rem", borderLeft: `3px solid var(--ul-callout-${variant}-accent, ${palette.accent})`, backgroundColor: background }}>
-      <span aria-hidden="true" style={{ marginRight: 8 }}>{resolveCalloutEmoji(element.icon)}</span>
+    <SlateElement {...props} as="aside" attributes={{ ...props.attributes, role: "note" }} style={{ margin: "0.5rem 0", padding: "0.75rem 1rem", borderLeft: `3px solid ${accent}`, backgroundColor: background }}>
+      {/* The same icon the editor shows, drawn as vector art so it prints sharp in the style's color. */}
+      <span aria-hidden="true" style={{ marginRight: 8, color: accent, display: "inline-flex", alignItems: "center", height: "calc(var(--ul-leading, 1.4) * 1em)" }}><Icon size="1.15em" weight="duotone" /></span>
       {props.children}
     </SlateElement>
   )
@@ -262,7 +266,7 @@ export function CalloutElementStatic(props: SlateElementProps) {
 
 export function CalloutElementDocx(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
-  const palette = CALLOUT_VARIANTS[normalizeCalloutVariant(element.variant)]
+  const palette = CALLOUT_VARIANTS[calloutVariantOf(element, resolveCalloutId(element.icon))]
   const background = typeof element.backgroundColor === "string" ? element.backgroundColor : palette.fill
   return (
     <SlateElement {...props}>
@@ -403,12 +407,11 @@ export function HrElementStatic(props: SlateElementProps) {
 }
 
 export function ColumnGroupElementStatic(props: SlateElementProps) {
-  return <SlateElement {...props} style={{ display: "flex", gap: 16, width: "100%" }}>{props.children}</SlateElement>
+  return <SlateElement {...props} style={{ display: "flex", gap: COLUMN_GAP, width: "100%" }}>{props.children}</SlateElement>
 }
 
 export function ColumnElementStatic(props: SlateElementProps) {
-  const width = (props.element as Record<string, unknown>).width
-  return <SlateElement {...props} style={{ width: typeof width === "string" ? width : "100%", minWidth: 0 }}>{props.children}</SlateElement>
+  return <SlateElement {...props} style={columnFlexStyle((props.element as Record<string, unknown>).width)}>{props.children}</SlateElement>
 }
 
 export function ColumnGroupElementDocx(props: SlateElementProps) {

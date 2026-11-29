@@ -8,6 +8,7 @@ import { chartHasData, chartThemeOf, renderChartSvg } from "../chart-svg"
 import { resolveTheme } from "@underleaf/document-core/theme"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { printContextOf } from "./print-context"
+import { columnFlexStyle } from "../column-layout"
 
 /**
  * Print versions of the blocks whose screen/HTML form does not suit a page:
@@ -226,9 +227,8 @@ export function PrintColumnGroupElement(props: SlateElementProps) {
 }
 
 export function PrintColumnElement(props: SlateElementProps) {
-  const width = (props.element as Record<string, unknown>).width
-  const basis = typeof width === "string" && /^\d{1,3}(?:\.\d+)?%$/.test(width) ? width : undefined
-  return <SlateElement {...props} style={basis ? { flex: `0 0 calc(${basis} - 0.75em)` } : undefined}>{props.children}</SlateElement>
+  // A share of the row after its gaps, so the columns always add up to the text width.
+  return <SlateElement {...props} style={columnFlexStyle((props.element as Record<string, unknown>).width)}>{props.children}</SlateElement>
 }
 
 /** Links print as real anchors so the PDF carries clickable link annotations (http, https and mailto only). */

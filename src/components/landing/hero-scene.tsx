@@ -17,7 +17,7 @@ export function HeroScene() {
           <Doodle kind="burst" float={1} delay={600} className="absolute -right-20 top-[55%] h-10 w-10 text-foreground/40" />
         </div>
 
-        <Reveal delay={100} aria-label="Your agent writes a Results section with a figure into an open Underleaf paper from the side panel, then checks it" role="img">
+        <Reveal delay={100} role="region" aria-label="Underleaf editor demo: watch your agent add a section, or click to try the tabs, the page and the agent yourself">
           <HeroDemo />
         </Reveal>
       </div>
