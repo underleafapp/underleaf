@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { QUESTS, currentQuest, measureDocument, questsFor, type TourSnapshot } from './quests';
 import { TOUR_STORAGE_KEY, useTourStore } from './tour-store';
-import { outermostBlock, visibleBox } from './tour-spotlight';
+import { lineRuns, outermostBlock, pickRun, visibleBox } from './tour-spotlight';
 
 const base: TourSnapshot = {
   title: 'Untitled',
@@ -102,6 +102,23 @@ describe('the Agent quest', () => {
     expect(agent.target(base)).toBe('[aria-label="Side panel"]');
     expect(agent.target({ ...base, panelOpen: true })).toBe('[data-tour="panel-tab-agent"]');
     expect(agent.target(onAgent)).toContain('textarea');
+  });
+});
+
+describe('a paragraph broken across pages', () => {
+  const lines = [{ top: 100, bottom: 120 }, { top: 120, bottom: 140 }, { top: 140, bottom: 160 }, { top: 400, bottom: 420 }, { top: 420, bottom: 440 }, { top: 300, bottom: 300 }];
+  const runs = lineRuns(lines);
+
+  it('splits its lines at the page gap', () => {
+    expect(runs).toEqual([{ top: 100, bottom: 160 }, { top: 400, bottom: 440 }]);
+  });
+
+  it('lights the part with the caret, else the last part above the toolbar', () => {
+    expect(pickRun(runs, 430, 800)).toEqual({ top: 400, bottom: 440 });
+    expect(pickRun(runs, 110, 800)).toEqual({ top: 100, bottom: 160 });
+    expect(pickRun(runs, null, 800)).toEqual({ top: 400, bottom: 440 });
+    expect(pickRun(runs, null, 300)).toEqual({ top: 100, bottom: 160 });
+    expect(pickRun([], null, 300)).toBeUndefined();
   });
 });
 
