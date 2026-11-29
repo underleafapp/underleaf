@@ -3,6 +3,7 @@ import { parseFrontMatter } from "@underleaf/document-core/front-matter"
 import { buildPrintCssParts, printPageGeometry } from "@underleaf/document-export/print/print-css"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
 import { resolveFontFamily } from "@underleaf/document-export/fonts"
+import { resolveTheme } from "@underleaf/document-core/theme"
 import { documentFontFaces } from "@/editor/export/print/print-fonts"
 
 /**
@@ -57,6 +58,8 @@ const PRINT_ONLY_RULES = [
 const LIST_ITEM = `.slate-p[class*="slate-listStyleType-"]`
 /** A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item. */
 const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), :has(> .slate-blockWrapper > ${LIST_ITEM}, > .slate-blockWrapper > .slate-p > ol, > .slate-blockWrapper > .slate-p > ul))`
+/** A paragraph that is not a list item. */
+const PARAGRAPH = `.slate-p:not([class*="slate-listStyleType-"])`
 /** The block element right after a run of list items. */
 const AFTER_LIST = `[data-slate-editor] > ${LIST_BLOCK} + :not(${LIST_BLOCK}) > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > ${LIST_BLOCK} + [data-slate-node="element"]:not(${LIST_BLOCK})`
 
@@ -154,6 +157,10 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
   const parts = buildPrintCssParts((publishing ?? {}) as PublishingSettings, { title: options.title, hasCover: options.hasCover }, "&")
   let content = parts.content
   for (const rule of PRINT_ONLY_RULES) content = content.replace(rule, "")
+  // While editing, paragraphs sit in drag wrappers, so print's `p + p` indent rule needs the wrapper spelled out.
+  const indent = resolveTheme(publishing).tokens.paragraphStyle === "indented"
+    ? `[data-slate-editor] > :has(> .slate-blockWrapper > ${PARAGRAPH}) + * > .slate-blockWrapper > ${PARAGRAPH} { text-indent: 1.5em; }`
+    : ""
   const firstBlock = options.hasFrontMatter ? "" : `[data-slate-editor] > :first-child [data-slate-node="element"] { margin-top: 0; }`
   // Faces for the theme's fonts; fonts picked on single blocks come from the app's own catalog rules (src/fonts.css).
   return `${documentFontFaces(undefined, publishing).join("\n")}
@@ -162,6 +169,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
   ${parts.rootDeclarations}
 ${content}
 ${EDITOR_RULES}
+${indent}
 ${firstBlock}
 }`
 }

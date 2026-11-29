@@ -41,7 +41,7 @@ Resize any figure with setElementProperties \`{ width: "60%" }\`. This covers pa
 
 ## Look and design
 
-You write structure; the document theme sets the look. Never hand-style: colors, fonts, font sizes, line spacing, chart hex colors and Mermaid themes are dropped from your writes (\`design-style-dropped\`). Never add blank paragraphs or repeated breaks as spacers (they are collapsed). To change the look, \`updatePublishing\` with \`theme\` (a preset) or \`style\` tokens. Writes report \`design-*\` warnings on the blocks you touched (skipped heading levels, empty sections, walls of text, all-bold or all-caps paragraphs, literal HTML, stacked callouts, overloaded charts or tables): fix them in the same follow-up batch as anything else before you finish.
+You write structure; the document theme sets the look. Never hand-style: colors, fonts, font sizes, line spacing, chart hex colors and Mermaid themes are dropped from your writes (\`design-style-dropped\`). Never add blank paragraphs or repeated breaks as spacers (they are collapsed). To change the look, apply a style (\`apply_preset\` with a style id from \`presets\`, look and layout together) or adjust \`style\` tokens with \`updatePublishing\`. Writes report \`design-*\` warnings on the blocks you touched (skipped heading levels, empty sections, walls of text, all-bold or all-caps paragraphs, literal HTML, stacked callouts, overloaded charts or tables): fix them in the same follow-up batch as anything else before you finish.
 
 ## Before unusual work
 

@@ -180,6 +180,8 @@ h5 { font-size: var(--ul-h5); font-style: italic; }
 h6 { font-size: var(--ul-h6); color: var(--ul-muted); }
 h4, h5, h6 { color: ${theme.tokens.headingColor === "accent" ? "var(--ul-ink)" : "var(--ul-heading)"}; }
 ${headingStyleCss(theme)}
+${theme.tokens.headingCase === "small-caps" ? "h1, h2, h3 { font-variant-caps: small-caps; }" : ""}
+${paragraphStyleCss(theme)}
 .ul-body > :first-child, .ul-body > div:first-child > :first-child { margin-top: 0; }
 .ul-heading-number { margin-right: 0.3em; }
 
@@ -298,6 +300,14 @@ function headingStyleCss(theme: ResolvedTheme): string {
     default:
       return ""
   }
+}
+
+/** Indented paragraphs: no gap between paragraphs, a first-line indent on each one that follows another. List items keep their own spacing. */
+function paragraphStyleCss(theme: ResolvedTheme): string {
+  if (theme.tokens.paragraphStyle !== "indented") return ""
+  const paragraph = `.slate-p:not([class*="slate-listStyleType-"]):not(:has(> ul)):not(:has(> ol))`
+  return `p, .slate-p { margin-bottom: 0; }
+p + p, ${paragraph} + ${paragraph} { text-indent: 1.5em; }`
 }
 
 /** Table look from the `tableStyle` token. Tables an author colored by hand (data-styled) keep their own borders. */

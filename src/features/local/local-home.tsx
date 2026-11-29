@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, ListIcon, PlusIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
+import { FileTextIcon, ListIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import {
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
+import { NewDocumentButton } from "./new-document-button"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
 const IMPORTABLE = ".uleaf,.underleaf"
@@ -59,7 +60,7 @@ export function LocalHome() {
     finally { setBusy(null) }
   }
 
-  const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
+  const create = (styleId?: string) => run("new", async () => go((await createLocalDocument("Untitled", styleId)).url))
   const open = (document: LocalDocument) => run(document.path, async () => go((await openLocalDocument(document.path)).url))
   const importFiles = (files: FileList | File[]) => run("import", async () => {
     const chosen = [...files].filter((candidate) => /\.(uleaf|underleaf)$/i.test(candidate.name))
@@ -119,10 +120,7 @@ export function LocalHome() {
                 {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
                 Import
               </Button>
-              <Button variant="brand" onClick={() => { void create() }} disabled={busy !== null}>
-                {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}
-                New document
-              </Button>
+              <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={(styleId) => { void create(styleId) }} />
             </div>
           )}
         </header>

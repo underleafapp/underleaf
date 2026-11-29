@@ -106,7 +106,8 @@ export function DocumentEditorCanvas({
   }, [setScrollContainerRef, dropRef]);
 
   const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const publishing = useDocumentStore((state) => state.publishing);
+  // A style being previewed from the gallery shows on the page without being saved.
+  const publishing = useDocumentStore((state) => state.previewPublishing ?? state.publishing);
   const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
   const front = useMemo(() => buildSheetFront(publishing), [publishing]);
   const hasCover = front.coverHtml !== '';

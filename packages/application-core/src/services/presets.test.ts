@@ -12,7 +12,7 @@ describe("shared publishing presets", () => {
       operationId: "preset-1",
     }, { source: "cli" })
 
-    expect(PUBLISHING_PRESETS.map(preset => preset.id)).toEqual(["compact", "normal", "wide", "article", "conference", "thesis"])
+    expect(PUBLISHING_PRESETS.map(preset => preset.id)).toEqual(["compact", "normal", "wide", "classic", "conference", "thesis", "manuscript", "humanities", "report", "memo", "spec", "editorial"])
     expect(apply).toHaveBeenCalledWith({
       apiVersion: 1,
       operationId: "preset-1",

@@ -3,7 +3,7 @@ import { DRAWING_SHAPE_EXAMPLE, DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
-import { STYLE_OVERRIDES_SCHEMA, THEME_ID_SCHEMA } from "./theme"
+import { STYLE_OVERRIDES_SCHEMA, STYLE_REF_SCHEMA, THEME_ID_SCHEMA } from "./theme"
 import { THEOREM_KINDS, THEOREM_NODE_DATA_SCHEMA } from "./theorem"
 import { ENTRY_FIELD_SCHEMAS, ENTRY_KIND_DEFINITIONS, ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
@@ -54,6 +54,8 @@ export const PUBLISHING_SCHEMA = z.object({
   theme: THEME_ID_SCHEMA.optional(),
   /** Design-token overrides on top of the theme. The only styling there is: no raw CSS. */
   style: STYLE_OVERRIDES_SCHEMA.optional(),
+  /** The style (style.ts) these settings were applied from; the values themselves are stored above. */
+  styleRef: STYLE_REF_SCHEMA.optional(),
 }).passthrough()
 export type PublishingSettings = z.infer<typeof PUBLISHING_SCHEMA>
 

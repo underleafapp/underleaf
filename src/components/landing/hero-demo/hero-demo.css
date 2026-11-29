@@ -24,7 +24,10 @@
     6px 6px 0 0 rgb(15 15 25 / 0.09);
 }
 
-/* ---------- Wide: the editor window, inset at the top, off the bottom ---------- */
+/* ---------- Wide: the editor window, inset at the top, off the bottom ----------
+   Drawn as the editor draws itself: one grey desk under the header, the outline
+   and the side panel sitting on it, and a white page card between them. The
+   colours and shadows are the app's own tokens (src/index.css). */
 
 .uh .uh-win {
   position: absolute;
@@ -35,28 +38,29 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--desk, #f5f5f5);
 }
 
 .uh .uh-head {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  height: 42px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--uh-line);
+  height: 46px;
+  padding: 0 10px 0 14px;
   font-size: 12px;
 }
 
 .uh .uh-back {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--ss-text);
+  gap: 6px;
+  color: var(--muted-foreground, #6b6b6b);
+  font-weight: 500;
 }
 
 .uh .uh-head-title {
   font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--ss-text-strong);
 }
 
@@ -64,73 +68,119 @@
   display: flex;
   justify-self: end;
   align-items: center;
-  gap: 14px;
-  color: var(--ss-text);
+  gap: 4px;
+  color: var(--muted-foreground, #6b6b6b);
 }
 
 .uh .uh-head-icons > span {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: 0 -5px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
 }
 
-.uh .uh-head-icons > span[data-on] { background: rgb(15 15 25 / 0.06); color: var(--ss-text-strong); }
+.uh .uh-head-icons > span[data-on] { background: oklch(0 0 0 / 0.08); color: var(--ss-text-strong); }
 
 .uh .uh-body {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
 }
 
-/* Outline rail */
+/* Outline rail: one hairline down the left, the current heading marked on it */
 .uh .uh-side {
   flex: none;
-  width: 156px;
-  padding: 14px 8px;
+  width: 172px;
+  padding: 18px 10px 0 16px;
 }
 
-.uh .uh-outline { display: grid; gap: 1px; font-size: 11.5px; }
+.uh .uh-outline {
+  display: grid;
+  border-left: 1px solid var(--line, oklch(0 0 0 / 0.07));
+  font-size: 12px;
+}
 
 .uh .uh-outline-row {
-  padding: 4px 8px;
-  border-left: 1.5px solid transparent;
-  color: var(--ss-text);
-  line-height: 1.3;
-  transition: opacity 0.45s ease;
+  margin-left: -1px;
+  padding: 3px 6px 3px 11px;
+  border-left: 1px solid transparent;
+  color: var(--muted-foreground, #6b6b6b);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 2lh;
+  transition: opacity 0.45s ease, max-height 0.4s ease, padding 0.4s ease;
 }
 
-.uh .uh-outline-row[data-child] { padding-left: 18px; color: var(--ss-text-faint); }
+.uh .uh-outline-row[data-child] { padding-left: 22px; color: var(--ink-faint, #9a9a9a); font-size: 11px; }
 
 .uh .uh-outline-row[data-active] {
   border-left-color: var(--ss-text-strong);
   color: var(--ss-text-strong);
 }
 
-.uh .uh-outline-row[data-new]:not([data-on]) { opacity: 0; }
+.uh .uh-outline-row[data-new]:not([data-on]) { max-height: 0; padding-block: 0; opacity: 0; }
 
-/* The page on its desk */
+/* The page on the desk */
 .uh .uh-desk {
+  position: relative;
   flex: 1;
   min-width: 0;
-  padding: 18px 26px 0;
-  background: var(--uh-desk);
-  border-inline: 1px solid var(--uh-line);
+  padding: 14px 22px 0;
 }
 
 .uh .uh-sheet {
   min-height: 100%;
-  border-radius: 3px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.06), 0 6px 18px -8px rgb(15 15 25 / 0.18);
+  box-shadow: var(--elevation-page, 0 0 0 0.5px rgb(16 18 27 / 0.08), 0 1px 1px rgb(16 18 27 / 0.03), 0 4px 12px -4px rgb(16 18 27 / 0.06), 0 24px 48px -24px rgb(16 18 27 / 0.1));
 }
 
-/* Side panel, Agent tab */
+/* The bottom toolbar, floating over the page. The window runs 84px past the
+   stage, so it sits that much higher than the editor's bottom-4. */
+.uh .uh-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.95);
+  box-shadow: 0 0 0 0.5px var(--line-strong, oklch(0 0 0 / 0.12)), 0 1px 2px rgb(16 18 27 / 0.04), 0 8px 24px -8px rgb(16 18 27 / 0.16);
+  color: var(--ss-text-strong);
+  font-size: 11.5px;
+  font-weight: 500;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.uh .uh-dock > span {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 999px;
+}
+
+.uh .uh-dock > .uh-dock-turn { display: inline-flex; gap: 14px; padding: 0 8px; }
+
+.uh .uh-dock > i {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line-strong, oklch(0 0 0 / 0.12));
+}
+
+/* Side panel, Agent tab: flush on the desk, no divider */
 .uh .uh-panel {
   flex: none;
-  width: 284px;
+  width: 280px;
   display: flex;
   flex-direction: column;
 }
@@ -141,46 +191,46 @@
   height: 100%;
 }
 
+/* Pill tabs: a soft track, the current tab a white pill */
 .uh .uh-tabs {
   display: flex;
-  gap: 2px;
-  margin: 10px 10px 4px;
-  padding: 3px;
-  border-radius: 8px;
-  background: rgb(15 15 25 / 0.04);
+  margin: 8px 10px 4px;
+  border-radius: 999px;
+  background: var(--secondary, oklch(0 0 0 / 0.05));
   font-size: 11px;
+  font-weight: 500;
 }
 
 .uh .uh-tabs span {
   flex: 1;
   padding: 4px 0;
-  border-radius: 6px;
-  color: var(--ss-text);
+  border-radius: 999px;
+  color: oklch(0.2 0 0 / 0.6);
   text-align: center;
 }
 
 .uh .uh-tabs span[data-on] {
   background: #fff;
   color: var(--ss-text-strong);
-  font-weight: 500;
-  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.06), 0 1px 2px rgb(15 15 25 / 0.08);
+  box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 2px rgb(16 18 27 / 0.06);
 }
 
 .uh .uh-thread {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 14px 0;
+  padding: 12px 12px 0;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
+/* The request: a grey bubble on the right, as Bubble variant="secondary" */
 .uh .uh-bubble {
   align-self: flex-end;
-  max-width: 88%;
+  max-width: 85%;
   padding: 6px 10px;
-  border-radius: 10px;
-  background: rgb(15 15 25 / 0.05);
+  border-radius: 12px;
+  background: var(--secondary, oklch(0 0 0 / 0.05));
   color: var(--ss-text-strong);
   opacity: 0;
   transform: translateY(6px);
@@ -189,14 +239,14 @@
 
 .uh .uh-bubble[data-on] { opacity: 1; transform: none; }
 
-.uh .uh-steps { display: grid; gap: 6px; }
+.uh .uh-steps { display: grid; gap: 7px; padding: 0 2px; }
 
 .uh .uh-step {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--ss-text);
-  font-size: 11.5px;
+  color: var(--muted-foreground, #6b6b6b);
+  font-size: 11px;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -212,50 +262,58 @@
 .uh .uh-reply {
   min-height: 3lh;
   margin: 0;
+  padding: 0 2px;
   color: var(--ss-text-strong);
 }
 
+/* Composer: a soft grey well, the agent picker, a round send button */
 .uh .uh-composer {
-  margin: auto 10px 82px;
-  padding: 9px 10px 8px;
+  margin: auto 10px 94px;
+  padding: 8px 6px 6px 10px;
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.1), 0 1px 2px rgb(15 15 25 / 0.05);
+  background: oklch(0 0 0 / 0.03);
   font-size: 12px;
   line-height: 1.45;
 }
 
-.uh .uh-composer-text { min-height: 2.9em; color: var(--ss-text-strong); }
+.uh .uh-composer-text { min-height: 2.9em; padding-right: 4px; color: var(--ss-text-strong); }
 
-.uh .uh-placeholder { color: var(--ss-text-faint); }
+.uh .uh-placeholder { color: var(--muted-foreground, #6b6b6b); }
 
 .uh .uh-composer-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .uh .uh-picker {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ss-text);
-  font-size: 11px;
+  color: var(--muted-foreground, #6b6b6b);
+  font-size: 11.5px;
 }
 
 .uh .uh-send {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: rgb(15 15 25 / 0.12);
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--primary, oklch(0.2 0 0));
   color: #fff;
-  transition: background-color 0.25s ease;
+  opacity: 0.4;
+  transition: opacity 0.25s ease;
 }
 
-.uh .uh-send[data-on] { background: var(--uh-brand); }
+.uh .uh-send[data-on] { opacity: 1; }
+
+.uh .uh-send.uh-stop {
+  background: var(--secondary, oklch(0 0 0 / 0.05));
+  color: var(--ss-text-strong);
+  opacity: 1;
+}
 
 /* ---------- The paper ---------- */
 
@@ -349,7 +407,7 @@
   z-index: 2;
 }
 
-.uh .ss-stage[data-layout="compact"] .uh-composer { margin: 0; box-shadow: none; padding: 12px 14px 10px; }
+.uh .ss-stage[data-layout="compact"] .uh-composer { margin: 0; padding: 12px 10px 10px 14px; background: transparent; }
 .uh .ss-stage[data-layout="compact"] .uh-composer-text { min-height: 2.9em; }
 .uh .ss-stage[data-layout="compact"] .uh-composer-text .uh-step { font-size: 12px; color: var(--ss-text-strong); }
 

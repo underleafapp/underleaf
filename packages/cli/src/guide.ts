@@ -82,8 +82,8 @@ watch the edits arrive.
 Agents write structure, not styling. Colors, fonts, font sizes and line
 spacing an agent puts on text or blocks are dropped from its writes (a
 warning says so), as are hex chart colors and blank-paragraph spacers. The
-look comes from the document theme, which you and the agent set in publishing
-settings. Writes also warn the agent about skipped heading levels, walls of
+look comes from the document's style, which you pick in the editor's Style tab
+or with 'styles apply'. Writes also warn the agent about skipped heading levels, walls of
 text, literal HTML and overloaded charts, and 'underleaf check' lists every
 design-* warning in a document. Styling you add yourself in the editor is kept.`,
   },
@@ -243,9 +243,13 @@ to learn it is to read a document you made in the editor.`,
     title: "Page setup, variables and templates",
     summary: "Presets, publishing settings, fonts and templates",
     body: `
-  underleaf presets list
-  underleaf presets apply --target <t> --preset conference <revision flags>
-Presets: compact, normal, wide, article, conference (two columns), thesis.
+  underleaf styles list
+  underleaf styles apply --target <t> --style conference <revision flags>
+A style sets fonts, colors, size, spacing, columns and numbering together:
+classic, conference, thesis, manuscript, humanities, report, memo, spec, editorial,
+plus any you saved in the editor (user:<id>). Paper size, the title block,
+header and footer text and the watermark stay with the document.
+'presets apply' also takes compact, normal or wide to change only the margins.
 
   underleaf publishing get --target <t>
   underleaf publishing set --target <t> --publishing settings.json <revision flags>
@@ -343,8 +347,8 @@ Markdown from Claude Docs or a chat tool imports with its tables, nested lists,
 code, images and footnotes. Math written as $x$, $$x$$, \\(x\\) or \\[x\\]
 becomes equations, and "$5 and $10" stays text. A Word file imports headings,
 bold and italic, links, nested lists, tables, images, footnotes and Word
-equations. The result of 'import commit' has a nextSteps list: choose a page
-template with 'presets apply', then run
+equations. The result of 'import commit' has a nextSteps list: choose a style
+with 'styles apply', then run
 'underleaf check --target <t> --against generic-article' to see what is left.`,
   },
   {

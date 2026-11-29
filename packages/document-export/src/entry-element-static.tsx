@@ -7,6 +7,7 @@ import {
   entryKindOf,
   entryLinks,
   entryList,
+  entryPairs,
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
@@ -15,7 +16,9 @@ import {
  * The rendered look of a record block, shared by the editor (where clicking
  * it opens the edit card) and the static HTML export. Inline styles keep it
  * independent of the editor's CSS; colors use currentColor so it follows the
- * page's text color in both themes.
+ * page's text color in both themes. The component kinds (figures, timeline)
+ * take the document's accent through `--ul-accent`, which the page and the
+ * print view both define.
  */
 
 type Entry = Readonly<Record<string, unknown>>
@@ -127,6 +130,118 @@ function Problem({ entry, number }: { entry: Entry; number?: number }) {
   )
 }
 
+const accent = "var(--ul-accent, currentColor)"
+const rule = "var(--ul-rule, color-mix(in srgb, currentColor 22%, transparent))"
+const keep: CSSProperties = { breakInside: "avoid" }
+
+function Caption({ value }: { value: string }) {
+  return value ? <div style={{ ...muted, fontSize: "0.85em", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "0.6em" }}>{value}</div> : null
+}
+
+function Stats({ entry }: { entry: Entry }) {
+  const figures = entryPairs(entry, "figures")
+  const cards = entryVariantOf(entry) === "cards"
+  if (!figures.length) return <Placeholder label="Key figures — click to add numbers" />
+  return (
+    <div style={keep}>
+      <Caption value={entryText(entry, "title")} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: cards ? "0.6em" : 0 }}>
+        {figures.map((figure, index) => (
+          <div
+            key={index}
+            style={cards
+              ? { flex: "1 1 0", minWidth: "7em", padding: "0.7em 0.9em", borderRadius: "var(--ul-radius, 4px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 8%, transparent))" }
+              : { flex: "1 1 0", minWidth: "7em", padding: "0.1em 1em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1em" : 0 }}
+          >
+            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.1em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums" }}>{figure.value || "—"}</div>
+            {figure.label ? <div style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{figure.label}</div> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Timeline({ entry }: { entry: Entry }) {
+  const milestones = entryPairs(entry, "milestones")
+  if (!milestones.length) return <Placeholder label="Timeline — click to add milestones" />
+  const caption = <Caption value={entryText(entry, "title")} />
+  if (entryVariantOf(entry) === "compact") {
+    return (
+      <div>
+        {caption}
+        {milestones.map((item, index) => (
+          <div key={index} style={{ ...keep, display: "flex", gap: "1em", padding: "0.3em 0", borderTop: index > 0 ? `0.5pt solid ${rule}` : undefined }}>
+            <div style={{ flex: "0 0 7.5em", fontWeight: 600, color: accent }}>{item.date}</div>
+            <div style={{ flex: 1, whiteSpace: "pre-line" }}>{item.event}</div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div>
+      {caption}
+      <div style={{ position: "relative", marginLeft: "0.35em" }}>
+        {milestones.map((item, index) => (
+          <div key={index} style={{ ...keep, position: "relative", paddingLeft: "1.4em", paddingBottom: index < milestones.length - 1 ? "0.8em" : 0, borderLeft: index < milestones.length - 1 ? `1.5pt solid ${accent}` : "1.5pt solid transparent" }}>
+            <span style={{ position: "absolute", left: "-0.4em", top: "0.3em", width: "0.65em", height: "0.65em", borderRadius: "50%", background: accent, boxShadow: "0 0 0 2pt var(--ul-bg, white)" }} />
+            <div style={{ fontSize: "0.85em", fontWeight: 600, color: accent, lineHeight: 1.3 }}>{item.date}</div>
+            <div style={{ whiteSpace: "pre-line" }}>{item.event}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const MEMO_ROWS = [["to", "To"], ["from", "From"], ["cc", "Cc"], ["date", "Date"], ["subject", "Subject"]] as const
+
+function Memo({ entry }: { entry: Entry }) {
+  const rows = MEMO_ROWS.filter(([key]) => entryText(entry, key))
+  const heading = entryText(entry, "title")
+  const boxed = entryVariantOf(entry) === "boxed"
+  if (!rows.length && !heading) return <Placeholder label="Memo header — click to fill in" />
+  return (
+    <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid currentColor" }) }}>
+      {heading ? <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{heading}</div> : null}
+      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "1.2em", rowGap: "0.2em" }}>
+        {rows.map(([key, label]) => (
+          <div key={key} style={{ display: "contents" }}>
+            <div style={{ fontWeight: 700 }}>{label}:</div>
+            <div style={key === "subject" ? { fontWeight: 600 } : undefined}>{entryText(entry, key)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Signatures({ entry }: { entry: Entry }) {
+  const signers = entryPairs(entry, "signers")
+  const stacked = entryVariantOf(entry) === "stacked"
+  const dateLine = entry.dateLine === true
+  const rows = signers.length ? signers : [{ name: "", role: "" }]
+  const line: CSSProperties = { borderTop: "0.75pt solid currentColor", paddingTop: "0.3em" }
+  return (
+    <div style={keep}>
+      <Caption value={entryText(entry, "title")} />
+      <div style={{ display: "flex", flexWrap: "wrap", columnGap: "2.5em", rowGap: "1.6em", flexDirection: stacked ? "column" : "row" }}>
+        {rows.map((signer, index) => (
+          <div key={index} style={{ flex: stacked ? "none" : "1 1 0", minWidth: "12em", width: stacked ? "60%" : undefined }}>
+            <div style={{ height: "2.8em" }} />
+            <div style={line}>
+              {signer.name ? <div style={{ fontWeight: 600 }}>{signer.name}</div> : <Placeholder label="Signature — click to add signers" />}
+              {signer.role ? <div style={{ ...muted, fontSize: "0.9em" }}>{signer.role}</div> : null}
+            </div>
+            {dateLine ? <div style={{ ...line, marginTop: "1.8em", width: "60%", ...muted, fontSize: "0.9em" }}>Date</div> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Problems are numbered in document order, as in the PDF. */
 export function problemNumberOf(children: unknown, id: unknown): number | undefined {
   if (!Array.isArray(children) || typeof id !== "string") return undefined
@@ -153,6 +268,10 @@ export function EntryPreview({ entry, problemNumber }: { entry: Entry; problemNu
     case "project": body = <PositionLike entry={entry} title={entryText(entry, "name")} organization={entryText(entry, "role")} />; break
     case "contact": body = <Contact entry={entry} />; break
     case "problem": body = <Problem entry={entry} number={problemNumber} />; break
+    case "stats": body = <Stats entry={entry} />; break
+    case "timeline": body = <Timeline entry={entry} />; break
+    case "memo": body = <Memo entry={entry} />; break
+    case "signature": body = <Signatures entry={entry} />; break
   }
   return <div data-entry-kind={kind} style={style}>{body}</div>
 }

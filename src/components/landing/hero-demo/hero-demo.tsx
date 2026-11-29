@@ -1,6 +1,14 @@
 import {
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
   ArrowUpIcon,
   CaretDownIcon,
+  LinkIcon,
+  PlusIcon,
+  StopIcon,
+  TextBIcon,
+  TextItalicIcon,
+  TextUnderlineIcon,
   CaretLeftIcon,
   CheckIcon,
   DotsThreeIcon,
@@ -150,12 +158,20 @@ function current(s: S): keyof typeof STEP_LABELS {
   return "read"
 }
 
+// The outline rail as the editor draws it: headings without their numbers,
+// figures and charts nested under them with their kind and caption.
 function Outline({ section }: { section: boolean }) {
-  const items: Array<[string, boolean?, boolean?]> = [["Abstract"], ["1  Introduction"], ["2  Method", true], ["Figure 1", false, true], ["3  Results"], ["References"]]
+  const items: Array<[string, boolean?, boolean?, boolean?]> = [
+    ["Introduction"],
+    ["Method", true],
+    ["Image: Noisy comparator", false, true],
+    ["Results", false, false, true],
+    ["Chart: Comparisons per key", false, true, true],
+    ["References"],
+  ]
   return (
     <div className="uh-outline">
-      {items.map(([label, active, child]) => {
-        const isNew = label.startsWith("3")
+      {items.map(([label, active, child, isNew]) => {
         return (
           <div key={label} className="uh-outline-row" data-active={active || undefined} data-child={child || undefined} data-new={isNew || undefined} data-on={isNew ? section || undefined : true}>
             {label}
@@ -197,9 +213,31 @@ function AgentThread({ s, compact }: { s: S; compact: boolean }) {
         </div>
         <div className="uh-composer-foot">
           <span className="uh-picker">Claude Code <CaretDownIcon className="size-3" /></span>
-          <span className="uh-send" data-on={(!s.sent && s.typed.length > 0) || undefined}><ArrowUpIcon className="size-3.5" /></span>
+          {s.sent && s.check !== "done"
+            ? <span className="uh-send uh-stop"><StopIcon className="size-3.5" weight="fill" /></span>
+            : <span className="uh-send" data-on={(!s.sent && s.typed.length > 0) || undefined}><ArrowUpIcon className="size-3.5" /></span>}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The editor's bottom toolbar, floating over the desk. */
+function Dock() {
+  return (
+    <div className="uh-dock">
+      <span><ArrowCounterClockwiseIcon className="size-4" /></span>
+      <span><ArrowClockwiseIcon className="size-4" /></span>
+      <i />
+      <span className="uh-dock-turn">Text <CaretDownIcon className="size-3" /></span>
+      <i />
+      <span><TextBIcon className="size-4" /></span>
+      <span><TextItalicIcon className="size-4" /></span>
+      <span><TextUnderlineIcon className="size-4" /></span>
+      <span><LinkIcon className="size-4" /></span>
+      <i />
+      <span><PlusIcon className="size-4" /></span>
+      <span><DotsThreeIcon className="size-4" /></span>
     </div>
   )
 }
@@ -264,10 +302,10 @@ export function HeroDemo() {
                 <span className="uh-head-title">Sorting under noise</span>
                 <span className="uh-head-icons">
                   <span data-on><ListBulletsIcon className="size-4" /></span>
-                  <MagnifyingGlassIcon className="size-4" />
-                  <ExportIcon className="size-4" />
+                  <span><MagnifyingGlassIcon className="size-4" /></span>
+                  <span><ExportIcon className="size-4" /></span>
                   <span data-on><SidebarSimpleIcon className="size-4" mirrored /></span>
-                  <DotsThreeIcon className="size-4" />
+                  <span><DotsThreeIcon className="size-5" /></span>
                 </span>
               </header>
               <div className="uh-body">
@@ -278,6 +316,7 @@ export function HeroDemo() {
                   <div className="uh-sheet">
                     <Paper s={s} compact={false} />
                   </div>
+                  <Dock />
                 </div>
                 <aside className="uh-panel">
                   <AgentThread s={s} compact={false} />

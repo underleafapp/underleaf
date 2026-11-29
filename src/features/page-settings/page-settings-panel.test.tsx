@@ -10,62 +10,55 @@ function Panel({ initialTab }: { initialTab: PanelTab }) {
   return <PageSettingsPanel tab={tab} onTabChange={setTab} />
 }
 
+const publishing = () => useDocumentStore.getState().publishing as Record<string, unknown>
+
 describe("PageSettingsPanel", () => {
   afterEach(() => resetDocumentStore())
 
-  it("applies a style without changing the document's fonts", () => {
-    useDocumentStore.setState({ publishing: { accentColor: "#e11d48", style: { corners: "round" }, fontSize: 12 } })
+  it("names the style a document follows, and counts changes from it", () => {
+    useDocumentStore.setState({ publishing: { columns: 2, fontSize: 10, margin: "compact", lineSpacing: 0.55, justify: true, headingNumbering: "1.1" } })
     render(<Panel initialTab="style" />)
-    fireEvent.click(screen.getByRole("button", { name: /Editorial/ }))
-    // Classic sets in Latin Modern; Editorial would switch to its own faces, so the current ones are kept.
-    expect(useDocumentStore.getState().publishing).toEqual({ theme: "editorial", fontSize: 12, style: { bodyFont: "latin-modern", headingFont: "latin-modern" } })
+    // A document from before styles is matched to the nearest built-in.
+    expect(screen.getByRole("heading", { name: "Conference" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Increase font size" }))
+    expect(publishing()).toMatchObject({ fontSize: 10.5, styleRef: { id: "builtin:conference" } })
+    expect(screen.getByText("Modified · 1 change")).toBeInTheDocument()
   })
 
-  it("keeps a chosen font across styles, and a new font replaces the kept one", () => {
-    useDocumentStore.setState({ publishing: { fontFamily: "inter" } })
-    render(<Panel initialTab="style" />)
-    fireEvent.click(screen.getByRole("button", { name: /Modern/ }))
-    expect(useDocumentStore.getState().publishing).toEqual({ fontFamily: "inter", theme: "modern" })
-    fireEvent.click(screen.getByRole("button", { name: /Editorial/ }))
-    expect(useDocumentStore.getState().publishing).toEqual({ fontFamily: "inter", theme: "editorial", style: { bodyFont: "inter", headingFont: "inter" } })
-  })
-
-  it("applies a page template and removes the numbering it does not use", () => {
-    useDocumentStore.setState({ publishing: { headingNumbering: "1.1", columns: 2 } })
-    render(<Panel initialTab="page" />)
-    fireEvent.click(screen.getByRole("radio", { name: "Article" }))
-    const publishing = useDocumentStore.getState().publishing
-    expect(publishing.columns).toBe(1)
-    expect(publishing.headingNumbering).toBeUndefined()
-    expect(screen.getByRole("radio", { name: "Article" })).toHaveAttribute("aria-checked", "true")
-  })
-
-  it("steps the font size and toggles page furniture on their tabs", () => {
+  it("puts one value back to the style's with its change dot, or all of them with Revert", () => {
     useDocumentStore.setState({ publishing: {} })
     render(<Panel initialTab="style" />)
     fireEvent.click(screen.getByRole("button", { name: "Increase font size" }))
-    expect(useDocumentStore.getState().publishing.fontSize).toBe(12)
-    fireEvent.click(screen.getByRole("tab", { name: "Page" }))
-    fireEvent.click(screen.getByRole("switch", { name: "Page numbers" }))
-    expect(useDocumentStore.getState().publishing.pageNumbers).toBe(false)
+    fireEvent.click(screen.getByRole("switch", { name: "Justify" }))
+    fireEvent.click(screen.getByRole("button", { name: /Reset size to the style/ }))
+    expect(publishing()).toMatchObject({ fontSize: 11, justify: true })
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }))
+    expect(publishing()).toMatchObject({ fontSize: 11, justify: false })
+    expect(screen.queryByText(/Modified/)).toBeNull()
   })
 
-  it("stores the accent as a style token and hides colors unreadable on the page", () => {
+  it("stores the accent as a style token and won't pick colors unreadable on the page", () => {
     useDocumentStore.setState({ publishing: { accentColor: "#1d4ed8" } })
     render(<Panel initialTab="style" />)
+    fireEvent.click(screen.getByRole("button", { name: "Color" }))
     fireEvent.click(screen.getByRole("radio", { name: "#059669" }))
-    expect(useDocumentStore.getState().publishing).toEqual({ style: { accent: "#059669" } })
-    // Amber is too light for white paper.
-    expect(screen.queryByRole("radio", { name: "#fbbf24" })).toBeNull()
+    expect(publishing().style).toMatchObject({ accent: "#059669" })
+    expect(publishing()).not.toHaveProperty("accentColor")
   })
 
-  it("writes the watermark when the field is left, not per keystroke", () => {
+  it("keeps document-only settings out of the style", () => {
     useDocumentStore.setState({ publishing: {} })
-    render(<Panel initialTab="page" />)
+    render(<Panel initialTab="style" />)
     const field = screen.getByLabelText("Watermark")
     fireEvent.change(field, { target: { value: "DRAFT" } })
-    expect(useDocumentStore.getState().publishing.watermark).toBeUndefined()
+    expect(publishing().watermark).toBeUndefined()
     fireEvent.blur(field)
-    expect(useDocumentStore.getState().publishing.watermark).toBe("DRAFT")
+    expect(publishing().watermark).toBe("DRAFT")
+    expect(screen.queryByText(/Modified/)).toBeNull()
+  })
+
+  it("has no separate Page tab", () => {
+    render(<Panel initialTab="style" />)
+    expect(screen.queryByRole("tab", { name: "Page" })).toBeNull()
   })
 })

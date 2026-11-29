@@ -3,7 +3,8 @@ import { MARKDOWN_OPERATION_ARGUMENT_SCHEMAS, isMarkdownOperationName } from "@u
 import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
 import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
 import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from "./replace-text"
-import { applyStylePatch, styleIssues } from "@underleaf/document-core/theme"
+import { applyStylePatch, DEFAULT_THEME_ID, styleIssues } from "@underleaf/document-core/theme"
+import { applyStyleValues, builtInStyleById } from "@underleaf/document-core/style"
 
 /**
  * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
@@ -65,9 +66,13 @@ function nativeFor(
       const issues = styleIssues(theme === undefined ? current.theme : theme, style === undefined ? undefined : style)
       if (issues.length > 0) return { ok: false, error: issues.map((issue) => issue.message).join(" ") }
     }
-    const themed = theme !== undefined || style !== undefined
-      ? applyStylePatch(current, { ...(theme !== undefined ? { theme: theme as string | null } : {}), ...(style !== undefined ? { style: style as Record<string, unknown> | null } : {}) })
-      : current
+    // Switching theme applies that whole style (look and layout) and records it; tokens then merge on top.
+    let themed = current
+    if (theme !== undefined) {
+      const definition = builtInStyleById(typeof theme === "string" ? theme : DEFAULT_THEME_ID)
+      themed = definition ? applyStyleValues(current, definition.values, { id: definition.id, name: definition.name }) : applyStylePatch(current, { theme: theme as string | null })
+    }
+    if (style !== undefined) themed = applyStylePatch(themed, { style: style as Record<string, unknown> | null })
     const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}), ...(coverPage ? { coverPage } : {}) }
     return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: [] }
   }

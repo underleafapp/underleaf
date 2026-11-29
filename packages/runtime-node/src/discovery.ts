@@ -15,8 +15,12 @@ export function createDiscovery(): RuntimeDiscoveryPort {
       id: preset.id,
       label: preset.label,
       description: preset.description,
-      metadata: { margin: preset.publishing.margin, ...("columns" in preset.publishing ? { columns: preset.publishing.columns } : {}) },
-      example: { publishing: preset.publishing },
+      metadata: {
+        kind: "styleRef" in preset.publishing ? "style" : "margins",
+        margin: String(preset.publishing.margin),
+        ...("columns" in preset.publishing ? { columns: Number(preset.publishing.columns) } : {}),
+      },
+      example: { publishing: preset.publishing as RuntimeJsonValue },
     })) },
     async formats() { return ["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"].map(id => ({ id, label: id === "latex" ? "LaTeX" : id === "web" ? "Web page" : id === "slides" ? "Slides" : id === "email" ? "Email" : id.toUpperCase() })) },
     nodeSchema: type => {

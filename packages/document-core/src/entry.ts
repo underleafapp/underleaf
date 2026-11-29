@@ -3,16 +3,25 @@ import { z } from "zod"
 /**
  * Record blocks ("entries"): content that is a set of named fields rather
  * than flowing prose, such as a resume position, a degree, a project, a
- * contact header or a homework problem. One element type, `entry`, carries a
+ * contact header or a homework problem, and the components that give a printed
+ * report or letter its shape: key figures, a timeline, a memo header and
+ * signature lines. One element type, `entry`, carries a
  * `kind` that picks the fields, the editor card and the PDF layout, so a new
  * kind is data here plus a renderer, not new wiring through every layer.
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem"] as const
+export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem", "stats", "timeline", "memo", "signature"] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
-export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle"
+export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle" | "pairs"
+
+/** One half of a `pairs` row: the stored key and how the edit card labels it. */
+export interface EntryPairPart {
+  readonly key: string
+  readonly label: string
+  readonly placeholder?: string
+}
 
 export interface EntryFieldDefinition {
   readonly key: string
@@ -21,6 +30,8 @@ export interface EntryFieldDefinition {
   readonly placeholder?: string
   /** Half-width fields sit two to a row in the edit card. */
   readonly half?: boolean
+  /** For `pairs`: the two keys each row stores, e.g. a figure's value and label. */
+  readonly pair?: readonly [EntryPairPart, EntryPairPart]
 }
 
 export interface EntryKindDefinition {
@@ -123,6 +134,59 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
     ],
     example: { kind: "problem", question: "Show that $x^2 \\ge 0$ for every real $x$.", solution: "Either $x \\ge 0$ or $x < 0$; in both cases the product of two numbers of the same sign is non-negative." },
   },
+  stats: {
+    kind: "stats",
+    name: "Key figures",
+    description: "A row of headline numbers, each with a short label, set large in the accent color.",
+    variants: ["plain", "cards"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, shown above the figures" },
+      { key: "figures", label: "Figures", input: "pairs", pair: [{ key: "value", label: "Value", placeholder: "42%" }, { key: "label", label: "Label", placeholder: "Revenue growth" }] },
+    ],
+    example: { kind: "stats", figures: [{ value: "42%", label: "Revenue growth" }, { value: "3.1M", label: "Active users" }, { value: "18", label: "Countries" }] },
+  },
+  timeline: {
+    kind: "timeline",
+    name: "Timeline",
+    description: "Dated milestones in order: a date and what happened, on an accent line.",
+    variants: ["vertical", "compact"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, shown above the timeline" },
+      { key: "milestones", label: "Milestones", input: "pairs", pair: [{ key: "date", label: "Date", placeholder: "Q1 2026" }, { key: "event", label: "Milestone", placeholder: "Beta launch" }] },
+    ],
+    example: { kind: "timeline", milestones: [{ date: "Q1 2026", event: "Research and design" }, { date: "Q2 2026", event: "Beta launch" }, { date: "Q4 2026", event: "General availability" }] },
+  },
+  memo: {
+    kind: "memo",
+    name: "Memo header",
+    description: "The To / From / Date / Subject block that opens a memo or business letter.",
+    variants: ["standard", "boxed"],
+    titleField: "subject",
+    fields: [
+      { key: "title", label: "Heading", input: "text", placeholder: "Memorandum" },
+      { key: "to", label: "To", input: "text", placeholder: "All staff", half: true },
+      { key: "from", label: "From", input: "text", placeholder: "Jane Doe, CEO", half: true },
+      { key: "cc", label: "Cc", input: "text", half: true },
+      { key: "date", label: "Date", input: "text", placeholder: "28 November 2026", half: true },
+      { key: "subject", label: "Subject", input: "text", placeholder: "Office move" },
+    ],
+    example: { kind: "memo", title: "Memorandum", to: "All staff", from: "Jane Doe, CEO", date: "28 November 2026", subject: "Office move" },
+  },
+  signature: {
+    kind: "signature",
+    name: "Signatures",
+    description: "Lines to sign on, each with the signer's name and title underneath, side by side.",
+    variants: ["side-by-side", "stacked"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, e.g. Agreed and accepted" },
+      { key: "signers", label: "Signers", input: "pairs", pair: [{ key: "name", label: "Name", placeholder: "Jane Doe" }, { key: "role", label: "Title", placeholder: "CEO, Acme Corp" }] },
+      { key: "dateLine", label: "Date line under each signature", input: "toggle" },
+    ],
+    example: { kind: "signature", signers: [{ name: "Jane Doe", role: "CEO, Acme Corp" }, { name: "John Smith", role: "Director, Globex" }], dateLine: true },
+  },
 })
 
 export function isEntryKind(value: unknown): value is EntryKind {
@@ -162,6 +226,21 @@ export function entryLinks(node: Readonly<Record<string, unknown>>): EntryLink[]
   })
 }
 
+/** The rows of a `pairs` field, each as `{[key]: text}` with both halves trimmed; rows with both halves empty are dropped. */
+export function entryPairs(node: Readonly<Record<string, unknown>>, field: string): Array<Record<string, string>> {
+  const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)].fields.find((item) => item.key === field)
+  const value = node[field]
+  if (!definition?.pair || !Array.isArray(value)) return []
+  const [first, second] = definition.pair
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const record = item as Record<string, unknown>
+    const a = typeof record[first.key] === "string" ? (record[first.key] as string).trim() : ""
+    const b = typeof record[second.key] === "string" ? (record[second.key] as string).trim() : ""
+    return a || b ? [{ [first.key]: a, [second.key]: b }] : []
+  })
+}
+
 /** "Jan 2024 – Present"; an entry marked current with no end date reads "– Present". */
 export function entryDateRange(node: Readonly<Record<string, unknown>>): string {
   const start = entryText(node, "startDate")
@@ -173,7 +252,10 @@ export function entryDateRange(node: Readonly<Record<string, unknown>>): string 
 /** Short label for outlines and change lists: "Experience: Software Engineer". */
 export function entryTitle(node: Readonly<Record<string, unknown>>): string {
   const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)]
-  const title = entryText(node, definition.titleField) || (definition.kind === "problem" ? entryText(node, "question").slice(0, 60) : "")
+  const firstPair = definition.fields.find((field) => field.input === "pairs")
+  const title = entryText(node, definition.titleField)
+    || (definition.kind === "problem" ? entryText(node, "question").slice(0, 60) : "")
+    || (firstPair?.pair ? Object.values(entryPairs(node, firstPair.key)[0] ?? {}).find(Boolean) ?? "" : "")
   return title ? `${definition.name}: ${title}` : definition.name
 }
 
@@ -193,6 +275,11 @@ export const ENTRY_FIELD_SCHEMAS = {
   name: SHORT, url: SHORT,
   headline: SHORT, email: SHORT, phone: SHORT, links: z.array(ENTRY_LINK_SCHEMA).max(20),
   title: SHORT, question: LONG, solution: LONG,
+  figures: z.array(z.object({ value: SHORT.optional(), label: SHORT.optional() }).strict()).max(12),
+  milestones: z.array(z.object({ date: SHORT.optional(), event: z.string().max(2000).optional() }).strict()).max(60),
+  to: SHORT, from: SHORT, cc: SHORT, date: SHORT, subject: SHORT,
+  signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional() }).strict()).max(8),
+  dateLine: z.boolean(),
 } as const
 
 export const ENTRY_NODE_DATA_SCHEMA = z.object({

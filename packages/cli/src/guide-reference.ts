@@ -162,7 +162,8 @@ DISCOVERY
   underleaf schemas get --node-type table     Exact properties of one block type.
   underleaf fonts list                        Bundled fonts (use their IDs in publishing).
   underleaf formats list                      Render formats and their options.
-  underleaf presets list                      Publishing presets.
+  underleaf presets list                      Margin presets and styles.
+  underleaf styles list                       Styles, built-in and saved.
 
 TARGETS
 

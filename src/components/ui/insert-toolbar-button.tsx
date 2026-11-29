@@ -6,10 +6,8 @@ import * as React from 'react';
 import {
   BarChart3,
   CalendarIcon,
-  ChevronRightIcon,
   Columns3Icon,
   FileCodeIcon,
-  FilmIcon,
   GitFork,
   Heading1Icon,
   Heading2Icon,
@@ -25,7 +23,6 @@ import {
   PlusIcon,
   QuoteIcon,
   RadicalIcon,
-  SquareIcon,
   SuperscriptIcon,
   TableIcon,
   TableOfContentsIcon,
@@ -43,6 +40,8 @@ import {
   insertBlock,
   insertInlineElement,
 } from '@/components/editor/transforms';
+import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
+import { ENTRY_INSERT_ICONS, ENTRY_INSERT_ORDER } from '@/components/ui/entry-insert-items';
 
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 
@@ -128,16 +127,6 @@ export const insertGroups: Group[] = [
         label: 'Numbered list',
         value: KEYS.ol,
       },
-      {
-        icon: <SquareIcon />,
-        label: 'To-do list',
-        value: KEYS.listTodo,
-      },
-      {
-        icon: <ChevronRightIcon />,
-        label: 'Toggle list',
-        value: KEYS.toggle,
-      },
     ].map((item) => ({
       ...item,
       onSelect: (editor, value) => {
@@ -152,11 +141,6 @@ export const insertGroups: Group[] = [
         icon: <ImageIcon />,
         label: 'Image',
         value: KEYS.img,
-      },
-      {
-        icon: <FilmIcon />,
-        label: 'Embed',
-        value: KEYS.mediaEmbed,
       },
     ].map((item) => ({
       ...item,
@@ -203,6 +187,17 @@ export const insertGroups: Group[] = [
     ].map((item) => ({
       ...item,
       onSelect: (editor, value) => {
+        insertBlock(editor, value);
+      },
+    })),
+  },
+  {
+    group: 'Components',
+    items: ENTRY_INSERT_ORDER.map((kind) => ({
+      icon: ENTRY_INSERT_ICONS[kind],
+      label: ENTRY_KIND_DEFINITIONS[kind].name,
+      value: `entry:${kind}`,
+      onSelect: (editor: PlateEditor, value: string) => {
         insertBlock(editor, value);
       },
     })),

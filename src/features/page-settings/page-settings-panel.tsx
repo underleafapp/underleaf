@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils';
 import { FormatTab } from './format-tab';
 import { InfoTab } from './info-tab';
 import { InsertTab } from './insert-tab';
-import { PageTab } from './page-tab';
 import { StyleTab } from './style-tab';
 
 const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
@@ -22,7 +21,6 @@ export const PANEL_TABS = [
   { id: 'insert', label: 'Insert' },
   { id: 'format', label: 'Format' },
   { id: 'style', label: 'Style' },
-  { id: 'page', label: 'Page' },
   { id: 'info', label: 'Info' },
 ] as const;
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
@@ -58,7 +56,7 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
 
 /**
  * The column beside the page, in tabs: insert blocks, format the text at the
- * caret, the document's style and page setup, and counts. Style and Page write
+ * caret, the document's style (look and layout), and counts. Style writes
  * `publishing` on the document, so the page and the PDF change together.
  * Docked flush to the right of the desk in a wide window (closed from the header), or the body of a sheet.
  * Render inside `<Plate>`: Insert, Format and Info work on the editor.
@@ -109,7 +107,6 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
             {candidate.id === 'insert' && <InsertTab />}
             {candidate.id === 'format' && <FormatTab />}
             {candidate.id === 'style' && <StyleTab />}
-            {candidate.id === 'page' && <PageTab />}
             {candidate.id === 'info' && <InfoTab />}
           </TabsContent>
         ))}
