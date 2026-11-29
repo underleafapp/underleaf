@@ -1,5 +1,6 @@
 import { DOCUMENT_TARGET_KIND_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
+import { listStyles, savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
 import { spawn } from "node:child_process"
 import type { CliCommandHandler } from "../context"
 import { flagBoolean, flagValue, requiredFlag } from "../arguments"
@@ -22,7 +23,17 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
       presetId: requiredFlag(args, "preset"),
       expectedRevision: parseRevisionExpectation(args, target),
       operationId: operationId(args),
-    }, actor, signal)
+    }, actor, signal, savedStyleResolver())
+  },
+  "styles list": async () => listStyles(),
+  "styles apply": async ({ runtime, actor, args, signal }) => {
+    const target = parseDocumentTarget(args)
+    return applyPublishingPreset(runtime.operations, {
+      target,
+      presetId: requiredFlag(args, "style"),
+      expectedRevision: parseRevisionExpectation(args, target),
+      operationId: operationId(args),
+    }, actor, signal, savedStyleResolver())
   },
   "formats list": async ({ runtime }) => runtime.discovery.formats(),
   "schemas get": async ({ runtime, args }) => {

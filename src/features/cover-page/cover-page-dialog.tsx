@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { ImageIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,6 +12,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { readCoverPage, type CoverPageForm } from './cover-page-form';
+import { coverLogoFromFile, pickCoverLogoFile } from './cover-logo';
 
 interface CoverPageDialogProps {
   open: boolean;
@@ -55,8 +57,23 @@ export function CoverPageDialog({ open, onOpenChange }: CoverPageDialogProps) {
 
   const change = (patch: Partial<CoverPageForm>) => {
     const next = { ...cover, ...patch };
+    if (!next.logo) delete next.logo;
     setCover(next);
-    setPublishing((prev) => ({ ...prev, coverPage: { ...prev.coverPage, ...next } }));
+    setPublishing((prev) => {
+      const coverPage: Record<string, unknown> = { ...prev.coverPage, ...next };
+      if (!next.logo) delete coverPage.logo;
+      return { ...prev, coverPage };
+    });
+  };
+
+  const chooseLogo = async () => {
+    const file = await pickCoverLogoFile();
+    if (!file) return;
+    try {
+      change({ logo: await coverLogoFromFile(file) });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'That image could not be used as a logo.');
+    }
   };
 
   const updateLine = (index: number, field: 'label' | 'value', value: string) =>
@@ -78,6 +95,19 @@ export function CoverPageDialog({ open, onOpenChange }: CoverPageDialogProps) {
         <div className="grid gap-3">
           <Field label="Layout">
             <Segmented label="Cover layout" value={cover.variant} options={LAYOUTS} onChange={(variant) => change({ variant })} />
+          </Field>
+          <Field label="Logo">
+            <div className="flex items-center gap-2">
+              {cover.logo
+                ? <img src={cover.logo} alt="Cover logo" className="h-10 max-w-32 rounded-sm border border-line object-contain p-1" />
+                : <span className="text-xs text-muted-foreground">No logo</span>}
+              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={() => void chooseLogo()}>
+                <ImageIcon className="size-4" /> {cover.logo ? 'Replace' : 'Choose image'}
+              </Button>
+              {cover.logo && (
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => change({ logo: undefined })}>Remove</Button>
+              )}
+            </div>
           </Field>
           <Field label="Title">
             <Input aria-label="Cover title" placeholder={documentTitle || 'Document title'} value={cover.title} onChange={(event) => change({ title: event.target.value })} />

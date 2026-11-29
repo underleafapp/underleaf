@@ -12,6 +12,8 @@ import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
 import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-view/sheet-css';
+import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
+import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
@@ -106,9 +108,11 @@ export function DocumentEditorCanvas({
   }, [setScrollContainerRef, dropRef]);
 
   const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const publishing = useDocumentStore((state) => state.publishing);
+  // A style being previewed from the gallery shows on the page without being saved.
+  const publishing = useDocumentStore((state) => state.previewPublishing ?? state.publishing);
   const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
-  const front = useMemo(() => buildSheetFront(publishing), [publishing]);
+  const coverEditable = !readOnly && !isMutationLocked;
+  const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable }), [publishing, coverEditable]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
     () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
@@ -228,20 +232,11 @@ export function DocumentEditorCanvas({
         >
           <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} />
           {hasCover && (
-            <div
-              contentEditable={false}
-              className="relative overflow-hidden select-none"
-              style={{ height: geometry.periodPx, padding: geometry.marginPx }}
-              dangerouslySetInnerHTML={{ __html: front.coverHtml }}
-            />
+            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: geometry.marginPx }} />
           )}
           <div className="ul-body relative">
             {front.frontHtml && (
-              <div
-                contentEditable={false}
-                style={{ padding: `${geometry.marginPx}px ${geometry.marginPx}px 0` }}
-                dangerouslySetInnerHTML={{ __html: front.frontHtml }}
-              />
+              <TitleBlockSheet editable={coverEditable} staticHtml={front.frontHtml} style={{ padding: `${geometry.marginPx}px ${geometry.marginPx}px 0` }} />
             )}
             <EditorContainer
               variant="page"

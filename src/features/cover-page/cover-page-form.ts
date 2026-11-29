@@ -10,6 +10,7 @@ export type CoverPageForm = {
   lines: CoverLine[]
   variant: "centered" | "minimal" | "academic"
   fontFamily?: string
+  logo?: string
 }
 
 /** `publishing.coverPage` as form fields; anything malformed reads as empty. */
@@ -28,5 +29,6 @@ export function readCoverPage(value: unknown): CoverPageForm {
     registrationNumber: string("registrationNumber"), lines,
     variant: source.variant === "minimal" || source.variant === "academic" ? source.variant : "centered",
     ...(typeof source.fontFamily === "string" ? { fontFamily: source.fontFamily } : {}),
+    ...(typeof source.logo === "string" && source.logo ? { logo: source.logo } : {}),
   }
 }

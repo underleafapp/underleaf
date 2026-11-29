@@ -72,6 +72,7 @@ export function CodeBlockElement({
         <div
           className="absolute top-1.5 right-1.5 z-10 flex select-none items-center gap-0.5 rounded-md border border-border/50 bg-background/85 px-1 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-150 focus-within:opacity-100 group-hover/code:opacity-100 group-focus-within/code:opacity-100 max-md:opacity-100 motion-reduce:transition-none"
           contentEditable={false}
+          data-underleaf-ui
         >
           {!readOnly && isLangSupported(element.lang) && (
             <Button

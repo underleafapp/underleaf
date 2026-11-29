@@ -19,7 +19,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 - `contracts`: runtime-neutral Zod schemas and error codes shared by every layer.
 - `document-core`: pure document model and operations (authoring, numbering, bibliography, drawing shapes).
-- `document-export`: headless Plate kit, the Underleaf Markdown codec, the print renderer (`src/print/`), DOCX and chart serialization.
+- `document-export`: headless Plate kit, the Underleaf Markdown codec, the print renderer (`src/print/`) and chart serialization (plus DOCX and LaTeX serializers that are switched off; see AGENTS.md).
 - `application-core`: operation services and ports that `runtime-node` wires up.
 - `live-room`: the in-process Yjs room between a file and its editor tabs.
 - `runtime-node`: the Node runtime behind the CLI and MCP (local files, history, render, the `underleaf open` server with the home screen, Agent panel, inline AI and telemetry settings).
@@ -31,7 +31,7 @@ Dependency direction runs `src/contracts` → domain/editor services → runtime
 ## CLI distribution
 
 - `bun run build:cli-binary` builds a single executable with the web editor embedded; `bun run smoke:cli-binary` smoke-tests it. `bun run dist:cli` builds the tarball package.
-- Releases go through `.github/workflows/cli-release.yml`, which publishes per-platform npm packages and then `underleaf`. macOS binaries are ad-hoc signed only, with no notarization (no paid Apple account). Gatekeeper only checks quarantined files, and only browsers and mail set the quarantine flag, so ship through installs that never set it: npm, the install script (curl), a Homebrew formula. A browser-downloaded `.dmg` or zip shows the "cannot be verified" block.
+- Releases go through `.github/workflows/cli-release.yml`, which publishes per-platform npm packages and then `underleaf`. The macOS packages also carry `app/Underleaf.app` (`scripts/build-mac-app.mjs`, source `apps/macos/Underleaf/main.swift`), a native window with no engine of its own: it runs the installed CLI (`~/.underleaf/bin/underleaf`, else `underleaf` on the login PATH) as `open --root ~/Library/Application Support/Underleaf/Documents`. `public/install.sh` copies it into `~/Applications` with `ditto` and registers it with Launch Services, so it shows in Launchpad and Spotlight (`UNDERLEAF_NO_APP=1` skips it). `bun run build:mac-app -- --install` builds and installs one locally; add `--engine <executable>` to bundle a development engine. macOS binaries are ad-hoc signed only, with no notarization (no paid Apple account). Gatekeeper only checks quarantined files, and only browsers and mail set the quarantine flag, so ship through installs that never set it: npm, the install script (curl), a Homebrew formula. A browser-downloaded `.dmg` or zip shows the "cannot be verified" block.
 
 ## Known failures already on the branch
 

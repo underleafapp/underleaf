@@ -18,7 +18,7 @@ function TermsOfServiceContent() {
           <li><strong>Cloud service.</strong> With an Underleaf account at underleaf.xyz, your documents, images and version history are stored by Underleaf, saved automatically and available across your devices. You can share documents with other people, edit them together live, and use the template marketplace and AI features.</li>
           <li><strong>Copies between the two.</strong> You can copy a local file to the cloud and a cloud document to a local file. Copies are independent; changing one does not change the other.</li>
           <li><strong>In-browser rendering.</strong> PDFs are rendered in your browser or by the local tools on your device. No document content is sent to a server to be rendered.</li>
-          <li><strong>Exports.</strong> You can export PDF, Word (DOCX), HTML and Markdown. Word exports of cloud documents are limited per plan.</li>
+          <li><strong>Exports.</strong> You can export PDF, HTML and Markdown.</li>
           <li><strong>Plans and limits.</strong> The cloud service offers free and paid plans with different feature and usage limits, described on the pricing page.</li>
         </ul>
       </LegalSection>

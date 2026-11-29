@@ -43,7 +43,7 @@ export type ImportCommitResult = {
 
 /** What to do with a freshly imported document: choose a page template, then check it against a format spec. */
 export const IMPORT_NEXT_STEPS: readonly string[] = [
-  "Pick a page template: 'underleaf presets apply --preset article|conference|thesis' (MCP: updatePublishing in underleaf_apply). An imported document keeps the default page settings.",
+  "Pick a style: 'underleaf styles apply --style classic|humanities|report|memo|spec|editorial', then set the page layout (columns, chapterBreaks, lineSpacing) with 'underleaf publishing set' (MCP: updatePublishing in underleaf_apply). An imported document keeps the default page settings.",
   "Then run 'underleaf check --target <target> --against generic-article' (or generic-conference-two-column, generic-thesis, or your own spec file; MCP underleaf_read document_check_against) and fix what it reports. It renders once to measure pages and overflow; add --no-render to skip that.",
   "Read the import diagnostics: equations that could not be converted, external images and unsupported Word content are listed there.",
 ]

@@ -1,5 +1,6 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { CALLOUT_VARIANTS } from "../callout-colors"
+import { COLUMN_GAP } from "../column-layout"
 import { resolveTheme, themeCssDeclarations, type ResolvedTheme } from "@underleaf/document-core/theme"
 import { printPageGeometry } from "../page-geometry"
 
@@ -180,6 +181,8 @@ h5 { font-size: var(--ul-h5); font-style: italic; }
 h6 { font-size: var(--ul-h6); color: var(--ul-muted); }
 h4, h5, h6 { color: ${theme.tokens.headingColor === "accent" ? "var(--ul-ink)" : "var(--ul-heading)"}; }
 ${headingStyleCss(theme)}
+${theme.tokens.headingCase === "small-caps" ? "h1, h2, h3 { font-variant-caps: small-caps; }" : ""}
+${paragraphStyleCss(theme)}
 .ul-body > :first-child, .ul-body > div:first-child > :first-child { margin-top: 0; }
 .ul-heading-number { margin-right: 0.3em; }
 
@@ -256,9 +259,11 @@ aside[role="note"] > :not(span[aria-hidden]) { grid-column: 2; }
 aside[role="note"] > :last-child { margin-bottom: 0; }
 [data-entry-kind="contact"] > div > div:last-child > span { white-space: nowrap; }
 
-/* Columns layout block. */
-.ul-columns { display: flex; gap: 1.5em; }
-.ul-columns > * { flex: 1 1 0; min-width: 0; }
+/* Side-by-side block: each column's share comes from its stored width (column-layout.ts). */
+.ul-columns { display: flex; gap: ${COLUMN_GAP}; }
+.ul-columns > * { flex: 1 1 0%; min-width: 0; }
+.ul-columns > * > :first-child { margin-top: 0; }
+.ul-columns > * > :last-child { margin-bottom: 0; }
 
 /* Page breaks. */
 [aria-label="Page break"] { break-after: page; height: 0; }
@@ -274,6 +279,8 @@ ${coverBg ? `.ul-cover .ul-cover-subject, .ul-cover .ul-cover-meta { color: inhe
 .ul-cover-college { font-size: 1.2em; font-weight: 600; }
 .ul-cover-meta { color: var(--ul-muted); }
 .ul-cover-rule { width: 40%; border-top: 1pt solid var(--ul-ink); margin: 1.6em 0; }
+.ul-cover-logo { display: block; flex: none; max-width: 60mm; max-height: 30mm; width: auto; height: auto; object-fit: contain; }
+.ul-cover-centered .ul-cover-logo { margin-left: auto; margin-right: auto; }
 .ul-cover-centered .ul-cover-rule { margin-left: auto; margin-right: auto; width: 60%; }
 
 .ul-front { margin-bottom: 1.6em; column-span: all; }
@@ -298,6 +305,14 @@ function headingStyleCss(theme: ResolvedTheme): string {
     default:
       return ""
   }
+}
+
+/** Indented paragraphs: no gap between paragraphs, a first-line indent on each one that follows another. List items keep their own spacing. */
+function paragraphStyleCss(theme: ResolvedTheme): string {
+  if (theme.tokens.paragraphStyle !== "indented") return ""
+  const paragraph = `.slate-p:not([class*="slate-listStyleType-"]):not(:has(> ul)):not(:has(> ol))`
+  return `p, .slate-p { margin-bottom: 0; }
+p + p, ${paragraph} + ${paragraph} { text-indent: 1.5em; }`
 }
 
 /** Table look from the `tableStyle` token. Tables an author colored by hand (data-styled) keep their own borders. */

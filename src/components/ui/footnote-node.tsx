@@ -357,6 +357,7 @@ export function FootnoteDefinitionElement(
         {isDuplicateDefinition ? (
           <div
             contentEditable={false}
+            data-underleaf-ui
             className="mb-2 flex flex-wrap items-center gap-2"
           >
             {duplicateReplacementIdentifier && path ? (

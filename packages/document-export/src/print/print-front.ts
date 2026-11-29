@@ -14,6 +14,20 @@ export interface CoverPageConfig {
   enabled?: boolean
   variant?: "centered" | "minimal" | "academic"
   fontFamily?: string
+  /** An image data URL (PNG, JPEG, WebP, GIF or SVG) drawn at the top of the cover. */
+  logo?: string
+}
+
+const COVER_LOGO_RE = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+/** About 3 MB of image once decoded; a logo needs far less. */
+export const COVER_LOGO_MAX_LENGTH = 4_000_000
+
+/**
+ * The cover logo is stored in the document as a data URL, because the PDF is
+ * printed with every network request blocked. Anything else is dropped.
+ */
+export function safeCoverLogo(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= COVER_LOGO_MAX_LENGTH && COVER_LOGO_RE.test(value) ? value : undefined
 }
 
 export function escapeHtml(value: string): string {
@@ -27,6 +41,8 @@ export function normalizeCoverPageConfig(value: unknown): CoverPageConfig | unde
   for (const key of ["title", "author", "subject", "college", "registrationNumber", "date", "fontFamily"] as const) {
     if (typeof value[key] === "string") config[key] = value[key] as string
   }
+  const logo = safeCoverLogo(value.logo)
+  if (logo) config.logo = logo
   if (typeof value.enabled === "boolean") config.enabled = value.enabled
   if (value.variant === "centered" || value.variant === "minimal" || value.variant === "academic") config.variant = value.variant
   if (Array.isArray(value.lines)) {
@@ -66,48 +82,82 @@ function spacer(height: string): string {
   return `<div style="height:${height}"></div>`
 }
 
-export function renderCoverHtml(cover: CoverPageConfig, fontCss?: string): string {
+/** Cover fields that can be edited in place on the page, with what an empty one shows. */
+export const COVER_FIELD_PLACEHOLDERS = {
+  title: "Title",
+  subject: "Subject or subtitle",
+  author: "Author",
+  college: "University or organization",
+  registrationNumber: "Registration or ID number",
+  date: "Date",
+} as const
+export type CoverField = keyof typeof COVER_FIELD_PLACEHOLDERS
+
+export interface CoverHtmlOptions {
+  /**
+   * For the editor: every field is drawn, empty ones too, marked with
+   * `data-cover-field` and a placeholder so it can be edited in place.
+   * Print leaves it off, and the HTML is then exactly what print has always had.
+   */
+  editable?: boolean
+}
+
+export function renderCoverHtml(cover: CoverPageConfig, fontCss?: string, options: CoverHtmlOptions = {}): string {
+  const editable = options.editable === true
   const variant = cover.variant ?? "centered"
   const lines = (cover.lines ?? []).filter((line) => line.label && line.value).map((line) => `<div>${escapeHtml(line.label)}: ${escapeHtml(line.value)}</div>`).join("")
   const font = fontCss ? ` style="font-family:${escapeHtml(fontCss)}"` : ""
+  const field = (key: CoverField, className: string, style = "") => {
+    if (!editable) return div(className, cover[key], style)
+    return `<div class="${className}"${style ? ` style="${style}"` : ""} data-cover-field="${key}" data-placeholder="${COVER_FIELD_PLACEHOLDERS[key]}">${escapeHtml(cover[key]?.trim() ?? "")}</div>`
+  }
+  const title = (style: string) => editable
+    ? `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""} data-cover-field="title" data-placeholder="${COVER_FIELD_PLACEHOLDERS.title}">${escapeHtml(cover.title?.trim() ?? "")}</h1>`
+    : `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""}>${escapeHtml(cover.title || "Untitled")}</h1>`
+  const hasDate = editable || !!cover.date?.trim()
+  const logoSrc = safeCoverLogo(cover.logo)
+  // The logo takes its room from the space above the title, so the rest of the cover stays put.
+  const top = (height: number, before: number, after: number) => logoSrc
+    ? `${spacer(`${before}mm`)}<img class="ul-cover-logo" src="${logoSrc}" alt=""${editable ? " data-cover-logo" : ""}>${spacer(`${after}mm`)}`
+    : spacer(`${height}mm`)
   if (variant === "minimal") {
     return `<section class="ul-cover ul-cover-minimal"${font}>
-${spacer("38mm")}
-<h1 class="ul-cover-title" style="font-size:3em">${escapeHtml(cover.title || "Untitled")}</h1>
-${div("ul-cover-subject", cover.subject)}
+${top(38, 16, 12)}
+${title("font-size:3em")}
+${field("subject", "ul-cover-subject")}
 <div class="ul-cover-rule" style="margin-top:18mm"></div>
-${div("ul-cover-author", cover.author)}
-${div("ul-cover-college", cover.college)}
-${div("ul-cover-meta", cover.registrationNumber)}
+${field("author", "ul-cover-author")}
+${field("college", "ul-cover-college")}
+${field("registrationNumber", "ul-cover-meta")}
 ${lines}
-${cover.date?.trim() ? `${spacer("3mm")}${div("ul-cover-meta", cover.date, "font-size:0.9em")}` : ""}
+${hasDate ? `${spacer("3mm")}${field("date", "ul-cover-meta", "font-size:0.9em")}` : ""}
 </section>`
   }
   if (variant === "academic") {
     return `<section class="ul-cover ul-cover-centered ul-cover-academic"${font}>
-${spacer("22mm")}
-${div("ul-cover-college", cover.college, "font-size:1.45em;font-weight:700;margin-bottom:9mm")}
+${top(22, 8, 6)}
+${field("college", "ul-cover-college", "font-size:1.45em;font-weight:700;margin-bottom:9mm")}
 <div class="ul-cover-rule" style="margin-top:0"></div>
-<h1 class="ul-cover-title">${escapeHtml(cover.title || "Untitled")}</h1>
-${div("ul-cover-subject", cover.subject)}
+${title("")}
+${field("subject", "ul-cover-subject")}
 ${spacer("18mm")}
-${div("ul-cover-author", cover.author, "font-size:1.1em")}
-${div("ul-cover-meta", cover.registrationNumber)}
+${field("author", "ul-cover-author", "font-size:1.1em")}
+${field("registrationNumber", "ul-cover-meta")}
 ${lines}
-${cover.date?.trim() ? `${spacer("12mm")}${div("ul-cover-meta", cover.date, "font-size:0.9em")}` : ""}
+${hasDate ? `${spacer("12mm")}${field("date", "ul-cover-meta", "font-size:0.9em")}` : ""}
 </section>`
   }
   return `<section class="ul-cover ul-cover-centered"${font}>
-${spacer("28mm")}
-<h1 class="ul-cover-title" style="font-size:2.9em">${escapeHtml(cover.title || "Untitled")}</h1>
+${top(28, 8, 10)}
+${title("font-size:2.9em")}
 ${spacer("9mm")}
-${div("ul-cover-college", cover.college)}
-${div("ul-cover-meta", cover.registrationNumber)}
+${field("college", "ul-cover-college")}
+${field("registrationNumber", "ul-cover-meta")}
 ${spacer("12mm")}
-${div("ul-cover-subject", cover.subject)}
-${div("ul-cover-author", cover.author, "margin-top:3mm")}
+${field("subject", "ul-cover-subject")}
+${field("author", "ul-cover-author", "margin-top:3mm")}
 ${lines ? `<div class="ul-cover-meta" style="margin-top:3mm">${lines}</div>` : ""}
-${cover.date?.trim() ? `${spacer("9mm")}${div("ul-cover-meta", cover.date)}` : ""}
+${hasDate ? `${spacer("9mm")}${field("date", "ul-cover-meta")}` : ""}
 </section>`
 }
 

@@ -1,20 +1,18 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
-import { AlignToolbarButton } from '@/components/ui/align-toolbar-button';
+import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
 import { InlineEquationToolbarButton } from '@/components/ui/equation-toolbar-button';
-import { RedoToolbarButton, UndoToolbarButton } from '@/components/ui/history-toolbar-button';
-import { BoldIcon, ItalicIcon, UnderlineIcon } from '@/components/ui/icons';
+import { BoldIcon, ItalicIcon } from '@/components/ui/icons';
 import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
 import { LinkToolbarButton } from '@/components/ui/link-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
 import { MarkToolbarButton } from '@/components/ui/mark-toolbar-button';
-import { MoreToolbarButton } from '@/components/ui/more-toolbar-button';
-import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
-import { TurnIntoToolbarButton } from '@/components/ui/turn-into-toolbar-button';
+import { Toolbar } from '@/components/ui/toolbar';
+import { TextStyleToolbarButton, useTextContext } from '@/components/ui/text-style-toolbar-button';
 import type { PagePlacement } from '@/components/document-editor-canvas';
 import { cn } from '@/lib/utils';
 
@@ -55,6 +53,7 @@ export function EditorDock({ className, placement }: {
     observer.observe(pill);
     return () => observer.disconnect();
   }, [readOnly]);
+  const context = useTextContext();
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
 
@@ -77,36 +76,54 @@ export function EditorDock({ className, placement }: {
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
         className="pointer-events-auto max-w-full justify-center rounded-full bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
       >
-        <ToolbarGroup>
-          <UndoToolbarButton />
-          <RedoToolbarButton />
-        </ToolbarGroup>
-        <ToolbarGroup>
-          <TurnIntoToolbarButton />
-        </ToolbarGroup>
-        <ToolbarGroup>
+        {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
+        <Reveal show={context.canSwitchStyle}>
+          <TextStyleToolbarButton />
+          <DockSeparator />
+        </Reveal>
+        <Reveal show={context.inText}>
           <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">
             <BoldIcon />
           </MarkToolbarButton>
           <MarkToolbarButton nodeType={KEYS.italic} tooltip="Italic (Mod+I)">
             <ItalicIcon />
           </MarkToolbarButton>
-          <MarkToolbarButton nodeType={KEYS.underline} tooltip="Underline (Mod+U)">
-            <UnderlineIcon />
-          </MarkToolbarButton>
           <LinkToolbarButton />
           <InlineEquationToolbarButton />
-        </ToolbarGroup>
-        <ToolbarGroup>
+          <DockSeparator />
           <BulletedListToolbarButton />
           <NumberedListToolbarButton />
-          <AlignToolbarButton />
-        </ToolbarGroup>
-        <ToolbarGroup>
+          <DockSeparator />
+        </Reveal>
+        <div className="flex items-center">
           <InsertToolbarButton />
-          <MoreToolbarButton includeExtended />
-        </ToolbarGroup>
+          <DockMoreToolbarButton inText={context.inText} />
+        </div>
       </Toolbar>
     </div>
   );
+}
+
+/**
+ * Toolbar controls that come and go with the selection. The width eases
+ * between zero and its content (a grid track from 0fr to 1fr), so the pill
+ * resizes smoothly instead of jumping. Hidden controls are inert.
+ */
+function Reveal({ show, children }: { show: boolean; children: ReactNode }) {
+  return (
+    <div
+      aria-hidden={!show}
+      inert={!show}
+      className={cn(
+        'grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none',
+        show ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0',
+      )}
+    >
+      <div className="flex min-w-0 items-center overflow-hidden">{children}</div>
+    </div>
+  );
+}
+
+function DockSeparator() {
+  return <div aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />;
 }

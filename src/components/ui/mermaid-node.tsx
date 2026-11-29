@@ -155,7 +155,7 @@ function MermaidElementBase({
           />
           <div className="w-full">
             {codeOpen && (
-              <div className="mb-3">
+              <div className="mb-3" data-underleaf-ui>
                 <textarea
                   value={localSource}
                   onChange={(e) => updateSource(e.target.value)}

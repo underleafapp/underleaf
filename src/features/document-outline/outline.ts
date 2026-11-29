@@ -35,8 +35,8 @@ const FIXED_OUTLINE_ITEMS: Readonly<Record<string, readonly [title: string, dept
   toc: ["Table of Contents", 2],
   academic: ["Authors", 2],
   author_list: ["Authors", 2],
-  column_group: ["Columns", 2],
-  column: ["Columns", 2],
+  column_group: ["Side by side", 2],
+  column: ["Side by side", 2],
   hr: ["Divider", 2],
 }
 
