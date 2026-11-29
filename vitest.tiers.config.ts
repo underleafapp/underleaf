@@ -1,6 +1,7 @@
 import { configDefaults, defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import path from "node:path"
+import DurationShardSequencer from "./scripts/vitest-shard-sequencer.mjs"
 
 // A custom `exclude` replaces Vitest's defaults, which keep node_modules out;
 // Bun 1.4 links workspace dependencies into packages/*/node_modules.
@@ -44,6 +45,8 @@ const node = {
 
 export default defineConfig({
   test: {
+    // With --shard, pack files by recorded run time instead of by path hash.
+    sequence: { sequencer: DurationShardSequencer },
     projects: [
     {
       resolve: { alias },

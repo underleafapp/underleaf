@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - One file: `bunx vitest run path/to/file.test.ts`. Filter by name with `-t "name"`.
 - One tier only: `bunx vitest run --config vitest.tiers.config.ts --project <unit|unit-packages|contract|adversarial|pipeline|integration|integration-node> path/to/file.test.ts`.
 - A new test file must match a tier in `TEST_TIERS.md` by its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`, ...), or `scripts/check-test-tiers.mjs` rejects it. New pipeline tests also go in `vitest.pipeline.config.ts`.
-- Keep Vitest at two workers or fewer (the dev machine has 8 GB). The tier config reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits the tiers with `--shard`.
+- Keep Vitest at two workers or fewer (the dev machine has 8 GB). The tier config reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits the tiers with `--shard`, packing files by the run times in `scripts/test-durations.json` (`scripts/vitest-shard-sequencer.mjs`). After adding slow tests, refresh it with `bun scripts/update-test-durations.mjs`; a file it doesn't list counts as a median one.
 
 ## Workspace packages (`packages/*`)
 
