@@ -18,7 +18,7 @@
 /* Light paper inside the dark app keeps light styling (see the palette blocks below). */
 @custom-variant dark (&:is(.dark *):where(:not(.ul-sheet:not([data-dark-paper]) *)));
 @custom-variant mac (&:where(html.mac, html.mac *));
-/* Underleaf.app with its transparent title bar (not in full screen): leave room for the traffic lights. */
+/* The macOS desktop app with its transparent title bar (not in full screen): leave room for the traffic lights. */
 @custom-variant mac-app (&:where(html.mac-app:not(.mac-fullscreen), html.mac-app:not(.mac-fullscreen) *));
 
 @theme inline {
@@ -460,12 +460,22 @@ html.vt-anchor-end::view-transition-new(app-main) {
   html.mac body {
     @apply bg-transparent;
     }
-  /* The Mac app's window is the app, not a page: no rubber-band bounce of the
+  /* The desktop app's window is the app, not a page: no rubber-band bounce of the
      whole window when a scroll runs past an edge (the outline, a panel) or
      reaches a part of the page that does not scroll at all. */
-  html.mac-app,
-  html.mac-app body {
+  html.desktop-app,
+  html.desktop-app body {
     overscroll-behavior: none;
+    }
+  /* The macOS app's title bar is the page's header: empty space marked
+     data-app-drag moves the window (Electron app regions). App regions ignore
+     stacking, so controls, popovers and dialogs over a header opt out. */
+  html.mac-app:not(.mac-fullscreen) [data-app-drag] {
+    -webkit-app-region: drag;
+    }
+  html.mac-app [data-app-drag] :is(button, a, input, textarea, select, label, [contenteditable=''], [contenteditable='true'], [role='button'], [role='menuitem'], [role='tab'], [data-no-drag]),
+  html.mac-app :is([role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [role='tooltip'], [data-no-drag]) {
+    -webkit-app-region: no-drag;
     }
   html {
     @apply font-sans;

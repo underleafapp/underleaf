@@ -4,8 +4,10 @@ name: CLI release
 # executable on every platform, smoke-test it, and publish it to npm as
 # `underleaf` plus one `underleaf-<os>-<cpu>` package per platform. The
 # install scripts (public/install.sh, public/install.ps1) and `underleaf update`
-# download from those npm packages. The macOS packages also carry Underleaf.app,
-# which public/install.sh copies into ~/Applications.
+# download from those npm packages. Each runner also builds the desktop app
+# (scripts/build-desktop-app.ts, Electron), which goes out as a GitHub release
+# `cli-v<version>` with SHA256SUMS before npm publishes: the install scripts
+# and the app's own updater download it from there.
 #
 # Publishing uses npm trusted publishing: each package on npmjs.com trusts
 # this workflow (underleafapp/underleaf, cli-release.yml), and npm exchanges the job's
@@ -91,20 +93,56 @@ jobs:
           reported=$("binaries/${{ matrix.package }}/${{ matrix.exe }}" --version)
           test "$reported" = "${{ needs.version.outputs.version }}"
           node scripts/smoke-cli-binary.mjs "binaries/${{ matrix.package }}/${{ matrix.exe }}"
-      # The app window ships in the macOS packages; it runs the installed CLI as its engine.
-      - name: Build Underleaf.app (macOS; ad-hoc signed)
-        if: runner.os == 'macOS'
-        run: node scripts/build-mac-app.mjs --version ${{ needs.version.outputs.version }} --out "binaries/${{ matrix.package }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}
-          path: |
-            binaries/${{ matrix.package }}/${{ matrix.exe }}
-            binaries/${{ matrix.package }}/Underleaf.app
+          path: binaries/${{ matrix.package }}/${{ matrix.exe }}
           if-no-files-found: error
+      # The desktop app runs the installed CLI as its engine (macOS: ad-hoc signed).
+      - name: Build the desktop app
+        shell: bash
+        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.package }}
+          path: desktop/underleaf-desktop-*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: desktop
+          merge-multiple: true
+      - name: Publish the desktop app as a GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
+        run: |
+          version="${{ needs.version.outputs.version }}"
+          cd desktop
+          sha256sum underleaf-desktop-* > SHA256SUMS
+          cat SHA256SUMS
+          if [ -n "$DRY_RUN" ]; then echo "Dry run: not creating the release."; exit 0; fi
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          # Re-running a release replaces its assets.
+          if gh release view "cli-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "cli-v$version" underleaf-desktop-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "cli-v$version" underleaf-desktop-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Underleaf $version" --notes "Underleaf $version" $prerelease
+          fi
 
   publish:
-    needs: [version, build]
+    # After the release: the app's updater reads the version from npm, then downloads the app from the release.
+    needs: [version, build, release]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -119,6 +157,7 @@ jobs:
       - run: npm install --global npm@11
       - uses: actions/download-artifact@v8
         with:
+          pattern: underleaf-*
           path: binaries
       - name: Assemble npm packages
         run: node scripts/npm-cli-packages.mjs --version ${{ needs.version.outputs.version }} --binaries binaries --out release-npm

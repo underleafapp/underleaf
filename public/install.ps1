@@ -5,15 +5,21 @@
 # Downloads the self-contained executable from the npm registry, checks it
 # against the registry's sha512 checksum, installs it to
 # %USERPROFILE%\.underleaf\bin, adds that folder to the user PATH, and connects
-# Claude Code / Codex (`underleaf setup`).
+# Claude / Codex (`underleaf setup`). It also installs the desktop app (a
+# GitHub release asset, checked against the release's SHA256SUMS) into
+# %LOCALAPPDATA%\Programs\Underleaf with a Start menu entry and opens .uleaf
+# files with it; the app runs the installed CLI and keeps both up to date.
 #
 # Environment: UNDERLEAF_VERSION, UNDERLEAF_INSTALL_DIR, UNDERLEAF_NO_MODIFY_PATH=1,
-# UNDERLEAF_NO_SETUP=1, UNDERLEAF_TOOLS=core, UNDERLEAF_NPM_REGISTRY (same meaning as install.sh).
+# UNDERLEAF_NO_SETUP=1, UNDERLEAF_NO_APP=1, UNDERLEAF_APP_DIR, UNDERLEAF_TOOLS=core,
+# UNDERLEAF_NPM_REGISTRY, UNDERLEAF_RELEASES_URL (same meaning as install.sh).
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 $registry = if ($env:UNDERLEAF_NPM_REGISTRY) { $env:UNDERLEAF_NPM_REGISTRY.TrimEnd("/") } else { "https://registry.npmjs.org" }
 $installDir = if ($env:UNDERLEAF_INSTALL_DIR) { $env:UNDERLEAF_INSTALL_DIR } else { Join-Path $HOME ".underleaf\bin" }
+$releases = if ($env:UNDERLEAF_RELEASES_URL) { $env:UNDERLEAF_RELEASES_URL.TrimEnd("/") } else { "https://github.com/underleafapp/underleaf/releases/download" }
+$appParent = if ($env:UNDERLEAF_APP_DIR) { $env:UNDERLEAF_APP_DIR } else { Join-Path $env:LOCALAPPDATA "Programs" }
 
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 if ($arch -ne "X64") { throw "Underleaf has no Windows build for $arch yet." }
@@ -65,10 +71,70 @@ if ($env:UNDERLEAF_NO_MODIFY_PATH -ne "1") {
   $env:Path = "$installDir;$env:Path"
 }
 
+$appInstalled = $false
+if ($env:UNDERLEAF_NO_APP -ne "1") {
+  $asset = "underleaf-desktop-win32-x64.zip"
+  $appTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("underleaf-app-" + [System.Guid]::NewGuid())
+  New-Item -ItemType Directory -Path $appTmp | Out-Null
+  try {
+    $expected = $null
+    try {
+      $sums = (Invoke-WebRequest -Uri "$releases/cli-v$version/SHA256SUMS" -UseBasicParsing).Content
+      if ($sums -is [byte[]]) { $sums = [System.Text.Encoding]::UTF8.GetString($sums) }
+      foreach ($line in ($sums -split "`n")) {
+        $parts = $line.Trim() -split "\s+"
+        if ($parts.Count -ge 2 -and ($parts[1] -eq $asset -or $parts[1] -eq "*$asset")) { $expected = $parts[0].ToLower() }
+      }
+    } catch { $expected = $null }
+    if (-not $expected) {
+      Write-Host "Underleaf $version has no desktop app for Windows; installed the CLI only."
+    } else {
+      Write-Host "Downloading the Underleaf app..."
+      $zip = Join-Path $appTmp $asset
+      Invoke-WebRequest -Uri "$releases/cli-v$version/$asset" -OutFile $zip -UseBasicParsing
+      if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "The app download does not match its checksum." }
+      & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $zip -C $appTmp
+      if ($LASTEXITCODE -ne 0) { throw "Could not unpack the Underleaf app." }
+
+      Get-Process -Name "Underleaf" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$appParent*" } | Stop-Process -Force
+      New-Item -ItemType Directory -Force -Path $appParent | Out-Null
+      $appDir = Join-Path $appParent "Underleaf"
+      if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
+      Move-Item (Join-Path $appTmp "Underleaf") $appDir
+      $exe = Join-Path $appDir "Underleaf.exe"
+
+      # Start menu entry.
+      $shell = New-Object -ComObject WScript.Shell
+      $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Programs")) "Underleaf.lnk"))
+      $link.TargetPath = $exe
+      $link.WorkingDirectory = $appDir
+      $link.Description = "Underleaf"
+      $link.Save()
+
+      # Open .uleaf files with the app (per user, no administrator rights needed).
+      $classes = "HKCU:\Software\Classes"
+      New-Item -Force -Path "$classes\.uleaf" | Out-Null
+      Set-Item -Path "$classes\.uleaf" -Value "Underleaf.Document"
+      New-Item -Force -Path "$classes\Underleaf.Document\DefaultIcon" | Out-Null
+      Set-Item -Path "$classes\Underleaf.Document" -Value "Underleaf Document"
+      Set-Item -Path "$classes\Underleaf.Document\DefaultIcon" -Value "`"$exe`",0"
+      New-Item -Force -Path "$classes\Underleaf.Document\shell\open\command" | Out-Null
+      Set-Item -Path "$classes\Underleaf.Document\shell\open\command" -Value "`"$exe`" `"%1`""
+
+      $appInstalled = $true
+      Write-Host "Installed the Underleaf app to $appDir"
+    }
+  } catch {
+    Write-Host "The Underleaf app was not installed: $($_.Exception.Message)"
+  } finally {
+    Remove-Item $appTmp -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
 if ($env:UNDERLEAF_NO_SETUP -ne "1") {
   Write-Host "Connecting your AI agents..."
   if ($env:UNDERLEAF_TOOLS -eq "core") { & $target setup --tools core } else { & $target setup }
   if ($LASTEXITCODE -ne 0) { Write-Host "'underleaf setup' did not finish; run it again later." }
 }
 Write-Host ""
-Write-Host "Done. Try: underleaf --help"
+if ($appInstalled) { Write-Host "Done. Open Underleaf from the Start menu, or try: underleaf --help" } else { Write-Host "Done. Try: underleaf --help" }

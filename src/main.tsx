@@ -9,7 +9,7 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { prefersReducedMotion } from "@/lib/layout-transition"
-import { installMacAppChrome } from "@/lib/mac-app"
+import { installDesktopAppChrome } from "@/lib/desktop-app"
 import "./index.css"
 
 function markShellPerformance(name: string): void {
@@ -53,7 +53,7 @@ if (!isAnalyticsOptedOut()) {
   }
 }
 installGlobalErrorHandlers()
-installMacAppChrome()
+installDesktopAppChrome()
 const startLongTaskObserver = () => {
   void import("@/lib/performance").then(({ observeLongTasks, observePerformanceMeasures, reportPerformanceMetric }) => {
     // Keep field measurements inexpensive and free of document content. A

@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  createLocalDocument, deleteLocalDocument, downloadFrom, exportUrl, importLocalDocument, inMacApp, listLocalDocuments,
+  createLocalDocument, deleteLocalDocument, downloadFrom, exportUrl, importLocalDocument, inDesktopApp, listLocalDocuments,
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
@@ -32,7 +32,7 @@ export function LocalHome() {
   const chooseLayout = (next: "cards" | "list") => { setLayout(next); try { localStorage.setItem("underleaf-home-layout", next) } catch { /* private mode */ } }
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const app = inMacApp()
+  const app = inDesktopApp()
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {

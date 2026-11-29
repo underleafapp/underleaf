@@ -5,6 +5,7 @@ import { stripTransientEditorNodes } from "@/editor/document/document-persistenc
 import type { RenderDiagnostic } from "@/lib/compile-errors"
 import { resolvePlateMedia } from "@/editor/export/media/media"
 import { printFontCss } from "./print-fonts"
+import { desktopApp } from "@/lib/desktop-app"
 
 export { printFontCss }
 
@@ -88,10 +89,10 @@ export async function buildPrintView(value: Value, options: PrintViewOptions, si
  */
 export async function printDocument(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<void> {
   const view = await buildPrintView(value, options, signal)
-  // In Underleaf.app the window can't print a hidden frame; the app prints this HTML with the system panel.
-  const appPrint = (window as { webkit?: { messageHandlers?: { underleafPrint?: { postMessage(message: unknown): void } } } }).webkit?.messageHandlers?.underleafPrint
-  if (appPrint) {
-    appPrint.postMessage({ html: view.html, title: options.title })
+  // The desktop app prints this HTML with the system print panel.
+  const app = desktopApp()
+  if (app?.print) {
+    await app.print(view.html, options.title)
     return
   }
   const frame = document.createElement("iframe")
