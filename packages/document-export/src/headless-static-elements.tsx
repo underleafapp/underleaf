@@ -4,10 +4,10 @@ import { BaseCalloutPlugin } from "@platejs/callout"
 import { BaseCodeBlockPlugin, BaseCodeLinePlugin, BaseCodeSyntaxPlugin } from "@platejs/code-block"
 import type { TFootnoteElement } from "@platejs/footnote"
 import { BaseListPlugin, isOrderedList } from "@platejs/list"
-import { BaseTocPlugin, isHeading } from "@platejs/toc"
 import { BaseColumnItemPlugin, BaseColumnPlugin } from "@platejs/layout"
+import { tocEntries } from "./print/toc"
 import { SlateElement, SlateLeaf, type SlateElementProps, type SlateLeafProps } from "platejs/static"
-import { createSlatePlugin, KEYS, NodeApi, type RenderStaticNodeWrapper, type SlateEditor, type TElement, type TListElement } from "platejs"
+import { createSlatePlugin, KEYS, type RenderStaticNodeWrapper, type SlateEditor, type TListElement } from "platejs"
 import type { ReactNode } from "react"
 import { calloutVariantOf, CALLOUT_VARIANTS } from "./callout-colors"
 import { COLUMN_GAP, columnFlexStyle } from "./column-layout"
@@ -282,18 +282,9 @@ export function CalloutElementDocx(props: SlateElementProps) {
 
 function headingList(editor?: SlateEditor): Array<{ id: string; depth: number; title: string }> {
   if (!editor) return []
-  const customHeadings = editor.getOptions(BaseTocPlugin).queryHeading?.(editor)
-  if (customHeadings) {
-    return customHeadings.map(({ id, depth, title }) => ({ id, depth, title }))
-  }
-  const nodes = editor.api.nodes<TElement>({ at: [], match: isHeading })
-  if (!nodes) return []
-  return Array.from(nodes).flatMap(([node]) => {
-    const id = text(node.id)
-    const title = NodeApi.string(node)
-    const depth = /^h([1-6])$/.exec(node.type)?.[1]
-    return id && title && depth ? [{ id, title, depth: Number(depth) }] : []
-  })
+  // The same headings as the PDF's table of contents (none from inside tables).
+  const entries = tocEntries(editor.children, undefined)
+  return entries.map((entry) => ({ id: entry.id, title: entry.title, depth: entry.level }))
 }
 
 export function TocElementStatic(props: SlateElementProps) {

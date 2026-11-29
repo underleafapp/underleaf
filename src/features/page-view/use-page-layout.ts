@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react"
 import type { PlateEditor } from "platejs/react"
+import { setBlockPages } from "./block-pages-store"
 import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock } from "./pagination"
 import type { SheetGeometry } from "./sheet-css"
 
@@ -89,11 +90,13 @@ function readLineBottoms(inner: HTMLElement, zoom: number, height: number, appli
   return lines.map((line, index) => (index === lines.length - 1 ? height : (line.bottom + lines[index + 1]!.top) / 2))
 }
 
-/** The rows a tall table or code block may split between: its own table rows, or its code lines. */
+/** The rows a tall table, code block or table of contents may split between: table rows, code lines, or entries. */
 function rowsOf(inner: HTMLElement): HTMLElement[] {
   const table = inner.querySelector("table")
   if (table) return Array.from(table.rows)
-  return Array.from(inner.querySelectorAll<HTMLElement>(".slate-code_line"))
+  const lines = inner.querySelectorAll<HTMLElement>(".slate-code_line")
+  if (lines.length > 0) return Array.from(lines)
+  return Array.from(inner.querySelectorAll<HTMLElement>(".ul-toc-entry"))
 }
 
 /** Row boundaries of a table or code block, from its top, with any opened gaps taken back out. */
@@ -313,6 +316,9 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
       setPageCount((current) => (current === layout.pageCount ? current : layout.pageCount))
+      const pages = new Map<string, number>()
+      for (const [id, placement] of layout.placements) if (!id.startsWith("#")) pages.set(id, placement.page + 1)
+      setBlockPages(editor, pages)
 
       if (observedRoot !== root) {
         observedRoot = root

@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   shell: "electron",
   platform: process.platform,
   titlebar: mac ? { height: 52, inset: 84 } : null,
-  print: (html: string, title?: string) => ipcRenderer.invoke("underleaf:print", { html, title }),
+  print: (html: string, title?: string, pagedBundle?: string) => ipcRenderer.invoke("underleaf:print", { html, title, pagedBundle }),
   restartToUpdate: () => ipcRenderer.invoke("underleaf:restart-to-update"),
   onUpdateReady: (listener: (version: string) => void) => {
     const handler = (_event: unknown, version: string) => listener(version)

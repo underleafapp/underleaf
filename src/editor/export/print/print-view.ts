@@ -6,6 +6,8 @@ import type { RenderDiagnostic } from "@/lib/compile-errors"
 import { resolvePlateMedia } from "@/editor/export/media/media"
 import { printFontCss } from "./print-fonts"
 import { desktopApp } from "@/lib/desktop-app"
+import { paginateFrame, type PaginateResult } from "@underleaf/document-export/print/paginate-pass"
+import { loadPagedBundle } from "./paged-bundle"
 
 export { printFontCss }
 
@@ -26,6 +28,8 @@ export interface PrintView extends PrintHtml {
   diagnostics: RenderDiagnostic[]
   /** Paper width in CSS pixels, for fitting the sheet to a pane. */
   sheetWidthPx: number
+  /** The only script nonce the page lets run (Paged.js, injected by `paginatePrintFrame`). */
+  nonce: string
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {
@@ -76,11 +80,30 @@ export async function buildPrintView(value: Value, options: PrintViewOptions, si
   const publishing = (options.publishing ?? {}) as PublishingSettings
   const { printPageGeometry } = await import("@underleaf/document-export/print/print-css")
   const { widthMm, marginMm } = printPageGeometry(publishing)
+  const nonce = crypto.randomUUID().replace(/-/g, "")
   const print = await renderPrintHtml(
     { title: options.title, content: withMedia(content, urls) as unknown[], publishing, variables: [...(options.variables ?? [])] },
-    { fontCss: printFontCss(content, publishing), extraCss: screenSheetCss(widthMm, marginMm) },
+    { fontCss: printFontCss(content, publishing), extraCss: screenSheetCss(widthMm, marginMm), scriptNonce: nonce },
   )
-  return { ...print, diagnostics: assetManifest.diagnostics, sheetWidthPx: (widthMm * 96) / 25.4 }
+  return { ...print, diagnostics: assetManifest.diagnostics, sheetWidthPx: (widthMm * 96) / 25.4, nonce }
+}
+
+/**
+ * Sandbox for a frame that paginates print HTML: scripts run (Paged.js), but
+ * the page's own policy lets only the nonce'd bundle run, never document content.
+ */
+export const PRINT_FRAME_SANDBOX = "allow-same-origin allow-scripts allow-modals"
+
+/**
+ * Lays the print HTML out in pages inside `frame` with Paged.js, as the CLI
+ * does before it prints: footnotes go to the foot of their page and page
+ * numbers (table of contents, "see page 4") are filled in. The frame must be
+ * in the document and sandboxed with `PRINT_FRAME_SANDBOX`.
+ */
+export async function paginatePrintFrame(frame: HTMLIFrameElement, view: Pick<PrintView, "html" | "nonce">, signal?: AbortSignal): Promise<PaginateResult> {
+  const bundle = await loadPagedBundle()
+  if (signal?.aborted) throw new DOMException("Print aborted", "AbortError")
+  return paginateFrame(frame, view.html, bundle, { nonce: view.nonce })
 }
 
 /**
@@ -89,21 +112,21 @@ export async function buildPrintView(value: Value, options: PrintViewOptions, si
  */
 export async function printDocument(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<void> {
   const view = await buildPrintView(value, options, signal)
-  // The desktop app prints this HTML with the system print panel.
+  // The desktop app paginates and prints this HTML with the system print panel.
   const app = desktopApp()
   if (app?.print) {
-    await app.print(view.html, options.title)
+    await app.print(view.html, options.title, await loadPagedBundle())
     return
   }
   const frame = document.createElement("iframe")
-  frame.setAttribute("sandbox", "allow-same-origin allow-modals")
+  frame.setAttribute("sandbox", PRINT_FRAME_SANDBOX)
   frame.setAttribute("aria-hidden", "true")
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden"
-  frame.srcdoc = view.html
+  // Off screen at the paper's width: Paged.js lays the pages out in it before printing.
+  frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${Math.ceil(view.sheetWidthPx) + 40}px;height:600px;border:0;visibility:hidden`
   document.body.append(frame)
   try {
-    await new Promise<void>((resolve) => frame.addEventListener("load", () => resolve(), { once: true }))
-    await frame.contentDocument?.fonts.ready
+    // Pagination waits for the fonts before it lays the pages out.
+    await paginatePrintFrame(frame, view, signal)
     if (signal?.aborted) throw new DOMException("Print aborted", "AbortError")
     frame.contentWindow?.print()
   } finally {

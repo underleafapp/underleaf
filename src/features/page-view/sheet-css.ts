@@ -1,6 +1,7 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { parseFrontMatter } from "@underleaf/document-core/front-matter"
-import { buildPrintCssParts, printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { buildPrintCssParts, pageNumberLabel, printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { TOC_CSS } from "@underleaf/document-export/print/toc"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
 import { resolveFontFamily } from "@underleaf/document-export/fonts"
 import { resolveTheme } from "@underleaf/document-core/theme"
@@ -182,6 +183,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
   ${parts.rootDeclarations}
 ${content}
 ${EDITOR_RULES}
+${TOC_CSS}
 ${indent}
 ${firstBlock}
 }`
@@ -229,11 +231,8 @@ export function marginBoxesFor(pageIndex: number, publishing: Partial<Publishing
   const footerText = settings.footerText?.trim()
   if (footerText && settings.footer !== false) boxes.footer = footerText
   if (settings.pageNumbers !== false && settings.footer !== false) {
-    const requestedStart = Number.isSafeInteger(settings.pageNumberStart) && (settings.pageNumberStart ?? 1) >= 1 ? settings.pageNumberStart! : 1
-    const start = requestedStart + (options.hasCover ? 1 : 0)
-    const offset = Number.isSafeInteger(settings.pageNumberOffset) ? settings.pageNumberOffset! : 0
-    const physical = pageIndex + 1
-    if (physical >= start) boxes.number = String(physical - start + 1 + offset)
+    const label = pageNumberLabel(pageIndex + 1, settings, options.hasCover)
+    if (label) boxes.number = label
   }
   return boxes
 }

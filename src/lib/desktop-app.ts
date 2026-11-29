@@ -10,7 +10,8 @@ export interface DesktopApp {
   version: number
   platform?: string
   titlebar?: { height: number, inset: number } | null
-  print?(html: string, title?: string): Promise<void>
+  /** Prints print HTML with the system panel, first laying it out in pages with `pagedBundle` (Paged.js) when given. */
+  print?(html: string, title?: string, pagedBundle?: string): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

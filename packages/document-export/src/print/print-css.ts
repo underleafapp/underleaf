@@ -87,6 +87,18 @@ body { margin: 0; }
 ${parts.content}`
 }
 
+/**
+ * Number a page shows ("" before numbering starts), the paginator's rule
+ * (`paginate-pass.ts`) written out: physical page - start + 1 + offset,
+ * where the cover is not counted. `physical` is 1-based.
+ */
+export function pageNumberLabel(physical: number, publishing: Pick<PublishingSettings, "pageNumberStart" | "pageNumberOffset">, hasCover: boolean): string {
+  const requestedStart = Number.isSafeInteger(publishing.pageNumberStart) && (publishing.pageNumberStart ?? 1) >= 1 ? publishing.pageNumberStart! : 1
+  const start = requestedStart + (hasCover ? 1 : 0)
+  const offset = Number.isSafeInteger(publishing.pageNumberOffset) ? publishing.pageNumberOffset! : 0
+  return physical >= start ? String(physical - start + 1 + offset) : ""
+}
+
 export function buildPrintCssParts(publishing: PublishingSettings, options: PrintCssOptions, root = ":root"): PrintCssParts {
   const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
   // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.

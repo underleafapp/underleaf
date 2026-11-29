@@ -205,9 +205,9 @@ app.on("second-instance", (_event, argv) => {
   if (file) void openDocumentFile(file)
 })
 
-ipcMain.handle("underleaf:print", async (_event, message: { html?: unknown, title?: unknown }) => {
+ipcMain.handle("underleaf:print", async (_event, message: { html?: unknown, title?: unknown, pagedBundle?: unknown }) => {
   if (!engine.url || typeof message?.html !== "string") return
-  await printHtml(engine.url, message.html, typeof message.title === "string" ? message.title : undefined)
+  await printHtml(engine.url, message.html, typeof message.title === "string" ? message.title : undefined, typeof message.pagedBundle === "string" ? message.pagedBundle : undefined)
 })
 ipcMain.handle("underleaf:restart-to-update", () => restartToUpdate())
 

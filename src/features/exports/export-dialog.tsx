@@ -17,7 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
-import { buildPrintView, printDocument } from '@/editor/export/print/print-view';
+import { buildPrintView, paginatePrintFrame, printDocument, type PrintView } from '@/editor/export/print/print-view';
 import { underleafMarkdown } from '@/editor/export/markdown';
 import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
@@ -65,8 +65,10 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
-  const [printHtml, setPrintHtml] = React.useState<string | null>(null);
+  const [printView, setPrintView] = React.useState<PrintView | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
+  // The thumbnail is laid out in pages as it prints, page numbers included.
+  const paginatePreview = React.useCallback((frame: HTMLIFrameElement) => (printView ? paginatePrintFrame(frame, printView) : Promise.resolve()), [printView]);
   const [retryNonce, setRetryNonce] = React.useState(0);
   const [source, setSource] = React.useState<{ state: 'loading' | 'ready' | 'error'; text: string }>({ state: 'loading', text: '' });
   const [copied, setCopied] = React.useState(false);
@@ -82,12 +84,12 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       buildPrintView(value(), { title, publishing, variables }, controller.signal)
         .then((view) => {
           if (cancelled) return;
-          setPrintHtml(view.html);
+          setPrintView(view);
           setPreviewState('ready');
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-          setPrintHtml(null);
+          setPrintView(null);
           setPreviewState('error');
         });
     }, 350);
@@ -176,7 +178,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const selected = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
   const isSource = format === 'markdown' || format === 'html';
   const exportDisabled = busy
-    || (format === 'pdf' && (previewState !== 'ready' || !printHtml || isUploadingImages))
+    || (format === 'pdf' && (previewState !== 'ready' || !printView || isUploadingImages))
     || (isSource && source.state !== 'ready');
   const pageSummary = [
     PAPER_LABELS[publishing.paperSize || 'a4'] ?? publishing.paperSize,
@@ -202,7 +204,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
             {format === 'pdf' && (
               <div className="flex items-start gap-4">
                 <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
-                  {printHtml && <PrintFrame html={printHtml} zoom={0.13} />}
+                  {printView && <PrintFrame html={printView.html} zoom={0.13} paginate={paginatePreview} />}
                   {previewState === 'compiling' && (
                     <div className="absolute inset-0 flex items-center justify-center bg-background/60"><SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" /></div>
                   )}
