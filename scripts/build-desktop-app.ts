@@ -16,6 +16,7 @@ import { chmod, copyFile, cp, mkdir, readFile, rename, rm, writeFile } from "nod
 import os from "node:os"
 import path from "node:path"
 import { parseArgs, promisify } from "node:util"
+import { flipFuses, FuseV1Options, FuseVersion } from "@electron/fuses"
 import { packager } from "@electron/packager"
 import { createCanvas, loadImage } from "@napi-rs/canvas"
 
@@ -139,6 +140,17 @@ const bundleName = platform === "darwin" ? "Underleaf.app" : "Underleaf"
 const bundle = path.join(out, bundleName)
 await rm(bundle, { recursive: true, force: true })
 await rename(platform === "darwin" ? path.join(packaged, "Underleaf.app") : packaged, bundle)
+
+// Fuses switch off what the shipped app never uses, so nothing can turn the
+// executable into a plain Node runtime or load code from outside app.asar.
+await flipFuses(platform === "darwin" ? bundle : path.join(bundle, platform === "win32" ? "Underleaf.exe" : "underleaf-desktop"), {
+  version: FuseVersion.V1,
+  [FuseV1Options.RunAsNode]: false,
+  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+  [FuseV1Options.EnableNodeCliInspectArguments]: false,
+  [FuseV1Options.OnlyLoadAppFromAsar]: true,
+  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
+})
 
 // Ad-hoc signature: required to run on Apple silicon; no Apple account involved.
 if (platform === "darwin") {

@@ -102,6 +102,17 @@ jobs:
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+      - name: Libraries and a display for Electron (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64
+      - name: Launch the desktop app against the engine just built
+        shell: bash
+        run: |
+          app=desktop/Underleaf
+          if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
+          launcher=""
+          if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app" --engine "binaries/${{ matrix.package }}/${{ matrix.exe }}"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.package }}
