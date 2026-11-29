@@ -2,9 +2,15 @@
 
 import type { HTMLAttributes } from "react"
 import type { MarqueeProps as FastMarqueeProps } from "react-fast-marquee"
-import FastMarquee from "react-fast-marquee"
+import FastMarqueeModule from "react-fast-marquee"
 
 import { cn } from "@/lib/utils"
+
+// react-fast-marquee ships CommonJS only. Vite 8's interop can hand the default import
+// back as the whole `exports` object ({ default: Marquee }), so unwrap it when that happens.
+const FastMarquee: typeof FastMarqueeModule =
+  (FastMarqueeModule as unknown as { default?: typeof FastMarqueeModule }).default ??
+  FastMarqueeModule
 
 export type MarqueeProps = HTMLAttributes<HTMLDivElement>
 

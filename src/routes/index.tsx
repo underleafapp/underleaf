@@ -11,7 +11,8 @@ import { HeroScene } from "@/components/landing/hero-scene"
 import { DoodleDefs } from "@/components/landing/doodles"
 import { useLightLanding } from "@/components/landing/use-light-landing"
 import { StartCta } from "@/components/landing/start-cta"
-import { CopyPromptButton } from "@/components/landing/install-prompt"
+import { InstallDialog } from "@/components/landing/install-prompt"
+import { GithubLink } from "@/components/landing/github-link"
 
 const LandingSections = lazyFeature(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
 
@@ -31,12 +32,13 @@ function Landing() {
 
       <DoodleDefs />
       <LandingNav />
+      <InstallDialog />
 
       <main className="relative z-10 flex flex-col items-center w-full max-w-6xl px-4 sm:px-6 mx-auto space-y-28 md:space-y-44 pb-24">
         <LandingHero>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <StartCta />
-            <CopyPromptButton />
+            <GithubLink className="h-11 px-5 ring-1 ring-[rgb(15_15_25/0.12)]" />
           </div>
           <Link
             to="/write"

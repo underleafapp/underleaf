@@ -1,8 +1,9 @@
 import { COVER_LOGO_MAX_LENGTH, safeCoverLogo } from "@underleaf/document-export/print/print-front"
-import { compressImage, HEIC_UNSUPPORTED_MESSAGE, isHeicFile } from "@/lib/image-compression"
+import { compressImage } from "@/lib/image-compression"
+import { convertHeicToJpeg } from "@/lib/upload-service"
 
 /** Logo types the cover accepts, for the file picker. */
-export const COVER_LOGO_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+export const COVER_LOGO_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/heic,image/heif,.heic,.heif"
 
 /** A logo prints at most 60 mm wide; 1200 px keeps it sharp at 500 dpi. */
 const LOGO_MAX_PIXELS = 1200
@@ -30,8 +31,8 @@ function imageType(file: File): string {
  * The picked file as the data URL stored in `coverPage.logo`. Raster images are
  * scaled down (PNG stays PNG, so transparency survives); SVG and GIF are kept as they are.
  */
-export async function coverLogoFromFile(picked: File): Promise<string> {
-  if (isHeicFile(picked)) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+export async function coverLogoFromFile(source: File): Promise<string> {
+  const picked = await convertHeicToJpeg(source)
   const type = imageType(picked)
   const file = type === picked.type ? picked : new File([picked], picked.name, { type })
   const scaled = type === "image/png" || type === "image/jpeg" || type === "image/webp"

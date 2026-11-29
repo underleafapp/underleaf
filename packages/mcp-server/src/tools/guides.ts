@@ -42,9 +42,9 @@ export function academicGuide(): string {
 
 /** Charts, drawings, Mermaid and sizing. Generated, so it can never drift from the code. */
 export function visualsGuide(): string {
-  const { charts, drawings, sizing, mermaid } = VISUAL_BLOCKS_GUIDE
+  const { charts, plots, drawings, sizing, mermaid } = VISUAL_BLOCKS_GUIDE
   return [
-    "# Charts, drawings and diagrams",
+    "# Charts, graphs, drawings and diagrams",
     "",
     "Write these as fences inside `insertMarkdown` / `replaceWithMarkdown`; `document_read` `format: \"compact\"` prints them back the same way. Each one is a numbered figure when it has a caption or is referenced with `@id`.",
     "",
@@ -53,6 +53,13 @@ export function visualsGuide(): string {
     "",
     "```chart {#fig-revenue}",
     JSON.stringify({ chartType: "line", title: "Revenue", labels: ["Q1", "Q2", "Q3", "Q4"], datasets: [{ label: "2025", data: [12, 19, 15, 25] }, { label: "2026", data: [16, 22, 24, 31] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", width: "80%" }),
+    "```",
+    "",
+    "## Graphs",
+    ...plots.map((line) => `- ${line}`),
+    "",
+    "```plot {#fig-curves}",
+    JSON.stringify({ functions: ["sin(x)", { expression: "x^2/10", label: "Parabola" }], xMin: -6.28, xMax: 6.28, caption: "Two curves" }),
     "```",
     "",
     "## Drawings",

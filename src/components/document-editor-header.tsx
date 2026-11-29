@@ -6,11 +6,11 @@ import {
   ClockCounterClockwiseIcon,
   DotsThreeIcon,
   ExportIcon,
+  LeafIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
-  SparkleIcon,
 } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
@@ -187,7 +187,7 @@ export function DocumentEditorHeader({
                 Export document
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { Analytics.tourStarted(); useTourStore.getState().start(); }}>
-                <SparkleIcon className="size-4" />
+                <LeafIcon className="size-4" />
                 Take the tour
               </DropdownMenuItem>
               <DropdownMenuSeparator />

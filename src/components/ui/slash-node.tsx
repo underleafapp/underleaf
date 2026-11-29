@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 import {
   BarChart3,
+  FunctionGraph,
   BookBookmarkIcon,
   BracesIcon,
   CalendarIcon,
@@ -159,6 +160,12 @@ const itemSets: SlashItemSet[] = [
         keywords: ['chart', 'barchart', 'plot', 'data', 'analytics'],
         label: 'Chart',
         value: 'barchart',
+      },
+      {
+        icon: <FunctionGraph className="size-4" />,
+        keywords: ['graph', 'plot', 'function', 'curve', 'math'],
+        label: 'Graph',
+        value: 'plot',
       },
       {
         icon: <PenTool className="size-4" />,

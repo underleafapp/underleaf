@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, ListIcon, SparkleIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
+import { FileTextIcon, LeafIcon, ListIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -121,7 +121,7 @@ export function LocalHome() {
                 <Button variant="ghost" size="icon-sm" aria-label="Card view" aria-pressed={cards} className={cn(cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("cards")}><SquaresFourIcon className="size-4" /></Button>
                 <Button variant="ghost" size="icon-sm" aria-label="List view" aria-pressed={!cards} className={cn(!cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("list")}><ListIcon className="size-4" /></Button>
               </div>
-              <Button variant="ghost" size="icon-sm" title="Take the tour" aria-label="Take the tour" onClick={() => { void startTour() }} disabled={busy !== null}><SparkleIcon className="size-4" /></Button>
+              <Button variant="ghost" size="icon-sm" title="Take the tour" aria-label="Take the tour" onClick={() => { void startTour() }} disabled={busy !== null}><LeafIcon className="size-4" /></Button>
               <Button variant="ghost" size="icon-sm" title="Trash" aria-label="Trash" onClick={() => setView("trash")}><TrashIcon className="size-4" /></Button>
               <Button variant="secondary" onClick={() => picker.current?.click()} disabled={busy !== null}>
                 {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
@@ -146,7 +146,7 @@ export function LocalHome() {
           <div className={cn("surface-panel flex flex-col items-center px-6 py-14 text-center", dragging && "ring-2 ring-brand")}>
             {trashView ? <TrashIcon className="size-8 text-muted-foreground" /> : <FileTextIcon className="size-8 text-muted-foreground" />}
             <p className="mt-3 font-medium">{trashView ? "The trash is empty" : "No documents yet"}</p>
-            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a .uleaf file, or ask Claude Code or Codex to write one for you.</p> : null}
+            {!trashView ? <p className="mt-1 max-w-sm text-ui text-muted-foreground">Start a new document, import a .uleaf file, or ask Claude or Codex to write one for you.</p> : null}
           </div>
         ) : (
           <ul

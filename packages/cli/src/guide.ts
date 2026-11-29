@@ -50,11 +50,11 @@ Your documents are never touched.`,
   {
     id: "agents",
     title: "Connect your agent",
-    summary: "Claude Code, Codex and other MCP clients",
+    summary: "Claude, Codex and other MCP clients",
     body: `
   underleaf setup
 
-finds Claude Code and Codex on your PATH, registers the Underleaf MCP server
+finds Claude and Codex on your PATH, registers the Underleaf MCP server
 with each for every folder (rooted at your home directory) and installs the
 Underleaf skill. Restart the agent afterwards. Run it again after installing
 another agent. To do one agent at a time:
@@ -407,7 +407,7 @@ function overview(): string {
     "Underleaf: write documents that look finished, by hand or with your agent.",
     "",
     "Quick start",
-    "  underleaf setup                                   connect Claude Code / Codex",
+    "  underleaf setup                                   connect Claude / Codex",
     "  underleaf documents create --root . --title \"Report\"",
     "  underleaf open --target \"file:<new file>.underleaf\"   edit it in your browser",
     "  underleaf render --target \"file:<new file>.underleaf\" --out report.pdf",

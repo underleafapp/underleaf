@@ -152,7 +152,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const setOutlineOpen = useCallback((next: React.SetStateAction<boolean>) => {
     (outlineRailFits ? setOutlineRailOpen : setOutlineSheetOpen)(next);
   }, [outlineRailFits, setOutlineRailOpen]);
-  // The file can hand requests to Claude Code or Codex on this computer; in a
+  // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead.
   const agentSessionId = liveSessionId;
   const askAgent = useCallback(() => {

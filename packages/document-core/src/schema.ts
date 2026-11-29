@@ -64,7 +64,7 @@ export const CANONICAL_ELEMENT_TYPES = [
   "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
   "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "toggle", "column_group", "column",
+  "mermaid", "drawing", "barchart", "plot", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
   "ref", "cite", "bibliography", "theorem", "entry",
 ] as const
@@ -120,12 +120,31 @@ export const BARCHART_NODE_DATA_SCHEMA = z.object({
   caption: z.string().optional(),
 }).passthrough()
 
+/** One curve on a graph: y as a function of x, written like `x^2 - 2x` or `sin(x)`. */
+export const PLOT_FUNCTION_SCHEMA = z.object({
+  expression: z.string().max(500),
+  label: z.string().optional(),
+  color: z.string().optional(),
+}).passthrough()
+
+/** A graph that plots functions of x over a range. Missing y bounds fit the curves. */
+export const PLOT_NODE_DATA_SCHEMA = z.object({
+  functions: z.array(PLOT_FUNCTION_SCHEMA),
+  xMin: z.number().finite().optional(),
+  xMax: z.number().finite().optional(),
+  yMin: z.number().finite().optional(),
+  yMax: z.number().finite().optional(),
+  title: z.string().optional(),
+  caption: z.string().optional(),
+}).passthrough()
+
 export const EQUATION_NODE_DATA_SCHEMA = z.object({ texExpression: z.string() }).passthrough()
 
 export const CUSTOM_NODE_DATA_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   drawing: DRAWING_NODE_DATA_SCHEMA,
   mermaid: MERMAID_NODE_DATA_SCHEMA,
   barchart: BARCHART_NODE_DATA_SCHEMA,
+  plot: PLOT_NODE_DATA_SCHEMA,
 }
 
 export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
@@ -290,6 +309,11 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
     xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, showValues: z.boolean(), showLegend: z.boolean(), showGrid: z.boolean(), beginAtZero: z.boolean(),
     barRadius: z.number().min(0).max(20), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
   },
+  plot: {
+    functions: PLOT_NODE_DATA_SCHEMA.shape.functions, xMin: z.number().finite(), xMax: z.number().finite(), yMin: z.number().finite(), yMax: z.number().finite(),
+    title: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA,
+    showGrid: z.boolean(), showLegend: z.boolean(), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
+  },
   column: { width: PROPERTY_WIDTH_SCHEMA },
   footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
@@ -328,6 +352,9 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
   if (type === "drawing") { example.shapes = DRAWING_SHAPE_EXAMPLE; example.strokes = []; example.caption = "System overview"; example.children = [{ text: "" }] }
   if (type === "barchart") {
     Object.assign(example, { chartType: "bar", title: "Revenue", labels: ["Q1", "Q2", "Q3"], datasets: [{ label: "2026", data: [12, 19, 15] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", children: [{ text: "" }] })
+  }
+  if (type === "plot") {
+    Object.assign(example, { functions: [{ expression: "sin(x)" }, { expression: "x^2/10" }], xMin: -6.28, xMax: 6.28, caption: "Two curves", children: [{ text: "" }] })
   }
   if (type === "ref") { example.target = "figure-node-id"; example.children = [{ text: "" }] }
   if (type === "cite") { example.keys = ["smith2020"]; example.children = [{ text: "" }] }

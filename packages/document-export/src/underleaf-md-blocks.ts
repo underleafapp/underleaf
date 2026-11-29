@@ -239,6 +239,7 @@ function serializeNode(node: Json, state: ListState, top = true): BlockResult | 
       return markdown ? { markdown, list: false } : null
     }
     case "barchart":
+    case "plot":
     case "drawing":
     case "mermaid":
     case "entry": {

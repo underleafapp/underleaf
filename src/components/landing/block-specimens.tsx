@@ -53,28 +53,28 @@ export function BlockSpecimens() {
         <MiniCharts className="h-20 w-full" />
       </Specimen>
 
-      <Specimen index={4} label="Diagrams">
-        <svg viewBox="0 0 200 70" className="h-20 w-full text-foreground" fill="none" aria-hidden>
-          {[
-            { x: 4, label: "Notes" },
-            { x: 72, label: "Agent" },
-            { x: 140, label: "PDF" },
-          ].map((node) => (
-            <g key={node.label}>
-              <rect x={node.x} y="22" width="56" height="26" rx="6" stroke="currentColor" strokeOpacity="0.5" className="fill-current" fillOpacity="0.05" />
-              <text x={node.x + 28} y="39" textAnchor="middle" fontSize="10" className="fill-current" fontFamily="system-ui">{node.label}</text>
-            </g>
-          ))}
-          <path d="M60 35h10M128 35h10" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.5" />
-          <path d="M67 31l4 4-4 4M135 31l4 4-4 4" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+      <Specimen index={4} label="Resumes">
+        <div className="w-full text-left text-[11px] leading-snug text-foreground/80">
+          <p className="font-title text-[15px] text-foreground">Maya Okafor</p>
+          <p className="text-[10px] text-muted-foreground">maya@example.com · Lagos</p>
+          <p className="mt-2 border-b border-foreground/15 pb-0.5 text-[9.5px] font-semibold tracking-wider text-foreground uppercase">Experience</p>
+          <p className="mt-1.5 flex justify-between"><span className="font-medium text-foreground">Data Analyst, Paystack</span><span className="text-muted-foreground">2023–now</span></p>
+          <p className="text-muted-foreground">Cut report time from days to hours.</p>
+        </div>
       </Specimen>
 
-      <Specimen index={5} label="Bibliography">
-        <ol className="w-full space-y-1.5 text-left text-[11.5px] leading-snug text-foreground/80">
-          <li><span className="text-muted-foreground">[1]</span> J. Doe and R. Roe, “Sorting with noisy comparisons,” <span className="italic">J. Algorithms</span>, 2021.</li>
-          <li><span className="text-muted-foreground">[2]</span> A. Smith, <span className="italic">Probabilistic Methods</span>. 3rd ed., 2019.</li>
-        </ol>
+      <Specimen index={5} label="Invoices">
+        <div className="w-full text-left text-[11px] text-foreground/80">
+          <div className="flex items-baseline justify-between">
+            <p className="font-title text-[15px] text-foreground">Invoice</p>
+            <p className="text-[10px] text-muted-foreground">#0042 · due 15 Dec</p>
+          </div>
+          <div className="mt-2 space-y-1 border-y border-foreground/10 py-1.5">
+            <p className="flex justify-between"><span>Logo design</span><span>$1,200</span></p>
+            <p className="flex justify-between"><span>Brand guide</span><span>$800</span></p>
+          </div>
+          <p className="mt-1.5 flex justify-between font-semibold text-foreground"><span>Total</span><span>$2,000</span></p>
+        </div>
       </Specimen>
     </div>
   )

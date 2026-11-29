@@ -50,7 +50,7 @@ function chosenAgent(): "claude" | "codex" | undefined {
   }
 }
 
-/** The transport boundary for all inline-AI contexts, answered by Claude Code or Codex through the local server. */
+/** The transport boundary for all inline-AI contexts, answered by Claude or Codex through the local server. */
 export function createInlineAiService({
   fetchImpl,
   endpoint = getApiUrl("/api/inline-ai"),

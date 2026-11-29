@@ -68,7 +68,7 @@ export const EDITOR_ACTIONS = {
   askAgent: {
     id: 'editor.ask-agent',
     label: 'Ask agent',
-    description: 'Ask Claude Code or Codex to work on this document',
+    description: 'Ask Claude or Codex to work on this document',
     keywords: ['agent', 'ai', 'claude', 'codex', 'ask', 'chat', 'assistant', 'rewrite', 'draft'],
   },
   bold: {

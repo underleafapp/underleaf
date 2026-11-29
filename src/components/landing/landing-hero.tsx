@@ -39,15 +39,15 @@ export function LandingHero({ children }: LandingHeroProps) {
         </Reveal>
 
         <Reveal as="h1" delay={220} className="font-display text-4xl sm:text-6xl md:text-7xl font-normal text-foreground text-balance">
-          Write better documents.
+          Let your agent write it.
           <br />
-          Make them look <ScribbleUnderline delay={900}>finished.</ScribbleUnderline>
+          Get a <ScribbleUnderline delay={900}>finished</ScribbleUnderline> page.
         </Reveal>
 
-        <Reveal as="p" delay={340} className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-pretty">
-          Write with Claude Code or Codex right beside the page.
+        <Reveal as="p" delay={340} className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-balance">
+          Your agent writes faster in Underleaf, and uses less of your plan, than it does in LaTeX or Word.
           <br />
-          Free, on your computer, no account.
+          Free, private, no account.
         </Reveal>
 
         {children && <Reveal delay={460} className="pt-2">{children}</Reveal>}

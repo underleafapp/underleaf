@@ -16,7 +16,7 @@ export function TemplatesShowcase() {
     <section id="templates" className="w-full max-w-5xl mx-auto scroll-mt-24" aria-labelledby="templates-heading">
       <SectionHeading
         title="Start from a template, or the file you have"
-        description="Pick a layout and switch whenever you like, and your writing follows. Or pick up from what you already wrote."
+        description="Switch layouts any time. Your writing follows."
       />
       <div className="mt-10 md:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {TEMPLATES.map((template, index) => (

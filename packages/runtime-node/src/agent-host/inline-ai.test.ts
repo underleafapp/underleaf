@@ -47,11 +47,11 @@ describe("inline AI", () => {
 })
 
 describe("agent completions", () => {
-  it("runs Claude Code and Codex with no tools and reads their final answer", () => {
+  it("runs Claude and Codex with no tools and reads their final answer", () => {
     expect(completionArguments("claude")).toEqual(["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"])
     expect(completionArguments("codex")).toContain("sandbox_mode=\"read-only\"")
-    expect(completionResult("claude", JSON.stringify({ type: "result", is_error: false, result: "Hi" }), "Claude Code")).toBe("Hi")
-    expect(() => completionResult("claude", JSON.stringify({ type: "result", is_error: true, result: "Not logged in" }), "Claude Code")).toThrow("Not logged in")
+    expect(completionResult("claude", JSON.stringify({ type: "result", is_error: false, result: "Hi" }), "Claude")).toBe("Hi")
+    expect(() => completionResult("claude", JSON.stringify({ type: "result", is_error: true, result: "Not logged in" }), "Claude")).toThrow("Not logged in")
     const codex = [
       { type: "thread.started", thread_id: "t" },
       { type: "item.completed", item: { id: "1", type: "agent_message", text: "First" } },

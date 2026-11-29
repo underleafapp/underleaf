@@ -7,7 +7,7 @@ vi.mock("@/components/landing/hero-scene", () => ({ HeroScene: () => null }))
 vi.mock("@/components/landing/doodles", () => ({ DoodleDefs: () => null }))
 vi.mock("@/components/landing/use-light-landing", () => ({ useLightLanding: () => undefined }))
 vi.mock("@/components/landing/start-cta", () => ({ StartCta: () => <a href="#install">Install Underleaf</a> }))
-vi.mock("@/components/landing/install-prompt", () => ({ CopyPromptButton: () => null }))
+vi.mock("@/components/landing/install-prompt", () => ({ InstallDialog: () => null }))
 vi.mock("@/components/landing/landing-sections", () => ({ LandingSections: () => null }))
 vi.mock("@/features/local/local-home", () => ({ LocalHome: () => <h1>Your documents</h1> }))
 vi.mock("@tanstack/react-router", () => ({

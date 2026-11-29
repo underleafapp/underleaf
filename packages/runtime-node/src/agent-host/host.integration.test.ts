@@ -78,7 +78,7 @@ describe.skipIf(process.platform === "win32")("local agent host", () => {
 
   it("reports a missing agent without starting anything", async () => {
     const events = await run(undefined)
-    expect(events).toEqual([{ type: "done", ok: false, error: "Claude Code was not found on this computer. Install it and sign in, then try again." }])
+    expect(events).toEqual([{ type: "done", ok: false, error: "Claude was not found on this computer. Install it and sign in, then try again." }])
   })
 
   it("lists agents and finds commands on PATH", async () => {
@@ -88,10 +88,10 @@ describe.skipIf(process.platform === "win32")("local agent host", () => {
     await chmod(path.join(directory, "claude"), 0o755)
     expect(await findOnPath("claude", { PATH: directory })).toBe(path.join(directory, "claude"))
     expect(await findOnPath("codex", { PATH: directory })).toBeUndefined()
-    const host = createLocalAgentHost({ root: directory, launcher: ["/opt/underleaf"], resolveCommand: async (id) => id === "claude" ? agent : undefined })
+    const host = createLocalAgentHost({ root: directory, launcher: ["/opt/underleaf"], resolveCommand: async (id) => id === "claude" ? agent : undefined, models: async () => [] })
     expect(await host.list()).toEqual([
-      { id: "claude", name: "Claude Code", available: true },
-      { id: "codex", name: "Codex", available: false },
+      { id: "claude", name: "Claude", available: true, models: [] },
+      { id: "codex", name: "Codex", available: false, models: [] },
     ])
   })
 })

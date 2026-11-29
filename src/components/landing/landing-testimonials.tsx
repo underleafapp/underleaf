@@ -47,7 +47,7 @@ export function LandingTestimonials() {
   return (
     <section className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="Loved by students everywhere"
+        title="What students say"
         className="mb-10 md:mb-14"
       />
 

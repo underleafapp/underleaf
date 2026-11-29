@@ -18,6 +18,8 @@ import {
   BooksIcon,
   PencilSimpleIcon,
   ListBulletsIcon,
+  ReadCvLogoIcon,
+  ReceiptIcon,
 } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { BlockSpecimens } from "@/components/landing/block-specimens"
@@ -25,6 +27,8 @@ import { Reveal } from "@/components/landing/motion"
 import type { CSSProperties } from "react"
 
 const BLOCK_TYPES_SHOWCASE = [
+  { id: "resume", icon: ReadCvLogoIcon, title: "Resumes", description: "A one-page resume with your details, roles, education and skills." },
+  { id: "invoice", icon: ReceiptIcon, title: "Invoices", description: "Line items, taxes and totals, worked out for you." },
   { id: "cover", icon: IdentificationCardIcon, title: "Cover Pages", description: "Centered, minimal or academic cover layouts with authors, dates and institution details." },
   { id: "front-matter", icon: UserListIcon, title: "Front Matter", description: "Title, authors, affiliations, abstract and keywords." },
   { id: "section", icon: FileTextIcon, title: "Rich Text & Sections", description: "Headings, formatting and shortcuts as you type." },
@@ -50,8 +54,8 @@ export function BlockLibrary() {
   return (
     <section id="blocks" className="w-full max-w-5xl mx-auto">
       <SectionHeading
-        title="Everything a paper needs"
-        description="Equations, theorems, citations, figures and charts that number themselves and stay in order, whether you add them or your agent does."
+        title="From papers to invoices"
+        description="Resumes, invoices, cover pages, equations, citations and charts, ready to use. Numbering and layout are handled for you."
       />
 
       <div className="mt-10 md:mt-14">

@@ -1,28 +1,52 @@
 import { useRef } from "react"
-import { EyeIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
+import { CheckIcon, PlugsConnectedIcon, QuotesIcon, XIcon } from "@phosphor-icons/react"
 import { landingPaperCard } from "@/components/landing/landing-card"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { cn } from "@/lib/utils"
-import { InstallPrompt } from "@/components/landing/install-prompt"
 import { Reveal, useLoop } from "@/components/landing/motion"
 
 const AGENT_POINTS = [
   {
     icon: PlugsConnectedIcon,
     title: "The agent you already pay for",
-    description: "Pick Claude Code or Codex in the side panel. It runs on your own computer and your own plan, with nothing else to sign up for.",
-  },
-  {
-    icon: EyeIcon,
-    title: "Watch it write",
-    description: "Every edit shows up on the page as it happens, and each one is kept in history so you can undo it.",
+    description: "Pick it in the side panel. It runs on your computer, on your own plan.",
   },
   {
     icon: QuotesIcon,
     title: "Quick help on any sentence",
-    description: "Select any text to rewrite, shorten or fix grammar, or turn a sentence into a table, chart or diagram. Keep only what you like.",
+    description: "Select text to rewrite, shorten or fix grammar, or turn it into a table, chart or diagram.",
   },
 ]
+
+/** What an agent goes through to change a document, in LaTeX or Word and in Underleaf. */
+const COMPARISON = [
+  { other: "Writes code: LaTeX, or scripts that edit Word’s XML", underleaf: "Writes plain Markdown" },
+  { other: "Compiles or converts the file to see if it worked", underleaf: "Hears about problems as it writes" },
+  { other: "Looks at page images to check the layout", underleaf: "Is told when something runs off the page" },
+  { other: "Spends steps on fonts, spacing and alignment", underleaf: "Looks polished by default" },
+  { other: "Every extra step uses up your plan", underleaf: "Fewer steps, so it costs you less" },
+]
+
+function Comparison() {
+  return (
+    <div className="grid flex-1 grid-cols-2 gap-x-5 text-[13px]">
+      <p className="pb-3 text-xs font-medium text-muted-foreground">LaTeX or Word</p>
+      <p className="pb-3 text-xs font-medium text-foreground">Underleaf</p>
+      {COMPARISON.map((row) => (
+        <div key={row.other} className="contents">
+          <p className="flex gap-2 border-t border-dashed border-[rgb(15_15_25/0.12)] py-2.5 text-muted-foreground">
+            <XIcon className="mt-0.5 size-3.5 shrink-0 text-red-500" weight="bold" />
+            {row.other}
+          </p>
+          <p className="flex gap-2 border-t border-dashed border-[rgb(15_15_25/0.12)] py-2.5 text-foreground/85">
+            <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" weight="bold" />
+            {row.underleaf}
+          </p>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** The checker at work: an agent writes, a missing figure is caught, the agent adds it. */
 const CHECK_LOG = [
@@ -63,34 +87,33 @@ export function AiAgent() {
   return (
     <section id="ai" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="Your agent drafts. You don’t clean up."
-        description="Ask from the side panel for a section, a figure or a whole first draft. It lands on the page formatted, numbered and ready for you to edit."
+        title="Faster and cheaper than LaTeX or Word"
+        description="To edit LaTeX or Word, your agent writes code, then renders the file to see what happened. In Underleaf it writes plain Markdown and is told what to fix."
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 gap-4 md:grid-cols-5">
-        <Reveal className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:col-span-3 md:p-7")}>
+        <Reveal className={cn(landingPaperCard, "flex flex-col p-6 md:col-span-3 md:p-7")}>
+          <Comparison />
+        </Reveal>
+        <Reveal delay={120} className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:col-span-2 md:p-7")}>
           <CheckLoop />
           <div className="space-y-2">
             <h3 className="font-display text-lg font-medium text-foreground">Mistakes caught before you see them</h3>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              If your agent cites a source that doesn’t exist, points to a missing figure or runs past the page limit, it hears about it right away and fixes it. You never open a broken PDF.
+              A missing figure, a source that doesn’t exist, a page limit gone over: your agent is told right away and fixes it.
             </p>
           </div>
         </Reveal>
-        <div className="grid gap-4 md:col-span-2">
-          {AGENT_POINTS.map((point, index) => (
-            <Reveal key={point.title} delay={120 * (index + 1)} className={cn(landingPaperCard, "flex gap-3.5 p-5")}>
-              <point.icon className="mt-0.5 size-5 shrink-0 text-foreground/70" weight="regular" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">{point.description}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
+        {AGENT_POINTS.map((point, index) => (
+          <Reveal key={point.title} delay={120 * (index + 1)} className={cn(landingPaperCard, "flex gap-3.5 p-5", index === 0 ? "md:col-span-3" : "md:col-span-2")}>
+            <point.icon className="mt-0.5 size-5 shrink-0 text-foreground/70" weight="regular" />
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
+              <p className="text-xs leading-relaxed text-muted-foreground">{point.description}</p>
+            </div>
+          </Reveal>
+        ))}
       </div>
-
-      <InstallPrompt />
     </section>
   )
 }

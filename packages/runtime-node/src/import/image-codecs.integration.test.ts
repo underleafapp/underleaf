@@ -41,6 +41,14 @@ describe("Node import image codecs", () => {
     expect(result.bytes.byteLength).toBeLessThan(25 * 1024 * 1024)
   })
 
+  it("encodes HEIC as JPEG when asked, and keeps other formats PNG", async () => {
+    const heic = await normalizeImportImage(await fixture("sample.heic"), "image/heic", { heicOutput: "jpeg" })
+    expect(heic).toMatchObject({ mimeType: "image/jpeg", width: 4, height: 3 })
+    expect(heic.bytes.subarray(0, 3)).toEqual(Uint8Array.from([0xff, 0xd8, 0xff]))
+    const png = await normalizeImportImage(await fixture("sample.png"), "image/png", { heicOutput: "jpeg" })
+    expect(png.mimeType).toBe("image/png")
+  })
+
   it("decodes BMP without the raster library's unsupported input formats", async () => {
     const result = await normalizeImportImage(bitmap(2, 3), "image/bmp")
     expect(result).toMatchObject({ width: 2, height: 3, sourceWidth: 2, sourceHeight: 3 })

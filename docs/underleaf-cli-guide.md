@@ -8,7 +8,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 
 - [Quick start](#quickstart): Make, edit, preview and render your first document in five minutes
 - [Install, set up and remove](#install): Install the CLI, connect agents, update and uninstall
-- [Connect your agent](#agents): Claude Code, Codex and other MCP clients
+- [Connect your agent](#agents): Claude, Codex and other MCP clients
 - [Open, watch and preview](#open): The local editor, live PDF and page previews
 - [Targets, roots and safe writes](#targets): file: targets, --root, digests and operation IDs
 - [Create, read and edit](#editing): documents create, document read/write/apply, check
@@ -72,7 +72,7 @@ or let a coding agent write them for you.
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
-To have an agent do the writing, run 'underleaf setup', start Claude Code or Codex in the
+To have an agent do the writing, run 'underleaf setup', start Claude or Codex in the
 folder and ask it to write the document. See 'underleaf guide agents'.
 
 Every command has its own help with examples: 'underleaf render --help'.
@@ -123,12 +123,12 @@ Your documents are never touched.
 
 ## Connect your agent
 
-Claude Code, Codex and other MCP clients. In the terminal: `underleaf guide agents`.
+Claude, Codex and other MCP clients. In the terminal: `underleaf guide agents`.
 
 ````text
   underleaf setup
 
-finds Claude Code and Codex on your PATH, registers the Underleaf MCP server
+finds Claude and Codex on your PATH, registers the Underleaf MCP server
 with each for every folder (rooted at your home directory) and installs the
 Underleaf skill. Restart the agent afterwards. Run it again after installing
 another agent. To do one agent at a time:

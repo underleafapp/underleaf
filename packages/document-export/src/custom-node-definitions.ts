@@ -4,9 +4,10 @@ import {
   BARCHART_NODE_DATA_SCHEMA,
   DRAWING_NODE_DATA_SCHEMA,
   MERMAID_NODE_DATA_SCHEMA,
+  PLOT_NODE_DATA_SCHEMA,
 } from "@underleaf/document-core/schema"
 
-export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart'] as const
+export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart', 'plot'] as const
 export type CustomDocumentNodeType = (typeof CUSTOM_DOCUMENT_NODE_TYPES)[number]
 
 export interface CustomNodeDefinition {
@@ -49,6 +50,20 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
       title: 'Quarterly Results',
       labels: ['Q1', 'Q2', 'Q3', 'Q4'],
       datasets: [{ label: 'Performance', data: [15, 28, 42, 60] }],
+      caption: '',
+      children: [{ text: '' }],
+    }),
+  },
+  {
+    type: 'plot',
+    dataSchema: PLOT_NODE_DATA_SCHEMA,
+    toolbar: { label: 'Graph', slashKeywords: ['graph', 'plot', 'function', 'curve'] },
+    markdownTag: 'underleaf-plot',
+    create: () => ({
+      type: 'plot',
+      functions: [{ expression: 'sin(x)' }],
+      xMin: -10,
+      xMax: 10,
       caption: '',
       children: [{ text: '' }],
     }),

@@ -22,6 +22,7 @@
     "./style": "./src/style.ts",
     "./authoring": "./src/authoring.ts",
     "./drawing-shapes": "./src/drawing-shapes.ts",
+    "./function-expression": "./src/function-expression.ts",
     "./design-policy": "./src/design-policy.ts",
     "./bibtex": "./src/bibtex.ts",
     "./bibtex-writer": "./src/bibtex-writer.ts",

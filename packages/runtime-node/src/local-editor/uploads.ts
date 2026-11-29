@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { writeAtomicFile } from "../files/io"
 import { resolveProjectPath } from "../files/paths"
 import { serveStatic } from "./static-files"
+import { convertHeicToJpeg, isHeicMimeType } from "../assets/normalize"
 import type { LocalFileRoom } from "./file-room"
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -53,6 +54,26 @@ export async function handleLocalUpload(request: IncomingMessage, response: Serv
   const destination = await resolveProjectPath(root, path.join(path.dirname(room.path), relative), true)
   await writeAtomicFile(destination, bytes, { overwrite: true })
   json(response, 200, { url: relative, contentType, key: safeKey })
+}
+
+/**
+ * `POST /api/local/convert-image`: HEIC/HEIF bytes in, JPEG bytes out. The
+ * editor runs in Chromium, which cannot decode HEIC, so photos from an iPhone
+ * are converted here before they are added to a document.
+ */
+export async function handleConvertImage(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const contentType = String(request.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase()
+  if (!isHeicMimeType(contentType)) { json(response, 415, { error: "Only HEIC/HEIF images are converted." }); return }
+  const bytes = await body(request)
+  if (!bytes || bytes.byteLength === 0) { json(response, 413, { error: "Images must be between 1 byte and 25 MiB." }); return }
+  const name = decodeURIComponent(String(request.headers["x-filename"] ?? "image.heic")).slice(0, 255)
+  try {
+    const jpeg = await convertHeicToJpeg(new Uint8Array(bytes), contentType, name)
+    response.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": jpeg.bytes.byteLength, "Cache-Control": "no-store" })
+    response.end(Buffer.from(jpeg.bytes.buffer, jpeg.bytes.byteOffset, jpeg.bytes.byteLength))
+  } catch {
+    json(response, 422, { error: "This HEIC/HEIF image could not be converted." })
+  }
 }
 
 /**

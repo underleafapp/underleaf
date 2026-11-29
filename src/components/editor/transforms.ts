@@ -177,6 +177,9 @@ const insertBlockMap: Record<
   barchart: (editor) => {
     insertCustomNode(editor, 'barchart');
   },
+  plot: (editor) => {
+    insertCustomNode(editor, 'plot');
+  },
 };
 
 const insertInlineMap: Record<

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEditorRef } from 'platejs/react';
-import { ConfettiIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, SparkleIcon, XIcon } from '@phosphor-icons/react';
+import { ConfettiIcon, LeafIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, XIcon } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
@@ -124,7 +124,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
     label: 'Take the tour',
     description: 'Learn Underleaf by playing through a few quick quests',
     keywords: ['onboarding', 'tutorial', 'help', 'walkthrough', 'learn', 'guide'],
-    icon: SparkleIcon,
+    icon: LeafIcon,
     onSelect: restart,
   }], [restart]);
   useRegisterCommands('onboarding', commands);
@@ -148,7 +148,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => { Analytics.tourSkipped(); dismiss(); }}>No thanks</Button>
-              <Button variant="brand" size="sm" onClick={restart}><SparkleIcon className="size-4" />Let's play</Button>
+              <Button variant="brand" size="sm" onClick={restart}>Let's play</Button>
             </div>
           </CoachCard>
         )}
@@ -209,7 +209,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
               <TipRow keys={['/']}>Insert anything: tables, charts, diagrams, citations</TipRow>
               <TipRow keys={['⌘', 'Enter']}>Start a new page right at the caret</TipRow>
               <TipRow keys={['⌘', '⇧', 'K']}>Every command, one search away</TipRow>
-              {surface === 'app' ? <TipRow keys={['Agent']}>Ask Claude Code or Codex to write with you</TipRow> : null}
+              {surface === 'app' ? <TipRow keys={['Agent']}>Ask Claude or Codex to write with you</TipRow> : null}
             </ul>
             <p className="mt-3 text-xs text-muted-foreground">Replay the tour anytime from the ⋯ menu or the command palette.</p>
             <div className="mt-4 flex justify-end">

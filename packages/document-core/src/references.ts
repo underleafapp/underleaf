@@ -97,7 +97,7 @@ export const REF_NODE_DATA_SCHEMA = z.object({
 export const REFERENCE_TARGET_KINDS: Readonly<Record<string, "heading" | "equation" | "figure" | "table" | "theorem">> = Object.freeze({
   h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
   equation: "equation",
-  img: "figure", mermaid: "figure", drawing: "figure", barchart: "figure",
+  img: "figure", mermaid: "figure", drawing: "figure", barchart: "figure", plot: "figure",
   table: "table",
   // A proof is a `theorem` node too, but it is unnumbered: see `referenceTypeOf`.
   theorem: "theorem",

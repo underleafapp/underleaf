@@ -106,7 +106,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Working with your agent",
         content: [
-          { type: "p", text: "Underleaf does not have its own chat assistant. Instead, your coding agent (Claude Code, Codex or any MCP client) edits documents through the Underleaf CLI and MCP server. Run underleaf setup once after installing and restart your agent. Ask it to write or change a document and its edits appear live in any editor that has the document open." },
+          { type: "p", text: "Underleaf does not have its own chat assistant. Instead, your coding agent (Claude, Codex or any MCP client) edits documents through the Underleaf CLI and MCP server. Run underleaf setup once after installing and restart your agent. Ask it to write or change a document and its edits appear live in any editor that has the document open." },
           { type: "callout", variant: "tip", text: "The landing page has a prompt you can paste into your agent. It installs Underleaf and connects the agent for you." },
         ],
       },
@@ -132,7 +132,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Connect your agent",
         content: [
-          { type: "p", text: "underleaf setup finds Claude Code and Codex on your PATH, registers the Underleaf MCP server with each one for every folder, and installs the Underleaf skill. Restart the agent afterwards. Run setup again if you install another agent later. Add --tools core for a smaller tool set (documents, edits, reads, render and history) that keeps each agent turn cheaper; the CLI still has every command." },
+          { type: "p", text: "underleaf setup finds Claude and Codex on your PATH, registers the Underleaf MCP server with each one for every folder, and installs the Underleaf skill. Restart the agent afterwards. Run setup again if you install another agent later. Add --tools core for a smaller tool set (documents, edits, reads, render and history) that keeps each agent turn cheaper; the CLI still has every command." },
           { type: "code", text: "underleaf setup\nunderleaf connect claude --check\nunderleaf connect codex --root ~/Documents\nunderleaf connect claude --remove" },
           { type: "p", text: "Any other MCP client can start the server itself over stdio. The --root folder is the only place the server reads and writes local files." },
           { type: "code", text: "underleaf mcp serve --root ~/Documents" },

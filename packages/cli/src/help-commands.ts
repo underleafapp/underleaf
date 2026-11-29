@@ -22,7 +22,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: ["underleaf guide", "underleaf guide quickstart", "underleaf guide markdown", "underleaf guide --topic render --json", "underleaf guide all | less"],
   },
   setup: {
-    summary: "Connect every agent found on PATH (Claude Code, Codex) and install the Underleaf skill.",
+    summary: "Connect every agent found on PATH (Claude, Codex) and install the Underleaf skill.",
     description: "Registers 'underleaf mcp serve' at user scope with your home directory as its root, so the tools load in every folder. Run it again after installing a new agent. One agent failing does not stop the others.",
     examples: ["underleaf setup", "underleaf setup --root ~/Documents", "underleaf setup --tools core", "underleaf setup --no-skill --json"],
     guide: "agents",
@@ -43,7 +43,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "errors",
   },
   "connect claude": {
-    summary: "Register the MCP server with Claude Code at user scope and install the skill.",
+    summary: "Register the MCP server with Claude at user scope and install the skill.",
     description: "Replaces any earlier user-scope entry. --check reports whether it is registered (and warns when a project-only entry would shadow it); --remove removes the entry and the skill.",
     examples: ["underleaf connect claude --root ~/Documents", "underleaf connect claude --root ~/Documents --tools core", "underleaf connect claude --check --json", "underleaf connect claude --remove"],
     guide: "agents",
@@ -343,7 +343,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   open: {
     summary: "Open Underleaf: your documents, or one document, in the editor served from this computer.",
-    description: "Without --target it opens the home screen: the documents in this folder (or --root), where you can create, open and trash them. Running plain `underleaf` in a terminal does the same. Serves the full editor from 127.0.0.1 and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second, and the side panel's Agent tab can ask Claude Code or Codex, if installed, to work on the file. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
+    description: "Without --target it opens the home screen: the documents in this folder (or --root), where you can create, open and trash them. Running plain `underleaf` in a terminal does the same. Serves the full editor from 127.0.0.1 and writes every change back to the file until you press Ctrl+C. Changes the CLI or an agent makes to the file while it runs show up within a second, and the side panel's Agent tab can ask Claude or Codex, if installed, to work on the file. It runs in the foreground; an agent connected through the Underleaf MCP server should not start it, because the MCP server already hosts this editor and returns its URL (editorUrl) from every write.",
     examples: ["underleaf open", `underleaf open ${T}`, `underleaf open ${T} --no-launch`],
     guide: "open",
   },

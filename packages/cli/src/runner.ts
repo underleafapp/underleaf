@@ -269,7 +269,7 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   const projectRoot = flagValue(args, "root") ?? process.cwd()
   let ownedRuntime: (UnderleafAgentRuntime & { close?: () => Promise<void> }) | undefined
   try {
-    // The editor `open` serves can start Claude Code or Codex, which need this CLI's MCP server.
+    // The editor `open` serves can start Claude or Codex, which need this CLI's MCP server.
     const opening = commandName(args) === "open"
     const agentLauncher = opening ? underleafLauncher() : undefined
     const editorTelemetry = opening && !options.runtime ? await editorAnalytics(io) : undefined

@@ -25,6 +25,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     { type: "img", use: "Figures. Give a caption; a referenced image is always a numbered figure." },
     { type: "table", use: "Tables. Captions render above the table, as journals expect." },
     { type: "barchart", use: "Data figures: bar, line, area, scatter, pie and more, written as a ```chart fence of JSON data (underleaf://guide/visuals). A numbered figure when captioned or referenced." },
+    { type: "plot", use: "Graphs of functions of x (y = sin(x), x^2 - 3x), written as a ```plot fence of JSON (underleaf://guide/visuals). A numbered figure when captioned or referenced." },
     { type: "drawing", use: "Schematic figures from shapes (boxes, arrows, curves, labels) in a ```drawing fence. Prefer mermaid for flowcharts and sequence diagrams." },
     { type: "mermaid", use: "Diagrams with automatic layout (flowchart, sequence, state, ER, Gantt) in a ```mermaid fence." },
     { type: "code_block", use: "Source listings." },
@@ -50,7 +51,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
     "The cover `logo` is a PNG, JPEG, WebP, GIF or SVG base64 data URL, drawn above the title. Checks report an affiliation index out of range (error) and keywords without an abstract (info).",
     "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
     "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
-    "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+    "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart, plot), tables and numbered theorem-like blocks (not proofs) can be referenced.",
     "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
     "After rendering, diagnostics with a layout-overflow-* code or severity error identify the block to fix; info diagnostics (such as block-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
     "Design: you write structure, the theme sets the look. Hand styling (colors, fonts, sizes, line spacing, chart hex colors, Mermaid themes) and blank-paragraph spacers are dropped from agent writes; change the look with setPublishing theme/style. Fix design-* warnings on blocks you wrote. Full rules: underleaf://guide/academic, Design.",
@@ -72,7 +73,7 @@ export const UNDERLEAF_MARKDOWN_GRAMMAR = Object.freeze([
   "Theorem-like blocks are pandoc fenced divs: `::: {.theorem #thm-main title=\"Main result\"}` … `:::` (classes .theorem .lemma .proposition .corollary .definition .remark .example .proof; `title` is a JSON string; for .proof it replaces the word \"Proof\"). The body is Markdown (paragraphs, lists, `$$` equations, each with its own `{#id}`); refer to one with `@thm-main`. Do not nest divs.",
   "Front matter: pandoc-style YAML between `---` lines at the very top sets the title block (`title`, `subtitle`, `author` as names or `{name, affiliation, email, orcid, corresponding}`, `abstract: |`, `keywords`, `date`), merged into publishing.frontMatter.",
   "Bibliography: a ```bibtex fence creates or merges into the single bibliography (existing keys win); problems come back as diagnostics.",
-  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Mermaid: a ```mermaid {#id} fence holding the diagram source, with `caption=\"…\"` or `width=\"60%\"` after the ID. All three are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
+  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Graphs: a ```plot {#id} fence holding `{ \"functions\": [\"sin(x)\", \"x^2/4\"], \"xMin\"?, \"xMax\"?, ... }`. Mermaid: a ```mermaid {#id} fence holding the diagram source, with `caption=\"…\"` or `width=\"60%\"` after the ID. All four are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
   "Everything else (callout, toggle, columns, toc, pagebreak, styled text, drawings with hand-drawn ink): a ```underleaf fence holding one JSON node, exactly as `document_read` prints it.",
   "Missing IDs are generated from the operationId, so retries are idempotent. Unknown citation keys, refs to missing IDs, malformed fences and BibTeX problems return as diagnostics on the new blocks.",
 ] as const)
@@ -89,6 +90,10 @@ export const VISUAL_BLOCKS_GUIDE = Object.freeze({
     "Scatter: give each dataset `points: [[x, y], ...]` (labels can be empty).",
     "Optional: `title`, `xAxisLabel`, `yAxisLabel`, `showValues`, `showLegend` (default on for 2+ series), `showGrid` (default on), `beginAtZero` (line/scatter), `barRadius` 0-20, `caption`, `width` (\"60%\" or pixels), `align` left|center|right.",
     "Change one field later with setElementProperties, e.g. `{ nodeId, properties: { chartType: \"line\" } }`.",
+  ],
+  plots: [
+    "Write ```plot {#fig-id} with a JSON object: `functions` (up to 8; each a string like \"x^2 - 3x + 2\" or `{ expression, label? }`), `xMin`/`xMax` (default -10 to 10), and optional `yMin`/`yMax` (left out, the view fits the curves), `title`, `xAxisLabel`, `yAxisLabel`, `showGrid`, `showLegend` (default on for 2+ functions), `caption`, `width`, `align`.",
+    "Expressions are in x: + - * / ^ (or **), implied multiplication (2x, 3sin(x), (x+1)(x-1)), |x|, constants pi and e, and sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln log (base 10) log2 sqrt cbrt abs floor ceil round sign min max pow mod. A leading `y =` or `f(x) =` is ignored. Asymptotes and undefined points are left as gaps.",
   ],
   drawings: [
     "Write ```drawing {#fig-id} with `{ \"shapes\": [...], \"caption\"?, \"width\"? }` (a bare array of shapes also works). Shapes are compiled into pen strokes, so the person can keep drawing on top by hand.",

@@ -1,6 +1,5 @@
 import { landingPaperCard } from "@/components/landing/landing-card"
 import { useRef, type CSSProperties, type ReactNode } from "react"
-import { WifiSlashIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { Caret, TextLines } from "@/components/landing/landing-art"
 import { StyleDemo } from "@/components/landing/style-demo/style-demo"
@@ -65,36 +64,23 @@ function HistoryArt() {
   )
 }
 
-/** The home screen `underleaf` opens: the documents in this folder. */
-function LocalArt() {
-  const docs = ["Thesis draft", "Lab report 4", "Grant proposal"]
+/** Markdown on the left turns into the finished page on the right. */
+function MarkdownArt() {
   return (
-    <div className="relative overflow-hidden rounded-xl bg-[#f4f4f5] px-4 pt-4 sm:px-5 sm:pt-5">
-      <div className="relative z-10 -mb-2.5 ml-auto mr-3 flex w-max items-center gap-1.5 rounded-lg bg-[#1d1d1f] px-3 py-1.5 font-mono text-[11px] text-white/90 shadow-lg">
-        <span className="text-[#f0a46e]">$</span> underleaf
+    <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f4f4f5] p-4 text-[12px] leading-relaxed">
+      <div className="space-y-1 rounded-lg bg-[#1d1d1f] px-3.5 py-3 font-mono text-[11px] text-white/80">
+        <p><span className="text-[#f0a46e]">##</span> Results</p>
+        <p>Cost grows as <span className="text-[#f0a46e]">**</span>log n<span className="text-[#f0a46e]">**</span>.</p>
+        <p><span className="text-[#f0a46e]">-</span> Three runs per size</p>
+        <p><span className="text-[#f0a46e]">-</span> Noise up to <span className="text-[#f0a46e]">$</span>p = 0.4<span className="text-[#f0a46e]">$</span></p>
       </div>
-      <div className="rounded-t-lg bg-white px-4 pt-3.5 pb-0 ring-1 ring-[rgb(15_15_25/0.08)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-title text-[15px] text-foreground">Your documents</p>
-            <p className="font-mono text-[10px] text-muted-foreground">~/papers</p>
-          </div>
-          <span className="mt-3 inline-flex items-center gap-1 rounded-md bg-[#d96a2b] px-2 py-1 text-[10px] font-medium text-white">+ New document</span>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2.5 pb-3">
-          {docs.map((name, index) => (
-            <div key={name} className="landing-line min-w-0" style={{ "--line-delay": `${200 + index * 120}ms` } as CSSProperties}>
-              <div className="rounded-md bg-[#f4f4f5] px-2.5 pt-2.5">
-                <div className="space-y-1 rounded-t-sm bg-white px-2 pt-2 pb-3 shadow-sm">
-                  <div className="h-1.5 w-3/4 rounded-full bg-foreground/60" />
-                  <TextLines widths={[100, 90, 96, 70]} tone="paper" />
-                </div>
-              </div>
-              <p className="mt-1.5 truncate text-[10.5px] font-medium text-foreground">{name}</p>
-              <p className="flex items-center gap-1 text-[9.5px] text-muted-foreground"><WifiSlashIcon className="size-2.5" /> On this computer</p>
-            </div>
-          ))}
-        </div>
+      <div className="space-y-1 rounded-lg bg-white px-3.5 py-3 text-foreground/85 ring-1 ring-[rgb(15_15_25/0.08)]">
+        <p className="font-display text-[14px] font-medium text-foreground">2 Results</p>
+        <p>Cost grows as <strong>log n</strong>.</p>
+        <ul className="list-disc space-y-0.5 pl-4">
+          <li>Three runs per size</li>
+          <li>Noise up to <span className="font-serif italic">p</span> = 0.4</li>
+        </ul>
       </div>
     </div>
   )
@@ -103,24 +89,24 @@ function LocalArt() {
 const FEATURES: Array<{ title: string; description: string; art: () => ReactNode; className?: string }> = [
   {
     title: "Write alongside your agent",
-    description: "Your agent edits the file you have open. Watch every change land on the page as it happens, and keep typing while it works.",
+    description: "Watch its edits land on the page as it makes them, and keep typing while it works.",
     art: LiveArt,
     className: "md:col-span-2",
   },
   {
     title: "Version history",
-    description: "Every change, yours or your agent’s, is saved as a version. Go back to any of them in one click.",
+    description: "Every change, yours or your agent’s, is saved. Go back to any version in one click.",
     art: HistoryArt,
   },
   {
     title: "The page you write on is the page you print",
-    description: "Pick a style, paper, margins and columns in one panel. No compile button: the PDF matches what you see.",
+    description: "No compile button. The PDF matches what you see.",
     art: StyleDemo,
   },
   {
-    title: "Your files, on your computer",
-    description: "Type underleaf in a terminal and your documents open in the browser. They are files in a folder you choose: no account, no uploads, and it works offline.",
-    art: LocalArt,
+    title: "Edit in Markdown, next to your agent",
+    description: "Type Markdown and it becomes the finished page as you go, or paste it in. Your agent writes the same Markdown, so you can both work on the same text.",
+    art: MarkdownArt,
     className: "md:col-span-2",
   },
 ]
@@ -129,8 +115,7 @@ export function LandingFeatures() {
   return (
     <section id="together" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="Write with your agent, roll back anything"
-        description="You and your agent in one document, the finished page in front of you, and every version kept."
+        title="Edit it yourself, any time"
       />
 
       <div className="mt-10 md:mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">

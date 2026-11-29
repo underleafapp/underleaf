@@ -17,6 +17,7 @@ import {
   PrintLinkElement,
   PrintInlineEquationElement,
   PrintMermaidElement,
+  PrintPlotElement,
   PrintTableElement,
 } from "./print-elements"
 import { PAGE_FEATURE_PLUGINS } from "./page-features"
@@ -25,6 +26,7 @@ const printOverrides: readonly AnyPluginConfig[] = [
   createSlatePlugin({ key: "mermaid", node: { isElement: true, isVoid: true } }).withComponent(PrintMermaidElement),
   createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(PrintDrawingElement),
   createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(PrintChartElement),
+  createSlatePlugin({ key: "plot", node: { isElement: true, isVoid: true } }).withComponent(PrintPlotElement),
   BaseImagePlugin.withComponent(PrintImageElement),
   BaseLinkPlugin.withComponent(PrintLinkElement),
   BaseTablePlugin.configure({ parsers: { html: { deserializer: { parse: ({ element }) => htmlTableProperties(element) } } } }).withComponent(PrintTableElement),

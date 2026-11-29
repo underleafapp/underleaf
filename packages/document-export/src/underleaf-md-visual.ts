@@ -1,11 +1,12 @@
-import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
+import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA, PLOT_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
 import { ENTRY_NODE_DATA_SCHEMA } from "@underleaf/document-core/entry"
+import { compileExpression } from "@underleaf/document-core/function-expression"
 import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
 import type { CapturedFence } from "./underleaf-md-preprocess"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
 
 /**
- * Readable fences for the visual blocks agents edit most: ```chart and
+ * Readable fences for the visual blocks agents edit most: ```chart, ```plot and
  * ```drawing hold the block's fields as JSON (a drawing as its shapes, never
  * its stroke points), and ```mermaid holds the diagram source. The compact
  * codec still verifies every block round trips; ```entry holds a record
@@ -13,7 +14,7 @@ import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
  * with hand-drawn ink, say) falls back to an `underleaf` fence.
  */
 
-export type VisualFenceKind = "chart" | "drawing" | "mermaid" | "entry"
+export type VisualFenceKind = "chart" | "plot" | "drawing" | "mermaid" | "entry"
 
 interface Diagnostic { code: string; severity: "error" | "warning" | "info"; message: string }
 
@@ -52,6 +53,8 @@ export function visualBlockMarkdown(node: Json, id: string): string | null {
   switch (node.type) {
     case "barchart":
       return fence("chart", id, prettyFields(fieldsOf(node)))
+    case "plot":
+      return fence("plot", id, prettyFields(fieldsOf(node)))
     case "drawing": {
       // Only a drawing made entirely of shapes has a faithful shape spelling.
       if (!Array.isArray(node.shapes) || !Array.isArray(node.strokes) || !node.strokes.every(isShapeStroke)) return null
@@ -129,6 +132,22 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
       return reject("The drawing fence holds shapes, not strokes or node structure; it was kept as a code block.")
     }
     return withId(withCompiledShapes({ type: "drawing", ...fields, strokes: [] }))
+  }
+  if (kind === "plot") {
+    if (!isRecord(body)) return reject("The plot fence must hold one JSON object with \"functions\"; it was kept as a code block.")
+    const fields: Json = { ...body }
+    if (fields.type === "plot") delete fields.type
+    if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
+    if (typeof fields.id === "string" && WRITABLE_ID.test(fields.id)) { id ??= fields.id; delete fields.id }
+    if (Object.keys(fields).some((key) => STRUCTURAL.has(key))) return reject("The plot fence holds plot fields only (no id, type or children); put the ID in the fence info as {#id}.")
+    // Shorthand: "functions": ["sin(x)", "x^2"].
+    if (Array.isArray(fields.functions)) fields.functions = fields.functions.map((fn) => typeof fn === "string" ? { expression: fn } : fn)
+    const node: Json = { type: "plot", ...fields }
+    const parsed = PLOT_NODE_DATA_SCHEMA.safeParse(node)
+    if (!parsed.success) return reject(`The plot fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
+    const bad = (node.functions as Array<{ expression: string }>).map((fn) => [fn.expression, compileExpression(fn.expression)] as const).find(([, result]) => !result.ok)
+    if (bad && !bad[1].ok) return reject(`The plot function "${bad[0]}" does not read: ${bad[1].error} It was kept as a code block.`)
+    return withId(node)
   }
   if (kind === "entry") {
     if (!isRecord(body)) return reject("The entry fence must hold one JSON object of fields with a \"kind\"; it was kept as a code block.")

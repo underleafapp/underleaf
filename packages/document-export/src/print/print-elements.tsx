@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { mediaCaptionText } from "../media-caption"
 import { normalizeChartData } from "../chart-model"
 import { chartHasData, chartThemeOf, renderChartSvg } from "../chart-svg"
+import { renderPlotSvg } from "../function-plot-svg"
 import { resolveTheme } from "@underleaf/document-core/theme"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { printContextOf } from "./print-context"
@@ -106,6 +107,24 @@ export function PrintChartElement(props: SlateElementProps) {
     <SlateElement {...props}>
       <figure className="ul-chart" style={width ? { width } : undefined}>
         {chart ? <div className="ul-chart-svg" dangerouslySetInnerHTML={{ __html: chart.svg }} /> : <p>No chart data.</p>}
+        <Caption label={numberLabel(props)} caption={element.caption} />
+      </figure>
+      {props.children}
+    </SlateElement>
+  )
+}
+
+/** Graphs print as inline vector SVG in the document's font and colors, like charts. */
+export function PrintPlotElement(props: SlateElementProps) {
+  const element = props.element as Record<string, unknown>
+  const publishing = printContextOf(props.editor)?.publishing
+  const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
+  const plot = renderPlotSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) })
+  const width = cssWidth(element.width)
+  return (
+    <SlateElement {...props}>
+      <figure className="ul-chart" style={width ? { width } : undefined}>
+        <div className="ul-chart-svg" dangerouslySetInnerHTML={{ __html: plot.svg }} />
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}
