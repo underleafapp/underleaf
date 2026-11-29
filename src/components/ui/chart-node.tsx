@@ -145,7 +145,7 @@ function ChartElementBase({
             </>
 
             {isEditingData && !readOnly && (
-              <div className="mb-3 overflow-x-auto">
+              <div className="mb-3 overflow-x-auto" data-underleaf-ui>
                 <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
                   Chart type
                   <Select value={chartTypeOf(element)} onValueChange={(next) => { if (next) setChartType(next as ChartType); }}>

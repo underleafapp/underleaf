@@ -13,9 +13,12 @@ const pipelineFiles = [
   "src/editor/export/media/media.test.ts",
 ]
 
+// Two workers by default for the 8 GB dev machine; CI runners raise it with VITEST_MAX_WORKERS.
+const maxWorkers = Number(process.env.VITEST_MAX_WORKERS) || 2
+
 const shared = {
   globals: true,
-  maxWorkers: 2,
+  maxWorkers,
   minWorkers: 1,
   // A few WASM/editor characterization tests perform real async scheduling.
   // Keep the tier runner deterministic under CI contention without changing

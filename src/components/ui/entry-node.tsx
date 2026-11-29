@@ -12,6 +12,7 @@ import {
 } from '@underleaf/document-core/entry';
 import { EntryPreview, problemNumberOf } from '@underleaf/document-export/entry-element-static';
 import { Check, PencilSimpleIcon, Plus, Trash2 } from '@/components/ui/icons';
+import { createEditKit } from '@/components/ui/edit-in-place';
 import { cn } from '@/lib/utils';
 
 type NodeRecord = Record<string, unknown>;
@@ -132,6 +133,36 @@ function LinksField({ links, onChange }: { links: EntryLink[]; onChange: (links:
   );
 }
 
+type PairRow = Record<string, string>;
+
+function pairsValue(element: NodeRecord, key: string): PairRow[] {
+  const value = element[key];
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => Object.fromEntries(Object.entries(item && typeof item === 'object' ? item : {}).filter(([, part]) => typeof part === 'string')) as PairRow);
+}
+
+function PairsField({ field, rows: stored, onChange }: { field: EntryFieldDefinition; rows: PairRow[]; onChange: (rows: PairRow[]) => void }) {
+  const [first, second] = field.pair!;
+  const rows = stored.length ? stored : [{}];
+  const update = (index: number, key: string, value: string) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+  return (
+    <div className="space-y-1">
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-1">
+          <input aria-label={`${first.label} ${index + 1}`} className={cn(INPUT, 'w-32 shrink-0')} placeholder={index === 0 ? first.placeholder : undefined} value={row[first.key] ?? ''} onChange={(event) => update(index, first.key, event.target.value)} />
+          <input aria-label={`${second.label} ${index + 1}`} className={INPUT} placeholder={index === 0 ? second.placeholder : undefined} value={row[second.key] ?? ''} onChange={(event) => update(index, second.key, event.target.value)} />
+          <button type="button" aria-label={`Remove ${field.label.toLowerCase()} ${index + 1}`} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => onChange([...rows, {}])}>
+        <Plus className="size-3" /> Add
+      </button>
+    </div>
+  );
+}
+
 function VariantSwitch({ variants, value, onChange }: { variants: readonly string[]; value: string; onChange: (variant: string) => void }) {
   return (
     <div role="radiogroup" aria-label="Style" className="flex items-center rounded-md bg-muted p-0.5">
@@ -187,6 +218,16 @@ export function EntryElement(props: PlateElementProps) {
           else editor.tf.unsetNodes(field.key, { at: path });
         }
       }
+      if (field.input === 'pairs') {
+        const rows = pairsValue(node, field.key);
+        const kept = rows
+          .map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)))
+          .filter((row) => Object.keys(row).length > 0);
+        if (JSON.stringify(kept) !== JSON.stringify(rows)) {
+          if (kept.length) editor.tf.setNodes({ [field.key]: kept } as Partial<NodeRecord>, { at: path });
+          else editor.tf.unsetNodes(field.key, { at: path });
+        }
+      }
       if (field.input === 'links') {
         const links = linksValue(node);
         const kept = links.filter((link) => link.label.trim() || link.url.trim());
@@ -215,6 +256,36 @@ export function EntryElement(props: PlateElementProps) {
 
   const open = () => { if (!readOnly) setEditing(true); };
 
+  if (definition.inPlace) {
+    // Whole-page kinds (resume, invoice) are edited where they are printed: click the text and type.
+    const kit = createEditKit({
+      id,
+      readOnly,
+      read: () => {
+        const path = at();
+        return (path ? editor.api.node(path)?.[0] as NodeRecord | undefined : undefined) ?? element;
+      },
+      write: (key, value) => {
+        const path = at();
+        if (!path) return;
+        if (value === undefined) editor.tf.unsetNodes(key, { at: path });
+        else editor.tf.setNodes({ [key]: value } as Partial<NodeRecord>, { at: path });
+      },
+    });
+    return (
+      <PlateElement
+        {...props}
+        className={cn('group/entry my-3', props.className)}
+        attributes={{ ...props.attributes, contentEditable: false, 'data-entry-kind': kind } as typeof props.attributes}
+      >
+        <div contentEditable={false}>
+          <EntryPreview entry={element} edit={kit} />
+        </div>
+        {props.children}
+      </PlateElement>
+    );
+  }
+
   const renderField = (field: EntryFieldDefinition) => {
     const label = <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{field.label}</span>;
     switch (field.input) {
@@ -231,6 +302,8 @@ export function EntryElement(props: PlateElementProps) {
         );
       case 'list':
         return <div key={field.key} className="col-span-2">{label}<ListField label={field.label} placeholder={field.placeholder} items={listValue(element, field.key)} onChange={(items) => setField(field.key, items)} /></div>;
+      case 'pairs':
+        return <div key={field.key} className="col-span-2">{label}<PairsField field={field} rows={pairsValue(element, field.key)} onChange={(rows) => setField(field.key, rows)} /></div>;
       case 'links':
         return <div key={field.key} className="col-span-2">{label}<LinksField links={linksValue(element)} onChange={(links) => setField('links', links)} /></div>;
     }

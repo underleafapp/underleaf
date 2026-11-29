@@ -11,7 +11,7 @@ const FAQ_ITEMS = [
     value: "what-is",
     question: "What is Underleaf?",
     answer:
-      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then send a polished PDF or Word file.",
+      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then send a polished PDF.",
   },
   {
     value: "how-pdf",
@@ -23,7 +23,7 @@ const FAQ_ITEMS = [
     value: "export",
     question: "What formats can I export?",
     answer:
-      "PDF, Word, Markdown, HTML and LaTeX source with your bibliography and figures. Set paper size and margins before you download, as often as you like.",
+      "PDF, Markdown, HTML, a web page or slides, with your bibliography and figures. Set paper size and margins before you download, as often as you like.",
   },
   {
     value: "import",

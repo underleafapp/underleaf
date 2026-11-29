@@ -10,33 +10,69 @@ concurrency:
   group: web-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Typecheck, tests and the build run side by side. Tests are split into
+# shards; most of their time is loading modules, so it scales with workers.
+
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - name: Validate test inventory
+        run: node scripts/check-test-tiers.mjs
+      - name: Check architecture guardrails
+        run: bun run check:architecture
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+      - name: Run test tiers (shard ${{ matrix.shard }} of 4)
+        env:
+          VITEST_MAX_WORKERS: 4
+        run: bunx vitest run --config vitest.tiers.config.ts --shard=${{ matrix.shard }}/4
+
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
-
-      - run: bun run typecheck
-
-      - name: Validate test inventory and run all test tiers
-        run: bun run test:tiers
-
-      - name: Check architecture guardrails
-        run: bun run check:architecture
-
       - run: bun run build
         env:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-
       - run: bun run check:bundle
-
       - uses: actions/upload-artifact@v7
         with:
           name: web-dist
@@ -44,7 +80,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [checks, test, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read

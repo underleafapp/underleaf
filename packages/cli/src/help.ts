@@ -14,7 +14,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   "on-conflict": "skip (default) keeps existing entries with the same key; replace overwrites them.",
   "file-digest": "For local writes: the fileDigest from your last read. Stops you overwriting changes made since.",
   "operation-id": "A unique name for this write. Reuse it only to retry the same request; the retry then returns the first result instead of applying twice. Generated when left out.",
-  format: "render/export: pdf, png, html, markdown, docx, latex (a .zip with main.tex, references.bib and figures/), web (responsive page), slides (deck) or email. document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
+  format: "render/export: pdf, png, html, markdown, web (responsive page), slides (deck) or email. document read: json (default) or compact (Underleaf Markdown with {#id} on every block).",
   markdown: "Path to a UTF-8 Underleaf Markdown file (GFM, $math$, {#id}, [@cite], @ref, ```bibtex, ```chart, ```mermaid, ```underleaf).",
   after: "Insert after this top-level block ID (default: end of the document).",
   before: "Insert before this top-level block ID.",
@@ -45,7 +45,8 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   reason: "A short label for the checkpoint, shown in history lists.",
   publishing: "Path to a JSON file with the full publishing settings object.",
   variables: "Path to a JSON file holding an array of {\"key\", \"value\"} pairs.",
-  preset: "A preset ID from 'presets list': compact, normal, wide, article, conference or thesis.",
+  style: "A style ID from 'styles list': classic, humanities, report, memo, spec, editorial, or a saved user:<id>.",
+  preset: "A preset ID from 'presets list': compact, normal or wide margins, or a style (classic, humanities, report, memo, spec, editorial, or a saved user:<id>).",
   "node-type": "A block type, e.g. p, heading, table, image, barchart, linechart, piechart, drawing, mermaid, equation.",
   "asset-id": "An asset ID from 'assets list'.",
   source: "Path to the input file.",
@@ -79,7 +80,7 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
 /** Per-command wording where an option means something narrower than its general entry. */
 const OPTION_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   format: Object.fromEntries([
-    ...["render", "export", "preview"].map((command) => [command, "pdf, png, html, markdown, docx, latex, web, slides or email (default: pdf; png for preview)."]),
+    ...["render", "export", "preview"].map((command) => [command, "pdf, png, html, markdown, web, slides or email (default: pdf; png for preview)."]),
     ...["document read", "documents get"].map((command) => [command, "json (default) or compact: Underleaf Markdown with {#id} after every block, easiest to read and edit."]),
   ]),
   watch: {

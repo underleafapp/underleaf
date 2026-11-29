@@ -2,8 +2,8 @@ import AppKit
 import WebKit
 import UniformTypeIdentifiers
 
-// Underleaf.app: a native window around the editor that the bundled
-// underleaf engine serves on 127.0.0.1. Documents live in the app's own
+// Underleaf.app: a native window around the editor that the underleaf
+// engine (the installed CLI, see findEngine) serves on 127.0.0.1. Documents live in the app's own
 // library (~/Library/Application Support/Underleaf/Documents); people bring
 // them in and take them out as .uleaf files. The window has no visible title
 // bar: the page draws to the top edge and the traffic lights sit in its header.
@@ -19,15 +19,16 @@ final class EngineProcess {
   /// Starts underleaf open --root <library> and resolves its URL from the first line it prints.
   func start(root: URL, completion: @escaping (Result<URL, Error>) -> Void) {
     stop()
-    guard let launcher = Bundle.main.resourceURL?.appendingPathComponent("underleaf/bin/underleaf") else {
-      completion(.failure(AppError("The Underleaf engine is missing from the app. Reinstall Underleaf."))); return
+    // Apps opened from Finder get a bare PATH; agents (claude, codex) live on the login shell's.
+    let shellPath = loginShellPath()
+    guard let engine = findEngine(shellPath: shellPath) else {
+      completion(.failure(AppError("Underleaf needs its command-line tool, which this Mac does not have. Install it with:\n\ncurl -fsSL https://underleaf.xyz/install.sh | sh"))); return
     }
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = [launcher.path, "open", "--root", root.path, "--no-launch"]
+    process.executableURL = engine
+    process.arguments = ["open", "--root", root.path, "--no-launch"]
     var environment = ProcessInfo.processInfo.environment
-    // Apps opened from Finder get a bare PATH; agents (claude, codex) live on the login shell's.
-    if let path = loginShellPath() { environment["PATH"] = path }
+    if let shellPath { environment["PATH"] = shellPath }
     environment["UNDERLEAF_EXIT_WITH_STDIN"] = "1"
     process.environment = environment
     process.currentDirectoryURL = root
@@ -93,6 +94,19 @@ func loginShellPath() -> String? {
   guard let range = text.range(of: "__UNDERLEAF_PATH__") else { return nil }
   let path = String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
   return path.isEmpty ? nil : path
+}
+
+/// The underleaf executable the app runs as its engine: one bundled in the app
+/// (development builds), else the one the install script put in ~/.underleaf/bin,
+/// else whichever `underleaf` is first on the login shell's PATH. Using the
+/// installed CLI keeps the app and `underleaf update` on the same version.
+func findEngine(shellPath: String?) -> URL? {
+  let files = FileManager.default
+  var candidates: [String] = []
+  if let bundled = Bundle.main.resourceURL?.appendingPathComponent("underleaf/bin/underleaf").path { candidates.append(bundled) }
+  candidates.append(files.homeDirectoryForCurrentUser.appendingPathComponent(".underleaf/bin/underleaf").path)
+  for directory in (shellPath ?? "").split(separator: ":") { candidates.append("\(directory)/underleaf") }
+  return candidates.first { files.isExecutableFile(atPath: $0) }.map { URL(fileURLWithPath: $0) }
 }
 
 func libraryDirectory() -> URL {

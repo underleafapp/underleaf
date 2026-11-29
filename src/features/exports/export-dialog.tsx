@@ -37,11 +37,11 @@ export interface ExportDialogProps {
   onOpenDocumentSettings?: () => void;
 }
 
-export type ExportFormat = 'pdf' | 'docx' | 'markdown' | 'html' | 'underleaf';
+// Word export is switched off for now (see packages/contracts/src/render-formats.ts).
+export type ExportFormat = 'pdf' | 'markdown' | 'html' | 'underleaf';
 
 const FORMATS = [
   { value: 'pdf', label: 'PDF', description: 'Print or save a PDF that matches the page.', action: 'Print or save PDF' },
-  { value: 'docx', label: 'Word', description: 'An editable Word document.', action: 'Export Word' },
   { value: 'markdown', label: 'Markdown', description: 'Portable plain text.', action: 'Download Markdown' },
   { value: 'html', label: 'HTML', description: 'Structured markup for the web.', action: 'Download HTML' },
   { value: 'underleaf', label: 'Underleaf', description: 'A .uleaf file with everything in this document, images included. Open it in Underleaf with Import.', action: 'Export .uleaf' },
@@ -71,7 +71,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const [source, setSource] = React.useState<{ state: 'loading' | 'ready' | 'error'; text: string }>({ state: 'loading', text: '' });
   const [copied, setCopied] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [docxOrientation, setDocxOrientation] = React.useState<'portrait' | 'landscape'>('portrait');
 
   // Debounced print view for the PDF thumbnail.
   React.useEffect(() => {
@@ -142,12 +141,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         toast.error('Failed to open the print dialog. Please try again.');
       }
       return;
-    }
-    if (format === 'docx') {
-      return download(
-        () => createExportJob({ format: 'docx', title, value: value(), publishing, variables, docxOrientation }),
-        'Downloaded Word document', 'Failed to export Word document', Analytics.exportDocx,
-      );
     }
     if (format === 'markdown') {
       return download(() => createExportJob({ format: 'markdown', title, markdownText: source.text }),
@@ -237,15 +230,6 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   )}
                 </div>
               </div>
-            )}
-
-            {format === 'docx' && (
-              <Segmented
-                label="Page orientation"
-                value={docxOrientation}
-                options={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]}
-                onChange={setDocxOrientation}
-              />
             )}
 
             {isSource && (

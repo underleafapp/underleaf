@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, ListIcon, PlusIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
+import { FileTextIcon, ListIcon, SparkleIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,8 @@ import {
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
+import { NewDocumentButton } from "./new-document-button"
+import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
 const IMPORTABLE = ".uleaf,.underleaf"
@@ -59,7 +61,12 @@ export function LocalHome() {
     finally { setBusy(null) }
   }
 
-  const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
+  const create = (styleId?: string) => run("new", async () => go((await createLocalDocument("Untitled", styleId)).url))
+  const startTour = () => run("tour", async () => {
+    const created = await createLocalDocument(TOUR_DOCUMENT_TITLE)
+    beginTour()
+    go(created.url)
+  })
   const open = (document: LocalDocument) => run(document.path, async () => go((await openLocalDocument(document.path)).url))
   const importFiles = (files: FileList | File[]) => run("import", async () => {
     const chosen = [...files].filter((candidate) => /\.(uleaf|underleaf)$/i.test(candidate.name))
@@ -114,18 +121,18 @@ export function LocalHome() {
                 <Button variant="ghost" size="icon-sm" aria-label="Card view" aria-pressed={cards} className={cn(cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("cards")}><SquaresFourIcon className="size-4" /></Button>
                 <Button variant="ghost" size="icon-sm" aria-label="List view" aria-pressed={!cards} className={cn(!cards && "bg-background shadow-xs hover:bg-background")} onClick={() => chooseLayout("list")}><ListIcon className="size-4" /></Button>
               </div>
+              <Button variant="ghost" size="icon-sm" title="Take the tour" aria-label="Take the tour" onClick={() => { void startTour() }} disabled={busy !== null}><SparkleIcon className="size-4" /></Button>
               <Button variant="ghost" size="icon-sm" title="Trash" aria-label="Trash" onClick={() => setView("trash")}><TrashIcon className="size-4" /></Button>
               <Button variant="secondary" onClick={() => picker.current?.click()} disabled={busy !== null}>
                 {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
                 Import
               </Button>
-              <Button variant="brand" onClick={() => { void create() }} disabled={busy !== null}>
-                {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}
-                New document
-              </Button>
+              <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={(styleId) => { void create(styleId) }} />
             </div>
           )}
         </header>
+
+        {!trashView ? <HomeWelcome busy={busy === "tour"} onStart={() => { void startTour() }} /> : null}
 
         {error ? (
           <div className="surface-panel p-6 text-ui">

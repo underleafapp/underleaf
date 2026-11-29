@@ -79,7 +79,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 - Browser-closed workflows cover document lifecycle, edits, publishing and variables, assets, templates, history, staged imports, and durable render jobs.
 - Device sign-in creates a named, scoped, revocable connection. CLI and MCP share the credentials. Account Settings holds setup commands and revoke.
 - A cloud change feed refreshes clean editors and document lists. Unsaved or in-flight edits use the conflict recovery flow.
-- Render formats: PDF, PNG, HTML, Markdown and DOCX. Local DOCX is not metered. Cloud DOCX follows the plan quota. Imports are reviewed before they are committed.
+- Render formats: PDF, PNG, HTML, Markdown, web page, slides and email. Word (DOCX) and LaTeX export are switched off for now. Imports are reviewed before they are committed.
 - The CLI ships as a single binary with the editor embedded (`bun run build:cli-binary`). Releases go through `.github/workflows/cli-release.yml`.
 - Reference docs: `docs/underleaf-cli-guide.md` and the in-product `underleaf guide`.
 
@@ -97,7 +97,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 
 ### 4.7 Exports
 - PDF through the print pipeline (browser print dialog in the editor, headless Chromium in the CLI and MCP).
-- DOCX export (weekly quota by plan, see section 5).
+- Word (DOCX) and LaTeX export: switched off for now; the serializers are kept but not offered.
 - Markdown, HTML and PNG render formats through the CLI and MCP.
 
 ### 4.8 Templates and marketplace
@@ -156,7 +156,7 @@ The plan is in `docs/submission-ready-plan.md`.
 | M1 | Preflight against a format spec: `underleaf check <doc> --against <spec>` and an MCP action report every way a document breaks a named format. Three generic built-in specs (article, two-column conference, thesis). | In progress |
 | M2 | Positioning in the product docs (this file and `FEATURES.md`). | This revision |
 | M3 | Import from Claude Docs and chat exports (Markdown and Word), then suggest a page template and run M1's preflight. | Planned |
-| M4 | LaTeX source export (`render --format latex`, `.tex` plus `.bib`) and clean Word source export. Unsupported content becomes a visible comment and a diagnostic. | Planned |
+| M4 | LaTeX source export (`render --format latex`, `.tex` plus `.bib`) and clean Word source export. Unsupported content becomes a visible comment and a diagnostic. | Built, then switched off (not offered in the CLI, MCP or editor) until we want to support it. |
 | M5 | Hosted render API: template plus JSON variables in, PDF out, priced per render. Reverses the "server-side rendering" non-goal. | Awaits an owner decision. Do not start. |
 | M6 | Pricing: a per-document "submission pass" next to the subscription, and no DOCX counts or block counts as the paywall. | Awaits an owner decision on prices. Do not start. |
 

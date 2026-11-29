@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { DOCUMENT_TARGET_SCHEMA } from "@underleaf/contracts/agent/targets"
+import { RENDER_FORMATS } from "@underleaf/contracts/render-formats"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import type { RuntimeJsonValue } from "@underleaf/application-core/runtime-workflows"
 import { z } from "zod"
@@ -12,7 +13,7 @@ const RUNTIME_JSON_VALUE_SCHEMA: z.ZodType<RuntimeJsonValue> = z.lazy(() => z.un
   z.array(RUNTIME_JSON_VALUE_SCHEMA), z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA),
 ]))
 const RUNTIME_JSON_RECORD_SCHEMA = z.record(z.string(), RUNTIME_JSON_VALUE_SCHEMA)
-const RENDER_FORMAT_SCHEMA = z.enum(["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"])
+const RENDER_FORMAT_SCHEMA = z.enum(RENDER_FORMATS)
 
 export function registerRenderTools(server: McpServer, runtime: UnderleafAgentRuntime, projectRoot: string): void {
   const context = { runtime, actor: actorForMcp(runtime) }
@@ -20,7 +21,7 @@ export function registerRenderTools(server: McpServer, runtime: UnderleafAgentRu
   const ARTIFACT_ID = z.string().trim().min(1).max(256)
 
   registerSimpleTool(server, context, "underleaf_render",
-    "Render or export a document revision (pdf, png, html, markdown, docx; latex = .zip with main.tex, references.bib, figures/; web = responsive web page, slides = slide deck, email = email-ready HTML, all HTML files). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
+    "Render or export a document revision (pdf, png, html, markdown; web = responsive web page, slides = slide deck, email = email-ready HTML, all HTML files). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
         operationId: z.string().trim().min(1).max(128).optional(),

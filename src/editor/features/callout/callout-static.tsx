@@ -3,8 +3,8 @@ import type { SlateElementProps } from 'platejs/static';
 import { BaseCalloutPlugin } from '@platejs/callout';
 import { SlateElement } from 'platejs/static';
 
-import { resolveCalloutEmoji, resolveCalloutIcon } from '@/lib/callout-icons';
-import { CALLOUT_VARIANTS, normalizeCalloutVariant } from '@/lib/callout-colors';
+import { resolveCalloutEmoji, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
+import { CALLOUT_VARIANTS, calloutVariantOf } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
 import { createCalloutKit } from './callout-feature';
@@ -15,7 +15,7 @@ export function CalloutElementStatic({
   ...props
 }: SlateElementProps) {
   const IconComponent = resolveCalloutIcon(props.element.icon);
-  const palette = CALLOUT_VARIANTS[normalizeCalloutVariant(props.element.variant)];
+  const palette = CALLOUT_VARIANTS[calloutVariantOf(props.element, resolveCalloutId(props.element.icon))];
   const customBackground = typeof props.element.backgroundColor === 'string'
     ? props.element.backgroundColor
     : undefined;
@@ -51,7 +51,7 @@ export const createStaticCalloutKit = () =>
  * and content.
  */
 export function CalloutElementDocx({ children, ...props }: SlateElementProps) {
-  const palette = CALLOUT_VARIANTS[normalizeCalloutVariant(props.element.variant)];
+  const palette = CALLOUT_VARIANTS[calloutVariantOf(props.element, resolveCalloutId(props.element.icon))];
   const backgroundColor =
     (props.element.backgroundColor as string) || palette.fill;
   const icon = resolveCalloutEmoji(props.element.icon);

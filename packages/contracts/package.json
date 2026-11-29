@@ -8,6 +8,7 @@
     "./config/policy": "./src/config/policy.ts",
     "./document-integrity": "./src/document-integrity.ts",
     "./format-spec": "./src/format-spec.ts",
+    "./render-formats": "./src/render-formats.ts",
     "./agent/targets": "./src/agent/targets.ts",
     "./agent/operations": "./src/agent/operations.ts",
     "./agent/results": "./src/agent/results.ts",

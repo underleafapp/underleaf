@@ -1,13 +1,19 @@
 #!/usr/bin/env node
 // Builds Underleaf.app: the native window (apps/macos/Underleaf) around the
-// packaged engine from `bun run dist:cli`. Ad-hoc signed, never notarized:
-// install it with this script (--install), the install script or a Homebrew
-// formula, never as a browser download (see CLAUDE.md, CLI distribution).
+// editor. The app runs the installed `underleaf` executable as its engine
+// (~/.underleaf/bin/underleaf, see findEngine in main.swift), so the app and
+// the CLI are always one version. Pass --engine to bundle an executable
+// inside the app instead (a development build). The release workflow ships the
+// app in the macOS npm packages and the install script copies it into
+// ~/Applications, where Launchpad and Spotlight find it.
 //
-//   node scripts/build-mac-app.mjs [--release release-cli/underleaf-<v>-darwin-arm64] [--install]
+// Ad-hoc signed, never notarized: install it with this script (--install) or
+// the install script, never as a browser download (see CLAUDE.md, CLI distribution).
+//
+//   node scripts/build-mac-app.mjs [--version 1.2.3] [--out dist-mac] [--engine <underleaf executable>] [--install]
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import os from "node:os"
 import { fileURLToPath } from "node:url"
@@ -15,15 +21,14 @@ import { parseArgs } from "node:util"
 
 const run = promisify(execFile)
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
-const { values } = parseArgs({ options: { release: { type: "string" }, install: { type: "boolean" } } })
+const { values } = parseArgs({ options: { version: { type: "string" }, out: { type: "string" }, engine: { type: "string" }, install: { type: "boolean" } } })
 if (process.platform !== "darwin") throw new Error("Underleaf.app builds on macOS only.")
 
 const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"))
-const target = `darwin-${process.arch}`
-const release = path.resolve(values.release ?? path.join(root, "release-cli", `underleaf-${manifest.version}-${target}`))
-try { await readdir(path.join(release, "bin")) } catch { throw new Error(`No packaged engine at ${release}. Run \`bun run dist:cli\` first.`) }
+const version = values.version ?? manifest.version
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a semver version: ${version}`)
 
-const out = path.join(root, "dist-mac")
+const out = path.resolve(values.out ?? path.join(root, "dist-mac"))
 const app = path.join(out, "Underleaf.app")
 const contents = path.join(app, "Contents")
 await rm(app, { recursive: true, force: true })
@@ -34,17 +39,26 @@ await mkdir(path.join(contents, "Resources"), { recursive: true })
 const swiftTarget = process.arch === "arm64" ? "arm64-apple-macos12.0" : "x86_64-apple-macos12.0"
 await run("swiftc", ["-swift-version", "5", "-O", "-target", swiftTarget, "-framework", "AppKit", "-framework", "WebKit", path.join(root, "apps/macos/Underleaf/main.swift"), "-o", path.join(contents, "MacOS", "Underleaf")], { maxBuffer: 10_000_000 })
 
-// The engine: the packaged CLI, run by the app as `underleaf open`.
-await cp(release, path.join(contents, "Resources", "underleaf"), { recursive: true, verbatimSymlinks: true })
-for (const extra of ["install.sh", "install.mjs", "README.md"]) await rm(path.join(contents, "Resources", "underleaf", extra), { force: true })
+// A bundled engine, for development builds only.
+if (values.engine) {
+  const bundled = path.join(contents, "Resources", "underleaf", "bin", "underleaf")
+  await mkdir(path.dirname(bundled), { recursive: true })
+  await copyFile(path.resolve(values.engine), bundled)
+  await chmod(bundled, 0o755)
+}
 
-// The icon, from the website's square logo.
+// The icon: the leaf over two sheets (public/underleaf-app-icon.svg) at Finder and
+// Dock sizes, and the plain leaf below 128px, where the sheets turn to mush.
 const iconset = path.join(os.tmpdir(), `underleaf-${process.pid}.iconset`)
 await mkdir(iconset, { recursive: true })
-const source = path.join(root, "public", "underleaf-icon.png")
+const largeIcon = path.join(root, "apps/macos/Underleaf/AppIcon.png")
+const smallIcon = path.join(root, "apps/macos/Underleaf/AppIconSmall.png")
 for (const size of [16, 32, 128, 256, 512]) {
-  await run("sips", ["-z", String(size), String(size), source, "--out", path.join(iconset, `icon_${size}x${size}.png`)])
-  await run("sips", ["-z", String(size * 2), String(size * 2), source, "--out", path.join(iconset, `icon_${size}x${size}@2x.png`)])
+  for (const [scale, suffix] of [[1, ""], [2, "@2x"]]) {
+    const pixels = size * scale
+    const source = pixels < 128 ? smallIcon : largeIcon
+    await run("sips", ["-z", String(pixels), String(pixels), source, "--out", path.join(iconset, `icon_${size}x${size}${suffix}.png`)])
+  }
 }
 await run("iconutil", ["-c", "icns", iconset, "-o", path.join(contents, "Resources", "AppIcon.icns")])
 await rm(iconset, { recursive: true, force: true })
@@ -59,8 +73,8 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleExecutable</key><string>Underleaf</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${manifest.version}</string>
-  <key>CFBundleVersion</key><string>${manifest.version}</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -90,6 +104,7 @@ await writeFile(path.join(contents, "Info.plist"), plist)
 
 // Ad-hoc signature: required to run on Apple silicon; no Apple account involved.
 await run("codesign", ["--force", "--deep", "--sign", "-", app], { maxBuffer: 10_000_000 })
+await run("codesign", ["--verify", "--deep", "--strict", app], { maxBuffer: 10_000_000 })
 process.stdout.write(`Built ${app}\n`)
 
 if (values.install) {

@@ -11,6 +11,7 @@ const mockEditor = {
   },
   tf: {
     setNodes: vi.fn(),
+    unsetNodes: vi.fn(),
   },
 }
 
@@ -108,7 +109,7 @@ describe("CalloutElement", () => {
     expect(screen.getByText("Hot tip")).toBeInTheDocument()
     expect(screen.queryByText("🔥")).not.toBeInTheDocument()
 
-    const trigger = screen.getByRole("button", { name: "Change callout icon" })
+    const trigger = screen.getByRole("button", { name: "Change callout style or icon" })
     expect(trigger).toBeInTheDocument()
     expect(container.querySelector("svg")).toBeInTheDocument()
 
@@ -118,6 +119,19 @@ describe("CalloutElement", () => {
 
     fireEvent.click(warningBtn)
     expect(mockEditor.tf.setNodes).toHaveBeenCalledWith({ icon: "warning" }, { at: [0] })
+  })
+
+  it("sets a style's color and its usual icon together, dropping a custom fill", () => {
+    const element = { type: "callout", icon: "note", backgroundColor: "#ffeeaa", children: [{ text: "Careful" }] } as any
+    render(<CalloutElement editor={mockEditor as any} element={element}><span>Careful</span></CalloutElement>)
+    fireEvent.click(screen.getByRole("button", { name: "Warning" }))
+    expect(mockEditor.tf.setNodes).toHaveBeenCalledWith({ variant: "warning", icon: "warning" }, { at: [0] })
+    expect(mockEditor.tf.unsetNodes).toHaveBeenCalledWith("backgroundColor", { at: [0] })
+  })
+
+  it("colors a callout with no style by its icon, on the page and in print", () => {
+    const { container } = render(<CalloutElement editor={mockEditor as any} element={{ type: "callout", icon: "⚠️", children: [{ text: "x" }] } as any}><span>x</span></CalloutElement>)
+    expect((container.firstElementChild as HTMLElement).style.borderLeftColor).toContain("--ul-callout-warning-accent")
   })
 
   it("handles legacy emojis seamlessly in active state resolution", () => {

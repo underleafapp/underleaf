@@ -37,6 +37,7 @@ import { useEditorPlatformCommands } from '@/features/document-workspace/use-edi
 import { useLiveRoom } from '@/features/live/use-live-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineOpen, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
+import { TourCoach } from '@/features/onboarding/tour-coach';
 import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
@@ -245,6 +246,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   />
                 )}
               </div>
+              {!isReadOnly && (
+                <TourCoach surface={inBrowser ? 'browser' : 'app'} panelOpen={pagePanelOpen} panelTab={panelTab} exportOpen={exportOpen} />
+              )}
               {/* A narrow window has no room beside the page: the panel opens as a sheet, still inside Plate for the editor tabs. */}
               <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
                 <SheetContent side="right" className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0">
@@ -265,7 +269,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               open={exportOpen}
               onOpenChange={setExportOpen}
               editor={editor}
-              onOpenDocumentSettings={isReadOnly ? undefined : () => { setPanelTab('page'); setPagePanelOpen(true); }}
+              onOpenDocumentSettings={isReadOnly ? undefined : () => { setPanelTab('style'); setPagePanelOpen(true); }}
             />
           </Suspense>
         )}

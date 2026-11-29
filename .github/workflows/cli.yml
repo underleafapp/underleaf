@@ -12,6 +12,11 @@ on:
       - 'bun.lock'
       - '.github/workflows/cli.yml'
 
+concurrency:
+  group: cli-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Typecheck is the same on every platform and runs in the Web workflow.
 jobs:
   artifact:
     strategy:
@@ -27,17 +32,32 @@ jobs:
           - runner: windows-2025
             target: win32-x64
     runs-on: ${{ matrix.runner }}
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+      VITEST_MAX_WORKERS: 3
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - uses: actions/cache@v6
+        with:
+          path: .cli-runtime-cache
+          key: cli-runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/node-distribution.mjs') }}
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
-      - run: bun run typecheck
       - run: bun run test:integration
       - run: node --test scripts/cli-installation.test.mjs scripts/cli-artifact.test.mjs
       - run: bun run dist:cli

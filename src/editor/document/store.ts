@@ -31,6 +31,8 @@ export interface DocumentState {
   id: string
   title: string
   publishing: PublishingSettings
+  /** Settings shown on the page instead of `publishing` while a style is previewed; never saved. */
+  previewPublishing: PublishingSettings | null
   variables: VariableDefinition[]
   saveStatus: SaveState
   globalRevision: number
@@ -55,6 +57,7 @@ export interface DocumentActions {
   setDocumentIdentity: (id: string, createdAt: string | null) => void
   setTitle: (title: string) => void
   setPublishing: (p: PublishingSettings | ((prev: PublishingSettings) => PublishingSettings)) => void
+  setPreviewPublishing: (p: PublishingSettings | null) => void
   setVariables: (v: VariableDefinition[]) => void
   setSaveStatus: (status: SaveState) => void
   touchContent: () => void
@@ -71,6 +74,7 @@ const initialState: DocumentState = {
   id: "",
   title: "Untitled document",
   publishing: {},
+  previewPublishing: null,
   variables: [],
   saveStatus: "idle",
   globalRevision: 0,
@@ -98,6 +102,7 @@ export const useDocumentStore = create<DocumentState & DocumentActions>((set) =>
     globalRevision: s.globalRevision + 1,
     saveStatus: "idle",
   })),
+  setPreviewPublishing: (previewPublishing) => set({ previewPublishing }),
   setVariables: (variables) => set((s) => ({
     variables,
     globalRevision: s.globalRevision + 1,

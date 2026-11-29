@@ -4,6 +4,9 @@
 //
 // <dir> holds one folder per platform package, as the release workflow
 // downloads them: <dir>/underleaf-darwin-arm64/underleaf, …/underleaf-win32-x64/underleaf.exe.
+// The macOS folders also hold Underleaf.app (scripts/build-mac-app.mjs), which
+// ships in the package as app/Underleaf.app for the install script to copy
+// into ~/Applications.
 // The output has one folder per package; publish the platform packages first,
 // then `underleaf`, whose launcher runs the executable npm installed for the machine.
 import { chmod, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
@@ -44,6 +47,18 @@ for (const platform of PLATFORMS) {
   await mkdir(path.join(directory, "bin"), { recursive: true })
   await cp(source, path.join(directory, "bin", executable))
   await chmod(path.join(directory, "bin", executable), 0o755)
+  const files = ["bin/"]
+  if (platform.os === "darwin") {
+    const app = path.join(binaries, platform.package, "Underleaf.app")
+    if (await stat(path.join(app, "Contents", "MacOS", "Underleaf")).then(info => info.isFile(), () => false)) {
+      await cp(app, path.join(directory, "app", "Underleaf.app"), { recursive: true })
+      // Artifact downloads drop the executable bit; the signature does not cover it.
+      await chmod(path.join(directory, "app", "Underleaf.app", "Contents", "MacOS", "Underleaf"), 0o755)
+      files.push("app/")
+    } else if (!values["allow-missing"]) {
+      throw new Error(`Missing ${app}. The macOS packages ship the app (or pass --allow-missing for a test).`)
+    }
+  }
   await writeFile(path.join(directory, "package.json"), `${JSON.stringify({
     name: platform.package,
     ...common,
@@ -51,7 +66,7 @@ for (const platform of PLATFORMS) {
     os: [platform.os],
     cpu: [platform.cpu],
     ...(platform.libc ? { libc: [platform.libc] } : {}),
-    files: ["bin/"],
+    files,
     preferUnplugged: true,
   }, null, 2)}\n`)
   await writeFile(path.join(directory, "README.md"), `# ${platform.package}\n\nThe self-contained Underleaf executable for ${platform.os}-${platform.cpu}. Install it through the \`underleaf\` package: \`npm install -g underleaf\`.\n`)

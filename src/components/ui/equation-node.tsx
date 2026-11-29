@@ -23,6 +23,8 @@ import {
 } from 'platejs/react';
 
 import { Button } from '@/components/ui/plate/button';
+import { Switch } from '@/components/ui/switch';
+import { useDocumentStore } from '@/editor/document/store';
 import {
   Popover,
   PopoverContent,
@@ -65,9 +67,9 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
             {texExpression.length > 0 ? (
               <span ref={katexRef} className="block min-w-0 w-full [&_.katex-display]:w-full [&_.katex-display]:overflow-x-auto" />
             ) : (
-              <div className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
+              <div data-underleaf-ui className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
                 <RadicalIcon className="size-6 text-muted-foreground/80" />
-                <div>Add a Tex equation</div>
+                <div>Add a TeX equation</div>
               </div>
             )}
             {lineBreakBadge}
@@ -200,23 +202,47 @@ const EquationPopoverContent = ({
 
   return (
     <PopoverContent
-      className="flex gap-2"
+      className="flex flex-col gap-2"
       onEscapeKeyDown={(e) => {
         e.preventDefault();
         onClose();
       }}
       contentEditable={false}
     >
-      <EquationInput
-        className={cn('max-h-[50vh] grow resize-none p-2 text-sm', className)}
-        state={{ isInline, open, onClose }}
-        autoFocus
-        {...props}
-      />
+      <div className="flex gap-2">
+        <EquationInput
+          className={cn('max-h-[50vh] grow resize-none p-2 text-sm', className)}
+          state={{ isInline, open, onClose }}
+          autoFocus
+          {...props}
+        />
 
-      <Button variant="secondary" className="px-3" onClick={onClose}>
-        Done <CornerDownLeftIcon className="size-3.5" />
-      </Button>
+        <Button variant="secondary" className="px-3" onClick={onClose}>
+          Done <CornerDownLeftIcon className="size-3.5" />
+        </Button>
+      </div>
+      {!isInline && <EquationNumberingSwitch />}
     </PopoverContent>
   );
 };
+
+/** Display equations are numbered (1), (2), … across the whole document; the switch lives where equations are written. */
+function EquationNumberingSwitch() {
+  const numbered = useDocumentStore((state) => state.publishing.equationNumbering !== false);
+  const setPublishing = useDocumentStore((state) => state.setPublishing);
+  return (
+    <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
+      <label htmlFor="equation-numbering">Number equations in this document</label>
+      <Switch
+        id="equation-numbering"
+        checked={numbered}
+        onCheckedChange={(on) => setPublishing((previous) => {
+          const next = { ...previous };
+          if (on) delete next.equationNumbering;
+          else next.equationNumbering = false;
+          return next;
+        })}
+      />
+    </div>
+  );
+}

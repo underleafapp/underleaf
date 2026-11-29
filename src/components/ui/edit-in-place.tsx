@@ -1,0 +1,250 @@
+'use client';
+
+import * as React from 'react';
+import type { CSSProperties } from 'react';
+import type { EditPath, EditTextOptions, EntryEditKit } from '@underleaf/document-export/entry-pages';
+import { Plus, XIcon } from '@/components/ui/icons';
+
+/**
+ * Text edited in place on the page: a plain-text field that looks exactly like
+ * the printed text around it. It sits inside a block the editor treats as one
+ * unit (contentEditable false), so its own events are stopped at the field and
+ * never reach the editor, which would otherwise select the whole block, start a
+ * block selection on drag, or read the keystrokes as document edits.
+ */
+
+/** The field to focus once it appears, after Enter added a list item. */
+let pendingFocus: string | null = null;
+
+/** Events the editor listens for on its root; a field keeps them to itself. */
+const ISOLATED_EVENTS = ['beforeinput', 'input', 'keyup', 'keypress', 'paste', 'copy', 'cut', 'drop', 'dragstart', 'compositionstart', 'compositionupdate', 'compositionend', 'mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown'] as const;
+
+export interface EditableTextProps extends EditTextOptions {
+  /** Unique on the page, used to put the caret back in a field that was just added. */
+  fieldKey: string;
+  value: string;
+  readOnly?: boolean;
+  onCommit: (value: string) => void;
+  style?: CSSProperties;
+}
+
+function placeCaretAtEnd(node: HTMLElement) {
+  node.focus();
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  range.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+export interface FieldHandlers {
+  value: string;
+  multiline?: boolean;
+  onCommit: (value: string) => void;
+  onEnter?: () => void;
+  onEmptyBackspace?: () => void;
+}
+
+/**
+ * Make `node` a plain-text field in place: Enter (or Cmd+Enter when multiline)
+ * and leaving the field save it, Escape puts the stored text back. `get`
+ * returns the current handlers, so they can change without re-binding.
+ * Returns the cleanup.
+ */
+export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): () => void {
+  const read = () => {
+    const text = node.innerText.replace(/\u00a0/g, ' ');
+    return get().multiline ? text.replace(/\n+$/, '') : text.replace(/\s*\n\s*/g, ' ');
+  };
+  const commit = () => {
+    const text = read();
+    if (text !== get().value) get().onCommit(text);
+  };
+  const stop = (event: Event) => event.stopPropagation();
+  const onKeyDown = (event: KeyboardEvent) => {
+    event.stopPropagation();
+    const { multiline: isMultiline, onEnter: enter, onEmptyBackspace: emptyBackspace } = get();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      node.textContent = get().value;
+      node.blur();
+    } else if (event.key === 'Enter' && !(isMultiline && !event.metaKey && !event.ctrlKey)) {
+      event.preventDefault();
+      commit();
+      if (enter) enter();
+      else node.blur();
+    } else if (event.key === 'Backspace' && emptyBackspace && read() === '') {
+      event.preventDefault();
+      emptyBackspace();
+    }
+  };
+  node.addEventListener('keydown', onKeyDown);
+  node.addEventListener('blur', commit);
+  for (const type of ISOLATED_EVENTS) node.addEventListener(type, stop);
+  return () => {
+    node.removeEventListener('keydown', onKeyDown);
+    node.removeEventListener('blur', commit);
+    for (const type of ISOLATED_EVENTS) node.removeEventListener(type, stop);
+  };
+}
+
+export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  // The latest props, read by the native listeners without re-binding them.
+  const latest = React.useRef({ value, multiline, onCommit, onEnter, onEmptyBackspace });
+  latest.current = { value, multiline, onCommit, onEnter, onEmptyBackspace };
+
+  // Show the stored value unless the person is typing in this field, then take the caret if this
+  // field was just added. Checked on every render: list rows are keyed by position, so a new row
+  // can arrive in a field that was already on the page.
+  React.useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (document.activeElement !== node && node.innerText !== value) node.textContent = value;
+    if (pendingFocus === fieldKey) {
+      pendingFocus = null;
+      if (node.innerText !== value) node.textContent = value;
+      placeCaretAtEnd(node);
+    }
+  });
+
+  React.useEffect(() => {
+    const node = ref.current;
+    if (!node || readOnly) return;
+    return bindEditableField(node, () => latest.current);
+  }, [readOnly]);
+
+  if (readOnly) return value ? <span style={style}>{value}</span> : null;
+  return (
+    <span
+      ref={ref}
+      role="textbox"
+      aria-label={placeholder}
+      aria-multiline={multiline || undefined}
+      data-edit-field=""
+      data-placeholder={placeholder}
+      data-plate-prevent-deselect
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      spellCheck
+      style={{ whiteSpace: multiline ? 'pre-wrap' : undefined, ...style }}
+    />
+  );
+}
+
+type Json = Record<string, unknown> | unknown[];
+
+/** `root` with the value at `path` replaced by `update(old)`; objects and arrays are copied along the way. */
+export function updateIn(root: unknown, path: EditPath, update: (value: unknown) => unknown): unknown {
+  if (path.length === 0) return update(root);
+  const [head, ...rest] = path;
+  if (typeof head === 'number') {
+    const list = Array.isArray(root) ? [...root] : [];
+    list[head] = updateIn(list[head], rest, update);
+    return list;
+  }
+  const record: Record<string, unknown> = root && typeof root === 'object' && !Array.isArray(root) ? { ...(root as Record<string, unknown>) } : {};
+  const next = updateIn(record[head], rest, update);
+  // Empty text is dropped from objects so stored blocks stay small; list items keep their place.
+  if (next === '' || next === undefined) delete record[head];
+  else record[head] = next;
+  return record;
+}
+
+const CONTROL = 'inline-flex select-none items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground';
+
+/**
+ * The edit kit for one record block in the editor: every piece of text is an
+ * EditableText, and lists get add and remove controls. `read()` returns the
+ * block as it is now (two writes can follow each other before a render, as
+ * when Enter saves a bullet and adds the next one); `write(key, value)` stores
+ * one top-level field of the block (undefined removes it).
+ */
+export function createEditKit({ id, read, readOnly, write }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void }): EntryEditKit {
+  const store = (path: EditPath, update: (value: unknown) => unknown) => {
+    const [key, ...rest] = path;
+    if (typeof key !== 'string') return;
+    const next = updateIn(read()[key], rest, update);
+    const empty = next === '' || next === undefined || (Array.isArray(next) && next.length === 0);
+    write(key, empty ? undefined : next as Json);
+  };
+  const listAt = (path: EditPath, update: (list: unknown[]) => unknown[]) =>
+    store(path, (value) => update(Array.isArray(value) ? [...value] : []));
+  const removeAt = (path: EditPath) => {
+    const index = path[path.length - 1];
+    if (typeof index !== 'number') return;
+    listAt(path.slice(0, -1), (list) => list.filter((_, at) => at !== index));
+  };
+  const keyOf = (path: EditPath) => `${id}:${path.join('.')}`;
+
+  return {
+    editing: !readOnly,
+    text: (path, value, options) => (
+      <EditableText
+        key={keyOf(path)}
+        fieldKey={keyOf(path)}
+        value={value}
+        readOnly={readOnly}
+        {...options}
+        onCommit={(text) => store(path, () => text)}
+      />
+    ),
+    add: (path, item, label) => readOnly ? null : (
+      <button
+        type="button"
+        data-underleaf-ui
+        data-edit-control=""
+        className={CONTROL}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => {
+          event.stopPropagation();
+          const length = (() => {
+            let value: unknown = read();
+            for (const step of path) value = (value as Record<string | number, unknown> | undefined)?.[step];
+            return Array.isArray(value) ? value.length : 0;
+          })();
+          // Put the caret in the new item's first field.
+          pendingFocus = keyOf(typeof item === 'string' ? [...path, length] : [...path, length, firstField(path)]);
+          listAt(path, (list) => [...list, structuredClone(item)]);
+        }}
+      >
+        <Plus className="size-3" /> {label}
+      </button>
+    ),
+    remove: (path, label) => readOnly ? null : (
+      <button
+        type="button"
+        aria-label={`Remove ${label}`}
+        title={`Remove ${label}`}
+        data-underleaf-ui
+        data-edit-remove=""
+        className="absolute top-[0.15em] -left-6 inline-flex size-4.5 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-hover hover:text-destructive"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => { event.stopPropagation(); removeAt(path); }}
+      >
+        <XIcon className="size-3" />
+      </button>
+    ),
+    insert: (path, index, item, focus) => {
+      if (focus) pendingFocus = keyOf(focus);
+      listAt(path, (list) => [...list.slice(0, index), structuredClone(item), ...list.slice(index)]);
+    },
+    removeAt: (path) => {
+      const index = path[path.length - 1];
+      // Backspace in an empty item moves the caret to the end of the one before it.
+      if (typeof index === 'number' && index > 0) pendingFocus = keyOf([...path.slice(0, -1), index - 1]);
+      removeAt(path);
+    },
+  };
+}
+
+/** The field a new list item is edited through first, by what the list holds. */
+function firstField(path: EditPath): string {
+  const list = path[path.length - 1];
+  if (list === 'items') return 'description';
+  if (list === 'lines' || list === 'links') return 'label';
+  if (list === 'authors') return 'name';
+  return 'title';
+}

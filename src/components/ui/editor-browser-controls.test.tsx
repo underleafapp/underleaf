@@ -69,18 +69,30 @@ it('B03: slash-image insertion creates an editable placeholder without a browser
   expect(editor.children.some(node => node.type === 'placeholder' && node.mediaType === 'img')).toBe(true)
 })
 
-it('B23: all column presets and deletion have accessible names', async () => {
+it('B23: the side-by-side layout menu changes the layout, stacks the row and deletes it', async () => {
   const { ColumnKit } = await import('@/components/editor/plugins/column-kit')
-  const editor = createPlateEditor({ plugins: [DndPlugin, ...ColumnKit], value: [{ id: 'group', type: 'column_group', children: [{ id: 'column', type: 'column', width: '100%', children: [p('content', 'Text')] }] }] })
+  const value = () => [{ id: 'group', type: 'column_group', children: [
+    { id: 'left', type: 'column', width: '50%', children: [p('a', 'Left')] },
+    { id: 'right', type: 'column', width: '50%', children: [p('b', 'Right')] },
+  ] }, p('after', 'After')]
+  const editor = createPlateEditor({ plugins: [DndPlugin, ...ColumnKit], value: value() })
   editor.tf.select({ path: [0, 0, 0, 0], offset: 0 })
-  const { container } = render(<PlateDndProvider><Plate editor={editor}><PlateContent /></Plate></PlateDndProvider>)
-  act(() => { EventEditorStore.set('last', editor.id); editor.tf.select(editor.selection!) })
-  for (const name of ['Two equal columns', 'Three equal columns', 'Wide left column', 'Wide right column', 'Wide center column', 'Delete columns']) {
-    expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+  render(<PlateDndProvider><Plate editor={editor}><PlateContent /></Plate></PlateDndProvider>)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Column layout' }))
+  for (const name of ['Two even columns', 'Wide left', 'Wide right', 'Three even columns']) {
+    expect(await screen.findByRole('menuitemcheckbox', { name })).toBeInTheDocument()
   }
-  await userEvent.click(screen.getByRole('button', { name: 'Two equal columns' }))
-  expect(editor.children[0].children).toHaveLength(2)
-  expect(editor.api.string([0])).toContain('Text')
+  for (const name of ['Stack as normal text', 'Delete']) expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Two even columns' })).toHaveAttribute('aria-checked', 'true')
+  await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Three even columns' }))
+  expect(editor.children[0].children).toHaveLength(3)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Column layout' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Stack as normal text' }))
+  // The empty third column is dropped; the text keeps its order.
+  expect(editor.children.map(node => editor.api.string([editor.children.indexOf(node)]))).toEqual(['Left', 'Right', 'After'])
+  expect(editor.children.some(node => node.type === 'column_group')).toBe(false)
 })
 
 it('B04: selected image has an accessible delete action', async () => {

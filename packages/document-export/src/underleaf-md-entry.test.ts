@@ -13,11 +13,15 @@ const contact: Node = {
   links: [{ label: "GitHub", url: "https://github.com/jane" }], children: [{ text: "" }],
 }
 const problem: Node = { id: "q1", type: "entry", kind: "problem", question: "Show $x^2 \\ge 0$.", solution: "Trivial.", children: [{ text: "" }] }
+const stats: Node = { id: "kpi", type: "entry", kind: "stats", variant: "cards", figures: [{ value: "42%", label: "Growth" }, { value: "18", label: "Countries" }], children: [{ text: "" }] }
+const timeline: Node = { id: "plan", type: "entry", kind: "timeline", milestones: [{ date: "Q1", event: "Beta" }, { date: "Q3", event: "Launch" }], children: [{ text: "" }] }
+const memo: Node = { id: "memo", type: "entry", kind: "memo", title: "Memorandum", to: "All staff", from: "Jane", date: "1 May", subject: "Move", children: [{ text: "" }] }
+const signature: Node = { id: "sign", type: "entry", kind: "signature", signers: [{ name: "Jane Doe", role: "CEO" }], dateLine: true, children: [{ text: "" }] }
 
 
 describe("entry (record block) fences", () => {
   it("round-trips every kind through an ```entry fence", () => {
-    const content = [contact, experience, problem]
+    const content = [contact, experience, problem, stats, timeline, memo, signature]
     expect(codec.serializeBlocks(content).filter((block) => block.fenced)).toHaveLength(0)
     const markdown = codec.serialize(content)
     expect(markdown).toContain("```entry {#job1}\n{\n  \"kind\": \"experience\"")
@@ -28,6 +32,11 @@ describe("entry (record block) fences", () => {
   it("accepts a copied node shape and takes the id from the body", () => {
     const parsed = codec.parse('```entry\n{"type": "entry", "id": "ed1", "kind": "education", "school": "MIT"}\n```')
     expect(parsed.content[0]).toMatchObject({ id: "ed1", type: "entry", kind: "education", school: "MIT", children: [{ text: "" }] })
+  })
+
+  it("rejects a component row with a field its kind does not store", () => {
+    const parsed = codec.parse('```entry {#kpi}\n{"kind": "stats", "figures": [{"value": "1", "colour": "red"}]}\n```')
+    expect(parsed.content[0]).toMatchObject({ type: "code_block" })
   })
 
   it("keeps an invalid entry as a code block with a diagnostic", () => {

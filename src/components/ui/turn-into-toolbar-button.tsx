@@ -6,7 +6,6 @@ import type { TElement } from 'platejs';
 
 import {
   CheckIcon,
-  ChevronRightIcon,
   Columns3Icon,
   FileCodeIcon,
   Heading1Icon,
@@ -20,7 +19,6 @@ import {
   ListOrderedIcon,
   PilcrowIcon,
   QuoteIcon,
-  SquareIcon,
 } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
 import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
@@ -95,18 +93,6 @@ export const turnIntoItems = [
     value: KEYS.ol,
   },
   {
-    icon: <SquareIcon />,
-    keywords: ['checklist', 'task', 'checkbox', '[]'],
-    label: 'To-do list',
-    value: KEYS.listTodo,
-  },
-  {
-    icon: <ChevronRightIcon />,
-    keywords: ['collapsible', 'expandable'],
-    label: 'Toggle list',
-    value: KEYS.toggle,
-  },
-  {
     icon: <FileCodeIcon />,
     keywords: ['```'],
     label: 'Code',
@@ -126,7 +112,7 @@ export const turnIntoItems = [
   },
   {
     icon: <Columns3Icon />,
-    label: '3 columns',
+    label: 'Side by side',
     value: 'action_three_columns',
   },
 ];

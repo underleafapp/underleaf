@@ -73,7 +73,6 @@ const typeActions = [
   { label: 'Heading 3', type: KEYS.h3, icon: TypeIcon },
   { label: 'Bulleted list', type: KEYS.ul, icon: CheckIcon },
   { label: 'Numbered list', type: KEYS.ol, icon: TypeIcon },
-  { label: 'To-do list', type: KEYS.listTodo, icon: CheckIcon },
   { label: 'Quote', type: KEYS.blockquote, icon: QuoteIcon },
   { label: 'Callout', type: KEYS.callout, icon: LightbulbIcon },
   { label: 'Code', type: KEYS.codeBlock, icon: Code2Icon },

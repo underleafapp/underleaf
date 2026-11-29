@@ -2,10 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("./html-fonts", () => ({ htmlFontCss: vi.fn(async () => "@font-face{font-family:Test}") }))
 
-vi.mock("./docx", () => ({
-  plateToDocxBlob: vi.fn(async () => new Blob(["docx"], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })),
-}))
-
 import { createExportJob } from "./export-job"
 
 function readBlob(blob: Blob): Promise<string> {

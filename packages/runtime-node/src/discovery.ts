@@ -1,3 +1,4 @@
+import { RENDER_FORMATS } from "@underleaf/contracts/render-formats"
 import type { RuntimeDiscoveryPort } from "@underleaf/application-core/runtime"
 import type { RuntimeJsonValue } from "@underleaf/application-core/runtime-workflows"
 import { createCapabilityManifest } from "@underleaf/application-core/registry"
@@ -15,10 +16,14 @@ export function createDiscovery(): RuntimeDiscoveryPort {
       id: preset.id,
       label: preset.label,
       description: preset.description,
-      metadata: { margin: preset.publishing.margin, ...("columns" in preset.publishing ? { columns: preset.publishing.columns } : {}) },
-      example: { publishing: preset.publishing },
+      metadata: {
+        kind: "styleRef" in preset.publishing ? "style" : "margins",
+        margin: String(preset.publishing.margin),
+        ...("columns" in preset.publishing ? { columns: Number(preset.publishing.columns) } : {}),
+      },
+      example: { publishing: preset.publishing as RuntimeJsonValue },
     })) },
-    async formats() { return ["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"].map(id => ({ id, label: id === "latex" ? "LaTeX" : id === "web" ? "Web page" : id === "slides" ? "Slides" : id === "email" ? "Email" : id.toUpperCase() })) },
+    async formats() { return RENDER_FORMATS.map(id => ({ id, label: id === "web" ? "Web page" : id === "slides" ? "Slides" : id === "email" ? "Email" : id.toUpperCase() })) },
     nodeSchema: type => {
       const node = nativeElementSchemaDescription(type)
       if (!node) return null

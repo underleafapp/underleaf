@@ -3,16 +3,25 @@ import { z } from "zod"
 /**
  * Record blocks ("entries"): content that is a set of named fields rather
  * than flowing prose, such as a resume position, a degree, a project, a
- * contact header or a homework problem. One element type, `entry`, carries a
+ * contact header or a homework problem, and the components that give a printed
+ * report or letter its shape: key figures, a timeline, a memo header and
+ * signature lines. One element type, `entry`, carries a
  * `kind` that picks the fields, the editor card and the PDF layout, so a new
  * kind is data here plus a renderer, not new wiring through every layer.
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem"] as const
+export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem", "stats", "timeline", "memo", "signature", "resume", "invoice"] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
-export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle"
+export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle" | "pairs"
+
+/** One half of a `pairs` row: the stored key and how the edit card labels it. */
+export interface EntryPairPart {
+  readonly key: string
+  readonly label: string
+  readonly placeholder?: string
+}
 
 export interface EntryFieldDefinition {
   readonly key: string
@@ -21,6 +30,8 @@ export interface EntryFieldDefinition {
   readonly placeholder?: string
   /** Half-width fields sit two to a row in the edit card. */
   readonly half?: boolean
+  /** For `pairs`: the two keys each row stores, e.g. a figure's value and label. */
+  readonly pair?: readonly [EntryPairPart, EntryPairPart]
 }
 
 export interface EntryKindDefinition {
@@ -33,6 +44,14 @@ export interface EntryKindDefinition {
   /** The field shown as the entry's title in outlines. */
   readonly titleField: string
   readonly example: Readonly<Record<string, unknown>>
+  /** Edited in place on the page (click the text and type) rather than in a form card. */
+  readonly inPlace?: boolean
+  /** Fills a whole page: inserted on a page of its own, with a page break before it when the document has content. */
+  readonly page?: boolean
+  /** Kept so older documents render, but not offered in menus or the agent guide. */
+  readonly retired?: boolean
+  /** What a new block starts with; empty fields show their placeholder. */
+  readonly starter?: Readonly<Record<string, unknown>>
 }
 
 const DATES: readonly EntryFieldDefinition[] = [
@@ -43,6 +62,7 @@ const DATES: readonly EntryFieldDefinition[] = [
 export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinition>> = Object.freeze({
   experience: {
     kind: "experience",
+    retired: true,
     name: "Experience",
     description: "A job or role: title, organization, dates, bullet points.",
     variants: ["standard", "compact"],
@@ -61,6 +81,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   education: {
     kind: "education",
+    retired: true,
     name: "Education",
     description: "A degree or course of study: school, degree, dates, grades.",
     variants: ["standard", "compact"],
@@ -79,6 +100,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   project: {
     kind: "project",
+    retired: true,
     name: "Project",
     description: "A project: name, link, dates, what it does, technologies.",
     variants: ["standard", "compact"],
@@ -96,6 +118,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   contact: {
     kind: "contact",
+    retired: true,
     name: "Contact header",
     description: "A resume header: name, headline, email, phone, location, links.",
     variants: ["centered", "split"],
@@ -122,6 +145,105 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
       { key: "solution", label: "Solution", input: "multiline", placeholder: "Leave empty to print the question only." },
     ],
     example: { kind: "problem", question: "Show that $x^2 \\ge 0$ for every real $x$.", solution: "Either $x \\ge 0$ or $x < 0$; in both cases the product of two numbers of the same sign is non-negative." },
+  },
+  stats: {
+    kind: "stats",
+    name: "Key figures",
+    description: "A row of headline numbers, each with a short label, set large in the accent color.",
+    variants: ["plain", "cards"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, shown above the figures" },
+      { key: "figures", label: "Figures", input: "pairs", pair: [{ key: "value", label: "Value", placeholder: "42%" }, { key: "label", label: "Label", placeholder: "Revenue growth" }] },
+    ],
+    example: { kind: "stats", figures: [{ value: "42%", label: "Revenue growth" }, { value: "3.1M", label: "Active users" }, { value: "18", label: "Countries" }] },
+  },
+  timeline: {
+    kind: "timeline",
+    name: "Timeline",
+    description: "Dated milestones in order: a date and what happened, on an accent line.",
+    variants: ["vertical", "compact"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, shown above the timeline" },
+      { key: "milestones", label: "Milestones", input: "pairs", pair: [{ key: "date", label: "Date", placeholder: "Q1 2026" }, { key: "event", label: "Milestone", placeholder: "Beta launch" }] },
+    ],
+    example: { kind: "timeline", milestones: [{ date: "Q1 2026", event: "Research and design" }, { date: "Q2 2026", event: "Beta launch" }, { date: "Q4 2026", event: "General availability" }] },
+  },
+  memo: {
+    kind: "memo",
+    name: "Memo header",
+    description: "The To / From / Date / Subject block that opens a memo or business letter.",
+    variants: ["standard", "boxed"],
+    titleField: "subject",
+    fields: [
+      { key: "title", label: "Heading", input: "text", placeholder: "Memorandum" },
+      { key: "to", label: "To", input: "text", placeholder: "All staff", half: true },
+      { key: "from", label: "From", input: "text", placeholder: "Jane Doe, CEO", half: true },
+      { key: "cc", label: "Cc", input: "text", half: true },
+      { key: "date", label: "Date", input: "text", placeholder: "28 November 2026", half: true },
+      { key: "subject", label: "Subject", input: "text", placeholder: "Office move" },
+    ],
+    example: { kind: "memo", title: "Memorandum", to: "All staff", from: "Jane Doe, CEO", date: "28 November 2026", subject: "Office move" },
+  },
+  signature: {
+    kind: "signature",
+    name: "Signatures",
+    description: "Lines to sign on, each with the signer's name and title underneath, side by side.",
+    variants: ["side-by-side", "stacked"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Caption", input: "text", placeholder: "Optional, e.g. Agreed and accepted" },
+      { key: "signers", label: "Signers", input: "pairs", pair: [{ key: "name", label: "Name", placeholder: "Jane Doe" }, { key: "role", label: "Title", placeholder: "CEO, Acme Corp" }] },
+      { key: "dateLine", label: "Date line under each signature", input: "toggle" },
+    ],
+    example: { kind: "signature", signers: [{ name: "Jane Doe", role: "CEO, Acme Corp" }, { name: "John Smith", role: "Director, Globex" }], dateLine: true },
+  },
+  resume: {
+    kind: "resume",
+    name: "Resume page",
+    description: "A one-page resume in the classic single-column LaTeX layout: name, contact line, then ruled small-caps sections of entries (bold title and right-aligned date, italic subtitle and place, tight bullets) and skill lines.",
+    variants: ["classic"],
+    titleField: "name",
+    fields: [],
+    inPlace: true,
+    page: true,
+    starter: {
+      kind: "resume",
+      sections: [
+        { title: "Education", entries: [{}] },
+        { title: "Experience", entries: [{ bullets: [""] }] },
+        { title: "Projects", entries: [{ bullets: [""] }] },
+        { title: "Technical Skills", lines: [{ label: "Languages" }, { label: "Frameworks" }, { label: "Developer Tools" }] },
+      ],
+    },
+    example: {
+      kind: "resume", name: "Jane Doe",
+      links: [{ label: "555-123-4567", url: "" }, { label: "jane@example.com", url: "mailto:jane@example.com" }, { label: "github.com/jane", url: "https://github.com/jane" }],
+      sections: [
+        { title: "Education", entries: [{ title: "State University", titleRight: "Springfield, IL", subtitle: "B.S. in Computer Science", subtitleRight: "Aug. 2020 – May 2024" }] },
+        { title: "Experience", entries: [{ title: "Software Engineer", titleRight: "June 2024 – Present", subtitle: "Acme Corp", subtitleRight: "Remote", bullets: ["Cut build time by 40% by caching dependencies"] }] },
+        { title: "Projects", entries: [{ title: "Gitstats", tags: "TypeScript, React", titleRight: "2023", bullets: ["Charts commit activity for any public repository"] }] },
+        { title: "Technical Skills", lines: [{ label: "Languages", value: "TypeScript, Python, SQL" }] },
+      ],
+    },
+  },
+  invoice: {
+    kind: "invoice",
+    name: "Invoice page",
+    description: "An invoice: number and dates, who it is from and billed to, line items (description, quantity, unit price) with the subtotal, tax and total worked out, and payment notes.",
+    variants: ["standard"],
+    titleField: "number",
+    fields: [],
+    inPlace: true,
+    page: true,
+    starter: { kind: "invoice", title: "Invoice", currency: "$", items: [{}] },
+    example: {
+      kind: "invoice", title: "Invoice", number: "INV-0042", issued: "1 Dec 2026", due: "31 Dec 2026", currency: "$", taxRate: "10",
+      from: "Acme Studio\n12 Market Street\nSpringfield", billTo: "Globex Ltd\n4 Harbour Road\nShelbyville",
+      items: [{ description: "Website design", quantity: "1", price: "2400" }, { description: "Hosting (months)", quantity: "12", price: "20" }],
+      notes: "Pay by bank transfer within 30 days.",
+    },
   },
 })
 
@@ -162,6 +284,21 @@ export function entryLinks(node: Readonly<Record<string, unknown>>): EntryLink[]
   })
 }
 
+/** The rows of a `pairs` field, each as `{[key]: text}` with both halves trimmed; rows with both halves empty are dropped. */
+export function entryPairs(node: Readonly<Record<string, unknown>>, field: string): Array<Record<string, string>> {
+  const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)].fields.find((item) => item.key === field)
+  const value = node[field]
+  if (!definition?.pair || !Array.isArray(value)) return []
+  const [first, second] = definition.pair
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const record = item as Record<string, unknown>
+    const a = typeof record[first.key] === "string" ? (record[first.key] as string).trim() : ""
+    const b = typeof record[second.key] === "string" ? (record[second.key] as string).trim() : ""
+    return a || b ? [{ [first.key]: a, [second.key]: b }] : []
+  })
+}
+
 /** "Jan 2024 – Present"; an entry marked current with no end date reads "– Present". */
 export function entryDateRange(node: Readonly<Record<string, unknown>>): string {
   const start = entryText(node, "startDate")
@@ -173,7 +310,10 @@ export function entryDateRange(node: Readonly<Record<string, unknown>>): string 
 /** Short label for outlines and change lists: "Experience: Software Engineer". */
 export function entryTitle(node: Readonly<Record<string, unknown>>): string {
   const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)]
-  const title = entryText(node, definition.titleField) || (definition.kind === "problem" ? entryText(node, "question").slice(0, 60) : "")
+  const firstPair = definition.fields.find((field) => field.input === "pairs")
+  const title = entryText(node, definition.titleField)
+    || (definition.kind === "problem" ? entryText(node, "question").slice(0, 60) : "")
+    || (firstPair?.pair ? Object.values(entryPairs(node, firstPair.key)[0] ?? {}).find(Boolean) ?? "" : "")
   return title ? `${definition.name}: ${title}` : definition.name
 }
 
@@ -181,7 +321,7 @@ const SHORT = z.string().max(500)
 const LONG = z.string().max(20000)
 const LIST = z.array(z.string().max(2000)).max(100)
 
-export const ENTRY_LINK_SCHEMA = z.object({ label: z.string().max(200), url: z.string().max(2000) }).strict()
+export const ENTRY_LINK_SCHEMA = z.object({ label: z.string().max(200), url: z.string().max(2000).optional() }).strict()
 
 /** Every field any kind uses; a field a kind does not list is ignored by its renderer. */
 export const ENTRY_FIELD_SCHEMAS = {
@@ -193,6 +333,18 @@ export const ENTRY_FIELD_SCHEMAS = {
   name: SHORT, url: SHORT,
   headline: SHORT, email: SHORT, phone: SHORT, links: z.array(ENTRY_LINK_SCHEMA).max(20),
   title: SHORT, question: LONG, solution: LONG,
+  figures: z.array(z.object({ value: SHORT.optional(), label: SHORT.optional() }).strict()).max(12),
+  milestones: z.array(z.object({ date: SHORT.optional(), event: z.string().max(2000).optional() }).strict()).max(60),
+  to: SHORT, from: z.string().max(2000), cc: SHORT, date: SHORT, subject: SHORT,
+  signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional() }).strict()).max(8),
+  dateLine: z.boolean(),
+  sections: z.array(z.object({
+    title: SHORT.optional(),
+    entries: z.array(z.object({ title: SHORT.optional(), tags: SHORT.optional(), titleRight: SHORT.optional(), subtitle: SHORT.optional(), subtitleRight: SHORT.optional(), bullets: LIST.optional() }).strict()).max(40).optional(),
+    lines: z.array(z.object({ label: SHORT.optional(), value: z.string().max(2000).optional() }).strict()).max(40).optional(),
+  }).strict()).max(20),
+  number: SHORT, issued: SHORT, due: SHORT, billTo: LONG, notes: LONG, currency: z.string().max(8), taxRate: z.string().max(12),
+  items: z.array(z.object({ description: z.string().max(2000).optional(), quantity: z.string().max(40).optional(), price: z.string().max(40).optional() }).strict()).max(200),
 } as const
 
 export const ENTRY_NODE_DATA_SCHEMA = z.object({
@@ -202,5 +354,9 @@ export const ENTRY_NODE_DATA_SCHEMA = z.object({
 
 /** A new, empty entry of one kind. Fields are added as they are filled in, so the stored node stays small. */
 export function createEntryNode(kind: EntryKind): Record<string, unknown> {
-  return { type: "entry", kind, children: [{ text: "" }] }
+  const starter = ENTRY_KIND_DEFINITIONS[kind].starter
+  return { type: "entry", ...(starter ? structuredClone(starter) : {}), kind, children: [{ text: "" }] }
 }
+
+/** The kinds offered in menus and to agents; retired ones only keep older documents rendering. */
+export const CURRENT_ENTRY_KINDS: readonly EntryKind[] = ENTRY_KINDS.filter((kind) => ENTRY_KIND_DEFINITIONS[kind].retired !== true)

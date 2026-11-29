@@ -1,3 +1,4 @@
+import { RENDER_FORMATS } from "@underleaf/contracts/render-formats"
 import path from "node:path"
 import { randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"
@@ -72,7 +73,8 @@ const installationSchema = z.object({
 const renderStartSchema = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
   operationId: z.string().trim().min(1).max(128).optional(),
-  format: z.enum(["pdf", "png", "html", "markdown", "docx", "latex", "web", "slides", "email"]),
+  // DOCX and LaTeX are switched off: only the enabled formats get past this point.
+  format: z.enum(RENDER_FORMATS),
   options: z.record(z.string(), z.unknown()).optional(),
   pages: z.array(z.number().int().positive()).max(100).optional(),
   ppi: z.number().int().min(72).max(600).optional(),

@@ -4,7 +4,8 @@ name: CLI release
 # executable on every platform, smoke-test it, and publish it to npm as
 # `underleaf` plus one `underleaf-<os>-<cpu>` package per platform. The
 # install scripts (public/install.sh, public/install.ps1) and `underleaf update`
-# download from those npm packages.
+# download from those npm packages. The macOS packages also carry Underleaf.app,
+# which public/install.sh copies into ~/Applications.
 #
 # Publishing uses npm trusted publishing: each package on npmjs.com trusts
 # this workflow (underleafapp/underleaf, cli-release.yml), and npm exchanges the job's
@@ -68,7 +69,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
@@ -90,10 +91,16 @@ jobs:
           reported=$("binaries/${{ matrix.package }}/${{ matrix.exe }}" --version)
           test "$reported" = "${{ needs.version.outputs.version }}"
           node scripts/smoke-cli-binary.mjs "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+      # The app window ships in the macOS packages; it runs the installed CLI as its engine.
+      - name: Build Underleaf.app (macOS; ad-hoc signed)
+        if: runner.os == 'macOS'
+        run: node scripts/build-mac-app.mjs --version ${{ needs.version.outputs.version }} --out "binaries/${{ matrix.package }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}
-          path: binaries/${{ matrix.package }}/${{ matrix.exe }}
+          path: |
+            binaries/${{ matrix.package }}/${{ matrix.exe }}
+            binaries/${{ matrix.package }}/Underleaf.app
           if-no-files-found: error
 
   publish:
@@ -104,13 +111,13 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
           registry-url: https://registry.npmjs.org
       # Trusted publishing needs npm 11.5.1+, staged publishing 11.15.0+.
       - run: npm install --global npm@11
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           path: binaries
       - name: Assemble npm packages

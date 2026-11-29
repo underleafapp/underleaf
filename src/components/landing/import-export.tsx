@@ -5,7 +5,8 @@ import {
   FileDocIcon,
   FileHtmlIcon,
   FilePdfIcon,
-  FileTextIcon,
+  GlobeIcon,
+  PresentationIcon,
   ShieldIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
@@ -21,9 +22,9 @@ const INPUTS = [
 
 const OUTPUTS = [
   { icon: FilePdfIcon, label: "PDF" },
-  { icon: FileDocIcon, label: "DOCX" },
   { icon: FileHtmlIcon, label: "Markdown & HTML" },
-  { icon: FileTextIcon, label: "LaTeX" },
+  { icon: GlobeIcon, label: "Web page" },
+  { icon: PresentationIcon, label: "Slides" },
 ]
 
 function FileGroup({ title, items }: { title: string; items: ReadonlyArray<{ icon: ElementType; label: string }> }) {

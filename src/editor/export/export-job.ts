@@ -1,10 +1,10 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@/editor/document/schema"
-import { plateToDocxBlob } from "./docx"
 import { htmlFontCss } from "./html-fonts"
 import { wrapHtmlDocument } from "./html"
 
-export type ExportJobFormat = "docx" | "markdown" | "html" | "underleaf"
+/** Word export is switched off for now; `./docx.ts` is kept but not offered. */
+export type ExportJobFormat = "markdown" | "html" | "underleaf"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -14,7 +14,6 @@ export interface ExportJobRequest {
   variables?: UnderleafDocument["variables"]
   id?: string
   createdAt?: string
-  docxOrientation?: "portrait" | "landscape"
   markdownText?: string
   htmlText?: string
 }
@@ -40,17 +39,6 @@ function exportStem(title: string): string {
 export async function createExportJob(request: ExportJobRequest): Promise<ExportJobResult> {
   const stem = exportStem(request.title)
   switch (request.format) {
-    case "docx": {
-      if (!request.value) throw new Error("Document content is unavailable")
-      const blob = await plateToDocxBlob(request.value, {
-        title: request.title,
-        orientation: request.docxOrientation ?? "portrait",
-        fontFamily: request.publishing?.fontFamily,
-        margin: request.publishing?.margin,
-        variables: request.variables,
-      })
-      return { blob, filename: `${stem}.docx` }
-    }
     case "markdown":
       if (request.markdownText === undefined) throw new Error("Markdown source is not ready")
       return { blob: new Blob([request.markdownText], { type: "text/markdown" }), filename: `${stem}.md` }

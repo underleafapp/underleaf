@@ -1,4 +1,7 @@
 import { z } from "zod"
+import { contrastRatio, expandHex, MIN_ACCENT_CONTRAST, mix } from "./color"
+
+export { contrastRatio, MIN_ACCENT_CONTRAST }
 
 /**
  * Document themes: the only way to style a document.
@@ -95,10 +98,22 @@ export const STYLE_TOKENS_SCHEMA = z.object({
   spacing: z.enum(["tight", "normal", "airy"]),
   corners: z.enum(["square", "soft", "round"]),
   tableStyle: z.enum(["minimal", "lined", "striped", "grid"]),
+  /** `indented` sets paragraphs apart with a first-line indent instead of a gap, as books and humanities papers do. */
+  paragraphStyle: z.enum(["spaced", "indented"]),
+  /** `small-caps` sets h1–h3 in small capitals. */
+  headingCase: z.enum(["normal", "small-caps"]),
 }).strict()
 export type StyleTokens = z.infer<typeof STYLE_TOKENS_SCHEMA>
 export type StyleTokenName = keyof StyleTokens
 export const STYLE_TOKEN_NAMES = Object.keys(STYLE_TOKENS_SCHEMA.shape) as StyleTokenName[]
+
+/** Where a document's style came from (style.ts): `builtin:<id>` or `user:<id>`, with its name and revision then. */
+export const STYLE_REF_SCHEMA = z.object({
+  id: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).max(200),
+  revision: z.string().max(200).optional(),
+}).strict()
+export type StyleRef = z.infer<typeof STYLE_REF_SCHEMA>
 
 /** Overrides as stored: any subset, each value checked. */
 export const STYLE_OVERRIDES_SCHEMA = STYLE_TOKENS_SCHEMA.partial().strict()
@@ -111,6 +126,8 @@ export interface ThemePreset {
   id: string
   label: string
   description: string
+  /** Kept so older documents render as they did; not offered in the style gallery or the agent guide. */
+  legacy?: boolean
   tokens: StyleTokens
   /** Six chart colors that sit well on the surface; the accent replaces the first when overridden. */
   chart: readonly [string, string, string, string, string, string]
@@ -119,90 +136,91 @@ export interface ThemePreset {
 export const THEME_PRESETS = [
   {
     id: "classic", label: "Classic", description: "Latin Modern on white, the LaTeX look. The default.",
-    tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal" },
+    tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
   },
   {
-    id: "modern", label: "Modern", description: "Inter, bold large headings, rounded corners. Product docs and proposals.",
-    tokens: { surface: "white", accent: "#2563eb", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped" },
-    chart: ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
+    id: "conference", legacy: true, label: "Conference", description: "The Classic look in two columns at 10pt, justified, with numbered sections. Conference and journal papers.",
+    tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
   },
   {
-    id: "editorial", label: "Editorial", description: "Playfair headings over Source Serif on ivory. Essays and reports.",
-    tokens: { surface: "ivory", accent: "#9a3412", bodyFont: "source-serif-4", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "square", tableStyle: "lined" },
-    chart: ["#9a3412", "#3f6212", "#1e3a8a", "#a16207", "#6b21a8", "#57534e"],
+    id: "thesis", legacy: true, label: "Thesis", description: "Source Serif at 12pt, wide margins, numbered chapters that each start a page.",
+    tokens: { surface: "white", accent: "#1e3a8a", bodyFont: "source-serif-4", headingFont: "source-serif-4", monoFont: "source-code-pro", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "indented", headingCase: "normal" },
+    chart: ["#1e3a8a", "#0f766e", "#b45309", "#6d28d9", "#be123c", "#4d7c0f"],
   },
   {
-    id: "minimal", label: "Minimal", description: "Source Sans, quiet gray accent, compact headings.",
-    tokens: { surface: "white", accent: "#3f3f46", bodyFont: "source-sans-3", headingFont: "source-sans-3", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal" },
-    chart: ["#3f3f46", "#71717a", "#0d9488", "#a1a1aa", "#2563eb", "#d4d4d8"],
+    id: "manuscript", legacy: true, label: "Manuscript", description: "Double-spaced 12pt with indented paragraphs and no decoration. Submissions and drafts for review.",
+    tokens: { surface: "white", accent: "#1b1b1b", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "tight", corners: "square", tableStyle: "minimal", paragraphStyle: "indented", headingCase: "normal" },
+    chart: ["#1b1b1b", "#52525b", "#1d4ed8", "#a1a1aa", "#b45309", "#0f766e"],
   },
   {
-    id: "technical", label: "Technical", description: "IBM Plex on a cool gray page, gridded tables. Specs and runbooks.",
-    tokens: { surface: "mist", accent: "#0f766e", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "bar", spacing: "tight", corners: "soft", tableStyle: "grid" },
-    chart: ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
-  },
-  {
-    id: "scholarly", label: "Scholarly", description: "EB Garamond, oxblood accent, square corners. Humanities papers.",
-    tokens: { surface: "white", accent: "#7f1d1d", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro", typeScale: "standard", headingWeight: "regular", headingColor: "accent", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined" },
+    id: "humanities", label: "Humanities", description: "EB Garamond, small-capital headings in oxblood, indented paragraphs. Essays, history, literature.",
+    tokens: { surface: "white", accent: "#7f1d1d", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro", typeScale: "standard", headingWeight: "regular", headingColor: "accent", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "indented", headingCase: "small-caps" },
     chart: ["#7f1d1d", "#1e3a5f", "#4d6b2f", "#a16207", "#5b3a7a", "#6b6157"],
   },
   {
-    id: "midnight", label: "Midnight", description: "Dark navy page, Inter, sky accent. Decks and screen-first docs.",
-    tokens: { surface: "midnight", accent: "#38bdf8", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped" },
+    id: "report", label: "Report", description: "Source Serif text under Inter headings, numbered sections, a rule under each chapter.",
+    tokens: { surface: "white", accent: "#1e40af", bodyFont: "source-serif-4", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "normal", corners: "soft", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#1e40af", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
+  },
+  {
+    id: "memo", label: "Memo", description: "Inter throughout, compact headings, striped tables. Proposals, notes and product docs.",
+    tokens: { surface: "white", accent: "#2563eb", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
+  },
+  {
+    id: "spec", label: "Spec", description: "IBM Plex, three-level numbering, gridded tables. Specifications, runbooks and API docs.",
+    tokens: { surface: "white", accent: "#0f766e", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "bar", spacing: "tight", corners: "soft", tableStyle: "grid", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
+  },
+  {
+    id: "editorial", label: "Editorial", description: "Playfair headings over Source Serif on ivory. Essays and reports.",
+    tokens: { surface: "ivory", accent: "#9a3412", bodyFont: "source-serif-4", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "square", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#9a3412", "#3f6212", "#1e3a8a", "#a16207", "#6b21a8", "#57534e"],
+  },
+  {
+    id: "modern", legacy: true, label: "Modern", description: "Inter, bold large headings, rounded corners. Product docs and proposals.",
+    tokens: { surface: "white", accent: "#2563eb", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
+  },
+  {
+    id: "minimal", legacy: true, label: "Minimal", description: "Source Sans, quiet gray accent, compact headings.",
+    tokens: { surface: "white", accent: "#3f3f46", bodyFont: "source-sans-3", headingFont: "source-sans-3", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#3f3f46", "#71717a", "#0d9488", "#a1a1aa", "#2563eb", "#d4d4d8"],
+  },
+  {
+    id: "technical", legacy: true, label: "Technical", description: "IBM Plex on a cool gray page, gridded tables. Specs and runbooks.",
+    tokens: { surface: "mist", accent: "#0f766e", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "bar", spacing: "tight", corners: "soft", tableStyle: "grid", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
+  },
+  {
+    id: "scholarly", legacy: true, label: "Scholarly", description: "EB Garamond, oxblood accent, square corners. Humanities papers.",
+    tokens: { surface: "white", accent: "#7f1d1d", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro", typeScale: "standard", headingWeight: "regular", headingColor: "accent", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
+    chart: ["#7f1d1d", "#1e3a5f", "#4d6b2f", "#a16207", "#5b3a7a", "#6b6157"],
+  },
+  {
+    id: "midnight", legacy: true, label: "Midnight", description: "Dark navy page, Inter, sky accent. Decks and screen-first docs.",
+    tokens: { surface: "midnight", accent: "#38bdf8", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#94a3b8"],
   },
   {
-    id: "nocturne", label: "Nocturne", description: "Charcoal page, Lora with Playfair headings, amber accent.",
-    tokens: { surface: "charcoal", accent: "#fbbf24", bodyFont: "lora", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "soft", tableStyle: "lined" },
+    id: "nocturne", legacy: true, label: "Nocturne", description: "Charcoal page, Lora with Playfair headings, amber accent.",
+    tokens: { surface: "charcoal", accent: "#fbbf24", bodyFont: "lora", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "soft", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#fbbf24", "#60a5fa", "#4ade80", "#f87171", "#c084fc", "#a1a1aa"],
   },
 ] as const satisfies readonly ThemePreset[]
 
 export type ThemeId = (typeof THEME_PRESETS)[number]["id"]
 export const THEME_IDS = THEME_PRESETS.map((preset) => preset.id) as [ThemeId, ...ThemeId[]]
+/** The presets offered to people and agents; legacy ones only keep older documents rendering as before. */
+export const CURRENT_THEME_PRESETS: readonly ThemePreset[] = THEME_PRESETS.filter((preset) => !("legacy" in preset && preset.legacy))
+export const CURRENT_THEME_IDS = CURRENT_THEME_PRESETS.map((preset) => preset.id) as ThemeId[]
 export const DEFAULT_THEME_ID: ThemeId = "classic"
 export const THEME_ID_SCHEMA = z.enum(THEME_IDS)
 
 export function themePreset(id: unknown): ThemePreset {
   return THEME_PRESETS.find((preset) => preset.id === id) ?? THEME_PRESETS[0]
-}
-
-// ---------------------------------------------------------------------------
-// Color checks.
-
-function expandHex(hex: string): string {
-  const value = hex.trim().toLowerCase()
-  return value.length === 4 ? `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}` : value
-}
-
-function luminance(hex: string): number {
-  const value = expandHex(hex)
-  const channel = (offset: number) => {
-    const c = Number.parseInt(value.slice(offset, offset + 2), 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
-}
-
-/** WCAG contrast ratio between two hex colors (1–21). */
-export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-/** Links and accented headings must read on the page: WCAG's 3:1 for large text and UI. */
-export const MIN_ACCENT_CONTRAST = 3
-
-function mix(hex: string, other: string, amount: number): string {
-  const a = expandHex(hex)
-  const b = expandHex(other)
-  const out = [1, 3, 5].map((offset) => {
-    const x = Number.parseInt(a.slice(offset, offset + 2), 16)
-    const y = Number.parseInt(b.slice(offset, offset + 2), 16)
-    return Math.round(x + (y - x) * amount).toString(16).padStart(2, "0")
-  })
-  return `#${out.join("")}`
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +235,7 @@ export interface StyleIssue {
 export function styleIssues(theme: unknown, style: unknown): StyleIssue[] {
   const issues: StyleIssue[] = []
   if (theme !== undefined && theme !== null && !THEME_ID_SCHEMA.safeParse(theme).success) {
-    issues.push({ token: "theme", message: `Unknown theme ${JSON.stringify(theme)}. Use one of: ${THEME_IDS.join(", ")}.` })
+    issues.push({ token: "theme", message: `Unknown theme ${JSON.stringify(theme)}. Use one of: ${CURRENT_THEME_IDS.join(", ")}.` })
   }
   if (style === undefined || style === null) return issues
   if (typeof style !== "object" || Array.isArray(style)) {
