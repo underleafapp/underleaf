@@ -4,7 +4,8 @@ name: CLI release
 # executable on every platform, smoke-test it, and publish it to npm as
 # `underleaf` plus one `underleaf-<os>-<cpu>` package per platform. The
 # install scripts (public/install.sh, public/install.ps1) and `underleaf update`
-# download from those npm packages.
+# download from those npm packages. The macOS packages also carry Underleaf.app,
+# which public/install.sh copies into ~/Applications.
 #
 # Publishing uses npm trusted publishing: each package on npmjs.com trusts
 # this workflow (underleafapp/underleaf, cli-release.yml), and npm exchanges the job's
@@ -90,10 +91,16 @@ jobs:
           reported=$("binaries/${{ matrix.package }}/${{ matrix.exe }}" --version)
           test "$reported" = "${{ needs.version.outputs.version }}"
           node scripts/smoke-cli-binary.mjs "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+      # The app window ships in the macOS packages; it runs the installed CLI as its engine.
+      - name: Build Underleaf.app (macOS; ad-hoc signed)
+        if: runner.os == 'macOS'
+        run: node scripts/build-mac-app.mjs --version ${{ needs.version.outputs.version }} --out "binaries/${{ matrix.package }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}
-          path: binaries/${{ matrix.package }}/${{ matrix.exe }}
+          path: |
+            binaries/${{ matrix.package }}/${{ matrix.exe }}
+            binaries/${{ matrix.package }}/Underleaf.app
           if-no-files-found: error
 
   publish:
