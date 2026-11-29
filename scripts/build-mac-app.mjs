@@ -47,13 +47,18 @@ if (values.engine) {
   await chmod(bundled, 0o755)
 }
 
-// The icon, from the website's square logo.
+// The icon: the leaf over two sheets (public/underleaf-app-icon.svg) at Finder and
+// Dock sizes, and the plain leaf below 128px, where the sheets turn to mush.
 const iconset = path.join(os.tmpdir(), `underleaf-${process.pid}.iconset`)
 await mkdir(iconset, { recursive: true })
-const source = path.join(root, "public", "underleaf-icon.png")
+const largeIcon = path.join(root, "apps/macos/Underleaf/AppIcon.png")
+const smallIcon = path.join(root, "apps/macos/Underleaf/AppIconSmall.png")
 for (const size of [16, 32, 128, 256, 512]) {
-  await run("sips", ["-z", String(size), String(size), source, "--out", path.join(iconset, `icon_${size}x${size}.png`)])
-  await run("sips", ["-z", String(size * 2), String(size * 2), source, "--out", path.join(iconset, `icon_${size}x${size}@2x.png`)])
+  for (const [scale, suffix] of [[1, ""], [2, "@2x"]]) {
+    const pixels = size * scale
+    const source = pixels < 128 ? smallIcon : largeIcon
+    await run("sips", ["-z", String(pixels), String(pixels), source, "--out", path.join(iconset, `icon_${size}x${size}${suffix}.png`)])
+  }
 }
 await run("iconutil", ["-c", "icns", iconset, "-o", path.join(contents, "Resources", "AppIcon.icns")])
 await rm(iconset, { recursive: true, force: true })

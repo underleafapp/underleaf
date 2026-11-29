@@ -84,7 +84,7 @@ describe("landing components", () => {
 
   it("HeroScene labels the product demo for assistive tech", () => {
     render(<HeroScene />)
-    expect(screen.getByRole("img", { name: /agent writes a results section/i })).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: /underleaf editor demo/i })).toBeInTheDocument()
   })
 
   it("AiAgent shows the agent catching its own mistake", () => {
