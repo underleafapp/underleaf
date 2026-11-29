@@ -460,6 +460,13 @@ html.vt-anchor-end::view-transition-new(app-main) {
   html.mac body {
     @apply bg-transparent;
     }
+  /* The Mac app's window is the app, not a page: no rubber-band bounce of the
+     whole window when a scroll runs past an edge (the outline, a panel) or
+     reaches a part of the page that does not scroll at all. */
+  html.mac-app,
+  html.mac-app body {
+    overscroll-behavior: none;
+    }
   html {
     @apply font-sans;
     interactive-widget: resizes-content;

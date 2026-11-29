@@ -185,14 +185,16 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     // The editor's icons are plain line icons; the rest of the app keeps its duotone set (main.tsx).
     <IconContext.Provider value={EDITOR_ICONS}>
     <TooltipProvider>
-      <div className="flex h-dvh flex-col overflow-hidden select-text bg-desk">
+      {/* overflow-clip, not hidden: these shells never scroll, and a clipped box cannot be scrolled by
+          the browser revealing the caret or a focused control, which nudged the whole editor. */}
+      <div className="flex h-dvh flex-col overflow-clip select-text bg-desk">
       {inBrowser && <AppDownloadBanner />}
       {inBrowser && <DownloadDialog />}
-      <div className="flex min-h-0 flex-1 overflow-hidden bg-desk">
+      <div className="flex min-h-0 flex-1 overflow-clip bg-desk">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
-            "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative bg-desk"
+            "flex-1 flex flex-col min-w-0 min-h-0 overflow-clip relative bg-desk"
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
@@ -214,7 +216,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 pageSettingsOpen={pagePanelOpen && !isReadOnly}
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
               />
-              <div className="flex flex-1 min-h-0 overflow-hidden bg-desk">
+              <div className="flex flex-1 min-h-0 overflow-clip bg-desk">
                 <div className="relative flex-1 min-w-0">
                   <ProgressiveFade />
                   <DocumentEditorCanvas

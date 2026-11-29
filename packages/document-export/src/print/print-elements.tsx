@@ -77,7 +77,7 @@ function PrintFigure({ props, fallback, alt }: { props: SlateElementProps; fallb
   return (
     <SlateElement {...props}>
       <figure style={{ ...(width ? { width } : {}), ...(margin ? { margin } : {}) }}>
-        {inlineSvg ? <div className="ul-diagram" role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: inlineSvg }} /> : source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
+        {inlineSvg ? <div className={width ? "ul-diagram ul-diagram-sized" : "ul-diagram"} role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: inlineSvg }} /> : source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}

@@ -16,14 +16,26 @@ function readAsDataUrl(file: Blob): Promise<string> {
   })
 }
 
+const TYPE_BY_EXTENSION: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml",
+}
+
+/** The file's image type; some pickers (the Mac app's) can leave `File.type` empty, so fall back to the extension. */
+function imageType(file: File): string {
+  if (file.type) return file.type
+  return TYPE_BY_EXTENSION[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? ""
+}
+
 /**
  * The picked file as the data URL stored in `coverPage.logo`. Raster images are
  * scaled down (PNG stays PNG, so transparency survives); SVG and GIF are kept as they are.
  */
-export async function coverLogoFromFile(file: File): Promise<string> {
-  if (isHeicFile(file)) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
-  const scaled = file.type === "image/png" || file.type === "image/jpeg" || file.type === "image/webp"
-    ? await compressImage(file, { maxWidth: LOGO_MAX_PIXELS, quality: 0.9, format: file.type })
+export async function coverLogoFromFile(picked: File): Promise<string> {
+  if (isHeicFile(picked)) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+  const type = imageType(picked)
+  const file = type === picked.type ? picked : new File([picked], picked.name, { type })
+  const scaled = type === "image/png" || type === "image/jpeg" || type === "image/webp"
+    ? await compressImage(file, { maxWidth: LOGO_MAX_PIXELS, quality: 0.9, format: type })
     : file
   const url = await readAsDataUrl(scaled)
   if (url.length > COVER_LOGO_MAX_LENGTH) throw new Error("That image is too large for a logo. Try one under 3 MB.")
@@ -32,14 +44,25 @@ export async function coverLogoFromFile(file: File): Promise<string> {
   return logo
 }
 
-/** Opens the file picker and resolves with the chosen file, or null when the person cancels. */
+/**
+ * Opens the file picker and resolves with the chosen file, or null when the person cancels.
+ * The input stays in the page until the picker closes: WebKit can collect a
+ * detached input while its panel is open, and the choice is then lost.
+ */
 export function pickCoverLogoFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input")
     input.type = "file"
     input.accept = COVER_LOGO_ACCEPT
-    input.onchange = () => resolve(input.files?.[0] ?? null)
-    input.addEventListener("cancel", () => resolve(null))
+    input.hidden = true
+    input.setAttribute("data-underleaf-ui", "")
+    const finish = (file: File | null) => {
+      input.remove()
+      resolve(file)
+    }
+    input.addEventListener("change", () => finish(input.files?.[0] ?? null), { once: true })
+    input.addEventListener("cancel", () => finish(null), { once: true })
+    document.body.append(input)
     input.click()
   })
 }

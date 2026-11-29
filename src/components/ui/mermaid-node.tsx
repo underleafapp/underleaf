@@ -131,6 +131,8 @@ function MermaidElementBase({
     }
   };
 
+  const sized = element.width !== undefined && element.width !== null && element.width !== '';
+
   return (
     <PlateElement
       className={cn('my-4 select-none', className)}
@@ -205,7 +207,11 @@ function MermaidElementBase({
                 </div>
               ) : svgHtml ? (
                 <div
-                  className="w-full flex justify-center [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
+                  className={cn(
+                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
+                    // Unsized diagrams keep their natural size, as print draws them; a resized one fills its frame.
+                    sized ? '[&>svg]:w-full' : '[&>svg]:w-auto',
+                  )}
                   dangerouslySetInnerHTML={{ __html: svgHtml }}
                 />
               ) : (

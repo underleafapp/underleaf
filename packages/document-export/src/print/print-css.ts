@@ -229,6 +229,7 @@ figure img { display: block; margin: 0 auto; border-radius: var(--ul-radius); }
 /* A figure never outgrows one page: tall images scale down to the text block's height. */
 figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
 .ul-diagram > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.ul-diagram-sized > svg { width: 100%; }
 .ul-chart-svg > svg { display: block; width: 100%; height: auto; }
 details { display: none; }
 video, audio, iframe { display: none; }
