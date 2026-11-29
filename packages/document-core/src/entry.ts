@@ -11,7 +11,7 @@ import { z } from "zod"
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem", "stats", "timeline", "memo", "signature"] as const
+export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem", "stats", "timeline", "memo", "signature", "resume", "invoice"] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
 export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle" | "pairs"
@@ -44,6 +44,14 @@ export interface EntryKindDefinition {
   /** The field shown as the entry's title in outlines. */
   readonly titleField: string
   readonly example: Readonly<Record<string, unknown>>
+  /** Edited in place on the page (click the text and type) rather than in a form card. */
+  readonly inPlace?: boolean
+  /** Fills a whole page: inserted on a page of its own, with a page break before it when the document has content. */
+  readonly page?: boolean
+  /** Kept so older documents render, but not offered in menus or the agent guide. */
+  readonly retired?: boolean
+  /** What a new block starts with; empty fields show their placeholder. */
+  readonly starter?: Readonly<Record<string, unknown>>
 }
 
 const DATES: readonly EntryFieldDefinition[] = [
@@ -54,6 +62,7 @@ const DATES: readonly EntryFieldDefinition[] = [
 export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinition>> = Object.freeze({
   experience: {
     kind: "experience",
+    retired: true,
     name: "Experience",
     description: "A job or role: title, organization, dates, bullet points.",
     variants: ["standard", "compact"],
@@ -72,6 +81,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   education: {
     kind: "education",
+    retired: true,
     name: "Education",
     description: "A degree or course of study: school, degree, dates, grades.",
     variants: ["standard", "compact"],
@@ -90,6 +100,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   project: {
     kind: "project",
+    retired: true,
     name: "Project",
     description: "A project: name, link, dates, what it does, technologies.",
     variants: ["standard", "compact"],
@@ -107,6 +118,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   },
   contact: {
     kind: "contact",
+    retired: true,
     name: "Contact header",
     description: "A resume header: name, headline, email, phone, location, links.",
     variants: ["centered", "split"],
@@ -187,6 +199,52 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
     ],
     example: { kind: "signature", signers: [{ name: "Jane Doe", role: "CEO, Acme Corp" }, { name: "John Smith", role: "Director, Globex" }], dateLine: true },
   },
+  resume: {
+    kind: "resume",
+    name: "Resume page",
+    description: "A one-page resume in the classic single-column LaTeX layout: name, contact line, then ruled small-caps sections of entries (bold title and right-aligned date, italic subtitle and place, tight bullets) and skill lines.",
+    variants: ["classic"],
+    titleField: "name",
+    fields: [],
+    inPlace: true,
+    page: true,
+    starter: {
+      kind: "resume",
+      sections: [
+        { title: "Education", entries: [{}] },
+        { title: "Experience", entries: [{ bullets: [""] }] },
+        { title: "Projects", entries: [{ bullets: [""] }] },
+        { title: "Technical Skills", lines: [{ label: "Languages" }, { label: "Frameworks" }, { label: "Developer Tools" }] },
+      ],
+    },
+    example: {
+      kind: "resume", name: "Jane Doe",
+      links: [{ label: "555-123-4567", url: "" }, { label: "jane@example.com", url: "mailto:jane@example.com" }, { label: "github.com/jane", url: "https://github.com/jane" }],
+      sections: [
+        { title: "Education", entries: [{ title: "State University", titleRight: "Springfield, IL", subtitle: "B.S. in Computer Science", subtitleRight: "Aug. 2020 – May 2024" }] },
+        { title: "Experience", entries: [{ title: "Software Engineer", titleRight: "June 2024 – Present", subtitle: "Acme Corp", subtitleRight: "Remote", bullets: ["Cut build time by 40% by caching dependencies"] }] },
+        { title: "Projects", entries: [{ title: "Gitstats", tags: "TypeScript, React", titleRight: "2023", bullets: ["Charts commit activity for any public repository"] }] },
+        { title: "Technical Skills", lines: [{ label: "Languages", value: "TypeScript, Python, SQL" }] },
+      ],
+    },
+  },
+  invoice: {
+    kind: "invoice",
+    name: "Invoice page",
+    description: "An invoice: number and dates, who it is from and billed to, line items (description, quantity, unit price) with the subtotal, tax and total worked out, and payment notes.",
+    variants: ["standard"],
+    titleField: "number",
+    fields: [],
+    inPlace: true,
+    page: true,
+    starter: { kind: "invoice", title: "Invoice", currency: "$", items: [{}] },
+    example: {
+      kind: "invoice", title: "Invoice", number: "INV-0042", issued: "1 Dec 2026", due: "31 Dec 2026", currency: "$", taxRate: "10",
+      from: "Acme Studio\n12 Market Street\nSpringfield", billTo: "Globex Ltd\n4 Harbour Road\nShelbyville",
+      items: [{ description: "Website design", quantity: "1", price: "2400" }, { description: "Hosting (months)", quantity: "12", price: "20" }],
+      notes: "Pay by bank transfer within 30 days.",
+    },
+  },
 })
 
 export function isEntryKind(value: unknown): value is EntryKind {
@@ -263,7 +321,7 @@ const SHORT = z.string().max(500)
 const LONG = z.string().max(20000)
 const LIST = z.array(z.string().max(2000)).max(100)
 
-export const ENTRY_LINK_SCHEMA = z.object({ label: z.string().max(200), url: z.string().max(2000) }).strict()
+export const ENTRY_LINK_SCHEMA = z.object({ label: z.string().max(200), url: z.string().max(2000).optional() }).strict()
 
 /** Every field any kind uses; a field a kind does not list is ignored by its renderer. */
 export const ENTRY_FIELD_SCHEMAS = {
@@ -277,9 +335,16 @@ export const ENTRY_FIELD_SCHEMAS = {
   title: SHORT, question: LONG, solution: LONG,
   figures: z.array(z.object({ value: SHORT.optional(), label: SHORT.optional() }).strict()).max(12),
   milestones: z.array(z.object({ date: SHORT.optional(), event: z.string().max(2000).optional() }).strict()).max(60),
-  to: SHORT, from: SHORT, cc: SHORT, date: SHORT, subject: SHORT,
+  to: SHORT, from: z.string().max(2000), cc: SHORT, date: SHORT, subject: SHORT,
   signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional() }).strict()).max(8),
   dateLine: z.boolean(),
+  sections: z.array(z.object({
+    title: SHORT.optional(),
+    entries: z.array(z.object({ title: SHORT.optional(), tags: SHORT.optional(), titleRight: SHORT.optional(), subtitle: SHORT.optional(), subtitleRight: SHORT.optional(), bullets: LIST.optional() }).strict()).max(40).optional(),
+    lines: z.array(z.object({ label: SHORT.optional(), value: z.string().max(2000).optional() }).strict()).max(40).optional(),
+  }).strict()).max(20),
+  number: SHORT, issued: SHORT, due: SHORT, billTo: LONG, notes: LONG, currency: z.string().max(8), taxRate: z.string().max(12),
+  items: z.array(z.object({ description: z.string().max(2000).optional(), quantity: z.string().max(40).optional(), price: z.string().max(40).optional() }).strict()).max(200),
 } as const
 
 export const ENTRY_NODE_DATA_SCHEMA = z.object({
@@ -289,5 +354,9 @@ export const ENTRY_NODE_DATA_SCHEMA = z.object({
 
 /** A new, empty entry of one kind. Fields are added as they are filled in, so the stored node stays small. */
 export function createEntryNode(kind: EntryKind): Record<string, unknown> {
-  return { type: "entry", kind, children: [{ text: "" }] }
+  const starter = ENTRY_KIND_DEFINITIONS[kind].starter
+  return { type: "entry", ...(starter ? structuredClone(starter) : {}), kind, children: [{ text: "" }] }
 }
+
+/** The kinds offered in menus and to agents; retired ones only keep older documents rendering. */
+export const CURRENT_ENTRY_KINDS: readonly EntryKind[] = ENTRY_KINDS.filter((kind) => ENTRY_KIND_DEFINITIONS[kind].retired !== true)

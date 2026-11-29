@@ -140,17 +140,17 @@ export const THEME_PRESETS = [
     chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
   },
   {
-    id: "conference", label: "Conference", description: "The Classic look in two columns at 10pt, justified, with numbered sections. Conference and journal papers.",
+    id: "conference", legacy: true, label: "Conference", description: "The Classic look in two columns at 10pt, justified, with numbered sections. Conference and journal papers.",
     tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
   },
   {
-    id: "thesis", label: "Thesis", description: "Source Serif at 12pt, wide margins, numbered chapters that each start a page.",
+    id: "thesis", legacy: true, label: "Thesis", description: "Source Serif at 12pt, wide margins, numbered chapters that each start a page.",
     tokens: { surface: "white", accent: "#1e3a8a", bodyFont: "source-serif-4", headingFont: "source-serif-4", monoFont: "source-code-pro", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "indented", headingCase: "normal" },
     chart: ["#1e3a8a", "#0f766e", "#b45309", "#6d28d9", "#be123c", "#4d7c0f"],
   },
   {
-    id: "manuscript", label: "Manuscript", description: "Double-spaced 12pt with indented paragraphs and no decoration. Submissions and drafts for review.",
+    id: "manuscript", legacy: true, label: "Manuscript", description: "Double-spaced 12pt with indented paragraphs and no decoration. Submissions and drafts for review.",
     tokens: { surface: "white", accent: "#1b1b1b", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "tight", corners: "square", tableStyle: "minimal", paragraphStyle: "indented", headingCase: "normal" },
     chart: ["#1b1b1b", "#52525b", "#1d4ed8", "#a1a1aa", "#b45309", "#0f766e"],
   },

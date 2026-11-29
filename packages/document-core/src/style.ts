@@ -2,6 +2,7 @@ import { z } from "zod"
 import { digest } from "./digest"
 import {
   CURRENT_THEME_PRESETS,
+  type StyleTokens,
   DEFAULT_THEME_ID,
   resolveThemeTokens,
   STYLE_REF_SCHEMA,
@@ -17,46 +18,58 @@ import {
 export { STYLE_REF_SCHEMA, type StyleRef }
 
 /**
- * Styles: one named set of design decisions for a document, covering its
- * look (the theme tokens) and its layout (size, leading, margins, columns,
- * numbering, running header and footer). Built-in styles and the ones people
- * save are the same shape.
+ * Styles: how a document looks. A style is its typefaces, text size, line
+ * spacing and color, plus a character of its own (heading treatment, table
+ * rules, corners, paragraph indents, paper) that comes with the style and is
+ * not adjusted piece by piece. Built-in styles and the ones people save are
+ * the same shape.
  *
- * A style decides how a document looks; the document keeps what it says.
- * Title block, header and footer text, watermark, cover page and paper size
- * are never part of a style (paper size follows the printer, not the look).
+ * Page layout is not part of a style: columns, margins, paper, heading
+ * numbering, justification, running header and footer, chapter breaks and
+ * equation numbers belong to the document, as do its title block, header and
+ * footer text and watermark. Applying a style never touches them.
  *
- * Applying a style writes every value into the document's publishing
- * settings (tokens as differences from the built-in preset the style is
- * based on, which never changes once shipped), so a file renders the same on a computer that has never seen the
- * style. `publishing.styleRef` only records where the values came from, for
- * the "Modified" state and "Apply update" in the editor.
+ * Applying a style writes its values into the document's publishing settings
+ * (tokens as differences from the built-in preset the style is based on,
+ * which never changes once shipped), so a file renders the same on a computer
+ * that has never seen the style. `publishing.styleRef` only records where the
+ * values came from, for the "Edited" state and "Apply update" in the editor.
  */
 
 export const HEADING_NUMBERING_OPTIONS = ["off", "1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"] as const
 
+/** The text measures a style sets. Unknown keys (page layout saved by older versions) are dropped. */
 export const STYLE_LAYOUT_SCHEMA = z.object({
   fontSize: z.number().min(8).max(16),
   lineSpacing: z.number().min(0.3).max(1.5),
-  justify: z.boolean(),
-  margin: z.enum(["compact", "normal", "wide"]),
-  columns: z.union([z.literal(1), z.literal(2)]),
-  headingNumbering: z.enum(HEADING_NUMBERING_OPTIONS),
-  chapterBreaks: z.boolean(),
-  equationNumbering: z.boolean(),
-  pageNumbers: z.boolean(),
-  header: z.boolean(),
-  headerSection: z.boolean(),
-  footer: z.boolean(),
-}).strict()
+})
 export type StyleLayout = z.infer<typeof STYLE_LAYOUT_SCHEMA>
 export type StyleLayoutName = keyof StyleLayout
 export const STYLE_LAYOUT_NAMES = Object.keys(STYLE_LAYOUT_SCHEMA.shape) as StyleLayoutName[]
 
-/** What an unset publishing field means: the article layout. */
-export const DEFAULT_STYLE_LAYOUT: StyleLayout = {
-  fontSize: 11, lineSpacing: 0.65, justify: false, margin: "normal", columns: 1, headingNumbering: "off",
-  chapterBreaks: false, equationNumbering: true, pageNumbers: true, header: false, headerSection: false, footer: true,
+/** What an unset publishing field means. */
+export const DEFAULT_STYLE_LAYOUT: StyleLayout = { fontSize: 11, lineSpacing: 0.65 }
+
+/**
+ * Typeface pairings people choose from: body, headings and code, set
+ * together so every choice is a combination that works.
+ */
+export const TYPEFACES = [
+  { id: "latin-modern", label: "Latin Modern", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono" },
+  { id: "source-serif", label: "Source Serif", bodyFont: "source-serif-4", headingFont: "source-serif-4", monoFont: "source-code-pro" },
+  { id: "garamond", label: "Garamond", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro" },
+  { id: "lora", label: "Lora", bodyFont: "lora", headingFont: "lora", monoFont: "ibm-plex-mono" },
+  { id: "serif-inter", label: "Source Serif and Inter", bodyFont: "source-serif-4", headingFont: "inter", monoFont: "jetbrains-mono" },
+  { id: "serif-playfair", label: "Source Serif and Playfair", bodyFont: "source-serif-4", headingFont: "playfair-display", monoFont: "ibm-plex-mono" },
+  { id: "inter", label: "Inter", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono" },
+  { id: "source-sans", label: "Source Sans", bodyFont: "source-sans-3", headingFont: "source-sans-3", monoFont: "source-code-pro" },
+  { id: "plex", label: "IBM Plex", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono" },
+] as const satisfies readonly { id: string; label: string; bodyFont: StyleTokens["bodyFont"]; headingFont: StyleTokens["headingFont"]; monoFont: StyleTokens["monoFont"] }[]
+export type Typeface = (typeof TYPEFACES)[number]
+
+/** The pairing a set of tokens uses, matched on body and heading faces; undefined for a mix no pairing has. */
+export function typefaceOf(tokens: Pick<StyleTokens, "bodyFont" | "headingFont">): Typeface | undefined {
+  return TYPEFACES.find((face) => face.bodyFont === tokens.bodyFont && face.headingFont === tokens.headingFont)
 }
 
 export const STYLE_VALUES_SCHEMA = z.object({
@@ -64,7 +77,7 @@ export const STYLE_VALUES_SCHEMA = z.object({
   base: THEME_ID_SCHEMA,
   tokens: STYLE_TOKENS_SCHEMA,
   layout: STYLE_LAYOUT_SCHEMA,
-}).strict()
+})
 export type StyleValues = z.infer<typeof STYLE_VALUES_SCHEMA>
 
 
@@ -78,14 +91,24 @@ export interface StyleDefinition {
 }
 
 const BUILT_IN_LAYOUTS: Partial<Record<ThemeId, Partial<StyleLayout>>> = {
-  conference: { fontSize: 10, lineSpacing: 0.55, justify: true, margin: "compact", columns: 2, headingNumbering: "1.1" },
-  thesis: { fontSize: 12, lineSpacing: 0.8, justify: true, margin: "wide", headingNumbering: "1.1", chapterBreaks: true, header: true, headerSection: true },
-  manuscript: { fontSize: 12, lineSpacing: 1 },
-  humanities: { fontSize: 12, lineSpacing: 0.65, justify: true, margin: "wide" },
-  report: { headingNumbering: "1.1", header: true },
+  humanities: { fontSize: 12 },
   memo: { fontSize: 10.5 },
-  spec: { fontSize: 10.5, headingNumbering: "1.1.1", header: true, headerSection: true },
-  editorial: { lineSpacing: 0.8, margin: "wide" },
+  spec: { fontSize: 10.5 },
+  editorial: { lineSpacing: 0.8 },
+  // Retired layout recipes keep their text measures; their page layout is in RETIRED_STYLE_PAGE_LAYOUTS.
+  thesis: { fontSize: 12, lineSpacing: 0.8 },
+  manuscript: { fontSize: 12, lineSpacing: 1 },
+  conference: { fontSize: 10, lineSpacing: 0.55 },
+}
+
+/**
+ * The page layout the retired layout recipes used to set. Applying one of
+ * them by name (an older agent or script) still gets it, as page settings.
+ */
+export const RETIRED_STYLE_PAGE_LAYOUTS: Readonly<Record<string, Record<string, unknown>>> = {
+  conference: { columns: 2, margin: "compact", justify: true, headingNumbering: "1.1" },
+  thesis: { margin: "wide", justify: true, headingNumbering: "1.1", chapterBreaks: true, header: true, headerSection: true },
+  manuscript: {},
 }
 
 export const builtInStyleId = (themeId: string) => `builtin:${themeId}`
@@ -120,7 +143,6 @@ export function styleValuesOf(publishing: Publishing | undefined): StyleValues {
     const parsed = STYLE_LAYOUT_SCHEMA.shape[name].safeParse(publishing?.[name])
     if (parsed.success) layout[name] = parsed.data
   }
-  if (publishing?.headingNumbering === undefined) layout.headingNumbering = "off"
   return { base: preset.id as ThemeId, tokens, layout: layout as StyleLayout }
 }
 
@@ -137,10 +159,9 @@ export function styleDifferences(a: StyleValues, b: StyleValues): string[] {
 }
 
 /**
- * The publishing settings with a style applied: every token and layout value
- * written out, the legacy font and accent fields dropped, and `styleRef` set.
- * Fields that belong to the document (paper size, title block, header and
- * footer text, watermark, cover page) are left alone.
+ * The publishing settings with a style applied: its tokens, text size and
+ * line spacing written out, the legacy font and accent fields dropped, and
+ * `styleRef` set. Page layout and everything else the document owns is left alone.
  */
 export function applyStyleValues<T extends Publishing>(publishing: T, values: StyleValues, ref: StyleRef | null): T {
   const next: Publishing = { ...publishing }
@@ -156,8 +177,6 @@ export function applyStyleValues<T extends Publishing>(publishing: T, values: St
   if (Object.keys(style).length > 0) next.style = style
   else delete next.style
   for (const name of STYLE_LAYOUT_NAMES) next[name] = values.layout[name]
-  // Unnumbered headings are stored as an absent field.
-  if (values.layout.headingNumbering === "off") delete next.headingNumbering
   if (ref) next.styleRef = ref
   else delete next.styleRef
   return next as T
@@ -207,7 +226,7 @@ export async function styleRevision(name: string, values: StyleValues): Promise<
  */
 export function stylePublishingPatch(values: StyleValues, ref: StyleRef | null): Record<string, unknown> {
   const applied = applyStyleValues({} as Publishing, values, ref)
-  const patch: Record<string, unknown> = { fontFamily: null, accentColor: null, theme: null, style: null, headingNumbering: null, styleRef: null }
+  const patch: Record<string, unknown> = { fontFamily: null, accentColor: null, theme: null, style: null, styleRef: null }
   return { ...patch, ...applied }
 }
 

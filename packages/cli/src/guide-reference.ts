@@ -52,7 +52,7 @@ or let a coding agent write them for you.
 
      underleaf preview --target file:my-report-1a2b.underleaf --watch
 
-6. Make the PDF (or DOCX, HTML, Markdown, PNG):
+6. Make the PDF (or HTML, Markdown, PNG):
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 

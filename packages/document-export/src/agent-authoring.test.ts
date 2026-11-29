@@ -104,6 +104,9 @@ describe("agent authoring shortcuts", () => {
     expect(removed.publishing).not.toHaveProperty("coverPage")
     expect(apply(state(PAPER), "updatePublishing", { coverPage: { heading: "X" } }).error).toMatch(/Unknown coverPage field "heading"/)
     expect(apply(state(PAPER), "updatePublishing", { coverPage: { variant: "fancy" } }).error).toMatch(/variant/)
+    const logo = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+    expect(apply(state(PAPER), "updatePublishing", { coverPage: { logo } }).state!.publishing.coverPage).toEqual({ logo, enabled: true })
+    expect(apply(state(PAPER), "updatePublishing", { coverPage: { logo: "https://example.com/logo.png" } }).error).toMatch(/coverPage.logo must be/)
   })
 
   it("equations with a negative thin space still convert", () => {

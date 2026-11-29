@@ -8,15 +8,15 @@ import {
   STYLE_VALUES_SCHEMA,
   styleDifferences,
   styleValuesOf,
+  typefaceOf,
 } from "./style"
 import { resolveTheme, SURFACES } from "./theme"
 import { PUBLISHING_SCHEMA } from "./schema"
 
 describe("styles", () => {
-  it("offers only light, valid built-ins, each a different kind of document", () => {
+  it("offers only light, valid built-ins, each a different look; layout recipes are not offered", () => {
     expect(BUILT_IN_STYLES.map((style) => style.id)).toEqual([
-      "builtin:classic", "builtin:conference", "builtin:thesis", "builtin:manuscript", "builtin:humanities",
-      "builtin:report", "builtin:memo", "builtin:spec", "builtin:editorial",
+      "builtin:classic", "builtin:humanities", "builtin:report", "builtin:memo", "builtin:spec", "builtin:editorial",
     ])
     for (const style of BUILT_IN_STYLES) {
       expect(STYLE_VALUES_SCHEMA.safeParse(style.values).success).toBe(true)
@@ -35,24 +35,33 @@ describe("styles", () => {
     expect(inferStyle({}).style.id).toBe("builtin:classic")
   })
 
-  it("applies look and layout, keeps the document's own fields, and round trips", () => {
-    const conference = builtInStyleById("conference")!
-    const before = { paperSize: "us-letter", footerText: "Draft", fontFamily: "Inter", accentColor: "#e11d48", theme: "midnight", watermark: "X" }
-    const after = applyStyleValues(before, conference.values, { id: conference.id, name: conference.name })
-    expect(after).toMatchObject({ paperSize: "us-letter", footerText: "Draft", watermark: "X", theme: "conference", columns: 2, fontSize: 10, headingNumbering: "1.1" })
+  it("applies the look and leaves the page layout and the document's own fields alone", () => {
+    const humanities = builtInStyleById("humanities")!
+    const before = { paperSize: "us-letter", columns: 2, margin: "compact", headingNumbering: "1.1", justify: true, footerText: "Draft", fontFamily: "Inter", accentColor: "#e11d48", theme: "midnight", watermark: "X" }
+    const after = applyStyleValues(before, humanities.values, { id: humanities.id, name: humanities.name })
+    expect(after).toMatchObject({ paperSize: "us-letter", columns: 2, margin: "compact", headingNumbering: "1.1", justify: true, footerText: "Draft", watermark: "X", theme: "humanities", fontSize: 12 })
     expect(after).not.toHaveProperty("fontFamily")
     expect(after).not.toHaveProperty("accentColor")
     expect(PUBLISHING_SCHEMA.safeParse(after).success).toBe(true)
-    expect(styleDifferences(styleValuesOf(after), conference.values)).toEqual([])
-    expect(inferStyle(after)).toMatchObject({ style: { id: "builtin:conference" }, known: true })
+    expect(styleDifferences(styleValuesOf(after), humanities.values)).toEqual([])
+    expect(inferStyle(after)).toMatchObject({ style: { id: "builtin:humanities" }, known: true })
   })
 
-  it("stores unnumbered headings as an absent field and Classic as no theme", () => {
+  it("stores Classic as no theme and no token overrides", () => {
     const classic = builtInStyleById("classic")!
-    const after = applyStyleValues({ theme: "thesis", headingNumbering: "1.1" }, classic.values, null)
+    const after = applyStyleValues({ theme: "memo", style: { accent: "#7c3aed" } }, classic.values, null)
     expect(after).not.toHaveProperty("theme")
-    expect(after).not.toHaveProperty("headingNumbering")
     expect(after).not.toHaveProperty("style")
+  })
+
+  it("loads styles saved with page layout by older versions, dropping the layout", () => {
+    const old = { ...builtInStyleById("memo")!.values, layout: { fontSize: 10.5, lineSpacing: 0.65, columns: 2, margin: "wide" } }
+    const parsed = STYLE_VALUES_SCHEMA.parse(old)
+    expect(parsed.layout).toEqual({ fontSize: 10.5, lineSpacing: 0.65 })
+  })
+
+  it("offers typeface pairings that cover every built-in style", () => {
+    for (const style of BUILT_IN_STYLES) expect(typefaceOf(style.values.tokens)).toBeDefined()
   })
 
   it("counts changes from the style as modifications", () => {
@@ -63,9 +72,11 @@ describe("styles", () => {
   })
 
   it("matches documents from before styles to the nearest built-in", () => {
-    // The old conference page template on the default theme.
+    // The old conference page template on the default theme: Classic, with its layout as changes.
     const old = { columns: 2, fontSize: 10, margin: "compact", lineSpacing: 0.55, justify: true, headingNumbering: "1.1" }
-    expect(inferStyle(old).style.id).toBe("builtin:conference")
+    expect(inferStyle(old).style.id).toBe("builtin:classic")
+    // A document that applied the retired Conference style still names it and renders as before.
+    expect(inferStyle({ theme: "conference", columns: 2, styleRef: { id: "builtin:conference", name: "Conference" } })).toMatchObject({ style: { id: "builtin:conference" }, known: true })
     // A retired dark theme stays itself and keeps rendering as it did.
     expect(inferStyle({ theme: "midnight" }).style.id).toBe("builtin:midnight")
     expect(resolveTheme({ theme: "midnight" }).dark).toBe(true)

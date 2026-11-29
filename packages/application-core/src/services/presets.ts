@@ -1,7 +1,7 @@
 import { OPERATION_ENVELOPE_SCHEMA, AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import type { OperationResult } from "@underleaf/contracts/agent/results"
 import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/agent/targets"
-import { BUILT_IN_STYLES, currentBuiltInStyle, stylePublishingPatch, type StyleDefinition } from "@underleaf/document-core/style"
+import { BUILT_IN_STYLES, builtInStyleById, currentBuiltInStyle, RETIRED_STYLE_PAGE_LAYOUTS, stylePublishingPatch, type StyleDefinition } from "@underleaf/document-core/style"
 import type { OperationActor } from "../ports/documents"
 import type { DocumentOperationService } from "./operations"
 import { ApplicationServiceError } from "./errors"
@@ -16,9 +16,15 @@ const MARGIN_PRESETS = [
 const RETIRED_PRESET_IDS: Readonly<Record<string, string>> = { article: "classic" }
 
 /**
- * Margin presets plus every built-in style. A style sets the whole look and
- * layout (fonts, colors, size, columns, numbering); the document keeps its
- * paper size, title block, header and footer text and watermark.
+ * Layout recipes that used to be offered as styles. People set columns,
+ * chapter breaks and spacing as page controls instead, so these are not
+ * listed, but an agent (or an old script) that names one still gets it.
+ */
+const RETIRED_LAYOUT_STYLES: ReadonlySet<string> = new Set(["conference", "thesis", "manuscript"])
+
+/**
+ * Margin presets plus every built-in style. A style sets the look (fonts,
+ * text size, line spacing, color); page layout stays with the document.
  */
 export const PUBLISHING_PRESETS: readonly { id: string; label: string; description: string; publishing: Record<string, unknown> }[] = [
   ...MARGIN_PRESETS,
@@ -50,10 +56,14 @@ export async function applyPublishingPreset(
   const id = RETIRED_PRESET_IDS[request.presetId] ?? request.presetId
   let publishing = PUBLISHING_PRESETS.find((preset) => preset.id === id)?.publishing
   if (!publishing) {
-    const builtIn = currentBuiltInStyle(id)
+    const builtIn = currentBuiltInStyle(id) ?? (RETIRED_LAYOUT_STYLES.has(id) ? builtInStyleById(id) : undefined)
     const saved = !builtIn && id.startsWith("user:") ? await resolveSavedStyle?.(id) : undefined
     const style = builtIn ?? saved
-    if (style) publishing = stylePublishingPatch(style.values, { id: style.id, name: style.name, ...(saved?.revision ? { revision: saved.revision } : {}) })
+    if (style) publishing = {
+      ...stylePublishingPatch(style.values, { id: style.id, name: style.name, ...(saved?.revision ? { revision: saved.revision } : {}) }),
+      // A retired layout recipe named on purpose still sets the page as it used to.
+      ...(builtIn && RETIRED_LAYOUT_STYLES.has(id) ? RETIRED_STYLE_PAGE_LAYOUTS[id] : {}),
+    }
   }
   if (!publishing) throw new ApplicationServiceError("INVALID_INPUT", `Unknown preset or style '${request.presetId}'. List them with 'underleaf presets list'.`)
   const envelope = OPERATION_ENVELOPE_SCHEMA.safeParse({

@@ -120,10 +120,6 @@ export const Analytics = {
     trackEvent("export_pdf")
   },
 
-  exportDocx(): void {
-    trackEvent("export_docx")
-  },
-
   exportBlock(format: "png" | "svg", blockType: string): void {
     trackEvent("export_block", { format, block_type: blockType })
   },

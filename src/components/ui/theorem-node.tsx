@@ -59,7 +59,7 @@ export function TheoremElement(props: PlateElementProps) {
           onChange={(event) => setTitle(event.target.value)}
         />
         <Select value={kind} onValueChange={(next) => { if (next) setKind(next as TheoremKind); }}>
-          <SelectTrigger size="sm" aria-label="Theorem kind" className={cn('h-6 gap-1 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted', quiet)}>
+          <SelectTrigger data-underleaf-ui size="sm" aria-label="Theorem kind" className={cn('h-6 gap-1 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted', quiet)}>
             <SelectValue>{THEOREM_NAMES[kind]}</SelectValue>
           </SelectTrigger>
           <SelectContent align="end">

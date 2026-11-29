@@ -12,6 +12,7 @@ import {
 } from '@underleaf/document-core/entry';
 import { EntryPreview, problemNumberOf } from '@underleaf/document-export/entry-element-static';
 import { Check, PencilSimpleIcon, Plus, Trash2 } from '@/components/ui/icons';
+import { createEditKit } from '@/components/ui/edit-in-place';
 import { cn } from '@/lib/utils';
 
 type NodeRecord = Record<string, unknown>;
@@ -254,6 +255,36 @@ export function EntryElement(props: PlateElementProps) {
   }, [editing]);
 
   const open = () => { if (!readOnly) setEditing(true); };
+
+  if (definition.inPlace) {
+    // Whole-page kinds (resume, invoice) are edited where they are printed: click the text and type.
+    const kit = createEditKit({
+      id,
+      readOnly,
+      read: () => {
+        const path = at();
+        return (path ? editor.api.node(path)?.[0] as NodeRecord | undefined : undefined) ?? element;
+      },
+      write: (key, value) => {
+        const path = at();
+        if (!path) return;
+        if (value === undefined) editor.tf.unsetNodes(key, { at: path });
+        else editor.tf.setNodes({ [key]: value } as Partial<NodeRecord>, { at: path });
+      },
+    });
+    return (
+      <PlateElement
+        {...props}
+        className={cn('group/entry my-3', props.className)}
+        attributes={{ ...props.attributes, contentEditable: false, 'data-entry-kind': kind } as typeof props.attributes}
+      >
+        <div contentEditable={false}>
+          <EntryPreview entry={element} edit={kit} />
+        </div>
+        {props.children}
+      </PlateElement>
+    );
+  }
 
   const renderField = (field: EntryFieldDefinition) => {
     const label = <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{field.label}</span>;

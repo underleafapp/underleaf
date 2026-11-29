@@ -15,7 +15,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): Presets, publishing settings, fonts and templates
 - [Images and bibliography](#assets): Add images, read them back, import BibTeX
-- [Render and export](#render): PDF, PNG, DOCX, HTML, Markdown and LaTeX source
+- [Render and export](#render): PDF, PNG, HTML, Markdown, web pages, slides and email
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Exit codes and troubleshooting](#errors): What a failure means and what to do
@@ -68,7 +68,7 @@ or let a coding agent write them for you.
 
      underleaf preview --target file:my-report-1a2b.underleaf --watch
 
-6. Make the PDF (or DOCX, HTML, Markdown, PNG):
+6. Make the PDF (or HTML, Markdown, PNG):
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
@@ -333,11 +333,13 @@ Presets, publishing settings, fonts and templates. In the terminal: `underleaf g
 
 ````text
   underleaf styles list
-  underleaf styles apply --target <t> --style conference <revision flags>
-A style sets fonts, colors, size, spacing, columns and numbering together:
-classic, conference, thesis, manuscript, humanities, report, memo, spec, editorial,
-plus any you saved in the editor (user:<id>). Paper size, the title block,
-header and footer text and the watermark stay with the document.
+  underleaf styles apply --target <t> --style humanities <revision flags>
+A style sets the look: typefaces, text size, line spacing and color:
+classic, humanities, report, memo, spec, editorial, plus any you saved in the
+editor (user:<id>). Paper size, the title block, header and footer text and the
+watermark stay with the document. Page layout is set on its own with
+'publishing set': columns 2 for a two-column paper, chapterBreaks true to
+start each h1 on a new page, lineSpacing 1 for double spacing.
 'presets apply' also takes compact, normal or wide to change only the margins.
 
   underleaf publishing get --target <t>
@@ -384,30 +386,21 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
 
 ## Render and export
 
-PDF, PNG, DOCX, HTML, Markdown and LaTeX source. In the terminal: `underleaf guide render`.
+PDF, PNG, HTML, Markdown, web pages, slides and email. In the terminal: `underleaf guide render`.
 
 ````text
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
-  underleaf export --target <t> --format docx --out report.docx
-  underleaf render --target <t> --format latex --out paper-latex.zip
+  underleaf export --target <t> --format markdown --out report.md
 
   underleaf export --target <t> --format web --out report.html     # responsive page, themed, with outline
   underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
   underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
-Formats: pdf, png, html, markdown, docx, latex, web, slides, email ('underleaf formats list').
+Formats: pdf, png, html, markdown, web, slides, email ('underleaf formats list').
 Every format exports offline with no limits. --overwrite replaces an
 existing output file.
 
-LaTeX source (for journals that ask for it): --format latex writes one .zip with
-main.tex, references.bib (when the document has a bibliography) and figures/
-(images, plus charts, diagrams and drawings as PNG). Build with pdflatex main,
-bibtex main, pdflatex main twice. BibTeX with natbib is used because journals ask
-for a BibTeX .bbl; the style is a stock .bst, so swap in the venue's own. The
-mapping: conference template is a two-column article, thesis is a report. Math is
-the stored LaTeX (checked first; unsafe TeX is written as text). Anything with no
-LaTeX form (record blocks, embedded media) is a visible '% UNDERLEAF: ... omitted'
-comment plus a diagnostic naming the block. Fonts and line spacing are not exported.
+Word (DOCX) and LaTeX export are switched off for now.
 
 Without --out or --wait a render returns a job ID right away:
   underleaf jobs status --job-id <id>

@@ -88,6 +88,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               <TabsTrigger
                 key={candidate.id}
                 value={candidate.id}
+                data-tour={`panel-tab-${candidate.id}`}
                 className="h-full rounded-full border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
               >
                 {candidate.label}

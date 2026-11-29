@@ -25,6 +25,7 @@ export function DocumentTitle({ className, editable }: { className?: string; edi
     return (
       <input
         aria-label="Document name"
+        data-tour="title"
         autoFocus
         value={draft}
         onFocus={(event) => event.currentTarget.select()}
@@ -41,6 +42,7 @@ export function DocumentTitle({ className, editable }: { className?: string; edi
 
   return (
     <span
+      data-tour="title"
       title={editable ? 'Double-click to rename' : undefined}
       onDoubleClick={editable ? () => setDraft(title) : undefined}
       className={cn(className, 'truncate select-none', editable ? 'cursor-text [-webkit-app-region:no-drag]' : 'pointer-events-none')}

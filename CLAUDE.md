@@ -19,7 +19,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 - `contracts`: runtime-neutral Zod schemas and error codes shared by every layer.
 - `document-core`: pure document model and operations (authoring, numbering, bibliography, drawing shapes).
-- `document-export`: headless Plate kit, the Underleaf Markdown codec, the print renderer (`src/print/`), DOCX and chart serialization.
+- `document-export`: headless Plate kit, the Underleaf Markdown codec, the print renderer (`src/print/`) and chart serialization (plus DOCX and LaTeX serializers that are switched off; see AGENTS.md).
 - `application-core`: operation services and ports that `runtime-node` wires up.
 - `live-room`: the in-process Yjs room between a file and its editor tabs.
 - `runtime-node`: the Node runtime behind the CLI and MCP (local files, history, render, the `underleaf open` server with the home screen, Agent panel, inline AI and telemetry settings).

@@ -41,7 +41,7 @@ import {
   insertInlineElement,
 } from '@/components/editor/transforms';
 import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
-import { ENTRY_INSERT_ICONS, ENTRY_INSERT_ORDER } from '@/components/ui/entry-insert-items';
+import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
 
 import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
 
@@ -160,7 +160,7 @@ export const insertGroups: Group[] = [
       },
       {
         icon: <Columns3Icon />,
-        label: '3 columns',
+        label: 'Side by side',
         value: 'action_three_columns',
       },
       {
@@ -191,9 +191,9 @@ export const insertGroups: Group[] = [
       },
     })),
   },
-  {
-    group: 'Components',
-    items: ENTRY_INSERT_ORDER.map((kind) => ({
+  ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
+    group,
+    items: kinds.map((kind) => ({
       icon: ENTRY_INSERT_ICONS[kind],
       label: ENTRY_KIND_DEFINITIONS[kind].name,
       value: `entry:${kind}`,
@@ -201,7 +201,7 @@ export const insertGroups: Group[] = [
         insertBlock(editor, value);
       },
     })),
-  },
+  })),
   {
     group: 'Inline',
     items: [
@@ -225,7 +225,7 @@ export const insertGroups: Group[] = [
       {
         focusEditor: false,
         icon: <RadicalIcon />,
-        label: 'Inline Equation',
+        label: 'Inline equation',
         value: KEYS.inlineEquation,
       },
     ].map((item) => ({

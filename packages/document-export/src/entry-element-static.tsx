@@ -11,6 +11,7 @@ import {
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
+import { InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
 
 /**
  * The rendered look of a record block, shared by the editor (where clicking
@@ -184,8 +185,10 @@ function Timeline({ entry }: { entry: Entry }) {
       {caption}
       <div style={{ position: "relative", marginLeft: "0.35em" }}>
         {milestones.map((item, index) => (
-          <div key={index} style={{ ...keep, position: "relative", paddingLeft: "1.4em", paddingBottom: index < milestones.length - 1 ? "0.8em" : 0, borderLeft: index < milestones.length - 1 ? `1.5pt solid ${accent}` : "1.5pt solid transparent" }}>
-            <span style={{ position: "absolute", left: "-0.4em", top: "0.3em", width: "0.65em", height: "0.65em", borderRadius: "50%", background: accent, boxShadow: "0 0 0 2pt var(--ul-bg, white)" }} />
+          <div key={index} style={{ ...keep, position: "relative", paddingLeft: "1.4em", paddingBottom: index < milestones.length - 1 ? "0.8em" : 0 }}>
+            {/* The line runs from this dot's center to the next one's. */}
+            {index < milestones.length - 1 ? <span style={{ position: "absolute", left: 0, top: "0.62em", bottom: "-0.62em", width: "1.5pt", marginLeft: "-0.75pt", background: accent }} /> : null}
+            <span style={{ position: "absolute", left: "-0.325em", top: "0.3em", width: "0.65em", height: "0.65em", borderRadius: "50%", background: accent }} />
             <div style={{ fontSize: "0.85em", fontWeight: 600, color: accent, lineHeight: 1.3 }}>{item.date}</div>
             <div style={{ whiteSpace: "pre-line" }}>{item.event}</div>
           </div>
@@ -257,7 +260,8 @@ export function problemNumberOf(children: unknown, id: unknown): number | undefi
   return undefined
 }
 
-export function EntryPreview({ entry, problemNumber }: { entry: Entry; problemNumber?: number }) {
+/** One record block's look. `edit` (editor only) makes the whole-page kinds editable in place. */
+export function EntryPreview({ entry, problemNumber, edit = STATIC_EDIT_KIT }: { entry: Entry; problemNumber?: number; edit?: EntryEditKit }) {
   const kind = entryKindOf(entry)
   const boxed = kind === "problem" && entryVariantOf(entry) === "boxed"
   const style: CSSProperties = boxed ? { border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", borderRadius: 4, padding: "0.7em 0.9em" } : {}
@@ -272,6 +276,8 @@ export function EntryPreview({ entry, problemNumber }: { entry: Entry; problemNu
     case "timeline": body = <Timeline entry={entry} />; break
     case "memo": body = <Memo entry={entry} />; break
     case "signature": body = <Signatures entry={entry} />; break
+    case "resume": body = <ResumePage entry={entry} kit={edit} />; break
+    case "invoice": body = <InvoicePage entry={entry} kit={edit} />; break
   }
   return <div data-entry-kind={kind} style={style}>{body}</div>
 }

@@ -33,7 +33,7 @@ import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
 import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
-import { ENTRY_INSERT_ICONS, ENTRY_INSERT_KEYWORDS, ENTRY_INSERT_ORDER } from '@/components/ui/entry-insert-items';
+import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_INSERT_KEYWORDS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
 
 import {
   insertBlock,
@@ -173,9 +173,9 @@ const itemSets: SlashItemSet[] = [
       },
     })),
   },
-  {
-    group: 'Components',
-    items: ENTRY_INSERT_ORDER.map((kind) => ({
+  ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
+    group,
+    items: kinds.map((kind) => ({
       icon: ENTRY_INSERT_ICONS[kind],
       keywords: ENTRY_INSERT_KEYWORDS[kind],
       label: ENTRY_KIND_DEFINITIONS[kind].name,
@@ -184,7 +184,7 @@ const itemSets: SlashItemSet[] = [
         insertBlock(editor, value, { upsert: true });
       },
     })),
-  },
+  })),
   {
     group: 'Academic',
     items: [
@@ -219,8 +219,8 @@ const itemSets: SlashItemSet[] = [
     items: [
       {
         icon: <Columns3Icon className="size-4" />,
-        keywords: ['columns', 'column', 'grid', 'split', 'layout'],
-        label: 'Columns',
+        keywords: ['side by side', 'columns', 'column', 'split', 'layout'],
+        label: 'Side by side',
         value: 'action_three_columns',
       },
       {
@@ -249,7 +249,7 @@ const itemSets: SlashItemSet[] = [
         focusEditor: false,
         icon: <RadicalIcon className="size-4" />,
         keywords: ['math', 'latex', 'inline', 'formula', '$'],
-        label: 'Inline math',
+        label: 'Inline equation',
         value: KEYS.inlineEquation,
       },
       {

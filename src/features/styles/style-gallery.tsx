@@ -88,7 +88,7 @@ export function StyleGallery({ trigger, documentStyle, onSaveCurrent, onRename }
             current && 'outline-2 outline-brand outline-solid hover:translate-y-0',
           )}
         >
-          <StyleThumbnail values={style.values} paperSize={publishing.paperSize} width={TILE_WIDTH} />
+          <StyleThumbnail values={style.values} page={publishing} width={TILE_WIDTH} />
         </button>
         <div className="flex min-w-0 items-center gap-1">
           {current && <CheckIcon className="size-3 shrink-0 text-brand" weight="bold" />}

@@ -5,11 +5,12 @@ import { createPlateEditor, ParagraphPlugin, Plate } from 'platejs/react';
 import { dockShift, EditorDock } from '@/components/editor-dock';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 
-function renderDock(readOnly: boolean) {
+function renderDock(readOnly: boolean, value: unknown[] = [{ id: 'a', type: 'p', children: [{ text: 'x' }] }], caret?: number[]) {
   const editor = createPlateEditor({
     plugins: [ParagraphPlugin],
-    value: [{ id: 'a', type: 'p', children: [{ text: 'x' }] }] as never,
+    value: value as never,
   });
+  if (caret) editor.tf.select({ path: caret, offset: 0 });
   return render(
     <TooltipProvider>
       <Plate editor={editor} readOnly={readOnly}>
@@ -27,6 +28,29 @@ describe('EditorDock', () => {
     expect(dock!.className).toContain('print:hidden');
     expect(screen.getByRole('toolbar', { name: 'Editing toolbar' })).toBeInTheDocument();
     expect(screen.getAllByRole('button').length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('offers text style, marks and lists in a paragraph, and keeps the rest in More', () => {
+    renderDock(false, undefined, [0, 0]);
+    expect(screen.getByRole('button', { name: /^Text/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bold/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Underline/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
+  });
+
+  it('hides text tools where they do not apply, such as a code block', () => {
+    renderDock(false, [{ id: 'c', type: 'code_block', children: [{ type: 'code_line', children: [{ text: 'x' }] }] }], [0, 0, 0]);
+    expect(screen.queryByRole('button', { name: /Bold/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Text/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
+  });
+
+  it('keeps marks but not the text style picker inside a table cell', () => {
+    const table = { id: 't', type: 'table', children: [{ type: 'tr', children: [{ type: 'td', children: [{ type: 'p', children: [{ text: 'x' }] }] }] }] };
+    renderDock(false, [table], [0, 0, 0, 0, 0]);
+    expect(screen.getByRole('button', { name: /Bold/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Text/ })).toBeNull();
   });
 
   it('is hidden when the editor is read-only', () => {

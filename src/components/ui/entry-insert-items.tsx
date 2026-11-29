@@ -7,6 +7,8 @@ import {
   GraduationCap,
   IdentificationCardIcon,
   PathIcon,
+  ReadCvLogoIcon,
+  ReceiptIcon,
   RocketLaunchIcon,
   SignatureIcon,
   TrendUpIcon,
@@ -23,6 +25,8 @@ export const ENTRY_INSERT_ICONS: Record<EntryKind, React.ReactNode> = {
   timeline: <PathIcon className="size-4" />,
   memo: <EnvelopeSimpleIcon className="size-4" />,
   signature: <SignatureIcon className="size-4" />,
+  resume: <ReadCvLogoIcon className="size-4" />,
+  invoice: <ReceiptIcon className="size-4" />,
 };
 
 export const ENTRY_INSERT_KEYWORDS: Record<EntryKind, string[]> = {
@@ -35,7 +39,12 @@ export const ENTRY_INSERT_KEYWORDS: Record<EntryKind, string[]> = {
   timeline: ['timeline', 'milestones', 'roadmap', 'schedule', 'history', 'dates'],
   memo: ['memo', 'letter', 'to', 'from', 'subject', 'header', 'memorandum'],
   signature: ['signature', 'sign', 'signatures', 'contract', 'agreement', 'approval'],
+  resume: ['resume', 'cv', 'curriculum vitae', 'jobs', 'experience', 'education', 'page'],
+  invoice: ['invoice', 'bill', 'receipt', 'quote', 'estimate', 'payment', 'page'],
 };
 
-/** Components first (they suit any report or letter), then the resume and homework records. */
-export const ENTRY_INSERT_ORDER: readonly EntryKind[] = ['stats', 'timeline', 'memo', 'signature', 'contact', 'experience', 'education', 'project', 'problem'];
+/** Blocks that fit into any report, letter or paper. */
+export const ENTRY_COMPONENT_ORDER: readonly EntryKind[] = ['stats', 'timeline', 'memo', 'signature', 'problem'];
+
+/** Whole pages, edited in place (the cover page, a document setting, is offered beside them). */
+export const ENTRY_PAGE_ORDER: readonly EntryKind[] = ['resume', 'invoice'];

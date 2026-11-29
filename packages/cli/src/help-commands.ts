@@ -89,8 +89,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "layout",
   },
   "presets apply": {
-    summary: "Apply a margin preset, or a style (look and layout together).",
-    examples: [`underleaf presets apply ${T} --preset conference --file-digest <fileDigest>`],
+    summary: "Apply a margin preset, or a style (typefaces, size, spacing and color).",
+    examples: [`underleaf presets apply ${T} --preset humanities --file-digest <fileDigest>`],
     guide: "layout",
   },
   "styles list": {
@@ -304,8 +304,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "import",
   },
   export: {
-    summary: "Export a document to PDF, PNG, HTML, Markdown, DOCX or LaTeX (same as render).",
-    examples: [`underleaf export ${T} --format docx --out report.docx`],
+    summary: "Export a document to PDF, PNG, HTML, Markdown, a web page, slides or email (same as render).",
+    examples: [`underleaf export ${T} --format markdown --out report.md`],
     guide: "render",
   },
   render: {
@@ -313,8 +313,6 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     description: "With --out or --wait it waits and writes the file; otherwise it prints a job ID straight away. --watch keeps <name>.pdf beside a local file up to date until you press Ctrl+C.",
     examples: [
       `underleaf render ${T} --out report.pdf`,
-      `underleaf render ${T} --format docx --out report.docx`,
-      `underleaf render ${T} --format latex --out paper-latex.zip`,
       `underleaf render ${T} --format html --out report.html --overwrite`,
       `underleaf render ${T} --watch`,
     ],

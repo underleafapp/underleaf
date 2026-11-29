@@ -4,7 +4,8 @@ import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md
 import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
 import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from "./replace-text"
 import { applyStylePatch, DEFAULT_THEME_ID, styleIssues } from "@underleaf/document-core/theme"
-import { applyStyleValues, builtInStyleById } from "@underleaf/document-core/style"
+import { applyStyleValues, builtInStyleById, RETIRED_STYLE_PAGE_LAYOUTS } from "@underleaf/document-core/style"
+import { safeCoverLogo } from "./print/print-front"
 
 /**
  * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
@@ -66,11 +67,13 @@ function nativeFor(
       const issues = styleIssues(theme === undefined ? current.theme : theme, style === undefined ? undefined : style)
       if (issues.length > 0) return { ok: false, error: issues.map((issue) => issue.message).join(" ") }
     }
-    // Switching theme applies that whole style (look and layout) and records it; tokens then merge on top.
+    // Switching theme applies that style and records it; tokens then merge on top.
     let themed = current
     if (theme !== undefined) {
       const definition = builtInStyleById(typeof theme === "string" ? theme : DEFAULT_THEME_ID)
       themed = definition ? applyStyleValues(current, definition.values, { id: definition.id, name: definition.name }) : applyStylePatch(current, { theme: theme as string | null })
+      // A retired layout recipe named on purpose still sets the page as it used to.
+      if (definition && typeof theme === "string" && RETIRED_STYLE_PAGE_LAYOUTS[theme]) themed = { ...themed, ...RETIRED_STYLE_PAGE_LAYOUTS[theme] }
     }
     if (style !== undefined) themed = applyStylePatch(themed, { style: style as Record<string, unknown> | null })
     const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}), ...(coverPage ? { coverPage } : {}) }
@@ -216,7 +219,7 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
 
 /** Drop null, blank and empty-list fields so a partial update can remove them, and the result still validates. */
 const COVER_TEXT_FIELDS = ["title", "author", "subject", "date", "college", "registrationNumber", "fontFamily"]
-const COVER_PAGE_HINT = 'coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: "centered"|"minimal"|"academic", fontFamily?}; null removes the cover.'
+const COVER_PAGE_HINT = 'coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: "centered"|"minimal"|"academic", fontFamily?, logo?: "data:image/png;base64,..."}; null removes the cover.'
 
 /** Reject cover fields the renderer would silently ignore. */
 function coverPageIssue(cover: Record<string, unknown>): string | undefined {
@@ -225,6 +228,7 @@ function coverPageIssue(cover: Record<string, unknown>): string | undefined {
     if (COVER_TEXT_FIELDS.includes(key)) { if (typeof value !== "string") return `coverPage.${key} must be a string. ${COVER_PAGE_HINT}`; continue }
     if (key === "enabled") { if (typeof value !== "boolean") return `coverPage.enabled must be true or false. ${COVER_PAGE_HINT}`; continue }
     if (key === "variant") { if (value !== "centered" && value !== "minimal" && value !== "academic") return `coverPage.variant must be centered, minimal or academic. ${COVER_PAGE_HINT}`; continue }
+    if (key === "logo") { if (!safeCoverLogo(value)) return `coverPage.logo must be a PNG, JPEG, WebP, GIF or SVG image as a base64 data URL under 4 MB. ${COVER_PAGE_HINT}`; continue }
     if (key === "lines") {
       if (!Array.isArray(value) || !value.every((line) => isRecord(line) && typeof line.label === "string" && typeof line.value === "string")) return `coverPage.lines must be a list of {label, value} strings. ${COVER_PAGE_HINT}`
       continue

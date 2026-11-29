@@ -31,7 +31,8 @@ export function withChange(values: StyleValues, change: StyleChange): StyleValue
 }
 
 /**
- * The document's style and what has changed since it was applied. Every edit
+ * The document's style and what has changed since it was applied (its
+ * typefaces, size, spacing or color; page layout is not part of a style). Every edit
  * in the Style tab goes through `change`, so the stored settings always have
  * one shape: the style's values written out, plus the reference.
  */
@@ -45,8 +46,9 @@ export function useDocumentStyle() {
     const { style, ref, known } = inferStyle(publishing, saved);
     const changed = new Set(styleDifferences(values, style.values));
     const library = saved.find((candidate) => candidate.id === style.id);
-    // A saved style edited since this document took it on.
-    const outdated = Boolean(library && ref.revision && library.revision !== ref.revision);
+    // A saved style edited since this document took it on. A new revision alone is not enough:
+    // a style saved by an older version gets one when its page layout is dropped, though its look is the same.
+    const outdated = Boolean(library && ref.revision && library.revision !== ref.revision && changed.size > 0);
     return { values, style, ref, known, changed, outdated };
   }, [publishing, saved]);
 
@@ -54,21 +56,12 @@ export function useDocumentStyle() {
 
   return {
     ...state,
-    /** Change some primitives; the document keeps following its style, now modified. */
+    /** Change part of the look; the document keeps following its style, now edited. */
     change: (change: StyleChange) => write((previous) => {
       const current = styleValuesOf(previous);
       return applyStyleValues(previous, withChange(current, change), storedStyleRef(previous) ?? inferStyle(previous, saved).ref);
     }),
-    /** Put one primitive (`tokens.accent`, `layout.fontSize`) back to the style's value. */
-    reset: (key: string) => {
-      const [group, name] = key.split('.') as ['tokens' | 'layout', string];
-      state.changed.has(key) && write((previous) => {
-        const current = styleValuesOf(previous);
-        const next = { ...current, [group]: { ...current[group], [name]: (state.style.values[group] as Record<string, unknown>)[name] } } as StyleValues;
-        return applyStyleValues(previous, next, storedStyleRef(previous) ?? state.ref);
-      });
-    },
-    /** Take on a style whole; the document's own fields stay. */
+    /** Take on a style; the page layout and the document's own fields stay. */
     apply: (style: StyleDefinition) => write((previous) => applyStyleValues(previous, style.values, refFor(style))),
     /** Drop every change made since the style was applied. */
     revert: () => write((previous) => applyStyleValues(previous, state.style.values, state.ref)),

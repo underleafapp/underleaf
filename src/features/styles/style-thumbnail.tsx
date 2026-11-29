@@ -13,8 +13,8 @@ const PARAGRAPHS = [
   'We expect the trend to hold through the dry season, though the north site needs a second probe before we can say so with confidence.',
 ];
 
-function headingNumber(scheme: StyleValues['layout']['headingNumbering'], level: 1 | 2, index: number): string {
-  if (scheme === 'off') return '';
+function headingNumber(scheme: string | undefined, level: 1 | 2, index: number): string {
+  if (!scheme) return '';
   const first = scheme[0] === 'I' ? ['I', 'II', 'III'][index - 1]! : scheme[0] === 'a' ? 'abc'[index - 1]! : String(index);
   if (level === 1) return first;
   return scheme.includes('.') ? `${first}.1` : '';
@@ -22,19 +22,24 @@ function headingNumber(scheme: StyleValues['layout']['headingNumbering'], level:
 
 /**
  * A style as a small page: sample text set with the real print stylesheet at
- * full size, then scaled down, so columns, leading, indents, heading
- * decoration and table rules show as they will print.
+ * full size, then scaled down, so typefaces, leading, indents, heading
+ * treatment and table rules show as they will print, on this document's own
+ * page layout (paper, columns, numbering).
  */
-export const StyleThumbnail = memo(function StyleThumbnail({ values, paperSize, width, className }: {
+export const StyleThumbnail = memo(function StyleThumbnail({ values, page, width, className }: {
   values: StyleValues;
-  /** The document's paper, so the page keeps its proportions. */
-  paperSize?: string;
+  /** The document's publishing settings: the page layout the style is shown on. */
+  page?: PublishingSettings;
   /** Rendered width in px. */
   width: number;
   className?: string;
 }) {
   const scope = `ul-thumb-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const publishing = useMemo(() => applyStyleValues({ ...(paperSize ? { paperSize } : {}) } as PublishingSettings, values, null), [values, paperSize]);
+  const publishing = useMemo(() => {
+    // Only the page layout comes from the document; its cover, title block and watermark would just be noise here.
+    const { coverPage: _cover, frontMatter: _front, watermark: _mark, ...layout } = (page ?? {}) as PublishingSettings & Record<string, unknown>;
+    return applyStyleValues(layout as PublishingSettings, values, null);
+  }, [values, page]);
   const geometry = sheetGeometry(publishing);
   const css = useMemo(() => {
     const parts = buildPrintCssParts(publishing, { title: 'Sample', hasCover: false }, '&');
@@ -42,7 +47,7 @@ export const StyleThumbnail = memo(function StyleThumbnail({ values, paperSize, 
     return `.${scope} { ${parts.variables} ${parts.rootDeclarations} ${parts.content} .ul-body { column-fill: balance; } }`;
   }, [publishing, scope]);
   const scale = width / geometry.widthPx;
-  const { layout } = values;
+  const layout = { fontSize: values.layout.fontSize, headingNumbering: publishing.headingNumbering, header: publishing.header === true, headerSection: publishing.headerSection === true, pageNumbers: publishing.pageNumbers !== false };
   const number = (level: 1 | 2, index: number) => {
     const label = headingNumber(layout.headingNumbering, level, index);
     return label ? <span className="ul-heading-number">{label}</span> : null;

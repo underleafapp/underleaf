@@ -2,6 +2,8 @@
 
 Status: built (2026-11-29). Differences from the first proposal are noted inline; export/import of style files is in, the paper-size and warm-grey ideas were dropped.
 
+> **Revised 2026-11-29.** The first build exposed every token in five groups and folded page layout into styles. That was too much. Now a style is the look only (typeface pairing, size, line spacing, color, plus a character that isn't adjusted piece by piece), page layout belongs to the document, and the Style tab has four style controls and a Page section. Conference, Thesis and Manuscript are retired as styles (they were page layouts). The sections below describe the first build; AGENTS.md has the current model.
+
 ## What is wrong today
 
 I rendered the same one-page report in all eight styles. What they show:

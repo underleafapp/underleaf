@@ -45,7 +45,7 @@ export const AGENT_AUTHORING_OPERATIONS: ReadonlySet<string> = new Set([
   "setTableCellContent", "insertTableRow", "insertTableColumn", "setPublishing",
 ])
 
-export const STYLE_HINT = `The theme sets the look: use updatePublishing with theme (${CURRENT_THEME_IDS.join(", ")}) or style tokens instead.`
+export const STYLE_HINT = `The theme sets the look: use updatePublishing with theme (${CURRENT_THEME_IDS.join(", ")}) or its accent and fonts (style) instead.`
 
 export interface DesignDiagnostic {
   code: string

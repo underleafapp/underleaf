@@ -32,10 +32,12 @@ import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
 import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
-import { ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
+import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
+import { useDocumentStore } from '@/editor/document/store';
 import { equalTableColumnSizes } from '@/features/table/table-layout';
 
-const ACTION_THREE_COLUMNS = 'action_three_columns';
+/** Side by side: the value is kept as is so saved slash-menu history and tests still match. */
+const ACTION_SIDE_BY_SIDE = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
 
 function actionFor<Action>(actions: Record<string, Action>, type: string): Action | undefined {
@@ -118,8 +120,8 @@ const insertBlockMap: Record<
   [KEYS.listTodo]: insertList,
   [KEYS.ol]: insertList,
   [KEYS.ul]: insertList,
-  [ACTION_THREE_COLUMNS]: (editor) =>
-    insertColumnGroup(editor, { columns: 3, select: true }),
+  [ACTION_SIDE_BY_SIDE]: (editor) =>
+    insertColumnGroup(editor, { columns: 2, select: true }),
   [KEYS.audio]: (editor) => insertAudioPlaceholder(editor, { select: true }),
   [KEYS.callout]: (editor) => insertCallout(editor, { select: true }),
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
@@ -139,7 +141,22 @@ const insertBlockMap: Record<
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   }])),
   ...Object.fromEntries(ENTRY_KINDS.map((kind) => [`entry:${kind}`, (editor: PlateEditor) => {
-    insertDocumentNodes(editor, [createEntryNode(kind)], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+    const node = createEntryNode(kind);
+    if (!ENTRY_KIND_DEFINITIONS[kind].page) {
+      insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+      return;
+    }
+    // A whole-page block starts its own page: in an empty document it takes the place of the
+    // empty paragraph, otherwise a page break goes before it.
+    const only = editor.children.length === 1 ? editor.children[0] : undefined;
+    if (only && editor.api.isEmpty(only) && typeof only.id === 'string') {
+      if (!insertDocumentNodes(editor, [node], { select: true, afterId: only.id })) return;
+      editor.tf.removeNodes({ at: [0] });
+      // A resume that is the whole document is set like the LaTeX original: narrow margins, no page number.
+      if (kind === 'resume') useDocumentStore.getState().setPublishing((prev) => ({ ...prev, margin: 'compact', pageNumbers: false }));
+      return;
+    }
+    insertDocumentNodes(editor, [{ type: 'pagebreak', children: [{ text: '' }] }, node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
   }])),
   bibliography: (editor) => {
     const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };
@@ -267,9 +284,9 @@ const setBlockMap: Record<
   [KEYS.listTodo]: setList,
   [KEYS.ol]: setList,
   [KEYS.ul]: setList,
-  [ACTION_THREE_COLUMNS]: (editor, _type, [, path]) => {
+  [ACTION_SIDE_BY_SIDE]: (editor, _type, [, path]) => {
     editor.tf.select(editor.api.range(path)!);
-    toggleColumnGroup(editor, { columns: 3 });
+    toggleColumnGroup(editor, { columns: 2 });
   },
   [KEYS.codeBlock]: (editor, _type, [, path]) => {
     editor.tf.select(editor.api.range(path)!);
@@ -333,9 +350,9 @@ export const setBlockType = (
       }
     };
 
-    if (type === ACTION_THREE_COLUMNS && selectedEntries.length > 0) {
+    if (type === ACTION_SIDE_BY_SIDE && selectedEntries.length > 0) {
       editor.tf.select(editor.api.nodesRange(selectedEntries));
-      toggleColumnGroup(editor, { columns: 3 });
+      toggleColumnGroup(editor, { columns: 2 });
       selectionApi?.set(entryIds(selectedEntries));
       return;
     }

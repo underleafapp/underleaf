@@ -13,8 +13,11 @@ import {
 } from '@/components/ui/plate/dropdown-menu';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutIcon, resolveCalloutId } from '@/lib/callout-icons';
 import {
+  CALLOUT_VARIANT_ICONS,
+  CALLOUT_VARIANT_OPTIONS,
   CALLOUT_VARIANTS,
-  normalizeCalloutVariant,
+  calloutVariantOf,
+  type CalloutVariant,
 } from '@/lib/callout-colors';
 import { cn } from '@/lib/utils';
 
@@ -39,9 +42,19 @@ export function CalloutElement({
     setOpen(false);
   };
 
+  // Picking a style sets its color and its usual icon in one step; a hand-picked fill gives way to it.
+  const selectVariant = (variant: CalloutVariant) => {
+    const currentPath = editorRef.api.findPath(element);
+    if (currentPath) {
+      editorRef.tf.setNodes({ variant, icon: CALLOUT_VARIANT_ICONS[variant] }, { at: currentPath });
+      editorRef.tf.unsetNodes('backgroundColor', { at: currentPath });
+    }
+    setOpen(false);
+  };
+
   const IconComponent = resolveCalloutIcon(element.icon);
   const activeIconId = resolveCalloutId(element.icon);
-  const activeVariant = normalizeCalloutVariant(element.variant);
+  const activeVariant = calloutVariantOf(element, activeIconId);
   const activePalette = CALLOUT_VARIANTS[activeVariant];
   const customBackground = typeof element.backgroundColor === 'string' && element.backgroundColor.trim()
     ? element.backgroundColor
@@ -53,8 +66,9 @@ export function CalloutElement({
       editor={editor}
       element={element}
       style={{
-        // A tint of the accent reads in both themes; the PDF keeps the light fill.
-        backgroundColor: customBackground ?? `color-mix(in srgb, ${activePalette.accent} 10%, transparent)`,
+        // The print fill and edge (print CSS retints both on dark paper), so the page matches the PDF.
+        backgroundColor: customBackground ?? `var(--ul-callout-${activeVariant}-fill, ${activePalette.fill})`,
+        borderLeftColor: `var(--ul-callout-${activeVariant}-accent, ${activePalette.accent})`,
       }}
       attributes={{
         ...attributes,
@@ -68,8 +82,8 @@ export function CalloutElement({
             <Button
               variant="ghost"
               className="size-6 select-none p-0 rounded flex items-center justify-center shrink-0 transition-colors hover:bg-muted-foreground/15"
-              style={{ color: activePalette.accent }}
-              aria-label="Change callout icon"
+              style={{ color: `var(--ul-callout-${activeVariant}-accent, ${activePalette.accent})` }}
+              aria-label="Change callout style or icon"
               contentEditable={false}
             >
               <IconComponent className="size-4.5" weight="duotone" />
@@ -78,8 +92,24 @@ export function CalloutElement({
           <DropdownMenuContent
             align="start"
             side="bottom"
-            className="grid w-44 grid-cols-4 gap-1 p-1.5"
+            className="grid w-52 grid-cols-4 gap-1 p-1.5"
           >
+            <div className="col-span-4 px-1 pt-0.5 pb-1 text-2xs font-medium text-muted-foreground">Style</div>
+            <div className="col-span-4 mb-1 grid grid-cols-3 gap-1 border-b border-border/60 pb-1.5">
+              {CALLOUT_VARIANT_OPTIONS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={activeVariant === id && !customBackground}
+                  className={cn('flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted', activeVariant === id && !customBackground && 'bg-muted font-medium')}
+                  onClick={() => selectVariant(id)}
+                >
+                  <span aria-hidden="true" className="size-3 shrink-0 rounded-sm border-l-2" style={{ backgroundColor: CALLOUT_VARIANTS[id].fill, borderColor: CALLOUT_VARIANTS[id].accent }} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="col-span-4 px-1 pb-1 text-2xs font-medium text-muted-foreground">Icon</div>
             {CALLOUT_ICON_OPTIONS.map((item) => {
               const ItemIcon = item.icon;
               const isSelected = activeIconId === item.id;

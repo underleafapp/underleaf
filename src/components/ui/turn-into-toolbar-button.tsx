@@ -112,7 +112,7 @@ export const turnIntoItems = [
   },
   {
     icon: <Columns3Icon />,
-    label: '3 columns',
+    label: 'Side by side',
     value: 'action_three_columns',
   },
 ];

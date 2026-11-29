@@ -105,6 +105,20 @@ blockquote.slate-blockquote { padding-bottom: calc(0.1em + var(--ul-space)); }
 .slate-img { padding: 0; }
 .slate-img figcaption textarea { margin-top: 0; display: block; }
 li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-muted); }
+/* Controls drawn on the page (edit cards, pickers, toolbars) are app UI, not document text: they
+   take the app's font and none of the page's type settings. Only what prints keeps the page font. */
+[data-underleaf-ui] { font-family: var(--font-sans); font-size: 13px; line-height: 1.4; font-weight: 400; font-style: normal; letter-spacing: normal; word-spacing: normal; text-transform: none; text-align: left; text-indent: 0; hyphens: manual; font-variant: normal; font-feature-settings: normal; }
+[data-underleaf-ui] :is(code, pre, kbd, textarea.font-mono, .font-mono) { font-family: var(--font-mono, ui-monospace, monospace); }
+/* Text edited in place on the page (cover, resume, invoice): it is document text, so it keeps the
+   page font; an empty field shows what goes there, and the field shows itself on hover and focus. */
+[data-edit-field] { outline: none; border-radius: 2px; min-width: 1ch; transition: background-color 120ms; cursor: text; }
+[data-edit-field]:hover { background: color-mix(in srgb, var(--ul-accent) 7%, transparent); }
+[data-edit-field]:focus { background: color-mix(in srgb, var(--ul-accent) 10%, transparent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ul-accent) 45%, transparent); }
+[data-edit-field]:empty::before { content: attr(data-placeholder); opacity: 0.38; pointer-events: none; }
+[data-edit-field]:empty { display: inline-block; }
+/* Add and remove controls of an in-place block show while the pointer is over it. */
+[data-edit-control], [data-edit-remove] { opacity: 0; transition: opacity 120ms; }
+[data-entry-kind]:hover [data-edit-control], [data-edit-control]:focus-visible, :hover > [data-edit-remove], [data-edit-remove]:focus-visible { opacity: 1; }
 /* Callouts: print padding and gap; the transparent edge keeps the text as wide as beside print's accent bar. */
 .slate-callout { margin: 0.9em 0; padding: 0.75em 1em; border-left: 3px solid transparent; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; }
 .slate-callout > div { gap: 0.6em; }
@@ -115,12 +129,11 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-theorem > [contenteditable="false"] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
 .slate-theorem > [contenteditable="false"] > input { field-sizing: content; flex: none; padding: 0; }
 .slate-theorem > [contenteditable="false"] > [role="combobox"] { position: absolute; top: 0; right: 0; }
-/* Columns: print gap, no editing frame (it shows as an outline on hover instead). */
+/* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
 .slate-column_group { margin: 0; }
-.slate-column_group > span > div { gap: 1.5em; }
-.slate-column { padding: 0; }
-.slate-column > div { border-color: transparent; padding: 0; border-width: 0; }
-.slate-column > div:hover { outline: 1px dashed var(--ul-rule); outline-offset: 4px; }
+.slate-column > :first-child { margin-top: 0; }
+.slate-column > :last-child { margin-bottom: 0; }
+.slate-column_group:hover .slate-column { outline: 1px dashed var(--ul-rule); outline-offset: 4px; }
 /* Code: the print box is the pre itself. */
 .slate-code_block { padding: 0; }
 .slate-code_block > div { margin: 0; border: 0; border-radius: 0; background: none; }
@@ -181,12 +194,15 @@ export interface SheetFront {
   frontHtml: string
 }
 
-/** The cover and title block as print renders them. They come from publishing settings, not from blocks. */
-export function buildSheetFront(publishing: Partial<PublishingSettings> | undefined): SheetFront {
+/**
+ * The cover and title block as print renders them. They come from publishing settings, not from blocks.
+ * With `editableCover`, every cover field is drawn (empty ones as placeholders) and marked for editing in place.
+ */
+export function buildSheetFront(publishing: Partial<PublishingSettings> | undefined, options: { editableCover?: boolean } = {}): SheetFront {
   const frontMatter = parseFrontMatter(publishing?.frontMatter)
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
   return {
-    coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily)) : "",
+    coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover }) : "",
     frontHtml: renderFrontMatterHtml(frontMatter),
   }
 }
