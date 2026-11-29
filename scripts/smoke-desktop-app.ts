@@ -73,11 +73,11 @@ try {
   while (!state.home) {
     check()
     state = await evaluate(page.webSocketDebuggerUrl, `({
-      home: document.body.innerText.includes("Documents"),
+      home: /new document/i.test(document.body.innerText),
       platform: window.__UNDERLEAF_APP__ && window.__UNDERLEAF_APP__.platform,
       classes: document.documentElement.className,
       print: typeof (window.__UNDERLEAF_APP__ && window.__UNDERLEAF_APP__.print),
-    })`).catch(() => ({})) as typeof state
+    })`).catch(() => undefined) as typeof state | undefined ?? {}
     if (!state.home) await pause(500)
   }
   if (state.platform !== process.platform) throw new Error(`The page sees platform ${String(state.platform)}, not ${process.platform}: the preload did not run.`)
