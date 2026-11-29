@@ -30,7 +30,7 @@ describe("tocEntries", () => {
     const numbering = computeReferenceNumbering(content, { headingNumbering: "1.1" })
     const entries = tocEntries(content, numbering)
     expect(entries.map((entry) => [entry.id, entry.number])).toEqual([["a", "1"], ["b", "2"]])
-    expect(numbering.headingNumbers.get(content[1]!.children[0]!.children[0]!.children[0] as object)).toBeUndefined()
+    expect(numbering.headingNumbers.get((content[1] as { children: { children: { children: object[] }[] }[] }).children[0]!.children[0]!.children[0]!)).toBeUndefined()
   })
 
   it("adds the reference list when it prints a title of its own", () => {
