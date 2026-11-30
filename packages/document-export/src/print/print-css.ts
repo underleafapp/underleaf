@@ -237,7 +237,8 @@ figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin
 img, svg { max-width: 100%; height: auto; }
 /* A block, as in the editor: an inline image leaves descender room under itself, above the caption. */
 figure img { display: block; margin: 0 auto; border-radius: var(--ul-radius); }
-.ul-chart { width: 88%; }
+/* Charts and graphs fill the text width unless resized, as in the editor. */
+.ul-chart { width: 100%; }
 /* A figure never outgrows one page: tall images scale down to the text block's height. */
 figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
 .ul-diagram > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }

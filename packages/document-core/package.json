@@ -32,7 +32,9 @@
     "./bibliography-operations": "./src/bibliography-operations.ts",
     "./numbering": "./src/numbering.ts",
     "./citation-format": "./src/citation-format.ts",
-    "./bibliography-format": "./src/bibliography-format.ts"
+    "./bibliography-format": "./src/bibliography-format.ts",
+    "./omitted-data": "./src/omitted-data.ts",
+    "./title-sync": "./src/title-sync.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { AGENT_API_VERSION, OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
-import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
+import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA, validateTargetRevisionPair, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
@@ -275,14 +275,22 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
       }),
     })
 
-  const operationShape = OPERATION_ENVELOPE_SCHEMA
+  // apiVersion has one value and operationId only dedupes retries: default both rather than refuse a write for leaving them out.
+  const operationShape = z.object({
+    ...OPERATION_ENVELOPE_SCHEMA.shape,
+    apiVersion: z.literal(AGENT_API_VERSION).default(AGENT_API_VERSION),
+    operationId: OPERATION_ID,
+  }).strict().superRefine((envelope, ctx) => {
+    const issue = validateTargetRevisionPair(envelope.target, envelope.expectedRevision, { localRevision: true })
+    if (issue) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: issue })
+  })
   registerActionTool(server, context, "underleaf_apply",
     "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic; charts/drawings: underleaf://guide/visuals). Retry check: underleaf_read receipt.", {
       operations: action({
         schema: operationShape,
         destructive: true,
-        note: "batch of {name,args}; apiVersion=1; the result carries expectedRevision for your next write",
-        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply(envelope, actor, signal)),
+        note: "batch of {name,args}, all or nothing; the result carries expectedRevision for your next write",
+        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply({ ...envelope, operationId: envelope.operationId ?? randomUUID() }, actor, signal)),
       }),
       set_publishing: action({
         schema: z.object({ ...LIFECYCLE, publishing: z.record(z.string(), z.unknown()) }).strict(),

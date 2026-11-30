@@ -80,6 +80,11 @@ export interface CaptionTextareaProps
   readOnly?: boolean;
   /** The number the PDF prints before the caption ("Figure 1"), shown in the same place. */
   label?: string;
+  /** Figures center their captions; tables set theirs flush left, as print does. */
+  align?: 'center' | 'left';
+  /** For blocks that keep their caption as a plain string: the text, and how to store a change. */
+  value?: string;
+  onValueChange?: (text: string) => void;
 }
 
 export function CaptionTextarea({
@@ -93,6 +98,9 @@ export function CaptionTextarea({
   onCompositionEnd,
   onKeyDown,
   label,
+  align = 'center',
+  value,
+  onValueChange,
   ...props
 }: CaptionTextareaProps) {
   const element = useElement();
@@ -102,13 +110,13 @@ export function CaptionTextarea({
 
   const [isComposing, setIsComposing] = React.useState(false);
   const [captionValue, setCaptionValue] = React.useState(() =>
-    mediaCaptionText(element.caption)
+    value ?? mediaCaptionText(element.caption)
   );
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const [labelWidth, setLabelWidth] = React.useState(0);
 
   // Sync external changes (e.g. undo, redo, agent updates)
-  const externalText = mediaCaptionText(element.caption);
+  const externalText = value ?? mediaCaptionText(element.caption);
   React.useEffect(() => {
     if (!isComposing) {
       setCaptionValue(externalText);
@@ -129,9 +137,10 @@ export function CaptionTextarea({
 
   const updateEditorCaption = React.useCallback(
     (text: string) => {
-      editor.tf.setNodes({ caption: [{ text }] }, { at: element });
+      if (onValueChange) onValueChange(text);
+      else editor.tf.setNodes({ caption: [{ text }] }, { at: element });
     },
-    [editor, element]
+    [editor, element, onValueChange]
   );
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -205,7 +214,8 @@ export function CaptionTextarea({
       className={cn(
         'mt-2 w-full resize-none border-none bg-inherit p-0 font-[inherit] text-inherit',
         'focus:outline-none focus:[&::placeholder]:opacity-0',
-        'text-center print:placeholder:text-transparent',
+        align === 'left' ? 'text-left' : 'text-center',
+        'print:placeholder:text-transparent',
         className
       )}
       {...props}
@@ -215,7 +225,7 @@ export function CaptionTextarea({
   if (!label) return textarea;
   return (
     <div className="relative">
-      <CaptionLabel label={captionValue ? `${label}: ` : `${label} `} text={captionValue || placeholder} onWidth={setLabelWidth} />
+      <CaptionLabel label={captionValue ? `${label}: ` : `${label} `} text={captionValue || placeholder} align={align} onWidth={setLabelWidth} />
       {textarea}
     </div>
   );
@@ -226,7 +236,7 @@ export function CaptionTextarea({
  * the caption itself invisible: the textarea above indents its first line by
  * the label's width, so its text lands where the PDF puts it and wraps there too.
  */
-function CaptionLabel({ label, text, onWidth }: { label: string; text: string; onWidth: (width: number) => void }) {
+function CaptionLabel({ label, text, align, onWidth }: { label: string; text: string; align: 'center' | 'left'; onWidth: (width: number) => void }) {
   const labelRef = React.useRef<HTMLSpanElement | null>(null);
   React.useLayoutEffect(() => {
     const node = labelRef.current;
@@ -238,7 +248,7 @@ function CaptionLabel({ label, text, onWidth }: { label: string; text: string; o
     return () => observer.disconnect();
   }, [label, onWidth]);
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 text-center break-words whitespace-pre-wrap select-none">
+    <div aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 break-words', align === 'left' ? 'text-left' : 'text-center', "whitespace-pre-wrap select-none")}>
       <span ref={labelRef} className="ul-caption-label">{label}</span>
       <span className="invisible">{text}</span>
     </div>

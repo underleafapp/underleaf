@@ -275,16 +275,29 @@ const sharpLoader = {
 }
 
 // Playwright forks a download script from its package directory; re-enter the
-// executable in the download role instead.
+// executable in the download role instead. It also reads its package.json and
+// browsers.json from `__dirname` as it loads, and Bun freezes `__dirname` to the
+// build machine's path: inline both, or Playwright fails to load on every other
+// computer (and every PDF fails with it).
 const playwrightDownload = {
   name: "playwright-download-role",
   setup(build) {
     build.onLoad({ filter: /[\\/]playwright-core[\\/]lib[\\/]coreBundle\.js$/ }, async args => {
       const source = await readFile(args.path, "utf8")
-      const pattern = /(\w+)\.fork\(libPath\("entry", "oopBrowserDownload\.js"\)\)/g
-      const uses = source.match(pattern)?.length ?? 0
-      if (uses !== 1) throw new Error(`playwright-core changed: expected 1 download fork in ${args.path}, found ${uses}.`)
-      const contents = source.replace(pattern, (_, childProcess) => `${childProcess}.spawn(process.execPath, [], { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, UNDERLEAF_STANDALONE_ROLE: "playwright-download" } })`)
+      const packageRoot = path.dirname(path.dirname(args.path))
+      const replaceOnce = (text, pattern, replacement, what) => {
+        const uses = text.match(pattern)?.length ?? 0
+        if (uses !== 1) throw new Error(`playwright-core changed: expected 1 ${what} in ${args.path}, found ${uses}.`)
+        return text.replace(pattern, replacement)
+      }
+      const inline = async (file) => JSON.stringify(JSON.parse(await readFile(path.join(packageRoot, file), "utf8")))
+      let contents = replaceOnce(source, /(\w+)\.fork\(libPath\("entry", "oopBrowserDownload\.js"\)\)/g,
+        (_, childProcess) => `${childProcess}.spawn(process.execPath, [], { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, UNDERLEAF_STANDALONE_ROLE: "playwright-download" } })`,
+        "download fork")
+      const packageJson = await inline("package.json")
+      contents = replaceOnce(contents, /require\(\w+\.default\.join\(packageRoot, "package\.json"\)\)/g, () => packageJson, "package.json read")
+      const browsersJson = await inline("browsers.json")
+      contents = replaceOnce(contents, /require\(\w+\.default\.join\(packageRoot, "browsers\.json"\)\)/g, () => browsersJson, "browsers.json read")
       return { contents, loader: "js" }
     })
   },

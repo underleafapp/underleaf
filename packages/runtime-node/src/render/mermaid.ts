@@ -54,7 +54,9 @@ export class HeadlessMermaidRenderer {
       }, context).catch((error: unknown) => {
         this.browserPromise = undefined
         if (error instanceof RuntimeError) throw error
-        throw new RuntimeError("CAPABILITY_UNAVAILABLE", "Headless Chromium is unavailable for printing.", { cause: error })
+        // Say why: a bare "unavailable" hides install and packaging faults.
+        const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0]!.slice(0, 300)
+        throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Headless Chromium is unavailable for printing: ${reason}`, { cause: error })
       })
     }
     return this.browserPromise

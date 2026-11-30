@@ -10,7 +10,7 @@ export interface DesktopApp {
   version: number
   platform?: string
   titlebar?: { height: number, inset: number } | null
-  /** Prints print HTML with the system panel, first laying it out in pages with `pagedBundle` (Paged.js) when given. */
+  /** Saves print HTML as a PDF (a Save panel, no print panel), first laying it out in pages with `pagedBundle` (Paged.js) when given. Resolves without saving when the panel is cancelled. */
   print?(html: string, title?: string, pagedBundle?: string): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void

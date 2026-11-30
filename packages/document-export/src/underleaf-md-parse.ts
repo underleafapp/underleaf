@@ -1,6 +1,6 @@
 import type { AnyPluginConfig, Value } from "platejs"
 import type { FrontMatter } from "@underleaf/document-core/front-matter"
-import { splitFrontMatter } from "./underleaf-md-front-matter"
+import { splitFrontMatter, type CoverFromYaml } from "./underleaf-md-front-matter"
 import { mergeBibliographyEntries, parseBibtex } from "@underleaf/document-core/bibtex"
 import {
   CITATION_STYLES,
@@ -55,6 +55,8 @@ export interface UnderleafParseResult {
   frontMatter?: FrontMatter
   /** `number-sections: true|false` in the front matter. */
   numberSections?: boolean
+  /** `cover:` in the front matter: the cover page to merge into publishing.coverPage. */
+  cover?: CoverFromYaml
 }
 
 interface Entry {
@@ -396,7 +398,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   const diagnostics: MarkdownDiagnostic[] = []
   if (split.kind === "invalid") diagnostics.push({ code: "front-matter-invalid", severity: "error", message: split.message })
   if (split.kind === "ok" && split.ignored.length) diagnostics.push({ code: "front-matter-invalid", severity: "warning", message: `Front matter keys ${split.ignored.map((key) => `"${key}"`).join(", ")} are not used; set other options with set_publishing.` })
-  const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }) } : {}
+  const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }), ...(split.cover ? { cover: split.cover } : {}) } : {}
   const pre = preprocessMarkdown(split.kind === "none" ? markdown : split.rest, context.chatExport ? { chatExport: true } : {})
   const bibtexImports: string[] = []
   if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [], ...frontMatter }

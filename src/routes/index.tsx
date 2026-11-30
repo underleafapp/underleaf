@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { trackEvent } from "@/lib/analytics"
-import { Suspense } from "react"
+import { Suspense, type CSSProperties } from "react"
 import { isLocalMode } from "@/lib/product-mode"
 import { LocalHome } from "@/features/local/local-home"
 
@@ -23,12 +23,33 @@ function Home() {
   return isLocalMode() ? <LocalHome /> : <Landing />
 }
 
+/**
+ * A sunrise behind the top of the landing page: concentric rings of amber,
+ * orange, coral, lilac and sky spreading from just above the header and
+ * settling into warm white, with a smaller, fainter one rising at the foot.
+ */
+const PAGE = "oklch(0.99 0.004 80)"
+const SUNRISE =
+  "oklch(0.9 0.1 85) 0%, oklch(0.8 0.145 52) 22%, oklch(0.8 0.12 24) 44%, oklch(0.83 0.095 335) 62%, oklch(0.88 0.065 245) 78%, oklch(0.99 0.004 80 / 0) 100%"
+const SUNRISE_SOFT =
+  "oklch(0.93 0.07 85) 0%, oklch(0.88 0.1 52) 22%, oklch(0.88 0.08 24) 44%, oklch(0.9 0.065 335) 62%, oklch(0.93 0.045 245) 78%, oklch(0.99 0.004 80 / 0) 100%"
+const LANDING_WASH: CSSProperties = {
+  backgroundColor: PAGE,
+  backgroundImage: [
+    `radial-gradient(ellipse 85rem 50rem at 50% -6rem, ${SUNRISE})`,
+    `radial-gradient(ellipse 70rem 30rem at 50% calc(100% + 6rem), ${SUNRISE_SOFT})`,
+  ].join(", "),
+  backgroundRepeat: "no-repeat",
+}
+
 function Landing() {
   useLightLanding()
 
   return (
-    <div className="relative flex flex-col items-center min-h-screen bg-[oklch(0.97_0_0)] dark:bg-[oklch(0.12_0_0)] text-foreground">
-
+    <div
+      className="relative flex flex-col items-center min-h-screen text-foreground"
+      style={LANDING_WASH}
+    >
       <LandingNav />
       <InstallDialog />
 

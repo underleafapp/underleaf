@@ -210,10 +210,11 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     const kind = REFERENCE_TARGET_KINDS[type]
     const referenced = id !== undefined && index.referenced.has(id)
 
-    if (type === "table") markTableHeadings(node, inTable)
+    // Headings in a table cell or a callout label that block: they are not sections.
+    if (type === "table" || type === "callout") markTableHeadings(node, inTable)
 
     if (kind === "heading" && inTable.has(node)) {
-      // A heading in a table cell is not a section: no number, no step in the count.
+      // A heading in a table cell or callout is not a section: no number, no step in the count.
       if (id) {
         const title = plainText(node).trim()
         add({ id, type, kind, detail: title, provisional: false, label: `Section “${title || "section"}”`, numberLabel: title || "section" })

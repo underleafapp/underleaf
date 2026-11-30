@@ -47,7 +47,37 @@ function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean
  */
 function ownMarginTop(outer: HTMLElement, inner: HTMLElement, state: Applied | undefined): number {
   if (outer === inner && outer.style.marginTop) return state?.ownMarginTop ?? 0
-  return Number.parseFloat(getComputedStyle(inner).marginTop) || 0
+  return collapsedMarginTop(inner)
+}
+
+/**
+ * The top margin a block shows, with the margins of its first descendants that
+ * collapse through it (a figure inside its block element), as CSS combines them:
+ * the largest positive plus the most negative.
+ */
+function collapsedMarginTop(element: HTMLElement): number {
+  let largest = 0
+  let smallest = 0
+  let node: Element | null = element
+  while (node instanceof HTMLElement) {
+    const style = getComputedStyle(node)
+    const margin = Number.parseFloat(style.marginTop) || 0
+    largest = Math.max(largest, margin)
+    smallest = Math.min(smallest, margin)
+    // Padding, a border or a new formatting context keeps the children's margins inside.
+    if (style.display !== "block" || style.overflow !== "visible" || (Number.parseFloat(style.paddingTop) || 0) > 0 || (Number.parseFloat(style.borderTopWidth) || 0) > 0) break
+    node = firstInFlowChild(node)
+  }
+  return largest + smallest
+}
+
+function firstInFlowChild(element: HTMLElement): Element | null {
+  for (const child of Array.from(element.children)) {
+    const style = getComputedStyle(child)
+    if (style.display === "none" || style.position === "absolute" || style.position === "fixed") continue
+    return child
+  }
+  return null
 }
 
 /** The element that carries the block's own box and margins (inside the drag wrapper while editing). */
@@ -225,7 +255,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const ownMargins = new Map<string, number>()
       const blocks: MeasuredBlock[] = []
       let previousBottom = origin
-      let previousForced = false
       outers.forEach((outer, index) => {
         const inner = innerElement(outer)
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
@@ -246,13 +275,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           height: Math.max(0, bottom - top - opened),
           gapBefore,
           breakBefore,
-          // A forced break keeps the block's top margin, as it does in print.
-          topMargin: previousForced || breakBefore ? marginTop : 0,
+          // A block that starts a page keeps its top margin there, as it does in print.
+          topMargin: marginTop,
         })
         inners.set(id, inner)
         outerOf.set(id, outer)
         previousBottom = bottom
-        previousForced = kind === "break"
       })
 
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
