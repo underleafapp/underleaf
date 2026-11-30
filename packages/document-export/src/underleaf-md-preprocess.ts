@@ -1,5 +1,5 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
-import { normalizeChatMarkdown } from "./underleaf-md-chat"
+import { normalizeChatMarkdown, normalizeTexMathDelimiters } from "./underleaf-md-chat"
 import { DIV_OPENER, findDivClose, parseDivAttributes } from "./underleaf-md-div"
 import {
   BRACED_KEY,
@@ -302,7 +302,7 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
  */
 export function preprocessMarkdown(markdown: string, options: { chatExport?: boolean } = {}): Preprocessed {
   const unified = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
-  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : unified
+  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : normalizeTexMathDelimiters(unified)
   const fences: CapturedFence[] = []
   const declaredIds = new Set<string>()
   const scanned = scanLines(normalized, fences, declaredIds)

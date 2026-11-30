@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell }
 import { documentArguments, DOCUMENT_EXTENSIONS, importDocument, isDocumentFile } from "./documents"
 import { Engine, libraryDirectory } from "./engine"
 import { buildMenu, type MenuState } from "./menu"
-import { printHtml } from "./print"
+import { exportPdf } from "./print"
 import { Updater } from "./updater"
 import { loadWindowState, trackWindowState } from "./window-state"
 
@@ -205,9 +205,10 @@ app.on("second-instance", (_event, argv) => {
   if (file) void openDocumentFile(file)
 })
 
-ipcMain.handle("underleaf:print", async (_event, message: { html?: unknown, title?: unknown, pagedBundle?: unknown }) => {
+ipcMain.handle("underleaf:print", async (event, message: { html?: unknown, title?: unknown, pagedBundle?: unknown }) => {
   if (!engine.url || typeof message?.html !== "string") return
-  await printHtml(engine.url, message.html, typeof message.title === "string" ? message.title : undefined, typeof message.pagedBundle === "string" ? message.pagedBundle : undefined)
+  const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined
+  await exportPdf(engine.url, message.html, typeof message.title === "string" ? message.title : undefined, typeof message.pagedBundle === "string" ? message.pagedBundle : undefined, parent)
 })
 ipcMain.handle("underleaf:restart-to-update", () => restartToUpdate())
 

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
 import { ChartNumberInput } from './chart-number-input';
 import { PlotPreview } from './plot-preview';
+import { FigureCaption } from './figure-caption';
 import { mediaResizeHandleVariants, Resizable, ResizeHandle } from './resize-handle';
 
 const MAX_FUNCTIONS = 8;
@@ -189,16 +190,7 @@ function PlotElementBase({
 
             <PlotPreview element={element} />
 
-            <div className="mt-1">
-              <input
-                value={caption}
-                readOnly={readOnly}
-                onChange={(event) => setFields({ caption: event.target.value })}
-                aria-label="Graph caption"
-                placeholder={readOnly ? undefined : 'Add a caption'}
-                className="w-full bg-transparent text-center text-xs text-muted-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground/50 group-hover/plot:placeholder:text-muted-foreground/50"
-              />
-            </div>
+            <FigureCaption name="Graph caption" value={caption} onValueChange={(text) => setFields({ caption: text })} readOnly={readOnly} />
           </div>
           <ResizeHandle className={mediaResizeHandleVariants({ direction: 'right' })} options={{ direction: 'right' }} />
         </Resizable>

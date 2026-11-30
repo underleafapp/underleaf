@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
 import { buildPrintView, paginatePrintFrame, printDocument, type PrintView } from '@/editor/export/print/print-view';
+import { desktopApp } from '@/lib/desktop-app';
 import { underleafMarkdown } from '@/editor/export/markdown';
 import { plateToHtml } from '@/editor/export/html';
 import { createExportJob } from '@/editor/export/export-job';
@@ -63,6 +64,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
+  const savesPdf = Boolean(desktopApp()?.print);
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
   const [printView, setPrintView] = React.useState<PrintView | null>(null);
@@ -134,13 +136,16 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const handleExport = async () => {
     if (format === 'pdf') {
+      setBusy(true);
       try {
-        // The browser's print dialog saves the same PDF the CLI renders.
+        // The same PDF the CLI renders: the desktop app saves it, a browser offers it from its print dialog.
         await printDocument(value(), { title, publishing, variables });
         Analytics.exportPdf();
         onOpenChange(false);
       } catch {
-        toast.error('Failed to open the print dialog. Please try again.');
+        toast.error(savesPdf ? 'Could not save the PDF. Please try again.' : 'Failed to open the print dialog. Please try again.');
+      } finally {
+        setBusy(false);
       }
       return;
     }
@@ -175,7 +180,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
     window.setTimeout(() => setCopied(false), 2000);
   };
 
-  const selected = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
+  const found = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
+  // The desktop app saves the PDF itself, with no print panel.
+  const selected = found.value === 'pdf' && savesPdf ? { ...found, description: 'A PDF that matches the page.', action: 'Save PDF' } : found;
   const isSource = format === 'markdown' || format === 'html';
   const exportDisabled = busy
     || (format === 'pdf' && (previewState !== 'ready' || !printView || isUploadingImages))

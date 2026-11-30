@@ -1,18 +1,20 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest"
 
-const beacon = vi.fn<(...args: [string, string?]) => boolean>(() => true)
+const sentry = vi.hoisted(() => ({
+  captureSentryException: vi.fn<(error: Error, context?: Record<string, unknown>) => void>(),
+}))
+vi.mock("@/lib/sentry", () => sentry)
 
-function stubSendBeacon() {
-  Object.defineProperty(navigator, "sendBeacon", {
-    value: beacon,
-    configurable: true,
-    writable: true,
-  })
-  beacon.mockClear()
-}
-
-function removeSendBeacon() {
-  Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true, writable: true })
+/** What reached Sentry, once the deferred import has settled. */
+async function sent() {
+  await vi.dynamicImportSettled()
+  return sentry.captureSentryException.mock.calls.map(([error, context]) => ({
+    message: error.message,
+    name: error.name === "Error" ? undefined : error.name,
+    stack: error.stack,
+    cause: context?.cause,
+    componentStack: context?.componentStack,
+  }))
 }
 
 function makeRejectionEvent(reason: unknown) {
@@ -22,12 +24,11 @@ function makeRejectionEvent(reason: unknown) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  sentry.captureSentryException.mockClear()
 })
 
 afterEach(() => {
-  removeSendBeacon()
-  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe("reportError", () => {
@@ -109,84 +110,50 @@ describe("formatCause", () => {
 })
 
 describe("error transport", () => {
-  it("beacons the payload when sendBeacon is available", async () => {
+  it("sends the error to Sentry with its component stack", async () => {
     const { reportError } = await import("@/lib/report-error")
-    stubSendBeacon()
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
-    const err = new Error("beaconed")
-    err.name = "BeaconError"
+    const err = new Error("reported")
+    err.name = "ReportedError"
     reportError(err, "at <Component>")
 
-    expect(beacon).toHaveBeenCalledTimes(1)
-    const [url, body] = beacon.mock.calls[0] as [string, string]
-    expect(url).toBe("/api/log-error")
-    const payload = JSON.parse(body)
-    expect(payload.message).toBe("beaconed")
-    expect(payload.name).toBe("BeaconError")
-    expect(payload.componentStack).toBe("at <Component>")
-    expect(payload.url).toBe(window.location.href)
-    expect(payload.userAgent).toBe(navigator.userAgent)
-    expect(typeof payload.timestamp).toBe("number")
+    const reports = await sent()
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatchObject({ message: "reported", name: "ReportedError", componentStack: "at <Component>" })
     consoleSpy.mockRestore()
   })
 
-  it("falls back to a keepalive fetch when sendBeacon is unavailable", async () => {
+  it("makes no network request", async () => {
     const { reportError } = await import("@/lib/report-error")
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    const fetchMock = vi.fn()
+    const beacon = vi.fn(() => true)
     vi.stubGlobal("fetch", fetchMock)
+    Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true, writable: true })
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
-    reportError(new Error("fetched"))
+    reportError(new Error("local only"))
+    await sent()
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/log-error",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        keepalive: true,
-      }),
-    )
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-    expect(body.message).toBe("fetched")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(beacon).not.toHaveBeenCalled()
+    Object.defineProperty(navigator, "sendBeacon", { value: undefined, configurable: true, writable: true })
     consoleSpy.mockRestore()
-    vi.unstubAllGlobals()
-  })
-
-  it("logs a DEV warning when the fetch fallback fails", async () => {
-    const { reportError } = await import("@/lib/report-error")
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))))
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-
-    reportError(new Error("dropped"))
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[reportError] fetch failed"),
-    )
-    warnSpy.mockRestore()
-    consoleSpy.mockRestore()
-    vi.unstubAllGlobals()
   })
 
   it("falls back to String(error) when the error message is empty", async () => {
     const { reportError } = await import("@/lib/report-error")
-    stubSendBeacon()
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
     reportError(new Error(""))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
-    expect(payload.message).toBe("Error")
+    expect((await sent())[0].message).toBe("Error")
     consoleSpy.mockRestore()
   })
 })
 
 describe("benign error filtering", () => {
   beforeEach(() => {
-    stubSendBeacon()
     vi.spyOn(console, "error").mockImplementation(() => {})
   })
 
@@ -226,31 +193,32 @@ describe("benign error filtering", () => {
     expect(isBenignBrowserError("window boom", stack)).toBe(false)
   })
 
-  it("skips beaconing ResizeObserver loop errors", async () => {
+  it("skips reporting ResizeObserver loop errors", async () => {
     const { reportError } = await import("@/lib/report-error")
     reportError(new Error("ResizeObserver loop completed with undelivered notifications."))
-    expect(beacon).not.toHaveBeenCalled()
+    expect(await sent()).toHaveLength(0)
   })
 
-  it("still beacons an app error that embeds a benign message", async () => {
+  it("still reports an app error that embeds a benign message", async () => {
     const { reportError } = await import("@/lib/report-error")
     reportError(new Error("Compile crashed: ResizeObserver loop limit exceeded while rendering"))
-    expect(beacon).toHaveBeenCalledTimes(1)
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const reports = await sent()
+    expect(reports).toHaveLength(1)
+    const payload = reports[0]
     expect(payload.message).toContain("ResizeObserver loop limit exceeded")
   })
 
-  it("skips beaconing chrome extension errors", async () => {
+  it("skips reporting chrome extension errors", async () => {
     const { reportError } = await import("@/lib/report-error")
     const err = new Error("Cannot read properties of undefined (reading 'M_ID')")
     err.stack = "TypeError: Cannot read properties of undefined (reading 'M_ID')\n    at F (chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js:1:761)"
 
     reportError(err)
 
-    expect(beacon).not.toHaveBeenCalled()
+    expect(await sent()).toHaveLength(0)
   })
 
-  it("beacons an app error whose stack mentions an extension frame further down", async () => {
+  it("reports an app error whose stack mentions an extension frame further down", async () => {
     const { reportError } = await import("@/lib/report-error")
     const err = new Error("app boom")
     err.stack = [
@@ -261,7 +229,7 @@ describe("benign error filtering", () => {
 
     reportError(err)
 
-    expect(beacon).toHaveBeenCalledTimes(1)
+    expect(await sent()).toHaveLength(1)
   })
 })
 
@@ -271,9 +239,7 @@ describe("installGlobalErrorHandlers", () => {
   })
 
   beforeEach(() => {
-    stubSendBeacon()
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-    return consoleSpy
+    vi.spyOn(console, "error").mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -287,56 +253,56 @@ describe("installGlobalErrorHandlers", () => {
     Object.defineProperty(event, "error", { value: err })
     window.dispatchEvent(event)
 
-    expect(beacon).toHaveBeenCalledTimes(1)
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const reports = await sent()
+    expect(reports).toHaveLength(1)
+    const payload = reports[0]
     expect(payload.message).toBe("window boom")
     expect(payload.name).toBe("WindowError")
     expect(payload.stack).toBe(err.stack)
   })
 
-  it("reports window error events without an error object", () => {
+  it("reports window error events without an error object", async () => {
     window.dispatchEvent(new ErrorEvent("error", { message: "plain message" }))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("plain message")
     expect(payload.name).toBeUndefined()
-    expect(payload.stack).toBeUndefined()
     expect(payload.cause).toBeUndefined()
   })
 
-  it("falls back to 'Script error' when the error event has no message", () => {
+  it("falls back to 'Script error' when the error event has no message", async () => {
     window.dispatchEvent(new ErrorEvent("error", { message: "" }))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("Script error")
   })
 
-  it("reports unhandled promise rejections with an Error reason", () => {
+  it("reports unhandled promise rejections with an Error reason", async () => {
     const reason = new TypeError("promise boom")
     window.dispatchEvent(makeRejectionEvent(reason))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("promise boom")
     expect(payload.name).toBe("TypeError")
     expect(payload.stack).toBe(reason.stack)
   })
 
-  it("falls back to a generic message when the rejection has no reason", () => {
+  it("falls back to a generic message when the rejection has no reason", async () => {
     window.dispatchEvent(makeRejectionEvent(undefined))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("Unhandled rejection")
     expect(payload.cause).toBeUndefined()
   })
 
-  it("reports string rejections via toString", () => {
+  it("reports string rejections via toString", async () => {
     window.dispatchEvent(makeRejectionEvent("string reason"))
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("string reason")
   })
 
-  it("serializes the rejection cause when present", () => {
+  it("serializes the rejection cause when present", async () => {
     window.dispatchEvent(
       makeRejectionEvent({
         message: "wrapped",
@@ -345,7 +311,7 @@ describe("installGlobalErrorHandlers", () => {
       }),
     )
 
-    const payload = JSON.parse(String(beacon.mock.calls[0][1]))
+    const payload = (await sent())[0]
     expect(payload.message).toBe("wrapped")
     expect(payload.name).toBe("WrapperError")
     expect(payload.cause).toBe("TypeError: inner")

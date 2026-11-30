@@ -38,6 +38,18 @@
   transform: none;
 }
 
+/* A rubber stamp that lands once the receipt is done */
+.landing-stamp {
+  opacity: 0;
+  scale: 1.4;
+  transition: opacity 0.18s ease, scale 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.landing-stamp[data-on] {
+  opacity: 0.9;
+  scale: 1;
+}
+
 /* Bars that grow up from the baseline */
 .landing-bar {
   transform: scaleY(0);
@@ -55,6 +67,7 @@
   .landing-reveal,
   .landing-line,
   .landing-step,
+  .landing-stamp,
   .landing-bar {
     opacity: 1;
     transform: none;

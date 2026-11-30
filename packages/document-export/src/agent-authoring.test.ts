@@ -6,6 +6,7 @@ import { splitFrontMatter } from "./underleaf-md-front-matter"
 import { equationConversionProblem } from "./validation"
 import { buildReferenceIndex } from "@underleaf/document-core/references"
 import { frontMatterYaml } from "@underleaf/document-core/front-matter"
+import { elideDataUrls, isOmittedDataMarker } from "@underleaf/document-core/omitted-data"
 
 type Node = Record<string, unknown>
 
@@ -91,6 +92,28 @@ describe("agent authoring shortcuts", () => {
     const affiliated = apply(updated, "updatePublishing", { frontMatter: { authors: [{ name: "A", affiliations: [0] }, { name: "B", affiliations: [1] }], affiliations: ["X", "Y"] } }).state!
     const dropped = apply(affiliated, "updatePublishing", { frontMatter: { authors: [{ name: "A" }, { name: "B", affiliations: [1] }] } }).state!
     expect(dropped.publishing.frontMatter).toMatchObject({ authors: [{ name: "A" }, { name: "B", affiliations: [0] }], affiliations: ["Y"] })
+  })
+
+  it("names an Untitled document after the H1 a Markdown write starts it with", () => {
+    const blank = createBlankDocument("Untitled", { id: "doc-2", createdAt: "2026-11-06T00:00:00.000Z" })
+    const base: NativeDocumentState = { content: blank.content, title: "Untitled", publishing: blank.publishing, variables: [] }
+    const ids = (blank.content as Array<{ id: string }>).map((node) => node.id)
+    const named = apply(base, "replaceWithMarkdown", { nodeIds: ids, markdown: "# Trig *Guide*\n\nBody." }).state!
+    expect(named.title).toBe("Trig Guide")
+    const kept = apply({ ...base, title: "My notes" }, "replaceWithMarkdown", { nodeIds: ids, markdown: "# Trig\n\nBody." }).state!
+    expect(kept.title).toBe("My notes")
+    const later = apply(named, "insertMarkdown", { markdown: "# Appendix" }).state!
+    expect(later.title).toBe("Trig Guide")
+  })
+
+  it("updatePublishing keeps a cover logo when a compact read's marker is echoed back", () => {
+    const logo = `data:image/png;base64,${"A".repeat(4096)}`
+    const withLogo = apply(state(PAPER), "updatePublishing", { coverPage: { title: "Report", logo } }).state!
+    const marker = (elideDataUrls(withLogo.publishing) as { coverPage: { logo: string } }).coverPage.logo
+    expect(marker).toMatch(/^\[omitted image\/png, 4 KB;/)
+    expect(isOmittedDataMarker(marker)).toBe(true)
+    const echoed = apply(withLogo, "updatePublishing", { coverPage: { title: "Final", logo: marker } }).state!
+    expect(echoed.publishing.coverPage).toEqual({ title: "Final", logo, enabled: true })
   })
 
   it("updatePublishing adds, merges and validates a cover page", () => {

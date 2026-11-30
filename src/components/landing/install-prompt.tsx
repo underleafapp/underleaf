@@ -41,7 +41,7 @@ export function InstallPrompt() {
   const [platform, setPlatform] = useState(0)
   const manual = INSTALL_COMMANDS[platform]
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-ui font-medium text-foreground">Ask your agent</h3>
@@ -49,7 +49,7 @@ export function InstallPrompt() {
         </div>
         <p className="text-xs text-muted-foreground">Paste this into your agent. It installs Underleaf and connects itself.</p>
         <p
-          className="max-h-28 overflow-y-auto rounded-xl bg-muted/60 px-3.5 py-3 font-mono text-[11px] leading-relaxed text-foreground/75"
+          className="max-h-28 overflow-y-auto rounded-xl break-words bg-muted/60 px-3.5 py-3 font-mono text-[11px] leading-relaxed text-foreground/75"
           data-testid="agent-install-prompt"
         >
           {AGENT_INSTALL_PROMPT}
@@ -75,7 +75,7 @@ export function InstallPrompt() {
           </div>
         </div>
         <div className="flex items-center gap-3 rounded-xl bg-muted/60 py-2 pr-2 pl-3.5">
-          <code className="flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground/85">{manual.command}</code>
+          <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground/85">{manual.command}</code>
           <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} />
         </div>
         <p className="text-xs text-muted-foreground">Then type <code className="font-mono">underleaf</code> in a terminal. It keeps itself up to date.</p>
@@ -107,7 +107,7 @@ export function InstallDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-5 sm:max-w-lg">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] gap-5 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Install Underleaf</DialogTitle>
           <DialogDescription>Free, on macOS, Windows and Linux. No account.</DialogDescription>

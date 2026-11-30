@@ -254,7 +254,6 @@
     "src/lib/use-relative-time.test.ts": 68,
     "src/lib/utils-merge.test.ts": 16,
     "src/lib/utils.test.ts": 12,
-    "src/lib/web-vitals.test.ts": 293,
     "src/main.test.ts": 10,
     "src/routes/__root.test.tsx": 80,
     "src/routes/index.test.tsx": 172,

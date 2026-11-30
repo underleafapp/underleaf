@@ -26,7 +26,7 @@ export interface TocEntry {
 export const TOC_DEFAULT_TITLE = "Table of Contents"
 
 /** Blocks whose headings are not part of the document's outline. */
-const OUTSIDE_OUTLINE = new Set(["table", "toc"])
+const OUTSIDE_OUTLINE = new Set(["table", "toc", "callout"])
 
 function isRecord(value: unknown): value is Rec {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -40,8 +40,8 @@ function plainText(node: unknown): string {
 
 /**
  * Headings in document order, plus the reference list when it prints a
- * title of its own. Headings inside tables are left out: a table cell is
- * not a section of the document.
+ * title of its own. Headings inside tables and callouts are left out: they
+ * label that block and are not sections of the document.
  */
 export function tocEntries(children: readonly unknown[], numbering: ReferenceNumbering | undefined): TocEntry[] {
   const entries: TocEntry[] = []

@@ -255,10 +255,18 @@ export function CalloutElementStatic(props: SlateElementProps) {
   const Icon = resolveCalloutIcon(element.icon)
   // Theme variables (print CSS) retint callouts for dark pages; other exports use the light palette.
   const background = typeof element.backgroundColor === "string" ? element.backgroundColor : `var(--ul-callout-${variant}-fill, ${palette.fill})`
+  const title = typeof element.title === "string" ? element.title.trim() : ""
   return (
     <SlateElement {...props} as="aside" attributes={{ ...props.attributes, role: "note" }} style={{ margin: "0.5rem 0", padding: "0.75rem 1rem", borderLeft: `3px solid ${accent}`, backgroundColor: background }}>
       {/* The same icon the editor shows, drawn as vector art so it prints sharp in the style's color. */}
-      <span aria-hidden="true" style={{ marginRight: 8, color: accent, display: "inline-flex", alignItems: "center", height: "calc(var(--ul-leading, 1.4) * 1em)" }}><Icon size="1.15em" weight="duotone" /></span>
+      {title ? (
+        <div className="ul-callout-title" style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600, marginBottom: "0.25em" }}>
+          <span aria-hidden="true" style={{ color: accent, display: "inline-flex", alignItems: "center" }}><Icon size="1.15em" weight="duotone" /></span>
+          <span>{title}</span>
+        </div>
+      ) : (
+        <span aria-hidden="true" style={{ marginRight: 8, color: accent, display: "inline-flex", alignItems: "center", height: "calc(var(--ul-leading, 1.4) * 1em)" }}><Icon size="1.15em" weight="duotone" /></span>
+      )}
       {props.children}
     </SlateElement>
   )

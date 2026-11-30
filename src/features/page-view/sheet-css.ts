@@ -96,8 +96,6 @@ h1[data-heading-number]::before, h2[data-heading-number]::before, h3[data-headin
 /* Lists: print wraps each item in its own list element; the editor marks the paragraph itself. */
 .slate-p[class*="slate-listStyleType-"] { margin-bottom: 0.2em; }
 ${AFTER_LIST} { margin-top: calc(var(--ul-space) * 0.8); }
-/* Print sets a quote's text in a paragraph, whose bottom margin stays inside the quote. */
-blockquote.slate-blockquote { padding-bottom: calc(0.1em + var(--ul-space)); }
 /* Rule: only the line and its margins. */
 .slate-hr > [contenteditable="false"] { padding: 0; }
 /* The text anchor Slate keeps inside a void block takes no room. */
@@ -120,6 +118,13 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 /* Add and remove controls of an in-place block show while the pointer is over it. */
 [data-edit-control], [data-edit-remove] { opacity: 0; transition: opacity 120ms; }
 [data-entry-kind]:hover [data-edit-control], [data-edit-control]:focus-visible, :hover > [data-edit-remove], [data-edit-remove]:focus-visible { opacity: 1; }
+/* The title block takes print's room until it is being edited: its empty parts and add buttons,
+   which print leaves out, appear only while a field in it has focus. */
+[data-entry-kind="title-block"]:not(:focus-within) :is([data-empty-part], [data-edit-control]) { display: none; }
+[data-entry-kind="title-block"]:focus-within [data-edit-control] { opacity: 1; }
+/* Print gives the title block column-span: all, so its bottom margin never merges with the first
+   heading's top margin; the two add up. Its own formatting context does the same here. */
+[data-entry-kind="title-block"] { display: flow-root; }
 /* Callouts: print padding and gap; the transparent edge keeps the text as wide as beside print's accent bar. */
 .slate-callout { margin: 0.9em 0; padding: 0.75em 1em; border-left: 3px solid transparent; border-radius: 0 var(--ul-radius) var(--ul-radius) 0; }
 .slate-callout > div { gap: 0.6em; }
@@ -132,9 +137,13 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-theorem > [contenteditable="false"] > [role="combobox"] { position: absolute; top: 0; right: 0; }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
 .slate-column_group { margin: 0; }
-.slate-column > :first-child { margin-top: 0; }
-.slate-column > :last-child { margin-bottom: 0; }
+/* The first and last block of a column sit flush with it, as in print; the editor wraps each block
+   (its gutter, then a wrapper that keeps its margins), so the rule reaches through both. */
+.slate-column > :first-child, .slate-column > :first-child > .slate-blockWrapper > :first-child { margin-top: 0; }
+.slate-column > :last-child, .slate-column > :last-child > .slate-blockWrapper > :last-child { margin-bottom: 0; }
 .slate-column_group:hover .slate-column { outline: 1px dashed var(--ul-rule); outline-offset: 4px; }
+/* Charts, graphs, diagrams and drawings: the figure carries print's margins, not the block around it. */
+:is(.slate-barchart, .slate-plot, .slate-mermaid, .slate-drawing) { margin: 0; }
 /* Code: the print box is the pre itself. */
 .slate-code_block { padding: 0; }
 .slate-code_block > div { margin: 0; border: 0; border-radius: 0; background: none; }

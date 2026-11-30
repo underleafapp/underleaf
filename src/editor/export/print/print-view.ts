@@ -112,7 +112,7 @@ export async function paginatePrintFrame(frame: HTMLIFrameElement, view: Pick<Pr
  */
 export async function printDocument(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<void> {
   const view = await buildPrintView(value, options, signal)
-  // The desktop app paginates and prints this HTML with the system print panel.
+  // The desktop app paginates this HTML and saves it as a PDF itself, with a Save panel.
   const app = desktopApp()
   if (app?.print) {
     await app.print(view.html, options.title, await loadPagedBundle())

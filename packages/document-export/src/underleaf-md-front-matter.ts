@@ -124,12 +124,58 @@ function toFrontMatter(yaml: { [key: string]: Yaml }): FrontMatter {
   }
 }
 
-const KNOWN = new Set(["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections"])
+const KNOWN = new Set(["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections", "cover"])
+
+/** Cover-page fields a `cover:` map may set; empty title, author, subject and date fall back to the title block. */
+export interface CoverFromYaml {
+  enabled: boolean
+  title?: string; author?: string; subject?: string; date?: string; college?: string; registrationNumber?: string
+  variant?: string
+  lines?: { label: string; value: string }[]
+}
+const COVER_ALIASES: Readonly<Record<string, keyof CoverFromYaml>> = {
+  title: "title", author: "author", subject: "subject", subtitle: "subject", date: "date",
+  college: "college", organization: "college", organisation: "college", institution: "college", institute: "college", company: "college",
+  "registration-number": "registrationNumber", registrationnumber: "registrationNumber", variant: "variant",
+}
+
+/**
+ * `cover: true` adds a cover page built from the title block; `cover:` with a map sets its fields
+ * (`organization`, `subject`, `variant`, `lines` of `Label: value`, …). Returns an error for anything else.
+ */
+function toCover(value: Yaml): CoverFromYaml | string {
+  if (typeof value === "string") {
+    const flag = value.trim().toLowerCase()
+    if (TRUE.has(flag)) return { enabled: true }
+    if (["false", "no", "off"].includes(flag)) return { enabled: false }
+    return `cover takes true, false or a map of cover fields, not "${value.slice(0, 40)}"`
+  }
+  if (Array.isArray(value)) return "cover takes true, false or a map of cover fields, not a list"
+  const cover: CoverFromYaml = { enabled: true }
+  const unknown: string[] = []
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "enabled") { cover.enabled = typeof item === "string" ? !["false", "no", "off"].includes(item.toLowerCase()) : true; continue }
+    if (key === "lines") {
+      cover.lines = list(item).map((line) => {
+        if (typeof line === "string") { const at = line.indexOf(":"); return at > 0 ? { label: line.slice(0, at).trim(), value: line.slice(at + 1).trim() } : { label: "", value: line.trim() } }
+        if (Array.isArray(line)) return { label: "", value: "" }
+        return { label: text(line.label) ?? "", value: text(line.value) ?? "" }
+      }).filter((line) => line.label || line.value)
+      continue
+    }
+    const field = COVER_ALIASES[key]
+    const scalarValue = text(item)
+    if (!field) { unknown.push(key); continue }
+    if (scalarValue) (cover as unknown as Record<string, unknown>)[field] = scalarValue
+  }
+  if (unknown.length) return `cover has unknown field${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")} (it takes title, author, subject, date, organization, registration-number, variant: centered|minimal|academic, and lines)`
+  return cover
+}
 const TRUE = new Set(["true", "yes", "on"])
 
 export type FrontMatterSplit =
   | { kind: "none" }
-  | { kind: "ok"; frontMatter: FrontMatter; rest: string; ignored: string[]; numberSections?: boolean }
+  | { kind: "ok"; frontMatter: FrontMatter; rest: string; ignored: string[]; numberSections?: boolean; cover?: CoverFromYaml }
   | { kind: "invalid"; message: string; rest: string }
 
 /** Split leading `---` YAML front matter off a Markdown write. */
@@ -159,7 +205,10 @@ export function splitFrontMatter(markdown: string): FrontMatterSplit {
     }
     // pandoc's numbersections and Quarto's number-sections turn heading numbers on or off.
     const numbering = yaml["number-sections"] ?? yaml.numbersections
+    const cover = yaml.cover === undefined ? undefined : toCover(yaml.cover)
+    if (typeof cover === "string") return { kind: "invalid", message: `The front matter is invalid (${cover}); it was not applied.`, rest }
     return {
+      ...(cover ? { cover } : {}),
       kind: "ok", frontMatter: parsed.data, rest, ignored: Object.keys(yaml).filter((key) => !KNOWN.has(key)),
       ...(typeof numbering === "string" && numbering ? { numberSections: TRUE.has(numbering.toLowerCase()) } : {}),
     }
