@@ -2,9 +2,10 @@ import { serializeBibtexExact } from "@underleaf/document-core/bibtex-writer"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA } from "@underleaf/document-core/references"
 import { escapeLineStart, escapeText, linkDestination, serializeInline } from "./underleaf-md-inline"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
-import { formatTheoremAttributes } from "./underleaf-md-theorem"
+import { formatDivAttributes, type DivAttributes } from "./underleaf-md-div"
 import { visualBlockMarkdown } from "./underleaf-md-visual"
 import { isTheoremKind } from "@underleaf/document-core/theorem"
+import { isCalloutVariant } from "@underleaf/document-core/callout"
 
 /** One top-level block of Underleaf Markdown. */
 export interface CompactBlock {
@@ -136,8 +137,19 @@ function bibliographyMarkdown(node: Json, id: string): string | null {
 
 interface BlockResult { markdown: string; list: boolean }
 
-/** The body of a theorem div: its child blocks, tight between list items. Null when any child has no faithful spelling. */
-function theoremBody(children: readonly unknown[]): string | null {
+/** Element types that sit inside a line of text rather than standing as a block. */
+const INLINE_ELEMENTS = new Set(["a", "inline_equation", "ref", "cite", "footnoteReference", "footnote", "date", "mention"])
+/** Block types each div may not hold (a column only ever sits in a row of columns). */
+const DIV_FORBIDDEN: Readonly<Record<string, ReadonlySet<string>>> = {
+  theorem: new Set(["theorem", "column", "column_group"]),
+  callout: new Set(["column", "column_group"]),
+  column: new Set(["column", "column_group"]),
+}
+
+const DIV_TYPES = new Set(["theorem", "callout", "column_group", "column"])
+
+/** The body of a div: its child blocks, tight between list items. Null when any child has no faithful spelling. */
+function divBody(children: readonly unknown[], forbidden: ReadonlySet<string>): string | null {
   const only = children.length === 1 ? children[0] : undefined
   // A fresh block from the editor holds one empty paragraph: that is an empty body.
   if (isRecord(only) && only.type === "p" && hasOnly(only, ["id", "type", "children"]) && isVoid(only)) return ""
@@ -145,23 +157,81 @@ function theoremBody(children: readonly unknown[]): string | null {
   let body = ""
   let previousList = false
   for (const child of children) {
-    if (!isRecord(child) || child.type === "theorem") return null
+    if (!isRecord(child) || typeof child.type !== "string" || forbidden.has(child.type)) return null
     const rendered = serializeNode(child, state, false)
-    // A line of colons would close the div early.
-    if (!rendered || /(?:^|\n) {0,3}:{3,}/.test(rendered.markdown)) return null
+    // A line of colons would close the div early; a nested div closes its own.
+    if (!rendered || (!DIV_TYPES.has(child.type) && /(?:^|\n) {0,3}:{3,}/.test(rendered.markdown))) return null
     body += (body ? (rendered.list && previousList ? "\n" : "\n\n") : "") + rendered.markdown
     previousList = rendered.list
   }
   return body
 }
 
-function theoremMarkdown(node: Json, id: string): string | null {
-  if (!hasOnly(node, ["id", "type", "kind", "title", "children"]) || !isTheoremKind(node.kind) || !Array.isArray(node.children) || !node.children.length) return null
-  if (node.title !== undefined && (typeof node.title !== "string" || node.title === "")) return null
-  const body = theoremBody(node.children)
-  if (body === null) return null
-  const open = `::: ${formatTheoremAttributes({ kind: node.kind, id, ...(node.title === undefined ? {} : { title: node.title as string }) })}`
+function divMarkdown(attributes: DivAttributes, body: string): string {
+  const open = `::: ${formatDivAttributes(attributes)}`
   return body ? `${open}\n${body}\n:::` : `${open}\n:::`
+}
+
+function optionalText(value: unknown): string | undefined | null {
+  if (value === undefined) return undefined
+  return typeof value === "string" && value !== "" ? value : null
+}
+
+function theoremMarkdown(node: Json, id: string | undefined): string | null {
+  if (id === undefined || !hasOnly(node, ["id", "type", "kind", "title", "children"]) || !isTheoremKind(node.kind) || !Array.isArray(node.children) || !node.children.length) return null
+  const title = optionalText(node.title)
+  if (title === null) return null
+  const body = divBody(node.children, DIV_FORBIDDEN.theorem!)
+  return body === null ? null : divMarkdown({ kind: node.kind, id, ...(title === undefined ? {} : { title }) }, body)
+}
+
+/**
+ * A callout holds its text directly (as the editor makes one) or a run of blocks. One plain
+ * paragraph in block form has no spelling of its own: it would read back as direct text.
+ */
+function calloutMarkdown(node: Json, id: string | undefined): string | null {
+  if (!hasOnly(node, ["id", "type", "variant", "icon", "title", "children"]) || !Array.isArray(node.children) || !node.children.length) return null
+  if (node.variant !== undefined && !isCalloutVariant(node.variant)) return null
+  const icon = optionalText(node.icon)
+  const title = optionalText(node.title)
+  if (icon === null || title === null) return null
+  const blocks = node.children.some((child) => isRecord(child) && typeof child.type === "string" && !INLINE_ELEMENTS.has(child.type))
+  let body: string | null
+  if (blocks) {
+    const only = node.children.length === 1 ? node.children[0] : undefined
+    if (isRecord(only) && only.type === "p" && only.id === undefined && hasOnly(only, ["type", "children"])) return null
+    body = divBody(node.children, DIV_FORBIDDEN.callout!)
+  } else {
+    body = serializeInline(node.children)
+    if (body !== null && /(?:^|\n) {0,3}:{3,}/.test(body)) return null
+    if (body) body = escapeLineStart(body)
+  }
+  if (body === null) return null
+  const attributes: DivAttributes = {
+    kind: "callout",
+    ...(id === undefined ? {} : { id }),
+    ...(node.variant === undefined ? {} : { variant: node.variant }),
+    ...(icon === undefined ? {} : { icon }),
+    ...(title === undefined ? {} : { title }),
+  }
+  return divMarkdown(attributes, body)
+}
+
+/** A row of side-by-side columns: `::: {.columns}` holding one `::: {.column width="50%"}` per column. */
+function columnsMarkdown(node: Json, id: string | undefined): string | null {
+  if (!hasOnly(node, ["id", "type", "children"]) || !Array.isArray(node.children) || !node.children.length) return null
+  const columns: string[] = []
+  for (const column of node.children) {
+    if (!isRecord(column) || column.type !== "column" || !hasOnly(column, ["id", "type", "width", "children"]) || !Array.isArray(column.children) || !column.children.length) return null
+    const columnId = column.id
+    if (columnId !== undefined && (typeof columnId !== "string" || !WRITABLE_ID.test(columnId))) return null
+    const width = optionalText(column.width)
+    if (width === null) return null
+    const body = divBody(column.children, DIV_FORBIDDEN.column!)
+    if (body === null) return null
+    columns.push(divMarkdown({ kind: "column", ...(columnId === undefined ? {} : { id: columnId }), ...(width === undefined ? {} : { width }) }, body))
+  }
+  return divMarkdown({ kind: "columns", ...(id === undefined ? {} : { id }) }, columns.join("\n\n"))
 }
 
 function serializeNode(node: Json, state: ListState, top = true): BlockResult | null {
@@ -230,8 +300,10 @@ function serializeNode(node: Json, state: ListState, top = true): BlockResult | 
       const text = inlineChildren(paragraph)
       return text && !text.includes("\n") ? { markdown: `[^${identifier}]: ${text}${suffix}`, list: false } : null
     }
-    case "theorem": {
-      const markdown = id === undefined ? null : theoremMarkdown(node, id)
+    case "theorem":
+    case "callout":
+    case "column_group": {
+      const markdown = type === "theorem" ? theoremMarkdown(node, id) : type === "callout" ? calloutMarkdown(node, id) : columnsMarkdown(node, id)
       return markdown ? { markdown, list: false } : null
     }
     case "bibliography": {

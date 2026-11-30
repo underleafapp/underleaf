@@ -1,6 +1,6 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
 import { normalizeChatMarkdown } from "./underleaf-md-chat"
-import { DIV_OPENER, findDivClose, parseTheoremAttributes } from "./underleaf-md-theorem"
+import { DIV_OPENER, findDivClose, parseDivAttributes } from "./underleaf-md-div"
 import {
   BRACED_KEY,
   CITE_CLOSE,
@@ -15,7 +15,7 @@ import {
 } from "./underleaf-md-shared"
 
 export interface CapturedFence {
-  kind: "underleaf" | "bibtex" | "theorem" | "chart" | "plot" | "drawing" | "mermaid" | "entry"
+  kind: "underleaf" | "bibtex" | "div" | "chart" | "plot" | "drawing" | "mermaid" | "entry"
   /** Text after the language word on the opening fence line. */
   info: string
   body: string
@@ -143,10 +143,10 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       continue
     }
     const div = DIV_OPENER.exec(line)
-    if (div && parseTheoremAttributes(div[2]!)) {
+    if (div && parseDivAttributes(div[2]!)) {
       const close = findDivClose(lines, index + 1)
       if (close >= 0) {
-        fences.push({ kind: "theorem", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
+        fences.push({ kind: "div", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
         out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
         index = close
         continue
@@ -315,8 +315,8 @@ export function preprocessMarkdown(markdown: string, options: { chatExport?: boo
   }
   result += scanCitations(scanned.slice(cursor), citations)
   for (const fence of fences) {
-    if (fence.kind === "theorem") {
-      const id = parseTheoremAttributes(fence.info)?.id
+    if (fence.kind === "div") {
+      const id = parseDivAttributes(fence.info)?.id
       if (id) declaredIds.add(id)
       for (const nested of preprocessMarkdown(fence.body).declaredIds) declaredIds.add(nested)
       continue

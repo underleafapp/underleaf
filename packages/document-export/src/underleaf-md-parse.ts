@@ -9,7 +9,7 @@ import {
 } from "@underleaf/document-core/references"
 import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
 import { deserializeMarkdown } from "./markdown"
-import { parseTheoremAttributes } from "./underleaf-md-theorem"
+import { parseDivAttributes, type DivKind } from "./underleaf-md-div"
 import { parseVisualFence } from "./underleaf-md-visual"
 import { preprocessMarkdown, type CapturedFence, type CitationToken, type Preprocessed } from "./underleaf-md-preprocess"
 import {
@@ -254,27 +254,44 @@ function idFromMeta(node: Json): string | undefined {
   return match[1]
 }
 
-/** A `::: {.kind …}` div: its body is parsed as Markdown of its own and becomes the node's children. */
-function theoremEntry(fence: CapturedFence, plugins: readonly AnyPluginConfig[], resolver: Resolver, context: UnderleafParseContext, imports: string[]): Entry {
-  const attributes = parseTheoremAttributes(fence.info)!
+const EMPTY_PARAGRAPH: Json = { type: "p", children: [{ text: "" }] }
+
+function divError(message: string): MarkdownDiagnostic {
+  return { code: "markdown-div-invalid", severity: "error", message }
+}
+
+/**
+ * A `::: {.kind …}` div: its body is parsed as Markdown of its own and becomes the node's children.
+ * Theorems, callouts, `.columns` rows (of `.column` divs) share the grammar (`underleaf-md-div.ts`).
+ */
+function divEntry(fence: CapturedFence, plugins: readonly AnyPluginConfig[], resolver: Resolver, context: UnderleafParseContext, imports: string[], parent: DivKind | undefined): Entry {
+  const { kind, id, ...values } = parseDivAttributes(fence.info)!
   const inner = preprocessMarkdown(fence.body)
   const innerResolver: Resolver = { ...resolver, ids: [], tokens: inner.citations, knownIds: new Set([...resolver.knownIds, ...inner.declaredIds]) }
   const raw = inner.source.trim() ? stripGeneratedIds(deserializeMarkdown(inner.source, plugins)) as Json[] : []
-  const entries = mergeTableCaptions(classify(raw, inner, innerResolver, context, imports, plugins))
+  const entries = mergeTableCaptions(classify(raw, inner, innerResolver, context, imports, plugins, kind))
   const children: Json[] = entries.map((entry) => (entry.id ? { ...entry.node, id: entry.id } : entry.node))
-  return {
-    node: {
-      type: "theorem",
-      kind: attributes.kind,
-      ...(attributes.title === undefined ? {} : { title: attributes.title }),
-      children: children.length ? children : [{ type: "p", children: [{ text: "" }] }],
-    },
-    ...(attributes.id === undefined ? {} : { id: attributes.id }),
-    diagnostics: entries.flatMap((entry) => entry.diagnostics),
+  const diagnostics = entries.flatMap((entry) => entry.diagnostics)
+  let node: Json
+  if (kind === "columns") {
+    const columns = children.filter((child) => child.type === "column")
+    if (!columns.length || columns.length !== children.length) diagnostics.push(divError("A ::: {.columns} div holds only ::: {.column} divs, at least one."))
+    node = { type: "column_group", children: columns.length ? columns : [{ type: "column", children: [EMPTY_PARAGRAPH] }] }
+  } else if (kind === "column") {
+    if (parent !== "columns") diagnostics.push(divError("A ::: {.column} div belongs inside a ::: {.columns} div."))
+    node = { type: "column", ...values, children: children.length ? children : [EMPTY_PARAGRAPH] }
+  } else if (kind === "callout") {
+    // A callout of one paragraph keeps its text directly, as the editor makes callouts; more blocks stay blocks.
+    const only = children.length === 1 ? children[0] : undefined
+    const inline = only && only.type === "p" && Object.keys(only).every((key) => key === "type" || key === "children") && Array.isArray(only.children) ? only.children : undefined
+    node = { type: "callout", ...values, children: inline ?? (children.length ? children : [{ text: "" }]) }
+  } else {
+    node = { type: "theorem", kind, ...values, children: children.length ? children : [EMPTY_PARAGRAPH] }
   }
+  return { node, ...(id === undefined ? {} : { id }), diagnostics }
 }
 
-function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: UnderleafParseContext, imports: string[], plugins: readonly AnyPluginConfig[]): Entry[] {
+function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: UnderleafParseContext, imports: string[], plugins: readonly AnyPluginConfig[], parent?: DivKind): Entry[] {
   const entries: Entry[] = []
   const bibliography: BibliographyState = { entries: [] }
   for (const original of raw) {
@@ -283,8 +300,8 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
     const fenceMatch = sole === undefined ? null : ONLY_FENCE.exec(sole)
     if (fenceMatch) {
       const fence = pre.fences[Number(fenceMatch[1])]!
-      if (fence.kind === "theorem") {
-        entries.push(theoremEntry(fence, plugins, resolver, context, imports))
+      if (fence.kind === "div") {
+        entries.push(divEntry(fence, plugins, resolver, context, imports, parent))
       } else if (fence.kind === "bibtex") {
         const entry = bibtexFence(fence, context, bibliography, imports)
         if (entry) entries.push(entry)

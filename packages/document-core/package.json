@@ -13,6 +13,8 @@
     "./references": "./src/references.ts",
     "./front-matter": "./src/front-matter.ts",
     "./theorem": "./src/theorem.ts",
+    "./callout": "./src/callout.ts",
+    "./node-examples": "./src/node-examples.ts",
     "./entry": "./src/entry.ts",
     "./code-language": "./src/code-language.ts",
     "./publishing-templates": "./src/publishing-templates.ts",

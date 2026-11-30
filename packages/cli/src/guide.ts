@@ -230,8 +230,26 @@ abstract. Charts, drawings and diagrams have their own fences:
   \`\`\`
 
 Chart types: bar, horizontalBar, stackedBar, stackedHorizontalBar, line, area,
-scatter, pie, donut. Everything else (callouts, columns, toggles, table of
-contents, page breaks, styled text) is one JSON node in an \`\`\`underleaf
+scatter, pie, donut.
+
+Callouts and side-by-side columns are fenced divs, like theorems:
+
+  ::: {.callout variant="tip" title="Before you start"}
+  Back up the data first.
+  :::
+
+  ::: {.columns}
+  ::: {.column width="50%"}
+  Before: two days.
+  :::
+
+  ::: {.column width="50%"}
+  After: an hour.
+  :::
+  :::
+
+Callout variants: info, warning, tip, note, success, error. Everything else
+(table of contents, page breaks, inline dates, styled text) is one JSON node in an \`\`\`underleaf
 fence, written exactly as a read prints it.
 
 Use 'underleaf schemas get --node-type <type>' for a block's fields. Reads

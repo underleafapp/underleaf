@@ -144,8 +144,12 @@ reverse direction (`document read` compact).
   or merges into it with `parseBibtex` + `mergeBibliographyEntries` semantics
   (existing keys win). The info string may carry `{#id}`, `style=apa` and
   `title="References"`. Problems come back as `bibtex-*` diagnostics.
-- **Everything else** (callout, mermaid, drawing, toggle, columns, toc, page
-  break, charts, styled marks such as colour or font, media with extra
+- **Callouts and columns** are fenced divs like theorems: `::: {.callout
+  variant="tip" icon="💡" title="…"}` (body is text or blocks; one paragraph is
+  stored as the callout's own text) and `::: {.columns}` holding one
+  `::: {.column width="50%"}` per column. Video, audio, embed and toggle blocks
+  are retired: the editor no longer makes them and agents are not told about them.
+- **Everything else** (toc, page break, inline dates, styled marks such as colour or font, media with extra
   settings, a table without a header row, anything with extra properties):
   a fence holding one JSON node, written exactly as `document_read` prints it:
 
