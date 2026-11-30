@@ -284,16 +284,16 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     guide: "import",
   },
   export: {
-    summary: "Export a document to PDF, PNG, HTML, Markdown, a web page, slides or email (same as render).",
-    examples: [`underleaf export ${T} --format markdown --out report.md`],
+    summary: "Export a document to PDF (same as render).",
+    examples: [`underleaf export ${T} --out report.pdf`],
     guide: "render",
   },
   render: {
-    summary: "Render a document to PDF (or another format). --watch re-renders on every change.",
+    summary: "Render a document to PDF. --watch re-renders on every change.",
     description: "With --out or --wait it waits and writes the file; otherwise it prints a job ID straight away. --watch keeps <name>.pdf beside a local file up to date until you press Ctrl+C.",
     examples: [
       `underleaf render ${T} --out report.pdf`,
-      `underleaf render ${T} --format html --out report.html --overwrite`,
+      `underleaf render ${T} --out report.pdf --overwrite`,
       `underleaf render ${T} --watch`,
     ],
     guide: "render",

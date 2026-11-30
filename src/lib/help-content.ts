@@ -184,8 +184,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Render, preview and export",
         content: [
-          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch\nunderleaf export --target \"file:report.underleaf\" --format markdown --out report.md" },
-          { type: "p", text: "Formats are pdf, png, html, markdown, web, slides and email, and every one exports offline with no limits. Word (DOCX) and LaTeX export are switched off for now. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
+          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch" },
+          { type: "p", text: "Documents render to PDF, and preview makes PNG images of pages, offline with no limits. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
           { type: "callout", variant: "info", text: "Mermaid diagrams need a Chromium-based browser for text layout. Underleaf uses Chrome or Edge if installed, and otherwise downloads a headless Chromium (about 200 MB) the first time a diagram renders." },
         ],
       },

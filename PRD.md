@@ -79,7 +79,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 - Browser-closed workflows cover document lifecycle, edits, publishing and variables, assets, templates, history, staged imports, and durable render jobs.
 - Device sign-in creates a named, scoped, revocable connection. CLI and MCP share the credentials. Account Settings holds setup commands and revoke.
 - A cloud change feed refreshes clean editors and document lists. Unsaved or in-flight edits use the conflict recovery flow.
-- Render formats: PDF, PNG, HTML, Markdown, web page, slides and email. Word (DOCX) and LaTeX export are switched off for now. Imports are reviewed before they are committed.
+- Render formats: PDF, plus PNG page previews for agents. HTML, Markdown, web page, slides, email, Word (DOCX) and LaTeX export are switched off. Imports are reviewed before they are committed.
 - The CLI ships as a single binary with the editor embedded (`bun run build:cli-binary`). Releases go through `.github/workflows/cli-release.yml`.
 - Reference docs: `docs/underleaf-cli-guide.md` and the in-product `underleaf guide`.
 

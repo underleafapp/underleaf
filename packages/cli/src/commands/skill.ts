@@ -1,7 +1,7 @@
 /** Installed by `underleaf connect claude` as ~/.claude/skills/underleaf/SKILL.md. Detail stays in the MCP guide resources. */
 export const UNDERLEAF_SKILL = `---
 name: underleaf
-description: Write, edit, check and render Underleaf documents (.underleaf files) — papers, reports, theses, resumes, slides — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
+description: Write, edit, check and render Underleaf documents (.underleaf files) — papers, reports, theses, resumes — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
 ---
 
 # Underleaf
