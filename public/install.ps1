@@ -25,7 +25,8 @@ $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToSt
 if ($arch -ne "X64") { throw "Underleaf has no Windows build for $arch yet." }
 $package = "underleaf-windows-x64"
 
-$version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION } else { (Invoke-RestMethod "$registry/underleaf/latest").version }
+# This platform's own latest: it can be downloaded even while npm is still processing a newer release.
+$version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION } else { (Invoke-RestMethod "$registry/$package/latest").version }
 if (-not $version) { throw "Could not read the latest Underleaf version from $registry." }
 $manifest = Invoke-RestMethod "$registry/$package/$version"
 $tarball = $manifest.dist.tarball
@@ -37,7 +38,9 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
   Write-Host "Downloading Underleaf $version (win32-x64)..."
   $archive = Join-Path $tmp "package.tgz"
-  Invoke-WebRequest -Uri $tarball -OutFile $archive -UseBasicParsing
+  # A fresh release can sit behind a cached 404 for a few minutes; the checksum below still applies to the retry.
+  try { Invoke-WebRequest -Uri $tarball -OutFile $archive -UseBasicParsing }
+  catch { Invoke-WebRequest -Uri "$($tarball)?t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" -OutFile $archive -UseBasicParsing }
   $sha = [System.Security.Cryptography.SHA512]::Create()
   $stream = [System.IO.File]::OpenRead($archive)
   try { $actual = "sha512-" + [Convert]::ToBase64String($sha.ComputeHash($stream)) } finally { $stream.Dispose() }

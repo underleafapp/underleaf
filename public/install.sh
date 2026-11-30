@@ -69,7 +69,8 @@ json_field() {
 if [ -n "${UNDERLEAF_VERSION:-}" ]; then
   version="$UNDERLEAF_VERSION"
 else
-  version=$(curl -fsSL "$registry/underleaf/latest" | json_field version) || true
+  # This platform's own latest: it can be downloaded even while npm is still processing a newer release.
+  version=$(curl -fsSL "$registry/$package/latest" | json_field version) || true
   [ -n "$version" ] || fail "Could not read the latest Underleaf version from $registry."
 fi
 
@@ -83,7 +84,10 @@ tmp=$(mktemp -d 2>/dev/null || mktemp -d -t underleaf)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 say "Downloading Underleaf $version ($os-$arch)…"
-curl -fL --progress-bar "$tarball" -o "$tmp/package.tgz" || fail "The download failed."
+# A fresh release can sit behind a cached 404 for a few minutes; the checksum below still applies to the retry.
+curl -fL --progress-bar "$tarball" -o "$tmp/package.tgz" \
+  || curl -fL --progress-bar "$tarball?t=$(date +%s)" -o "$tmp/package.tgz" \
+  || fail "The download failed."
 
 if [ -n "$integrity" ] && command -v openssl >/dev/null 2>&1; then
   actual="sha512-$(openssl dgst -sha512 -binary "$tmp/package.tgz" | openssl base64 -A)"
