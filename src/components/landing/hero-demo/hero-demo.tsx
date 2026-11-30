@@ -41,7 +41,6 @@ import "./hero-demo.css"
 // The first click hands the demo to the visitor (see useLiveDemo).
 
 type Step = "off" | "running" | "done"
-
 type S = {
   typed: string
   asked: string
