@@ -117,7 +117,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 - OCR with daily budgets (per user and a shared pool).
 
 ### 4.11 Observability
-- PostHog analytics, Sentry error tracking, Axiom structured logs with trace IDs, web-vitals reporting.
+- PostHog analytics and Sentry error tracking (anonymous, opt-out).
 
 ## 5. Plans and limits
 

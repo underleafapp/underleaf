@@ -6,7 +6,6 @@ import { routeTree } from "./routeTree.gen"
 import { ThemeProvider } from "@/lib/theme-provider"
 import { ThemeShortcut } from "@/lib/theme-shortcut"
 import { installGlobalErrorHandlers } from "@/lib/report-error"
-import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { prefersReducedMotion } from "@/lib/layout-transition"
 import { installDesktopAppChrome } from "@/lib/desktop-app"
@@ -42,47 +41,27 @@ window.addEventListener("error", (event) => {
   }
 })
 
-if (!isAnalyticsOptedOut()) {
-  const startTelemetry = () => {
-    void import("@/lib/web-vitals").then(({ reportWebVitals }) => reportWebVitals())
-  }
-  if ("requestIdleCallback" in window) {
-    window.requestIdleCallback(startTelemetry, { timeout: 2500 })
-  } else {
-    globalThis.setTimeout(startTelemetry, 1000)
-  }
-}
 installGlobalErrorHandlers()
 installDesktopAppChrome()
-const startLongTaskObserver = () => {
-  void import("@/lib/performance").then(({ observeLongTasks, observePerformanceMeasures, reportPerformanceMetric }) => {
-    // Keep field measurements inexpensive and free of document content. A
-    // session-level sample also prevents a pathological document from turning
-    // into a telemetry flood.
-    const sampled = Math.random() < 0.1
-    observeLongTasks((durationMs) => {
-      try {
-        performance.mark("underleaf.long-task", { detail: { durationMs: Math.round(durationMs) } })
-      } catch {
-        // Startup instrumentation must never affect the product path.
-      }
-      if (sampled) reportPerformanceMetric("underleaf.long-task", durationMs)
-    })
-    observePerformanceMeasures((name, durationMs) => {
-      if (sampled) reportPerformanceMetric(name, durationMs)
-    })
+const startMeasureCleanup = () => {
+  // Preview revisions can be frequent; clear their measures once recorded so
+  // the Performance Timeline does not grow for a whole editing session.
+  void import("@/lib/performance").then(({ observePerformanceMeasures }) => {
+    observePerformanceMeasures(() => {})
   })
 }
 if ("requestIdleCallback" in window) {
-  window.requestIdleCallback(startLongTaskObserver, { timeout: 3000 })
+  window.requestIdleCallback(startMeasureCleanup, { timeout: 3000 })
 } else {
-  globalThis.setTimeout(startLongTaskObserver, 1500)
+  globalThis.setTimeout(startMeasureCleanup, 1500)
 }
 
 
 // Crossfade between pages, never on search-param or hash updates (typing
-// in a URL-backed field). Browsers without
-// view-transition types would crossfade every navigation, so they get none.
+// in a URL-backed field), and never on the first load: there is no page to
+// fade from, and a slow first load makes the browser abort the transition
+// with a TimeoutError. Browsers without view-transition types would
+// crossfade every navigation, so they get none.
 const supportsViewTransitionTypes = typeof CSS !== "undefined"
   && typeof CSS.supports === "function"
   && CSS.supports("selector(:active-view-transition-type(a))")
@@ -91,7 +70,7 @@ const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   defaultViewTransition: supportsViewTransitionTypes
-    ? { types: ({ pathChanged }) => (pathChanged && !prefersReducedMotion() ? ["page"] : false) }
+    ? { types: ({ fromLocation, pathChanged }) => (fromLocation && pathChanged && !prefersReducedMotion() ? ["page"] : false) }
     : false,
 })
 
