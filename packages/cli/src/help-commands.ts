@@ -83,26 +83,6 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
     examples: ["underleaf fonts list --json"],
     guide: "reference",
   },
-  "presets list": {
-    summary: "List publishing presets: margin sizes and the built-in styles.",
-    examples: ["underleaf presets list --json"],
-    guide: "layout",
-  },
-  "presets apply": {
-    summary: "Apply a margin preset, or a style (typefaces, size, spacing and color).",
-    examples: [`underleaf presets apply ${T} --preset humanities --file-digest <fileDigest>`],
-    guide: "layout",
-  },
-  "styles list": {
-    summary: "List the styles you can apply: built-in ones and those you saved in the editor.",
-    examples: ["underleaf styles list --json"],
-    guide: "layout",
-  },
-  "styles apply": {
-    summary: "Apply a style: fonts, colors, size, spacing, columns and numbering together.",
-    examples: [`underleaf styles apply ${T} --style humanities --file-digest <fileDigest>`],
-    guide: "layout",
-  },
   "formats list": {
     summary: "List render and export formats and what each supports.",
     examples: ["underleaf formats list --json"],
@@ -396,7 +376,7 @@ export const COMMAND_GROUPS: readonly { title: string; commands: readonly string
   { title: "Start here", commands: ["guide", "setup", "open", "preview", "render", "update", "version", "doctor", "telemetry", "telemetry on", "telemetry off"] },
   { title: "Write and edit", commands: ["documents create", "document read", "document write", "document apply", "check", "bibliography import", "operation receipt"] },
   { title: "Manage documents", commands: ["documents list", "documents get", "documents rename", "documents duplicate", "documents star", "documents trash", "documents restore", "documents delete", "assets list", "assets read", "assets add", "assets replace", "assets remove"] },
-  { title: "Look and layout", commands: ["styles list", "styles apply", "presets list", "presets apply", "publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete"] },
+  { title: "Look and layout", commands: ["publishing get", "publishing set", "variables get", "variables set", "templates list", "templates get", "templates save", "templates apply", "templates delete"] },
   { title: "Output and jobs", commands: ["export", "jobs status", "jobs cancel", "jobs artifact"] },
   { title: "History and rollback", commands: ["history list", "history get", "history diff", "history snapshot", "history restore", "document diff", "document undo"] },
   { title: "Import", commands: ["import start", "import preview", "import read", "import commit"] },

@@ -120,7 +120,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "- `underleaf_document` action `open` returns the same editor URL without writing. When the person edits there, your next write may get STALE_REVISION: read again and retry. `close_session` ends it.",
     "",
     "## Settings shortcuts",
-    "`underleaf_apply` action `set_publishing` changes only the fields you pass (it wraps updatePublishing: frontMatter and coverPage merge field by field, null removes a field; `{coverPage: {enabled: true}}` adds a cover page built from the front matter); `set_variables` replaces all variables; `apply_preset` applies a layout preset. The document's name and the printed title (frontMatter.title) are kept in sync, so set either one. Read current values with `underleaf_read` actions `document_publishing` and `document_variables`.",
+    "`underleaf_apply` action `set_publishing` changes only the fields you pass (it wraps updatePublishing: frontMatter and coverPage merge field by field, null removes a field; `{coverPage: {enabled: true}}` adds a cover page built from the front matter); `set_variables` replaces all variables. The look is settings too, not a style to pick: `set_publishing` with `style` (accent, bodyFont, headingFont, typeScale, headingWeight, headingColor ink|accent, headingStyle plain|rule, spacing, tableStyle, corners, surface white|ivory|mist) and `fontSize`, `lineSpacing`, `margin`, `columns`. The document's name and the printed title (frontMatter.title) are kept in sync, so set either one. Read current values with `underleaf_read` actions `document_publishing` and `document_variables`.",
     "",
     `## Operation catalog (${operations.length})`,
     ...(catalogNote ? [catalogNote] : []),

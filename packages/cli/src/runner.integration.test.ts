@@ -368,28 +368,6 @@ describe("Underleaf CLI subprocess integration", () => {
     expect(JSON.parse(stdout)).toMatchObject({ jobId: "render-job-1", status: "queued" })
   })
 
-  it("applies a publishing preset through the shared revision-checked operation service", async () => {
-    const apply = vi.fn(async (envelope: unknown) => ({ apiVersion: 1, ok: true, operationId: (envelope as { operationId: string }).operationId }))
-    const runtime = { actor: { source: "internal" }, operations: { apply } } as unknown as UnderleafAgentRuntime
-    let stdout = ""
-    const fileDigest = "a".repeat(64)
-
-    const status = await runCli({
-      argv: ["presets", "apply", "--target", "file:/project/draft.underleaf", "--preset", "wide", "--file-digest", fileDigest, "--operation-id", "preset-operation-1", "--json"],
-      runtime,
-      io: { writeStdout: (text) => { stdout += text }, writeStderr: () => undefined, isTTY: false },
-    })
-
-    expect(status).toBe(0)
-    expect(apply).toHaveBeenCalledWith(expect.objectContaining({
-      operationId: "preset-operation-1",
-      target: { kind: "local", path: path.resolve("/project/draft.underleaf") },
-      expectedRevision: { fileDigest },
-      operations: [{ name: "setPublishing", args: { publishing: { margin: "wide" } } }],
-    }), { source: "cli" }, undefined)
-    expect(JSON.parse(stdout)).toMatchObject({ ok: true, operationId: "preset-operation-1" })
-  })
-
   it("writes asset output relative to the configured project and rejects paths outside it", async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "underleaf-cli-asset-output-"))
     const canonicalProjectRoot = await realpath(projectRoot)

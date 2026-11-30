@@ -3,7 +3,10 @@
 import * as React from 'react';
 import type { CSSProperties } from 'react';
 import type { EditPath, EditTextOptions, EntryEditKit } from '@underleaf/document-export/entry-pages';
+import { toast } from 'sonner';
 import { Plus, XIcon } from '@/components/ui/icons';
+import { cn } from '@/lib/utils';
+import { coverLogoFromFile, pickCoverLogoFile } from '@/features/cover-page/cover-logo';
 
 /**
  * Text edited in place on the page: a plain-text field that looks exactly like
@@ -90,8 +93,17 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
   };
 }
 
-export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
+/** Put the caret in the field `fieldKey` once it appears, e.g. an optional field just asked for. */
+export function focusFieldWhenShown(fieldKey: string) {
+  pendingFocus = fieldKey;
+}
+
+export function EditableText({ fieldKey, value, placeholder, multiline, readOnly, style, display, onCommit, onEnter, onEmptyBackspace }: EditableTextProps) {
   const ref = React.useRef<HTMLSpanElement>(null);
+  // With a display (typeset math), the text shows only while it is being edited.
+  const [active, setActive] = React.useState(false);
+  const hasDisplay = !!display;
+  const showDisplay = hasDisplay && !!value && !active;
   // The latest props, read by the native listeners without re-binding them.
   const latest = React.useRef({ value, multiline, onCommit, onEnter, onEmptyBackspace });
   latest.current = { value, multiline, onCommit, onEnter, onEmptyBackspace };
@@ -110,16 +122,29 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
     }
   });
 
+  React.useLayoutEffect(() => {
+    if (active && ref.current && document.activeElement !== ref.current) placeCaretAtEnd(ref.current);
+  }, [active]);
+
+  React.useEffect(() => {
+    const node = ref.current;
+    if (!node || !hasDisplay) return;
+    const onBlur = () => setActive(false);
+    node.addEventListener('blur', onBlur);
+    return () => node.removeEventListener('blur', onBlur);
+  }, [hasDisplay]);
+
   React.useEffect(() => {
     const node = ref.current;
     if (!node || readOnly) return;
     return bindEditableField(node, () => latest.current);
   }, [readOnly]);
 
-  if (readOnly) return value ? <span style={style}>{value}</span> : null;
-  return (
+  if (readOnly) return value ? <span style={style}>{display ?? value}</span> : null;
+  const field = (
     <span
       ref={ref}
+      hidden={showDisplay || undefined}
       role="textbox"
       aria-label={placeholder}
       aria-multiline={multiline || undefined}
@@ -131,6 +156,31 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
       spellCheck
       style={{ whiteSpace: multiline ? 'pre-wrap' : undefined, ...style }}
     />
+  );
+  if (!display) return field;
+  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  // One structure either way, so the field keeps its node (and its listeners) as it shows and hides.
+  return (
+    <>
+      {showDisplay ? <span
+        role="button"
+        tabIndex={0}
+        aria-label={`Edit ${placeholder ?? 'text'}`}
+        data-edit-field=""
+        data-edit-display=""
+        style={style}
+        onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+        onPointerDown={stop}
+        onClick={(event) => { event.stopPropagation(); setActive(true); }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === 'Enter') { event.preventDefault(); setActive(true); }
+        }}
+      >
+        {display}
+      </span> : null}
+      {field}
+    </>
   );
 }
 
@@ -162,7 +212,7 @@ const CONTROL = 'inline-flex select-none items-center gap-1 rounded-full px-2 py
  * when Enter saves a bullet and adds the next one); `write(key, value)` stores
  * one top-level field of the block (undefined removes it).
  */
-export function createEditKit({ id, read, readOnly, write }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void }): EntryEditKit {
+export function createEditKit({ id, read, readOnly, write, revealed }: { id: string; read: () => Record<string, unknown>; readOnly: boolean; write: (key: string, value: unknown) => void; revealed?: ReadonlySet<string> }): EntryEditKit {
   const store = (path: EditPath, update: (value: unknown) => unknown) => {
     const [key, ...rest] = path;
     if (typeof key !== 'string') return;
@@ -181,6 +231,7 @@ export function createEditKit({ id, read, readOnly, write }: { id: string; read:
 
   return {
     editing: !readOnly,
+    shows: (key) => !readOnly && !!revealed?.has(key),
     text: (path, value, options) => (
       <EditableText
         key={keyOf(path)}
@@ -191,6 +242,44 @@ export function createEditKit({ id, read, readOnly, write }: { id: string; read:
         onCommit={(text) => store(path, () => text)}
       />
     ),
+    image: (path, value, { label, style }) => {
+      if (readOnly) return value ? <img src={value} alt="" style={style} /> : null;
+      const choose = async () => {
+        const file = await pickCoverLogoFile();
+        if (!file) return;
+        try {
+          const url = await coverLogoFromFile(file, label);
+          store(path, () => url);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : `That image could not be used as a ${label}.`);
+        }
+      };
+      const click = (event: React.MouseEvent) => { event.stopPropagation(); void choose(); };
+      if (!value) {
+        return (
+          // The whole empty space is the target; the control shows while the pointer is over it.
+          <button type="button" data-underleaf-ui data-edit-control="" className={cn(CONTROL, 'h-full w-full items-end rounded-md pb-1 opacity-0 hover:opacity-100 focus-visible:opacity-100')} onMouseDown={(event) => event.preventDefault()} onClick={click}>
+            <Plus className="size-3" /> Add {label}
+          </button>
+        );
+      }
+      return (
+        <span className="group/edit-image relative inline-block max-w-full" data-underleaf-ui>
+          <img src={value} alt={label} title={`Replace ${label}`} style={{ ...style, cursor: 'pointer' }} onMouseDown={(event) => event.preventDefault()} onClick={click} />
+          <button
+            type="button"
+            aria-label={`Remove ${label}`}
+            title={`Remove ${label}`}
+            data-edit-remove=""
+            className="absolute -top-1 -right-5 inline-flex size-4.5 items-center justify-center rounded-full text-muted-foreground opacity-0 group-hover/edit-image:opacity-100 focus-visible:opacity-100 hover:bg-fill-hover hover:text-destructive"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => { event.stopPropagation(); store(path, () => undefined); }}
+          >
+            <XIcon className="size-3" />
+          </button>
+        </span>
+      );
+    },
     add: (path, item, label) => readOnly ? null : (
       <button
         type="button"
@@ -245,6 +334,8 @@ function firstField(path: EditPath): string {
   const list = path[path.length - 1];
   if (list === 'items') return 'description';
   if (list === 'lines' || list === 'links') return 'label';
-  if (list === 'authors') return 'name';
+  if (list === 'authors' || list === 'signers') return 'name';
+  if (list === 'figures') return 'value';
+  if (list === 'milestones') return 'date';
   return 'title';
 }

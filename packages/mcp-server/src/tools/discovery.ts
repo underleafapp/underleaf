@@ -26,7 +26,7 @@ export function capabilitySummary(manifest: Manifest) {
 export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
   const context = { runtime, actor: actorForMcp(runtime) }
   registerActionTool(server, context, "underleaf_describe",
-    "Discover what Underleaf supports: capabilities, operation and node schemas, fonts, formats, publishing presets. To write, you need none of these: the guides underleaf://guide/academic (every block) and underleaf://guide/visuals (figures) cover authoring.", {
+    "Discover what Underleaf supports: capabilities, operation and node schemas, fonts, formats. To write, you need none of these: the guides underleaf://guide/academic (every block) and underleaf://guide/visuals (figures) cover authoring.", {
       capabilities: action({
         schema: z.object({ targetKind: DOCUMENT_TARGET_KIND_SCHEMA.optional() }).strict(),
         readOnly: true,
@@ -47,7 +47,6 @@ export function registerDiscoveryTools(server: McpServer, runtime: UnderleafAgen
       format_specs: action({ schema: NONE, readOnly: true, note: "built-in format specs for document_check_against", run: (_input, { runtime: service }) => service.documents.formatSpecs() }),
       fonts: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.fonts() }),
       formats: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.formats() }),
-      presets: action({ schema: NONE, readOnly: true, run: (_input, { runtime: service }) => service.discovery.presets() }),
     }, { readPrefix: "" })
 
   server.registerResource("underleaf-capabilities", "underleaf://capabilities", {

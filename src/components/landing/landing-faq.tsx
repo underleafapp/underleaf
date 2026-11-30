@@ -23,7 +23,7 @@ const FAQ_ITEMS = [
     value: "export",
     question: "What formats can I export?",
     answer:
-      "PDF, Markdown, HTML, a web page or slides.",
+      "A PDF that matches the page, or the Underleaf file itself, images included, to open on another computer.",
   },
   {
     value: "import",

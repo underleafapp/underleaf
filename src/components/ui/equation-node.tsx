@@ -25,6 +25,8 @@ import {
 import { Button } from '@/components/ui/plate/button';
 import { Switch } from '@/components/ui/switch';
 import { useDocumentStore } from '@/editor/document/store';
+import { numberingFor } from '@/editor/features/references/numbering';
+import { mediaCaptionText } from '@underleaf/document-export/media-caption';
 import {
   Popover,
   PopoverContent,
@@ -48,6 +50,8 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
   ).lineBreakBadge;
 
   useEquationPreview(katexRef, texExpression, true);
+  const number = useEquationNumber(typeof props.element.id === 'string' ? props.element.id : undefined);
+  const caption = mediaCaptionText((props.element as { caption?: unknown }).caption);
 
   return (
     <PlateElement className="my-1" {...props}>
@@ -65,7 +69,12 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
             role="button"
           >
             {texExpression.length > 0 ? (
-              <span ref={katexRef} className="block min-w-0 w-full [&_.katex-display]:w-full [&_.katex-display]:overflow-x-auto" />
+              <>
+                {/* The number sits at the right margin, as in the PDF; a hidden twin on the left keeps the math centered. */}
+                {number && <span aria-hidden="true" className="ul-equation-number invisible">{number}</span>}
+                <span ref={katexRef} className="block min-w-0 flex-1 [&_.katex-display]:w-full [&_.katex-display]:overflow-x-auto" />
+                {number && <span className="ul-equation-number">{number}</span>}
+              </>
             ) : (
               <div data-underleaf-ui className="flex h-7 w-full items-center gap-2 whitespace-nowrap text-muted-foreground text-sm">
                 <RadicalIcon className="size-6 text-muted-foreground/80" />
@@ -85,10 +94,20 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
           setOpen={setOpen}
         />
       </Popover>
+      {caption && <div contentEditable={false} className="ul-equation-caption select-none">{caption}</div>}
 
       {props.children}
     </PlateElement>
   );
+}
+
+/** "(3)", as print numbers this display equation; nothing while unnumbered. */
+function useEquationNumber(id: string | undefined): string | undefined {
+  const publishing = useDocumentStore((state) => state.publishing);
+  return useEditorSelector((editor) => {
+    const target = id ? numberingFor(editor.children, publishing).byId.get(id) : undefined;
+    return target && !target.provisional ? target.numberLabel : undefined;
+  }, [publishing, id]);
 }
 
 export function InlineEquationElement(

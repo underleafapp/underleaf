@@ -296,6 +296,11 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   th: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
   table_cell: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
   table_header_cell: { align: PROPERTY_ALIGN_SCHEMA, verticalAlign: z.enum(["top", "middle", "bottom"]), colSpan: z.number().int().positive(), rowSpan: z.number().int().positive() },
+  hr: {
+    variant: z.enum(["solid", "thick", "double", "dashed", "dotted", "space"]),
+    color: z.enum(["rule", "ink", "accent"]),
+    width: z.enum(["full", "short"]),
+  },
   code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA },
   code_syntax: { lang: PROPERTY_SHORT_STRING_SCHEMA },
   equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA },

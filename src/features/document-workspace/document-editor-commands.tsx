@@ -4,7 +4,7 @@ import {
   ArrowUpIcon,
   ClockCounterClockwiseIcon,
   CopyIcon,
-  ExportIcon,
+  DownloadSimpleIcon,
   ListBulletsIcon,
   RobotIcon,
   SidebarSimpleIcon,
@@ -86,7 +86,7 @@ export function DocumentEditorCommands({
     {
       ...EDITOR_ACTIONS.exportDocument,
       keywords: [...EDITOR_ACTIONS.exportDocument.keywords],
-      icon: ExportIcon,
+      icon: DownloadSimpleIcon,
       onSelect: onExport,
     },
     {

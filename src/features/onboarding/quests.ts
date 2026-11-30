@@ -118,10 +118,10 @@ export const QUESTS: Quest[] = [
   {
     id: "style",
     title: "Try on a new look",
-    prompt: "Open the side panel, go to Style, and change something: a style, a typeface or a color. Hover the styles to preview them.",
-    hint: "Press the panel button at the top right, pick the Style tab, then click a style card or change the Typeface.",
+    prompt: "Open the side panel, go to Document, and change something: the typeface, the accent color or the headings.",
+    hint: "Press the panel button at the top right, pick the Document tab, then change the Typeface or pick a color.",
     cheer: "Stunning. The whole document changed outfits at once.",
-    target: panelTarget("style"),
+    target: panelTarget("document"),
     done: (now, start) => now.publishingKey !== start.publishingKey,
   },
   {

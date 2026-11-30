@@ -3,8 +3,6 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { AGENT_API_VERSION, OPERATION_ENVELOPE_SCHEMA } from "@underleaf/contracts/agent/operations"
 import { DOCUMENT_TARGET_SCHEMA, REVISION_EXPECTATION_SCHEMA, validateTargetRevisionPair, type DocumentTarget } from "@underleaf/contracts/agent/targets"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
-import { applyPublishingPreset } from "@underleaf/application-core/presets"
-import { savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { COVER_FIELDS_IN_YAML, frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
 import type { LiveFileSession, UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
@@ -335,14 +333,6 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
         destructive: true,
         note: "replace all variables",
         run: ({ variables, ...input }, { runtime: service, actor }, signal) => apply(service, actor, input, [{ name: "setVariables", args: { variables } }], signal),
-      }),
-      apply_preset: action({
-        schema: z.object({ ...WRITE, presetId: z.string().trim().min(1).max(80) }).strict(),
-        destructive: true,
-        note: "margins (compact|normal|wide), a style id from underleaf_read presets, or a saved user:<id>",
-        run: ({ target, presetId, expectedRevision, operationId }, { runtime: service, actor }, signal) => withEditReport(service, target, signal, () => applyPublishingPreset(service.operations, {
-          target, presetId, expectedRevision, operationId: operationId ?? randomUUID(),
-        }, actor, signal, savedStyleResolver())),
       }),
       receipt: action({
         schema: z.object({ ...TARGET, operationId: z.string().trim().min(1).max(128) }).strict(),

@@ -34,7 +34,7 @@ export function BibliographyImportPanel({ entries, onImport }: {
   };
 
   return (
-    <div className="mb-3 space-y-2">
+    <div className="space-y-2">
       <textarea
         value={bibtex}
         onChange={(event) => setBibtex(event.target.value)}

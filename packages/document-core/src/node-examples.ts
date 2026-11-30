@@ -71,7 +71,7 @@ const EXAMPLES: Readonly<Record<string, Example>> = {
     children: empty(),
   },
   theorem: { type: "theorem", kind: "theorem", title: "Monotone convergence", children: [p(t("Every bounded monotone sequence converges."))] },
-  entry: { type: "entry", ...ENTRY_KIND_DEFINITIONS.experience.example, children: empty() },
+  entry: { type: "entry", ...ENTRY_KIND_DEFINITIONS.problem.example, children: empty() },
 }
 
 const MARKDOWN = "In Underleaf Markdown"
@@ -80,7 +80,7 @@ const MARKDOWN = "In Underleaf Markdown"
 const NOTES: Readonly<Record<string, string>> = {
   p: `${MARKDOWN}: a paragraph. Lists are paragraphs with listStyleType (disc, decimal, todo) and indent 1, 2, …; write them as - item, 1. item, - [ ] task.`,
   blockquote: `${MARKDOWN}: > quoted text.`,
-  hr: `${MARKDOWN}: a line of ---.`,
+  hr: `${MARKDOWN}: a line of ---. Style one with setElementProperties: variant (solid, thick, double, dashed, dotted, space), color (rule, ink, accent), width (full, short).`,
   pagebreak: "Starts a new page. No Markdown spelling: a ```underleaf fence holding this node.",
   code_block: `${MARKDOWN}: a fenced code block with a language.`,
   table: `${MARKDOWN}: a GFM table, caption on a Table: line above it.`,

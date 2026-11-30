@@ -426,7 +426,8 @@ it('B85/B86/B87/B88/B89/B92: standalone media and table layouts remain contained
   expect((doc.querySelector('figure') as HTMLElement).style.maxWidth).toBe('100%')
   expect((doc.querySelector('figure') as HTMLElement).style.display).toBe('inline-block')
   expect((doc.querySelector('[data-block-id="table"]') as HTMLElement).style.overflowX).toBe('auto')
-  expect((doc.querySelector('[data-block-id="dash"] hr') as HTMLElement).style.borderTopStyle).toBe('dashed')
+  // jsdom drops a border shorthand whose color is a var(), so read the style text.
+  expect((doc.querySelector('[data-block-id="dash"] hr') as HTMLElement).getAttribute('style')).toContain('dashed')
   expect((doc.querySelector('[data-block-id="space"] hr') as HTMLElement).style.background).toBe('transparent')
   expect((doc.querySelector('[data-block-id="line"]') as HTMLElement).style.lineHeight).toBe('1.5')
   expect(wrapHtmlDocument('')).toContain('.slate-video video, .slate-audio audio, .slate-media_embed iframe { width: 100%; max-width: 100%; }')
