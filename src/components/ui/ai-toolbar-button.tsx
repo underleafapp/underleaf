@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { useEditorRef } from 'platejs/react';
-import { Sparkles, SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from "@/components/ui/icons";
+import { PenNibIcon } from "@phosphor-icons/react";
+import { SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from "@/components/ui/icons";
 import { toast } from 'sonner';
 
 import {
@@ -51,14 +52,14 @@ export function AiToolbarButton() {
     }}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton pressed={open} tooltip="Ask AI" className="gap-1 text-primary hover:text-primary">
-          <Sparkles className="size-3.5 text-primary" />
+          <PenNibIcon className="size-3.5 text-primary" />
           <span className="text-xs font-medium">AI</span>
         </ToolbarButton>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="start" side="bottom" className="w-64 p-2 space-y-1">
         <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-foreground">
-          <Sparkles className="size-3.5 text-primary" />
+          <PenNibIcon className="size-3.5 text-primary" />
           <span>Ask AI</span>
         </div>
 
@@ -94,7 +95,7 @@ export function AiToolbarButton() {
           onClick={() => handleAction('rewrite')}
           className="flex items-center gap-2 text-xs cursor-pointer"
         >
-          <Sparkles className="size-3.5 text-muted-foreground" />
+          <PenNibIcon className="size-3.5 text-muted-foreground" />
           <span>Improve writing</span>
         </DropdownMenuItem>
 

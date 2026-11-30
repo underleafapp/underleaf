@@ -179,6 +179,9 @@ describe("resolvePlateMedia", () => {
     const dotName = await resolvePlateMedia([{ id: "dot-name", type: "img", file: new File(["dot"], "", { type: "image/png" }), crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }] as any)
     expect(dotName.assetManifest.byNodeId.get("dot-name")?.ext).toBe("png")
 
+    const uncropped = await resolvePlateMedia([{ id: "uncropped", type: "img", file: original, crop: { x: 0, y: 0, width: 1, height: 1 } }] as any)
+    expect(uncropped.images[0].file).toBe(original)
+
     mocks.compressImage.mockResolvedValueOnce(new File(["larger than original"], "larger.png", { type: "image/png" }))
     const larger = await resolvePlateMedia([{ id: "larger", type: "img", file: original }] as any, { imageCompression: { enabled: true } } as any)
     expect(larger.images[0].file).toBe(original)

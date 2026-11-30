@@ -1,0 +1,78 @@
+name: Desktop app
+
+# Builds the desktop app (apps/desktop, Electron) on every platform it ships
+# for and launches it against a freshly built CLI engine
+# (scripts/smoke-desktop-app.ts). The release workflow runs the same build and
+# smoke test before it publishes.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'scripts/build-desktop-app.ts'
+      - 'scripts/smoke-desktop-app.ts'
+      - 'src/lib/desktop-app.ts'
+      - 'public/install.sh'
+      - 'public/install.ps1'
+      - 'bun.lock'
+      - '.github/workflows/desktop.yml'
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: bun-darwin-arm64, exe: underleaf }
+          - { runner: macos-15-intel, target: bun-darwin-x64, exe: underleaf }
+          - { runner: ubuntu-24.04, target: bun-linux-x64, exe: underleaf }
+          - { runner: ubuntu-24.04-arm, target: bun-linux-arm64, exe: underleaf }
+          - { runner: windows-2025, target: bun-windows-x64, exe: underleaf.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+      - name: Build the engine
+        shell: bash
+        env:
+          UNDERLEAF_REQUIRE_EDITOR: '1'
+        run: bun scripts/build-cli-binary.mjs --target ${{ matrix.target }} --outfile "engine/${{ matrix.exe }}"
+      - name: Build the desktop app
+        shell: bash
+        run: bun scripts/build-desktop-app.ts --out desktop
+      - name: Libraries and a display for Electron (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64
+      - name: Launch the app
+        shell: bash
+        run: |
+          app=desktop/Underleaf
+          if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
+          launcher=""
+          if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app" --engine "engine/${{ matrix.exe }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: underleaf-desktop-${{ matrix.target }}
+          path: desktop/underleaf-desktop-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

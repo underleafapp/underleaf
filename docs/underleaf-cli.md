@@ -17,7 +17,7 @@ npm install -g underleaf && underleaf setup
 
 The install scripts download the platform package from npm, check it against the registry's sha512 checksum, install it to `~/.underleaf/bin` (Windows: `%USERPROFILE%\.underleaf\bin`), add that folder to `PATH`, and run `underleaf setup`. `UNDERLEAF_VERSION`, `UNDERLEAF_INSTALL_DIR`, `UNDERLEAF_NO_MODIFY_PATH=1`, `UNDERLEAF_NO_SETUP=1` and `UNDERLEAF_NPM_REGISTRY` change that.
 
-`underleaf setup` connects every supported agent it finds on `PATH` (Claude Code, Codex): it registers the MCP server at user scope with the home directory as its root (`--root` changes it) and installs the Underleaf skill. One agent failing does not stop the others. Run it again after installing an agent. `underleaf setup --tools core` (or `UNDERLEAF_TOOLS=core` for the install scripts) registers the smaller core tool set instead: document, apply, read, render and history, about half the tool definitions, but it leaves out import, templates, cloud push/pull, assets and render jobs over MCP. All tools stays the default; in benchmarks core saved almost nothing. The landing page's agent prompt asks the user to choose.
+`underleaf setup` connects every supported agent it finds on `PATH` (Claude, Codex): it registers the MCP server at user scope with the home directory as its root (`--root` changes it) and installs the Underleaf skill. One agent failing does not stop the others. Run it again after installing an agent. `underleaf setup --tools core` (or `UNDERLEAF_TOOLS=core` for the install scripts) registers the smaller core tool set instead: document, apply, read, render and history, about half the tool definitions, but it leaves out import, templates, cloud push/pull, assets and render jobs over MCP. All tools stays the default; in benchmarks core saved almost nothing. The landing page's agent prompt asks the user to choose.
 
 `underleaf update` installs `underleaf@latest` the way this copy was installed: an npm install runs `npm install -g underleaf@<version>`; an install-script copy downloads the new executable, verifies the checksum and that it reports the expected version, then swaps it in. Afterwards it refreshes the skills already installed (`underleaf setup --skills-only`). `underleaf update --check` only reports. Interactive commands print a one-line notice when a newer version exists, checked at most once a day with a short timeout; `UNDERLEAF_NO_UPDATE_CHECK=1` (or `CI`) turns that off. `underleaf version --json` reports the version, install method and platform package.
 
@@ -76,14 +76,14 @@ On Windows, uninstall schedules cleanup after the bootstrap process exits (the r
 & "$HOME\.local\share\underleaf\bootstrap\node.exe" "$HOME\.local\share\underleaf\manage.mjs" uninstall
 ```
 
-## Connect Claude Code
+## Connect Claude
 
 ```sh
 underleaf connect claude --root ~/Documents
 underleaf connect claude --check --json
 ```
 
-This registers the server at Claude Code's user scope, so it loads in every folder (a plain `claude mcp add` defaults to local scope and only loads in the folder it ran from). It replaces an earlier user-scope entry and installs the Underleaf skill at `~/.claude/skills/underleaf/SKILL.md`; pass `--no-skill` to skip it. `--check` reports the scope and warns when a project-only registration would shadow it. `--remove` removes both the registration and the skill.
+This registers the server at Claude's user scope, so it loads in every folder (a plain `claude mcp add` defaults to local scope and only loads in the folder it ran from). It replaces an earlier user-scope entry and installs the Underleaf skill at `~/.claude/skills/underleaf/SKILL.md`; pass `--no-skill` to skip it. `--check` reports the scope and warns when a project-only registration would shadow it. `--remove` removes both the registration and the skill.
 
 ## Connect Codex
 
@@ -94,7 +94,7 @@ underleaf connect codex --check --json
 
 `--root` expands a leading `~` even when quoted. If `claude` or `codex` is not on `PATH`, the command names the missing executable.
 
-The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and copies between project files and the cloud. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. The Claude Code skill is optional guidance; the MCP tools and `underleaf://guide/*` resources are self-describing. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers.
+The registered MCP server uses the bundled runtime and the selected project root. It provides document editing, publishing settings, assets, templates, history, import reviews, render jobs and copies between project files and the cloud. Other MCP clients can start `underleaf mcp serve --root /path/to/documents` over stdio. MCP stdout contains protocol messages only. The Claude skill is optional guidance; the MCP tools and `underleaf://guide/*` resources are self-describing. The agent client controls approval prompts for MCP writes independently of Underleaf. Authorize this server for your intended document work in that client; registration does not weaken the client’s global approval policy. MCP is the preferred connection when the agent’s shell sandbox cannot launch the bundled native rendering helpers.
 
 ### MCP tools
 

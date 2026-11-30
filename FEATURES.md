@@ -66,7 +66,7 @@ Everything in a document is a native block.
 - **Accounts.** Sign in with Google. Paid plans are billed through Dodo.
 
 ## Bring your own agent
-Underleaf has no built-in chat. Agents such as Claude Code and Codex use the same blocks you write with, through the CLI and the MCP server.
+Underleaf has no built-in chat. Agents such as Claude and Codex use the same blocks you write with, through the CLI and the MCP server.
 - **Underleaf Markdown.** Agents read and write a compact Markdown dialect (GitHub-flavored Markdown, `$...$` math, `{#id}` block IDs, `[@key]` citations, a BibTeX fence). Anything it cannot express round-trips as a JSON fence, so nothing is lost.
 - **Operations.** Insert or replace Markdown, find and replace text, update publishing settings and variables, manage assets, templates and history.
 - **Check and render.** `underleaf check` reports diagnostics. Render jobs produce PDF, PNG, HTML, Markdown, a web page, slides or email.

@@ -206,9 +206,10 @@ describe("Underleaf Markdown round trip", () => {
       { id: "aligned", type: "p", align: "center", children: [text("centered")] },
       { id: "sized", type: "img", url: "https://x.test/i.png", width: 300, children: [text("")] },
     ]
-    // Mermaid and charts now have their own fences; a stroke-only drawing still needs JSON.
-    const markdown = expectRoundTrip(unsupported, unsupported.length - 2)
-    expect(markdown).toContain('```underleaf\n{"id":"co","type":"callout"')
+    // Mermaid and charts have their own fences, callouts and columns their own divs; a stroke-only drawing still needs JSON.
+    const markdown = expectRoundTrip(unsupported, unsupported.length - 4)
+    expect(markdown).toContain('::: {.callout #co icon="💡"}')
+    expect(markdown).toContain('```underleaf\n{"id":"tg","type":"toggle"')
   })
 
   it("falls back to a fence when a table, list or bibliography is not exactly representable", () => {
@@ -342,7 +343,7 @@ describe("theorem-like blocks", () => {
     const odd = { id: "o", type: "theorem", kind: "theorem", title: "", children: [{ id: "op", type: "p", children: [{ text: "x" }] }] }
     const extra = { id: "e", type: "theorem", kind: "theorem", numbered: false, children: [{ id: "ep", type: "p", children: [{ text: "x" }] }] }
     const empty = { id: "m", type: "theorem", kind: "theorem", children: [] }
-    const unsupported = { id: "u", type: "theorem", kind: "theorem", children: [{ id: "up", type: "callout", children: [{ id: "uq", type: "p", children: [{ text: "x" }] }] }] }
+    const unsupported = { id: "u", type: "theorem", kind: "theorem", children: [{ id: "up", type: "column_group", children: [{ id: "uc", type: "column", children: [{ id: "uq", type: "p", children: [{ text: "x" }] }] }] }] }
     const noId = { type: "theorem", kind: "theorem", children: [{ id: "np", type: "p", children: [{ text: "x" }] }] }
     expect(codec.serializeBlocks([nested, odd, extra, empty, unsupported]).map((block) => block.fenced)).toEqual([true, true, true, true, true])
     expect(codec.serializeBlocks([noId]).map((block) => block.fenced)).toEqual([true])

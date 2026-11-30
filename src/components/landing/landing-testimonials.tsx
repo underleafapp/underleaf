@@ -1,19 +1,8 @@
-import {
-  Marquee,
-  MarqueeContent,
-  MarqueeFade,
-  MarqueeItem,
-} from "@/components/kibo-ui/marquee"
-import {
-  Testimonial,
-  TestimonialAuthor,
-  TestimonialAuthorName,
-  TestimonialAuthorTagline,
-  TestimonialAvatar,
-  TestimonialQuote,
-} from "@/components/testimonial"
+import { useRef, useState } from "react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
+import { useLoop } from "@/components/landing/motion"
+import { cn } from "@/lib/utils"
 
 const TESTIMONIALS = [
   {
@@ -43,50 +32,52 @@ const TESTIMONIALS = [
   },
 ]
 
+/** One large quote at a time, set like an epigraph; the names below pick one. */
 export function LandingTestimonials() {
+  const ref = useRef<HTMLDivElement>(null)
+  const frame = useLoop(ref, TESTIMONIALS.length, 6500)
+  const [picked, setPicked] = useState<number | null>(null)
+  const current = picked ?? frame
+
   return (
-    <section className="w-full max-w-5xl mx-auto">
-      <SectionHeading
-        title="Loved by students everywhere"
-        className="mb-10 md:mb-14"
-      />
+    <section className="w-full max-w-4xl mx-auto">
+      <SectionHeading title="What students say" className="mb-10 md:mb-14" />
 
-      <div className="w-full bg-[oklch(0.97_0_0)] dark:bg-[oklch(0.12_0_0)] [&_.rfm-initial-child-container]:items-stretch! [&_.rfm-marquee]:items-stretch!">
-        <Marquee className="border-y border-border/40">
-          <MarqueeFade side="left" className="from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)]" />
-          <MarqueeFade side="right" className="from-[oklch(0.97_0_0)] dark:from-[oklch(0.12_0_0)]" />
+      <div ref={ref} className="grid">
+        {TESTIMONIALS.map((item, index) => (
+          <figure
+            key={item.authorName}
+            aria-hidden={current !== index}
+            className={cn("[grid-area:1/1] flex flex-col items-center text-center transition-all duration-700 ease-out", current === index ? "opacity-100 translate-y-0" : "pointer-events-none opacity-0 translate-y-3")}
+          >
+            <span className="font-display text-6xl leading-none text-[#d96a2b]/70" aria-hidden>“</span>
+            <blockquote className="-mt-3 max-w-3xl font-display text-2xl leading-snug text-foreground text-balance sm:text-3xl md:text-[2.4rem]">
+              <p>{item.quote}</p>
+            </blockquote>
+            <figcaption className="mt-8 flex items-center gap-3">
+              <DoodleAvatar name={item.authorName} className="size-10" />
+              <span className="text-left">
+                <span className="block text-sm font-medium text-foreground">{item.authorName}</span>
+                <span className="block text-xs text-muted-foreground">{item.authorTagline}</span>
+              </span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
 
-          <MarqueeContent>
-            {TESTIMONIALS.map((item) => (
-              <MarqueeItem
-                key={item.authorName}
-                className="mx-0 h-full w-xs border-r border-border/40"
-              >
-                <div className="flex h-full flex-col">
-                  <Testimonial>
-                    <TestimonialQuote className="font-sans">
-                      <p className="text-sm leading-relaxed">{item.quote}</p>
-                    </TestimonialQuote>
-
-                    <TestimonialAuthor>
-                      <TestimonialAvatar>
-                        <DoodleAvatar name={item.authorName} className="size-8" />
-                      </TestimonialAvatar>
-
-                      <TestimonialAuthorName>
-                        {item.authorName}
-                      </TestimonialAuthorName>
-
-                      <TestimonialAuthorTagline>
-                        {item.authorTagline}
-                      </TestimonialAuthorTagline>
-                    </TestimonialAuthor>
-                  </Testimonial>
-                </div>
-              </MarqueeItem>
-            ))}
-          </MarqueeContent>
-        </Marquee>
+      <div className="mt-10 flex flex-wrap justify-center gap-x-1 gap-y-2" role="tablist" aria-label="Quotes">
+        {TESTIMONIALS.map((item, index) => (
+          <button
+            key={item.authorName}
+            type="button"
+            role="tab"
+            aria-selected={current === index}
+            onClick={() => setPicked(index)}
+            className={cn("rounded-full px-3 py-1 text-xs transition-colors", current === index ? "bg-foreground/8 text-foreground" : "text-muted-foreground hover:text-foreground")}
+          >
+            {item.authorName.split(" ")[0]}
+          </button>
+        ))}
       </div>
     </section>
   )

@@ -25,7 +25,7 @@ export function AgentDownloadPrompt() {
       <div className="flex flex-col gap-1.5">
         <h3 className="font-title text-lg leading-snug text-foreground">Your agent lives in the app</h3>
         <p className="mx-auto max-w-72 text-ui leading-relaxed text-muted-foreground">
-          Claude Code or Codex, editing right on the page.
+          Claude or Codex, editing right on the page.
         </p>
       </div>
       <div className="flex flex-col items-stretch gap-2">

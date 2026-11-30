@@ -1,6 +1,6 @@
 /// <reference path="./sharp.d.ts" />
 /// <reference path="./heic-decode.d.ts" />
-import { createCanvas, ImageData, loadImage } from "@napi-rs/canvas"
+import { createCanvas, ImageData, loadImage, type Canvas } from "@napi-rs/canvas"
 import sharp from "sharp"
 import { RuntimeError } from "../errors"
 
@@ -26,6 +26,7 @@ async function decodeHeic(input: { buffer: Buffer }): Promise<HeicDecodeResult> 
 
 export interface NormalizedImportImage {
   bytes: Uint8Array
+  mimeType: "image/png" | "image/jpeg"
   width: number
   height: number
   sourceWidth: number
@@ -188,6 +189,7 @@ async function normalizeBmp(bytes: Uint8Array): Promise<NormalizedImportImage> {
   canvas.height = 0
   return {
     bytes: png,
+    mimeType: "image/png",
     width: output.width,
     height: output.height,
     sourceWidth: image.width,
@@ -195,7 +197,16 @@ async function normalizeBmp(bytes: Uint8Array): Promise<NormalizedImportImage> {
   }
 }
 
-async function normalizeHeif(bytes: Uint8Array): Promise<NormalizedImportImage> {
+export interface NormalizeImageOptions {
+  /** HEIC/HEIF are photos, so they can come out as JPEG; every other format stays PNG. */
+  heicOutput?: "png" | "jpeg"
+}
+
+function encodeHeifCanvas(canvas: Canvas, output: "png" | "jpeg"): Uint8Array {
+  return Uint8Array.from(output === "jpeg" ? canvas.toBuffer("image/jpeg", 88) : canvas.toBuffer("image/png"))
+}
+
+async function normalizeHeif(bytes: Uint8Array, encoding: "png" | "jpeg"): Promise<NormalizedImportImage> {
   const validDimensions = heifDimensions(bytes)
   const decoded = await decodeHeic({ buffer: Buffer.from(bytes) })
   if (!validDimensions.some(({ width, height }) => decoded.width <= width && decoded.height <= height)) {
@@ -210,11 +221,11 @@ async function normalizeHeif(bytes: Uint8Array): Promise<NormalizedImportImage> 
   canvas.getContext("2d").putImageData(source, 0, 0)
   let bytesOut: Uint8Array
   if (output.width === decoded.width && output.height === decoded.height) {
-    bytesOut = Uint8Array.from(canvas.toBuffer("image/png"))
+    bytesOut = encodeHeifCanvas(canvas, encoding)
   } else {
     const resized = createCanvas(output.width, output.height)
     resized.getContext("2d").drawImage(canvas, 0, 0, output.width, output.height)
-    bytesOut = Uint8Array.from(resized.toBuffer("image/png"))
+    bytesOut = encodeHeifCanvas(resized, encoding)
     resized.width = 0
     resized.height = 0
   }
@@ -222,6 +233,7 @@ async function normalizeHeif(bytes: Uint8Array): Promise<NormalizedImportImage> 
   canvas.height = 0
   return {
     bytes: bytesOut,
+    mimeType: encoding === "jpeg" ? "image/jpeg" : "image/png",
     width: output.width,
     height: output.height,
     sourceWidth: decoded.width,
@@ -269,6 +281,7 @@ async function normalizeWithSharp(bytes: Uint8Array, mimeType: string): Promise<
   }
   return {
     bytes: Uint8Array.from(converted.data),
+    mimeType: "image/png",
     width: converted.info.width,
     height: converted.info.height,
     sourceWidth: width,
@@ -277,10 +290,10 @@ async function normalizeWithSharp(bytes: Uint8Array, mimeType: string): Promise<
 }
 
 /** Decode and normalize user images in a killable worker before storing their bytes. */
-export async function normalizeImportImage(bytes: Uint8Array, mimeType: string): Promise<NormalizedImportImage> {
+export async function normalizeImportImage(bytes: Uint8Array, mimeType: string, options: NormalizeImageOptions = {}): Promise<NormalizedImportImage> {
   try {
     if (mimeType === "image/bmp") return await normalizeBmp(bytes)
-    if (mimeType === "image/heic" || mimeType === "image/heif") return await normalizeHeif(bytes)
+    if (mimeType === "image/heic" || mimeType === "image/heif") return await normalizeHeif(bytes, options.heicOutput ?? "png")
     if (expectedSharpFormats(mimeType)) return await normalizeWithSharp(bytes, mimeType)
     throw new RuntimeError("CAPABILITY_UNAVAILABLE", `Images with MIME type ${mimeType} are not supported.`)
   } catch (error) {

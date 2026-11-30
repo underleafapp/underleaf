@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { canUndoRedo } from '@/editor/undo-availability';
 
 import type { Alignment } from '@platejs/basic-styles';
 import { TextAlignPlugin } from '@platejs/basic-styles/react';
@@ -71,8 +72,9 @@ const ALIGNMENTS = [
 export function DockMoreToolbarButton({ inText }: { inText: boolean }) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
-  const canUndo = useEditorSelector((current) => current.history.undos.length > 0, []);
-  const canRedo = useEditorSelector((current) => current.history.redos.length > 0, []);
+  // Read when the menu renders (it re-renders on open): a cover or style change moves the stacks without an editor change.
+  const canUndo = useEditorSelector((current) => canUndoRedo(current, 'undo'), [open]);
+  const canRedo = useEditorSelector((current) => canUndoRedo(current, 'redo'), [open]);
   const act = (run: () => void) => () => { run(); editor.tf.focus(); };
 
   return (

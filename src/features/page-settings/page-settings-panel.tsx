@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
+import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
 import { cn } from '@/lib/utils';
 import { FormatTab } from './format-tab';
@@ -62,7 +63,7 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  * Render inside `<Plate>`: Insert, Format and Info work on the editor.
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
- * the Agent tab, which hands requests to Claude Code or Codex on this computer.
+ * the Agent tab, which hands requests to Claude or Codex on this computer.
  * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
  * asking the person to get the app.
  */
@@ -78,6 +79,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
 }) {
   const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'style';
+  const agentWorking = useLocalAgentStore((state) => state.running);
   return (
     <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
@@ -92,6 +94,13 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
                 className="h-full rounded-full border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
               >
                 {candidate.label}
+                {/* The agent keeps working while another tab is open: say so on its tab. */}
+                {candidate.id === 'agent' && agentWorking && active !== 'agent' && (
+                  <span aria-label="working" className="relative ml-0.5 flex size-1.5">
+                    <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
+                    <span className="relative size-1.5 rounded-full bg-brand" />
+                  </span>
+                )}
               </TabsTrigger>
             ))}
           </TabsList>

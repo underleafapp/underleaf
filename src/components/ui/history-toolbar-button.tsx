@@ -4,6 +4,8 @@ import * as React from 'react';
 
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 
+import { canUndoRedo } from '@/editor/undo-availability';
+
 import { RedoIcon, UndoIcon } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
 
@@ -12,7 +14,7 @@ export function RedoToolbarButton(
 ) {
   const editor = useEditorRef();
   const disabled = useEditorSelector(
-    (editor) => editor.history.redos.length === 0,
+    (editor) => !canUndoRedo(editor, 'redo'),
     []
   );
 
@@ -34,7 +36,7 @@ export function UndoToolbarButton(
 ) {
   const editor = useEditorRef();
   const disabled = useEditorSelector(
-    (editor) => editor.history.undos.length === 0,
+    (editor) => !canUndoRedo(editor, 'undo'),
     []
   );
 

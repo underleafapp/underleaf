@@ -27,7 +27,7 @@ const fallbackMarkdownParser = unified()
   .use(remarkGfm)
   .use(remarkMath)
 
-const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-(?:mermaid|drawing|barchart|toggle|pagebreak))$/
+const ALLOWED_EXTENSION_TAG = /^(?:callout|underleaf-(?:mermaid|drawing|barchart|plot|toggle|pagebreak))$/
 const MDX_RECOVERY_HAZARD = /<[^>\r\n]*[./][^>\r\n]*>/
 const LATEX_BOX_COMMAND = /\\(?:boxed|fbox)\s*\{/g
 const LATEX_DUPLICATE_COMMAND = /\\(?:to|rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|epsilon|varepsilon|in|notin|leq|geq|neq|ne|mid|vert|frac|sqrt|sum|int|cup|cap|subset|subseteq|supset|supseteq|approx|times|cdot|pm|text)\b/g

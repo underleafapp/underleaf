@@ -8,7 +8,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 
 - [Quick start](#quickstart): Make, edit, preview and render your first document in five minutes
 - [Install, set up and remove](#install): Install the CLI, connect agents, update and uninstall
-- [Connect your agent](#agents): Claude Code, Codex and other MCP clients
+- [Connect your agent](#agents): Claude, Codex and other MCP clients
 - [Open, watch and preview](#open): The local editor, live PDF and page previews
 - [Targets, roots and safe writes](#targets): file: targets, --root, digests and operation IDs
 - [Create, read and edit](#editing): documents create, document read/write/apply, check
@@ -72,7 +72,7 @@ or let a coding agent write them for you.
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
-To have an agent do the writing, run 'underleaf setup', start Claude Code or Codex in the
+To have an agent do the writing, run 'underleaf setup', start Claude or Codex in the
 folder and ask it to write the document. See 'underleaf guide agents'.
 
 Every command has its own help with examples: 'underleaf render --help'.
@@ -123,12 +123,12 @@ Your documents are never touched.
 
 ## Connect your agent
 
-Claude Code, Codex and other MCP clients. In the terminal: `underleaf guide agents`.
+Claude, Codex and other MCP clients. In the terminal: `underleaf guide agents`.
 
 ````text
   underleaf setup
 
-finds Claude Code and Codex on your PATH, registers the Underleaf MCP server
+finds Claude and Codex on your PATH, registers the Underleaf MCP server
 with each for every folder (rooted at your home directory) and installs the
 Underleaf skill. Restart the agent afterwards. Run it again after installing
 another agent. To do one agent at a time:
@@ -316,8 +316,26 @@ abstract. Charts, drawings and diagrams have their own fences:
   ```
 
 Chart types: bar, horizontalBar, stackedBar, stackedHorizontalBar, line, area,
-scatter, pie, donut. Everything else (callouts, columns, toggles, table of
-contents, page breaks, styled text) is one JSON node in an ```underleaf
+scatter, pie, donut.
+
+Callouts and side-by-side columns are fenced divs, like theorems:
+
+  ::: {.callout variant="tip" title="Before you start"}
+  Back up the data first.
+  :::
+
+  ::: {.columns}
+  ::: {.column width="50%"}
+  Before: two days.
+  :::
+
+  ::: {.column width="50%"}
+  After: an hour.
+  :::
+  :::
+
+Callout variants: info, warning, tip, note, success, error. Everything else
+(table of contents, page breaks, inline dates, styled text) is one JSON node in an ```underleaf
 fence, written exactly as a read prints it.
 
 Use 'underleaf schemas get --node-type <type>' for a block's fields. Reads

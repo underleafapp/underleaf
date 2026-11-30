@@ -132,3 +132,17 @@ describe("citation formats", () => {
     expect(formatAuthorDateCitation("chicago-author-date", [{ entry: { key: "k", type: "book", title: "t", authors: ["A, X", "B, Y"], year: 2018 }, locator: "p. 2" }])).toBe("(A and B 2018, p. 2)")
   })
 })
+
+describe("headings that label a block", () => {
+  it("does not number headings inside callouts, or count them", () => {
+    const content = [
+      { id: "s1", type: "h1", children: [{ text: "Results" }] },
+      { id: "call", type: "callout", children: [{ id: "note", type: "h2", children: [{ text: "Note" }] }] },
+      { id: "s2", type: "h2", children: [{ text: "Ablation" }] },
+    ]
+    const numbering = computeReferenceNumbering(content, { headingNumbering: "1.1" })
+    const byId = (id: string) => numbering.byId.get(id)
+    expect(byId("note")?.label).toBe("Section “Note”")
+    expect(byId("s2")?.label).toBe("Section 1.1")
+  })
+})

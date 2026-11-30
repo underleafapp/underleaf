@@ -36,7 +36,12 @@ export function CalloutElementStatic({
             <IconComponent className="size-4.5" size={18} weight="duotone" />
           </span>
         </div>
-        <div className="w-full">{children}</div>
+        <div className="w-full">
+          {typeof props.element.title === 'string' && props.element.title.trim() ? (
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{props.element.title.trim()}</div>
+          ) : null}
+          {children}
+        </div>
       </div>
     </SlateElement>
   );

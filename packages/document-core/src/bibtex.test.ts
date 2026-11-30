@@ -52,10 +52,10 @@ describe("BibTeX corpus", () => {
     expect(byKey("doe2024draft")).toMatchObject({ type: "misc", note: "Manuscript in preparation" })
   })
 
-  it("keeps corporate authors whole and skips 'others' with a warning", () => {
+  it("keeps corporate authors whole and notes 'others' as info", () => {
     expect(byKey("who2021report")).toMatchObject({ authors: ["World Health Organization"], month: 5, year: 2022 })
     expect(byKey("brown2020language")?.authors).toEqual(["Brown, Tom B.", "Mann, Benjamin", "Ryder, Nick"])
-    expect(diagnostics).toContainEqual(expect.objectContaining({ key: "brown2020language", severity: "warning", message: expect.stringContaining("others") }))
+    expect(diagnostics).toContainEqual(expect.objectContaining({ key: "brown2020language", severity: "info", message: expect.stringContaining("others") }))
     expect(byKey("brown2020language")?.url).toBe("https://arxiv.org/abs/2005.14165")
     expect(byKey("google2019scholar")?.authors).toHaveLength(10)
   })

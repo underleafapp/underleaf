@@ -154,39 +154,3 @@ export function observePerformanceMeasures(onMeasure: (name: string, durationMs:
     return () => {}
   }
 }
-
-/**
- * Send a small sampled metric using the existing vital endpoint. The payload
- * is intentionally limited to numeric duration and a coarse route bucket.
- */
-export function reportPerformanceMetric(
-  name: string,
-  value: number,
-): void {
-  if (typeof navigator === "undefined" || !Number.isFinite(value)) return
-  const payload = JSON.stringify({
-    name,
-    value: Math.round(value),
-    route: routePerformanceBucket(),
-  })
-  try {
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon("/api/log-vitals", payload)
-      return
-    }
-    void fetch("/api/log-vitals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload,
-      keepalive: true,
-    })
-  } catch {
-    // Field instrumentation must never affect the product path.
-  }
-}
-
-export function routePerformanceBucket(pathname = typeof location !== "undefined" ? location.pathname : ""): string {
-  if (/\/new/.test(pathname)) return "editor"
-  if (/\/home|\/dashboard/.test(pathname)) return "dashboard"
-  return "landing"
-}

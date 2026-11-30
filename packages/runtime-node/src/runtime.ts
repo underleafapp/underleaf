@@ -53,7 +53,7 @@ export interface NodeRuntimeOptions {
   editorPort?: number
   /**
    * How to start this CLI (`[executable, ...entry]`). With it, the local
-   * editor can run Claude Code or Codex on the open file, giving them this
+   * editor can run Claude or Codex on the open file, giving them this
    * CLI's MCP server.
    */
   agentLauncher?: readonly string[]

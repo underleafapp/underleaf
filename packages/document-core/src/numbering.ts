@@ -160,6 +160,17 @@ function splitTag(source: string): { tag?: string; bare?: boolean } {
   return depth ? {} : { tag: source.slice(start, end - 1), bare: Boolean(match[1]) }
 }
 
+/** Adds every heading under `table` to `into` (iteratively: nesting is untrusted). */
+function markTableHeadings(table: Rec, into: WeakSet<object>): void {
+  const stack: unknown[] = Array.isArray(table.children) ? [...table.children] : []
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (!isRecord(node)) continue
+    if (typeof node.type === "string" && /^h[1-6]$/.test(node.type)) into.add(node)
+    if (Array.isArray(node.children)) for (const child of node.children) stack.push(child)
+  }
+}
+
 export function computeReferenceNumbering(content: unknown, options: NumberingOptions = {}): ReferenceNumbering {
   const index = buildReferenceIndex(content)
   const headingPattern = options.headingNumbering && HEADING_PATTERNS.has(options.headingNumbering) ? options.headingNumbering : undefined
@@ -178,6 +189,8 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     byId.set(target.id, target)
   }
 
+  // Headings inside tables, found when their table is reached.
+  const inTable = new WeakSet<object>()
   // Depth-first, document order, with an explicit stack: nesting is untrusted.
   const stack: unknown[] = []
   const pushChildren = (node: Rec) => {
@@ -197,7 +210,16 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     const kind = REFERENCE_TARGET_KINDS[type]
     const referenced = id !== undefined && index.referenced.has(id)
 
-    if (kind === "heading") {
+    // Headings in a table cell or a callout label that block: they are not sections.
+    if (type === "table" || type === "callout") markTableHeadings(node, inTable)
+
+    if (kind === "heading" && inTable.has(node)) {
+      // A heading in a table cell or callout is not a section: no number, no step in the count.
+      if (id) {
+        const title = plainText(node).trim()
+        add({ id, type, kind, detail: title, provisional: false, label: `Section “${title || "section"}”`, numberLabel: title || "section" })
+      }
+    } else if (kind === "heading") {
       const level = Number(type.slice(1))
       headingCounter.length = Math.min(headingCounter.length, level)
       while (headingCounter.length < level - 1) headingCounter.push(0)

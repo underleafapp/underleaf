@@ -1,63 +1,70 @@
 'use client';
 
-
 import type { PlateElementProps } from 'platejs/react';
 
-import { useTocElement, useTocElementState } from '@platejs/toc/react';
-import { cva } from 'class-variance-authority';
-import { PlateElement } from 'platejs/react';
+import { PlateElement, useEditorSelector } from 'platejs/react';
+import { useStore } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
+import { type TocEntry, tocDepth, tocEntries, tocTitle } from '@underleaf/document-export/print/toc';
 
-import { Button } from '@/components/ui/plate/button';
+import { useDocumentStore } from '@/editor/document/store';
+import { numberingFor } from '@/editor/features/references/numbering';
+import { scrollToOutlineTarget } from '@/features/document-outline/outline';
+import { blockPageLabel, blockPagesStore } from '@/features/page-view/block-pages-store';
 
-const headingItemVariants = cva(
-  'block h-auto w-full cursor-pointer truncate rounded-none px-0.5 py-1.5 text-left font-medium underline decoration-[0.5px] underline-offset-4',
-  {
-    variants: {
-      active: {
-        false: 'text-muted-foreground hover:bg-accent hover:text-foreground',
-        true: 'bg-accent text-foreground decoration-foreground',
-      },
-      depth: {
-        1: 'pl-0.5',
-        2: 'pl-[26px]',
-        3: 'pl-[50px]',
-        4: 'pl-[74px]',
-        5: 'pl-[98px]',
-        6: 'pl-[122px]',
-      },
-    },
-  }
-);
+function sameEntries(a: readonly TocEntry[], b: readonly TocEntry[]): boolean {
+  return a.length === b.length && a.every((entry, index) => {
+    const other = b[index]!;
+    return entry.id === other.id && entry.blockId === other.blockId && entry.level === other.level && entry.number === other.number && entry.title === other.title;
+  });
+}
 
+/**
+ * The table of contents as the PDF prints it (print/toc.ts and the print
+ * stylesheet's `.ul-toc` rules): title, numbers, dot leaders and the page
+ * each entry starts on in the page view. Clicking an entry scrolls to it.
+ */
 export function TocElement(props: PlateElementProps) {
-  const state = useTocElementState();
-  const { props: btnProps } = useTocElement(state);
-  const { activeContentId, headingList } = state;
+  const publishing = useDocumentStore((state) => state.publishing);
+  const entries = useEditorSelector(
+    (editor) => tocEntries(editor.children, numberingFor(editor.children, publishing)),
+    [publishing],
+    { equalityFn: sameEntries },
+  );
+  const labels = useStore(
+    blockPagesStore(props.editor),
+    useShallow((state) => entries.map((entry) => blockPageLabel(state, entry.blockId) ?? '')),
+  );
+  const title = tocTitle(props.element as Record<string, unknown>);
 
   return (
-    <PlateElement {...props} className="mb-1 p-0">
-      <div contentEditable={false}>
-        {headingList.length > 0 ? (
-          headingList.map((item) => (
-            <Button
-              key={item.id}
-              variant="ghost"
-              className={headingItemVariants({
-                active: item.id === activeContentId,
-                depth: item.depth as 1 | 2 | 3 | 4 | 5 | 6,
-              })}
-              onClick={(e) => btnProps.onClick(e, item, 'smooth')}
-              aria-current={
-                item.id === activeContentId ? 'location' : undefined
-              }
-            >
-              {item.title}
-            </Button>
-          ))
+    <PlateElement {...props} as="nav" className="ul-toc">
+      <div contentEditable={false} className="select-none">
+        {title ? <h2 className="ul-toc-title">{title}</h2> : null}
+        {entries.length > 0 ? (
+          <ol className="ul-toc-list">
+            {entries.map((entry, index) => (
+              <li key={entry.id} className={`ul-toc-entry ul-toc-level-${tocDepth(entry, entries)}`}>
+                <a
+                  href={`#block-${entry.id}`}
+                  className="rounded-sm hover:bg-fill-hover"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    scrollToOutlineTarget(entry.id);
+                  }}
+                >
+                  {entry.number !== undefined ? <span className="ul-toc-number">{entry.number}</span> : null}
+                  <span className="ul-toc-text">{entry.title}</span>
+                  <span className="ul-toc-leader" aria-hidden="true" />
+                  <span className="ul-page">{labels[index]}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
         ) : (
-          <div className="text-gray-500 text-sm">
-            Create a heading to display the table of contents.
-          </div>
+          <p data-underleaf-ui className="text-ink-faint">
+            Add a heading and it appears here.
+          </p>
         )}
       </div>
       {props.children}

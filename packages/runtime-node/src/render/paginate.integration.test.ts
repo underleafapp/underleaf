@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Browser } from "playwright"
-import { paginate } from "./paginate"
+import { renderPrintHtml } from "@underleaf/document-export/print"
+import { paginateLoop, runPaginationPass } from "@underleaf/document-export/print/paginate-pass"
+import { paginate, pagedBundle } from "./paginate"
 
 /**
  * Real Chromium + Paged.js: footnotes float to the foot of their page with
@@ -79,6 +81,58 @@ describe("paginate", () => {
       expect(call.notePage).toBeGreaterThan(0)
       expect(call.notePage).toBe(call.callPage)
     }
+    await page.close()
+  })
+
+  it("fills the table of contents with the pages its headings print on, under the editor's script policy", async (context) => {
+    if (!browser) return context.skip()
+    const text = (value: string) => ({ text: value })
+    const block = (id: string, type: string, value = "") => ({ id, type, children: [text(value)] })
+    const content = [
+      block("toc", "toc"),
+      block("one", "h1", "One"),
+      block("p1", "p", "Body."),
+      block("b1", "pagebreak"),
+      block("two", "h1", "Two"),
+      block("b2", "pagebreak"),
+      block("three", "h2", "Three"),
+    ]
+    const nonce = "testnonce123"
+    const { html } = await renderPrintHtml({ title: "Contents", content, publishing: { headingNumbering: "1.1" } }, { scriptNonce: nonce })
+    expect(html).toContain(`script-src 'nonce-${nonce}'`)
+    const bundle = await pagedBundle()
+    const page = await browser.newPage()
+    // What the editor's print frame does (paginateFrame): load the page, then add Paged.js with the nonce.
+    const load = async () => {
+      await page.setContent(html, { waitUntil: "load" })
+      await page.evaluate(({ source, nonce }) => {
+        const script = document.createElement("script")
+        script.setAttribute("nonce", nonce)
+        script.textContent = source
+        document.head.append(script)
+      }, { source: bundle, nonce })
+    }
+    await load()
+    const result = await paginateLoop(load, (input) => page.evaluate(runPaginationPass, input))
+    expect(result.stable).toBe(true)
+    const toc = await page.evaluate(() => Array.from(document.querySelectorAll(".ul-toc-entry")).map((entry) => ({
+      number: entry.querySelector(".ul-toc-number")?.textContent,
+      title: entry.querySelector(".ul-toc-text")?.textContent,
+      page: entry.querySelector("[data-page-of]")?.textContent,
+    })))
+    expect(toc).toEqual([
+      { number: "1", title: "One", page: "1" },
+      { number: "2", title: "Two", page: "2" },
+      { number: "2.1", title: "Three", page: "3" },
+    ])
+    // Only the nonce'd bundle runs: a script without the nonce is refused.
+    const ran = await page.evaluate(() => {
+      const script = document.createElement("script")
+      script.textContent = "window.__ran = 1"
+      document.head.append(script)
+      return (window as { __ran?: number }).__ran
+    })
+    expect(ran).toBeUndefined()
     await page.close()
   })
 })

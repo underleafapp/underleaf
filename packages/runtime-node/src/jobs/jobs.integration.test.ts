@@ -51,6 +51,30 @@ describe("detached job storage", () => {
     await jobs.close()
   })
 
+  it("reports a job whose progress could not be saved as failed, not cancelled", async () => {
+    const directory = await makeDirectory()
+    class ProgressFailingStore extends FileJobStore {
+      override async update(...args: Parameters<FileJobStore["update"]>) {
+        const [id, update] = args
+        return super.update(id, job => {
+          const next = update(job)
+          if (next.result.progress) throw Object.assign(new Error("EPERM: file in use"), { code: "EPERM" })
+          return next
+        })
+      }
+    }
+    const jobs = new JobManager(new ProgressFailingStore(directory))
+    const started = await jobs.start(async ({ signal, onProgress }) => {
+      onProgress?.({ completed: 1, total: 2 })
+      await new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }))
+      throw Object.assign(new Error("Document import was cancelled."), { code: "CANCELLED" })
+    })
+    const settled = await jobs.wait(started.jobId, { timeoutMs: 10_000 })
+    expect(settled.status).toBe("failed")
+    expect(settled.diagnostics).toEqual([expect.objectContaining({ code: "STORAGE_UNAVAILABLE", message: "The job's progress could not be saved." })])
+    await jobs.close()
+  })
+
   it("persists artifact metadata and verifies the bytes on reconnect", async () => {
     const directory = await makeDirectory()
     const store = new FileJobStore(directory)

@@ -48,9 +48,10 @@ describe("chatExport parsing", () => {
     expect(blocks.filter((block) => block.type === "equation").map((block) => block.texExpression)).toEqual(["c", "d"])
   })
 
-  it("keeps \\( \\) as text when chatExport is off, so agent Markdown is unchanged", () => {
-    const { content } = codec.parse("a \\(b\\) c")
-    expect(json(content)).not.toContain("inline_equation")
+  it("reads \\( \\) as math without chatExport too, since agents write it, but keeps HTML comments", () => {
+    const { content } = codec.parse("a \\(b\\) c <!-- note -->")
+    expect(json(content)).toContain('"texExpression":"b"')
+    expect(json(content)).toContain("note")
   })
 
   it("keeps an @mention as text instead of inventing a citation", () => {

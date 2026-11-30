@@ -1,11 +1,13 @@
 import { z } from "zod"
-import { DRAWING_SHAPE_EXAMPLE, DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
+import { DRAWING_SHAPES_SCHEMA } from "./drawing-shapes"
+import { CALLOUT_VARIANT_IDS } from "./callout"
+import { RETIRED_ELEMENT_TYPES, nodeExample, nodeNote } from "./node-examples"
 import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { documentIntegrityIssues } from "@underleaf/contracts/document-integrity"
 import { FRONT_MATTER_SCHEMA } from "./front-matter"
 import { STYLE_OVERRIDES_SCHEMA, STYLE_REF_SCHEMA, THEME_ID_SCHEMA } from "./theme"
-import { THEOREM_KINDS, THEOREM_NODE_DATA_SCHEMA } from "./theorem"
-import { ENTRY_FIELD_SCHEMAS, ENTRY_KIND_DEFINITIONS, ENTRY_NODE_DATA_SCHEMA } from "./entry"
+import { THEOREM_NODE_DATA_SCHEMA } from "./theorem"
+import { ENTRY_FIELD_SCHEMAS, ENTRY_NODE_DATA_SCHEMA } from "./entry"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITE_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "./references"
 
 /** Runtime-neutral native V2 document schema and validation helpers. */
@@ -64,7 +66,7 @@ export const CANONICAL_ELEMENT_TYPES = [
   "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
   "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "toggle", "column_group", "column",
+  "mermaid", "drawing", "barchart", "plot", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
   "ref", "cite", "bibliography", "theorem", "entry",
 ] as const
@@ -120,12 +122,31 @@ export const BARCHART_NODE_DATA_SCHEMA = z.object({
   caption: z.string().optional(),
 }).passthrough()
 
+/** One curve on a graph: y as a function of x, written like `x^2 - 2x` or `sin(x)`. */
+export const PLOT_FUNCTION_SCHEMA = z.object({
+  expression: z.string().max(500),
+  label: z.string().optional(),
+  color: z.string().optional(),
+}).passthrough()
+
+/** A graph that plots functions of x over a range. Missing y bounds fit the curves. */
+export const PLOT_NODE_DATA_SCHEMA = z.object({
+  functions: z.array(PLOT_FUNCTION_SCHEMA),
+  xMin: z.number().finite().optional(),
+  xMax: z.number().finite().optional(),
+  yMin: z.number().finite().optional(),
+  yMax: z.number().finite().optional(),
+  title: z.string().optional(),
+  caption: z.string().optional(),
+}).passthrough()
+
 export const EQUATION_NODE_DATA_SCHEMA = z.object({ texExpression: z.string() }).passthrough()
 
 export const CUSTOM_NODE_DATA_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   drawing: DRAWING_NODE_DATA_SCHEMA,
   mermaid: MERMAID_NODE_DATA_SCHEMA,
   barchart: BARCHART_NODE_DATA_SCHEMA,
+  plot: PLOT_NODE_DATA_SCHEMA,
 }
 
 export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
@@ -277,12 +298,9 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   code_syntax: { lang: PROPERTY_SHORT_STRING_SCHEMA },
   equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA },
   inline_equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA },
-  callout: { variant: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
+  callout: { variant: z.enum(CALLOUT_VARIANT_IDS), icon: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   img: { url: PROPERTY_SHORT_STRING_SCHEMA, imageUrl: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, crop: PROPERTY_CROP_SCHEMA, alt: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  video: { url: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  audio: { url: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
-  media_embed: { url: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
   barchart: {
@@ -290,7 +308,13 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
     xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, showValues: z.boolean(), showLegend: z.boolean(), showGrid: z.boolean(), beginAtZero: z.boolean(),
     barRadius: z.number().min(0).max(20), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
   },
+  plot: {
+    functions: PLOT_NODE_DATA_SCHEMA.shape.functions, xMin: z.number().finite(), xMax: z.number().finite(), yMin: z.number().finite(), yMax: z.number().finite(),
+    title: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, xAxisLabel: PROPERTY_SHORT_STRING_SCHEMA, yAxisLabel: PROPERTY_SHORT_STRING_SCHEMA,
+    showGrid: z.boolean(), showLegend: z.boolean(), width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA,
+  },
   column: { width: PROPERTY_WIDTH_SCHEMA },
+  date: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date is YYYY-MM-DD") },
   footnoteDefinition: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteReference: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
   footnoteInput: { identifier: PROPERTY_SHORT_STRING_SCHEMA },
@@ -305,13 +329,15 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
 export interface NativeElementSchemaDescription {
   schema: Readonly<Record<string, unknown>>
   example: Readonly<Record<string, unknown>>
+  /** How to write this block, Markdown first. */
+  note?: string
   editableProperties: Readonly<Record<string, unknown>>
 }
 
 /** Describe the canonical node shape plus the exact allowlisted editable properties. */
 export function nativeElementSchemaDescription(type: string): NativeElementSchemaDescription | null {
   const parsedType = ELEMENT_TYPE_SCHEMA.safeParse(type)
-  if (!parsedType.success) return null
+  if (!parsedType.success || RETIRED_ELEMENT_TYPES.has(type)) return null
   const specific = NODE_SPECIFIC_SCHEMAS[type]
   const specificShape = specific instanceof z.ZodObject ? specific.shape : {}
   const nodeSchema = z.object({
@@ -321,27 +347,11 @@ export function nativeElementSchemaDescription(type: string): NativeElementSchem
     ...specificShape,
   }).passthrough()
   const properties = NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS[type] ?? {}
-  const example: Record<string, unknown> = { id: "node-id", type, children: [] }
-  if (type === "p") example.children = [{ text: "Example text" }]
-  if (type === "equation" || type === "inline_equation") example.texExpression = "x^2"
-  if (type === "mermaid") example.source = "graph TD\n  A --> B"
-  if (type === "drawing") { example.shapes = DRAWING_SHAPE_EXAMPLE; example.strokes = []; example.caption = "System overview"; example.children = [{ text: "" }] }
-  if (type === "barchart") {
-    Object.assign(example, { chartType: "bar", title: "Revenue", labels: ["Q1", "Q2", "Q3"], datasets: [{ label: "2026", data: [12, 19, 15] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", children: [{ text: "" }] })
-  }
-  if (type === "ref") { example.target = "figure-node-id"; example.children = [{ text: "" }] }
-  if (type === "cite") { example.keys = ["smith2020"]; example.children = [{ text: "" }] }
-  if (type === "theorem") { example.kind = THEOREM_KINDS[0]; example.children = [{ type: "p", children: [{ text: "Every bounded monotone sequence converges." }] }] }
-  if (type === "entry") { Object.assign(example, ENTRY_KIND_DEFINITIONS.experience.example); example.children = [{ text: "" }] }
-  if (type === "bibliography") {
-    example.entries = [{ key: "smith2020", type: "article", title: "A study of things", authors: ["Smith, Jane", "Doe, John"], year: 2020, venue: "Journal of Things", volume: "3", pages: "1-10", doi: "10.1000/xyz123" }]
-    example.style = "ieee"
-    example.children = [{ text: "" }]
-  }
   const optionalProperties = Object.fromEntries(Object.entries(properties).map(([key, schema]) => [key, schema.optional()]))
   return {
     schema: z.toJSONSchema(nodeSchema),
-    example,
+    example: nodeExample(type),
+    ...(nodeNote(type) ? { note: nodeNote(type) } : {}),
     editableProperties: z.toJSONSchema(z.object(optionalProperties).strict()).properties as Readonly<Record<string, unknown>>,
   }
 }

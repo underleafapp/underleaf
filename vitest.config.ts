@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react"
 import path from "path"
 
 const alias = [
-  { find: "@", replacement: path.resolve(__dirname, "./src") },
+  { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
 ]
 
 export default defineConfig({

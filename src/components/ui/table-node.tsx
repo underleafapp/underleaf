@@ -1,4 +1,5 @@
 import { RowDragHandle } from './table-row-drag-handle';
+import { TableCaption } from './table-caption';
 import { cellBorderStyles } from '@/editor/html-node-properties';
 'use client';
 
@@ -753,6 +754,7 @@ export const TableElement = withHOC(
               style={tableStyle}
               {...tableProps}
             >
+              <TableCaption readOnly={readOnly} />
               {resolvedColSizes.length > 0 && (
                 <colgroup>
                   {hasControls && (
@@ -765,14 +767,7 @@ export const TableElement = withHOC(
                     />
                   )}
                   {resolvedColSizes.map((colSize, index) => (
-                    <col
-                      key={index}
-                      style={{
-                        maxWidth: colSize,
-                        minWidth: colSize,
-                        width: colSize,
-                      }}
-                    />
+                    <col key={index} style={{ maxWidth: colSize, minWidth: colSize, width: colSize }} />
                   ))}
                 </colgroup>
               )}

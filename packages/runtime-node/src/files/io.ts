@@ -9,10 +9,29 @@ import { withFileLock } from "./lock"
 export const DEFAULT_FILE_LIMIT = 50 * 1024 * 1024
 export function fileDigest(bytes: Uint8Array): string { return createHash("sha256").update(bytes).digest("hex") }
 
+const WINDOWS_SHARING_CODES = ["EPERM", "EACCES", "EBUSY"] as const
+
+/**
+ * On Windows, opening a file another process is replacing, or replacing a
+ * file another process has open, fails for a moment with EPERM, EACCES or
+ * EBUSY. Job files are polled by `jobs status` while their worker writes
+ * progress, so both sides retry those briefly (under 1.5 s in all) before
+ * giving up. Other platforms never retry.
+ */
+export async function retryWindowsSharing<T>(work: () => Promise<T>, platform: NodeJS.Platform = process.platform): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await work() }
+    catch (error) {
+      if (platform !== "win32" || attempt >= 12 || !WINDOWS_SHARING_CODES.some(code => hasErrorCode(error, code))) throw error
+      await new Promise(resolve => setTimeout(resolve, Math.min(10 * 2 ** attempt, 160)))
+    }
+  }
+}
+
 export async function readBoundedFile(file: string, maxBytes = DEFAULT_FILE_LIMIT, signal?: AbortSignal): Promise<Uint8Array> {
   checkAbort(signal)
   await assertRegularFile(file)
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW)
+  const handle = await retryWindowsSharing(() => open(file, constants.O_RDONLY | constants.O_NOFOLLOW))
   try {
     const metadata = await handle.stat()
     if (!metadata.isFile() || metadata.size > maxBytes) throw new RuntimeError("INVALID_INPUT", `The file exceeds the ${maxBytes} byte limit or is not a regular file.`)
@@ -69,7 +88,7 @@ export async function publishFileUnderLock(file: string, bytes: Uint8Array, opti
       if (options.expectedDigest !== undefined && fileDigest(await readBoundedFile(file, DEFAULT_FILE_LIMIT, options.signal)) !== options.expectedDigest) {
         throw new RuntimeError("STALE_REVISION", "An external writer changed this file before commit.")
       }
-      if (exists) { await rename(temporary, file); published = true }
+      if (exists) { await retryWindowsSharing(() => rename(temporary, file)); published = true }
       else { await link(temporary, file); published = true; await unlink(temporary) }
       await syncDirectory(path.dirname(file))
       return fileDigest(bytes)

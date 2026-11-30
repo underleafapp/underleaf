@@ -88,6 +88,7 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   mermaid: { feature: "custom:mermaid", interactive: "MermaidPlugin", static: "BaseMermaidPlugin" },
   drawing: { feature: "custom:drawing", interactive: "DrawingPlugin", static: "BaseDrawingPlugin" },
   barchart: { feature: "custom:barchart", interactive: "ChartPlugin", static: "BaseChartPlugin" },
+  plot: { feature: "custom:plot", interactive: "PlotPlugin", static: "BasePlotPlugin" },
   toggle: { feature: "toggle", interactive: "TogglePlugin", static: "BaseTogglePlugin" },
   column_group: { feature: "column", interactive: "ColumnPlugin", static: "BaseColumnPlugin" },
   column: { feature: "column", interactive: "ColumnItemPlugin", static: "BaseColumnItemPlugin" },

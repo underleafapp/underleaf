@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChartNumberInput } from './chart-number-input';
 import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
+import { FigureCaption } from './figure-caption';
 import { CHART_TYPES, chartTypeOf, type ChartType } from '@/lib/chart-model';
 
 const CHART_TYPE_LABELS: Record<ChartType, string> = {
@@ -216,16 +217,7 @@ function ChartElementBase({
 
             <ChartPreview element={element} />
 
-            <div className="mt-1">
-              <input
-                value={caption}
-                readOnly={readOnly}
-                onChange={(e) => updateCaption(e.target.value)}
-                aria-label="Chart caption"
-                placeholder={readOnly ? undefined : 'Add a caption'}
-                className="w-full bg-transparent text-center text-xs text-muted-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground/50 group-hover/chart:placeholder:text-muted-foreground/50"
-              />
-            </div>
+            <FigureCaption name="Chart caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} />
           </div>
           <ResizeHandle
             className={mediaResizeHandleVariants({ direction: 'right' })}

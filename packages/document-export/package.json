@@ -35,6 +35,7 @@
     "./reference-numbering": "./src/reference-numbering.ts",
     "./chart-model": "./src/chart-model.ts",
     "./chart-svg": "./src/chart-svg.ts",
+    "./function-plot-svg": "./src/function-plot-svg.ts",
     "./mermaid-svg": "./src/mermaid-svg.ts",
     "./drawing": "./src/drawing.ts",
     "./image-settings": "./src/image-settings.ts",

@@ -50,3 +50,23 @@ describe('agentStepLabel', () => {
     expect(agentStepLabel({ id: '1', name: 'mystery', action: 'x', status: 'done' })).toBe('mystery · x');
   });
 });
+
+describe('turn timing and step summaries', () => {
+  it('stamps when a turn settles', () => {
+    expect(applyAgentEvent({ ...turn, startedAt: 1_000 }, { type: 'done', ok: true }, 15_000)).toMatchObject({ status: 'done', startedAt: 1_000, endedAt: 15_000 });
+  });
+
+  it('names step kinds and folds repeated steps into one summary', async () => {
+    const { agentStepKind } = await import('./agent-step-label');
+    const { stepSummary } = await import('./agent-turn');
+    expect(agentStepKind({ name: 'underleaf_read', action: 'document_check_against' })).toBe('check');
+    expect(agentStepKind({ name: 'underleaf_apply' })).toBe('edit');
+    expect(agentStepKind({ name: 'shell' })).toBe('shell');
+    const steps = [
+      { id: '1', name: 'underleaf_read', action: 'document_read', status: 'done' as const },
+      { id: '2', name: 'underleaf_apply', status: 'done' as const },
+      { id: '3', name: 'underleaf_apply', status: 'done' as const },
+    ];
+    expect(stepSummary(steps)).toBe('Read the document · Edited the document ×2');
+  });
+});

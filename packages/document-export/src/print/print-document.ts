@@ -28,6 +28,12 @@ export interface RenderPrintHtmlOptions {
   /** Extra CSS appended after the design system, e.g. editor screen chrome. */
   extraCss?: string
   plugins?: readonly AnyPluginConfig[]
+  /**
+   * Lets only scripts carrying this nonce run (a Content-Security-Policy in
+   * the page): for hosts that paginate the page with Paged.js in a frame the
+   * app can reach, so nothing in the document itself can run.
+   */
+  scriptNonce?: string
 }
 
 export interface PrintHtml {
@@ -99,7 +105,7 @@ export async function renderPrintHtml(document: PrintableDocument, options: Rend
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${escapeHtml(title)}</title>
+${options.scriptNonce ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${escapeHtml(options.scriptNonce)}'; object-src 'none'; base-uri 'none'; form-action 'none'">\n` : ""}<title>${escapeHtml(title)}</title>
 <style>${options.fontCss ?? ""}</style>
 <style>${css}${options.extraCss ?? ""}</style>
 </head>

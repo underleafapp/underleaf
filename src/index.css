@@ -18,7 +18,7 @@
 /* Light paper inside the dark app keeps light styling (see the palette blocks below). */
 @custom-variant dark (&:is(.dark *):where(:not(.ul-sheet:not([data-dark-paper]) *)));
 @custom-variant mac (&:where(html.mac, html.mac *));
-/* Underleaf.app with its transparent title bar (not in full screen): leave room for the traffic lights. */
+/* The macOS desktop app with its transparent title bar (not in full screen): leave room for the traffic lights. */
 @custom-variant mac-app (&:where(html.mac-app:not(.mac-fullscreen), html.mac-app:not(.mac-fullscreen) *));
 
 @theme inline {
@@ -35,6 +35,7 @@
     --animate-fade-in-up: fade-in-up 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     --animate-fade-in: fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     --animate-scale-in: scale-in 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     /*
      * Type scale (docs/design-system.md). Seven steps; 13px (text-ui) is the
      * default for menus and controls. No arbitrary px sizes in app code.
@@ -150,6 +151,35 @@
 @keyframes scale-in {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
+}
+
+/* A highlight that sweeps across live status text (the Agent panel's "working on…" line). */
+@keyframes text-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+@utility text-shimmer {
+  color: transparent;
+  background-image: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: text-shimmer 2.2s linear infinite;
+}
+
+/* The Agent panel's empty-state nib: a short stroke, then rest. */
+@keyframes nib-write {
+  0%, 70%, 100% { transform: rotate(0) translate(0, 0); }
+  76% { transform: rotate(-10deg) translate(-1px, 1px); }
+  82% { transform: rotate(4deg) translate(2px, 0); }
+  88% { transform: rotate(-6deg) translate(1px, 1px); }
+}
+
+/* A ring that breathes out of the step the agent is on. */
+@keyframes step-ripple {
+  from { transform: scale(1); opacity: 0.45; }
+  to { transform: scale(2.1); opacity: 0; }
 }
 
 @keyframes attachment-upload-shimmer {
@@ -459,6 +489,23 @@ html.vt-anchor-end::view-transition-new(app-main) {
   /* macOS desktop: transparent so the window material (vibrancy) shows through */
   html.mac body {
     @apply bg-transparent;
+    }
+  /* The desktop app's window is the app, not a page: no rubber-band bounce of the
+     whole window when a scroll runs past an edge (the outline, a panel) or
+     reaches a part of the page that does not scroll at all. */
+  html.desktop-app,
+  html.desktop-app body {
+    overscroll-behavior: none;
+    }
+  /* The macOS app's title bar is the page's header: empty space marked
+     data-app-drag moves the window (Electron app regions). App regions ignore
+     stacking, so controls, popovers and dialogs over a header opt out. */
+  html.mac-app:not(.mac-fullscreen) [data-app-drag] {
+    -webkit-app-region: drag;
+    }
+  html.mac-app [data-app-drag] :is(button, a, input, textarea, select, label, [contenteditable=''], [contenteditable='true'], [role='button'], [role='menuitem'], [role='tab'], [data-no-drag]),
+  html.mac-app :is([role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [role='tooltip'], [data-no-drag]) {
+    -webkit-app-region: no-drag;
     }
   html {
     @apply font-sans;

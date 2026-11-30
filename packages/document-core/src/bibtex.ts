@@ -18,7 +18,7 @@ export type BibtexDiagnosticCode =
 export interface BibtexDiagnostic {
   code: BibtexDiagnosticCode
   key?: string
-  severity: "warning" | "error"
+  severity: "warning" | "error" | "info"
   message: string
 }
 
@@ -194,7 +194,7 @@ function nameList(fields: Fields, consumed: Set<string>, diagnostics: BibtexDiag
       diagnostics.push({ code: "bibtex-latex-command", severity: "warning", key, message: `A ${name} name contains LaTeX the importer does not convert (${result.unknownCommands.slice(0, 5).join(" ")}).` })
     }
     // "and others" is standard BibTeX for "et al."; only the named people are kept, which needs no action.
-    if (result.others) diagnostics.push({ code: "bibtex-invalid-field", severity: "warning", key, message: `"and others" (et al.) in ${name}: the named ${name}s are kept; no action needed unless you know the rest.` })
+    if (result.others) diagnostics.push({ code: "bibtex-invalid-field", severity: "info", key, message: `"and others" (et al.) in ${name}: the named ${name}s are kept; no action needed unless you know the rest.` })
     else if (result.name) names.push(result.name)
   }
   return names.length ? names : undefined

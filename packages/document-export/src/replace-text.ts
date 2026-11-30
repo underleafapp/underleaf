@@ -118,6 +118,38 @@ function markdownReplacement(state: NativeDocumentState, args: ReplaceTextArgs, 
   return { ok: true, operations, count: matches.length }
 }
 
+/**
+ * The not-found error, with the closest passage when there is one: usually the text was reworded
+ * or an earlier operation in the same batch already changed it, and the agent can retry from this.
+ */
+function notFound(find: string, scope: readonly unknown[]): string {
+  const base = `"${clipText(find, 160)}" was not found in the document text or front matter (as it stands after any earlier operations in this batch).`
+  const words = [...new Set(find.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.%-]*/gu) ?? [])].filter((word) => word.length >= 3)
+  if (words.length === 0) return base
+  let best: { id: string; text: string; score: number } | undefined
+  const visit = (nodes: readonly unknown[]) => {
+    for (const node of nodes) {
+      if (!isRecord(node)) continue
+      const text = plainText(node)
+      if (typeof node.id === "string" && text) {
+        const lower = text.toLowerCase()
+        const score = words.filter((word) => lower.includes(word)).length / words.length
+        // Prefer the smallest block that scores best (a cell over its table).
+        if (!best || score > best.score || (score === best.score && text.length < best.text.length)) best = { id: node.id, text, score }
+      }
+      if (Array.isArray(node.children)) visit(node.children)
+    }
+  }
+  visit(scope)
+  if (!best || best.score < 0.5) return base
+  return `${base} Closest text, in {#${best.id}}: "${clipText(best.text, 240)}". Copy the find text from it, or replace that block with replaceWithMarkdown.`
+}
+
+function clipText(text: string, max: number): string {
+  const single = text.replace(/\s+/g, " ").trim()
+  return single.length <= max ? single : `${single.slice(0, max - 1)}…`
+}
+
 export function expandReplaceText(state: NativeDocumentState, args: ReplaceTextArgs, serialize?: BlockSerializer): { ok: true; operations: Request[] } | { ok: false; error: string } {
   const { find, replace, all, nodeId } = args
   let scope: readonly unknown[] = state.content
@@ -161,7 +193,7 @@ export function expandReplaceText(state: NativeDocumentState, args: ReplaceTextA
       ok: false,
       error: blocks.length
         ? `"${find}" spans formatting, a citation or a reference in ${blocks.map((id) => `"${id}"`).join(", ")}; replace a shorter run of plain text, or that block with replaceWithMarkdown.`
-        : `"${find}" was not found in the document text or front matter.`,
+        : notFound(find, scope),
     }
   }
   if (total > 1 && !all) {

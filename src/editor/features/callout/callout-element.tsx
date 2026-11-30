@@ -53,6 +53,7 @@ export function CalloutElement({
   };
 
   const IconComponent = resolveCalloutIcon(element.icon);
+  const title = typeof element.title === 'string' ? element.title.trim() : '';
   const activeIconId = resolveCalloutId(element.icon);
   const activeVariant = calloutVariantOf(element, activeIconId);
   const activePalette = CALLOUT_VARIANTS[activeVariant];
@@ -131,7 +132,13 @@ export function CalloutElement({
             })}
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="w-full">{children}</div>
+        <div className="w-full">
+          {title ? (
+            // The title is a block setting (Markdown `title="…"`), shown as print shows it.
+            <div contentEditable={false} className="select-none font-semibold" style={{ marginBottom: '0.25em' }}>{title}</div>
+          ) : null}
+          {children}
+        </div>
       </div>
     </PlateElement>
   );

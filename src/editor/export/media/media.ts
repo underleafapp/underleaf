@@ -148,7 +148,8 @@ export async function resolvePlateMedia(
           diagnostics.push({ severity: "error", phase: "assets", blockId: nodeKey, message: `Mermaid block ${nodeKey} could not be rendered: ${e instanceof Error ? e.message : String(e)}` })
         }
       }
-    } else if (el.type === "drawing") {
+    } else {
+      // Discovery yields only img, mermaid and drawing nodes, so this is a drawing.
       const strokes = el.strokes
       if (Array.isArray(strokes) && strokes.length > 0) {
         try {

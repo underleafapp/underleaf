@@ -167,6 +167,27 @@ async function printRequest(document: UnderleafDocument, assets: readonly Prepar
 }
 
 /** Print HTML (the static block components plus the print stylesheet) → PDF through headless Chromium. */
+/**
+ * A resume or invoice is one page by design; say so when the printed document runs longer, since
+ * nothing else in a write result shows it. One page per such block, plus a cover page when set.
+ */
+function pageSpillDiagnostics(document: UnderleafDocument, pageCount: number): RenderResult["diagnostics"][number][] {
+  type Block = { type?: unknown; kind?: unknown; id?: unknown; children?: unknown }
+  const blocks = (document.content as Block[]).filter((node) => node.type !== "p" || JSON.stringify(node.children) !== '[{"text":""}]')
+  const pages = blocks.filter((node) => node.type === "entry" && (node.kind === "resume" || node.kind === "invoice"))
+  // Only a document that is all whole-page blocks has a known length.
+  if (pages.length === 0 || pages.length !== blocks.length) return []
+  const cover = (document.publishing as { coverPage?: { enabled?: boolean } }).coverPage?.enabled === true ? 1 : 0
+  const expected = pages.length + cover
+  if (pageCount <= expected) return []
+  const kind = String(pages[0]!.kind)
+  return [{
+    code: "layout-page-overflow", severity: "warning",
+    message: `The ${kind} prints on ${pageCount} pages, not ${expected}. Shorten it (fewer or shorter bullets, a shorter summary) or tighten the page (updatePublishing {margin: "compact"} or a smaller fontSize) until it fits.`,
+    path: [String(pages[0]!.id ?? "")],
+  }]
+}
+
 async function printDocumentPdf(
   document: UnderleafDocument,
   assets: readonly PreparedMediaAsset[],
@@ -179,7 +200,7 @@ async function printDocumentPdf(
   const result = await renderPrintPdf(browser, await printRequest(document, assets, fontDirectory, timeoutMs), context)
   return {
     ...result,
-    diagnostics: result.diagnostics,
+    diagnostics: [...result.diagnostics, ...pageSpillDiagnostics(document, result.pageCount)],
     rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`,
   }
 }

@@ -41,10 +41,17 @@ function applyStatus(status: RoomStatus): void {
   }
 }
 
-/** Mirror title, publishing and variables between the store and the room. */
-function bindMetadata(ydoc: Y.Doc): () => void {
+/**
+ * Mirror title, publishing and variables between the store and the room.
+ * Changes made on this page go on the editor's undo stack beside its text
+ * edits, so removing the cover page or its logo, the title block or a style
+ * change comes back with Cmd+Z like any block.
+ */
+export function bindMetadata(ydoc: Y.Doc, undoManager?: Y.UndoManager): () => void {
   const meta = metadataMap(ydoc)
   const local = { origin: "local-metadata" }
+  undoManager?.addToScope(meta)
+  undoManager?.addTrackedOrigin(local)
   const fromRoom = () => {
     const state = useDocumentStore.getState()
     const patch: Record<string, unknown> = {}
@@ -101,7 +108,7 @@ export function useLiveRoom(editor: PlateEditor): void {
         YjsEditor.connect(editor as never)
         // Publish where this person already is; later moves are sent on change.
         CursorEditor.sendCursorPosition(editor as never)
-        unbindMetadata = bindMetadata(ydoc)
+        unbindMetadata = bindMetadata(ydoc, (editor as unknown as { undoManager?: Y.UndoManager }).undoManager)
         bound = true
         useDocumentStore.getState().setLiveMode("live")
         useDocumentStore.getState().markSaved()

@@ -41,6 +41,30 @@ export async function normalizeImageBytes(
   return { bytes: image.bytes, mimeType: image.mimeType, width: image.width, height: image.height }
 }
 
+export function isHeicMimeType(mimeType: string): boolean {
+  return /^image\/hei[cf](?:-sequence)?$/i.test(mimeType)
+}
+
+/** A HEIC/HEIF photo as a JPEG, decoded in the image worker; browsers other than Safari cannot show HEIC. */
+export async function convertHeicToJpeg(
+  bytes: Uint8Array,
+  mimeType: string,
+  fileName: string,
+  context?: OperationContext,
+): Promise<{ bytes: Uint8Array; mimeType: "image/jpeg"; width: number; height: number }> {
+  if (!isHeicMimeType(mimeType)) throw new RuntimeError("INVALID_INPUT", "Only HEIC/HEIF images are converted.")
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > MAX_SOURCE_BYTES) {
+    throw new RuntimeError("INVALID_INPUT", `Image inputs must contain between 1 byte and ${MAX_SOURCE_BYTES} bytes.`)
+  }
+  const declared = mimeType.toLowerCase().startsWith("image/heif") ? "image/heif" : "image/heic"
+  const result = await runImportWorker("image-worker", { bytes, mimeType: declared, fileName, heicOutput: "jpeg" }, context)
+  const image = result.items.find((item) => item.image)?.image
+  if (!image || image.mimeType !== "image/jpeg" || image.width === undefined || image.height === undefined) {
+    throw new RuntimeError("INTERNAL", "The image decoder returned no JPEG.")
+  }
+  return { bytes: image.bytes, mimeType: "image/jpeg", width: image.width, height: image.height }
+}
+
 export async function normalizeDocumentAssets(
   assets: readonly DocumentAsset[],
   context?: OperationContext,

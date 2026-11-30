@@ -1,16 +1,11 @@
 import { logger } from "@/lib/client-logger"
-import { apiBeacon, apiJson } from "@/lib/api-client"
 
-export interface ErrorReport {
+interface ErrorReport {
   message: string
   name?: string
   stack?: string
   cause?: string
   componentStack?: string
-  url: string
-  userAgent: string
-  timestamp: number
-  traceId?: string
 }
 
 export function generateClientTraceId(): string {
@@ -68,8 +63,9 @@ export function isBenignBrowserError(message: string, stack?: string): boolean {
   return isExtensionStack(stack)
 }
 
-function toError(body: { message: string; stack?: string }): Error {
+function toError(body: ErrorReport): Error {
   const err = new Error(body.message)
+  if (body.name) err.name = body.name
   if (body.stack) err.stack = body.stack
   return err
 }
@@ -89,14 +85,13 @@ export function captureSentryExceptionDeferred(
     .catch(() => undefined)
 }
 
-function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
+/**
+ * Errors go to the console in development and to Sentry, which follows the
+ * person's telemetry choice. There is no error endpoint: the website is
+ * static hosting and the local editor server has none.
+ */
+function sendError(body: ErrorReport) {
   if (isBenignBrowserError(body.message, body.stack)) return
-  const payload: ErrorReport = {
-    ...body,
-    url: window.location.href,
-    userAgent: navigator.userAgent,
-    timestamp: Date.now(),
-  }
 
   logger.error(body.message, {
     name: body.name,
@@ -105,11 +100,9 @@ function sendError(body: Omit<ErrorReport, "url" | "userAgent" | "timestamp">) {
     componentStack: body.componentStack,
   })
 
-  captureSentryExceptionDeferred(toError(body), { componentStack: body.componentStack })
-
-  if (apiBeacon("/api/log-error", payload)) return
-  void apiJson("/api/log-error", payload, { keepalive: true }).catch(() => {
-    if (import.meta.env.DEV) console.warn("[reportError] fetch failed")
+  captureSentryExceptionDeferred(toError(body), {
+    componentStack: body.componentStack,
+    cause: body.cause,
   })
 }
 

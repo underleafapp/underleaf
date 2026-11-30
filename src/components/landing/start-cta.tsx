@@ -1,4 +1,3 @@
-import { ArrowDownIcon } from "@phosphor-icons/react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { trackEvent } from "@/lib/analytics"
@@ -21,7 +20,6 @@ export function StartCta({ fullWidth }: StartCtaProps) {
         onClick={() => trackEvent("landing_cta_clicked", { action: "install" })}
       >
         Install Underleaf
-        <ArrowDownIcon />
       </a>
     </div>
   )

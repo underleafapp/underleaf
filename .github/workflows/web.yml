@@ -11,7 +11,9 @@ concurrency:
   cancel-in-progress: true
 
 # Typecheck, tests and the build run side by side. Tests are split into
-# shards; most of their time is loading modules, so it scales with workers.
+# shards packed by recorded run time (scripts/test-durations.json); most of
+# their time is loading modules, so it scales with workers. A plain bun install
+# takes about 5s here, less than restoring and saving a cache.
 
 jobs:
   checks:
@@ -21,11 +23,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - name: Validate test inventory
@@ -38,22 +35,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
-      - name: Run test tiers (shard ${{ matrix.shard }} of 4)
+      - name: Run test tiers (shard ${{ matrix.shard }} of 5)
         env:
           VITEST_MAX_WORKERS: 4
-        run: bunx vitest run --config vitest.tiers.config.ts --shard=${{ matrix.shard }}/4
+        run: bunx vitest run --config vitest.tiers.config.ts --shard=${{ matrix.shard }}/5
 
   build:
     runs-on: ubuntu-latest
@@ -62,11 +54,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       - run: bun run build
         env:

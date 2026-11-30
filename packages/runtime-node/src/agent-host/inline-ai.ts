@@ -3,7 +3,7 @@ import { MAX_STRUCTURED_ATTEMPTS, STRUCTURED_CHART_SCHEMA, STRUCTURED_TABLE_SCHE
 
 /**
  * Inline AI (rewrite a paragraph, fix a table, draw a diagram, ...) answered
- * by the person's own Claude Code or Codex. The prompts and output cleanup
+ * by the person's own Claude or Codex. The prompts and output cleanup
  * came from the hosted API; the model call is `complete`, one agent run with
  * no tools.
  */

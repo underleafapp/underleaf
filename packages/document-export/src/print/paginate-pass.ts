@@ -172,7 +172,7 @@ export async function paginateLoop(
  * Paginates `html` inside an iframe (the editor's print preview), leaving
  * the paged result in the frame. `bundle` is the Paged.js script source.
  */
-export async function paginateFrame(frame: HTMLIFrameElement, html: string, bundle: string, options: PaginateOptions = {}): Promise<PaginateResult> {
+export async function paginateFrame(frame: HTMLIFrameElement, html: string, bundle: string, options: PaginateOptions & { nonce?: string } = {}): Promise<PaginateResult> {
   const load = async () => {
     await new Promise<void>((resolve, reject) => {
       const done = () => { frame.removeEventListener("load", done); resolve() }
@@ -183,6 +183,8 @@ export async function paginateFrame(frame: HTMLIFrameElement, html: string, bund
     const doc = frame.contentDocument
     if (!doc) throw new Error("The print preview frame has no document")
     const script = doc.createElement("script")
+    // The print HTML may allow only scripts with its nonce (`renderPrintHtml` `scriptNonce`).
+    if (options.nonce) script.setAttribute("nonce", options.nonce)
     script.textContent = bundle
     doc.head.append(script)
   }

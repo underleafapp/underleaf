@@ -95,6 +95,7 @@ const BLOCK_TYPE_LABELS: Readonly<Record<string, string>> = {
   mermaid: "Diagram",
   chart: "Chart",
   barchart: "Chart",
+  plot: "Graph",
   bibliography: "Bibliography",
   theorem: "Theorem",
   entry: "Entry",

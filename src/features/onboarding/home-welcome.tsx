@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { SparkleIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { Button } from '@/components/ui/button';
 import { Analytics } from '@/lib/analytics';
@@ -22,9 +22,8 @@ export function HomeWelcome({ busy, onStart }: { busy: boolean; onStart: () => v
       aria-label="Welcome"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="surface-panel relative mb-8 flex flex-col gap-4 overflow-hidden p-5 sm:flex-row sm:items-center"
+      className="surface-panel mb-8 flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
     >
-      <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-brand/10 blur-2xl" />
       <TourMascot mood="wave" className="size-14" />
       <div className="min-w-0 flex-1">
         <p className="font-title text-lg">Welcome to Underleaf! I'm Pip.</p>
@@ -35,7 +34,7 @@ export function HomeWelcome({ busy, onStart }: { busy: boolean; onStart: () => v
       <div className="flex shrink-0 gap-2">
         <Button variant="ghost" onClick={() => { Analytics.tourSkipped(); useTourStore.getState().dismiss(); }}>Maybe later</Button>
         <Button variant="brand" onClick={onStart} disabled={busy}>
-          {busy ? <SpinnerGapIcon className="size-4 animate-spin" /> : <SparkleIcon className="size-4" />}
+          {busy ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}
           Start the tour
         </Button>
       </div>

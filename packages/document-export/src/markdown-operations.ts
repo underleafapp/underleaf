@@ -6,6 +6,9 @@ import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from ".
 import { applyStylePatch, DEFAULT_THEME_ID, styleIssues } from "@underleaf/document-core/theme"
 import { applyStyleValues, builtInStyleById, RETIRED_STYLE_PAGE_LAYOUTS } from "@underleaf/document-core/style"
 import { safeCoverLogo } from "./print/print-front"
+import { withoutOmittedMarkers } from "@underleaf/document-core/omitted-data"
+import { isPlaceholderTitle } from "@underleaf/document-core/title-sync"
+import { affiliationsByName, dropManualHeadingNumbers, dropManualQed } from "./agent-habits"
 
 /**
  * Expands `insertMarkdown` / `replaceWithMarkdown` into native operations
@@ -48,16 +51,20 @@ function nativeFor(
     const patch = Object.keys(raw).length === 1 && isRecord(raw.publishing) ? raw.publishing as Record<string, unknown> : raw
     const current = working.publishing as Record<string, unknown>
     // frontMatter merges field by field; null (or an empty list or string) removes a field.
-    const merged = isRecord(patch.frontMatter) ? withoutEmpty({ ...(isRecord(current.frontMatter) ? current.frontMatter : {}), ...patch.frontMatter }) : undefined
+    const currentFront = isRecord(current.frontMatter) ? current.frontMatter : {}
+    const frontPatch = isRecord(patch.frontMatter) ? affiliationsByName(patch.frontMatter, currentFront.affiliations) : undefined
+    const merged = frontPatch ? withoutEmpty({ ...currentFront, ...frontPatch }) : undefined
     // New authors without a new affiliation list: drop affiliations nobody belongs to any more, or they still print.
-    const frontMatter = merged && isRecord(patch.frontMatter) && "authors" in patch.frontMatter && !("affiliations" in patch.frontMatter) ? withoutUnusedAffiliations(merged) : merged
+    const frontMatter = merged && frontPatch && "authors" in frontPatch && !("affiliations" in frontPatch) ? withoutUnusedAffiliations(merged) : merged
     // coverPage merges field by field too, and naming any cover field turns the cover on unless enabled is false.
     let coverPage: Record<string, unknown> | undefined
     if (isRecord(patch.coverPage)) {
-      const issue = coverPageIssue(patch.coverPage)
+      // A logo echoed back from a compact read is a marker, not an image: keep the stored one.
+      const coverPatch = withoutOmittedMarkers(patch.coverPage)
+      const issue = coverPageIssue(coverPatch)
       if (issue) return { ok: false, error: issue }
-      const enabled = typeof patch.coverPage.enabled === "boolean" ? patch.coverPage.enabled : true
-      coverPage = withoutEmpty({ ...(isRecord(current.coverPage) ? current.coverPage : {}), ...patch.coverPage, enabled })
+      const enabled = typeof coverPatch.enabled === "boolean" ? coverPatch.enabled : true
+      coverPage = withoutEmpty({ ...(isRecord(current.coverPage) ? current.coverPage : {}), ...coverPatch, enabled })
     } else if (patch.coverPage !== undefined && patch.coverPage !== null) {
       return { ok: false, error: COVER_PAGE_HINT }
     }
@@ -143,6 +150,8 @@ function nativeFor(
     return { ok: false, error: `The Markdown {#${parsed.idConflicts[0]}} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.` }
   }
   const nodes = parsed.content as unknown as Array<{ id: string; type?: unknown }>
+  const numbering = parsed.numberSections ?? (typeof working.publishing.headingNumbering === "string")
+  const habits = [...dropManualHeadingNumbers(nodes, numbering), ...dropManualQed(nodes)]
   // A rewritten block that declares no {#id} keeps the ID of the block it replaces (same position,
   // same type), so references to it, and later operations in the same batch, still find it.
   const declared = new Set(nodes.map((node) => node.id).filter((id) => !generated.has(id)))
@@ -168,9 +177,19 @@ function nativeFor(
     const numbering = parsed.numberSections === undefined
       ? working.publishing
       : parsed.numberSections ? { ...rest, headingNumbering: working.publishing.headingNumbering ?? "1" } : rest
-    operations.push({ name: "setPublishing", args: { publishing: { ...numbering, frontMatter: { ...current, ...parsed.frontMatter } } } })
+    // `cover:` merges into the cover page the same way updatePublishing coverPage does.
+    const coverPage = parsed.cover ? coverFromFrontMatter(working.publishing.coverPage, parsed.cover) : undefined
+    operations.push({ name: "setPublishing", args: { publishing: { ...numbering, frontMatter: { ...current, ...parsed.frontMatter }, ...(coverPage ? { coverPage } : {}) } } })
   }
-  const diagnostics: NativeOperationDiagnostic[] = parsed.diagnostics.map((item) => ({
+  const heading = nodes[0]
+  if (heading?.type === "h1" && isPlaceholderTitle(working.title) && !hasPrintedTitle(working, parsed)) {
+    // An agent filling an unnamed document starts it with "# Name": name the document after it.
+    const applied = applyNativeDocumentOperations(working, operations as never)
+    const first = applied.success ? applied.state.content[0] : undefined
+    const name = plainText(heading).trim()
+    if (isRecord(first) && first.id === heading.id && name) operations.push({ name: "setTitle", args: { title: name.slice(0, 200) } })
+  }
+  const diagnostics: NativeOperationDiagnostic[] = [...parsed.diagnostics, ...habits].map((item) => ({
     code: item.code,
     severity: item.severity,
     message: item.message,
@@ -215,6 +234,21 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
     }
     return { ok: true, operations: expanded, diagnostics, sourceIndexes }
   }
+}
+
+function coverFromFrontMatter(current: unknown, cover: NonNullable<UnderleafParseResult["cover"]>): Record<string, unknown> {
+  return withoutEmpty({ ...(isRecord(current) ? current : {}), ...cover })
+}
+
+function hasPrintedTitle(state: NativeDocumentState, parsed: UnderleafParseResult): boolean {
+  const current = isRecord(state.publishing.frontMatter) ? state.publishing.frontMatter.title : undefined
+  return Boolean((typeof current === "string" && current.trim()) || parsed.frontMatter?.title?.trim())
+}
+
+function plainText(node: unknown): string {
+  if (!isRecord(node)) return ""
+  if (typeof node.text === "string") return node.text
+  return Array.isArray(node.children) ? node.children.map(plainText).join("") : ""
 }
 
 /** Drop null, blank and empty-list fields so a partial update can remove them, and the result still validates. */

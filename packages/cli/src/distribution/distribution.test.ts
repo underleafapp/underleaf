@@ -169,7 +169,7 @@ describe("underleaf setup", () => {
         { agent: "claude", found: true, configured: true, skillPath: "/home/me/.claude/skills/underleaf" },
         { agent: "codex", found: true, configured: false, error: "codex failed" },
       ],
-      next: "Restart Claude Code to load the Underleaf tools.",
+      next: "Restart Claude to load the Underleaf tools.",
     })
     expect(deps.connect).toHaveBeenCalledWith("claude", expect.objectContaining({ command: ["connect", "claude"] }))
   })

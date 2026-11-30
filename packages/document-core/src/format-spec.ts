@@ -52,7 +52,7 @@ export const DEFAULT_BODY_FONT_ID = "latin-modern-roman"
 /** `line height = LINE_HEIGHT_BASE + publishing.lineSpacing`, as the print stylesheet computes it. */
 const LINE_HEIGHT_BASE = 0.8
 const DEFAULT_LINE_SPACING = 0.65
-const FIGURE_TYPES = new Set(["img", "mermaid", "drawing", "barchart"])
+const FIGURE_TYPES = new Set(["img", "mermaid", "drawing", "barchart", "plot"])
 const DESCRIPTIONS = { title: "a title", authors: "at least one author", abstract: "an abstract", keywords: "keywords" } as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {

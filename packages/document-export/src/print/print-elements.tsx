@@ -1,10 +1,11 @@
 import katex from "katex"
 import type { TImageElement } from "platejs"
 import { SlateElement, type SlateElementProps } from "platejs/static"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { mediaCaptionText } from "../media-caption"
 import { normalizeChartData } from "../chart-model"
 import { chartHasData, chartThemeOf, renderChartSvg } from "../chart-svg"
+import { renderPlotSvg } from "../function-plot-svg"
 import { resolveTheme } from "@underleaf/document-core/theme"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "../fonts"
 import { printContextOf } from "./print-context"
@@ -53,6 +54,14 @@ function alignment(value: unknown): "left" | "right" | "center" {
   return value === "left" || value === "start" ? "left" : value === "right" || value === "end" ? "right" : "center"
 }
 
+/** A figure's width and alignment as the editor's resizable media draw them: full width unless resized. */
+function figureStyle(element: Record<string, unknown>): CSSProperties | undefined {
+  const width = cssWidth(element.width)
+  const align = alignment(element.align)
+  const margin = align === "left" ? "1em auto 1em 0" : align === "right" ? "1em 0 1em auto" : undefined
+  return width || margin ? { ...(width ? { width } : {}), ...(margin ? { margin } : {}) } : undefined
+}
+
 /**
  * A rendered diagram is drawn inline, not through <img>, so its text uses the
  * document's loaded fonts. The SVG came from our own Mermaid pass; scripts and
@@ -72,12 +81,10 @@ function PrintFigure({ props, fallback, alt }: { props: SlateElementProps; fallb
   const source = generatedMediaUrl(element)
   const inlineSvg = alt === "Diagram" && source ? inlineDiagramSvg(source) : undefined
   const width = cssWidth(element.width)
-  const align = alignment(element.align)
-  const margin = align === "left" ? "1em auto 1em 0" : align === "right" ? "1em 0 1em auto" : undefined
   return (
     <SlateElement {...props}>
-      <figure style={{ ...(width ? { width } : {}), ...(margin ? { margin } : {}) }}>
-        {inlineSvg ? <div className="ul-diagram" role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: inlineSvg }} /> : source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
+      <figure style={figureStyle(element)}>
+        {inlineSvg ? <div className={width ? "ul-diagram ul-diagram-sized" : "ul-diagram"} role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: inlineSvg }} /> : source ? <img src={source} alt={alt} style={{ width: width ? "100%" : undefined }} /> : fallback}
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}
@@ -101,11 +108,27 @@ export function PrintChartElement(props: SlateElementProps) {
   const publishing = printContextOf(props.editor)?.publishing
   const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
   const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) }) : undefined
-  const width = cssWidth(element.width)
   return (
     <SlateElement {...props}>
-      <figure className="ul-chart" style={width ? { width } : undefined}>
+      <figure className="ul-chart" style={figureStyle(element)}>
         {chart ? <div className="ul-chart-svg" dangerouslySetInnerHTML={{ __html: chart.svg }} /> : <p>No chart data.</p>}
+        <Caption label={numberLabel(props)} caption={element.caption} />
+      </figure>
+      {props.children}
+    </SlateElement>
+  )
+}
+
+/** Graphs print as inline vector SVG in the document's font and colors, like charts. */
+export function PrintPlotElement(props: SlateElementProps) {
+  const element = props.element as Record<string, unknown>
+  const publishing = printContextOf(props.editor)?.publishing
+  const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
+  const plot = renderPlotSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) })
+  return (
+    <SlateElement {...props}>
+      <figure className="ul-chart" style={figureStyle(element)}>
+        <div className="ul-chart-svg" dangerouslySetInnerHTML={{ __html: plot.svg }} />
         <Caption label={numberLabel(props)} caption={element.caption} />
       </figure>
       {props.children}
@@ -128,12 +151,9 @@ function safeImageUrl(value: unknown): string | undefined {
 export function PrintImageElement(props: SlateElementProps<TImageElement>) {
   const element = props.element as Record<string, unknown>
   const source = safeImageUrl(element.url)
-  const width = cssWidth(element.width)
-  const align = alignment(element.align)
-  const margin = align === "left" ? "1em auto 1em 0" : align === "right" ? "1em 0 1em auto" : undefined
   return (
     <SlateElement {...props}>
-      <figure style={{ ...(width ? { width } : {}), ...(margin ? { margin } : {}) }}>
+      <figure style={figureStyle(element)}>
         {/* The editor draws an image across its figure's full width, so print does too. */}
         {source ? <img src={source} alt={text(element.alt)} style={{ width: "100%" }} /> : null}
         <Caption label={numberLabel(props)} caption={element.caption} />

@@ -94,6 +94,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
     case "chart":
     case "barchart":
       return { title: prefixedLabel("Chart", firstNodeString(record, ["title", "caption"]), "Chart"), depth: 3 }
+    case "plot":
+      return { title: prefixedLabel("Graph", firstNodeString(record, ["title", "caption"]), "Graph"), depth: 3 }
     case "bibliography":
       return { title: firstNodeString(record, ["title"]) || "References", depth: 2 }
     case "drawing":
@@ -154,7 +156,7 @@ export interface StructuredOutlineItem {
 }
 
 const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
-const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "drawing", "img", "image", "theorem", "bibliography", "toc"])
+const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "drawing", "img", "image", "theorem", "bibliography", "toc"])
 
 /**
  * The document's structure for the outline beside the page: its headings,

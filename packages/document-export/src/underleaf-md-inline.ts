@@ -29,7 +29,9 @@ export function escapeText(text: string, previous = ""): string {
     const char = text[index]!
     const before = index === 0 ? previous : text[index - 1]!
     const after = text[index + 1] ?? ""
-    if ("\\`*[]<{}$~".includes(char)) result += `\\${char}`
+    // `]` needs no escape once `[` has one (nothing can open a link), and an
+    // escaped `\[ … \]` pair would read back as LaTeX display math.
+    if ("\\`*[<{}$~".includes(char)) result += `\\${char}`
     else if (char === "_") result += WORD.test(before) && WORD.test(after) ? "_" : "\\_"
     else if (char === "@") result += before && WORD.test(before) ? "@" : "\\@"
     else if (char === "&") {

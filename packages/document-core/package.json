@@ -13,6 +13,8 @@
     "./references": "./src/references.ts",
     "./front-matter": "./src/front-matter.ts",
     "./theorem": "./src/theorem.ts",
+    "./callout": "./src/callout.ts",
+    "./node-examples": "./src/node-examples.ts",
     "./entry": "./src/entry.ts",
     "./code-language": "./src/code-language.ts",
     "./publishing-templates": "./src/publishing-templates.ts",
@@ -22,6 +24,7 @@
     "./style": "./src/style.ts",
     "./authoring": "./src/authoring.ts",
     "./drawing-shapes": "./src/drawing-shapes.ts",
+    "./function-expression": "./src/function-expression.ts",
     "./design-policy": "./src/design-policy.ts",
     "./bibtex": "./src/bibtex.ts",
     "./bibtex-writer": "./src/bibtex-writer.ts",
@@ -29,7 +32,9 @@
     "./bibliography-operations": "./src/bibliography-operations.ts",
     "./numbering": "./src/numbering.ts",
     "./citation-format": "./src/citation-format.ts",
-    "./bibliography-format": "./src/bibliography-format.ts"
+    "./bibliography-format": "./src/bibliography-format.ts",
+    "./omitted-data": "./src/omitted-data.ts",
+    "./title-sync": "./src/title-sync.ts"
   },
   "dependencies": {
     "@underleaf/contracts": "workspace:*",

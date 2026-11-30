@@ -11,7 +11,7 @@ function json(response: ServerResponse, status: number, value: unknown): void {
 
 /**
  * `POST /api/inline-ai`: the editor's per-block and per-selection AI, answered
- * by Claude Code or Codex on this computer. Same request and response as the
+ * by Claude or Codex on this computer. Same request and response as the
  * old hosted endpoint, plus an optional `agent`. Closing the request stops
  * the agent.
  */

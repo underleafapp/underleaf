@@ -40,10 +40,16 @@ export function MediaToolbar({
   children,
   plugin,
   allowEditLink = true,
+  actions,
+  hidden = false,
 }: {
   children: React.ReactNode;
   plugin: WithRequiredKey;
   allowEditLink?: boolean;
+  /** Extra buttons for this kind of media, shown before Caption. */
+  actions?: React.ReactNode;
+  /** Keep the toolbar closed, as while the block shows its own controls. */
+  hidden?: boolean;
 }) {
   const editor = useEditorRef();
   const readOnly = useReadOnly();
@@ -55,6 +61,7 @@ export function MediaToolbar({
   );
   const isImagePreviewOpen = useImagePreviewValue('isOpen', editor.id);
   const open =
+    !hidden &&
     isFocusedLast &&
     !readOnly &&
     selected &&
@@ -102,6 +109,8 @@ export function MediaToolbar({
                 Edit link
               </FloatingMediaPrimitive.EditButton>
             )}
+
+            {actions}
 
             <CaptionButton size="sm" variant="ghost">
               Caption

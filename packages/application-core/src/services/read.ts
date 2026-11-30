@@ -8,6 +8,7 @@ import {
 import { AGENT_API_VERSION } from "@underleaf/contracts/agent/operations"
 import { canonicalJson, documentRevision } from "@underleaf/document-core/digest"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
+import { elideDataUrls } from "@underleaf/document-core/omitted-data"
 import type { DocumentRepository } from "../ports/documents"
 import type { CompactReadRenderer } from "../ports/markdown"
 import { ApplicationServiceError, normalizeAdapterError } from "./errors"
@@ -84,6 +85,8 @@ export function createBoundedDocumentReader(repository: DocumentRepository, opti
         throw new ApplicationServiceError("CAPABILITY_UNAVAILABLE", "This runtime has no Markdown codec; read with format json.")
       }
       const content: unknown[] = []
+      // Compact reads are for editing text: embedded images (a cover logo) become short markers.
+      const publishing = compact ? elideDataUrls(document.data.publishing) : document.data.publishing
       const blocks = compact
         ? await options.compact!.render(document.data.content.slice(start, stop), { documentIds: collectIds(document.data.content) })
         : []
@@ -98,7 +101,7 @@ export function createBoundedDocumentReader(repository: DocumentRepository, opti
           revision,
           ...(snapshot.fileDigest === undefined ? {} : { fileDigest: snapshot.fileDigest }),
           title: document.data.title,
-          publishing: document.data.publishing,
+          publishing,
           variables: document.data.variables,
           content: items,
           ...(compact ? { format: "compact" as const, markdown: markdownOf(count) } : {}),

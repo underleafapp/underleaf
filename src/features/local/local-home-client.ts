@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api-client"
+import { desktopApp } from "@/lib/desktop-app"
 
 export interface LocalDocument {
   path: string
@@ -52,7 +53,7 @@ export function exportUrl(target: { path: string } | { session: string }): strin
   return "path" in target ? `/api/local/export?path=${encodeURIComponent(target.path)}` : `/api/local/export?session=${encodeURIComponent(target.session)}`
 }
 
-/** Starts a download of `url` (in Underleaf.app this opens a Save dialog). */
+/** Starts a download of `url` (in the desktop app this opens a Save dialog). */
 export function downloadFrom(url: string): void {
   const anchor = document.createElement("a")
   anchor.href = url
@@ -62,7 +63,7 @@ export function downloadFrom(url: string): void {
   anchor.remove()
 }
 
-/** Underleaf.app marks its window; the browser tab served by `underleaf open` has no mark. */
-export function inMacApp(): boolean {
-  return typeof window !== "undefined" && typeof (window as { __UNDERLEAF_APP__?: unknown }).__UNDERLEAF_APP__ === "object"
+/** The desktop app marks its window; the browser tab served by `underleaf open` has no mark. */
+export function inDesktopApp(): boolean {
+  return desktopApp() !== undefined
 }

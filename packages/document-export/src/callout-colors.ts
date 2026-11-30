@@ -1,3 +1,4 @@
+import type { CalloutVariantId } from "@underleaf/document-core/callout"
 /**
  * One palette for the editor, the PDF and DOCX: the accent draws the left edge
  * and the icon, and the fill is the accent at 11% on white, so each style reads
@@ -10,7 +11,7 @@ export const CALLOUT_VARIANTS = {
   note: { fill: "#eef0f2", accent: "#64748b" },
   success: { fill: "#e5f5eb", accent: "#16a34a" },
   error: { fill: "#fbe7e7", accent: "#dc2626" },
-} as const
+} as const satisfies Record<CalloutVariantId, { fill: string; accent: string }>
 
 export type CalloutVariant = keyof typeof CALLOUT_VARIANTS
 

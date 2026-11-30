@@ -11,10 +11,12 @@ import {
   RefElementPrint,
   TocElementPrint,
 } from "./elements"
+import { TOC_CSS } from "../toc"
 import { FOOTNOTE_AGAIN_KEY, FOOTNOTE_KEY, prepareFootnotes } from "./footnotes"
 
 export { captionLabel, headingNumber, blockAnchor } from "./numbers"
-export { citationAnchor, tocEntries, PageSlot, type TocEntry } from "./elements"
+export { citationAnchor, PageSlot } from "./elements"
+export { tocEntries, type TocEntry } from "../toc"
 export { prepareFootnotes, FOOTNOTE_KEY, FOOTNOTE_AGAIN_KEY, type FootnoteResult } from "./footnotes"
 
 /**
@@ -99,16 +101,5 @@ export const PAGE_FEATURES_CSS = String.raw`
 .ul-bib-hanging .ul-bib-item { padding-left: 1.5em; text-indent: -1.5em; }
 .ul-bib a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 
-.ul-toc-title { break-after: avoid; }
-.ul-toc-list { list-style: none; margin: 0; padding: 0; }
-.ul-toc-entry { margin: 0.3em 0; break-inside: avoid; }
-.ul-toc-entry a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
-.ul-toc-level-1 { font-weight: 600; margin-top: 0.6em; }
-.ul-toc-level-2 { padding-left: 1.5em; }
-.ul-toc-level-3 { padding-left: 3em; }
-.ul-toc-level-4, .ul-toc-level-5, .ul-toc-level-6 { padding-left: 4.5em; }
-.ul-toc-number { min-width: 2.2em; margin-right: 0.4em; font-variant-numeric: tabular-nums; }
-.ul-toc-leader { flex: 1; margin: 0 0.4em; border-bottom: 1px dotted currentColor; transform: translateY(-0.25em); opacity: 0.6; }
-.ul-toc-level-1 .ul-toc-leader { opacity: 0.35; }
-.ul-page { font-variant-numeric: tabular-nums; }
+${TOC_CSS}
 `

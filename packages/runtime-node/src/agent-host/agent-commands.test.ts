@@ -5,7 +5,7 @@ const mcp = { command: "/usr/local/bin/underleaf", args: ["mcp", "serve", "--roo
 const file = "/work/My \"Papers\"/report.underleaf"
 
 describe("agentArguments", () => {
-  it("gives Claude Code only the Underleaf MCP server and no built-in tools", () => {
+  it("gives Claude only the Underleaf MCP server and no built-in tools", () => {
     const args = agentArguments("claude", { mcp })
     expect(args.slice(0, 4)).toEqual(["-p", "--output-format", "stream-json", "--verbose"])
     const config = JSON.parse(args[args.indexOf("--mcp-config") + 1]!)
@@ -35,21 +35,17 @@ describe("agentArguments", () => {
 })
 
 describe("agentArguments with a model", () => {
-  it("passes Claude Code's model alias before --resume", () => {
+  it("passes Claude's model alias before --resume", () => {
     const args = agentArguments("claude", { mcp, model: "opus", resume: "abc-123" })
     expect(args.slice(-4)).toEqual(["--model", "opus", "--resume", "abc-123"])
-    expect(agentArguments("claude", { mcp, model: "default" })).not.toContain("--model")
   })
 
-  it("passes Codex's thinking effort as config, also on a resumed run", () => {
-    const args = agentArguments("codex", { mcp, model: "high", resume: "thread-1" })
+  it("passes Codex's model and thinking effort as config, also on a resumed run", () => {
+    const args = agentArguments("codex", { mcp, model: "gpt-6-luna", effort: "high", resume: "thread-1" })
+    expect(args[args.indexOf("model=\"gpt-6-luna\"") - 1]).toBe("-c")
     expect(args[args.indexOf("model_reasoning_effort=\"high\"") - 1]).toBe("-c")
     expect(args.slice(-2)).toEqual(["thread-1", "-"])
-  })
-
-  it("ignores a model the agent does not offer", () => {
-    expect(agentArguments("claude", { mcp, model: "high" })).not.toContain("--model")
-    expect(agentArguments("codex", { mcp, model: "opus" }).join(" ")).not.toContain("model_reasoning_effort")
+    expect(agentArguments("codex", { mcp }).join(" ")).not.toContain("model")
   })
 })
 
@@ -67,7 +63,7 @@ describe("agentPrompt", () => {
 })
 
 describe("agentLineParser", () => {
-  it("reads Claude Code's stream", () => {
+  it("reads Claude's stream", () => {
     const parse = agentLineParser("claude")
     expect(parse(JSON.stringify({ type: "system", subtype: "init", session_id: "s1", tools: [] }))).toEqual([{ type: "session", id: "s1" }])
     expect(parse(JSON.stringify({ type: "assistant", message: { content: [

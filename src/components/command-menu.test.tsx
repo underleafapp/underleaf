@@ -100,8 +100,7 @@ describe("CommandMenu", () => {
         />
       </TestWrapper>,
     )
-    await openMenu()
-    await userEvent.keyboard("Archive")
+    await userEvent.type(await openMenu(), "Archive")
     expect(screen.getByText("Archive Draft")).toBeDefined()
     expect(screen.queryByText("Duplicate Draft")).toBeNull()
   })
@@ -127,8 +126,7 @@ describe("CommandMenu", () => {
         <RegisteringFixture commands={[{ id: "c1", label: "Archive Draft", onSelect: () => {} }]} />
       </TestWrapper>,
     )
-    await openMenu()
-    await userEvent.keyboard("zzzz")
+    await userEvent.type(await openMenu(), "zzzz")
     expect(await screen.findByText("No results found.")).toBeDefined()
     expect(screen.queryByText("Archive Draft")).toBeNull()
   })

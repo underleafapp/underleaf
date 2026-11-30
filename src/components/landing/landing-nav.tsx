@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { GithubLink } from "@/components/landing/github-link"
 
 export function LandingNav() {
   return (
@@ -9,12 +10,15 @@ export function LandingNav() {
         <img src="/underleaf-icon.png" alt="Underleaf" className="h-6" />
         <span className="text-base font-medium tracking-tight">Underleaf</span>
       </Link>
-      <a
-        href="#install"
-        className={cn(buttonVariants(), "h-9 px-5 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]")}
-      >
-        Install
-      </a>
+      <div className="flex items-center gap-1">
+        <GithubLink />
+        <a
+          href="#install"
+          className={cn(buttonVariants(), "h-9 px-5 text-sm bg-gradient-to-b from-foreground to-foreground/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] dark:shadow-[inset_0_1px_0_0_rgba(0,0,0,0.28)]")}
+        >
+          Install
+        </a>
+      </div>
     </nav>
   )
 }

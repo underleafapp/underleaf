@@ -2,7 +2,7 @@ import { z } from "zod"
 
 /**
  * The local editor can hand a request to a coding agent installed on this
- * computer (Claude Code or Codex). The agent edits the open file through the
+ * computer (Claude or Codex). The agent edits the open file through the
  * Underleaf MCP server, and the editor shows its writes as they land. This is
  * the wire format between the editor page and the local editor server.
  */
@@ -10,42 +10,29 @@ export const LOCAL_AGENT_IDS = ["claude", "codex"] as const
 export type LocalAgentId = (typeof LOCAL_AGENT_IDS)[number]
 
 export const LOCAL_AGENT_NAMES: Readonly<Record<LocalAgentId, string>> = {
-  claude: "Claude Code",
+  claude: "Claude",
   codex: "Codex",
 }
 
-/**
- * The models (Claude Code) or thinking effort (Codex) the person can pick.
- * `default` passes nothing, so the agent uses its own setting. Claude Code's
- * ids are its `--model` aliases, which always name the latest model of each
- * family; Codex's are `model_reasoning_effort` values.
- */
-export interface LocalAgentModel {
+/** One entry in the Agent panel's model or thinking menu. */
+export interface LocalAgentChoice {
   id: string
   label: string
   description: string
 }
 
+/** A model the agent offers, read from the agent's own setup on this computer. */
+export interface LocalAgentModel extends LocalAgentChoice {
+  /** Codex: the thinking levels this model takes. Claude has none to pick. */
+  efforts?: readonly LocalAgentChoice[]
+}
+
+/** Passes nothing, so the agent uses its own setting. Always the first model and effort listed. */
 export const LOCAL_AGENT_DEFAULT_MODEL = "default"
 
-export const LOCAL_AGENT_MODELS: Readonly<Record<LocalAgentId, readonly LocalAgentModel[]>> = {
-  claude: [
-    { id: "default", label: "Default", description: "Whatever Claude Code is set to" },
-    { id: "opus", label: "Opus", description: "Most capable, for hard edits" },
-    { id: "sonnet", label: "Sonnet", description: "Fast and capable" },
-    { id: "haiku", label: "Haiku", description: "Quickest, for small changes" },
-  ],
-  codex: [
-    { id: "default", label: "Default", description: "Whatever Codex is set to" },
-    { id: "high", label: "Thorough", description: "Thinks longer before it edits" },
-    { id: "medium", label: "Balanced", description: "A middle ground" },
-    { id: "low", label: "Quick", description: "Answers fastest" },
-  ],
-}
-
-export function isLocalAgentModel(agent: LocalAgentId, model: string): boolean {
-  return LOCAL_AGENT_MODELS[agent].some((candidate) => candidate.id === model)
-}
+/** The shape of a model or effort id; the server only passes on one the agent lists. */
+export const LOCAL_AGENT_MODEL_ID = /^[A-Za-z0-9._:[\]-]{1,64}$/
+export const LOCAL_AGENT_EFFORT_ID = /^[a-z]{1,16}$/
 
 export const LOCAL_AGENT_PROMPT_MAX = 20_000
 export const LOCAL_AGENT_SELECTION_MAX = 8_000
@@ -55,8 +42,10 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
   /** The editor session of the open file. */
   sessionId: z.uuid(),
   prompt: z.string().trim().min(1).max(LOCAL_AGENT_PROMPT_MAX),
-  /** One of `LOCAL_AGENT_MODELS[agent]`; left out (or `default`) uses the agent's own setting. */
-  model: z.string().max(32).optional(),
+  /** One of the agent's listed `models`; left out (or `default`) uses the agent's own setting. */
+  model: z.string().regex(LOCAL_AGENT_MODEL_ID).optional(),
+  /** Codex: one of the model's `efforts`; left out (or `default`) uses Codex's own setting. */
+  effort: z.string().regex(LOCAL_AGENT_EFFORT_ID).optional(),
   /** The agent's own conversation id from an earlier run's `session` event. */
   resume: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
   /** What the person had selected when they asked. */
@@ -64,10 +53,7 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
     text: z.string().max(LOCAL_AGENT_SELECTION_MAX),
     blockIds: z.array(z.string().min(1).max(128)).max(50),
   }).strict().optional(),
-}).strict().refine((request) => request.model === undefined || isLocalAgentModel(request.agent, request.model), {
-  message: "Unknown model for this agent",
-  path: ["model"],
-})
+}).strict()
 export type LocalAgentRunRequest = z.infer<typeof LOCAL_AGENT_RUN_REQUEST_SCHEMA>
 
 export interface LocalAgentInfo {
@@ -75,6 +61,8 @@ export interface LocalAgentInfo {
   name: string
   /** Whether its command was found on this computer. */
   available: boolean
+  /** What it can run, `default` first. */
+  models: LocalAgentModel[]
 }
 
 /**

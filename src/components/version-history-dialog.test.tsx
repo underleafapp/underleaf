@@ -81,13 +81,13 @@ describe("VersionHistoryDialog", () => {
   it("lists versions with who made them, what changed and absolute time on hover", async () => {
     const now = Date.now()
     loadMock.mockResolvedValue(page(
-      item(snap("v3", now - 60_000), { name: "Added 2 blocks", author: "Claude Code (agent)", detail: "Version 3", current: true }),
+      item(snap("v3", now - 60_000), { name: "Added 2 blocks", author: "Claude (agent)", detail: "Version 3", current: true }),
       item(snap("v2", now - 3 * 3_600_000), { name: "Edited", author: "You", detail: "Versions 1–2" }),
     ))
     renderDialog()
     await screen.findByText("Added 2 blocks")
     const items = screen.getAllByRole("listitem")
-    expect(items[0]).toHaveTextContent("Claude Code (agent)")
+    expect(items[0]).toHaveTextContent("Claude (agent)")
     expect(items[0]).toHaveTextContent("Current")
     expect(items[0]).toHaveTextContent("1 minute ago")
     expect(items[1]).toHaveTextContent("Versions 1–2")

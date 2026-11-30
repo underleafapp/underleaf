@@ -185,12 +185,16 @@ export class JobManager {
     } catch (cause) {
       const cleanup = await Promise.allSettled(artifacts.map(artifact => this.store.deleteArtifact(artifact.id)))
       const cleanupFailed = cleanup.some(result => result.status === "rejected")
-      const cancelled = !cancellationReadError && (controller.signal.aborted || hasErrorCode(cause, "CANCELLED"))
+      // Only a recorded cancellation counts: an abort caused by a storage failure
+      // (reading the cancel flag, writing progress) is a failure, not a cancel.
+      const cancelled = !cancellationReadError && !progressError && (controller.signal.aborted || hasErrorCode(cause, "CANCELLED"))
       const error = cancellationReadError
         ? new RuntimeError("STORAGE_UNAVAILABLE", "The job cancellation state could not be read.", { cause: cancellationReadError })
-        : cleanupFailed
-          ? new RuntimeError("STORAGE_UNAVAILABLE", "The cancelled job's temporary artifacts could not be removed.")
-          : cause
+        : progressError
+          ? new RuntimeError("STORAGE_UNAVAILABLE", "The job's progress could not be saved.", { cause: progressError })
+          : cleanupFailed
+            ? new RuntimeError("STORAGE_UNAVAILABLE", "The cancelled job's temporary artifacts could not be removed.")
+            : cause
       await this.store.update(id, job => {
         if (!["queued", "running"].includes(job.result.status)) return job
         return { ...job, result: { ...job.result, status: cancelled && !cleanupFailed ? "cancelled" : "failed", artifacts: [], canCancel: false, updatedAt: new Date().toISOString(), diagnostics: [{ code: error instanceof RuntimeError ? error.code : "INTERNAL", severity: "error", message: error instanceof RuntimeError ? error.message : "The job could not complete." }] } }

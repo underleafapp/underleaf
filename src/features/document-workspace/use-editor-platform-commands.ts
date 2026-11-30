@@ -94,6 +94,36 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
   ], []);
 
   useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
+  useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
 
   return commandBus
+}
+
+/** Text fields keep their own Cmd+Z; everything else on the page undoes the document. */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false
+  if (target.closest("[data-slate-editor]")) return true
+  if (target.closest("input, textarea, select, [role=dialog]")) return true
+  return target instanceof HTMLElement && target.isContentEditable
+}
+
+/**
+ * Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z (Ctrl+Y) undo the document when focus is
+ * not in the editor: after a click on a button that removed the cover page,
+ * a logo or a block, focus is on that button or on nothing, and the
+ * keystroke would otherwise reach no editor at all (in the Mac app, the
+ * menu's Undo then has nothing to undo). The editor handles its own.
+ */
+function installDocumentUndoShortcut(bus: ReturnType<typeof createCommandBus>): () => void {
+  if (typeof document === "undefined") return () => undefined
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || !(event.metaKey || event.ctrlKey)) return
+    const key = event.key.toLowerCase()
+    const redo = (key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.shiftKey)
+    if (!redo && !(key === "z" && !event.shiftKey)) return
+    if (isTextEntry(event.target)) return
+    if (bus.execute(redo ? PLATFORM_COMMAND_IDS.redo : PLATFORM_COMMAND_IDS.undo, event)) event.preventDefault()
+  }
+  document.addEventListener("keydown", handleKeyDown)
+  return () => document.removeEventListener("keydown", handleKeyDown)
 }

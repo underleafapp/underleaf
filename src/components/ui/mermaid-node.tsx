@@ -8,6 +8,7 @@ import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { FigureCaption } from './figure-caption';
 import { Button } from '@/components/ui/plate/button';
 import {
   mediaResizeHandleVariants,
@@ -131,6 +132,8 @@ function MermaidElementBase({
     }
   };
 
+  const sized = element.width !== undefined && element.width !== null && element.width !== '';
+
   return (
     <PlateElement
       className={cn('my-4 select-none', className)}
@@ -169,7 +172,11 @@ function MermaidElementBase({
               </div>
             )}
 
-            <div className="relative flex min-h-[96px] items-center justify-center overflow-x-auto py-2">
+            <div className={cn(
+                'relative flex items-center justify-center overflow-x-auto',
+                // A drawn diagram takes exactly its print height; the empty and error states get room.
+                !(svgHtml && localSource.trim() && !renderError) && 'min-h-[96px] py-2',
+              )}>
               {isRendering && (
                 <RefreshCw
                   aria-label="Updating diagram"
@@ -205,7 +212,11 @@ function MermaidElementBase({
                 </div>
               ) : svgHtml ? (
                 <div
-                  className="w-full flex justify-center [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
+                  className={cn(
+                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
+                    // Unsized diagrams keep their natural size, as print draws them; a resized one fills its frame.
+                    sized ? '[&>svg]:w-full' : '[&>svg]:w-auto',
+                  )}
                   dangerouslySetInnerHTML={{ __html: svgHtml }}
                 />
               ) : (
@@ -213,15 +224,7 @@ function MermaidElementBase({
               )}
             </div>
 
-            <div className="mt-1">
-              <input
-                value={caption}
-                onChange={(e) => updateCaption(e.target.value)}
-                placeholder={readOnly ? undefined : 'Add a caption'}
-                readOnly={readOnly}
-                className="w-full bg-transparent text-center text-xs text-muted-foreground outline-none placeholder:text-transparent focus:placeholder:text-muted-foreground/50 group-hover/diagram:placeholder:text-muted-foreground/50"
-              />
-            </div>
+            <FigureCaption name="Diagram caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} />
           </div>
           <ResizeHandle
             className={mediaResizeHandleVariants({ direction: 'right' })}

@@ -1,11 +1,12 @@
 import { SlateElement, type SlateElementProps } from "platejs/static"
-import { NodeApi, type SlateEditor, type TElement } from "platejs"
+import type { SlateEditor } from "platejs"
 import type { ReactNode } from "react"
 import type { ReferenceNumbering } from "@underleaf/document-core/numbering"
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, REF_NODE_DATA_SCHEMA } from "@underleaf/document-core/references"
 import { formatBibliography, type BibliographyRun } from "@underleaf/document-core/bibliography-format"
 import { printContextOf } from "../print-context"
 import { blockAnchor, headingNumber } from "./numbers"
+import { tocDepth, tocEntries, tocTitle } from "../toc"
 
 /**
  * Print components for page-aware nodes: numbered headings, cross
@@ -138,39 +139,10 @@ export function BibliographyElementPrint(props: SlateElementProps) {
 
 // --- Table of contents ----------------------------------------------------------
 
-export interface TocEntry {
-  id: string
-  level: number
-  number?: string
-  title: string
-}
-
-/** Headings in document order, plus the reference list when it prints a title. */
-export function tocEntries(editor: SlateEditor, numbering: ReferenceNumbering | undefined): TocEntry[] {
-  const entries: TocEntry[] = []
-  for (const [node] of editor.api.nodes<TElement>({ at: [], match: (candidate) => typeof (candidate as Rec).type === "string" })) {
-    const record = node as Rec
-    const type = String(record.type)
-    const level = /^h([1-6])$/.exec(type)?.[1]
-    const id = typeof record.id === "string" ? record.id : ""
-    if (level && id) {
-      const title = NodeApi.string(node).trim()
-      if (title) entries.push({ id, level: Number(level), number: numbering ? headingNumber(record, numbering) : undefined, title })
-    } else if (type === "bibliography" && id && numbering && id === numbering.index.bibliographyId && numbering.index.citedKeys.size > 0 && !numbering.index.bibliographyHeaded) {
-      const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(record)
-      const title = parsed.success ? parsed.data.title ?? "References" : ""
-      if (title) entries.push({ id, level: 1, title })
-    }
-  }
-  return entries
-}
-
 export function TocElementPrint(props: SlateElementProps) {
-  const element = props.element as Rec
   const numbering = numberingOf(props.editor)
-  const entries = props.editor ? tocEntries(props.editor, numbering) : []
-  const top = entries.reduce((min, entry) => Math.min(min, entry.level), 6)
-  const title = typeof element.title === "string" ? element.title : "Table of Contents"
+  const entries = props.editor ? tocEntries(props.editor.children, numbering) : []
+  const title = tocTitle(props.element as Rec)
   return (
     <SlateElement {...props} as="nav" className="ul-toc">
       {title ? <h2 className="ul-toc-title">{title}</h2> : null}
@@ -178,7 +150,7 @@ export function TocElementPrint(props: SlateElementProps) {
         {entries.map((entry) => {
           const anchor = blockAnchor(entry.id)
           return (
-            <li key={entry.id} className={`ul-toc-entry ul-toc-level-${entry.level - top + 1}`}>
+            <li key={entry.id} className={`ul-toc-entry ul-toc-level-${tocDepth(entry, entries)}`}>
               <a href={`#${anchor}`}>
                 {entry.number !== undefined ? <span className="ul-toc-number">{entry.number}</span> : null}
                 <span className="ul-toc-text">{entry.title}</span>

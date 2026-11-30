@@ -127,7 +127,7 @@ export const QUESTS: Quest[] = [
   {
     id: "agent",
     title: "Meet your writing buddy",
-    prompt: "Open the Agent tab in the side panel and click into the message box. Claude Code or Codex on your computer can draft, fix and restyle this document with you.",
+    prompt: "Open the Agent tab in the side panel and click into the message box. Claude or Codex on your computer can draft, fix and restyle this document with you.",
     hint: "Press the panel button at the top right, pick the Agent tab, then click the box that says \"Ask for an edit\". No need to send anything.",
     cheer: "Say hi anytime. It reads and edits this very file.",
     only: "app",

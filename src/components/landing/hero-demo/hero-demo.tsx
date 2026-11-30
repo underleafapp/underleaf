@@ -30,7 +30,7 @@ import { DEFAULT_LOOK, TABS, TabPanel, command, lookFont, type Look, type Tab } 
 import "./hero-demo.css"
 
 // The landing hero, built with Stageshow. One story, told in the editor as it
-// is today: you ask the Agent panel (your own Claude Code) for a section, it
+// is today: you ask the Agent panel (your own Claude) for a section, it
 // reads the paper, writes the section onto the page, checks it, and says what
 // it did. The loop resets with a visible cause: restoring the earlier version
 // from history puts the paper back.
@@ -235,7 +235,7 @@ function Composer({ s, compact, live }: { s: S; compact: boolean; live: Live | n
     <div className="uh-composer">
       <div className="uh-composer-text">{text}</div>
       <div className="uh-composer-foot">
-        <span className="uh-picker">Claude Code <CaretDownIcon className="size-3" /></span>
+        <span className="uh-picker">Claude <CaretDownIcon className="size-3" /></span>
         {running
           ? <span className="uh-send uh-stop"><StopIcon className="size-3.5" weight="fill" /></span>
           : <button type="button" aria-label="Send" className="uh-send" data-on={ready || undefined} onClick={live?.onSend}><ArrowUpIcon className="size-3.5" /></button>}
@@ -400,7 +400,7 @@ function useLiveDemo() {
     const asked = draft.trim() || (live.section ? "" : PROMPT)
     if (!asked) return
     const writes = !live.section
-    const answer = writes ? REPLY : "This is a preview, so nothing changed. Install Underleaf and your own Claude Code or Codex makes this edit."
+    const answer = writes ? REPLY : "This is a preview, so nothing changed. Install Underleaf and your own agent makes this edit."
     setDraft("")
     setBusy(true)
     setLive({ ...live, asked, answer, sent: true, read: "running", edit: "off", check: "off", reply: 0 })

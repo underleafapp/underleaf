@@ -75,7 +75,7 @@ async function openHome(
     process.once("SIGTERM", stop)
     if (signal?.aborted) stop()
     signal?.addEventListener("abort", stop, { once: true })
-    // Underleaf.app holds our stdin open; when the app goes away (even if it crashes), stop too.
+    // The desktop app holds our stdin open; when the app goes away (even if it crashes), stop too.
     if (process.env.UNDERLEAF_EXIT_WITH_STDIN === "1") {
       process.stdin.once("end", stop)
       process.stdin.once("close", stop)

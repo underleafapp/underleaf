@@ -2,6 +2,7 @@ import { frontMatterIssues } from "@underleaf/document-core/front-matter"
 import { referenceIssues } from "@underleaf/document-core/references"
 import { ACADEMIC_AUTHORING_PROFILE } from "@underleaf/document-core/authoring"
 import { designIssues } from "@underleaf/document-core/design-policy"
+import { RETIRED_ELEMENT_TYPES } from "@underleaf/document-core/node-examples"
 import { equationConversionProblem } from "./math-check"
 
 export { equationConversionProblem }
@@ -76,11 +77,21 @@ export function validationIssues(content: unknown, publishing?: { frontMatter?: 
     if (message) addOnce({ code: "equation-unconvertible", severity: "error", message, ...(topId ? { blockId: topId } : {}) })
   }
   for (const { node, topId } of nodes) {
-    if (typeof node.type !== "string" || !AVOIDED_TYPES.has(node.type)) continue
+    if (typeof node.type !== "string") continue
+    if (RETIRED_ELEMENT_TYPES.has(node.type)) {
+      addOnce({
+        code: "block-retired",
+        severity: "warning",
+        message: `${node.type} blocks are no longer part of Underleaf and don't print. Replace this one with text, a link or a figure.`,
+        ...(topId ? { blockId: topId } : {}),
+      })
+      continue
+    }
+    if (!AVOIDED_TYPES.has(node.type)) continue
     addOnce({
       code: "block-avoid",
       severity: "info",
-      message: `${node.type} blocks don't print: the PDF shows a placeholder or nothing. Use paragraphs, lists, figures and tables.`,
+      message: `${node.type} blocks print only the file's name. Use paragraphs, lists, figures and tables.`,
       ...(topId ? { blockId: topId } : {}),
     })
   }

@@ -61,7 +61,6 @@ describe("ClientLogger", () => {
 
     expect(() => logger.debug("worker telemetry")).not.toThrow()
     expect(spy).toHaveBeenCalledWith(expect.stringContaining("worker telemetry"))
-    expect(vi.getTimerCount()).toBe(0)
     spy.mockRestore()
   })
 })

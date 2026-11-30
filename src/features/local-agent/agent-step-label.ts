@@ -31,3 +31,27 @@ export function agentStepLabel(step: AgentStep): string {
   if (!label) return step.action ? `${step.name} · ${step.action}` : step.name;
   return running ? `${label[0]}…` : label[1];
 }
+
+/** What kind of step it is, for its icon. */
+export type AgentStepKind = 'read' | 'edit' | 'check' | 'render' | 'image' | 'history' | 'search' | 'shell' | 'file' | 'other';
+
+export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentStepKind {
+  switch (step.name) {
+    case 'underleaf_apply': return 'edit';
+    case 'underleaf_render':
+    case 'underleaf_job': return 'render';
+    case 'underleaf_asset': return 'image';
+    case 'underleaf_history': return 'history';
+    case 'underleaf_document':
+    case 'underleaf_import':
+    case 'underleaf_template':
+    case 'file_change': return 'file';
+    case 'web_search': return 'search';
+    case 'shell': return 'shell';
+    case 'underleaf_read':
+      if (step.action?.startsWith('document_check')) return 'check';
+      if (step.action?.startsWith('history_')) return 'history';
+      return 'read';
+    default: return 'other';
+  }
+}

@@ -53,6 +53,7 @@ import { ImageElementStatic } from "./media-element-static"
 import { BibliographyElementStatic, CiteElementStatic, RefElementStatic } from "./reference-elements-static"
 import { TheoremElementStatic } from "./theorem-element-static"
 import { EntryElementStatic } from "./entry-element-static"
+import { PlotElementStatic } from "./plot-element-static"
 import {
   CalloutElementStatic,
   CalloutElementDocx,
@@ -104,6 +105,7 @@ const pageBreakPlugin = createSlatePlugin({
 const mermaidPlugin = createSlatePlugin({ key: "mermaid", node: { isElement: true, isVoid: true } }).withComponent(MermaidElementStatic)
 const drawingPlugin = createSlatePlugin({ key: "drawing", node: { isElement: true, isVoid: true } }).withComponent(DrawingElementStatic)
 const chartPlugin = createSlatePlugin({ key: "barchart", node: { isElement: true, isVoid: true } }).withComponent(ChartElementStatic)
+const plotPlugin = createSlatePlugin({ key: "plot", node: { isElement: true, isVoid: true } }).withComponent(PlotElementStatic)
 const refPlugin = createSlatePlugin({ key: "ref", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(RefElementStatic)
 const citePlugin = createSlatePlugin({ key: "cite", node: { isElement: true, isInline: true, isVoid: true } }).withComponent(CiteElementStatic)
 const bibliographyPlugin = createSlatePlugin({ key: "bibliography", node: { isElement: true, isVoid: true } }).withComponent(BibliographyElementStatic)
@@ -146,6 +148,7 @@ export const HEADLESS_STATIC_EDITOR_KIT: readonly AnyPluginConfig[] = [
   mermaidPlugin,
   drawingPlugin,
   chartPlugin,
+  plotPlugin,
   refPlugin,
   citePlugin,
   bibliographyPlugin,

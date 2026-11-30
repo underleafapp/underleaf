@@ -179,13 +179,3 @@ export function apiJson(path: string, payload: unknown, options: Pick<ApiRequest
     if (response.ok === false) throw new ApiError(`Request failed (${response.status})`, response.status)
   })
 }
-
-/** Send a small page-lifecycle payload without opening a fetch request. */
-export function apiBeacon(path: string, payload: unknown): boolean {
-  if (typeof navigator === "undefined" || typeof navigator.sendBeacon !== "function") return false
-  try {
-    return navigator.sendBeacon(resolveUrl(path, true), JSON.stringify(payload))
-  } catch {
-    return false
-  }
-}

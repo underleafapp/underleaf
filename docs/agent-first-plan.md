@@ -7,7 +7,7 @@ verified PDF building with a fixed set of blocks. Two front doors must use the
 same blocks:
 
 - **Web editor:** Markdown shortcuts, paste and `/` commands produce blocks.
-- **External agents** (Claude Code, Codex) through the CLI or MCP: same
+- **External agents** (Claude, Codex) through the CLI or MCP: same
   blocks, few tokens, and little or no visual checking.
 
 Principles:

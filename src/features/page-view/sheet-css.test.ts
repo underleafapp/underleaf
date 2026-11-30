@@ -24,7 +24,9 @@ describe("buildSheetCss", () => {
     expect(css).toContain(".ul-sheet {")
     expect(css).toContain("--ul-size: 12pt;")
     expect(css).toContain("blockquote { margin: 0.9em 0;")
-    expect(css).not.toContain("display: none")
+    // Blocks that print hides stay visible in the editor.
+    expect(css).not.toContain("details { display: none; }")
+    expect(css).not.toContain("video, audio, iframe { display: none; }")
     expect(css).not.toContain("@page")
     expect(css).not.toContain(":root")
   })

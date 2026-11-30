@@ -50,11 +50,11 @@ Your documents are never touched.`,
   {
     id: "agents",
     title: "Connect your agent",
-    summary: "Claude Code, Codex and other MCP clients",
+    summary: "Claude, Codex and other MCP clients",
     body: `
   underleaf setup
 
-finds Claude Code and Codex on your PATH, registers the Underleaf MCP server
+finds Claude and Codex on your PATH, registers the Underleaf MCP server
 with each for every folder (rooted at your home directory) and installs the
 Underleaf skill. Restart the agent afterwards. Run it again after installing
 another agent. To do one agent at a time:
@@ -230,8 +230,26 @@ abstract. Charts, drawings and diagrams have their own fences:
   \`\`\`
 
 Chart types: bar, horizontalBar, stackedBar, stackedHorizontalBar, line, area,
-scatter, pie, donut. Everything else (callouts, columns, toggles, table of
-contents, page breaks, styled text) is one JSON node in an \`\`\`underleaf
+scatter, pie, donut.
+
+Callouts and side-by-side columns are fenced divs, like theorems:
+
+  ::: {.callout variant="tip" title="Before you start"}
+  Back up the data first.
+  :::
+
+  ::: {.columns}
+  ::: {.column width="50%"}
+  Before: two days.
+  :::
+
+  ::: {.column width="50%"}
+  After: an hour.
+  :::
+  :::
+
+Callout variants: info, warning, tip, note, success, error. Everything else
+(table of contents, page breaks, inline dates, styled text) is one JSON node in an \`\`\`underleaf
 fence, written exactly as a read prints it.
 
 Use 'underleaf schemas get --node-type <type>' for a block's fields. Reads
@@ -407,7 +425,7 @@ function overview(): string {
     "Underleaf: write documents that look finished, by hand or with your agent.",
     "",
     "Quick start",
-    "  underleaf setup                                   connect Claude Code / Codex",
+    "  underleaf setup                                   connect Claude / Codex",
     "  underleaf documents create --root . --title \"Report\"",
     "  underleaf open --target \"file:<new file>.underleaf\"   edit it in your browser",
     "  underleaf render --target \"file:<new file>.underleaf\" --out report.pdf",

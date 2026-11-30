@@ -50,12 +50,12 @@ export function DownloadDialog() {
       <DialogContent className="grid-cols-[minmax(0,1fr)] gap-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-title text-xl font-normal">Get Underleaf</DialogTitle>
-          <DialogDescription>Free, and your documents stay on your computer. Write with Claude Code or Codex right on the page.</DialogDescription>
+          <DialogDescription>Free, and your documents stay on your computer. Write with Claude or Codex right on the page.</DialogDescription>
         </DialogHeader>
 
         <section className="flex min-w-0 flex-col gap-2">
           <h4 className="text-xs font-medium text-foreground">Let your agent set it up</h4>
-          <p className="text-ui text-muted-foreground">Paste this into Claude Code or Codex. It installs Underleaf and connects itself.</p>
+          <p className="text-ui text-muted-foreground">Paste this into Claude or Codex. It installs Underleaf and connects itself.</p>
           <Button onClick={() => { trackEvent('browser_install_prompt_copied'); copy('prompt', AGENT_INSTALL_PROMPT); }} className="self-start">
             {copied === 'prompt' ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
             {copied === 'prompt' ? 'Copied' : 'Copy prompt for your agent'}

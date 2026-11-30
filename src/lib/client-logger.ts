@@ -1,136 +1,41 @@
-import { apiBeacon, apiJson } from "@/lib/api-client"
-
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
-interface LogEvent {
-  timestamp: number
-  level: LogLevel
-  message: string
-  url: string
-  userAgent: string
-  context?: Record<string, unknown>
-}
-
-const FLUSH_INTERVAL_MS = 10_000
-const FLUSH_THRESHOLD = 20
-const ENV = import.meta.env.VITE_APP_ENV || "development"
-
-/** A document window can send page telemetry; workers deliberately cannot. */
-function isPageContext(): boolean {
-  return typeof window !== "undefined" && typeof window.addEventListener === "function"
-}
-
-function runtimeMetadata(): Pick<LogEvent, "url" | "userAgent"> {
-  const runtimeLocation = typeof location === "undefined" ? undefined : location
-  const runtimeNavigator = typeof navigator === "undefined" ? undefined : navigator
-  return {
-    url: runtimeLocation?.href ?? "",
-    userAgent: runtimeNavigator?.userAgent ?? "",
-  }
-}
-
+/**
+ * Console logging for development builds. There is no log server: the
+ * website is static hosting and the local editor server has no log route,
+ * so errors reach Sentry through `report-error.ts` instead.
+ */
 class ClientLogger {
-  private buffer: LogEvent[] = []
-  private timer: ReturnType<typeof setInterval> | null = null
-  private traceId: string | null = null
-  private lastLogTimes = new Map<string, number>()
-
-  constructor() {
-    if (typeof window === "undefined") return
-    window.addEventListener("pagehide", () => this.flushSync())
-  }
-
-  setTraceId(id: string) {
-    this.traceId = id
-  }
-
-  private enqueue(level: LogLevel, message: string, context?: Record<string, unknown>) {
-    const event: LogEvent = {
-      timestamp: Date.now(),
-      level,
-      message,
-      ...runtimeMetadata(),
-      context,
-    }
-
-    if (import.meta.env.DEV) {
-      const prefix = `[${level.toUpperCase()}]`
-      const suffix = context && Object.keys(context).length > 0 ? ` ${JSON.stringify(context)}` : ""
-      switch (level) {
-        case "error":
-          console.error(`${prefix} ${message}${suffix}`)
-          break
-        case "warn":
-          console.warn(`${prefix} ${message}${suffix}`)
-          break
-        default:
-          console.log(`${prefix} ${message}${suffix}`)
-      }
-    }
-
-    // Workers keep their development console output, but do not retain a
-    // worker forever with a page-only
-    // telemetry interval or attempt to send logs through the document API.
-    if (!isPageContext()) return
-
-    // Throttle rapid repeated identical logs to avoid cascading 429 floods
-    const logKey = `${level}:${message}`
-    const now = Date.now()
-    const lastTime = this.lastLogTimes.get(logKey) ?? 0
-    if (now - lastTime < 1000) {
-      return
-    }
-    this.lastLogTimes.set(logKey, now)
-
-    this.buffer.push(event)
-    if (this.buffer.length >= FLUSH_THRESHOLD) {
-      this.flush()
-    }
-    this.ensureTimer()
-  }
-
-  private ensureTimer() {
-    if (this.timer) return
-    this.timer = setInterval(() => this.flush(), FLUSH_INTERVAL_MS)
-  }
-
-  private async flush() {
-    if (!isPageContext() || this.buffer.length === 0) return
-    const batch = this.buffer.splice(0)
-
-    try {
-      const payload = { events: batch, traceId: this.traceId ?? undefined, environment: ENV }
-      if (apiBeacon("/api/log", payload)) return
-      void apiJson("/api/log", payload, { keepalive: true }).catch(() => {
-        if (import.meta.env.DEV) console.warn("[logger] fetch flush failed")
-      })
-    } catch {
-      if (import.meta.env.DEV) console.warn("[logger] sendBeacon flush failed")
-    }
-  }
-
-  private flushSync() {
-    if (!isPageContext() || this.buffer.length === 0) return
-    const batch = this.buffer.splice(0)
-    if (!apiBeacon("/api/log", { events: batch, traceId: this.traceId ?? undefined, environment: ENV }) && import.meta.env.DEV) {
-      console.warn("[logger] sync flush failed")
+  private write(level: LogLevel, message: string, context?: Record<string, unknown>) {
+    if (!import.meta.env.DEV) return
+    const prefix = `[${level.toUpperCase()}]`
+    const suffix = context && Object.keys(context).length > 0 ? ` ${JSON.stringify(context)}` : ""
+    switch (level) {
+      case "error":
+        console.error(`${prefix} ${message}${suffix}`)
+        break
+      case "warn":
+        console.warn(`${prefix} ${message}${suffix}`)
+        break
+      default:
+        console.log(`${prefix} ${message}${suffix}`)
     }
   }
 
   debug(message: string, context?: Record<string, unknown>) {
-    this.enqueue("debug", message, context)
+    this.write("debug", message, context)
   }
 
   info(message: string, context?: Record<string, unknown>) {
-    this.enqueue("info", message, context)
+    this.write("info", message, context)
   }
 
   warn(message: string, context?: Record<string, unknown>) {
-    this.enqueue("warn", message, context)
+    this.write("warn", message, context)
   }
 
   error(message: string, context?: Record<string, unknown>) {
-    this.enqueue("error", message, context)
+    this.write("error", message, context)
   }
 }
 

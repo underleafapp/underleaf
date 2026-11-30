@@ -17,7 +17,7 @@ export function markIntroSeen(): void {
 
 type Idea = { text: string; icon: Icon };
 
-const DOCUMENT_IDEAS: readonly Idea[] = [
+export const DOCUMENT_IDEAS: readonly Idea[] = [
   { text: 'Tighten the introduction', icon: ScissorsIcon },
   { text: 'Check references and citations', icon: ListChecksIcon },
   { text: 'Suggest a clearer title', icon: TextAaIcon },
@@ -41,10 +41,11 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
   return (
     <div className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <div className="flex size-10 items-center justify-center rounded-xl bg-secondary text-foreground/80">
-          <PenNibIcon className="size-5" />
+        <div className="flex size-10 animate-scale-in items-center justify-center rounded-xl bg-secondary text-foreground/80">
+          {/* The nib writes a little stroke now and then, so the empty panel looks ready to work. */}
+          <PenNibIcon className="size-5 origin-bottom-left animate-[nib-write_4.5s_ease-in-out_1.2s_infinite]" />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:60ms]">
           <h3 className="font-title text-lg leading-snug text-foreground">{hasSelection ? 'What should change here?' : 'What should we work on?'}</h3>
           <p className="mx-auto max-w-64 text-ui leading-relaxed text-muted-foreground">
             {firstRun
@@ -53,30 +54,31 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
           </p>
         </div>
       </div>
-      <div className="flex flex-col overflow-hidden rounded-lg border border-line">
+      <div key={hasSelection ? 'selection' : 'document'} className="flex flex-col overflow-hidden rounded-lg border border-line">
         {ideas.map(({ text, icon: IdeaIcon }, index) => (
           <button
             key={text}
             type="button"
             onClick={() => onPick(text)}
+            style={{ animationDelay: `${120 + index * 55}ms` }}
             className={cn(
-              'group/idea flex items-center gap-2.5 px-3 py-2 text-left text-ui text-foreground/85 transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover',
+              'group/idea flex animate-fade-in-up items-center gap-2.5 px-3 py-2 text-left text-ui text-foreground/85 opacity-0 transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover active:bg-fill-pressed',
               index > 0 && 'border-t border-line',
             )}
           >
-            <IdeaIcon className="size-4 shrink-0 text-ink-faint group-hover/idea:text-foreground/70" />
+            <IdeaIcon className="size-4 shrink-0 text-ink-faint transition-transform duration-200 group-hover/idea:-rotate-6 group-hover/idea:text-foreground/70" />
             <span className="min-w-0 flex-1 truncate">{text}</span>
-            <ArrowRightIcon className="size-3.5 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover/idea:opacity-100 group-focus-visible/idea:opacity-100" />
+            <ArrowRightIcon className="size-3.5 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-200 group-hover/idea:translate-x-0 group-hover/idea:opacity-100 group-focus-visible/idea:translate-x-0 group-focus-visible/idea:opacity-100" />
           </button>
         ))}
       </div>
-      <p className="text-center text-2xs text-ink-faint">Enter to send · Shift+Enter for a new line</p>
+      <p className="animate-fade-in text-center text-2xs text-ink-faint opacity-0 [animation-delay:400ms]">Enter to send · Shift+Enter for a new line</p>
     </div>
   );
 }
 
 const INSTALLS = [
-  { name: 'Claude Code', command: 'npm install -g @anthropic-ai/claude-code' },
+  { name: 'Claude', command: 'npm install -g @anthropic-ai/claude-code' },
   { name: 'Codex', command: 'npm install -g @openai/codex' },
 ] as const;
 
@@ -90,7 +92,7 @@ export function AgentSetup() {
         </div>
         <h3 className="font-title text-lg leading-snug text-foreground">Bring your own assistant</h3>
         <p className="mx-auto -mt-2 max-w-64 text-ui leading-relaxed text-muted-foreground">
-          Underleaf works with Claude Code or Codex, running on this computer with your own account. Install either one and sign in, then reopen this file.
+          Underleaf works with Claude or Codex, running on this computer with your own account. Install either one and sign in, then reopen this file.
         </p>
       </div>
       <div className="flex flex-col gap-2">

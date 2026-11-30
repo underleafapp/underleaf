@@ -15,6 +15,8 @@ import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-v
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
+import { setPageLabel } from '@/features/page-view/block-pages-store';
+import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
 
@@ -194,6 +196,10 @@ export function DocumentEditorCanvas({
     observer.observe(sheet);
     return () => observer.disconnect();
   }, []);
+  // Page numbers shown in the document (its table of contents) follow print's numbering.
+  useEffect(() => {
+    setPageLabel(editor, (physical) => pageNumberLabel(physical, publishing ?? {}, hasCover));
+  }, [editor, publishing, hasCover]);
   const pageCount = usePageLayout({
     editor,
     sheetRef,

@@ -5,6 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { registerUnderleafTools, type McpToolSet } from "./tools"
+import { serverInstructions } from "./instructions"
 import { closeFileSessions, fileSessionFor, openFileSession } from "./tools/documents"
 import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
 import { createLivePreviewHandler, DEFAULT_LIVE_PREVIEW_PORT, LIVE_PREVIEW_MOUNT_PREFIX, mountLivePreview, startLivePreviewServer, type LivePreviewHandler, type LivePreviewServer } from "@underleaf/runtime-node/render/preview-server"
@@ -45,7 +46,7 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
     editorMounts: [mountLivePreview(() => previewHandler)],
     ...(options.livePreview === false ? {} : { editorPort: port }),
   })
-  const server = new McpServer({ name: "underleaf", version: "0.1.0" }, { maxToolInputElements: 50_000 })
+  const server = new McpServer({ name: "underleaf", version: "0.1.0" }, { maxToolInputElements: 50_000, instructions: serverInstructions(options.projectRoot) })
   const previews = options.autoPreview === false ? undefined : createPreviewWriter(runtime)
   if (previews && options.livePreview !== false) previewHandler = createLivePreviewHandler({ previews })
   const live = previews && previewHandler ? lazyLivePreview(previews, previewHandler, port) : undefined
@@ -172,9 +173,12 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
         ]).finally(() => clearTimeout(timer))
         const state = rendered ?? previews.state(path)
         const pdf = state?.path ?? path.replace(/\.underleaf$/i, "") + ".pdf"
+        // Only the print knows page count and layout overflow: report both, so a resume that spilled onto page 2 is not "done".
+        const printed = rendered && !rendered.error ? rendered : undefined
         return {
           ...result,
-          ...(rendered === undefined ? { pdfPending: pdf } : rendered.error ? { renderError: rendered.error } : { pdf }),
+          ...(printed?.warnings?.length ? { diagnostics: [...result.diagnostics, ...printed.warnings] } : {}),
+          ...(rendered === undefined ? { pdfPending: pdf } : rendered.error ? { renderError: rendered.error } : { pdf, ...(printed?.pages ? { pages: printed.pages } : {}) }),
           ...(editor ? { editorUrl: editor } : url ? { previewUrl: url } : {}),
         }
       },

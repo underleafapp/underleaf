@@ -30,7 +30,7 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="agents" title="Agents">
         <p>
-          Underleaf does not include its own chat assistant. You can connect an agent of your choice (such as Claude Code, Codex or another MCP client) to the Underleaf CLI or MCP server. That agent runs under your own account with the AI provider you chose, and that provider's terms and privacy policy apply to what the agent reads and writes. Underleaf does not receive your agent's conversation.
+          Underleaf does not include its own chat assistant. You can connect an agent of your choice (such as Claude, Codex or another MCP client) to the Underleaf CLI or MCP server. That agent runs under your own account with the AI provider you chose, and that provider's terms and privacy policy apply to what the agent reads and writes. Underleaf does not receive your agent's conversation.
         </p>
         <p>
           On your computer, the MCP server only reads and writes files inside the folder you give it as its root. For cloud documents, an agent acts through a connection you approve in your browser, limited to the permissions shown when you approve it. Each change an agent makes is recorded in version history under that connection's name. You can see and revoke agent connections at any time in <strong>Settings → Agent connections</strong>.

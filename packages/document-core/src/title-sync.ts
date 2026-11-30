@@ -1,6 +1,9 @@
 import type { NativeDocumentState } from "./operations"
 
-const DEFAULT_TITLE = "Untitled document"
+/** The names new documents get before anyone names them: "Untitled", "Untitled 3", "Untitled document". */
+export function isPlaceholderTitle(title: string): boolean {
+  return /^untitled(?: document)?(?: \d+)?$/i.test(title.trim())
+}
 
 /**
  * A document has two titles: its name (`title`, shown in lists and the
@@ -18,5 +21,5 @@ export function withSyncedTitle(next: NativeDocumentState, changed: "title" | "f
   const before = previous?.publishing.frontMatter?.title?.trim()
   if (!printed || printed === before) return next
   const name = next.title.trim()
-  return !name || name === DEFAULT_TITLE || name === before ? { ...next, title: printed } : next
+  return !name || isPlaceholderTitle(name) || name === before ? { ...next, title: printed } : next
 }

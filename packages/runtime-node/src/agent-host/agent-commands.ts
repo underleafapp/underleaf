@@ -1,4 +1,4 @@
-import { LOCAL_AGENT_DEFAULT_MODEL, isLocalAgentModel, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
+import { type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
 
 /** How the agent starts this CLI's MCP server: a command and its arguments. */
 export interface McpServerCommand {
@@ -13,13 +13,13 @@ const ACTION_TEXT_MAX = 120
  * The agent's command line. The prompt goes on stdin, never in argv: both
  * CLIs take variadic flags that would swallow a trailing argument.
  *
- * Both are limited to the Underleaf MCP tools for this folder. Claude Code
+ * Both are limited to the Underleaf MCP tools for this folder. Claude
  * loads only this MCP server and none of its built-in tools. Codex keeps its
  * read-only shell (it has no switch for that) and gets the Underleaf tools
  * pre-approved, since `codex exec` cannot ask the person.
  */
-export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCommand; resume?: string; model?: string }): string[] {
-  const model = modelArguments(agent, options.model)
+export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCommand; resume?: string; model?: string; effort?: string }): string[] {
+  const model = modelArguments(agent, options.model, options.effort)
   if (agent === "claude") {
     const config = JSON.stringify({ mcpServers: { underleaf: { type: "stdio", command: options.mcp.command, args: options.mcp.args } } })
     return [
@@ -45,10 +45,13 @@ export function agentArguments(agent: LocalAgentId, options: { mcp: McpServerCom
   ]
 }
 
-/** The picked model as flags: Claude Code's `--model` alias, Codex's thinking effort. Unknown ids pass nothing. */
-function modelArguments(agent: LocalAgentId, model: string | undefined): string[] {
-  if (!model || model === LOCAL_AGENT_DEFAULT_MODEL || !isLocalAgentModel(agent, model)) return []
-  return agent === "claude" ? ["--model", model] : ["-c", `model_reasoning_effort=${toml(model)}`]
+/** The picked model as flags (already checked against the agent's list by `pickModel`): Claude's `--model`, Codex's `model` and thinking effort. */
+function modelArguments(agent: LocalAgentId, model: string | undefined, effort: string | undefined): string[] {
+  if (agent === "claude") return model ? ["--model", model] : []
+  return [
+    ...(model ? ["-c", `model=${toml(model)}`] : []),
+    ...(effort ? ["-c", `model_reasoning_effort=${toml(effort)}`] : []),
+  ]
 }
 
 /**
@@ -131,7 +134,7 @@ function claudeEvents(event: Record<string, unknown>): LocalAgentEvent[] {
   if (event.type === "result") {
     if (event.is_error !== true) return [{ type: "done", ok: true }]
     const errors = Array.isArray(event.errors) ? event.errors.filter((entry): entry is string => typeof entry === "string") : []
-    const detail = typeof event.result === "string" && event.result.trim() ? event.result : errors[0] ?? `Claude Code stopped (${String(event.subtype ?? "error")}).`
+    const detail = typeof event.result === "string" && event.result.trim() ? event.result : errors[0] ?? `Claude stopped (${String(event.subtype ?? "error")}).`
     return [{ type: "done", ok: false, error: clip(detail, ERROR_TEXT_MAX) }]
   }
   if (event.type !== "assistant" && event.type !== "user") return []

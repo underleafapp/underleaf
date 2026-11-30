@@ -4,8 +4,9 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
-import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
-import { launchCommand, npmShimScript } from "./windows-shim"
+import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentModel, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
+import { launchCommand, npmShimScript, windowsExtraPath } from "./windows-shim"
+import { agentModels, pickModel } from "./agent-models"
 import { agentArguments, agentLineParser, agentPrompt, completionArguments, completionResult } from "./agent-commands"
 
 const STDERR_TAIL = 8 * 1024
@@ -35,13 +36,15 @@ export interface LocalAgentHostOptions {
   /** Where each agent's command is; defaults to a PATH lookup. */
   resolveCommand?: (agent: LocalAgentId) => Promise<string | undefined>
   env?: NodeJS.ProcessEnv
+  /** The models each agent offers; defaults to reading its own setup (`agentModels`). */
+  models?: (agent: LocalAgentId) => Promise<LocalAgentModel[]>
 }
 
 const COMMANDS: Readonly<Record<LocalAgentId, string>> = { claude: "claude", codex: "codex" }
 const COMPLETION_TIMEOUT_MS = 180_000
 
 /**
- * Runs Claude Code or Codex from the local editor, as the person's own CLI
+ * Runs Claude or Codex from the local editor, as the person's own CLI
  * with their own sign-in. Each request is one process: the prompt goes in on
  * stdin and its JSON output stream comes back as editor events. A follow-up
  * resumes the agent's own conversation by id.
@@ -52,11 +55,12 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
   const [launcher, ...entry] = options.launcher
   if (!launcher) throw new Error("The agent host needs the command that starts this CLI.")
   const commandLine = (executable: string) => launchCommand(executable, () => findOnPath("node", env))
+  const models = options.models ?? ((agent: LocalAgentId) => agentModels(agent, env))
   const mcp = { command: launcher, args: [...entry, "mcp", "serve", "--root", path.resolve(options.root), "--no-editor"] }
 
   return {
     async list() {
-      return Promise.all(LOCAL_AGENT_IDS.map(async (id) => ({ id, name: LOCAL_AGENT_NAMES[id], available: (await resolve(id)) !== undefined })))
+      return Promise.all(LOCAL_AGENT_IDS.map(async (id) => ({ id, name: LOCAL_AGENT_NAMES[id], available: (await resolve(id)) !== undefined, models: await models(id) })))
     },
     async complete(request, signal) {
       let agent = request.agent
@@ -70,7 +74,7 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
       if (!agent || !executable) {
         throw new AgentUnavailableError(agent
           ? `${LOCAL_AGENT_NAMES[agent]} was not found on this computer. Install it and sign in, then try again.`
-          : "AI needs Claude Code or Codex on this computer. Install one and sign in, then try again.")
+          : "AI needs Claude or Codex on this computer. Install one and sign in, then try again.")
       }
       // An empty folder, so the agent picks up no project instructions or files.
       const scratch = await mkdtemp(path.join(tmpdir(), "underleaf-ai-"))
@@ -102,10 +106,11 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
         return
       }
       const [program, ...prefix] = command
+      const picked = pickModel(await models(request.agent), request.model, request.effort)
 
       let child: ChildProcessByStdio<Writable, Readable, Readable>
       try {
-        child = spawn(program, [...prefix, ...agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}), ...(request.model ? { model: request.model } : {}) })], {
+        child = spawn(program, [...prefix, ...agentArguments(request.agent, { mcp, ...(request.resume ? { resume: request.resume } : {}), ...picked })], {
           cwd: path.dirname(request.file),
           env: childEnvironment(env),
           stdio: ["pipe", "pipe", "pipe"],
@@ -191,7 +196,7 @@ function runToCompletion([program, ...prefix]: readonly [string, ...string[]], a
 }
 
 /**
- * Claude Code refuses to start inside another Claude Code session, which it
+ * Claude refuses to start inside another Claude session, which it
  * detects from these variables. The editor may have been opened from one, but
  * the agent it starts is a separate session.
  */
@@ -206,10 +211,22 @@ function childEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * starts Node on that script, since running the `.cmd` needs a shell, which
  * would mangle the arguments (`launchCommand`).
  */
-export async function findOnPath(command: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
-  const windows = process.platform === "win32"
+export async function findOnPath(
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  extraPath: (env: NodeJS.ProcessEnv) => Promise<string[]> = windowsExtraPath,
+): Promise<string | undefined> {
+  const windows = platform === "win32"
+  const folders = (env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter(Boolean)
+  return await searchFolders(command, folders, windows)
+    // The PATH above is the one this process started with; see `windowsExtraPath`.
+    ?? (windows ? await searchFolders(command, (await extraPath(env)).filter((folder) => !folders.includes(folder)), true) : undefined)
+}
+
+async function searchFolders(command: string, folders: readonly string[], windows: boolean): Promise<string | undefined> {
   const extensions = windows ? [".exe", ".com", ".cmd"] : [""]
-  for (const directory of (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean)) {
+  for (const directory of folders) {
     for (const extension of extensions) {
       const candidate = path.join(directory, `${command}${extension}`)
       try {

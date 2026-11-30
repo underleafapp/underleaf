@@ -5,6 +5,7 @@ import * as React from 'react';
 
 import {
   BarChart3,
+  FunctionGraph,
   CalendarIcon,
   Columns3Icon,
   FileCodeIcon,
@@ -178,6 +179,11 @@ export const insertGroups: Group[] = [
         icon: <BarChart3 />,
         label: 'Chart',
         value: 'barchart',
+      },
+      {
+        icon: <FunctionGraph />,
+        label: 'Graph',
+        value: 'plot',
       },
       {
         icon: <PenTool />,

@@ -30,7 +30,7 @@ export function createDiscovery(): RuntimeDiscoveryPort {
       return {
         id: type,
         label: type,
-        description: "Canonical V2 Plate element schema. Editable properties are the fields supported by setElementProperties; runtime validation applies additional semantic constraints.",
+        description: `${node.note ? `${node.note} ` : ""}Canonical V2 Plate element schema; the example is a complete node to copy. Editable properties are the fields supported by setElementProperties.`,
         schema: node.schema as RuntimeJsonValue,
         example: node.example as RuntimeJsonValue,
         editableProperties: node.editableProperties as RuntimeJsonValue,
