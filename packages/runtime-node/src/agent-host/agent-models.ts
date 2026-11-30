@@ -31,14 +31,52 @@ const CLAUDE_ALIASES: readonly LocalAgentChoice[] = [
 ]
 
 async function claudeModels(env: NodeJS.ProcessEnv): Promise<LocalAgentModel[]> {
-  const configDir = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || homedir(), ".claude")
-  const settings = await readJson(path.join(configDir, "settings.json"))
+  const home = env.HOME || homedir()
+  const configDir = env.CLAUDE_CONFIG_DIR || path.join(home, ".claude")
+  const [settings, state] = await Promise.all([
+    readJson(path.join(configDir, "settings.json")),
+    readJson(env.CLAUDE_CONFIG_DIR ? path.join(configDir, ".claude.json") : path.join(home, ".claude.json")),
+  ])
+  const versions = claudeVersions(state)
+  const aliases = CLAUDE_ALIASES.map((alias) => versions[alias.id] ? { ...alias, label: `${alias.label} ${versions[alias.id]}` } : alias)
   const configured = env.ANTHROPIC_MODEL || (isRecord(settings) && typeof settings.model === "string" ? settings.model : undefined)
-  const name = configured ? CLAUDE_ALIASES.find((alias) => configured.startsWith(alias.id))?.label ?? configured : undefined
+  const name = configured ? claudeModelName(configured) ?? aliases.find((alias) => configured.startsWith(alias.id))?.label ?? configured : undefined
   return [
     { id: LOCAL_AGENT_DEFAULT_MODEL, label: "Default", description: name ? `Your Claude setting: ${name}` : "Whatever Claude is set to" },
-    ...CLAUDE_ALIASES,
+    ...aliases,
   ]
+}
+
+const CLAUDE_MODEL_ID = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:\[[a-z0-9]+\])?$/
+
+/** "claude-haiku-5-5" → "Haiku 5.5". */
+export function claudeModelName(id: string): string | undefined {
+  const match = CLAUDE_MODEL_ID.exec(id)
+  if (!match) return undefined
+  const family = match[1] as string
+  return `${family[0]?.toUpperCase()}${family.slice(1)} ${match[2]}${match[3] ? `.${match[3]}` : ""}`
+}
+
+/**
+ * The newest version of each family Claude knows about, from the model ids it
+ * caches in `~/.claude.json` (prices and extra menu options). The aliases
+ * always run the newest one, so this names what `--model opus` will be.
+ */
+export function claudeVersions(state: unknown): Record<string, string> {
+  if (!isRecord(state)) return {}
+  const ids = [
+    ...(isRecord(state.additionalModelCostsCache) ? Object.keys(state.additionalModelCostsCache) : []),
+    ...(Array.isArray(state.additionalModelOptionsCache) ? state.additionalModelOptionsCache.flatMap((option) => isRecord(option) && typeof option.value === "string" ? [option.value] : []) : []),
+  ]
+  const newest: Record<string, [number, number]> = {}
+  for (const id of ids) {
+    const match = CLAUDE_MODEL_ID.exec(id)
+    if (!match) continue
+    const version: [number, number] = [Number(match[2]), Number(match[3] ?? 0)]
+    const current = newest[match[1] as string]
+    if (!current || version[0] > current[0] || (version[0] === current[0] && version[1] > current[1])) newest[match[1] as string] = version
+  }
+  return Object.fromEntries(Object.entries(newest).map(([family, [major, minor]]) => [family, minor ? `${major}.${minor}` : `${major}`]))
 }
 
 const EFFORT_LABELS: Readonly<Record<string, string>> = {
