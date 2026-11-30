@@ -10,13 +10,7 @@ import { insertFootnote } from '@platejs/footnote';
 import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
 import { triggerFloatingLink } from '@platejs/link/react';
 import { insertEquation, insertInlineEquation } from '@platejs/math';
-import {
-  insertAudioPlaceholder,
-  insertFilePlaceholder,
-  insertImagePlaceholder,
-  insertMedia,
-  insertVideoPlaceholder,
-} from '@platejs/media';
+import { insertFilePlaceholder, insertImagePlaceholder } from '@platejs/media';
 import { TablePlugin } from '@platejs/table/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { insertToc } from '@platejs/toc';
@@ -122,20 +116,13 @@ const insertBlockMap: Record<
   [KEYS.ul]: insertList,
   [ACTION_SIDE_BY_SIDE]: (editor) =>
     insertColumnGroup(editor, { columns: 2, select: true }),
-  [KEYS.audio]: (editor) => insertAudioPlaceholder(editor, { select: true }),
   [KEYS.callout]: (editor) => insertCallout(editor, { select: true }),
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
   [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
-  [KEYS.mediaEmbed]: (editor) =>
-    insertMedia(editor, {
-      select: true,
-      type: KEYS.mediaEmbed,
-    }),
   [KEYS.table]: insertStarterTable,
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
-  [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
   ...Object.fromEntries(THEOREM_KINDS.map((kind) => [`theorem:${kind}`, (editor: PlateEditor) => {
     const node = { type: 'theorem', kind, children: [{ type: 'p', children: [{ text: '' }] }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
