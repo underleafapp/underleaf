@@ -6,11 +6,9 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { buildPrintView, printDocument, exportMarkdown, plateToHtml, downloadBlob } = vi.hoisted(() => ({
+const { buildPrintView, printDocument, downloadBlob } = vi.hoisted(() => ({
   buildPrintView: vi.fn(),
   printDocument: vi.fn(async () => undefined),
-  exportMarkdown: vi.fn(() => '# Report'),
-  plateToHtml: vi.fn(async () => '<h1>Report</h1>'),
   downloadBlob: vi.fn(),
 }))
 
@@ -18,8 +16,6 @@ vi.mock('@/editor/export/print/print-view', () => ({
   buildPrintView,
   printDocument,
 }))
-vi.mock('@/editor/export/markdown', () => ({ underleafMarkdown: { exportDocument: exportMarkdown } }))
-vi.mock('@/editor/export/html', () => ({ plateToHtml, wrapHtmlDocument: (html: string) => html }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 vi.mock('@/components/print-frame', () => ({
   PrintFrame: () => <div data-testid="print-frame" />,
@@ -51,7 +47,6 @@ describe('ExportDialog', () => {
     buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })
     printDocument.mockClear()
     downloadBlob.mockClear()
-    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -99,31 +94,9 @@ describe('ExportDialog', () => {
     expect(screen.queryByRole('radio', { name: 'Word' })).not.toBeInTheDocument()
   })
 
-  it('shows, copies and downloads Markdown', async () => {
-    const user = userEvent.setup()
+  it('offers only PDF and the Underleaf file', () => {
     renderDialog()
-
-    await user.click(screen.getByRole('radio', { name: 'Markdown' }))
-
-    expect(await screen.findByRole('textbox', { name: 'Markdown output' })).toHaveValue('# Report')
-    await user.click(screen.getByRole('button', { name: 'Copy' }))
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('# Report')
-    await user.click(screen.getByRole('button', { name: /Download Markdown/i }))
-    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.md')
-  })
-
-  it('does not download a failed source conversion as if it were a document', async () => {
-    exportMarkdown.mockImplementationOnce(() => { throw new Error('internal /private/path') })
-    const user = userEvent.setup()
-    renderDialog()
-
-    await user.click(screen.getByRole('radio', { name: 'Markdown' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not generate Markdown.')
-    expect(screen.queryByText(/private\/path/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Download Markdown/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeDisabled()
-    expect(downloadBlob).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['PDF', 'Underleaf'])
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {

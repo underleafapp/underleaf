@@ -61,7 +61,7 @@ export function LocalHome() {
     finally { setBusy(null) }
   }
 
-  const create = (styleId?: string) => run("new", async () => go((await createLocalDocument("Untitled", styleId)).url))
+  const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
   const startTour = () => run("tour", async () => {
     const created = await createLocalDocument(TOUR_DOCUMENT_TITLE)
     beginTour()
@@ -127,7 +127,7 @@ export function LocalHome() {
                 {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}
                 Import
               </Button>
-              <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={(styleId) => { void create(styleId) }} />
+              <NewDocumentButton busy={busy === "new"} disabled={busy !== null} onCreate={() => { void create() }} />
             </div>
           )}
         </header>

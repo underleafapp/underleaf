@@ -13,7 +13,7 @@ const base: TourSnapshot = {
   publishingKey: '{}',
   commandMenuOpen: false,
   panelOpen: false,
-  panelTab: 'style',
+  panelTab: 'document',
   exportOpen: false,
   agentComposerFocused: false,
   agentComposerUsable: true,
@@ -63,7 +63,7 @@ describe('quests', () => {
   it('walks the panel quests from the panel button to the tab to the panel', () => {
     const style = quest('style');
     expect(style.target(base)).toBe('[aria-label="Side panel"]');
-    expect(style.target({ ...base, panelOpen: true, panelTab: 'info' })).toBe('[data-tour="panel-tab-style"]');
+    expect(style.target({ ...base, panelOpen: true, panelTab: 'info' })).toBe('[data-tour="panel-tab-document"]');
     expect(style.target({ ...base, panelOpen: true })).toBe('[aria-label="Document panel"]');
   });
 

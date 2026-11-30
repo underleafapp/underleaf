@@ -32,6 +32,7 @@ export const AGENT_STRIPPED_ELEMENT_KEYS = [
   "style", "className", "class", "css", "html",
 ] as const
 const MARK_KEYS: ReadonlySet<string> = new Set(AGENT_STRIPPED_MARKS)
+const DIVIDER_COLOR_TOKENS: ReadonlySet<string> = new Set(["rule", "ink", "accent"])
 const ELEMENT_KEYS: ReadonlySet<string> = new Set(AGENT_STRIPPED_ELEMENT_KEYS)
 
 /** Body size and leading an agent may set through legacy publishing fields. */
@@ -86,6 +87,8 @@ function stripStyling(node: unknown, kept: ReadonlySet<string>, dropped: Set<str
       if (!Object.hasOwn(node, key) || kept.has(`${key}=${canonicalJson(node[key])}`)) continue
       // A bibliography's style is its citation style (ieee, apa), not hand styling.
       if (key === "style" && node.type === "bibliography" && typeof node.style === "string") continue
+      // A divider's color is a theme token (the rule, text or accent color), not a hand-picked color.
+      if (key === "color" && node.type === "hr" && DIVIDER_COLOR_TOKENS.has(String(node.color))) continue
       delete node[key]
       dropped.add(key)
     }

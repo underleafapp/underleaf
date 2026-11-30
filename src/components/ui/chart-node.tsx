@@ -7,6 +7,7 @@ import { Plus, Trash2, Table as TableIcon } from "@/components/ui/icons";
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartNumberInput } from './chart-number-input';
 import { ChartPreview, readChartData, type ChartDataset } from './chart-preview';
 import { FigureCaption } from './figure-caption';
@@ -45,6 +46,7 @@ function ChartElementBase({
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [isEditingData, setIsEditingData] = React.useState(false);
+  const figureRef = React.useRef<HTMLElement>(null);
 
   const updateCaption = (newCaption: string) => {
     if (readOnly) return;
@@ -114,7 +116,7 @@ function ChartElementBase({
       }}
       {...props}
     >
-      <figure className="group/chart group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
         <Resizable
           align={align}
           className="group"
@@ -125,28 +127,9 @@ function ChartElementBase({
             options={{ direction: 'left' }}
           />
           <div className="w-full">
-            <>
-              {!readOnly && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={isEditingData ? 'Hide Data' : 'Edit Data'}
-                  aria-pressed={isEditingData}
-                  title={isEditingData ? 'Hide Data' : 'Edit Data'}
-                  data-underleaf-ui
-                  data-plate-prevent-deselect
-                  data-plate-prevent-unselect
-                  onClick={() => setIsEditingData((editing) => !editing)}
-                  className={cn('absolute right-1 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm transition-opacity duration-150 hover:bg-muted hover:text-foreground', !isEditingData && 'opacity-0 focus-visible:opacity-100 group-hover/chart:opacity-100 max-md:opacity-100')}
-                >
-                  <TableIcon className="size-4" />
-                </Button>
-              )}
-            </>
-
-            {isEditingData && !readOnly && (
-              <div className="mb-3 overflow-x-auto" data-underleaf-ui>
+            {!readOnly && (
+              <BlockEditorPopover open={isEditingData} onOpenChange={setIsEditingData} label="Edit chart data" icon={<TableIcon />} anchor={figureRef} className="w-auto min-w-72 max-w-[min(44rem,calc(100vw-1.5rem))]">
+              <div className="overflow-x-auto">
                 <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
                   Chart type
                   <Select value={chartTypeOf(element)} onValueChange={(next) => { if (next) setChartType(next as ChartType); }}>
@@ -213,6 +196,7 @@ function ChartElementBase({
                 </table>
                 <Button variant="outline" size="sm" onClick={addSeries} className="mt-2 gap-1"><Plus className="size-3" />Add series</Button>
               </div>
+              </BlockEditorPopover>
             )}
 
             <ChartPreview element={element} />

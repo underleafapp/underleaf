@@ -9,7 +9,7 @@ import { resolveTheme } from '@underleaf/document-core/theme';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { FigureCaption } from './figure-caption';
-import { Button } from '@/components/ui/plate/button';
+import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -36,6 +36,7 @@ function MermaidElementBase({
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
   const [codeOpen, setCodeOpen] = React.useState(!element.source);
+  const figureRef = React.useRef<HTMLElement>(null);
   const [localSource, setLocalSource] = React.useState(source);
   const [svgHtml, setSvgHtml] = React.useState<string | null>(null);
   const [renderError, setRenderError] = React.useState<string | null>(null);
@@ -146,7 +147,7 @@ function MermaidElementBase({
       }}
       {...props}
     >
-      <figure className="group/diagram group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
         <Resizable
           align={align}
           className="group"
@@ -157,19 +158,23 @@ function MermaidElementBase({
             options={{ direction: 'left' }}
           />
           <div className="w-full">
-            {codeOpen && (
-              <div className="mb-3" data-underleaf-ui>
+            {!readOnly && (
+              <BlockEditorPopover open={codeOpen} onOpenChange={setCodeOpen} label="Edit diagram source" icon={<Code2 />} anchor={figureRef} className="w-[min(32rem,calc(100vw-1.5rem))]">
                 <textarea
                   value={localSource}
                   onChange={(e) => updateSource(e.target.value)}
                   onBlur={() => persistSource(localSourceRef.current)}
                   placeholder="graph TD&#10;  A --> B"
-                  rows={4}
-                  readOnly={readOnly}
-                  className="w-full resize-y rounded-md border border-border/60 bg-muted/35 p-2.5 font-mono text-xs text-foreground outline-none focus:border-border"
+                  rows={10}
+                  aria-label="Mermaid source"
+                  autoFocus
+                  // Opening the source puts the caret after the last line, ready to add to it.
+                  onFocus={(e) => { const end = e.currentTarget.value.length; e.currentTarget.setSelectionRange(end, end); }}
+                  className="block w-full resize-y rounded-md border border-line bg-muted/35 p-2.5 font-mono text-xs leading-relaxed text-foreground outline-none focus:border-line-strong"
                   spellCheck={false}
                 />
-              </div>
+                {renderError && localSource.trim() ? <p role="status" className="mt-1.5 text-destructive">{renderError}</p> : null}
+              </BlockEditorPopover>
             )}
 
             <div className={cn(
@@ -184,24 +189,6 @@ function MermaidElementBase({
                   data-underleaf-ui
                 />
               )}
-              {!readOnly && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={codeOpen ? 'Hide Mermaid source' : 'Edit Mermaid source'}
-                  aria-pressed={codeOpen}
-                  title={codeOpen ? 'Hide Mermaid source' : 'Edit Mermaid source'}
-                  data-underleaf-ui
-                  data-plate-prevent-deselect
-                  data-plate-prevent-unselect
-                  onClick={() => setCodeOpen((open) => !open)}
-                  className={cn('absolute right-1 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm transition-opacity duration-150 hover:bg-muted hover:text-foreground', !codeOpen && 'opacity-0 focus-visible:opacity-100 group-hover/diagram:opacity-100 max-md:opacity-100')}
-                >
-                  <Code2 className="size-4" />
-                </Button>
-              )}
-
               {!localSource.trim() ? (
                 // Clearing the source to start again is not an error.
                 <div className="text-xs text-muted-foreground">Write Mermaid source to draw a diagram</div>

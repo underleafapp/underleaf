@@ -110,7 +110,6 @@ describe("Underleaf MCP server protocol integration", () => {
         operation: () => null,
         nodeSchema: () => null,
         fonts: async () => [],
-        presets: async () => [],
         formats: async () => [],
       },
       operations: { apply, receipt: async () => null },
@@ -186,7 +185,7 @@ describe("Underleaf MCP server protocol integration", () => {
     const apply = vi.fn()
     const runtime = {
       actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], formats: async () => [] },
       operations: { apply, receipt: async () => null },
     } as unknown as UnderleafAgentRuntime
     registerUnderleafTools(server, runtime, process.cwd())
@@ -227,7 +226,6 @@ describe("Underleaf MCP server protocol integration", () => {
         operation: () => null,
         nodeSchema: () => null,
         fonts: async () => [],
-        presets: async () => [],
         formats: async () => [],
       },
       imports: {
@@ -313,7 +311,7 @@ describe("Underleaf MCP server protocol integration", () => {
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
     const runtime = {
       actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], formats: async () => [] },
       jobs: { status: async () => ({ jobId: "job-1", status: "failed", diagnostics: [{ code: "RENDER_FAILED", severity: "error", message: "Rendering failed." }], artifacts: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z", canCancel: false }) },
     } as unknown as UnderleafAgentRuntime
     registerUnderleafTools(server, runtime, process.cwd())
@@ -336,7 +334,7 @@ describe("Underleaf MCP server protocol integration", () => {
     const wait = vi.fn()
     const runtime = {
       actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], formats: async () => [] },
       jobs: { wait },
     } as unknown as UnderleafAgentRuntime
     registerUnderleafTools(server, runtime, process.cwd())
@@ -365,7 +363,7 @@ describe("Underleaf MCP server protocol integration", () => {
       .mockRejectedValueOnce(Object.assign(new Error("The tool arguments are invalid."), { name: "AgentBridgeError", code: "INVALID_ARGUMENTS" }))
     const runtime = {
       actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], formats: async () => [] },
       jobs: { status },
     } as unknown as UnderleafAgentRuntime
     registerUnderleafTools(server, runtime, process.cwd())
@@ -415,7 +413,7 @@ describe("Underleaf MCP server protocol integration", () => {
     }))
     const runtime = {
       actor: { source: "internal" },
-      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], presets: async () => [], formats: async () => [] },
+      discovery: { capabilities: () => ({}), operation: () => null, nodeSchema: () => null, fonts: async () => [], formats: async () => [] },
       imports: { readReview },
     } as unknown as UnderleafAgentRuntime
     registerUnderleafTools(server, runtime, process.cwd())

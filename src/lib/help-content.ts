@@ -88,7 +88,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             "Sign in at underleaf.xyz and create a document with New Document, or start from a template",
             "Type / to insert a block, or use the hover toolbar beside any block to move, duplicate or convert it",
             "Open document settings to pick a page template, paper size, margins, fonts and heading numbering",
-            "The editor shows the document as it will print; export PDF, HTML or Markdown from the export menu",
+            "The editor shows the document as it will print; Export saves a PDF or an Underleaf file",
           ] },
         ],
       },
@@ -170,8 +170,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Page setup, variables and templates",
         content: [
-          { type: "code", text: "underleaf presets list\nunderleaf presets apply --target \"file:report.underleaf\" --preset humanities --file-digest <digest> --operation-id <id>\nunderleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
-          { type: "p", text: "Presets set the margins (compact, normal, wide) or a whole style (classic, humanities, report, memo, spec, editorial). Columns, chapter breaks and line spacing are publishing settings of their own. Publishing settings cover paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
+          { type: "code", text: "underleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
+          { type: "p", text: "There are no styles to apply: the look is part of the publishing settings, the same ones the editor's Document tab shows. Publishing settings cover the look (accent, fonts, headings, tables), and paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
         ],
       },
       {

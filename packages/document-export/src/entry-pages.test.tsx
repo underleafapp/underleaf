@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import { ENTRY_KIND_DEFINITIONS, CURRENT_ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
+import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
 import { contactHref, formatAmount, invoiceTotals } from "./entry-pages"
 import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
@@ -40,10 +40,9 @@ describe("whole-page record blocks", () => {
     content.forEach((node, index) => expect(canonicalBlock(back[index])).toBe(canonicalBlock(node)))
   })
 
-  it("no longer offers the resume-only records, though old documents still render them", () => {
-    expect(CURRENT_ENTRY_KINDS).not.toContain("experience")
-    expect(CURRENT_ENTRY_KINDS).toContain("resume")
-    expect(renderToStaticMarkup(<EntryPreview entry={ENTRY_KIND_DEFINITIONS.experience.example} />)).toContain("Software Engineer")
+  it("has no resume-only records left", () => {
+    expect(ENTRY_KINDS).not.toContain("experience")
+    expect(ENTRY_KINDS).toContain("resume")
   })
 })
 
