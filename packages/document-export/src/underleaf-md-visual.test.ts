@@ -19,6 +19,16 @@ function roundTrip(content: Node[]): string {
 }
 
 describe("chart, drawing and mermaid fences", () => {
+  it("round trips a plot through its fence and accepts string shorthand", () => {
+    const plot = { id: "figp", type: "plot", functions: [{ expression: "sin(x)" }, { expression: "x^2", label: "Square" }], xMin: -3, xMax: 3, caption: "Curves", children: [{ text: "" }] }
+    expect(roundTrip([plot])).toContain("```plot {#figp}")
+    const parsed = codec.parse('```plot {#fq}\n{"functions": ["2x + 1"], "yMin": 0}\n```')
+    expect(parsed.content[0]).toMatchObject({ id: "fq", type: "plot", functions: [{ expression: "2x + 1" }], yMin: 0 })
+    const bad = codec.parse('```plot\n{"functions": ["sin("]}\n```')
+    expect(bad.content[0]).toMatchObject({ type: "code_block" })
+  })
+
+
   it("parses a chart fence into a barchart node", () => {
     const parsed = codec.parse('```chart {#figrev}\n{"chartType": "pie", "labels": ["A", "B"], "datasets": [{"data": [3, 1]}], "caption": "Share"}\n```')
     expect(parsed.content[0]).toMatchObject({ id: "figrev", type: "barchart", chartType: "pie", labels: ["A", "B"], children: [{ text: "" }] })

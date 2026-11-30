@@ -8,46 +8,51 @@ import { SectionHeading } from "@/components/landing/section-heading"
 
 const FAQ_ITEMS = [
   {
-    value: "what-is",
-    question: "What is Underleaf?",
+    value: "why",
+    question: "Why not have my agent write LaTeX or Word?",
     answer:
-      "Underleaf is where you write papers, theses and reports, on your own or with your agent. Write in a visual editor or let your agent draft for you, then send a polished PDF.",
+      "It can, but it has to write code (LaTeX, or scripts that edit the Word file) and then render the document to check its work, and every step uses up your plan. In Underleaf it writes plain Markdown and is told about problems as it writes, so it finishes sooner and costs you less.",
   },
   {
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Yes. Your documents are files on your own computer and Underleaf never uploads them. When you ask an agent for help, it is your own Claude Code or Codex doing the work, under your own account.",
+      "Yes. Your documents stay on your computer and Underleaf never uploads them. Your agent works under your own account.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "PDF, Markdown, HTML, a web page or slides, with your bibliography and figures. Set paper size and margins before you download, as often as you like.",
+      "PDF, Markdown, HTML, a web page or slides.",
   },
   {
     value: "import",
     question: "Can I import existing documents?",
     answer:
-      "Yes. Bring in Word files, PDFs, Markdown, HTML, plain text and images. Underleaf turns them into something you can edit, so you pick up where you left off instead of starting over.",
+      "Yes: Word files, PDFs, Markdown, HTML, plain text and images, as documents you can edit.",
   },
   {
     value: "agents",
     question: "Which agents work with Underleaf?",
     answer:
-      "Claude Code and Codex. If either is installed, pick it in the editor's side panel and ask away. You can also paste the prompt near the top of this page into your agent: it installs Underleaf and connects itself, so you can ask from your terminal too.",
+      "Claude and Codex. Pick one in the editor's side panel. The install prompt also connects your agent, so you can ask from your terminal too.",
   },
   {
     value: "local",
     question: "Do I need an account?",
     answer:
-      "No. Install Underleaf, type underleaf in a terminal, and your documents open in your browser. Everything runs on your computer, offline, with version history and every export included.",
+      "No. Install it, type underleaf in a terminal, and your documents open.",
+  },
+  {
+    value: "open-source",
+    question: "Can I see the code?",
+    answer: "Yes. It is on GitHub at github.com/underleafapp/underleaf.",
   },
   {
     value: "cost",
     question: "Is Underleaf free?",
     answer:
-      "Yes. Every feature, with no plans and no limits.",
+      "Yes. Every feature, no plans, no limits.",
   },
 ]
 

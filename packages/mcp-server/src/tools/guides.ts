@@ -42,9 +42,9 @@ export function academicGuide(): string {
 
 /** Charts, drawings, Mermaid and sizing. Generated, so it can never drift from the code. */
 export function visualsGuide(): string {
-  const { charts, drawings, sizing, mermaid } = VISUAL_BLOCKS_GUIDE
+  const { charts, plots, drawings, sizing, mermaid } = VISUAL_BLOCKS_GUIDE
   return [
-    "# Charts, drawings and diagrams",
+    "# Charts, graphs, drawings and diagrams",
     "",
     "Write these as fences inside `insertMarkdown` / `replaceWithMarkdown`; `document_read` `format: \"compact\"` prints them back the same way. Each one is a numbered figure when it has a caption or is referenced with `@id`.",
     "",
@@ -53,6 +53,13 @@ export function visualsGuide(): string {
     "",
     "```chart {#fig-revenue}",
     JSON.stringify({ chartType: "line", title: "Revenue", labels: ["Q1", "Q2", "Q3", "Q4"], datasets: [{ label: "2025", data: [12, 19, 15, 25] }, { label: "2026", data: [16, 22, 24, 31] }], yAxisLabel: "USD (m)", caption: "Quarterly revenue", width: "80%" }),
+    "```",
+    "",
+    "## Graphs",
+    ...plots.map((line) => `- ${line}`),
+    "",
+    "```plot {#fig-curves}",
+    JSON.stringify({ functions: ["sin(x)", { expression: "x^2/10", label: "Parabola" }], xMin: -6.28, xMax: 6.28, caption: "Two curves" }),
     "```",
     "",
     "## Drawings",
@@ -87,7 +94,7 @@ export function operationsGuide(runtime: UnderleafAgentRuntime): string {
     "0. Fastest path for a new local paper: `underleaf_document` action `create` with `fileName` and `markdown` (YAML front matter + body) writes it in one call; fix diagnostics with `replaceText` / `replaceWithMarkdown`, passing the `expectedRevision` each result returns.",
     "1. `underleaf_read` action `capabilities`, then `operation` or `node_schema` for exact shapes and examples.",
     "2. `underleaf_read` action `document_read` returns content plus `revision`; paginate with offset/limit. `format: \"compact\"` returns Underleaf Markdown with `{#id}` on every block (about 3x smaller than JSON).",
-    "3. `underleaf_apply` action `operations` sends `{apiVersion:1, operationId, target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing).",
+    "3. `underleaf_apply` action `operations` sends `{target, expectedRevision, operations:[{name,args}]}` atomically (all or nothing); `operationId` is optional and makes a retry safe.",
     "   Prefer `insertMarkdown` / `replaceWithMarkdown` for prose, math, figures, tables and citations, and `replaceText {find, replace}` for small wording or number changes; grammar in `underleaf://guide/academic`.",
     "4. Check `diagnostics` in the result (or run `underleaf_read` action `document_check` any time, no render needed). Local writes re-render `<name>.pdf` by themselves; `underleaf_render` with `out` saves a render in one call.",
     "5. To meet a venue's format, run `underleaf_read` action `document_check_against` with a `spec` (an id from `format_specs`, or a spec object with page, type, length, structure and integrity rules). Every broken rule is an error diagnostic (`format-*`, or the usual reference and layout codes) naming the expected and actual value; fix them and run it again until `clean` is true. A rule that could not be measured is `format-rule-skipped` and listed in `skipped`: that is not a pass.",

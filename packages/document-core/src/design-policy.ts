@@ -206,7 +206,7 @@ export function enforceAgentDesignPolicy(before: NativeDocumentState, after: Nat
 const HEADING_LEVEL: Readonly<Record<string, number>> = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 }
 const LITERAL_HTML = /<\/?(?:span|div|p|br|font|b|i|u|strong|em|h[1-6]|table|tr|td|th|img|style|script|center|sup|sub|mark)\b[^>]*>/i
 const LITERAL_DIRECTIVE = /(?:^|\n)\s*:::/
-const MANUAL_NUMBER = /^\s*(?:(?:\d+\.)+\d*|[IVXLC]+\.|[A-Z]\.)\s+\S/
+const MANUAL_NUMBER = /^\s*(?:(?:\d+\.)+\d*|\d{1,2}(?=\s+\p{Lu})|[IVXLC]+\.|[A-Z]\.)\s+\S/u
 const EMOJI = /\p{Extended_Pictographic}/u
 
 /** Plain text of a node, skipping code leaves (markup in code is fine). */
@@ -245,6 +245,21 @@ export const DESIGN_LIMITS = {
  * block: heading structure, walls of text, shouting, literal markup, callout
  * and chart overload. Nothing here blocks a write.
  */
+function nestedHeadingLevels(node: Json): number[] {
+  const levels: number[] = []
+  const visit = (children: unknown) => {
+    if (!Array.isArray(children)) return
+    for (const child of children) {
+      if (!isElement(child)) continue
+      const level = HEADING_LEVEL[child.type as string]
+      if (level) levels.push(level)
+      else visit(child.children)
+    }
+  }
+  visit(node.children)
+  return levels
+}
+
 export function designIssues(content: unknown, publishing?: unknown): DesignDiagnostic[] {
   if (!Array.isArray(content)) return []
   const issues: DesignDiagnostic[] = []
@@ -271,7 +286,14 @@ export function designIssues(content: unknown, publishing?: unknown): DesignDiag
       const next = blocks[index + 1]
       const nextLevel = next ? HEADING_LEVEL[next.type as string] : undefined
       if (trimmed && (!next || (nextLevel !== undefined && nextLevel <= level))) add(node, "design-empty-section", "Heading has no content under it.")
+      if (next?.type === "toc" && /^(table of )?contents$/i.test(trimmed)) add(node, "design-toc-heading", "The table of contents prints its own title, so this heading shows twice and is listed (and numbered) in the contents; remove it.")
       lastLevel = level
+    }
+    if (type === "column_group") {
+      // Headings in columns are numbered with the document's, so a level skip there prints "3.0.1".
+      const nested = nestedHeadingLevels(node)
+      const skipped = lastLevel > 0 ? nested.find((nestedLevel) => nestedLevel > lastLevel + 1) : undefined
+      if (skipped !== undefined) add(node, "design-heading-skip", `A column holds an h${skipped} under an h${lastLevel}, so it is numbered as if a level were missing; use h${lastLevel + 1}, or bold text for a column label.`)
     }
     if (type === "p") {
       const trimmed = text.trim()

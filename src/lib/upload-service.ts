@@ -1,5 +1,5 @@
 import { getApiUrl } from "@/lib/api-url"
-import { isBrowserEditor } from "@/lib/product-mode"
+import { isBrowserEditor, isLocalMode } from "@/lib/product-mode"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
@@ -61,31 +61,65 @@ function isRetryableError(err: unknown): boolean {
   return true
 }
 
+function heicMimeType(file: File): string {
+  if (/^image\/hei[cf]/i.test(file.type)) return file.type.toLowerCase()
+  return /\.heif$/i.test(file.name) ? "image/heif" : "image/heic"
+}
+
+function jpegName(name: string): string {
+  return `${name.replace(/\.[^.]+$/, "") || "image"}.jpg`
+}
+
+/** Asks the local server (which ships a HEIC decoder) for a JPEG copy. */
+async function convertHeicOnServer(file: File, signal?: AbortSignal): Promise<File> {
+  const response = await fetch(getApiUrl("/api/local/convert-image"), {
+    method: "POST",
+    headers: { "Content-Type": heicMimeType(file), "x-filename": encodeURIComponent(file.name) },
+    body: file,
+    credentials: "same-origin",
+    signal,
+  })
+  if (!response.ok) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+  return new File([await response.blob()], jpegName(file.name), { type: "image/jpeg" })
+}
+
+/**
+ * HEIC/HEIF photos (the iPhone default) as JPEG, so a document never stores an
+ * image Chromium can't show. Safari decodes HEIC itself; elsewhere the local
+ * server converts it. Other files pass through untouched.
+ */
+export async function convertHeicToJpeg(file: File, signal?: AbortSignal): Promise<File> {
+  if (!isHeicFile(file)) return file
+  try {
+    const jpeg = await compressImage(file, { format: "image/jpeg", quality: 0.9, strict: true, keepWhenLarger: true })
+    if (jpeg.type === "image/jpeg") return new File([jpeg], jpegName(file.name), { type: "image/jpeg" })
+  } catch {
+    // This browser can't decode HEIC; fall back to the local server.
+  }
+  if (!isLocalMode()) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
+  return convertHeicOnServer(file, signal)
+}
+
 async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<File> {
+  if (isHeicFile(file)) {
+    // Raw HEIC never reaches storage: browsers other than Safari and the
+    // print view can't render it.
+    try {
+      file = await convertHeicToJpeg(file, opts.signal)
+    } catch (err) {
+      if (isAbortLike(err)) throw err
+      throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415, err)
+    }
+  }
   if (!opts.compress || !file.type.startsWith("image/")) return file
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
-  if (!isHeicFile(file) && file.size < 100 * 1024) return file
+  if (file.size < 100 * 1024) return file
 
   const compressOpts: CompressOptions = typeof opts.compress === "object" ? opts.compress : {
     maxWidth: 2000,
     quality: 0.7,
   }
-
-  try {
-    if (isHeicFile(file)) {
-      // Native support only: when the browser can decode HEIC it is
-      // transcoded to JPEG so raw HEIC never reaches storage (browsers and
-      // the print view can't render it). Browsers that can't decode HEIC are
-      // rejected instead of uploading an undecodable blob.
-      return await compressImage(file, { ...compressOpts, format: "image/jpeg", strict: true, keepWhenLarger: true })
-    }
-    return await compressImage(file, compressOpts)
-  } catch (err) {
-    if (isHeicFile(file)) {
-      throw new UploadError(HEIC_UNSUPPORTED_MESSAGE, 415)
-    }
-    throw err
-  }
+  return compressImage(file, compressOpts)
 }
 
 function buildHeaders(type: UploadType, file: File, draftId?: string): Record<string, string> {

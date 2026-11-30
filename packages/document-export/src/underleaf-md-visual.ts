@@ -1,11 +1,12 @@
-import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
+import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA, NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS, PLOT_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
 import { ENTRY_NODE_DATA_SCHEMA } from "@underleaf/document-core/entry"
+import { compileExpression } from "@underleaf/document-core/function-expression"
 import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
 import type { CapturedFence } from "./underleaf-md-preprocess"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
 
 /**
- * Readable fences for the visual blocks agents edit most: ```chart and
+ * Readable fences for the visual blocks agents edit most: ```chart, ```plot and
  * ```drawing hold the block's fields as JSON (a drawing as its shapes, never
  * its stroke points), and ```mermaid holds the diagram source. The compact
  * codec still verifies every block round trips; ```entry holds a record
@@ -13,7 +14,7 @@ import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
  * with hand-drawn ink, say) falls back to an `underleaf` fence.
  */
 
-export type VisualFenceKind = "chart" | "drawing" | "mermaid" | "entry"
+export type VisualFenceKind = "chart" | "plot" | "drawing" | "mermaid" | "entry"
 
 interface Diagnostic { code: string; severity: "error" | "warning" | "info"; message: string }
 
@@ -52,6 +53,8 @@ export function visualBlockMarkdown(node: Json, id: string): string | null {
   switch (node.type) {
     case "barchart":
       return fence("chart", id, prettyFields(fieldsOf(node)))
+    case "plot":
+      return fence("plot", id, prettyFields(fieldsOf(node)))
     case "drawing": {
       // Only a drawing made entirely of shapes has a faithful shape spelling.
       if (!Array.isArray(node.shapes) || !Array.isArray(node.strokes) || !node.strokes.every(isShapeStroke)) return null
@@ -103,9 +106,51 @@ function lenientFields(kind: "chart" | "drawing", body: Json): { fields: Json; i
   return { fields, ...(id === undefined ? {} : { id }) }
 }
 
+/** Info-string attributes every figure fence takes, as on Mermaid: `{#fig-a caption="…" width="60%"}`. The JSON body wins. */
+const FIGURE_INFO_FIELDS = ["caption", "width"] as const
+
+function infoDefaults(info: string): Json {
+  const attributes = parseAttributes(info)
+  return Object.fromEntries(FIGURE_INFO_FIELDS.filter((key) => typeof attributes[key] === "string").map((key) => [key, attributes[key]]))
+}
+
+/** Fields a fence's JSON may hold, per node type; anything else is kept but does nothing. */
+const FENCE_FIELDS: Readonly<Record<"barchart" | "plot" | "drawing", ReadonlySet<string>>> = {
+  barchart: new Set([...Object.keys(NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS.barchart ?? {}), "colors"]),
+  plot: new Set(Object.keys(NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS.plot ?? {})),
+  drawing: new Set(Object.keys(NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS.drawing ?? {})),
+}
+/** The field an agent most likely meant, for the names they reach for from other charting libraries. */
+const FIELD_HINTS: Readonly<Record<string, string>> = {
+  x: "xMin and xMax", range: "xMin and xMax", domain: "xMin and xMax", xRange: "xMin and xMax", xrange: "xMin and xMax",
+  yRange: "yMin and yMax", type: "chartType", kind: "chartType", data: "datasets", series: "datasets", categories: "labels",
+  xLabel: "xAxisLabel", yLabel: "yAxisLabel", legend: "showLegend", grid: "showGrid", shape: "shapes", elements: "shapes",
+}
+
+function unknownFieldNote(kind: "chart" | "plot" | "drawing", node: Json): Diagnostic | undefined {
+  const known = FENCE_FIELDS[node.type as "barchart" | "plot" | "drawing"]
+  const unknown = Object.keys(node).filter((key) => key !== "type" && key !== "children" && !known?.has(key))
+  if (!known || unknown.length === 0) return undefined
+  const hints = unknown.map((key) => FIELD_HINTS[key] ? `${key} (use ${FIELD_HINTS[key]})` : key)
+  return {
+    code: "markdown-fence-field-unknown", severity: "warning",
+    message: `The ${kind} fence has field${unknown.length === 1 ? "" : "s"} ${hints.join(", ")} that ${kind}s do not use, so ${unknown.length === 1 ? "it does" : "they do"} nothing. ${kind[0]!.toUpperCase()}${kind.slice(1)} fields: ${[...known].join(", ")}.`,
+  }
+}
+
 export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence): { node: Json; id?: string; diagnostics: Diagnostic[] } {
   let id = ID_IN_INFO.exec(captured.info)?.[1]
-  const withId = (node: Json) => ({ node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: [] as Diagnostic[] })
+  const defaults = kind === "mermaid" || kind === "entry" ? {} : infoDefaults(captured.info)
+  // Say so when an info attribute does nothing, rather than drop it quietly.
+  const ignored = kind === "mermaid" ? [] : Object.keys(parseAttributes(captured.info)).filter((key) => !(key in defaults))
+  const notes: Diagnostic[] = ignored.length ? [{
+    code: "markdown-fence-attribute-ignored", severity: "warning",
+    message: `The ${kind} fence ignored ${ignored.map((key) => `${key}=`).join(", ")} in its info string${kind === "entry" ? "" : " (it takes caption= and width=)"}; put other fields in the JSON body.`,
+  }] : []
+  const withId = (node: Json) => {
+    const unknown = kind === "chart" || kind === "plot" || kind === "drawing" ? unknownFieldNote(kind, node) : undefined
+    return { node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: unknown ? [...notes, unknown] : notes }
+  }
   const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" ? "mermaid" : "json"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
 
   if (kind === "mermaid") {
@@ -128,7 +173,23 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     if ("strokes" in fields || STRUCTURAL.has(Object.keys(fields).find((key) => STRUCTURAL.has(key)) ?? "")) {
       return reject("The drawing fence holds shapes, not strokes or node structure; it was kept as a code block.")
     }
-    return withId(withCompiledShapes({ type: "drawing", ...fields, strokes: [] }))
+    return withId(withCompiledShapes({ type: "drawing", ...defaults, ...fields, strokes: [] }))
+  }
+  if (kind === "plot") {
+    if (!isRecord(body)) return reject("The plot fence must hold one JSON object with \"functions\"; it was kept as a code block.")
+    const fields: Json = { ...body }
+    if (fields.type === "plot") delete fields.type
+    if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
+    if (typeof fields.id === "string" && WRITABLE_ID.test(fields.id)) { id ??= fields.id; delete fields.id }
+    if (Object.keys(fields).some((key) => STRUCTURAL.has(key))) return reject("The plot fence holds plot fields only (no id, type or children); put the ID in the fence info as {#id}.")
+    // Shorthand: "functions": ["sin(x)", "x^2"].
+    if (Array.isArray(fields.functions)) fields.functions = fields.functions.map((fn) => typeof fn === "string" ? { expression: fn } : fn)
+    const node: Json = { type: "plot", ...defaults, ...fields }
+    const parsed = PLOT_NODE_DATA_SCHEMA.safeParse(node)
+    if (!parsed.success) return reject(`The plot fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
+    const bad = (node.functions as Array<{ expression: string }>).map((fn) => [fn.expression, compileExpression(fn.expression)] as const).find(([, result]) => !result.ok)
+    if (bad && !bad[1].ok) return reject(`The plot function "${bad[0]}" does not read: ${bad[1].error} It was kept as a code block.`)
+    return withId(node)
   }
   if (kind === "entry") {
     if (!isRecord(body)) return reject("The entry fence must hold one JSON object of fields with a \"kind\"; it was kept as a code block.")
@@ -149,7 +210,7 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
   id ??= lenient.id
   if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
   if (Object.keys(body).some((key) => STRUCTURAL.has(key))) return reject("The chart fence holds chart fields only (no id, type or children); put the ID in the fence info as {#id}.")
-  const node: Json = { type: "barchart", labels: [], datasets: [], ...body }
+  const node: Json = { type: "barchart", labels: [], datasets: [], ...defaults, ...body }
   const parsed = BARCHART_NODE_DATA_SCHEMA.safeParse(node)
   return parsed.success
     ? withId(node)

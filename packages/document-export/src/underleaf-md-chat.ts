@@ -2,13 +2,13 @@ import { maskMarkdownCode } from "./markdown-syntax"
 
 /**
  * Normalizations for Markdown written by chat tools and Claude Docs rather
- * than by an Underleaf agent. They are opt-in (`chatExport` parse option)
- * because they change what a few ordinary-looking characters mean:
+ * than by an Underleaf agent.
  *
  * - HTML comments are dropped (the Markdown parser would otherwise show
- *   them as a stray paragraph of text).
+ *   them as a stray paragraph of text). Opt-in (`chatExport` parse option).
  * - `\( ... \)` becomes inline math `$...$` and `\[ ... \]` becomes display
- *   math `$$ ... $$`, the delimiters chat tools emit for LaTeX.
+ *   math `$$ ... $$`, the delimiters chat tools and agents emit for LaTeX.
+ *   Always on.
  *
  * Code spans, code fences and math that is already delimited are left alone.
  */
@@ -31,7 +31,11 @@ function replaceInProse(source: string, pattern: RegExp, replace: Replacer): str
     // A match that swallowed a masked (opaque) region is not plain prose.
     if (source.slice(start, end) !== match[0]) continue
     const replacement = replace(match, source)
-    if (replacement === null) continue
+    if (replacement === null) {
+      // Look again from the next character: a rejected opener may hide a real one inside it.
+      pattern.lastIndex = start + 1
+      continue
+    }
     out += source.slice(cursor, start) + replacement
     cursor = end
   }
@@ -44,24 +48,40 @@ function lineBounds(source: string, start: number, end: number): { before: strin
   return { before: source.slice(lineStart, start), after: source.slice(end, newline < 0 ? source.length : newline) }
 }
 
+/** `\\(` is an escaped backslash before "(", not a delimiter; nor is a closer written `\\)`. */
+function escapedDelimiter(match: RegExpExecArray, source: string): boolean {
+  let backslashes = 0
+  while (source[match.index - 1 - backslashes] === "\\") backslashes += 1
+  return backslashes % 2 === 1 || match[1]!.endsWith("\\")
+}
+
 function displayMath(match: RegExpExecArray, source: string): string | null {
   const inner = match[1]!.trim()
-  if (!inner || inner.includes("$")) return null
+  if (!inner || inner.includes("$") || escapedDelimiter(match, source)) return null
   const { before, after } = lineBounds(source, match.index, match.index + match[0].length)
   if (/^ {0,3}$/.test(before) && after.trim() === "") return `$$\n${inner}\n$$`
   // Mid-sentence "\[x\]" is inline math.
   return inner.includes("\n") ? null : `$${inner}$`
 }
 
-function inlineMath(match: RegExpExecArray): string | null {
+function inlineMath(match: RegExpExecArray, source: string): string | null {
   const inner = match[1]!.trim()
-  return inner && !inner.includes("$") ? `$${inner}$` : null
+  return inner && !inner.includes("$") && !escapedDelimiter(match, source) ? `$${inner}$` : null
+}
+
+/**
+ * LaTeX's own math delimiters, `\( … \)` and `\[ … \]`. Every parse reads them:
+ * agents (Codex in particular) write them as often as dollars, and a literal
+ * escaped parenthesis pair around text is far rarer than math.
+ */
+export function normalizeTexMathDelimiters(markdown: string): string {
+  if (!markdown.includes("\\[") && !markdown.includes("\\(")) return markdown
+  const display = replaceInProse(markdown, DISPLAY_MATH, displayMath)
+  return replaceInProse(display, INLINE_MATH, inlineMath)
 }
 
 /** Rewrite chat-tool Markdown conventions into the dialect the Underleaf parser reads. */
 export function normalizeChatMarkdown(markdown: string): string {
-  if (!markdown.includes("<!--") && !markdown.includes("\\[") && !markdown.includes("\\(")) return markdown
-  const withoutComments = replaceInProse(markdown, HTML_COMMENT, () => "")
-  const display = replaceInProse(withoutComments, DISPLAY_MATH, displayMath)
-  return replaceInProse(display, INLINE_MATH, (match) => inlineMath(match))
+  const withoutComments = markdown.includes("<!--") ? replaceInProse(markdown, HTML_COMMENT, () => "") : markdown
+  return normalizeTexMathDelimiters(withoutComments)
 }

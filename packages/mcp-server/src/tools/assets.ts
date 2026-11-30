@@ -92,7 +92,7 @@ function inferMimeType(filePath: string): string {
   const extension = filePath.replaceAll("\\", "/").split("/").at(-1)?.split(".").at(-1)?.toLowerCase()
   const types: Readonly<Record<string, string>> = {
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml",
-    mp4: "video/mp4", mp3: "audio/mpeg", wav: "audio/wav", pdf: "application/pdf",
+    pdf: "application/pdf",
   }
   return extension ? types[extension] ?? "application/octet-stream" : "application/octet-stream"
 }

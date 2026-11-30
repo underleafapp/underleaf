@@ -8,6 +8,7 @@ import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+import { FigureCaption } from './figure-caption';
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -80,11 +81,11 @@ function DrawingElementBase({
     }
   }, [editorRef, element, readOnly, strokes]);
 
-  const handleCaptionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const updateCaption = (caption: string) => {
     if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
     if (currentPath) {
-      editorRef.tf.setNodes({ caption: e.target.value }, { at: currentPath });
+      editorRef.tf.setNodes({ caption }, { at: currentPath });
     }
   };
 
@@ -151,15 +152,7 @@ function DrawingElementBase({
               )}
             </div>
 
-            <div className="mt-1">
-              <input
-                value={caption}
-                readOnly={readOnly}
-                onChange={handleCaptionChange}
-                placeholder="Add a figure caption…"
-                className="w-full bg-transparent text-center text-xs text-muted-foreground placeholder:text-muted-foreground/50 outline-none"
-              />
-            </div>
+            <FigureCaption name="Drawing caption" value={caption} onValueChange={updateCaption} readOnly={readOnly} placeholder="Add a figure caption…" />
           </div>
           <ResizeHandle
             className={mediaResizeHandleVariants({ direction: 'right' })}

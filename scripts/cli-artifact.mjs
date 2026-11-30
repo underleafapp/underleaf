@@ -24,8 +24,13 @@ async function verifyChecksum(archive) {
   if (await sha256(archive) !== match[1]) throw new Error("The release archive checksum does not match.")
 }
 
+// GNU tar (Git Bash on Windows) reads "D:\..." as host:path, so name the archive relative to its folder.
+function tarOptions(archive) {
+  return { cwd: path.dirname(archive), maxBuffer: 32 * 1024 * 1024 }
+}
+
 async function listSafeArchiveMembers(archive, expectedRelease) {
-  const { stdout } = await run("tar", ["-tzf", archive], { maxBuffer: 32 * 1024 * 1024 })
+  const { stdout } = await run("tar", ["-tzf", path.basename(archive)], tarOptions(archive))
   const members = stdout.split(/\r?\n/)
   if (members.at(-1) === "") members.pop()
   if (!members.length) throw new Error("The release archive is empty.")
@@ -61,7 +66,7 @@ export async function extractVerifiedReleaseArchive(archive, { expectedRelease }
     cleaned = true
   }
   try {
-    await run("tar", ["-xzf", archive, "-C", temporaryRoot], { maxBuffer: 32 * 1024 * 1024 })
+    await run("tar", ["-xzf", path.basename(archive), "-C", temporaryRoot], tarOptions(archive))
     const directory = path.join(temporaryRoot, expected)
     await verifyRelease(directory)
     return { directory, cleanup }

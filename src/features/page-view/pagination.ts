@@ -39,7 +39,7 @@ export interface MeasuredBlock {
   gapBefore: number
   /** Starts a new page (chapter breaks). */
   breakBefore?: boolean
-  /** Extra offset at the top of a page: a margin kept after a forced break. */
+  /** The block's own top margin, which it keeps at the top of a page as print keeps it there. */
   topMargin?: number
 }
 
@@ -110,10 +110,11 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
     let fill = 0
     let extra = 0
 
-    const moveToNextPage = (keepMargin: boolean) => {
+    // Print (Paged.js) lays a block that moves to a new page out afresh there, own top margin included.
+    const moveToNextPage = () => {
       // A block already at the top of a page has nowhere better to go.
       const target = pageOf(cursor - EPSILON * 2) + 1
-      const start = pageTop(target) + (keepMargin ? block.topMargin ?? 0 : 0)
+      const start = pageTop(target) + (block.topMargin ?? 0)
       if (start <= natural + EPSILON) return
       page = target
       top = start
@@ -121,11 +122,11 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
     }
 
     if (forced || (block.breakBefore && index > 0 && cursor > pageTop(pageOf(cursor - EPSILON * 2)) + EPSILON)) {
-      moveToNextPage(true)
+      moveToNextPage()
       forced = false
     } else if (natural > pageLimit(page) + EPSILON) {
       // The flow carried it into a margin or the gap between sheets.
-      moveToNextPage(false)
+      moveToNextPage()
     }
 
     if (block.kind === "break") {
@@ -148,13 +149,13 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
         } else if (!atPageTop && (block.height <= contentHeight || tallKeep)) {
-          moveToNextPage(false)
+          moveToNextPage()
         }
       } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {
-        moveToNextPage(false)
+        moveToNextPage()
       } else if (!fits && !atPageTop && block.kind !== "heading") {
         // Taller than a page: start it on a fresh page and let it run on.
-        moveToNextPage(false)
+        moveToNextPage()
       }
     }
 

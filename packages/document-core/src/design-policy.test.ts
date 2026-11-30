@@ -111,3 +111,21 @@ describe("designIssues", () => {
     expect(codes(designIssues(content))).toEqual(["design-callout-stack", "design-callout-stack", "design-callout-overuse"])
   })
 })
+
+describe("manual heading numbers", () => {
+  it("flags '1 Introduction' as well as '1. Introduction' when numbering is on", () => {
+    const content = [{ id: "h", type: "h1", children: [{ text: "1 Introduction" }] }, { id: "p", type: "p", children: [{ text: "Text." }] }]
+    expect(designIssues(content, { headingNumbering: "1" }).map((item) => item.code)).toEqual(["design-manual-numbering"])
+    expect(designIssues([{ id: "h", type: "h1", children: [{ text: "2026 roadmap" }] }, { id: "p", type: "p", children: [{ text: "x" }] }], { headingNumbering: "1" })).toEqual([])
+  })
+})
+
+describe("headings in columns", () => {
+  it("flags a level skip inside a column, which numbers as 3.0.1", () => {
+    const content = [
+      { id: "h", type: "h1", children: [{ text: "Results" }] },
+      { id: "cols", type: "column_group", children: [{ id: "c1", type: "column", children: [{ id: "d", type: "h3", children: [{ text: "Dense" }] }, { id: "p", type: "p", children: [{ text: "x" }] }] }] },
+    ]
+    expect(designIssues(content).map((item) => item.code)).toContain("design-heading-skip")
+  })
+})

@@ -48,6 +48,8 @@ export interface ChartSvgResult {
 
 // Colors for the render in progress. The renderer is synchronous, so a module slot is safe.
 let T: ChartTheme = DEFAULT_CHART_THEME
+/** Space around the drawing. A chart has no card or border: it sits on the page like any figure. */
+const PAD = 10
 const INK = (): string => T.ink
 const MUTED = (): string => T.muted
 const GRID = (): string => T.grid
@@ -171,11 +173,11 @@ function truncate(label: string, max: number): string {
 interface Frame { left: number; top: number; right: number; bottom: number }
 
 function plotFrame(model: ChartModel, legendRows: number, horizontal: boolean, longestCategory: number): Frame {
-  const top = (model.title ? 58 : 32) + legendRows * 22
+  const top = (model.title ? 52 : 22) + legendRows * 20 + 6
   const yAxisRoom = model.yAxisLabel ? 18 : 0
-  const left = (horizontal ? Math.min(150, 22 + longestCategory * 6.2) : 58) + yAxisRoom
-  const bottom = CHART_VIEWBOX.height - (horizontal ? 34 : 40) - (model.xAxisLabel ? 18 : 0)
-  return { left, top, right: CHART_VIEWBOX.width - 28, bottom }
+  const left = PAD + (horizontal ? Math.min(140, 12 + longestCategory * 5.8) : 34) + yAxisRoom
+  const bottom = CHART_VIEWBOX.height - PAD - 22 - (model.xAxisLabel ? 18 : 0)
+  return { left, top, right: CHART_VIEWBOX.width - PAD - 6, bottom }
 }
 
 function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, top: number): void {
@@ -185,17 +187,17 @@ function drawLegend(svg: Svg, entries: Array<{ label: string; color: string }>, 
   let rowWidth = 0
   for (const entry of entries) {
     const label = truncate(entry.label, 28)
-    const width = 20 + label.length * 6.2 + 18
-    if (rowWidth + width > CHART_VIEWBOX.width - 56 && rows[rows.length - 1]!.length) { rows.push([]); rowWidth = 0 }
+    const width = 14 + label.length * 5.8 + 16
+    if (rowWidth + width > CHART_VIEWBOX.width - PAD * 2 && rows[rows.length - 1]!.length) { rows.push([]); rowWidth = 0 }
     rows[rows.length - 1]!.push({ label, color: entry.color, width })
     rowWidth += width
   }
   rows.forEach((row, index) => {
-    let x = 28
-    const y = top + index * 22
+    let x = PAD
+    const y = top + index * 20
     for (const item of row) {
-      svg.circle(x + 4.5, y - 3.5, 4.5, item.color)
-      svg.text(x + 14, y, item.label, { size: 11 })
+      svg.circle(x + 3.5, y - 3.5, 3.5, item.color)
+      svg.text(x + 11, y, item.label, { size: 10.5 })
       x += item.width
     }
   })
@@ -206,16 +208,16 @@ export function legendRowCount(entries: number, labels: string[]): number {
   let rows = 1
   let width = 0
   for (const label of labels) {
-    const w = 20 + Math.min(label.length, 28) * 6.2 + 18
-    if (width + w > CHART_VIEWBOX.width - 56 && width > 0) { rows += 1; width = 0 }
+    const w = 14 + Math.min(label.length, 28) * 5.8 + 16
+    if (width + w > CHART_VIEWBOX.width - PAD * 2 && width > 0) { rows += 1; width = 0 }
     width += w
   }
   return rows
 }
 
 function axisTitles(svg: Svg, model: ChartModel, frame: Frame): void {
-  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, CHART_VIEWBOX.height - 8, truncate(model.xAxisLabel, 80), { size: 11, anchor: "middle", fill: INK() })
-  if (model.yAxisLabel) svg.text(14, (frame.top + frame.bottom) / 2, truncate(model.yAxisLabel, 50), { size: 11, anchor: "middle", fill: INK(), rotate: -90 })
+  if (model.xAxisLabel) svg.text((frame.left + frame.right) / 2, CHART_VIEWBOX.height - PAD, truncate(model.xAxisLabel, 80), { size: 10.5, anchor: "middle" })
+  if (model.yAxisLabel) svg.text(PAD + 8, (frame.top + frame.bottom) / 2, truncate(model.yAxisLabel, 50), { size: 10.5, anchor: "middle", rotate: -90 })
 }
 
 function valueAxis(svg: Svg, scale: ReturnType<typeof niceScale>, frame: Frame, horizontal: boolean, showGrid: boolean): (value: number) => number {
@@ -223,15 +225,15 @@ function valueAxis(svg: Svg, scale: ReturnType<typeof niceScale>, frame: Frame, 
   if (horizontal) {
     const x = (value: number) => frame.left + ((value - scale.min) / span) * (frame.right - frame.left)
     for (const tick of scale.ticks) {
-      if (showGrid) svg.line(x(tick), frame.top, x(tick), frame.bottom, GRID(), 1, "1 4")
-      svg.text(x(tick), frame.bottom + 18, formatChartNumber(tick), { size: 10.5, anchor: "middle" })
+      if (showGrid) svg.line(x(tick), frame.top, x(tick), frame.bottom, GRID(), 0.75)
+      svg.text(x(tick), frame.bottom + 16, formatChartNumber(tick), { size: 10, anchor: "middle" })
     }
     return x
   }
   const y = (value: number) => frame.bottom - ((value - scale.min) / span) * (frame.bottom - frame.top)
   for (const tick of scale.ticks) {
-    if (showGrid) svg.line(frame.left, y(tick), frame.right, y(tick), GRID(), 1, "1 4")
-    svg.text(frame.left - 10, y(tick) + 3.5, formatChartNumber(tick), { size: 10.5, anchor: "end" })
+    if (showGrid) svg.line(frame.left, y(tick), frame.right, y(tick), GRID(), 0.75)
+    svg.text(frame.left - 8, y(tick) + 3.5, formatChartNumber(tick), { size: 10, anchor: "end" })
   }
   return y
 }
@@ -241,7 +243,7 @@ function categoryLabels(svg: Svg, labels: string[], frame: Frame, horizontal: bo
   if (horizontal) {
     const band = (frame.bottom - frame.top) / count
     const max = Math.max(4, Math.floor((frame.left - 12) / 6.2))
-    labels.forEach((label, index) => svg.text(frame.left - 10, frame.top + band * (index + 0.5) + 3.5, truncate(label, max), { size: 11, anchor: "end", fill: INK() }))
+    labels.forEach((label, index) => svg.text(frame.left - 8, frame.top + band * (index + 0.5) + 3.5, truncate(label, max), { size: 10.5, anchor: "end" }))
     return
   }
   const band = (frame.right - frame.left) / count
@@ -249,7 +251,7 @@ function categoryLabels(svg: Svg, labels: string[], frame: Frame, horizontal: bo
   const step = Math.max(1, Math.ceil(count / 24))
   labels.forEach((label, index) => {
     if (index % step) return
-    svg.text(frame.left + band * (index + 0.5), frame.bottom + 20, truncate(label, max), { size: 11, anchor: "middle" })
+    svg.text(frame.left + band * (index + 0.5), frame.bottom + 17, truncate(label, max), { size: 10.5, anchor: "middle" })
   })
 }
 
@@ -283,10 +285,12 @@ function barChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], h
   const zero = position(0)
   const length = horizontal ? frame.bottom - frame.top : frame.right - frame.left
   const band = length / labels.length
-  const inner = band * (datasets.length > 1 && !stacked ? 0.76 : 0.6)
-  const gap = stacked || datasets.length < 2 ? 0 : Math.min(4, inner * 0.04)
+  const inner = Math.min(band * (datasets.length > 1 && !stacked ? 0.7 : 0.5), 52 * (stacked ? 1 : datasets.length))
+  const gap = stacked || datasets.length < 2 ? 0 : Math.min(3, inner * 0.04)
   const slot = stacked ? inner : (inner - gap * (datasets.length - 1)) / datasets.length
-  const radius = Math.min(explicitRadius ?? 6 * cornerScale(), slot / 2)
+  const radius = Math.min(explicitRadius ?? 3 * cornerScale(), slot / 2)
+  // Stacked segments part with a hairline of page color, so the stack reads as distinct pieces.
+  const seam = stacked && datasets.length > 1 ? 1 : 0
 
   labels.forEach((_, index) => {
     const bandStart = (horizontal ? frame.top : frame.left) + band * index + (band - inner) / 2
@@ -297,7 +301,8 @@ function barChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], h
       const base = stacked ? (value >= 0 ? positive : negative) : 0
       const end = base + value
       if (stacked) { if (value >= 0) positive = end; else negative = end }
-      const a = position(base)
+      const direction = horizontal ? (value >= 0 ? 1 : -1) : (value >= 0 ? -1 : 1)
+      const a = position(base) + (base !== 0 ? direction * seam : 0)
       const b = position(end)
       const offset = stacked ? 0 : series * (slot + gap)
       const thickness = slot
@@ -306,8 +311,8 @@ function barChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], h
       if (horizontal) svg.bar(Math.min(a, b), bandStart + offset, Math.abs(b - a), thickness, colors[series]!, radius, !outer ? "none" : value >= 0 ? "right" : "left")
       else svg.bar(bandStart + offset, Math.min(a, b), thickness, Math.abs(b - a), colors[series]!, radius, !outer ? "none" : value >= 0 ? "top" : "bottom")
       if (model.showValues && value !== 0) {
-        if (horizontal) svg.text(Math.max(a, b) + 4, bandStart + offset + thickness / 2 + 3.5, formatChartNumber(value), { size: 10, fill: INK(), weight: "600" })
-        else svg.text(bandStart + offset + thickness / 2, value >= 0 ? Math.min(a, b) - 4 : Math.max(a, b) + 11, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "600" })
+        if (horizontal) svg.text(Math.max(a, b) + 5, bandStart + offset + thickness / 2 + 3.5, formatChartNumber(value), { size: 10, fill: INK(), weight: "500" })
+        else svg.text(bandStart + offset + thickness / 2, value >= 0 ? Math.min(a, b) - 5 : Math.max(a, b) + 12, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "500" })
       }
     })
   })
@@ -322,25 +327,28 @@ function lineChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[], 
   const scale = niceScale(Math.min(...values), Math.max(...values), area || model.beginAtZero)
   const y = valueAxis(svg, scale, frame, false, model.showGrid)
   const count = labels.length
-  const x = (index: number) => count === 1 ? (frame.left + frame.right) / 2 : frame.left + 12 + (index / (count - 1)) * (frame.right - frame.left - 24)
+  const x = (index: number) => count === 1 ? (frame.left + frame.right) / 2 : frame.left + 8 + (index / (count - 1)) * (frame.right - frame.left - 16)
   const baseline = y(Math.max(scale.min, Math.min(0, scale.max)))
   datasets.forEach((dataset, series) => {
     const points = dataset.data.map((value, index) => [x(index), y(value)] as const)
     const d = smoothPath(points)
     if (area && points.length) {
       const id = `ul-area-${hashId(`${colors[series]}${series}${model.title}${datasets.length}`)}-${series}`
-      svg.defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${colors[series]}" stop-opacity="0.34"/><stop offset="1" stop-color="${colors[series]}" stop-opacity="0.02"/></linearGradient>`)
+      svg.defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${colors[series]}" stop-opacity="0.18"/><stop offset="1" stop-color="${colors[series]}" stop-opacity="0"/></linearGradient>`)
       svg.path(`${d} L${n(points[points.length - 1]![0])} ${n(baseline)} L${n(points[0]![0])} ${n(baseline)} Z`, `fill="url(#${id})" stroke="none"`)
     }
-    svg.path(d, `fill="none" stroke="${colors[series]}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`)
-    if (count <= 40) for (const [px, py] of points) svg.circle(px, py, 3.6, T.surface, colors[series], 2)
-    if (model.showValues) dataset.data.forEach((value, index) => svg.text(x(index), y(value) - 10, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "600" }))
+    svg.path(d, `fill="none" stroke="${colors[series]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`)
+    // One dot where the line ends; values shown get a dot each.
+    const last = points[points.length - 1]
+    if (model.showValues) for (const [px, py] of points) svg.circle(px, py, 2.5, colors[series]!)
+    else if (last) svg.circle(last[0], last[1], 3, colors[series]!, T.surface, 1.5)
+    if (model.showValues) dataset.data.forEach((value, index) => svg.text(x(index), y(value) - 9, formatChartNumber(value), { size: 10, anchor: "middle", fill: INK(), weight: "500" }))
   })
   svg.line(frame.left, frame.bottom, frame.right, frame.bottom, AXIS())
-  const band = (frame.right - frame.left - 24) / Math.max(1, count - 1)
+  const band = (frame.right - frame.left - 16) / Math.max(1, count - 1)
   const max = Math.max(3, Math.floor(band / 6))
   const step = Math.max(1, Math.ceil(count / 24))
-  labels.forEach((label, index) => { if (!(index % step)) svg.text(x(index), frame.bottom + 20, truncate(label, max), { size: 11, anchor: "middle" }) })
+  labels.forEach((label, index) => { if (!(index % step)) svg.text(x(index), frame.bottom + 17, truncate(label, max), { size: 10.5, anchor: "middle" }) })
 }
 
 function scatterChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[]): void {
@@ -358,12 +366,12 @@ function scatterChart(svg: Svg, model: ChartModel, frame: Frame, colors: string[
   const xSpan = xScale.max - xScale.min || 1
   const x = (value: number) => frame.left + ((value - xScale.min) / xSpan) * (frame.right - frame.left)
   for (const tick of xScale.ticks) {
-    if (model.showGrid) svg.line(x(tick), frame.top, x(tick), frame.bottom, GRID(), 1, "1 4")
-    svg.text(x(tick), frame.bottom + 18, formatChartNumber(tick), { size: 10.5, anchor: "middle" })
+    if (model.showGrid) svg.line(x(tick), frame.top, x(tick), frame.bottom, GRID(), 0.75)
+    svg.text(x(tick), frame.bottom + 16, formatChartNumber(tick), { size: 10, anchor: "middle" })
   }
   svg.line(frame.left, frame.bottom, frame.right, frame.bottom, AXIS())
   points.forEach((series, index) => {
-    for (const [px, py] of series) svg.circle(x(px), y(py), 4.6, colors[index]!, T.surface, 1.5)
+    for (const [px, py] of series) svg.circle(x(px), y(py), 4, colors[index]!, T.surface, 1)
     if (model.showValues) for (const [px, py] of series) svg.text(x(px) + 5, y(py) - 5, `(${formatChartNumber(px)}, ${formatChartNumber(py)})`, { size: 9, fill: INK() })
   })
 }
@@ -374,10 +382,10 @@ function pieChart(svg: Svg, model: ChartModel, top: number, donut: boolean): voi
   const values = dataset.data.map((value) => Math.max(0, value))
   const total = values.reduce((sum, value) => sum + value, 0)
   const cx = CHART_VIEWBOX.width / 2
-  const available = CHART_VIEWBOX.height - top - 18
+  const available = CHART_VIEWBOX.height - top - PAD - 8
   const cy = top + available / 2
   const r = Math.max(30, available / 2 - 4)
-  const inner = donut ? r * 0.64 : 0
+  const inner = donut ? r * 0.72 : 0
   if (total <= 0) {
     svg.circle(cx, cy, r, GRID())
     return
@@ -393,19 +401,19 @@ function pieChart(svg: Svg, model: ChartModel, top: number, donut: boolean): voi
       const end = angle + sweep
       const large = sweep > Math.PI ? 1 : 0
       const [x1, y1, x2, y2] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle), cx + r * Math.cos(end), cy + r * Math.sin(end)]
-      svg.path(`M${n(cx)} ${n(cy)} L${n(x1)} ${n(y1)} A${n(r)} ${n(r)} 0 ${large} 1 ${n(x2)} ${n(y2)} Z`, `fill="${color}" stroke="${T.surface}" stroke-width="3" stroke-linejoin="round"`)
+      svg.path(`M${n(cx)} ${n(cy)} L${n(x1)} ${n(y1)} A${n(r)} ${n(r)} 0 ${large} 1 ${n(x2)} ${n(y2)} Z`, `fill="${color}" stroke="${T.surface}" stroke-width="2" stroke-linejoin="round"`)
     }
     if (model.showValues && sweep > 0.3) {
       const mid = angle + sweep / 2
       const labelRadius = donut ? (r + inner) / 2 : r * 0.64
-      svg.text(cx + labelRadius * Math.cos(mid), cy + labelRadius * Math.sin(mid) + 3.5, `${Math.round((value / total) * 100)}%`, { size: 11, anchor: "middle", fill: "#ffffff", weight: "600" })
+      svg.text(cx + labelRadius * Math.cos(mid), cy + labelRadius * Math.sin(mid) + 3.5, `${Math.round((value / total) * 100)}%`, { size: 10.5, anchor: "middle", fill: "#ffffff", weight: "500" })
     }
     angle += sweep
   })
   if (donut) {
     svg.circle(cx, cy, inner, T.surface)
-    svg.text(cx, cy + 3, formatChartNumber(total), { size: 22, anchor: "middle", fill: INK(), weight: "600" })
-    svg.text(cx, cy + 20, "total", { size: 11, anchor: "middle" })
+    svg.text(cx, cy + 4, formatChartNumber(total), { size: 20, anchor: "middle", fill: INK(), weight: "600" })
+    svg.text(cx, cy + 20, "Total", { size: 10, anchor: "middle" })
   }
 }
 
@@ -446,21 +454,18 @@ export function renderChartSvg(element: Record<string, unknown>, options: ChartS
   const pie = type === "pie" || type === "donut"
   const colors = model.datasets.map((dataset, index) => chartColor(dataset, index, T.palette))
 
-  const card = Math.round(cornerScale() * 12)
-  svg.rect(0.5, 0.5, width - 1, height - 1, T.surface, card)
-  svg.parts[svg.parts.length - 1] = svg.parts[svg.parts.length - 1]!.replace("/>", ` stroke="${T.grid}" stroke-width="1"/>`)
-  if (model.title) svg.text(28, 34, truncate(model.title, 80), { size: 15, fill: INK(), weight: "600" })
+  if (model.title) svg.text(PAD, PAD + 18, truncate(model.title, 80), { size: 14, fill: INK(), weight: "600" })
   if (!chartHasData(model)) {
     svg.text(width / 2, height / 2, "Add categories and a series to display this chart.", { size: 12, anchor: "middle" })
   } else {
     const legend = pie
       ? model.labels.map((label, index) => ({ label, color: pieColor(model, index) }))
       : model.showLegend ? model.datasets.map((dataset, index) => ({ label: dataset.label ?? "Series", color: colors[index]! })) : []
-    const legendTop = (model.title ? 58 : 32)
+    const legendTop = model.title ? 50 : 20
     drawLegend(svg, legend, legendTop)
     const rows = legendRowCount(legend.length, legend.map((entry) => entry.label))
     if (pie) {
-      pieChart(svg, model, legendTop + (rows ? rows * 22 - 8 : -10), type === "donut")
+      pieChart(svg, model, legendTop + (rows ? rows * 20 - 4 : -10), type === "donut")
     } else {
       const horizontal = type === "horizontalBar" || type === "stackedHorizontalBar"
       const longest = Math.max(0, ...model.labels.map((label) => label.length))

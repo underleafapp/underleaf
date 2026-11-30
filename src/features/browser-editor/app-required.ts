@@ -23,7 +23,7 @@ export function requireApp(feature: string): void {
   if (!isBrowserEditor()) return
   toast("AI works in the Underleaf app", {
     id: "app-required",
-    description: "Download Underleaf to write with Claude Code or Codex on your computer.",
+    description: "Download Underleaf to write with Claude or Codex on your computer.",
     action: {
       label: "Download",
       onClick: () => openDownloadDialog(feature),

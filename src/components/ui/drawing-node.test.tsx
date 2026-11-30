@@ -10,6 +10,12 @@ vi.mock('platejs/react', () => ({
   useReadOnly: () => mocks.readOnly,
   withHOC: (_provider: unknown, Component: unknown) => Component,
 }))
+vi.mock('./figure-caption', () => ({
+  // The real caption needs a Plate editor; a plain field with the same props stands in.
+  FigureCaption: ({ value, onValueChange, readOnly, name, placeholder = 'Add a caption' }: { value: string; onValueChange: (text: string) => void; readOnly: boolean; name: string; placeholder?: string }) => (
+    <input aria-label={name} value={value} readOnly={readOnly} placeholder={placeholder} onChange={(event) => onValueChange(event.target.value)} />
+  ),
+}))
 vi.mock('./resize-handle', async () => {
   const React = await import('react')
   return {

@@ -37,7 +37,18 @@ export const MediaKit = [
   AudioPlugin.withComponent(AudioElement),
   FilePlugin.withComponent(FileElement),
   PlaceholderPlugin.configure({
-    options: { disableEmptyPlaceholder: true },
+    options: {
+      disableEmptyPlaceholder: true,
+      // Documents hold no video or audio: those files are refused (a limit of 0; the toast explains).
+      uploadConfig: {
+        audio: { maxFileCount: 0, mediaType: KEYS.file },
+        blob: { maxFileCount: 1, maxFileSize: '8MB', mediaType: KEYS.file, minFileCount: 1 },
+        image: { maxFileCount: 3, maxFileSize: '4MB', mediaType: KEYS.img, minFileCount: 1 },
+        pdf: { maxFileCount: 1, maxFileSize: '4MB', mediaType: KEYS.file, minFileCount: 1 },
+        text: { maxFileCount: 1, maxFileSize: '64KB', mediaType: KEYS.file, minFileCount: 1 },
+        video: { maxFileCount: 0, mediaType: KEYS.file },
+      },
+    },
     render: { afterEditable: MediaUploadToast, node: PlaceholderElement },
   }),
   CaptionPlugin.configure({

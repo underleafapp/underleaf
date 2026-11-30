@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { readBoundedFile, writeAtomicFile, fileDigest } from "./io"
+import { readBoundedFile, writeAtomicFile, fileDigest, retryWindowsSharing } from "./io"
 import { resolveProjectPath } from "./paths"
 import { withFileLock } from "./lock"
 
@@ -52,4 +52,29 @@ it("cancels lock waits without entering the protected operation", async () => {
   await expect(blocked).rejects.toMatchObject({ code: "CANCELLED" })
   finish(); await held
   await expect(withFileLock(file, async () => "available")).resolves.toBe("available")
+})
+
+function sharingError(code: string): Error {
+  return Object.assign(new Error(`${code}: file in use`), { code })
+}
+
+it("retries a Windows sharing violation until the other process lets go", async () => {
+  const work = vi.fn<() => Promise<string>>()
+    .mockRejectedValueOnce(sharingError("EPERM"))
+    .mockRejectedValueOnce(sharingError("EBUSY"))
+    .mockResolvedValue("done")
+  await expect(retryWindowsSharing(work, "win32")).resolves.toBe("done")
+  expect(work).toHaveBeenCalledTimes(3)
+})
+
+it("gives up on a sharing violation that never clears, and never retries elsewhere", async () => {
+  const stuck = vi.fn<() => Promise<string>>().mockRejectedValue(sharingError("EACCES"))
+  await expect(retryWindowsSharing(stuck, "win32")).rejects.toThrow("EACCES")
+  expect(stuck).toHaveBeenCalledTimes(13)
+  const elsewhere = vi.fn<() => Promise<string>>().mockRejectedValue(sharingError("EPERM"))
+  await expect(retryWindowsSharing(elsewhere, "darwin")).rejects.toThrow("EPERM")
+  expect(elsewhere).toHaveBeenCalledTimes(1)
+  const missing = vi.fn<() => Promise<string>>().mockRejectedValue(sharingError("ENOENT"))
+  await expect(retryWindowsSharing(missing, "win32")).rejects.toThrow("ENOENT")
+  expect(missing).toHaveBeenCalledTimes(1)
 })

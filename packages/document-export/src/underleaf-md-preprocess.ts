@@ -1,6 +1,6 @@
 import { markdownOpaqueRanges } from "./markdown-syntax"
-import { normalizeChatMarkdown } from "./underleaf-md-chat"
-import { DIV_OPENER, findDivClose, parseTheoremAttributes } from "./underleaf-md-theorem"
+import { normalizeChatMarkdown, normalizeTexMathDelimiters } from "./underleaf-md-chat"
+import { DIV_OPENER, findDivClose, parseDivAttributes } from "./underleaf-md-div"
 import {
   BRACED_KEY,
   CITE_CLOSE,
@@ -15,7 +15,7 @@ import {
 } from "./underleaf-md-shared"
 
 export interface CapturedFence {
-  kind: "underleaf" | "bibtex" | "theorem" | "chart" | "drawing" | "mermaid" | "entry"
+  kind: "underleaf" | "bibtex" | "div" | "chart" | "plot" | "drawing" | "mermaid" | "entry"
   /** Text after the language word on the opening fence line. */
   info: string
   body: string
@@ -40,7 +40,7 @@ const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
-const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|drawing|mermaid|entry)(?=\s|$|\{)\s*(.*)$/i
+const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|entry)(?=\s|$|\{)\s*(.*)$/i
 const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
 /** Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`. */
 export const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
@@ -143,10 +143,10 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       continue
     }
     const div = DIV_OPENER.exec(line)
-    if (div && parseTheoremAttributes(div[2]!)) {
+    if (div && parseDivAttributes(div[2]!)) {
       const close = findDivClose(lines, index + 1)
       if (close >= 0) {
-        fences.push({ kind: "theorem", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
+        fences.push({ kind: "div", info: div[2]!.trim(), body: lines.slice(index + 1, close).join("\n") })
         out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
         index = close
         continue
@@ -166,7 +166,7 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       if (captured) {
         const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
         // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
-        const visual = kind === "chart" || kind === "drawing" || kind === "mermaid" || kind === "entry"
+        const visual = kind === "chart" || kind === "plot" || kind === "drawing" || kind === "mermaid" || kind === "entry"
         const info = visual ? captured[2]!.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : captured[2]!
         const infoId = visual ? FENCE_INFO_ID.exec(info)?.[1] ?? jsonBodyId(kind, lines.slice(index + 1, end).join("\n")) : undefined
         if (infoId) declare(infoId)
@@ -302,7 +302,7 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
  */
 export function preprocessMarkdown(markdown: string, options: { chatExport?: boolean } = {}): Preprocessed {
   const unified = markdown.replace(/\r\n?/g, "\n").replace(SENTINEL_PATTERN, "")
-  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : unified
+  const normalized = options.chatExport ? normalizeChatMarkdown(unified) : normalizeTexMathDelimiters(unified)
   const fences: CapturedFence[] = []
   const declaredIds = new Set<string>()
   const scanned = scanLines(normalized, fences, declaredIds)
@@ -315,8 +315,8 @@ export function preprocessMarkdown(markdown: string, options: { chatExport?: boo
   }
   result += scanCitations(scanned.slice(cursor), citations)
   for (const fence of fences) {
-    if (fence.kind === "theorem") {
-      const id = parseTheoremAttributes(fence.info)?.id
+    if (fence.kind === "div") {
+      const id = parseDivAttributes(fence.info)?.id
       if (id) declaredIds.add(id)
       for (const nested of preprocessMarkdown(fence.body).declaredIds) declaredIds.add(nested)
       continue

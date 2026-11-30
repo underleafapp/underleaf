@@ -9,6 +9,7 @@ interface ImageWorkerPayload {
   bytes: Uint8Array
   fileName: string
   mimeType: string
+  heicOutput?: "png" | "jpeg"
 }
 
 const parent = parentPort
@@ -20,7 +21,7 @@ function failureCode(error: unknown): RuntimeError["code"] {
 }
 
 async function main(payload: ImageWorkerPayload): Promise<void> {
-  const image = await normalizeImportImage(Uint8Array.from(payload.bytes), payload.mimeType)
+  const image = await normalizeImportImage(Uint8Array.from(payload.bytes), payload.mimeType, { heicOutput: payload.heicOutput })
   if (image.bytes.byteLength > MAX_IMPORT_ASSET_BYTES) {
     throw new RuntimeError("INVALID_INPUT", "The normalized image exceeds the 25 MiB import asset limit.")
   }
@@ -42,8 +43,8 @@ async function main(payload: ImageWorkerPayload): Promise<void> {
         caption: stem,
       },
       image: {
-        fileName: `${stem.replace(/[\\/\0]/g, "_")}.png`,
-        mimeType: "image/png",
+        fileName: `${stem.replace(/[\\/\0]/g, "_")}.${image.mimeType === "image/jpeg" ? "jpg" : "png"}`,
+        mimeType: image.mimeType,
         bytes: image.bytes,
         width: image.width,
         height: image.height,

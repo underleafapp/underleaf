@@ -91,7 +91,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
       <header className="ul-front" contentEditable={false}>
         <div style={{ textAlign: 'center' }}>
           <h1 className="ul-front-title">{kit.text(['title'], d.title, { placeholder: 'Title' })}</h1>
-          <div className="ul-front-subtitle">{kit.text(['subtitle'], d.subtitle, { placeholder: 'Subtitle' })}</div>
+          <div className="ul-front-subtitle" data-empty-part={d.subtitle.trim() ? undefined : ''}>{kit.text(['subtitle'], d.subtitle, { placeholder: 'Subtitle' })}</div>
           <div className="ul-front-authors">
             {authors.map((author, index) => {
               const marks = [
@@ -114,7 +114,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
             })}
             {' '}{kit.add(['authors'], { name: '' }, 'Author')}
           </div>
-          <div className="ul-front-affiliations">
+          <div className="ul-front-affiliations" data-empty-part={affiliations.length > 0 ? undefined : ''}>
             {affiliations.map((line, index) => (
               <div key={index}>
                 <sup>{index + 1}</sup>
@@ -134,7 +134,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
               ))}
             </div>
           )}
-          <div className="ul-front-date">{kit.text(['date'], d.date, { placeholder: 'Date' })}</div>
+          <div className="ul-front-date" data-empty-part={d.date.trim() ? undefined : ''}>{kit.text(['date'], d.date, { placeholder: 'Date' })}</div>
         </div>
         <div className="ul-front-abstract" data-empty-part={abstractShown ? undefined : ''}>
           <p><span className="ul-front-abstract-label">Abstract.</span> {kit.text(['abstract'], d.abstract, { placeholder: 'A short summary of the work', multiline: true })}</p>

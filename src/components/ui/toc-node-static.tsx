@@ -1,8 +1,9 @@
 
 import type { SlateElementProps } from 'platejs/static';
 
-import { type Heading, BaseTocPlugin, isHeading } from '@platejs/toc';
-import { type SlateEditor, type TElement, NodeApi } from 'platejs';
+import type { Heading } from '@platejs/toc';
+import { tocEntries } from '@underleaf/document-export/print/toc';
+import type { SlateEditor } from 'platejs';
 import { SlateElement } from 'platejs/static';
 
 export function TocElementStatic(props: SlateElementProps) {
@@ -29,46 +30,9 @@ export function TocElementStatic(props: SlateElementProps) {
   );
 }
 
-const headingDepth: Record<string, number> = {
-  h1: 1,
-  h2: 2,
-  h3: 3,
-  h4: 4,
-  h5: 5,
-  h6: 6,
-};
-
-const getHeadingList = (editor?: SlateEditor) => {
-  if (!editor) return [];
-
-  const options = editor.getOptions(BaseTocPlugin);
-
-  if (options.queryHeading) {
-    return options.queryHeading(editor);
-  }
-
-  const headingList: Heading[] = [];
-
-  const values = editor.api.nodes<TElement>({
-    at: [],
-    match: (n) => isHeading(n),
-  });
-
-  if (!values) return [];
-
-  Array.from(values).forEach(([node, path]) => {
-    const { type } = node;
-    const title = NodeApi.string(node);
-    const depth = headingDepth[type];
-    const id = node.id as string;
-
-    if (title) {
-      headingList.push({ id, depth, path, title, type });
-    }
-  });
-
-  return headingList;
-};
+/** The same headings as the PDF's table of contents (none from inside tables). */
+const getHeadingList = (editor?: SlateEditor): Heading[] =>
+  editor ? tocEntries(editor.children, undefined).map((entry) => ({ id: entry.id, depth: entry.level, path: [], title: entry.title, type: `h${entry.level}` })) : [];
 
 /**
  * DOCX-compatible TOC component.

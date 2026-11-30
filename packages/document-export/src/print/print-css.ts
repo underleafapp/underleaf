@@ -87,6 +87,18 @@ body { margin: 0; }
 ${parts.content}`
 }
 
+/**
+ * Number a page shows ("" before numbering starts), the paginator's rule
+ * (`paginate-pass.ts`) written out: physical page - start + 1 + offset,
+ * where the cover is not counted. `physical` is 1-based.
+ */
+export function pageNumberLabel(physical: number, publishing: Pick<PublishingSettings, "pageNumberStart" | "pageNumberOffset">, hasCover: boolean): string {
+  const requestedStart = Number.isSafeInteger(publishing.pageNumberStart) && (publishing.pageNumberStart ?? 1) >= 1 ? publishing.pageNumberStart! : 1
+  const start = requestedStart + (hasCover ? 1 : 0)
+  const offset = Number.isSafeInteger(publishing.pageNumberOffset) ? publishing.pageNumberOffset! : 0
+  return physical >= start ? String(physical - start + 1 + offset) : ""
+}
+
 export function buildPrintCssParts(publishing: PublishingSettings, options: PrintCssOptions, root = ":root"): PrintCssParts {
   const { widthMm, heightMm, marginMm } = printPageGeometry(publishing)
   // Colors, fonts and spacing come only from the theme tokens (theme.ts); there is no raw CSS input.
@@ -225,10 +237,12 @@ figcaption { font-size: 0.9em; color: var(--ul-muted); line-height: 1.35; margin
 img, svg { max-width: 100%; height: auto; }
 /* A block, as in the editor: an inline image leaves descender room under itself, above the caption. */
 figure img { display: block; margin: 0 auto; border-radius: var(--ul-radius); }
-.ul-chart { width: 88%; }
+/* Charts and graphs fill the text width unless resized, as in the editor. */
+.ul-chart { width: 100%; }
 /* A figure never outgrows one page: tall images scale down to the text block's height. */
 figure img { max-height: ${heightMm - 2 * marginMm - 12}mm; object-fit: contain; }
 .ul-diagram > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.ul-diagram-sized > svg { width: 100%; }
 .ul-chart-svg > svg { display: block; width: 100%; height: auto; }
 details { display: none; }
 video, audio, iframe { display: none; }

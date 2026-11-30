@@ -1,7 +1,7 @@
 import path from "node:path"
 import os from "node:os"
 import { fileURLToPath } from "node:url"
-import { mkdir, readFile, writeFile, lstat, realpath, rename, rm, rmdir, cp, readdir, unlink, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, lstat, realpath, rename, rm, rmdir, cp, readdir, unlink, stat } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { spawn } from "node:child_process"
 import { digestFile, releaseFiles } from "./release-files.mjs"
@@ -58,82 +58,91 @@ async function withInstallationLock(prefix, work) {
   }
 }
 
+// Runs in a detached Node process started from a temporary copy of the
+// bundled node.exe. The installed bootstrap executable cannot remove itself
+// while Windows has it mapped, so the helper waits for the uninstalling
+// process to exit, then removes only the files the installer owns. (A
+// detached PowerShell helper never ran on GitHub's Windows runners: with no
+// console it neither cleaned up nor reported.)
+export const WINDOWS_UNINSTALL_HELPER = String.raw`
+const { lstat, readdir, rmdir, unlink, writeFile } = require("node:fs/promises")
+const path = require("node:path")
+const { spawn } = require("node:child_process")
+const [root, statusFile, parentPidText, helperDirectory] = process.argv.slice(2)
+const parentPid = Number(parentPidText)
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const alive = pid => { try { process.kill(pid, 0); return true } catch (error) { return error.code === "EPERM" } }
+const status = (value, error) => writeFile(statusFile, JSON.stringify({ status: value, prefix: root, updatedAt: new Date().toISOString(), ...(error ? { error } : {}) }))
+// Windows releases an exited program's image and handles a moment later.
+async function retry(work) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await work() }
+    catch (error) {
+      if (error.code === "ENOENT") return
+      if (attempt >= 50 || !["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"].includes(error.code)) throw error
+      await sleep(200)
+    }
+  }
+}
+// Links and junctions are removed themselves, never followed.
+async function remove(target) {
+  let metadata
+  try { metadata = await lstat(target) } catch (error) { if (error.code === "ENOENT") return; throw error }
+  try {
+    if (metadata.isDirectory() && !metadata.isSymbolicLink()) {
+      for (const child of await readdir(target)) await remove(path.join(target, child))
+      await retry(() => rmdir(target))
+    } else await retry(() => unlink(target))
+  } catch (error) { throw new Error("Could not remove '" + target + "': " + error.message) }
+}
+async function main() {
+  await status("running")
+  const deadline = Date.now() + 60_000
+  while (alive(parentPid) && Date.now() < deadline) await sleep(100)
+  for (const name of ["versions", "bin", "launcher.mjs"]) await remove(path.join(root, name))
+  // Keep the manager, ownership marker and bootstrap until the larger owned trees
+  // are gone. If removal fails early, the install can be retried with this runtime.
+  await remove(path.join(root, "bootstrap"))
+  for (const name of ["installation.json", "release-files.mjs", "manage.mjs", ".underleaf-owner"]) await remove(path.join(root, name))
+  try { await rmdir(root) } catch (error) { if (!["ENOTEMPTY", "ENOENT", "EEXIST"].includes(error.code)) throw error }
+  await status("completed")
+}
+main()
+  .catch(error => status("failed", error.message).catch(() => undefined))
+  .finally(() => {
+    // This helper cannot delete its own executable; cmd removes the folder once it exits.
+    try {
+      spawn(process.env.ComSpec || "cmd.exe", ["/d /q /c \"ping -n 3 127.0.0.1 >nul & rd /s /q \"" + helperDirectory + "\"\""], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).on("error", () => undefined).unref()
+    } catch {}
+  })
+`
+
 async function scheduleWindowsUninstall(prefix) {
   const statusFile = path.join(os.tmpdir(), `underleaf-uninstall-${randomUUID()}.json`)
   await writeFile(statusFile, JSON.stringify({ status: "scheduled", prefix }), { flag: "wx", mode: 0o600 })
-  // Run cleanup in the Windows system runtime. The installed bootstrap executable
-  // cannot remove itself while Windows has it mapped, so the helper waits for this
-  // process to release its installation lock and exit before deleting owned files.
-  const script = String.raw`
-$ErrorActionPreference = 'Stop'
-$root = $env:UNDERLEAF_UNINSTALL_ROOT
-$statusFile = $env:UNDERLEAF_UNINSTALL_STATUS
-$parentPid = [int]$env:UNDERLEAF_UNINSTALL_PARENT_PID
-function Remove-UnderleafPath([string]$target) {
-  $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-  if ($null -eq $item) { return }
+  const helperDirectory = await mkdtemp(path.join(os.tmpdir(), "underleaf-uninstall-helper-"))
   try {
-    $directory = $item.PSIsContainer
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-      if ($directory) { [IO.Directory]::Delete($target, $false) } else { [IO.File]::Delete($target) }
-      return
-    }
-    if ($directory) {
-      foreach ($child in [IO.Directory]::EnumerateFileSystemEntries($target)) { Remove-UnderleafPath $child }
-      [IO.Directory]::Delete($target, $false)
-    } else {
-      [IO.File]::Delete($target)
-    }
-  } catch {
-    throw "Could not remove '$target': $($_.Exception.Message)"
-  }
-}
-function Write-UnderleafStatus([string]$status, [string]$message) {
-  $result = @{ status = $status; prefix = $root; completedAt = [DateTime]::UtcNow.ToString('o') }
-  if ($message) { $result.error = $message }
-  $json = ConvertTo-Json -InputObject $result -Compress
-  [IO.File]::WriteAllText($statusFile, $json, [Text.UTF8Encoding]::new($false))
-}
-try {
-  Wait-Process -Id $parentPid -ErrorAction SilentlyContinue
-  foreach ($name in @('versions', 'bin', 'launcher.mjs')) { Remove-UnderleafPath (Join-Path $root $name) }
-  # Keep the manager, ownership marker and bootstrap until the larger owned trees
-  # are gone. If removal fails early, the install can be retried with this runtime.
-  Remove-UnderleafPath (Join-Path $root 'bootstrap')
-  foreach ($name in @('installation.json', 'release-files.mjs', 'manage.mjs', '.underleaf-owner')) { Remove-UnderleafPath (Join-Path $root $name) }
-  if ([IO.Directory]::Exists($root)) {
-    $remaining = [IO.Directory]::GetFileSystemEntries($root)
-    if ($remaining.Length -eq 0) { [IO.Directory]::Delete($root, $false) }
-  }
-  Write-UnderleafStatus 'completed' ''
-} catch {
-  try { Write-UnderleafStatus 'failed' $_.Exception.Message } catch { }
-}
-`
-  const encodedCommand = Buffer.from(script, "utf16le").toString("base64")
-  const powershell = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-  const child = spawn(powershell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedCommand], {
-    detached: true,
-    windowsHide: true,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      UNDERLEAF_UNINSTALL_ROOT: prefix,
-      UNDERLEAF_UNINSTALL_STATUS: statusFile,
-      UNDERLEAF_UNINSTALL_PARENT_PID: String(process.pid),
-    },
-  })
-  try {
+    const helperRuntime = path.join(helperDirectory, "node.exe")
+    const helperScript = path.join(helperDirectory, "uninstall.cjs")
+    await cp(process.execPath, helperRuntime)
+    await writeFile(helperScript, WINDOWS_UNINSTALL_HELPER, { mode: 0o600 })
+    const child = spawn(helperRuntime, [helperScript, prefix, statusFile, String(process.pid), helperDirectory], {
+      cwd: helperDirectory,
+      detached: true,
+      windowsHide: true,
+      stdio: "ignore",
+    })
     await new Promise((resolve, reject) => {
       child.once("spawn", resolve)
       child.once("error", reject)
     })
+    child.unref()
+    return statusFile
   } catch (error) {
     await rm(statusFile, { force: true })
+    await rm(helperDirectory, { recursive: true, force: true }).catch(() => undefined)
     throw new Error(`Could not start Windows uninstall cleanup: ${error.message}`)
   }
-  child.unref()
-  return statusFile
 }
 
 /** Validate every distributed file before publishing a version. Symlinks cannot escape it. */

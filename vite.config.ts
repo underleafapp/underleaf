@@ -1,5 +1,6 @@
 import { defineConfig } from "vite"
-import react from "@vitejs/plugin-react"
+import react, { reactCompilerPreset } from "@vitejs/plugin-react"
+import babel from "@rolldown/plugin-babel"
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
 import tailwindcss from "@tailwindcss/vite"
 import path from "path"
@@ -36,17 +37,15 @@ export default defineConfig({
       autoCodeSplitting: true,
       routeFileIgnorePattern: ".*\\.test\\..*",
     }),
-    react({
-      babel: {
-        plugins: [["babel-plugin-react-compiler", { target: "19" }]],
-      },
-    }),
+    react(),
+    // The stable Babel React Compiler (plugin-react 6 also offers an experimental Rust port).
+    babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     bundleStatsPlugin(),
   ],
   resolve: {
     alias: [
-      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
     ],
   },
   // The editor's /api routes are served by `underleaf open` (packages/runtime-node/src/local-editor);
@@ -54,13 +53,18 @@ export default defineConfig({
   server: {
     strictPort: true,
   },
+  // Scan only the app's entry. Without this Vite crawls every .html in the repo,
+  // including promo/stage (its own package, deps not installed here) and old worktrees.
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   envPrefix: ["VITE_", "TAURI_"],
   build: {
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2020",
-    minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
+    minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     manifest: true,
-    rollupOptions: {
+    rolldownOptions: {
       treeshake: {
         // KaTeX initializes only its own font/macro registries. Its unused
         // imports in Plate barrels must not eagerly load the renderer; used

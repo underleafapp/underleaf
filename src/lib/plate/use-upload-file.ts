@@ -2,6 +2,7 @@ import * as React from 'react';
 
 import { UploadError, uploadWithRetry } from '@/lib/upload-service';
 import { useUploadStore } from '@/lib/upload-store';
+import { isHeicFile } from '@/lib/image-compression';
 import { useDocumentStore } from '@/editor/document/store';
 import { toast } from 'sonner';
 
@@ -60,7 +61,7 @@ export function useUploadFile(uploadKey?: string): UseUploadFileResult {
   }, [removeUpload])
 
   const uploadFile = React.useCallback((file: File) => {
-    if (!file || !file.type.startsWith('image/')) {
+    if (!file || !(file.type.startsWith('image/') || isHeicFile(file))) {
       const message = 'Only image files are supported here.'
       setError(message)
       toast.error(message)

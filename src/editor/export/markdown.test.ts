@@ -408,6 +408,16 @@ describe("ensureContentIds", () => {
     expect(JSON.stringify(restored)).toContain("between")
     expect(JSON.stringify(restored)).toContain("after")
   })
+  it("keeps a paragraph whose only child is an inline element beside a custom block", () => {
+    const encoded = btoa(JSON.stringify({ type: "toggle", children: [{ type: "p", children: [{ text: "Details" }] }] }))
+    const restored = markdownToPlateValue(`<underleaf-toggle data-underleaf="${encoded}" />\n\n[Link](https://example.test)`)
+    expect(restored.filter(node => node.type === "toggle")).toHaveLength(1)
+    expect(JSON.stringify(restored)).toContain("https://example.test")
+  })
+  it("imports without materializing images when asked not to", async () => {
+    const value = await importMarkdownToPlateValue("![Image](https://example.test/figure.png)", "draft-import", undefined, { materialize: false })
+    expect(JSON.stringify(value)).toContain("https://example.test/figure.png")
+  })
   it("normalizes empty and malformed values to editable paragraph nodes", () => {
     expect(ensureContentIds([])).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])
     expect(ensureContentIds(null as any)).toEqual([{ id: expect.any(String), type: "p", children: [{ text: "" }] }])

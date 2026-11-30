@@ -1,10 +1,16 @@
+import { readFile } from "node:fs/promises"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
+import { countPdfPages } from "./print-pdf"
 
 export interface PreviewState {
   path: string
   /** Last render failure; cleared by the next success. A failed render never fails a write. */
   error?: string
   updatedAt?: string
+  /** Pages in the last rendered PDF. */
+  pages?: number
+  /** Warnings from the last render (layout overflow, a resume past one page): only a print shows these. */
+  warnings?: { code: string; severity: "warning" | "error" | "info"; message: string; path?: readonly string[] }[]
 }
 
 /** One render attempt finished or started; the live preview server listens to these. */
@@ -63,6 +69,10 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
       }
       await runtime.jobs.writeArtifact({ artifactId: artifact.id, destinationPath: state.path, overwrite: true }, current.controller.signal)
       delete state.error
+      state.pages = await readFile(state.path).then((bytes) => countPdfPages(bytes), () => undefined)
+      state.warnings = completed.diagnostics.filter((diagnostic) => diagnostic.severity !== "info").map((diagnostic) => ({
+        code: diagnostic.code, severity: diagnostic.severity, message: diagnostic.message, ...(diagnostic.path ? { path: diagnostic.path.map(String) } : {}),
+      }))
       state.updatedAt = new Date().toISOString()
       emit(documentPath, "rendered", state)
     } catch (error) {

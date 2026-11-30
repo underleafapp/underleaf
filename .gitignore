@@ -34,7 +34,7 @@ build_review1_*.py
 # Standalone CLI build and release artifacts
 dist-cli/
 dist-cli-binary/
-dist-mac/
+dist-desktop/
 .cli-binary/
 release-cli/
 .cli-runtime-cache/
@@ -43,3 +43,4 @@ __pycache__/
 # Leftover temp executables from interrupted `bun build --compile` runs
 .*.bun-build
 .playwright-browsers/
+.tanstack/

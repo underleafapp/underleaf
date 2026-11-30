@@ -71,7 +71,7 @@ Number an equation, refer to a figure, cite a source. Then move things around. F
         type: "md",
         content: `## Your agent writes the first draft
 
-Ask Claude Code or Codex for a section, a figure or the whole first draft, and watch it appear on the page. If it mentions a figure that isn't there or cites a source you don't have, it notices and fixes it before you ever see it.
+Ask Claude or Codex for a section, a figure or the whole first draft, and watch it appear on the page. If it mentions a figure that isn't there or cites a source you don't have, it notices and fixes it before you ever see it.
 
 Then you take over. Edit what it wrote, ask for another pass, or select a sentence and have it tightened. Every change is kept, so nothing you liked is ever lost.`,
       },

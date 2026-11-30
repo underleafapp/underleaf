@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { CaretDownIcon, CaretUpIcon, CheckIcon, SparkleIcon, XIcon } from "@phosphor-icons/react"
+import { CaretDownIcon, CaretUpIcon, CheckIcon, PenNibIcon, XIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { diffInlineText } from "@/editor/document/diff"
@@ -54,7 +54,7 @@ export function InlineAiDiffReview({
             onClick={() => setExpanded(!expanded)}
             className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:text-primary"
           >
-            <SparkleIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <PenNibIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">AI suggestion</span>
             {expanded ? <CaretUpIcon className="size-3 text-muted-foreground" /> : <CaretDownIcon className="size-3 text-muted-foreground" />}
           </button>

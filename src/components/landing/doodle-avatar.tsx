@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { cn } from "@/lib/utils"
 
 /** Hand-drawn avatars generated from a name. The same name always draws the
@@ -61,10 +62,17 @@ export function DoodleAvatar({ name, className, ring = true }: { name: string; c
   const h = hash(name)
   const pick = <T,>(list: readonly T[], shift: number) => list[(h >>> shift) % list.length]
   const cheeks = (h >>> 20) % 3 === 0
+  const roughId = useId()
 
   return (
     <svg viewBox="0 0 64 64" className={cn("size-10 shrink-0 text-foreground", className)} role="img" aria-label={`${name} avatar`}>
-      <g filter="url(#doodle-rough)">
+      <defs>
+        <filter id={roughId} x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+      <g filter={`url(#${roughId})`}>
         <path d={pick(HEADS, 0)} className={pick(TINTS, 4)} />
         <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d={pick(HEADS, 0)} />

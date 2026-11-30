@@ -37,7 +37,7 @@ const { mockImage, triggerImageLoad, triggerImageError } = vi.hoisted(() => {
 })
 
 beforeAll(() => {
-  const imageMock = vi.fn(() => {
+  const imageMock = vi.fn(function () {
     mockImage.onload = null
     mockImage.onerror = null
     mockImage.src = ""

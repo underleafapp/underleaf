@@ -155,6 +155,19 @@ describe("Underleaf MCP server protocol integration", () => {
       expect(structured).not.toHaveProperty("apiVersion")
       expect(structured).not.toHaveProperty("bytes")
 
+      // apiVersion and operationId are defaulted rather than refused: leaving them out cost agents a retry.
+      const bare = await client.callTool({
+        name: "underleaf_apply",
+        arguments: {
+          action: "operations",
+          target: { kind: "local", path: "/project/doc.underleaf" },
+          expectedRevision: { fileDigest: "before" },
+          operations: [{ name: "setTitle", args: { title: "Again" } }],
+        },
+      })
+      expect(bare.isError).toBeFalsy()
+      expect(apply.mock.calls[1]?.[0]).toMatchObject({ apiVersion: AGENT_API_VERSION, operationId: expect.any(String) })
+
       await client.callTool({
         name: "underleaf_render",
         arguments: { target: { kind: "local", path: "/project/draft.underleaf" }, operationId: "render-operation-1", format: "pdf" },
