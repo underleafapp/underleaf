@@ -2,20 +2,17 @@ import type { CSSProperties, ReactNode } from "react"
 import katex from "katex"
 import { SlateElement, type SlateElementProps } from "platejs/static"
 import {
-  ENTRY_KIND_DEFINITIONS,
-  entryDateRange,
   entryKindOf,
-  entryLinks,
-  entryList,
   entryPairs,
+  entrySigners,
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
 import { InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
 
 /**
- * The rendered look of a record block, shared by the editor (where clicking
- * it opens the edit card) and the static HTML export. Inline styles keep it
+ * The rendered look of a record block, shared by the editor (where its text
+ * is edited in place, or in a card beside it) and the static HTML export. Inline styles keep it
  * independent of the editor's CSS; colors use currentColor so it follows the
  * page's text color in both themes. The component kinds (figures, timeline)
  * take the document's accent through `--ul-accent`, which the page and the
@@ -25,80 +22,9 @@ import { InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./e
 type Entry = Readonly<Record<string, unknown>>
 
 const muted: CSSProperties = { opacity: 0.65 }
-const row: CSSProperties = { display: "flex", justifyContent: "space-between", gap: "1em", alignItems: "baseline" }
-
-function Dot({ items }: { items: ReactNode[] }) {
-  const visible = items.filter((item) => item !== "" && item !== null && item !== undefined && item !== false)
-  return <>{visible.map((item, index) => <span key={index}>{index > 0 ? <span style={{ ...muted, padding: "0 0.35em" }}>·</span> : null}{item}</span>)}</>
-}
-
-function Bullets({ items }: { items: string[] }) {
-  if (!items.length) return null
-  return <ul style={{ margin: "0.3em 0 0", paddingLeft: "1.2em", listStyleType: "disc" }}>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
-}
-
-function Paragraphs({ value }: { value: string }) {
-  if (!value) return null
-  return <>{value.split(/\n\s*\n/).map((paragraph, index) => <p key={index} style={{ margin: "0.3em 0 0", whiteSpace: "pre-line" }}>{paragraph}</p>)}</>
-}
-
-function Technologies({ entry }: { entry: Entry }) {
-  const items = entryList(entry, "technologies")
-  return items.length ? <div style={{ ...muted, fontSize: "0.9em", marginTop: "0.3em" }}>{items.join(", ")}</div> : null
-}
 
 function Placeholder({ label }: { label: string }) {
   return <span style={{ opacity: 0.4, fontStyle: "italic" }}>{label}</span>
-}
-
-function PositionLike({ entry, title, organization, extra }: { entry: Entry; title: string; organization: string; extra?: ReactNode[] }) {
-  const compact = entryVariantOf(entry) === "compact"
-  const location = entryText(entry, "location")
-  const dates = entryDateRange(entry)
-  const name = ENTRY_KIND_DEFINITIONS[entryKindOf(entry)].name
-  const heading = title ? <strong>{title}</strong> : organization ? <strong>{organization}</strong> : <Placeholder label={`Empty ${name.toLowerCase()} — click to fill in`} />
-  return (
-    <>
-      <div style={row}>
-        <div>{compact ? <Dot items={[heading, title ? organization : "", location]} /> : heading}</div>
-        {dates ? <div style={{ ...muted, whiteSpace: "nowrap" }}>{dates}</div> : null}
-      </div>
-      {!compact && (title && organization || location) ? <div><Dot items={[title && organization ? <em>{organization}</em> : "", location]} /></div> : null}
-      {extra?.some(Boolean) ? <div><Dot items={extra} /></div> : null}
-      <Paragraphs value={entryText(entry, "summary")} />
-      <Bullets items={entryList(entry, "bullets")} />
-      <Technologies entry={entry} />
-    </>
-  )
-}
-
-function Contact({ entry }: { entry: Entry }) {
-  const name = entryText(entry, "name")
-  const headline = entryText(entry, "headline")
-  const email = entryText(entry, "email")
-  const details: ReactNode[] = [
-    email,
-    entryText(entry, "phone"),
-    entryText(entry, "location"),
-    ...entryLinks(entry).map((item) => item.label),
-  ]
-  const nameNode = name ? <div style={{ fontSize: "1.8em", fontWeight: 700, lineHeight: 1.15 }}>{name}</div> : <Placeholder label="Your name — click to fill in" />
-  const headlineNode = headline ? <div style={{ ...muted, fontSize: "1.05em" }}>{headline}</div> : null
-  if (entryVariantOf(entry) === "split") {
-    return (
-      <div style={{ ...row, alignItems: "flex-end" }}>
-        <div>{nameNode}{headlineNode}</div>
-        <div style={{ textAlign: "right", fontSize: "0.9em" }}>{details.filter(Boolean).map((item, index) => <div key={index}>{item}</div>)}</div>
-      </div>
-    )
-  }
-  return (
-    <div style={{ textAlign: "center" }}>
-      {nameNode}
-      {headlineNode}
-      <div style={{ fontSize: "0.9em", marginTop: "0.2em" }}><Dot items={details} /></div>
-    </div>
-  )
 }
 
 /** Text with `$…$` spans typeset as math, matching the PDF; `\$` is a dollar sign. */
@@ -116,10 +42,24 @@ function RichText({ value }: { value: string }) {
   return <>{parts}</>
 }
 
-function Problem({ entry, number }: { entry: Entry; number?: number }) {
+function Problem({ entry, number, kit }: { entry: Entry; number?: number; kit: EntryEditKit }) {
   const title = entryText(entry, "title")
   const question = entryText(entry, "question")
   const solution = entryText(entry, "solution")
+  if (kit.editing) {
+    // Edited where it prints: the math shows typeset until its text is clicked.
+    return (
+      <>
+        <div>
+          <strong>Problem{number ? ` ${number}` : ""}{title || kit.shows("title") ? <> ({kit.text(["title"], title, { placeholder: "Title" })})</> : null}.</strong>{" "}
+          {kit.text(["question"], question, { placeholder: "Write the question; $x^2$ is math", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={question} /></span> })}
+        </div>
+        {solution || kit.shows("solution") ? (
+          <div style={{ marginTop: "0.5em" }}><em>Solution.</em> {kit.text(["solution"], solution, { placeholder: "Write the solution", multiline: true, display: <span style={{ whiteSpace: "pre-line" }}><RichText value={solution} /></span> })}</div>
+        ) : null}
+      </>
+    )
+  }
   return (
     <>
       <div style={{ whiteSpace: "pre-line" }}>
@@ -135,48 +75,91 @@ const accent = "var(--ul-accent, currentColor)"
 const rule = "var(--ul-rule, color-mix(in srgb, currentColor 22%, transparent))"
 const keep: CSSProperties = { breakInside: "avoid" }
 
-function Caption({ value }: { value: string }) {
-  return value ? <div style={{ ...muted, fontSize: "0.85em", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "0.6em" }}>{value}</div> : null
+const captionStyle: CSSProperties = { ...muted, fontSize: "0.85em", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "0.6em" }
+
+/** The optional caption above a component block. Shown while editing only once it has text; the hover bar adds one. */
+function Caption({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  const value = entryText(entry, "title")
+  return value ? <div style={captionStyle}>{kit.text(["title"], value, { placeholder: "Caption" })}</div> : null
 }
 
-function Stats({ entry }: { entry: Entry }) {
-  const figures = entryPairs(entry, "figures")
+type PairRow = { row: Record<string, string>; index: number }
+
+/**
+ * The rows of a pairs field. In print, only the filled ones. In the editor,
+ * every stored row (so each field writes to its own place in the list), and
+ * one blank row when there are none, to type into.
+ */
+function pairRows(entry: Entry, field: string, kit: EntryEditKit): PairRow[] {
+  if (!kit.editing) return entryPairs(entry, field).map((row, index) => ({ row, index }))
+  const stored = Array.isArray(entry[field]) ? entry[field] as unknown[] : []
+  const list = stored.length ? stored : [{}]
+  return list.map((item, index) => {
+    const record = item && typeof item === "object" ? item as Record<string, unknown> : {}
+    return { row: Object.fromEntries(Object.entries(record).filter(([, value]) => typeof value === "string")) as Record<string, string>, index }
+  })
+}
+
+/** A pair's text, editable in the editor. */
+function pairText(kit: EntryEditKit, field: string, index: number, key: string, value: string | undefined, placeholder: string, style?: CSSProperties): ReactNode {
+  return kit.text([field, index, key], value ?? "", { placeholder, style })
+}
+
+/** The list's add control under the rows, editor only. */
+function AddRow({ kit, field, label }: { kit: EntryEditKit; field: string; label: string }) {
+  return kit.editing ? <div style={{ marginTop: "0.4em" }}>{kit.add([field], {}, label)}</div> : null
+}
+
+function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  const figures = pairRows(entry, "figures", kit)
   const cards = entryVariantOf(entry) === "cards"
   if (!figures.length) return <Placeholder label="Key figures — click to add numbers" />
   return (
     <div style={keep}>
-      <Caption value={entryText(entry, "title")} />
+      <Caption entry={entry} kit={kit} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: cards ? "0.6em" : 0 }}>
-        {figures.map((figure, index) => (
+        {figures.map(({ row: figure, index }) => (
           <div
             key={index}
-            style={cards
-              ? { flex: "1 1 0", minWidth: "7em", padding: "0.7em 0.9em", borderRadius: "var(--ul-radius, 4px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 8%, transparent))" }
-              : { flex: "1 1 0", minWidth: "7em", padding: "0.1em 1em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1em" : 0 }}
+            style={{
+              position: "relative",
+              ...(cards
+                ? { flex: "1 1 0", minWidth: "7em", padding: "0.7em 0.9em", borderRadius: "var(--ul-radius, 4px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 8%, transparent))" }
+                : { flex: "1 1 0", minWidth: "7em", padding: "0.1em 1em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1em" : 0 }),
+            }}
           >
-            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.1em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums" }}>{figure.value || "—"}</div>
-            {figure.label ? <div style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{figure.label}</div> : null}
+            {kit.editing && figures.length > 1 ? kit.remove(["figures", index], "figure") : null}
+            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.1em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums" }}>
+              {kit.editing ? pairText(kit, "figures", index, "value", figure.value, "42%") : figure.value || "—"}
+            </div>
+            {figure.label || kit.editing ? <div style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
           </div>
         ))}
       </div>
+      <AddRow kit={kit} field="figures" label="Figure" />
     </div>
   )
 }
 
-function Timeline({ entry }: { entry: Entry }) {
-  const milestones = entryPairs(entry, "milestones")
+function Timeline({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  const milestones = pairRows(entry, "milestones", kit)
   if (!milestones.length) return <Placeholder label="Timeline — click to add milestones" />
-  const caption = <Caption value={entryText(entry, "title")} />
+  const caption = <Caption entry={entry} kit={kit} />
+  const date = (item: PairRow) => pairText(kit, "milestones", item.index, "date", item.row.date, "Date")
+  const event = (item: PairRow) => pairText(kit, "milestones", item.index, "event", item.row.event, "Milestone", { whiteSpace: "pre-line" })
+  const remove = (item: PairRow) => kit.editing && milestones.length > 1 ? kit.remove(["milestones", item.index], "milestone") : null
   if (entryVariantOf(entry) === "compact") {
     return (
       <div>
         {caption}
         {milestones.map((item, index) => (
-          <div key={index} style={{ ...keep, display: "flex", gap: "1em", padding: "0.3em 0", borderTop: index > 0 ? `0.5pt solid ${rule}` : undefined }}>
-            <div style={{ flex: "0 0 7.5em", fontWeight: 600, color: accent }}>{item.date}</div>
-            <div style={{ flex: 1, whiteSpace: "pre-line" }}>{item.event}</div>
+          <div key={item.index} style={{ ...keep, position: "relative", display: "flex", gap: "1em", padding: "0.3em 0", borderTop: index > 0 ? `0.5pt solid ${rule}` : undefined }}>
+            {remove(item)}
+            <div style={{ flex: "0 0 7.5em", fontWeight: 600, color: accent }}>{date(item)}</div>
+            <div style={{ flex: 1, whiteSpace: "pre-line" }}>{event(item)}</div>
           </div>
         ))}
+        <AddRow kit={kit} field="milestones" label="Milestone" />
       </div>
     )
   }
@@ -185,34 +168,37 @@ function Timeline({ entry }: { entry: Entry }) {
       {caption}
       <div style={{ position: "relative", marginLeft: "0.35em" }}>
         {milestones.map((item, index) => (
-          <div key={index} style={{ ...keep, position: "relative", paddingLeft: "1.4em", paddingBottom: index < milestones.length - 1 ? "0.8em" : 0 }}>
+          <div key={item.index} style={{ ...keep, position: "relative", paddingLeft: "1.4em", paddingBottom: index < milestones.length - 1 ? "0.8em" : 0 }}>
             {/* The line runs from this dot's center to the next one's. */}
             {index < milestones.length - 1 ? <span style={{ position: "absolute", left: 0, top: "0.62em", bottom: "-0.62em", width: "1.5pt", marginLeft: "-0.75pt", background: accent }} /> : null}
             <span style={{ position: "absolute", left: "-0.325em", top: "0.3em", width: "0.65em", height: "0.65em", borderRadius: "50%", background: accent }} />
-            <div style={{ fontSize: "0.85em", fontWeight: 600, color: accent, lineHeight: 1.3 }}>{item.date}</div>
-            <div style={{ whiteSpace: "pre-line" }}>{item.event}</div>
+            {remove(item)}
+            <div style={{ fontSize: "0.85em", fontWeight: 600, color: accent, lineHeight: 1.3 }}>{date(item)}</div>
+            <div style={{ whiteSpace: "pre-line" }}>{event(item)}</div>
           </div>
         ))}
       </div>
+      <AddRow kit={kit} field="milestones" label="Milestone" />
     </div>
   )
 }
 
-const MEMO_ROWS = [["to", "To"], ["from", "From"], ["cc", "Cc"], ["date", "Date"], ["subject", "Subject"]] as const
+const MEMO_ROWS = [["to", "To", "All staff"], ["from", "From", "Your name"], ["cc", "Cc", ""], ["date", "Date", "Date"], ["subject", "Subject", "Subject"]] as const
 
-function Memo({ entry }: { entry: Entry }) {
-  const rows = MEMO_ROWS.filter(([key]) => entryText(entry, key))
+function Memo({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  // While editing, the rows a memo needs show even when empty; Cc only once it is filled in.
+  const rows = MEMO_ROWS.filter(([key]) => entryText(entry, key) || (kit.editing && key !== "cc"))
   const heading = entryText(entry, "title")
   const boxed = entryVariantOf(entry) === "boxed"
   if (!rows.length && !heading) return <Placeholder label="Memo header — click to fill in" />
   return (
     <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid currentColor" }) }}>
-      {heading ? <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{heading}</div> : null}
+      {heading || kit.editing ? <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
       <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "1.2em", rowGap: "0.2em" }}>
-        {rows.map(([key, label]) => (
+        {rows.map(([key, label, placeholder]) => (
           <div key={key} style={{ display: "contents" }}>
             <div style={{ fontWeight: 700 }}>{label}:</div>
-            <div style={key === "subject" ? { fontWeight: 600 } : undefined}>{entryText(entry, key)}</div>
+            <div style={key === "subject" ? { fontWeight: 600 } : undefined}>{kit.text([key], entryText(entry, key), { placeholder })}</div>
           </div>
         ))}
       </div>
@@ -220,27 +206,40 @@ function Memo({ entry }: { entry: Entry }) {
   )
 }
 
-function Signatures({ entry }: { entry: Entry }) {
-  const signers = entryPairs(entry, "signers")
+const signatureImage: CSSProperties = { display: "block", maxWidth: "min(100%, 16em)", maxHeight: "3.4em", objectFit: "contain", objectPosition: "left bottom" }
+
+function Signatures({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  // Print keeps a signer who has only an image; the editor lists every stored row.
+  const signers = kit.editing
+    ? pairRows(entry, "signers", kit)
+    : entrySigners(entry).map((row, index) => ({ row: { ...row } as Record<string, string>, index }))
   const stacked = entryVariantOf(entry) === "stacked"
   const dateLine = entry.dateLine === true
-  const rows = signers.length ? signers : [{ name: "", role: "" }]
+  const shown = signers.length ? signers : [{ row: { name: "", role: "" } as Record<string, string>, index: 0 }]
   const line: CSSProperties = { borderTop: "0.75pt solid currentColor", paddingTop: "0.3em" }
   return (
     <div style={keep}>
-      <Caption value={entryText(entry, "title")} />
+      <Caption entry={entry} kit={kit} />
       <div style={{ display: "flex", flexWrap: "wrap", columnGap: "2.5em", rowGap: "1.6em", flexDirection: stacked ? "column" : "row" }}>
-        {rows.map((signer, index) => (
-          <div key={index} style={{ flex: stacked ? "none" : "1 1 0", minWidth: "12em", width: stacked ? "60%" : undefined }}>
-            <div style={{ height: "2.8em" }} />
+        {shown.map(({ row: signer, index }) => (
+          <div key={index} style={{ position: "relative", flex: stacked ? "none" : "1 1 0", minWidth: "12em", width: stacked ? "60%" : undefined }}>
+            {/* The remove control sits in the signer's top-right corner: the usual spot, left of the row, is the block's drag handle for the first signer. */}
+            {kit.editing && shown.length > 1 ? <div style={{ position: "absolute", top: 0, right: 0, width: 0, zIndex: 1 }}>{kit.remove(["signers", index], "signer")}</div> : null}
+            {/* The signature sits on the line, rising into the space above it as a handwritten one would. */}
+            <div style={{ height: "2.8em", display: "flex", alignItems: "flex-end" }}>
+              {kit.image(["signers", index, "image"], signer.image, { label: "signature image", style: signatureImage })}
+            </div>
             <div style={line}>
-              {signer.name ? <div style={{ fontWeight: 600 }}>{signer.name}</div> : <Placeholder label="Signature — click to add signers" />}
-              {signer.role ? <div style={{ ...muted, fontSize: "0.9em" }}>{signer.role}</div> : null}
+              {kit.editing
+                ? <div style={{ fontWeight: 600 }}>{pairText(kit, "signers", index, "name", signer.name, "Name")}</div>
+                : signer.name ? <div style={{ fontWeight: 600 }}>{signer.name}</div> : signer.image ? null : <Placeholder label="Signature — click to add signers" />}
+              {signer.role || kit.editing ? <div style={{ ...muted, fontSize: "0.9em" }}>{pairText(kit, "signers", index, "role", signer.role, "Title")}</div> : null}
             </div>
             {dateLine ? <div style={{ ...line, marginTop: "1.8em", width: "60%", ...muted, fontSize: "0.9em" }}>Date</div> : null}
           </div>
         ))}
       </div>
+      <AddRow kit={kit} field="signers" label="Signer" />
     </div>
   )
 }
@@ -267,15 +266,11 @@ export function EntryPreview({ entry, problemNumber, edit = STATIC_EDIT_KIT }: {
   const style: CSSProperties = boxed ? { border: "1px solid color-mix(in srgb, currentColor 30%, transparent)", borderRadius: 4, padding: "0.7em 0.9em" } : {}
   let body: ReactNode
   switch (kind) {
-    case "experience": body = <PositionLike entry={entry} title={entryText(entry, "role")} organization={entryText(entry, "organization")} />; break
-    case "education": body = <PositionLike entry={entry} title={entryText(entry, "school")} organization={[entryText(entry, "degree"), entryText(entry, "field")].filter(Boolean).join(", ")} extra={[entryText(entry, "grade"), entryText(entry, "honors")]} />; break
-    case "project": body = <PositionLike entry={entry} title={entryText(entry, "name")} organization={entryText(entry, "role")} />; break
-    case "contact": body = <Contact entry={entry} />; break
-    case "problem": body = <Problem entry={entry} number={problemNumber} />; break
-    case "stats": body = <Stats entry={entry} />; break
-    case "timeline": body = <Timeline entry={entry} />; break
-    case "memo": body = <Memo entry={entry} />; break
-    case "signature": body = <Signatures entry={entry} />; break
+    case "problem": body = <Problem entry={entry} number={problemNumber} kit={edit} />; break
+    case "stats": body = <Stats entry={entry} kit={edit} />; break
+    case "timeline": body = <Timeline entry={entry} kit={edit} />; break
+    case "memo": body = <Memo entry={entry} kit={edit} />; break
+    case "signature": body = <Signatures entry={entry} kit={edit} />; break
     case "resume": body = <ResumePage entry={entry} kit={edit} />; break
     case "invoice": body = <InvoicePage entry={entry} kit={edit} />; break
   }

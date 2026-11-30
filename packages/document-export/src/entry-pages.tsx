@@ -18,12 +18,19 @@ export interface EditTextOptions {
   onEnter?: () => void
   /** Backspace in an empty list item: remove it. */
   onEmptyBackspace?: () => void
+  /** Shown in place of the text while it is not being edited (typeset math); clicking it edits the text. */
+  display?: ReactNode
 }
 
 export interface EntryEditKit {
   readonly editing: boolean
   /** The text at `path`, editable in the editor. */
   text(path: EditPath, value: string, options?: EditTextOptions): ReactNode
+  /**
+   * An image stored as a data URL at `path`: in print the image, in the editor
+   * the image (click to replace, with a remove control) or a control to choose one.
+   */
+  image(path: EditPath, value: string | undefined, options: { label: string; style?: CSSProperties }): ReactNode
   /** A button that appends `item` to the list at `path` (editor only). */
   add(path: EditPath, item: unknown, label: string): ReactNode
   /** A control that removes the list item at `path` (editor only). */
@@ -31,16 +38,20 @@ export interface EntryEditKit {
   /** Insert `item` at `index` of the list at `path` and put the caret in `focus` (a path inside it). */
   insert(path: EditPath, index: number, item: unknown, focus?: EditPath): void
   removeAt(path: EditPath): void
+  /** Whether an empty optional field was asked for (the hover bar's "+ Solution"), so it shows to be typed into. */
+  shows(key: string): boolean
 }
 
 /** The kit for print and static HTML: text as is, empty text and controls omitted. */
 export const STATIC_EDIT_KIT: EntryEditKit = {
   editing: false,
   text: (_path, value, options) => (value ? (options?.style ? <span style={options.style}>{value}</span> : value) : null),
+  image: (_path, value, options) => (value ? <img src={value} alt="" style={options.style} /> : null),
   add: () => null,
   remove: () => null,
   insert: () => undefined,
   removeAt: () => undefined,
+  shows: () => false,
 }
 
 type Entry = Readonly<Record<string, unknown>>

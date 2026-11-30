@@ -80,8 +80,8 @@ watch the edits arrive.
 Agents write structure, not styling. Colors, fonts, font sizes and line
 spacing an agent puts on text or blocks are dropped from its writes (a
 warning says so), as are hex chart colors and blank-paragraph spacers. The
-look comes from the document's style, which you pick in the editor's Style tab
-or with 'styles apply'. Writes also warn the agent about skipped heading levels, walls of
+look comes from the document's settings, which you set in the editor's Document tab
+or with an updatePublishing operation. Writes also warn the agent about skipped heading levels, walls of
 text, literal HTML and overloaded charts, and 'underleaf check' lists every
 design-* warning in a document. Styling you add yourself in the editor is kept.`,
   },
@@ -257,17 +257,21 @@ to learn it is to read a document you made in the editor.`,
   {
     id: "layout",
     title: "Page setup, variables and templates",
-    summary: "Presets, publishing settings, fonts and templates",
+    summary: "The look, publishing settings, fonts and templates",
     body: `
-  underleaf styles list
-  underleaf styles apply --target <t> --style humanities <revision flags>
-A style sets the look: typefaces, text size, line spacing and color:
-classic, humanities, report, memo, spec, editorial, plus any you saved in the
-editor (user:<id>). Paper size, the title block, header and footer text and the
-watermark stay with the document. Page layout is set on its own with
-'publishing set': columns 2 for a two-column paper, chapterBreaks true to
-start each h1 on a new page, lineSpacing 1 for double spacing.
-'presets apply' also takes compact, normal or wide to change only the margins.
+There are no styles to apply: the look is a set of document settings, the
+same ones the editor's Document tab shows. Change a few with an updatePublishing
+operation ('document apply'):
+  {"name": "updatePublishing", "args": {"style": {"accent": "#7f1d1d",
+    "headingColor": "accent", "tableStyle": "striped"}, "fontSize": 12}}
+'style' takes accent (#rrggbb), bodyFont and headingFont (ids from 'fonts
+list'), typeScale (compact, standard, expressive), headingWeight (regular,
+bold), headingColor (ink, accent), headingStyle (plain, rule), spacing (tight,
+normal, airy), tableStyle (minimal, lined, striped, grid), corners (square,
+soft, round) and surface (white, ivory, mist). Page layout sits beside it:
+margin (compact, normal, wide), columns 2 for a two-column paper,
+chapterBreaks true to start each h1 on a new page, lineSpacing 1 for double
+spacing.
 
   underleaf publishing get --target <t>
   underleaf publishing set --target <t> --publishing settings.json <revision flags>
@@ -356,8 +360,8 @@ Markdown from Claude Docs or a chat tool imports with its tables, nested lists,
 code, images and footnotes. Math written as $x$, $$x$$, \\(x\\) or \\[x\\]
 becomes equations, and "$5 and $10" stays text. A Word file imports headings,
 bold and italic, links, nested lists, tables, images, footnotes and Word
-equations. The result of 'import commit' has a nextSteps list: choose a style
-with 'styles apply', then run
+equations. The result of 'import commit' has a nextSteps list: set the look
+with an updatePublishing operation, then run
 'underleaf check --target <t> --against generic-article' to see what is left.`,
   },
   {

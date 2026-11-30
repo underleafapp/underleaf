@@ -8,6 +8,7 @@ import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
 import { FunctionGraph, Plus, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
+import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartNumberInput } from './chart-number-input';
 import { PlotPreview } from './plot-preview';
 import { FigureCaption } from './figure-caption';
@@ -74,6 +75,7 @@ function PlotElementBase({
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
   const [isEditing, setIsEditing] = React.useState(false);
+  const figureRef = React.useRef<HTMLElement>(null);
 
   const model = normalizePlotData(element);
   const functions: PlotFunction[] = model.functions;
@@ -111,30 +113,13 @@ function PlotElementBase({
       }}
       {...props}
     >
-      <figure className="group/plot group relative m-0 w-full cursor-default" contentEditable={false}>
+      <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
         <Resizable align={align} className="group" options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}>
           <ResizeHandle className={mediaResizeHandleVariants({ direction: 'left' })} options={{ direction: 'left' }} />
           <div className="w-full">
             {!readOnly && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={isEditing ? 'Hide functions' : 'Edit functions'}
-                aria-pressed={isEditing}
-                title={isEditing ? 'Hide functions' : 'Edit functions'}
-                data-underleaf-ui
-                data-plate-prevent-deselect
-                data-plate-prevent-unselect
-                onClick={() => setIsEditing((editing) => !editing)}
-                className={cn('absolute right-1 top-1 z-10 size-7 rounded-md bg-background/85 text-muted-foreground backdrop-blur-sm transition-opacity duration-150 hover:bg-muted hover:text-foreground', !isEditing && 'opacity-0 focus-visible:opacity-100 group-hover/plot:opacity-100 max-md:opacity-100')}
-              >
-                <FunctionGraph className="size-4" />
-              </Button>
-            )}
-
-            {isEditing && !readOnly && (
-              <div className="mb-3 space-y-2 text-xs" data-underleaf-ui>
+              <BlockEditorPopover open={isEditing} onOpenChange={setIsEditing} label="Edit functions" icon={<FunctionGraph />} anchor={figureRef}>
+                <div className="space-y-2">
                 {functions.map((fn, index) => (
                   <div key={index}>
                     <div className="flex items-center gap-2">
@@ -185,7 +170,8 @@ function PlotElementBase({
                 <p className="text-muted-foreground">
                   Write a function of x: <span className="font-mono">x^2 - 3x</span>, <span className="font-mono">2sin(x)</span>, <span className="font-mono">e^(-x)</span>, <span className="font-mono">sqrt(|x|)</span>, <span className="font-mono">ln(x)</span>.
                 </p>
-              </div>
+                </div>
+              </BlockEditorPopover>
             )}
 
             <PlotPreview element={element} />

@@ -31,7 +31,7 @@ function imageType(file: File): string {
  * The picked file as the data URL stored in `coverPage.logo`. Raster images are
  * scaled down (PNG stays PNG, so transparency survives); SVG and GIF are kept as they are.
  */
-export async function coverLogoFromFile(source: File): Promise<string> {
+export async function coverLogoFromFile(source: File, noun = "logo"): Promise<string> {
   const picked = await convertHeicToJpeg(source)
   const type = imageType(picked)
   const file = type === picked.type ? picked : new File([picked], picked.name, { type })
@@ -39,9 +39,9 @@ export async function coverLogoFromFile(source: File): Promise<string> {
     ? await compressImage(file, { maxWidth: LOGO_MAX_PIXELS, quality: 0.9, format: type })
     : file
   const url = await readAsDataUrl(scaled)
-  if (url.length > COVER_LOGO_MAX_LENGTH) throw new Error("That image is too large for a logo. Try one under 3 MB.")
+  if (url.length > COVER_LOGO_MAX_LENGTH) throw new Error(`That image is too large for a ${noun}. Try one under 3 MB.`)
   const logo = safeCoverLogo(url)
-  if (!logo) throw new Error("Use a PNG, JPEG, WebP, GIF or SVG image for the logo.")
+  if (!logo) throw new Error(`Use a PNG, JPEG, WebP, GIF or SVG image for the ${noun}.`)
   return logo
 }
 

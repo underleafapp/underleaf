@@ -2,19 +2,19 @@ import { z } from "zod"
 
 /**
  * Record blocks ("entries"): content that is a set of named fields rather
- * than flowing prose, such as a resume position, a degree, a project, a
- * contact header or a homework problem, and the components that give a printed
+ * than flowing prose, such as a homework problem, the whole-page resume and
+ * invoice, and the components that give a printed
  * report or letter its shape: key figures, a timeline, a memo header and
  * signature lines. One element type, `entry`, carries a
- * `kind` that picks the fields, the editor card and the PDF layout, so a new
+ * `kind` that picks the fields and the PDF layout, so a new
  * kind is data here plus a renderer, not new wiring through every layer.
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["experience", "education", "project", "contact", "problem", "stats", "timeline", "memo", "signature", "resume", "invoice"] as const
+export const ENTRY_KINDS = ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice"] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
-export type EntryFieldInput = "text" | "multiline" | "list" | "links" | "toggle" | "pairs"
+export type EntryFieldInput = "text" | "multiline" | "toggle" | "pairs"
 
 /** One half of a `pairs` row: the stored key and how the edit card labels it. */
 export interface EntryPairPart {
@@ -44,95 +44,13 @@ export interface EntryKindDefinition {
   /** The field shown as the entry's title in outlines. */
   readonly titleField: string
   readonly example: Readonly<Record<string, unknown>>
-  /** Edited in place on the page (click the text and type) rather than in a form card. */
-  readonly inPlace?: boolean
   /** Fills a whole page: inserted on a page of its own, with a page break before it when the document has content. */
   readonly page?: boolean
-  /** Kept so older documents render, but not offered in menus or the agent guide. */
-  readonly retired?: boolean
   /** What a new block starts with; empty fields show their placeholder. */
   readonly starter?: Readonly<Record<string, unknown>>
 }
 
-const DATES: readonly EntryFieldDefinition[] = [
-  { key: "startDate", label: "Start", input: "text", placeholder: "Jan 2024", half: true },
-  { key: "endDate", label: "End", input: "text", placeholder: "Present", half: true },
-]
-
 export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinition>> = Object.freeze({
-  experience: {
-    kind: "experience",
-    retired: true,
-    name: "Experience",
-    description: "A job or role: title, organization, dates, bullet points.",
-    variants: ["standard", "compact"],
-    titleField: "role",
-    fields: [
-      { key: "role", label: "Role", input: "text", placeholder: "Software Engineer", half: true },
-      { key: "organization", label: "Organization", input: "text", placeholder: "Acme Corp", half: true },
-      { key: "location", label: "Location", input: "text", placeholder: "Remote", half: true },
-      { key: "current", label: "Current role", input: "toggle", half: true },
-      ...DATES,
-      { key: "summary", label: "Summary", input: "multiline", placeholder: "One or two sentences about the role" },
-      { key: "bullets", label: "Highlights", input: "list", placeholder: "Shipped …" },
-      { key: "technologies", label: "Technologies", input: "list", placeholder: "TypeScript" },
-    ],
-    example: { kind: "experience", role: "Software Engineer", organization: "Acme Corp", location: "Remote", startDate: "Jan 2024", endDate: "Present", current: true, bullets: ["Cut build time by 40%"], technologies: ["TypeScript", "Postgres"] },
-  },
-  education: {
-    kind: "education",
-    retired: true,
-    name: "Education",
-    description: "A degree or course of study: school, degree, dates, grades.",
-    variants: ["standard", "compact"],
-    titleField: "school",
-    fields: [
-      { key: "school", label: "School", input: "text", placeholder: "University of Somewhere", half: true },
-      { key: "degree", label: "Degree", input: "text", placeholder: "B.Sc.", half: true },
-      { key: "field", label: "Field", input: "text", placeholder: "Computer Science", half: true },
-      { key: "location", label: "Location", input: "text", half: true },
-      ...DATES,
-      { key: "grade", label: "Grade", input: "text", placeholder: "GPA 3.9/4.0", half: true },
-      { key: "honors", label: "Honors", input: "text", placeholder: "Dean's list", half: true },
-      { key: "bullets", label: "Details", input: "list", placeholder: "Relevant coursework: …" },
-    ],
-    example: { kind: "education", school: "University of Somewhere", degree: "B.Sc.", field: "Computer Science", startDate: "2020", endDate: "2024", grade: "GPA 3.9/4.0" },
-  },
-  project: {
-    kind: "project",
-    retired: true,
-    name: "Project",
-    description: "A project: name, link, dates, what it does, technologies.",
-    variants: ["standard", "compact"],
-    titleField: "name",
-    fields: [
-      { key: "name", label: "Name", input: "text", placeholder: "Underleaf", half: true },
-      { key: "role", label: "Role", input: "text", placeholder: "Creator", half: true },
-      { key: "url", label: "Link", input: "text", placeholder: "https://…" },
-      ...DATES,
-      { key: "summary", label: "Summary", input: "multiline" },
-      { key: "bullets", label: "Highlights", input: "list" },
-      { key: "technologies", label: "Technologies", input: "list" },
-    ],
-    example: { kind: "project", name: "Underleaf", url: "https://underleaf.xyz", summary: "An agent-native document editor.", technologies: ["TypeScript", "React"] },
-  },
-  contact: {
-    kind: "contact",
-    retired: true,
-    name: "Contact header",
-    description: "A resume header: name, headline, email, phone, location, links.",
-    variants: ["centered", "split"],
-    titleField: "name",
-    fields: [
-      { key: "name", label: "Name", input: "text", placeholder: "Jane Doe", half: true },
-      { key: "headline", label: "Headline", input: "text", placeholder: "Software Engineer", half: true },
-      { key: "email", label: "Email", input: "text", placeholder: "jane@example.com", half: true },
-      { key: "phone", label: "Phone", input: "text", half: true },
-      { key: "location", label: "Location", input: "text", half: true },
-      { key: "links", label: "Links", input: "links" },
-    ],
-    example: { kind: "contact", name: "Jane Doe", headline: "Software Engineer", email: "jane@example.com", location: "Berlin", links: [{ label: "GitHub", url: "https://github.com/jane" }] },
-  },
   problem: {
     kind: "problem",
     name: "Problem",
@@ -189,7 +107,7 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
   signature: {
     kind: "signature",
     name: "Signatures",
-    description: "Lines to sign on, each with the signer's name and title underneath, side by side.",
+    description: "Lines to sign on, each with the signer's name and title underneath and, optionally, a signature image on the line, side by side.",
     variants: ["side-by-side", "stacked"],
     titleField: "title",
     fields: [
@@ -206,7 +124,6 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
     variants: ["classic"],
     titleField: "name",
     fields: [],
-    inPlace: true,
     page: true,
     starter: {
       kind: "resume",
@@ -235,7 +152,6 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
     variants: ["standard"],
     titleField: "number",
     fields: [],
-    inPlace: true,
     page: true,
     starter: { kind: "invoice", title: "Invoice", currency: "$", items: [{}] },
     example: {
@@ -252,7 +168,7 @@ export function isEntryKind(value: unknown): value is EntryKind {
 }
 
 export function entryKindOf(node: Readonly<Record<string, unknown>>): EntryKind {
-  return isEntryKind(node.kind) ? node.kind : "experience"
+  return isEntryKind(node.kind) ? node.kind : "problem"
 }
 
 export function entryVariantOf(node: Readonly<Record<string, unknown>>): string {
@@ -263,25 +179,6 @@ export function entryVariantOf(node: Readonly<Record<string, unknown>>): string 
 export function entryText(node: Readonly<Record<string, unknown>>, key: string): string {
   const value = node[key]
   return typeof value === "string" ? value.trim() : ""
-}
-
-export function entryList(node: Readonly<Record<string, unknown>>, key: string): string[] {
-  const value = node[key]
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim()) : []
-}
-
-export interface EntryLink { label: string; url: string }
-
-export function entryLinks(node: Readonly<Record<string, unknown>>): EntryLink[] {
-  const value = node.links
-  if (!Array.isArray(value)) return []
-  return value.flatMap((item) => {
-    if (!item || typeof item !== "object") return []
-    const { label, url } = item as Record<string, unknown>
-    const cleanUrl = typeof url === "string" ? url.trim() : ""
-    const cleanLabel = typeof label === "string" ? label.trim() : ""
-    return cleanUrl || cleanLabel ? [{ label: cleanLabel || cleanUrl, url: cleanUrl }] : []
-  })
 }
 
 /** The rows of a `pairs` field, each as `{[key]: text}` with both halves trimmed; rows with both halves empty are dropped. */
@@ -299,14 +196,6 @@ export function entryPairs(node: Readonly<Record<string, unknown>>, field: strin
   })
 }
 
-/** "Jan 2024 – Present"; an entry marked current with no end date reads "– Present". */
-export function entryDateRange(node: Readonly<Record<string, unknown>>): string {
-  const start = entryText(node, "startDate")
-  const end = entryText(node, "endDate") || (node.current === true ? "Present" : "")
-  if (start && end) return `${start} – ${end}`
-  return start || end
-}
-
 /** Short label for outlines and change lists: "Experience: Software Engineer". */
 export function entryTitle(node: Readonly<Record<string, unknown>>): string {
   const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)]
@@ -315,6 +204,33 @@ export function entryTitle(node: Readonly<Record<string, unknown>>): string {
     || (definition.kind === "problem" ? entryText(node, "question").slice(0, 60) : "")
     || (firstPair?.pair ? Object.values(entryPairs(node, firstPair.key)[0] ?? {}).find(Boolean) ?? "" : "")
   return title ? `${definition.name}: ${title}` : definition.name
+}
+
+/**
+ * A signer's signature image is stored in the block as a data URL, because the
+ * PDF is printed with every network request blocked. Anything else is dropped.
+ */
+export const SIGNATURE_IMAGE_MAX_LENGTH = 4_000_000
+const SIGNATURE_IMAGE_RE = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+
+export function safeSignatureImage(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= SIGNATURE_IMAGE_MAX_LENGTH && SIGNATURE_IMAGE_RE.test(value) ? value : undefined
+}
+
+export interface EntrySigner { name: string; role: string; image?: string }
+
+/** The signers of a signature block, trimmed; a signer with no name, title or image is dropped. */
+export function entrySigners(node: Readonly<Record<string, unknown>>): EntrySigner[] {
+  const value = node.signers
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return []
+    const record = item as Record<string, unknown>
+    const name = typeof record.name === "string" ? record.name.trim() : ""
+    const role = typeof record.role === "string" ? record.role.trim() : ""
+    const image = safeSignatureImage(record.image)
+    return name || role || image ? [{ name, role, ...(image ? { image } : {}) }] : []
+  })
 }
 
 const SHORT = z.string().max(500)
@@ -327,16 +243,12 @@ export const ENTRY_LINK_SCHEMA = z.object({ label: z.string().max(200), url: z.s
 export const ENTRY_FIELD_SCHEMAS = {
   kind: z.enum(ENTRY_KINDS),
   variant: z.string().max(40),
-  role: SHORT, organization: SHORT, location: SHORT, current: z.boolean(),
-  startDate: SHORT, endDate: SHORT, summary: LONG, bullets: LIST, technologies: LIST,
-  school: SHORT, degree: SHORT, field: SHORT, grade: SHORT, honors: SHORT,
-  name: SHORT, url: SHORT,
-  headline: SHORT, email: SHORT, phone: SHORT, links: z.array(ENTRY_LINK_SCHEMA).max(20),
+  name: SHORT, links: z.array(ENTRY_LINK_SCHEMA).max(20),
   title: SHORT, question: LONG, solution: LONG,
   figures: z.array(z.object({ value: SHORT.optional(), label: SHORT.optional() }).strict()).max(12),
   milestones: z.array(z.object({ date: SHORT.optional(), event: z.string().max(2000).optional() }).strict()).max(60),
   to: SHORT, from: z.string().max(2000), cc: SHORT, date: SHORT, subject: SHORT,
-  signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional() }).strict()).max(8),
+  signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional(), image: z.string().max(SIGNATURE_IMAGE_MAX_LENGTH).regex(SIGNATURE_IMAGE_RE, "A signature image must be a PNG, JPEG, WebP, GIF or SVG data URL").optional() }).strict()).max(8),
   dateLine: z.boolean(),
   sections: z.array(z.object({
     title: SHORT.optional(),
@@ -357,6 +269,3 @@ export function createEntryNode(kind: EntryKind): Record<string, unknown> {
   const starter = ENTRY_KIND_DEFINITIONS[kind].starter
   return { type: "entry", ...(starter ? structuredClone(starter) : {}), kind, children: [{ text: "" }] }
 }
-
-/** The kinds offered in menus and to agents; retired ones only keep older documents rendering. */
-export const CURRENT_ENTRY_KINDS: readonly EntryKind[] = ENTRY_KINDS.filter((kind) => ENTRY_KIND_DEFINITIONS[kind].retired !== true)

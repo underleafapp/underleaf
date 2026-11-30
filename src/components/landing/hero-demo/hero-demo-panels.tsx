@@ -20,21 +20,21 @@ import {
 import { useEffect, useState, type ReactNode, type RefObject } from "react"
 
 // The side panel's other tabs for the landing hero, once a visitor takes over
-// the demo. Each is a small, working stand-in for the real tab: Style and Page
-// restyle the page in the demo, Format runs on the selection, Info counts the
-// page as it stands.
+// the demo. Each is a small, working stand-in for the real tab: Document sets
+// the typeface and page, Block runs on the selection, Info counts the page as
+// it stands.
 
-export const TABS = ["Agent", "Insert", "Format", "Style", "Page", "Info"] as const
+export const TABS = ["Agent", "Insert", "Block", "Document", "Info"] as const
 export type Tab = (typeof TABS)[number]
 
 export type Look = { style: "paper" | "report" | "classic"; columns: 1 | 2; paper: "A4" | "Letter"; align: "left" | "justify" }
 
 export const DEFAULT_LOOK: Look = { style: "paper", columns: 1, paper: "A4", align: "left" }
 
-const STYLES: Array<{ id: Look["style"]; name: string; note: string; font: string }> = [
-  { id: "paper", name: "Paper", note: "Source Serif headings", font: '"Source Serif 4 Variable", Georgia, serif' },
-  { id: "report", name: "Report", note: "Inter throughout", font: '"Inter Variable", "Inter", system-ui, sans-serif' },
-  { id: "classic", name: "Classic", note: "EB Garamond", font: '"EB Garamond Variable", "EB Garamond", Georgia, serif' },
+const TYPEFACES: Array<{ id: Look["style"]; name: string; font: string }> = [
+  { id: "paper", name: "Source Serif", font: '"Source Serif 4 Variable", Georgia, serif' },
+  { id: "report", name: "Inter", font: '"Inter Variable", "Inter", system-ui, sans-serif' },
+  { id: "classic", name: "Garamond", font: '"EB Garamond Variable", "EB Garamond", Georgia, serif' },
 ]
 
 const BLOCKS: Array<[string, ReactNode]> = [
@@ -111,7 +111,7 @@ export function TabPanel({ tab, look, onLook, docRef }: { tab: Exclude<Tab, "Age
       </div>
     )
   }
-  if (tab === "Format") {
+  if (tab === "Block") {
     return (
       <div className="uh-pane">
         <p className="uh-hint">Select text on the page, then:</p>
@@ -134,24 +134,16 @@ export function TabPanel({ tab, look, onLook, docRef }: { tab: Exclude<Tab, "Age
       </div>
     )
   }
-  if (tab === "Style") {
+  if (tab === "Document") {
     return (
       <div className="uh-pane">
-        {STYLES.map((style) => (
-          <button key={style.id} type="button" className="uh-style" data-on={look.style === style.id || undefined} onClick={() => onLook({ ...look, style: style.id })}>
-            <span className="uh-style-aa" style={{ fontFamily: style.font }}>Aa</span>
-            <span>
-              <b>{style.name}</b>
-              <small>{style.note}</small>
-            </span>
-          </button>
-        ))}
-      </div>
-    )
-  }
-  if (tab === "Page") {
-    return (
-      <div className="uh-pane">
+        <Row label="Typeface">
+          <Segmented
+            value={look.style}
+            options={TYPEFACES.map((face) => [face.id, <span key={face.id} style={{ fontFamily: face.font }}>{face.name}</span>])}
+            onChange={(style) => onLook({ ...look, style })}
+          />
+        </Row>
         <Row label="Paper">
           <Segmented value={look.paper} options={[["A4", "A4"], ["Letter", "Letter"]]} onChange={(paper) => onLook({ ...look, paper })} />
         </Row>
@@ -167,5 +159,5 @@ export function TabPanel({ tab, look, onLook, docRef }: { tab: Exclude<Tab, "Age
 }
 
 export function lookFont(look: Look) {
-  return STYLES.find((style) => style.id === look.style)!.font
+  return TYPEFACES.find((face) => face.id === look.style)!.font
 }

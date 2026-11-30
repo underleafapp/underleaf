@@ -1,10 +1,8 @@
 import { DOCUMENT_TARGET_KIND_SCHEMA, type DocumentTarget } from "@underleaf/contracts/agent/targets"
-import { applyPublishingPreset } from "@underleaf/application-core/presets"
-import { listStyles, savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
 import { spawn } from "node:child_process"
 import type { CliCommandHandler } from "../context"
 import { flagBoolean, flagValue, requiredFlag } from "../arguments"
-import { operationId, parseDocumentTarget, parseRevisionExpectation } from "../helpers"
+import { parseDocumentTarget } from "../helpers"
 
 export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
   capabilities: async ({ runtime, args }) => {
@@ -15,26 +13,6 @@ export const systemCommands: Readonly<Record<string, CliCommandHandler>> = {
     return runtime.discovery.capabilities({ targetKinds: [parsed.data] })
   },
   "fonts list": async ({ runtime }) => runtime.discovery.fonts(),
-  "presets list": async ({ runtime }) => runtime.discovery.presets(),
-  "presets apply": async ({ runtime, actor, args, signal }) => {
-    const target = parseDocumentTarget(args)
-    return applyPublishingPreset(runtime.operations, {
-      target,
-      presetId: requiredFlag(args, "preset"),
-      expectedRevision: parseRevisionExpectation(args, target),
-      operationId: operationId(args),
-    }, actor, signal, savedStyleResolver())
-  },
-  "styles list": async () => listStyles(),
-  "styles apply": async ({ runtime, actor, args, signal }) => {
-    const target = parseDocumentTarget(args)
-    return applyPublishingPreset(runtime.operations, {
-      target,
-      presetId: requiredFlag(args, "style"),
-      expectedRevision: parseRevisionExpectation(args, target),
-      operationId: operationId(args),
-    }, actor, signal, savedStyleResolver())
-  },
   "formats list": async ({ runtime }) => runtime.discovery.formats(),
   "schemas get": async ({ runtime, args }) => {
     const nodeType = requiredFlag(args, "node-type")

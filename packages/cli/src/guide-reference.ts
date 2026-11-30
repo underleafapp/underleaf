@@ -83,10 +83,10 @@ TOOLS
 Each tool takes an 'action'. underleaf_read holds every read-only action (documents,
 history, templates, jobs, fonts, schemas); the others write:
   underleaf_document   create, rename, duplicate, star, trash, restore, delete, open, close_session
-  underleaf_apply      operations, set_publishing, set_variables, apply_preset
+  underleaf_apply      operations, set_publishing, set_variables
   underleaf_render     start a render or export
   underleaf_history    snapshot, restore, undo
-  underleaf_describe   capabilities, operation and node schemas, fonts, formats, presets
+  underleaf_describe   capabilities, operation and node schemas, fonts, formats
   underleaf_asset, underleaf_template, underleaf_import, underleaf_job,
   underleaf_artifact   (not in core)
 
@@ -155,8 +155,6 @@ DISCOVERY
   underleaf schemas get --node-type table     Exact properties of one block type.
   underleaf fonts list                        Bundled fonts (use their IDs in publishing).
   underleaf formats list                      Render formats and their options.
-  underleaf presets list                      Margin presets and styles.
-  underleaf styles list                       Styles, built-in and saved.
 
 TARGETS
 

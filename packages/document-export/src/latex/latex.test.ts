@@ -413,11 +413,11 @@ describe("front matter and layout", () => {
 describe("nodes with no LaTeX form", () => {
   it("leaves a visible comment and a diagnostic naming the block", () => {
     const result = latex([
-      { id: "ent", type: "entry", kind: "education", children: [text("")] },
+      { id: "ent", type: "entry", kind: "memo", children: [text("")] },
       { id: "vid", type: "video", url: "https://example.org/v.mp4", children: [text("")] },
       { id: "odd", type: "mystery", children: [text("")] },
     ])
-    expect(body(result)).toContain("% UNDERLEAF: Record block (education) (block ent) omitted")
+    expect(body(result)).toContain("% UNDERLEAF: Record block (memo) (block ent) omitted")
     expect(body(result)).toContain("% UNDERLEAF: video embed (block vid) omitted")
     expect(body(result)).toContain("% UNDERLEAF: Block of type \"mystery\" (block odd) omitted")
     expect(result.diagnostics.filter((diagnostic) => diagnostic.path?.[0]).map((diagnostic) => diagnostic.path![0])).toEqual(["ent", "vid", "odd"])

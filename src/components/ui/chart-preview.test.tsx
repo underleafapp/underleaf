@@ -31,7 +31,7 @@ describe('chart editor and preview', () => {
     mocks.readOnly = true
     mocks.setNodes.mockClear()
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [], children: [{ text: '' }] } } as any)} />)
-    expect(screen.queryByRole('button', { name: 'Edit Data' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit chart data' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Chart caption')).toHaveAttribute('readonly')
     fireEvent.change(screen.getByLabelText('Chart caption'), { target: { value: 'Changed' } })
     expect(mocks.setNodes).not.toHaveBeenCalled()
@@ -65,14 +65,14 @@ describe('chart editor and preview', () => {
 
   it('preserves series colors and metadata when editing categories', () => {
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [{ label: 'Net', data: [2], color: '#123456', custom: 'kept' }], children: [{ text: '' }] } } as any)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit chart data' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Category 1' }), { target: { value: 'B' } })
     expect(mocks.setNodes).toHaveBeenLastCalledWith({ labels: ['B'], datasets: [{ label: 'Net', data: [2], color: '#123456', custom: 'kept' }] }, { at: [0] })
   })
 
   it('allows an empty chart to acquire its first series', () => {
     render(<ChartElement {...({ element: { id: 'chart', type: 'barchart', labels: ['A'], datasets: [], children: [{ text: '' }] } } as any)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit chart data' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add series' }))
     expect(mocks.setNodes).toHaveBeenLastCalledWith({ labels: ['A'], datasets: [{ label: 'Series 1', data: [0] }] }, { at: [0] })
   })

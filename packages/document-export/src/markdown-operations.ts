@@ -233,7 +233,9 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
     const batchIds = new Set<string>()
     for (const operation of operations) {
       const text = [operation.args.markdown, operation.args.replace].find((value): value is string => typeof value === "string")
-      if (text && isMarkdownOperationName(operation.name)) for (const id of preprocessMarkdown(text).declaredIds) batchIds.add(id)
+      if (!text || !isMarkdownOperationName(operation.name)) continue
+      // Too deep to read: the operation's own parse below reports it.
+      try { for (const id of preprocessMarkdown(text).declaredIds) batchIds.add(id) } catch { /* reported below */ }
     }
     for (const [index, operation] of operations.entries()) {
       if (!isMarkdownOperationName(operation.name)) {

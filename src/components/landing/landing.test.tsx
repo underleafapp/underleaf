@@ -120,7 +120,9 @@ describe("landing components", () => {
     expect(screen.getByText("Bring in")).toBeInTheDocument()
     expect(screen.getByText("Take out")).toBeInTheDocument()
     expect(screen.getByText(/made on your own computer/i)).toBeInTheDocument()
-    expect(screen.getByText("Slides")).toBeInTheDocument()
+    expect(screen.getByText("Underleaf file")).toBeInTheDocument()
+    expect(screen.queryByText("Slides")).not.toBeInTheDocument()
+    expect(screen.queryByText("Web page")).not.toBeInTheDocument()
     expect(screen.queryByText("LaTeX")).not.toBeInTheDocument()
   })
 

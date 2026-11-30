@@ -3,8 +3,6 @@ import { randomUUID } from "node:crypto"
 import { cp, open, readFile, readdir, rm, stat } from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { createBlankDocument } from "@underleaf/document-core/create"
-import { applyStyleValues, builtInStyleById, type StyleDefinition } from "@underleaf/document-core/style"
-import { viewOf, type LocalStyleStore } from "../styles/local-store"
 import { RuntimeError } from "../errors"
 import { resolveProjectPath } from "../files/paths"
 import { writeAtomicFile } from "../files/io"
@@ -182,20 +180,10 @@ async function writeUnique(root: string, title: string, write: (file: string) =>
   throw new RuntimeError("CONFLICT", "Pick another title: too many documents already use this one.")
 }
 
-/** Create a blank document in `root`, in `style` when given. */
-export function createLocalDocument(root: string, title: string, style?: StyleDefinition & { revision?: string }): Promise<string> {
-  const blank = createBlankDocument(title.trim() || "Untitled", { id: randomUUID(), createdAt: new Date().toISOString() })
-  const document = style ? { ...blank, publishing: applyStyleValues(blank.publishing, style.values, { id: style.id, name: style.name, ...(style.revision ? { revision: style.revision } : {}) }) } : blank
+/** Create a blank document in `root`. */
+export function createLocalDocument(root: string, title: string): Promise<string> {
+  const document = createBlankDocument(title.trim() || "Untitled", { id: randomUUID(), createdAt: new Date().toISOString() })
   return writeUnique(root, title, (file) => writeAtomicFile(file, new TextEncoder().encode(`${JSON.stringify(document, null, 2)}\n`), { overwrite: false }).then(() => undefined))
-}
-
-/** The style a new document starts in: the one asked for, else the person's default; nothing for plain Classic. */
-async function styleForNewDocument(store: LocalStyleStore | undefined, requested: unknown): Promise<(StyleDefinition & { revision?: string }) | undefined> {
-  const id = typeof requested === "string" ? requested : (await store?.settings())?.defaultStyleId
-  if (!id || id === "builtin:classic") return undefined
-  if (id.startsWith("builtin:")) return builtInStyleById(id)
-  const saved = id.startsWith("user:") ? await store?.get(id.slice(5)).catch(() => undefined) : undefined
-  return saved ? viewOf(saved) : undefined
 }
 
 /** Import `.uleaf` (or `.underleaf`) bytes into `root` as a new document. */
@@ -265,8 +253,6 @@ export async function handleLocalFiles(
     root: string
     sameOrigin: boolean
     rooms: Iterable<LocalFileRoom>
-    /** Saved styles, for creating a document in one. */
-    styles?: LocalStyleStore
     openFile: (file: string) => Promise<{ sessionId: string }>
     closeFile: (file: string) => Promise<void>
   },
@@ -328,7 +314,7 @@ export async function handleLocalFiles(
     if (!body) { json(response, 400, { error: "Send a JSON object." }); return true }
     if (route === "files") {
       const title = typeof body.title === "string" ? body.title.slice(0, 200) : ""
-      const file = await createLocalDocument(root, title, await styleForNewDocument(context.styles, body.styleId))
+      const file = await createLocalDocument(root, title)
       const session = await context.openFile(file)
       json(response, 201, { path: relative(file), url: `/live/${session.sessionId}` })
       return true

@@ -124,14 +124,6 @@ export const Analytics = {
     trackEvent("export_block", { format, block_type: blockType })
   },
 
-  exportMarkdown(): void {
-    trackEvent("export_markdown")
-  },
-
-  exportHtml(): void {
-    trackEvent("export_html")
-  },
-
   inlineAiAction(action: string): void {
     trackEvent("inline_ai_action", { action })
   },

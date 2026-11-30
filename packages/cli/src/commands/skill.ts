@@ -37,7 +37,7 @@ Divs: \`::: {.theorem #thm-id title="Name"}\` … \`:::\` (also lemma, definitio
 
 ## Look
 
-You write structure; the theme sets the look. Colors, fonts, sizes and chart colors you add are dropped (\`design-style-dropped\`). No blank paragraphs as spacers. To change the look: \`updatePublishing\` with \`theme\` or \`style\` (accent, fonts), or \`apply_preset\`. Fix \`design-*\` warnings in your next batch.
+You write structure; the theme sets the look. Colors, fonts, sizes and chart colors you add are dropped (\`design-style-dropped\`). No blank paragraphs as spacers. To change the look: \`updatePublishing\` with \`style\` (accent, bodyFont, headingFont, headingColor, headingStyle, tableStyle, spacing, corners, surface) and \`fontSize\` / \`lineSpacing\`. There are no styles to apply. Fix \`design-*\` warnings in your next batch.
 
 This covers every block of a paper, report or resume: write straight away, without reading guides or capabilities first. Every error names its fix; only if one does not, read \`underleaf://guide/visuals\`, \`underleaf://guide/academic\` or \`underleaf://guide/operations\`.
 `

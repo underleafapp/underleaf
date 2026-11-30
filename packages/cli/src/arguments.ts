@@ -9,7 +9,7 @@ export interface ParsedArguments {
 
 export const COMMAND_PATHS: readonly (readonly string[])[] = [
   ["guide"], ["capabilities"], ["doctor"], ["setup"], ["update"], ["version"], ["connect", "codex"], ["connect", "claude"], ["open"], ["telemetry"], ["telemetry", "on"], ["telemetry", "off"], ["operation", "receipt"],
-  ["fonts", "list"], ["presets", "list"], ["presets", "apply"], ["styles", "list"], ["styles", "apply"], ["formats", "list"], ["schemas", "get"],
+  ["fonts", "list"], ["formats", "list"], ["schemas", "get"],
   ["documents", "list"], ["documents", "get"], ["documents", "create"], ["documents", "rename"], ["documents", "duplicate"], ["documents", "star"], ["documents", "trash"], ["documents", "restore"], ["documents", "delete"],
   ["document", "read"], ["document", "write"], ["document", "apply"], ["document", "diff"], ["document", "undo"], ["check"],
   ["publishing", "get"], ["publishing", "set"], ["variables", "get"], ["variables", "set"],
@@ -40,10 +40,6 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     "telemetry off": [],
     "operation receipt": ["target", "operation-id"],
     "fonts list": [],
-    "presets list": [],
-    "presets apply": ["target", "preset", "operation-id", "file-digest"],
-    "styles list": [],
-    "styles apply": ["target", "style", "operation-id", "file-digest"],
     "formats list": [],
     "schemas get": ["node-type"],
     "documents list": ["query", "cursor", "limit", "include-trashed"],

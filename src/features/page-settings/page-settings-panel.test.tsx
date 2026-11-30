@@ -11,53 +11,62 @@ function Panel({ initialTab }: { initialTab: PanelTab }) {
 }
 
 const publishing = () => useDocumentStore.getState().publishing as Record<string, unknown>
-const humanities = { theme: "humanities", fontSize: 12, lineSpacing: 0.65, styleRef: { id: "builtin:humanities", name: "Humanities" } }
 
 describe("PageSettingsPanel", () => {
   afterEach(() => resetDocumentStore())
 
-  it("names the style and marks it edited when the look changes", () => {
-    useDocumentStore.setState({ publishing: { ...humanities } })
-    render(<Panel initialTab="style" />)
-    expect(screen.getByRole("button", { name: /Style: Humanities/ })).toBeInTheDocument()
-    expect(screen.queryByText(/Edited/)).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Increase font size" }))
-    expect(publishing()).toMatchObject({ fontSize: 13, styleRef: { id: "builtin:humanities" } })
-    expect(screen.getByText(/Edited/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Revert" }))
-    expect(publishing().fontSize).toBe(12)
-    expect(screen.queryByText(/Edited/)).toBeNull()
+  it("has Block and Document tabs and no styles", () => {
+    render(<Panel initialTab="document" />)
+    expect(screen.getByRole("tab", { name: "Block" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Document" })).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "Style" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Style:/ })).toBeNull()
   })
 
-  it("never counts page layout as a change to the style", () => {
-    useDocumentStore.setState({ publishing: { ...humanities } })
-    render(<Panel initialTab="style" />)
-    fireEvent.click(screen.getByRole("radio", { name: "Two" }))
-    expect(publishing().columns).toBe(2)
-    expect(screen.queryByText(/Edited/)).toBeNull()
+  it("changes text size as a document setting", () => {
+    useDocumentStore.setState({ publishing: { fontSize: 12 } })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("button", { name: "Increase font size" }))
+    expect(publishing().fontSize).toBe(13)
   })
 
   it("stores the accent as a style token", () => {
     useDocumentStore.setState({ publishing: { accentColor: "#1d4ed8" } })
-    render(<Panel initialTab="style" />)
+    render(<Panel initialTab="document" />)
     fireEvent.click(screen.getByRole("radio", { name: "#059669" }))
     expect(publishing().style).toMatchObject({ accent: "#059669" })
     expect(publishing()).not.toHaveProperty("accentColor")
   })
 
-  it("keeps header, footer and watermark one click away", () => {
+  it("exposes heading color and a line under headings", () => {
     useDocumentStore.setState({ publishing: {} })
-    render(<Panel initialTab="style" />)
-    expect(screen.queryByLabelText("Watermark")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: /Header, footer and more/ }))
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Accent" }))
+    fireEvent.click(screen.getByRole("switch", { name: "Line under headings" }))
+    expect(publishing().style).toMatchObject({ headingColor: "accent", headingStyle: "rule" })
+  })
+
+  it("keeps an override on a preset document as a difference from it", () => {
+    useDocumentStore.setState({ publishing: { theme: "humanities" } })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Text" }))
+    expect(publishing()).toMatchObject({ theme: "humanities", style: { headingColor: "ink" } })
+  })
+
+  it("shows header, footer and watermark in view", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
     const field = screen.getByLabelText("Watermark")
     fireEvent.change(field, { target: { value: "DRAFT" } })
     fireEvent.blur(field)
     expect(publishing().watermark).toBe("DRAFT")
   })
 
-  it("has no separate Page tab", () => {
-    render(<Panel initialTab="style" />)
-    expect(screen.queryByRole("tab", { name: "Page" })).toBeNull()
+  it("sets page layout without touching the look", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Two" }))
+    expect(publishing().columns).toBe(2)
+    expect(publishing()).not.toHaveProperty("style")
   })
 })

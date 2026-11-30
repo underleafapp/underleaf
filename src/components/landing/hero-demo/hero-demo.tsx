@@ -12,7 +12,7 @@ import {
   CaretLeftIcon,
   CheckIcon,
   DotsThreeIcon,
-  ExportIcon,
+  DownloadSimpleIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
@@ -451,12 +451,14 @@ export function HeroDemo() {
             // The editor window: header, outline, the page on its desk, the side panel
             <div className="uh-win uh-card">
               <header className="uh-head">
-                <span className="uh-back"><CaretLeftIcon className="size-3.5" /> Documents</span>
+                <span className="uh-head-left">
+                  <span className="uh-back"><CaretLeftIcon className="size-3.5" /> Documents</span>
+                  <span className="uh-head-icons"><span data-on><ListBulletsIcon className="size-4" /></span></span>
+                </span>
                 <span className="uh-head-title">Sorting under noise</span>
                 <span className="uh-head-icons">
-                  <span data-on><ListBulletsIcon className="size-4" /></span>
                   <span><MagnifyingGlassIcon className="size-4" /></span>
-                  <span><ExportIcon className="size-4" /></span>
+                  <span><DownloadSimpleIcon className="size-4" /></span>
                   <span data-on><SidebarSimpleIcon className="size-4" mirrored /></span>
                   <span><DotsThreeIcon className="size-5" /></span>
                 </span>

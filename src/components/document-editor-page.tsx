@@ -271,7 +271,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               open={exportOpen}
               onOpenChange={setExportOpen}
               editor={editor}
-              onOpenDocumentSettings={isReadOnly ? undefined : () => { setPanelTab('style'); setPagePanelOpen(true); }}
+              onOpenDocumentSettings={isReadOnly ? undefined : () => { setPanelTab('document'); setPagePanelOpen(true); }}
             />
           </Suspense>
         )}

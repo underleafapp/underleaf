@@ -223,26 +223,12 @@ gain more.
 
 ## Templates
 
-Templates are named publishing presets (`packages/document-core/src/publishing-templates.ts`),
-listed by `underleaf presets list` / MCP `underleaf_read` `presets` and applied
-with `presets apply --preset conference` / `apply_preset` (a plain
-`setPublishing`; the web editor's "Template" submenu does the same).
-
-| Template | Settings |
-|---|---|
-| `article` | `columns: 1`, 11pt, normal margins, line spacing 0.65, no justification, no chapter breaks, heading numbering removed (`headingNumbering: null` in the request; `setPublishing` never stores the null) |
-| `conference` | `columns: 2`, 10pt, compact margins, justified, line spacing 0.55, `headingNumbering: "1.1"`; front matter floats across both columns (`place(top, scope: "parent", float: true)`) |
-| `thesis` | `columns: 1`, 12pt, wide margins, justified, line spacing 0.8, `headingNumbering: "1.1"`, `chapterBreaks: true` (every h1 starts a new page) |
-
-Every field is spelled out, so switching template never leaves the previous
-layout behind. The new publishing fields are `columns` (1 or 2) and
-`chapterBreaks`. `templates.contract.test.ts` compiles one document with
-front matter, sections, equations, a figure, a table, theorem, lemma,
-definition and proof, citations and a bibliography under each template, and
-checks: no errors or layout warnings, ref and cite labels equal to the editor's
-numbering, front matter spanning both columns on `conference` (by text
-positions from pdf.js), a new page per chapter on `thesis`, and a
-deliberately wide equation reported on its own block only.
+There are no publishing templates or styles to apply any more. A paper's look and
+layout are ordinary publishing settings, set with `updatePublishing`: for a
+two-column paper `{ columns: 2, fontSize: 10, margin: "compact", justify: true,
+headingNumbering: "1.1" }`, for a thesis `{ fontSize: 12, margin: "wide",
+headingNumbering: "1.1", chapterBreaks: true }`. Older documents that name a
+retired preset in `publishing.theme` still render as they did.
 
 ## Web editor
 

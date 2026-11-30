@@ -12,8 +12,6 @@ import { editorShell, findEditorDirectory, serveStatic, type EditorTelemetry } f
 import { handleConvertImage, handleLocalUpload, serveLocalAsset } from "./uploads"
 import { handleLocalHistory } from "./history-routes"
 import { createLocalAgentRoutes } from "./agent-routes"
-import { handleLocalStyles, localStyleStore } from "./styles-routes"
-import type { LocalStyleStore } from "../styles/local-store"
 import { handleLocalFiles } from "./files-routes"
 import { handleInlineAi } from "./inline-ai-routes"
 import type { LocalAgentHost } from "../agent-host/host"
@@ -38,8 +36,6 @@ export interface LocalEditorServerOptions {
   agents?: LocalAgentHost
   /** When set, the editor sends anonymous usage analytics under this install id. */
   telemetry?: EditorTelemetry
-  /** Where saved styles live; the config folder's `styles/` by default. */
-  styles?: LocalStyleStore
 }
 
 export interface LocalEditorServer {
@@ -77,7 +73,6 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
   const sockets = new Map<string, Set<WebSocket>>()
   const upgrades = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 })
   const agentRoutes = createLocalAgentRoutes(options.agents)
-  const styles = options.styles ?? localStyleStore()
   let origin = ""
 
   const sameHost = (request: IncomingMessage) => {
@@ -119,8 +114,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return
     if (await agentRoutes.handle(request, response, url, rooms, sameOrigin(request))) return
     if (await handleInlineAi(request, response, url, options.agents, sameOrigin(request))) return
-    if (await handleLocalStyles(request, response, url, { sameOrigin: sameOrigin(request), store: styles })) return
-    if (await handleLocalFiles(request, response, url, { root: options.root, styles, sameOrigin: sameOrigin(request), rooms: rooms.values(), openFile: (file) => openFile({ kind: "local", path: file }), closeFile: async (file) => { const room = byPath.get(file); if (room) await endRoom(room) } })) return
+    if (await handleLocalFiles(request, response, url, { root: options.root, sameOrigin: sameOrigin(request), rooms: rooms.values(), openFile: (file) => openFile({ kind: "local", path: file }), closeFile: async (file) => { const room = byPath.get(file); if (room) await endRoom(room) } })) return
     if (url.pathname.startsWith("/api/")) {
       // Client error logs stay on this computer.
       if (/^\/api\/log/.test(url.pathname)) { response.writeHead(204).end(); return }

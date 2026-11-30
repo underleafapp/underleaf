@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/semantic-icons';
 import { turnIntoItems } from '@/components/ui/turn-into-toolbar-button';
 import { cn } from '@/lib/utils';
+import { BlockOptions, hasNoText, useOptionsBlock } from './block-options';
+import { ListOptions, useListItem } from './block-options-text';
 import { PanelField, PanelSection, PanelTile } from './page-settings-controls';
 
 const MARKS = [
@@ -46,20 +48,40 @@ const ALIGNMENTS = [
   { value: 'justify', label: <AlignTextJustifyIcon className="mx-auto size-3.5" />, title: 'Justify' },
 ] as const;
 
+/** Blocks whose text the Text, Paragraph and Turn into controls act on. */
+const TEXT_BLOCKS = new Set<string>([KEYS.p, KEYS.h1, KEYS.h2, KEYS.h3, KEYS.h4, KEYS.h5, KEYS.h6, KEYS.blockquote]);
+
 const ICON_BUTTON = 'flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground aria-pressed:bg-fill-selected aria-pressed:text-foreground [&_svg]:size-4';
 
-/** Formatting for the block and text at the caret: the dock's controls, laid out flat. */
-export function FormatTab() {
+/** The block at the caret: its own settings (an image's width, a code block's language, a table's header row), then its text: marks, alignment, indent and what kind of block it is. Settings for the whole document live in the Document tab. */
+export function BlockTab() {
   const editor = useEditorRef();
   const hasSelection = useEditorSelector((current) => current.selection !== null, []);
   const blockType = useSelectionFragmentProp({ defaultValue: KEYS.p, getProp: (node) => getBlockType(node as TElement) }) ?? KEYS.p;
+  const optionsBlock = useOptionsBlock();
+  const listItem = useListItem();
+  // Marks, alignment and "turn into" act on ordinary text: not on code lines, equations or figures.
+  const inText = useEditorSelector((current) => {
+    const entry = current.selection ? current.api.block<TElement>() : undefined;
+    return entry !== undefined && TEXT_BLOCKS.has(entry[0].type);
+  }, []);
 
   if (!hasSelection) {
-    return <p className="px-4 py-6 text-center text-ui text-muted-foreground">Click into the document to format text.</p>;
+    return <p className="px-4 py-6 text-center text-ui text-muted-foreground">Click into the document to change a block.</p>;
+  }
+
+  // A figure, a table of contents or a whole-page entry has no text to format: only its own settings.
+  if (optionsBlock && hasNoText(optionsBlock)) return <BlockOptions block={optionsBlock} />;
+  if (!inText) {
+    return optionsBlock
+      ? <BlockOptions block={optionsBlock} />
+      : <p className="px-4 py-6 text-center text-ui text-muted-foreground">This block has no settings.</p>;
   }
 
   return (
     <>
+      {optionsBlock && <BlockOptions block={optionsBlock} />}
+      {listItem && <ListOptions item={listItem} />}
       <PanelSection title="Text">
         <div role="toolbar" aria-label="Text formatting" className="grid grid-cols-8 gap-0.5">
           {MARKS.map((mark) => (

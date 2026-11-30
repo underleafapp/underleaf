@@ -35,7 +35,7 @@ export function listLocalDocuments(options: { trashed?: boolean; signal?: AbortS
 }
 
 /** Creates a blank document (in a style, else the person's default) and opens it; resolves its editor path. */
-export const createLocalDocument = (title: string, styleId?: string) => postJson<{ path: string; url: string }>("/api/local/files", styleId ? { title, styleId } : { title })
+export const createLocalDocument = (title: string) => postJson<{ path: string; url: string }>("/api/local/files", { title })
 export const openLocalDocument = (path: string) => postJson<{ url: string }>("/api/local/open", { path })
 export const renameLocalDocument = (path: string, title: string) => postJson<{ title: string }>("/api/local/rename", { path, title })
 export const duplicateLocalDocument = (path: string) => postJson<{ path: string }>("/api/local/duplicate", { path })

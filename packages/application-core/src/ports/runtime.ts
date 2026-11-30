@@ -49,7 +49,6 @@ export interface RuntimeDiscoveryPort {
   capabilities(request?: { targetKinds?: readonly DocumentTarget["kind"][] }): CapabilityManifest
   operation(name: string): OperationCapability | null
   fonts(): Promise<readonly RuntimeCatalogItem[]>
-  presets(): Promise<readonly RuntimeCatalogItem[]>
   formats(): Promise<readonly RuntimeCatalogItem[]>
   nodeSchema(nodeType: string): RuntimeCatalogItem | null
 }

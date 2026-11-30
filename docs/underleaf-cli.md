@@ -104,7 +104,7 @@ The MCP `tools/list` is kept under 8,000 estimated tokens (enforced by `packages
 |---|---|---|
 | `underleaf_read` | read-only (`readOnlyHint`) | `capabilities`, `operation`, `node_schema`, `fonts`, `formats`, `presets`, `account_overview`, `document_list`, `document_read`, `document_link`, `document_publishing`, `document_variables`, `receipt`, `asset_list`, `history_list`, `history_read`, `history_diff`, `template_list`, `template_read`, `import_preview`, `import_read`, `job_status`, `job_wait`, `artifact_read`, `auth_profiles`, `auth_status` |
 | `underleaf_document` | mutating | `create`, `rename`, `duplicate`, `star`, `trash`, `restore`, `delete` |
-| `underleaf_apply` | mutating | `operations`, `set_publishing`, `set_variables`, `apply_preset` |
+| `underleaf_apply` | mutating | `operations`, `set_publishing`, `set_variables` |
 | `underleaf_render` | mutating (starts a job) | start a render/export job (no action) |
 | `underleaf_job` | mutating | `cancel` |
 | `underleaf_artifact` | mutating (writes a file) | `export` |

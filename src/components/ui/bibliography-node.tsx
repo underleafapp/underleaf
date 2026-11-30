@@ -9,6 +9,7 @@ import { isNumericCitationStyle } from '@underleaf/document-core/citation-format
 import { BibliographyEntryForm } from '@/components/ui/bibliography-entry-form';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BlockEditorPopover } from './block-editor-popover';
 import { BibliographyImportPanel } from '@/components/ui/bibliography-import-panel';
 import { BracesIcon, PlusIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -21,7 +22,7 @@ import { numberingFor } from '@/editor/features/references/numbering';
 type NodeRecord = Record<string, unknown>;
 
 const DATA_KEYS = ['title', 'style', 'entries'] as const;
-const STYLE_LABELS: Record<string, string> = {
+export const CITATION_STYLE_LABELS: Record<string, string> = {
   ieee: 'IEEE',
   apa: 'APA',
   'chicago-author-date': 'Chicago (author-date)',
@@ -45,6 +46,7 @@ export function BibliographyElement(props: PlateElementProps) {
   // `null`: closed; a key edits that entry; `new` adds one.
   const [editing, setEditing] = React.useState<string | 'new' | null>(null);
   const [panel, setPanel] = React.useState<'import' | 'json' | null>(null);
+  const headerRef = React.useRef<HTMLDivElement>(null);
   const [draft, setDraft] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const parsed = BIBLIOGRAPHY_NODE_DATA_SCHEMA.safeParse(element);
@@ -120,7 +122,7 @@ export function BibliographyElement(props: PlateElementProps) {
     <PlateElement {...props} className="my-4 select-none" attributes={{ ...props.attributes, contentEditable: false, 'data-plate-open-context-menu': true }}>
       {/* No card: the list reads as the document's reference section. Its controls appear on hover or focus, or while a panel is open. */}
       <div className="group/bib text-sm" contentEditable={false}>
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+        <div ref={headerRef} className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {readOnly ? (
             savedTitle && <p className="mr-auto text-base font-semibold">{savedTitle}</p>
           ) : (
@@ -139,10 +141,10 @@ export function BibliographyElement(props: PlateElementProps) {
             <div className={cn('flex items-center gap-0.5', !panel && editing === null && 'opacity-0 transition-opacity duration-150 group-hover/bib:opacity-100 group-focus-within/bib:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none')}>
               <Select value={style} onValueChange={(next) => { if (next) commit({ style: next }); }}>
                 <SelectTrigger {...uiProps} size="sm" aria-label="Citation style" className="h-7 gap-1 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-muted hover:text-foreground dark:bg-transparent">
-                  <SelectValue>{STYLE_LABELS[style] ?? style}</SelectValue>
+                  <SelectValue>{CITATION_STYLE_LABELS[style] ?? style}</SelectValue>
                 </SelectTrigger>
                 <SelectContent align="end">
-                  {CITATION_STYLES.map((value) => <SelectItem key={value} value={value}>{STYLE_LABELS[value] ?? value}</SelectItem>)}
+                  {CITATION_STYLES.map((value) => <SelectItem key={value} value={value}>{CITATION_STYLE_LABELS[value] ?? value}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Button {...uiProps} type="button" variant="ghost" size="sm" disabled={!entries} onClick={() => setEditing('new')} className={toolbarButton}><PlusIcon className="size-3.5" />Add entry</Button>
@@ -151,17 +153,27 @@ export function BibliographyElement(props: PlateElementProps) {
             </div>
           )}
         </div>
-        {panel === 'json' && !readOnly && (
-          <div className="mb-3 space-y-2">
-            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Bibliography data (JSON)" spellCheck={false} className="h-64 w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-xs outline-none focus:ring-1 focus:ring-ring" />
-            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setPanel(null)}>Cancel</Button>
-              <Button type="button" size="sm" onClick={applyJson}>Apply</Button>
-            </div>
-          </div>
+        {!readOnly && (
+          <BlockEditorPopover
+            open={panel !== null}
+            onOpenChange={(open) => { if (!open) setPanel(null); }}
+            label={panel === 'json' ? 'Bibliography data' : 'Import BibTeX'}
+            anchor={headerRef}
+            className="w-[min(32rem,calc(100vw-1.5rem))]"
+          >
+            {panel === 'json' && (
+              <div className="space-y-2">
+                <textarea value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Bibliography data (JSON)" spellCheck={false} autoFocus className="h-64 w-full resize-y rounded-md border border-line bg-background p-2 font-mono text-xs outline-none focus:ring-1 focus:ring-ring" />
+                {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPanel(null)}>Cancel</Button>
+                  <Button type="button" size="sm" onClick={applyJson}>Apply</Button>
+                </div>
+              </div>
+            )}
+            {panel === 'import' && <BibliographyImportPanel entries={entries} onImport={(next) => commit({ entries: next })} />}
+          </BlockEditorPopover>
         )}
-        {panel === 'import' && !readOnly && <BibliographyImportPanel entries={entries} onImport={(next) => commit({ entries: next })} />}
         {!parsed.success ? (
           <p role="alert" className="text-destructive">Invalid bibliography data. Fix it in the data editor.</p>
         ) : (

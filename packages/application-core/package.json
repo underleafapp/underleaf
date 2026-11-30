@@ -11,7 +11,6 @@
     "./runtime": "./src/ports/runtime.ts",
     "./runtime-workflows": "./src/ports/runtime-workflows.ts",
     "./operations": "./src/services/operations.ts",
-    "./presets": "./src/services/presets.ts",
     "./lifecycle": "./src/services/lifecycle.ts",
     "./read": "./src/services/read.ts",
     "./errors": "./src/services/errors.ts",

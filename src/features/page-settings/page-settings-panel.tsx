@@ -5,10 +5,10 @@ import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
 import { cn } from '@/lib/utils';
-import { FormatTab } from './format-tab';
+import { BlockTab } from './block-tab';
+import { DocumentTab } from './document-tab';
 import { InfoTab } from './info-tab';
 import { InsertTab } from './insert-tab';
-import { StyleTab } from './style-tab';
 
 const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
 const PANEL_TAB_KEY = 'underleaf:panel-tab';
@@ -20,8 +20,8 @@ export const PAGE_SETTINGS_PANEL_PX = 340;
 export const PANEL_TABS = [
   { id: 'agent', label: 'Agent' },
   { id: 'insert', label: 'Insert' },
-  { id: 'format', label: 'Format' },
-  { id: 'style', label: 'Style' },
+  { id: 'block', label: 'Block' },
+  { id: 'document', label: 'Document' },
   { id: 'info', label: 'Info' },
 ] as const;
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
@@ -31,9 +31,12 @@ export function usePageSettingsOpen(): [boolean, (next: boolean | ((current: boo
   return useStoredState(PANEL_OPEN_KEY, false, (stored) => stored === 'true');
 }
 
+/** Tabs remembered under their old names. */
+const RENAMED_TABS: Record<string, PanelTab> = { style: 'document', format: 'block' };
+
 /** The panel's open tab, remembered between documents. */
 export function usePanelTab(): [PanelTab, (next: PanelTab) => void] {
-  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'style', (stored) => PANEL_TABS.find((candidate) => candidate.id === stored)?.id ?? 'style');
+  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'document', (stored) => PANEL_TABS.find((candidate) => candidate.id === (RENAMED_TABS[stored ?? ''] ?? stored))?.id ?? 'document');
   return [tab, setTab];
 }
 
@@ -56,9 +59,9 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
 }
 
 /**
- * The column beside the page, in tabs: insert blocks, format the text at the
- * caret, the document's style (look and layout), and counts. Style writes
- * `publishing` on the document, so the page and the PDF change together.
+ * The column beside the page, in tabs: insert blocks, the block at the caret,
+ * the whole document (look, page, header and footer), and counts. Document
+ * writes `publishing`, so the page and the PDF change together.
  * Docked flush to the right of the desk in a wide window (closed from the header), or the body of a sheet.
  * Render inside `<Plate>`: Insert, Format and Info work on the editor.
  *
@@ -78,7 +81,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   style?: CSSProperties;
 }) {
   const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
-  const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'style';
+  const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
     <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
@@ -115,8 +118,8 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
             {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
             {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
             {candidate.id === 'insert' && <InsertTab />}
-            {candidate.id === 'format' && <FormatTab />}
-            {candidate.id === 'style' && <StyleTab />}
+            {candidate.id === 'block' && <BlockTab />}
+            {candidate.id === 'document' && <DocumentTab />}
             {candidate.id === 'info' && <InfoTab />}
           </TabsContent>
         ))}

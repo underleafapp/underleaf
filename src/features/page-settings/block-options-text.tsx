@@ -1,0 +1,300 @@
+import type { TElement } from 'platejs';
+import { KEYS } from 'platejs';
+import { useEditorRef, useEditorSelector } from 'platejs/react';
+import { getListSiblings, ListStyleType } from '@platejs/list';
+import { setColumns } from '@platejs/layout';
+import { COLUMN_LAYOUTS, matchColumnLayout } from '@underleaf/document-export/column-layout';
+import { mediaCaptionText } from '@underleaf/document-export/media-caption';
+import { CITATION_STYLES } from '@underleaf/document-core/references';
+import { ENTRY_KIND_DEFINITIONS, entryKindOf } from '@underleaf/document-core/entry';
+import { THEOREM_KINDS, THEOREM_NAMES, theoremKindOf } from '@underleaf/document-core/theorem';
+
+import { CITATION_STYLE_LABELS } from '@/components/ui/bibliography-node';
+import { codeBlockLanguages } from '@/components/ui/code-block-languages';
+import { Segmented } from '@/components/ui/segmented';
+import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@/lib/callout-icons';
+import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutVariantOf, type CalloutVariant } from '@/lib/callout-colors';
+import { useDocumentStore } from '@/editor/document/store';
+import { cn } from '@/lib/utils';
+import { ChoiceField, text, TextField, useBlockSetter, type Fields } from './block-fields';
+import { PanelField, PanelRow, PanelSection, SwitchRow } from './page-settings-controls';
+
+const ALIGNMENTS = [
+  { value: 'left', label: 'Left' },
+  { value: 'center', label: 'Center' },
+  { value: 'right', label: 'Right' },
+] as const;
+const VERTICAL = [
+  { value: 'top', label: 'Top' },
+  { value: 'middle', label: 'Middle' },
+  { value: 'bottom', label: 'Bottom' },
+] as const;
+
+export function CodeOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const lang = text((block as Fields).lang) || 'auto';
+  return (
+    <PanelSection title="Code">
+      <ChoiceField label="Language" value={lang} options={codeBlockLanguages} onChange={(value) => set({ lang: value })} />
+    </PanelSection>
+  );
+}
+
+export function CalloutOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const node = block as TElement & Fields;
+  const iconId = resolveCalloutId(node.icon);
+  const variant = calloutVariantOf(node, iconId);
+  const fill = typeof node.backgroundColor === 'string' ? node.backgroundColor : undefined;
+  return (
+    <PanelSection title="Callout">
+      <ChoiceField
+        label="Kind"
+        value={variant}
+        options={CALLOUT_VARIANT_OPTIONS.map((option) => ({ value: option.id, label: option.label }))}
+        // A kind brings its color and its usual icon; a hand-picked fill gives way to it.
+        onChange={(next: CalloutVariant) => set({ variant: next, icon: CALLOUT_VARIANT_ICONS[next], backgroundColor: undefined })}
+      />
+      <PanelField label="Icon">
+        <div role="radiogroup" aria-label="Callout icon" className="grid grid-cols-8 gap-0.5">
+          {CALLOUT_ICON_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const selected = option.id === iconId;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={option.label}
+                title={option.label}
+                onClick={() => set({ icon: option.id })}
+                className={cn('flex h-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground', selected && 'bg-fill-selected text-foreground')}
+              >
+                <Icon className="size-4" weight={selected ? 'bold' : 'regular'} />
+              </button>
+            );
+          })}
+        </div>
+      </PanelField>
+      <TextField label="Title" value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />
+      <PanelRow label="Fill">
+        <span className="flex items-center gap-2">
+          {fill && <button type="button" onClick={() => set({ backgroundColor: undefined })} className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Reset</button>}
+          <label title="Fill color" className="relative size-5 cursor-pointer overflow-hidden rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ backgroundColor: fill ?? CALLOUT_VARIANTS[variant].fill }}>
+            <input
+              type="color"
+              aria-label="Callout fill color"
+              value={/^#[0-9a-f]{6}$/i.test(fill ?? '') ? fill : CALLOUT_VARIANTS[variant].fill}
+              onChange={(event) => set({ backgroundColor: event.target.value })}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </label>
+        </span>
+      </PanelRow>
+    </PanelSection>
+  );
+}
+
+export function TableOptions({ table }: { table: TElement }) {
+  const editor = useEditorRef();
+  const set = useBlockSetter(table);
+  const node = table as TElement & Fields;
+  const firstRow = table.children[0] as TElement | undefined;
+  const cells = (firstRow?.children ?? []) as TElement[];
+  const header = cells.length > 0 && cells.every((cell) => cell.type === KEYS.th);
+  const cell = useCellAtCaret();
+  const setCell = useBlockSetter(cell ?? table);
+  const cellNode = cell as (TElement & Fields) | undefined;
+  return (
+    <>
+      <PanelSection title="Table">
+        <SwitchRow
+          id="block-table-header"
+          label="Header row"
+          checked={header}
+          onChange={(on) => {
+            const at = editor.api.findPath(table);
+            if (!at) return;
+            const type = editor.getType(on ? KEYS.th : KEYS.td);
+            editor.tf.withoutNormalizing(() => {
+              cells.forEach((_, index) => editor.tf.setNodes({ type }, { at: [...at, 0, index] }));
+            });
+          }}
+        />
+        <TextField label="Caption" wide value={mediaCaptionText(node.caption)} placeholder="No caption" onCommit={(caption) => set({ caption: caption === undefined ? undefined : [{ text: caption }] })} />
+      </PanelSection>
+      {cellNode && (
+        <PanelSection title="Cell">
+          <PanelField label="Text alignment">
+            <Segmented label="Cell text alignment" value={text(cellNode.align) || 'left'} options={ALIGNMENTS} onChange={(align) => setCell({ align: align === 'left' ? undefined : align })} />
+          </PanelField>
+          <PanelField label="Vertical alignment">
+            <Segmented label="Cell vertical alignment" value={text(cellNode.verticalAlign) || 'top'} options={VERTICAL} onChange={(verticalAlign) => setCell({ verticalAlign: verticalAlign === 'top' ? undefined : verticalAlign })} />
+          </PanelField>
+        </PanelSection>
+      )}
+    </>
+  );
+}
+
+function useCellAtCaret(): TElement | undefined {
+  return useEditorSelector((editor) => {
+    if (!editor.selection) return undefined;
+    return editor.api.above<TElement>({ match: (node) => (node as TElement).type === KEYS.td || (node as TElement).type === KEYS.th, mode: 'lowest' })?.[0];
+  }, []);
+}
+
+/** Equation numbering is one switch for the whole document, kept where equations are. */
+export function EquationOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const numbered = useDocumentStore((state) => state.publishing.equationNumbering !== false);
+  const setPublishing = useDocumentStore((state) => state.setPublishing);
+  return (
+    <PanelSection title="Equation">
+      <SwitchRow
+        id="block-equation-numbering"
+        label="Number equations"
+        checked={numbered}
+        onChange={(on) => setPublishing((previous) => {
+          const next = { ...previous };
+          if (on) delete next.equationNumbering;
+          else next.equationNumbering = false;
+          return next;
+        })}
+      />
+      <TextField label="Caption" wide value={mediaCaptionText((block as Fields).caption)} placeholder="No caption" onCommit={(caption) => set({ caption })} />
+    </PanelSection>
+  );
+}
+
+export function TheoremOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const node = block as TElement & Fields;
+  const kind = theoremKindOf({ kind: node.kind });
+  return (
+    <PanelSection title={THEOREM_NAMES[kind]}>
+      <ChoiceField label="Kind" value={kind} options={THEOREM_KINDS.map((value) => ({ value, label: THEOREM_NAMES[value] }))} onChange={(next) => set({ kind: next })} />
+      <TextField label="Title" value={text(node.title)} placeholder={kind === 'proof' ? 'Proof' : 'None'} onCommit={(title) => set({ title })} />
+    </PanelSection>
+  );
+}
+
+export function ColumnsOptions({ block }: { block: TElement }) {
+  const editor = useEditorRef();
+  const current = matchColumnLayout(block.children.map((column) => (column as Fields).width));
+  return (
+    <PanelSection title="Side by side">
+      <ChoiceField
+        label="Layout"
+        wide
+        value={current?.label ?? 'custom'}
+        options={[...COLUMN_LAYOUTS.map((layout) => ({ value: layout.label, label: layout.label })), ...(current ? [] : [{ value: 'custom', label: 'Custom' }])]}
+        onChange={(label) => {
+          const layout = COLUMN_LAYOUTS.find((candidate) => candidate.label === label);
+          const at = editor.api.findPath(block);
+          if (layout && at) setColumns(editor, { at, widths: [...layout.widths] });
+        }}
+      />
+    </PanelSection>
+  );
+}
+
+export function EntryOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const node = block as TElement & Fields;
+  const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)];
+  if (definition.variants.length < 2) return null;
+  const variant = text(node.variant) || definition.variants[0]!;
+  return (
+    <PanelSection title={definition.name}>
+      <PanelField label="Layout">
+        <Segmented
+          label="Layout"
+          value={variant}
+          options={definition.variants.map((value) => ({ value, label: value.replace(/-/g, ' ').replace(/^./, (first) => first.toUpperCase()) }))}
+          onChange={(next) => set({ variant: next === definition.variants[0] ? undefined : next })}
+        />
+      </PanelField>
+    </PanelSection>
+  );
+}
+
+export function BibliographyOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const node = block as TElement & Fields;
+  return (
+    <PanelSection title="Bibliography">
+      <ChoiceField label="Citation style" wide value={text(node.style) || 'ieee'} options={CITATION_STYLES.map((value) => ({ value, label: CITATION_STYLE_LABELS[value] ?? value }))} onChange={(style) => set({ style })} />
+      <TextField label="Title" value={text(node.title)} placeholder="References" onCommit={(title) => set({ title })} />
+    </PanelSection>
+  );
+}
+
+export function TocOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  return (
+    <PanelSection title="Table of contents">
+      <TextField label="Title" value={text((block as Fields).title)} placeholder="Table of Contents" onCommit={(title) => set({ title })} />
+    </PanelSection>
+  );
+}
+
+const BULLETS = [
+  { value: ListStyleType.Disc, label: '• Disc' },
+  { value: ListStyleType.Circle, label: '◦ Circle' },
+  { value: ListStyleType.Square, label: '▪ Square' },
+] as const;
+const NUMBERS = [
+  { value: ListStyleType.Decimal, label: '1, 2, 3' },
+  { value: ListStyleType.LowerAlpha, label: 'a, b, c' },
+  { value: ListStyleType.UpperAlpha, label: 'A, B, C' },
+  { value: ListStyleType.LowerRoman, label: 'i, ii, iii' },
+  { value: ListStyleType.UpperRoman, label: 'I, II, III' },
+] as const;
+
+/** The list item at the caret, if the caret is in a list. */
+export function useListItem(): TElement | undefined {
+  return useEditorSelector((editor) => {
+    if (!editor.selection) return undefined;
+    const entry = editor.api.block<TElement>();
+    return entry && typeof (entry[0] as Fields).listStyleType === 'string' ? entry[0] : undefined;
+  }, []);
+}
+
+/** Marker style for the whole list the caret is in, and where its numbering starts. */
+export function ListOptions({ item }: { item: TElement }) {
+  const editor = useEditorRef();
+  const node = item as TElement & Fields;
+  const style = text(node.listStyleType);
+  const numbered = NUMBERS.some((option) => option.value === style);
+  const todo = style === 'todo';
+  const siblings = () => {
+    const at = editor.api.findPath(item);
+    return at ? getListSiblings(editor, [item, at], { current: true, previous: true, next: true }) : [];
+  };
+  const first = () => siblings()[0];
+  const start = typeof (first()?.[0] as Fields | undefined)?.listRestart === 'number' ? ((first()![0] as Fields).listRestart as number) : 1;
+  const setStyle = (listStyleType: string) => editor.tf.withoutNormalizing(() => {
+    for (const [, path] of siblings()) editor.tf.setNodes({ listStyleType } as Partial<TElement>, { at: path });
+  });
+  if (todo) return null;
+  return (
+    <PanelSection title={numbered ? 'Numbered list' : 'Bulleted list'}>
+      <ChoiceField label="Marker" value={style} options={numbered ? NUMBERS : BULLETS} onChange={setStyle} />
+      {numbered && (
+        <TextField
+          label="Start at"
+          value={String(start)}
+          onCommit={(value) => {
+            const entry = first();
+            const n = Number(value);
+            if (!entry) return;
+            if (!value || n === 1) editor.tf.unsetNodes('listRestart', { at: entry[1] });
+            else if (Number.isInteger(n) && n > 0) editor.tf.setNodes({ listRestart: n } as Partial<TElement>, { at: entry[1] });
+          }}
+        />
+      )}
+    </PanelSection>
+  );
+}
