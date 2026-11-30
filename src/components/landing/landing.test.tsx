@@ -12,7 +12,6 @@ import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
 import { AiAgent } from "./ai-agent"
-import { LandingPrivacy } from "./landing-privacy"
 import { BlockLibrary } from "./block-library"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
@@ -97,11 +96,6 @@ describe("landing components", () => {
     expect(screen.getByText("Everything checks out")).toBeInTheDocument()
     expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
     expect(screen.getByText("Underleaf")).toBeInTheDocument()
-  })
-
-  it("LandingPrivacy shows the privacy points", () => {
-    render(<LandingPrivacy />)
-    expect(screen.getByText("Nothing in the cloud")).toBeInTheDocument()
   })
 
   it("BlockLibrary renders the block grid", () => {
