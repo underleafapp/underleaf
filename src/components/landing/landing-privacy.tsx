@@ -1,75 +1,65 @@
 import type { CSSProperties } from "react"
-import { CloudSlashIcon, LockKeyIcon, UserCircleDashedIcon, WifiSlashIcon } from "@phosphor-icons/react"
-import { landingPaperCard } from "@/components/landing/landing-card"
-import { SectionHeading } from "@/components/landing/section-heading"
-import { TextLines } from "@/components/landing/landing-art"
+import { FolderIcon } from "@phosphor-icons/react"
 import { Reveal } from "@/components/landing/motion"
-import { cn } from "@/lib/utils"
 
-/** The home screen `underleaf` opens: the documents in this folder. */
-function LocalArt() {
-  const docs = ["Thesis draft", "Lab report 4", "Grant proposal"]
+const FILES = ["Thesis draft", "Lab report 4", "Grant proposal", "Resume"]
+
+const PRIVACY_POINTS = [
+  { title: "No account", description: "Install it and start writing. There is nothing to sign up for." },
+  { title: "Nothing in the cloud", description: "Your documents are files in a folder you choose, and they never leave your computer." },
+  { title: "Your agent, your plan", description: "Your agent works under your own account, with no one in between." },
+]
+
+/** A folder on this computer with a few documents in it. */
+function Folder() {
   return (
-    <div className="relative overflow-hidden rounded-xl bg-[#f4f4f5] px-4 pt-4 sm:px-5 sm:pt-5">
-      <div className="relative z-10 -mb-2.5 ml-auto mr-3 flex w-max items-center gap-1.5 rounded-lg bg-[#1d1d1f] px-3 py-1.5 font-mono text-[11px] text-white/90 shadow-lg">
-        <span className="text-[#f0a46e]">$</span> underleaf
+    <div className="mt-12 md:mt-16">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <FolderIcon className="size-4" />
+        <span className="font-mono">~/papers</span>
+        <span className="ml-auto rounded-md bg-[#1d1d1f] px-2.5 py-1 font-mono text-[11px] text-white/90"><span className="text-[#f0a46e]">$</span> underleaf</span>
       </div>
-      <div className="rounded-t-lg bg-white px-4 pt-3.5 pb-0 ring-1 ring-[rgb(15_15_25/0.08)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-title text-[15px] text-foreground">Your documents</p>
-            <p className="font-mono text-[10px] text-muted-foreground">~/papers</p>
-          </div>
-          <span className="mt-3 inline-flex items-center gap-1 rounded-md bg-[#d96a2b] px-2 py-1 text-[10px] font-medium text-white">+ New document</span>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2.5 pb-3">
-          {docs.map((name, index) => (
-            <div key={name} className="landing-line min-w-0" style={{ "--line-delay": `${200 + index * 120}ms` } as CSSProperties}>
-              <div className="rounded-md bg-[#f4f4f5] px-2.5 pt-2.5">
-                <div className="space-y-1 rounded-t-sm bg-white px-2 pt-2 pb-3 shadow-sm">
-                  <div className="h-1.5 w-3/4 rounded-full bg-foreground/60" />
-                  <TextLines widths={[100, 90, 96, 70]} tone="paper" />
-                </div>
+      <Reveal className="mt-4 grid grid-cols-2 gap-6 border-t border-[rgb(15_15_25/0.1)] pt-6 sm:grid-cols-4 dark:border-white/10">
+        {FILES.map((name, index) => (
+          <div key={name} className="landing-line" style={{ "--line-delay": `${150 + index * 110}ms` } as CSSProperties}>
+            <div className="mx-auto aspect-[1/1.3] w-full max-w-[120px] rounded-[3px] bg-white p-3 shadow-page ring-1 ring-black/5 dark:bg-[oklch(0.95_0_0)]" aria-hidden>
+              <div className="h-1.5 w-3/4 rounded-full bg-neutral-700" />
+              <div className="mt-2 space-y-1">
+                {[100, 92, 97, 84, 100, 70].map((width, line) => <div key={line} className="h-[3px] rounded-full bg-neutral-200" style={{ width: `${width}%` }} />)}
               </div>
-              <p className="mt-1.5 truncate text-[10.5px] font-medium text-foreground">{name}</p>
-              <p className="flex items-center gap-1 text-[9.5px] text-muted-foreground"><WifiSlashIcon className="size-2.5" /> On this computer</p>
             </div>
-          ))}
-        </div>
-      </div>
+            <p className="mt-3 text-center text-sm font-medium text-foreground">{name}</p>
+            <p className="text-center font-mono text-[11px] text-muted-foreground">{name.toLowerCase().replaceAll(" ", "-")}.underleaf</p>
+          </div>
+        ))}
+      </Reveal>
     </div>
   )
 }
 
-const PRIVACY_POINTS = [
-  { icon: UserCircleDashedIcon, title: "No account", description: "Install it and start writing. There is nothing to sign up for." },
-  { icon: CloudSlashIcon, title: "Nothing in the cloud", description: "Your documents are files in a folder you choose, and they never leave your computer." },
-  { icon: LockKeyIcon, title: "Your agent, your plan", description: "Your agent works under your own account, with no one in between." },
-]
-
+/** Privacy told as a statement, a real folder and three plain lines. */
 export function LandingPrivacy() {
   return (
     <section id="private" className="w-full max-w-5xl mx-auto scroll-mt-24">
-      <SectionHeading
-        title="Private by default"
-        description="Underleaf runs on your computer and works offline."
-      />
+      <Reveal as="p" className="text-xs font-semibold uppercase tracking-[0.2em] text-[#d96a2b]">Private by default</Reveal>
+      <Reveal as="h2" delay={100} className="mt-4 font-display text-4xl font-normal leading-[1.1] text-foreground sm:text-5xl md:text-6xl">
+        Your documents are files.
+        <br />
+        <span className="text-foreground/55">In a folder.</span>
+        <br />
+        <span className="text-foreground/30">On your computer.</span>
+      </Reveal>
+      <Reveal as="p" delay={200} className="mt-5 text-base text-muted-foreground md:text-lg">Underleaf runs on your computer and works offline.</Reveal>
 
-      <div className="mt-10 md:mt-14 grid grid-cols-1 gap-4 md:grid-cols-5">
-        <Reveal className={cn(landingPaperCard, "p-6 md:col-span-3 md:p-7")}>
-          <LocalArt />
-        </Reveal>
-        <div className="grid gap-4 md:col-span-2">
-          {PRIVACY_POINTS.map((point, index) => (
-            <Reveal key={point.title} delay={120 * (index + 1)} className={cn(landingPaperCard, "flex gap-3.5 p-5")}>
-              <point.icon className="mt-0.5 size-5 shrink-0 text-foreground/70" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">{point.description}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
+      <Folder />
+
+      <div className="mt-14 grid gap-8 sm:grid-cols-3 sm:gap-10">
+        {PRIVACY_POINTS.map((point, index) => (
+          <Reveal key={point.title} delay={100 * index} className="space-y-1.5">
+            <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+          </Reveal>
+        ))}
       </div>
     </section>
   )

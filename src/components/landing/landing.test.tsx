@@ -55,6 +55,8 @@ describe("landing components", () => {
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
     expect(screen.getByText("Edit it yourself, any time")).toBeInTheDocument()
+    expect(screen.getByText("Version history")).toBeInTheDocument()
+    expect(screen.getByText("The page you write on is the page you print")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -94,6 +96,7 @@ describe("landing components", () => {
     expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
     expect(screen.getByText("Everything checks out")).toBeInTheDocument()
     expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
+    expect(screen.getByText("Underleaf")).toBeInTheDocument()
   })
 
   it("LandingPrivacy shows the privacy points", () => {
@@ -115,6 +118,7 @@ describe("landing components", () => {
     expect(screen.getByText("Start from a template, or the file you have")).toBeInTheDocument()
     expect(screen.getByText("Conference paper")).toBeInTheDocument()
     expect(screen.getByText("Thesis")).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /thesis/i })).toHaveAttribute("aria-selected")
   })
 
   it("renders the import and export formats", () => {
@@ -127,7 +131,7 @@ describe("landing components", () => {
   })
 
   it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
-    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "")
+    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "").replace(/_r_\w+_/g, "id")
     expect(draw("Maya")).toBe(draw("Maya"))
     const faces = new Set(["Maya", "Claude", "Iris", "Tomas", "Noor", "Kenji"].map(draw))
     expect(faces.size).toBeGreaterThan(3)

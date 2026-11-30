@@ -9,20 +9,16 @@ import { LandingPrivacy } from "./landing-privacy"
 import { LandingFooter } from "./landing-footer"
 import { CTASection } from "@/components/ui/cta-section"
 import { StartCta } from "./start-cta"
-import { DoodleScatter } from "./doodle-scatter"
 
 export function LandingSections(): ReactNode {
   return (
     <>
       <AiAgent />
-      <DoodleScatter variant="b" />
       <BlockLibrary />
-      <DoodleScatter variant="d" />
       <LandingFeatures />
       <LandingPrivacy />
       <TemplatesShowcase />
       <LandingTestimonials />
-      <DoodleScatter variant="c" />
       <LandingFaq />
       <CTASection
         title="Write your next paper in Underleaf"
