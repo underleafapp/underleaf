@@ -64,8 +64,6 @@ another agent. To do one agent at a time:
   underleaf connect claude --check       is it registered, and where?
   underleaf connect claude --no-skill    register without the skill
   underleaf connect claude --remove      undo it
-  underleaf setup --tools core          a smaller tool set (documents, edits,
-                                         reads, render, history) for cheaper turns
 
 Any other MCP client can start the server over stdio:
 

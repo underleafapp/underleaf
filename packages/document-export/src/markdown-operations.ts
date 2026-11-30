@@ -1,3 +1,4 @@
+import { preprocessMarkdown } from "./underleaf-md-preprocess"
 import { applyNativeDocumentOperations, type NativeDocumentState, type NativeOperationDiagnostic } from "@underleaf/document-core/operations"
 import { MARKDOWN_OPERATION_ARGUMENT_SCHEMAS, isMarkdownOperationName } from "@underleaf/document-core/markdown-operations"
 import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md-parse"
@@ -20,7 +21,10 @@ export interface MarkdownOperationRequest { name: string; args: Record<string, u
 
 export type ExpandedMarkdownOperations =
   | { ok: true; operations: MarkdownOperationRequest[]; diagnostics: NativeOperationDiagnostic[]; sourceIndexes: number[] }
-  | { ok: false; error: string; operationIndex: number }
+  | { ok: false; error: string; operationIndex: number; failures?: OperationFailure[] }
+
+/** One failed operation in a batch. A batch reports every failure at once, so one retry can fix them all. */
+export interface OperationFailure { operationIndex: number; error: string }
 
 export interface MarkdownParser {
   parse(markdown: string, context?: UnderleafParseContext): UnderleafParseResult
@@ -41,6 +45,7 @@ function nativeFor(
   working: NativeDocumentState,
   operation: MarkdownOperationRequest,
   next: () => string,
+  batchIds: ReadonlySet<string> = new Set(),
 ): { ok: true; operations: MarkdownOperationRequest[]; diagnostics: NativeOperationDiagnostic[] } | { ok: false; error: string } {
   const schema = MARKDOWN_OPERATION_ARGUMENT_SCHEMAS[operation.name as keyof typeof MARKDOWN_OPERATION_ARGUMENT_SCHEMAS]
   const args = schema.safeParse(operation.args)
@@ -52,7 +57,10 @@ function nativeFor(
     const current = working.publishing as Record<string, unknown>
     // frontMatter merges field by field; null (or an empty list or string) removes a field.
     const currentFront = isRecord(current.frontMatter) ? current.frontMatter : {}
-    const frontPatch = isRecord(patch.frontMatter) ? affiliationsByName(patch.frontMatter, currentFront.affiliations) : undefined
+    // `author` is the YAML front-matter key; in the settings it is `authors`. Same field, same shape.
+    const renamedAuthor = isRecord(patch.frontMatter) && "author" in patch.frontMatter && !("authors" in patch.frontMatter)
+    const written = renamedAuthor ? (({ author, ...rest }) => ({ ...rest, authors: Array.isArray(author) ? author : [author] }))(patch.frontMatter as Record<string, unknown>) : patch.frontMatter
+    const frontPatch = isRecord(written) ? affiliationsByName(written, currentFront.affiliations) : undefined
     const merged = frontPatch ? withoutEmpty({ ...currentFront, ...frontPatch }) : undefined
     // New authors without a new affiliation list: drop affiliations nobody belongs to any more, or they still print.
     const frontMatter = merged && frontPatch && "authors" in frontPatch && !("affiliations" in frontPatch) ? withoutUnusedAffiliations(merged) : merged
@@ -84,7 +92,7 @@ function nativeFor(
     }
     if (style !== undefined) themed = applyStylePatch(themed, { style: style as Record<string, unknown> | null })
     const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}), ...(coverPage ? { coverPage } : {}) }
-    return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: [] }
+    return { ok: true, operations: [{ name: "setPublishing", args: { publishing } }], diagnostics: renamedAuthor ? [{ code: "front-matter-author-renamed", severity: "info", message: "frontMatter.author was read as frontMatter.authors (the YAML key is author, the setting is authors)." }] : [] }
   }
   if (operation.name === "replaceText") {
     const replaced = expandReplaceText(working, args.data as ReplaceTextArgs, parser.serializeBlocks ? (nodes) => parser.serializeBlocks!(nodes) : undefined)
@@ -94,7 +102,7 @@ function nativeFor(
     const diagnostics: NativeOperationDiagnostic[] = []
     let current = working
     for (const item of replaced.operations) {
-      const expanded = item.name === "replaceWithMarkdown" ? nativeFor(parser, current, item, next) : { ok: true as const, operations: [item], diagnostics: [] }
+      const expanded = item.name === "replaceWithMarkdown" ? nativeFor(parser, current, item, next, batchIds) : { ok: true as const, operations: [item], diagnostics: [] }
       if (!expanded.ok) return expanded
       const applied = applyNativeDocumentOperations(current, expanded.operations as never)
       if (!applied.success) return { ok: false, error: applied.error }
@@ -142,6 +150,7 @@ function nativeFor(
       hasBibliography: remaining.some((node) => isRecord(node) && node.type === "bibliography"),
       idFactory: () => { const id = next(); generated.add(id); return id },
       onIdConflict: "report",
+      knownIds: batchIds,
     })
   } catch {
     return { ok: false, error: "The Markdown could not be converted (it may be nested too deeply). Simplify it or split the write." }
@@ -173,13 +182,14 @@ function nativeFor(
   if (parsed.frontMatter) {
     // Front matter merges field by field, so a write that only sets the abstract keeps the authors.
     const current = isRecord(working.publishing.frontMatter) ? working.publishing.frontMatter : {}
-    const { headingNumbering: _previous, ...rest } = working.publishing
+    // setPublishing merges: null turns numbering (or max-pages) off.
     const numbering = parsed.numberSections === undefined
       ? working.publishing
-      : parsed.numberSections ? { ...rest, headingNumbering: working.publishing.headingNumbering ?? "1" } : rest
+      : { ...working.publishing, headingNumbering: parsed.numberSections ? working.publishing.headingNumbering ?? "1" : null }
     // `cover:` merges into the cover page the same way updatePublishing coverPage does.
     const coverPage = parsed.cover ? coverFromFrontMatter(working.publishing.coverPage, parsed.cover) : undefined
-    operations.push({ name: "setPublishing", args: { publishing: { ...numbering, frontMatter: { ...current, ...parsed.frontMatter }, ...(coverPage ? { coverPage } : {}) } } })
+    const pages = parsed.maxPages === undefined ? numbering : { ...numbering, maxPages: parsed.maxPages }
+    operations.push({ name: "setPublishing", args: { publishing: { ...pages, frontMatter: { ...current, ...parsed.frontMatter }, ...(coverPage ? { coverPage } : {}) } } })
   }
   const heading = nodes[0]
   if (heading?.type === "h1" && isPlaceholderTitle(working.title) && !hasPrintedTitle(working, parsed)) {
@@ -188,6 +198,11 @@ function nativeFor(
     const first = applied.success ? applied.state.content[0] : undefined
     const name = plainText(heading).trim()
     if (isRecord(first) && first.id === heading.id && name) operations.push({ name: "setTitle", args: { title: name.slice(0, 200) } })
+  }
+  // `title:` in the front matter prints a title block; a first "# Same title" prints it again.
+  const printedTitle = parsed.frontMatter?.title?.trim()
+  if (printedTitle && heading?.type === "h1" && plainText(heading).trim().toLowerCase() === printedTitle.toLowerCase()) {
+    habits.push({ code: "front-matter-title-repeated", severity: "warning", message: `The front matter's title "${printedTitle.slice(0, 80)}" prints a title block, and the first heading prints it again. Keep one: for a resume or letter, drop title/author from the front matter; for a paper, drop the heading.`, path: [heading.id] })
   }
   const diagnostics: NativeOperationDiagnostic[] = [...parsed.diagnostics, ...habits].map((item) => ({
     code: item.code,
@@ -212,6 +227,14 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
     const diagnostics: NativeOperationDiagnostic[] = []
     let working = state
     let live = true
+    const failures: OperationFailure[] = []
+    // An operation may refer (@cor-a) to a block a later operation in the same batch adds: every ID the
+    // batch declares is known to all of its operations. A target that never appears is still reported.
+    const batchIds = new Set<string>()
+    for (const operation of operations) {
+      const text = [operation.args.markdown, operation.args.replace].find((value): value is string => typeof value === "string")
+      if (text && isMarkdownOperationName(operation.name)) for (const id of preprocessMarkdown(text).declaredIds) batchIds.add(id)
+    }
     for (const [index, operation] of operations.entries()) {
       if (!isMarkdownOperationName(operation.name)) {
         expanded.push(operation)
@@ -219,21 +242,53 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
         if (live) {
           const applied = applyNativeDocumentOperations(working, [operation])
           if (applied.success) working = applied.state
+          else if (failures.length) failures.push({ operationIndex: index, error: applied.error })
           else live = false // the engine reports this failure at its own index
         }
         continue
       }
       if (!live) return { ok: false, error: "An earlier operation in the batch failed, so this Markdown could not be converted.", operationIndex: index }
-      const native = nativeFor(parser, working, operation, next)
-      if (!native.ok) return { ok: false, error: native.error, operationIndex: index }
-      const applied = applyNativeDocumentOperations(working, native.operations)
-      if (!applied.success) return { ok: false, error: applied.error, operationIndex: index }
+      const native = nativeFor(parser, working, operation, next, batchIds)
+      const applied = native.ok ? applyNativeDocumentOperations(working, native.operations) : undefined
+      if (!native.ok || !applied?.success) {
+        // Keep going without this operation, so the agent hears about every failure in one round trip.
+        const error = native.ok ? (applied as { error: string }).error : native.error
+        failures.push({ operationIndex: index, error: explainBatchConflict(parser, state, working, operation, error) })
+        continue
+      }
       working = applied.state
       for (const item of native.operations) { expanded.push(item); sourceIndexes.push(index) }
       diagnostics.push(...native.diagnostics)
     }
+    if (failures.length) return batchFailure(failures, operations.length)
     return { ok: true, operations: expanded, diagnostics, sourceIndexes }
   }
+}
+
+/** One message naming every failed operation; the batch applied nothing. */
+function batchFailure(failures: OperationFailure[], total: number): ExpandedMarkdownOperations {
+  const first = failures[0]!
+  if (failures.length === 1) return { ok: false, error: first.error, operationIndex: first.operationIndex, failures }
+  const listed = failures.map((failure) => `[${failure.operationIndex}] ${failure.error}`).join(" ")
+  return {
+    ok: false,
+    operationIndex: first.operationIndex,
+    failures,
+    error: `${failures.length} of ${total} operations failed and nothing was applied; resend the batch with these fixed: ${listed}`,
+  }
+}
+
+/**
+ * A replaceText whose text was there before the batch but not by its turn was changed by an earlier
+ * operation in the same batch (two edits to one sentence). Say so instead of "not found".
+ */
+function explainBatchConflict(parser: MarkdownParser, original: NativeDocumentState, working: NativeDocumentState, operation: MarkdownOperationRequest, error: string): string {
+  if (operation.name !== "replaceText" || original === working || !/was not found/.test(error)) return error
+  const args = MARKDOWN_OPERATION_ARGUMENT_SCHEMAS.replaceText.safeParse(operation.args)
+  if (!args.success) return error
+  const before = expandReplaceText(original, args.data as ReplaceTextArgs, parser.serializeBlocks ? (nodes) => parser.serializeBlocks!(nodes) : undefined)
+  if (!before.ok) return error
+  return `"${String(args.data.find).slice(0, 120)}" was in the document, but an earlier operation in this batch changed that text. Operations run in order: make one replaceText that does both changes, or find the text as the earlier operation left it.`
 }
 
 function coverFromFrontMatter(current: unknown, cover: NonNullable<UnderleafParseResult["cover"]>): Record<string, unknown> {

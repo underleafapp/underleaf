@@ -4,7 +4,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createNodeRuntime } from "@underleaf/runtime-node/runtime"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { registerUnderleafTools, type McpToolSet } from "./tools"
+import { registerUnderleafTools } from "./tools"
+import { fitToMaxPages } from "./fit-pages"
 import { serverInstructions } from "./instructions"
 import { closeFileSessions, fileSessionFor, openFileSession } from "./tools/documents"
 import { createPreviewWriter } from "@underleaf/runtime-node/render/preview-writer"
@@ -21,8 +22,6 @@ export interface RunMcpServerOptions {
    * write results (default on with autoPreview). A port number pins the port.
    */
   livePreview?: boolean | { port: number }
-  /** `core` offers only the tools for writing documents; default all. */
-  tools?: McpToolSet
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
   createRuntime?: (options: { projectRoot: string; stateDirectory?: string; source: "mcp"; editorMounts?: readonly LocalEditorMount[]; editorPort?: number }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
@@ -52,7 +51,7 @@ export async function createUnderleafMcpServer(options: RunMcpServerOptions): Pr
   const live = previews && previewHandler ? lazyLivePreview(previews, previewHandler, port) : undefined
   const toolRuntime = previews ? withAutoPreview(runtime, previews, live, previewHandler) : runtime
   try {
-    registerUnderleafTools(server, toolRuntime, options.projectRoot, options.tools)
+    registerUnderleafTools(server, toolRuntime, options.projectRoot)
   } catch (error) {
     previews?.close()
     previewHandler?.close()
@@ -164,20 +163,27 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
         if (!result.ok || !result.applied || result.target.kind !== "local") return result
         const path = result.target.path
         // The person watches one editor per file; the write shows there before this returns.
-        const editor = live ? await showInEditor(wrapped, path) : undefined
+        const shown = live ? await showInEditor(wrapped, path) : undefined
+        const editor = shown?.url
         const url = editor ? undefined : await live?.track(path)
         let timer: ReturnType<typeof setTimeout> | undefined
         const rendered = await Promise.race([
           previews.renderNow(path),
           new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), RENDER_WAIT_MS) as unknown as typeof timer }),
         ]).finally(() => clearTimeout(timer))
-        const state = rendered ?? previews.state(path)
+        // A document with max-pages that printed longer is tightened and printed again before the result returns.
+        const fitted = rendered && !rendered.error ? await fitToMaxPages({ runtime, actor, result, printed: rendered, render: () => previews.renderNow(path), ...(signal ? { signal } : {}) }) : undefined
+        const final = fitted?.result ?? result
+        const state = (fitted?.printed as typeof rendered) ?? rendered ?? previews.state(path)
         const pdf = state?.path ?? path.replace(/\.underleaf$/i, "") + ".pdf"
         // Only the print knows page count and layout overflow: report both, so a resume that spilled onto page 2 is not "done".
-        const printed = rendered && !rendered.error ? rendered : undefined
+        const printed = rendered && !rendered.error ? state : undefined
+        // The editor had unsaved typing in a block this write changed: it kept the person's text there. Never silent.
+        const kept = shown?.keptEditorBlocks.length ? [{ code: "editor-kept-unsaved-edit", severity: "warning" as const, message: `Someone was editing ${shown.keptEditorBlocks.map((id) => `{#${id}}`).join(", ")} in the editor, and their unsaved text there was kept over this write. Read the document and apply your change to those blocks again.` }] : []
+        const extra = [...(printed?.warnings ?? []), ...(fitted?.diagnostic ? [fitted.diagnostic] : []), ...kept]
         return {
-          ...result,
-          ...(printed?.warnings?.length ? { diagnostics: [...result.diagnostics, ...printed.warnings] } : {}),
+          ...final,
+          ...(extra.length ? { diagnostics: [...final.diagnostics, ...extra] } : {}),
           ...(rendered === undefined ? { pdfPending: pdf } : rendered.error ? { renderError: rendered.error } : { pdf, ...(printed?.pages ? { pages: printed.pages } : {}) }),
           ...(editor ? { editorUrl: editor } : url ? { previewUrl: url } : {}),
         }
@@ -193,12 +199,15 @@ function withAutoPreview<T extends UnderleafAgentRuntime>(
  * without it); the caller then falls back to the read-only preview.
  */
 let editorUnavailable = false
-async function showInEditor(runtime: UnderleafAgentRuntime, path: string): Promise<string | undefined> {
+async function showInEditor(runtime: UnderleafAgentRuntime, path: string): Promise<{ url: string; keptEditorBlocks: string[] } | undefined> {
   if (editorUnavailable) return undefined
   try {
     const running = fileSessionFor(path)
-    if (running) { await running.sync?.(); return running.url }
-    return (await openFileSession(runtime, { kind: "local", path }, path)).url
+    if (running) {
+      const synced = await running.sync?.()
+      return { url: running.url, keptEditorBlocks: synced ? synced.keptEditorBlocks : [] }
+    }
+    return { url: (await openFileSession(runtime, { kind: "local", path }, path)).url, keptEditorBlocks: [] }
   } catch (error) {
     editorUnavailable = true
     process.stderr.write(`Underleaf local editor unavailable, using the read-only preview: ${error instanceof Error ? error.message : String(error)}\n`)

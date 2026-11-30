@@ -176,13 +176,11 @@ function wantsJson(args: ParsedArguments): boolean {
 async function runMcp(args: ParsedArguments, signal?: AbortSignal): Promise<void> {
   const rootPath = flagValue(args, "root") ?? process.cwd()
   const stateDirectory = flagValue(args, "state-directory")
-  const tools = flagValue(args, "tools")
-  if (tools !== undefined && tools !== "all" && tools !== "core") throw new CliInputError("--tools must be all or core.")
+  // `--tools` is accepted and ignored: agents registered with the retired `--tools core` keep starting.
   const { runMcpServer } = await import("@underleaf/mcp-server/server")
   await runMcpServer({
     projectRoot: rootPath,
     ...(stateDirectory ? { stateDirectory } : {}),
-    ...(tools ? { tools } : {}),
     ...(flagBoolean(args, "no-editor") ? { livePreview: false } : {}),
     ...(signal ? { signal } : {}),
   })

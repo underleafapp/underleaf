@@ -68,21 +68,14 @@ export const REFERENCE_TOPICS: readonly GuideTopic[] = [
   {
     id: "mcp",
     title: "The MCP server",
-    summary: "mcp serve, --root, --tools core, the tool list, resources, and the live preview URL",
+    summary: "mcp serve, --root, the tool list, resources, and the live preview URL",
     body: `
   underleaf mcp serve --root /path/to/documents
-  underleaf mcp serve --root /path/to/documents --tools core
 
 The server speaks MCP over stdio; stdout carries protocol messages only, logs go to stderr.
 'setup' and 'connect' register it for you, so you rarely run it by hand.
 
   --root <folder>        The only folder whose files the agent may read or write.
-  --tools all|core       all (default) registers every tool. core registers only
-                         underleaf_document, underleaf_apply, underleaf_read, underleaf_render,
-                         underleaf_history and underleaf_describe: about half the tool-definition
-                         text the agent reads on every turn, which makes each turn cheaper.
-                         Import, templates, assets and jobs then stay available through
-                         the CLI.
   --state-directory <d>  Where jobs and receipts are kept (default: the Underleaf cache).
 
 TOOLS

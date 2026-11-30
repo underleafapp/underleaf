@@ -50,7 +50,7 @@ export interface LocalFileRoom {
    * Merge the file into the room now. Writers in this process call it after
    * writing, so the editor shows the change without waiting for the watcher.
    */
-  sync(): Promise<void>
+  sync(): Promise<{ keptEditorBlocks: string[] }>
   /** Resolves once the room has stopped and its last snapshot is on disk. */
   closed: Promise<void>
   close(): Promise<void>
@@ -126,25 +126,29 @@ export async function openLocalFileRoom(options: {
     },
   })
 
-  const readOutsideChange = async () => {
+  const readOutsideChange = async (): Promise<string[]> => {
     await writing
     let bytes: Uint8Array
     try { bytes = await readBoundedFile(file) }
-    catch (error) { if (hasErrorCode(error, "ENOENT")) return; throw error }
+    catch (error) { if (hasErrorCode(error, "ENOENT")) return []; throw error }
     const digest = fileDigest(bytes)
-    if (digest === lastWritten) return
+    if (digest === lastWritten) return []
     lastWritten = digest
     let parsed: unknown
     try { parsed = JSON.parse(new TextDecoder().decode(bytes)) }
-    catch { report("The file on disk is not valid JSON; it was not sent to the editor."); return }
+    catch { report("The file on disk is not valid JSON; it was not sent to the editor."); return [] }
     const valid = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(parsed)
     if (valid.success) lastContent = roomContentKey(valid.data)
-    await room.applyExternal(parsed)
+    const outcome = await room.applyExternal(parsed)
     // Send the merged document to the editor now rather than after the snapshot delay.
     await room.flush().catch(() => undefined)
+    return "conflicts" in outcome ? outcome.conflicts : []
   }
-  let syncing: Promise<void> = Promise.resolve()
-  const sync = () => syncing = syncing.then(readOutsideChange).catch((error: unknown) => report(String(error)))
+  let syncing: Promise<string[]> = Promise.resolve([])
+  const sync = async () => {
+    syncing = syncing.catch(() => []).then(readOutsideChange)
+    try { return { keptEditorBlocks: await syncing } } catch (error) { report(String(error)); return { keptEditorBlocks: [] } }
+  }
 
   // Watch the directory: atomic writes replace the file, which a file watch would lose.
   let timer: ReturnType<typeof setTimeout> | undefined

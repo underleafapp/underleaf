@@ -129,3 +129,13 @@ describe("headings in columns", () => {
     expect(designIssues(content).map((item) => item.code)).toContain("design-heading-skip")
   })
 })
+
+describe("bibliography citation style", () => {
+  it("keeps a bibliography's citation style: it is not hand styling", () => {
+    const before = { content: [], title: "T", publishing: {}, variables: [] }
+    const after = { ...before, content: [{ id: "bib", type: "bibliography", style: "ieee", entries: [], children: [{ text: "" }] }] }
+    const result = enforceAgentDesignPolicy(before as never, after as never)
+    expect(result.diagnostics).toEqual([])
+    expect((result.state.content[0] as { style?: string }).style).toBe("ieee")
+  })
+})

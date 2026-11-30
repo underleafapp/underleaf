@@ -142,3 +142,27 @@ describe("LiveRoom file sessions", () => {
     expect(room.currentStatus).toMatchObject({ save: "error", message: "The file could not be written: ENOSPC" })
   })
 })
+
+describe("merging a file the agent rewrote", () => {
+  it("takes the file's version of a block that starts with an inline reference, not the stale live copy", async () => {
+    // The file stores an empty text leaf before an inline ref; the Yjs copy drops it. Opening the room
+    // must not make that block look edited live, or the next outside write to it is thrown away.
+    const ref = (target: string) => ({ id: `r-${target}`, type: "ref", target, children: [{ text: "" }] })
+    const document = sampleDocument({ content: [
+      { id: "h1", type: "h1", children: [{ text: "Title" }] },
+      { id: "p1", type: "p", children: [{ text: "" }, ref("tab-a"), { text: " shows the result." }] },
+    ] as UnderleafDocument["content"] })
+    const room = await LiveRoom.create({ document, version: 0, persistence: "bridge", setTimer: () => 0, clearTimer: () => undefined })
+    const bridge = connect(room, "bridge", "bridge")
+    await settle()
+    const rewritten = structuredClone(document)
+    ;(rewritten.content[1] as unknown as { children: unknown[] }).children = [{ text: "" }, ref("fig-b"), { text: " shows the new result." }]
+    const outcome = await room.applyExternal(rewritten)
+    expect(outcome).toEqual({ conflicts: [] })
+    await room.flush()
+    await settle()
+    const saved = (bridge.snapshots.at(-1) ?? rewritten) as UnderleafDocument
+    expect(JSON.stringify(saved.content[1])).toContain("fig-b")
+    expect(JSON.stringify(saved.content[1])).toContain("shows the new result.")
+  })
+})

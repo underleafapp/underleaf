@@ -1,3 +1,5 @@
+import { lintMarkdownSource, unwrapFigureDivs } from "./underleaf-md-lint"
+import { CANONICAL_ELEMENT_TYPES } from "@underleaf/document-core/schema"
 import type { AnyPluginConfig, Value } from "platejs"
 import type { FrontMatter } from "@underleaf/document-core/front-matter"
 import { splitFrontMatter, type CoverFromYaml } from "./underleaf-md-front-matter"
@@ -42,6 +44,8 @@ export interface UnderleafParseContext {
   onIdConflict?: "report" | "regenerate"
   /** Markdown from a chat tool or Claude Docs: read `\(...\)` and `\[...\]` as math and drop HTML comments. */
   chatExport?: boolean
+  /** IDs other parts of the same write declare: `@id` resolves to them as a cross-reference (never a conflict). */
+  knownIds?: Iterable<string>
 }
 
 export interface UnderleafParseResult {
@@ -57,6 +61,8 @@ export interface UnderleafParseResult {
   numberSections?: boolean
   /** `cover:` in the front matter: the cover page to merge into publishing.coverPage. */
   cover?: CoverFromYaml
+  /** `max-pages: N` in the front matter (null turns it off): writes tighten the layout to fit. */
+  maxPages?: number | null
 }
 
 interface Entry {
@@ -98,6 +104,11 @@ function citationNode(token: CitationToken, resolver: Resolver): Json | string {
     if (resolver.knownIds.has(token.key)) return { type: "ref", target: token.key, ...(token.number ? { form: "number" } : {}), children: [{ text: "" }] }
     if (resolver.knownOnly && !resolver.citationKeys.has(token.key)) return `${token.number ? "-" : ""}@${token.key}`
     return { type: "cite", keys: [token.key], form: token.number ? "normal" : "prose", children: [{ text: "" }] }
+  }
+  // "[@fig-a]" written for a figure: a cross-reference, not a citation, when the key names a block and no reference.
+  if (token.keys.length === 1 && token.locator === undefined && resolver.knownIds.has(token.keys[0]!) && !resolver.citationKeys.has(token.keys[0]!)) {
+    resolver.diagnostics.push({ code: "markdown-citation-is-reference", severity: "info", message: `[@${token.keys[0]}] names a block of this document, not a bibliography entry, so it is a cross-reference; write @${token.keys[0]} for cross-references.` })
+    return { type: "ref", target: token.keys[0]!, children: [{ text: "" }] }
   }
   const candidate = { type: "cite", keys: token.keys, ...(token.locator === undefined ? {} : { locator: token.locator }), ...(token.prose ? { form: "prose" } : {}), children: [{ text: "" }] }
   if (CITE_NODE_DATA_SCHEMA.safeParse(candidate).success) return candidate
@@ -186,6 +197,8 @@ function plainText(value: unknown): string {
   return Array.isArray(value.children) ? plainText(value.children) : ""
 }
 
+const KNOWN_TYPES: ReadonlySet<string> = new Set(CANONICAL_ELEMENT_TYPES)
+
 function underleafFence(fence: CapturedFence, diagnostics: MarkdownDiagnostic[]): Json[] {
   const reject = (message: string): Json[] => {
     diagnostics.push({ code: "markdown-fence-invalid", severity: "error", message })
@@ -195,7 +208,8 @@ function underleafFence(fence: CapturedFence, diagnostics: MarkdownDiagnostic[])
   try { parsed = JSON.parse(fence.body) } catch (error) {
     return reject(`The underleaf fence is not valid JSON (${error instanceof Error ? error.message : "parse error"}); it was kept as a code block.`)
   }
-  const nodes = Array.isArray(parsed) ? parsed : [parsed]
+  // A void block (toc, entry, chart) written without its empty children gets them, rather than a second write.
+  const nodes = (Array.isArray(parsed) ? parsed : [parsed]).map((node) => isRecord(node) && typeof node.type === "string" && node.children === undefined && KNOWN_TYPES.has(node.type) ? { ...node, children: [{ text: "" }] } : node)
   if (!nodes.length || !nodes.every((node) => isRecord(node) && typeof node.type === "string" && Array.isArray(node.children))) {
     return reject("The underleaf fence must contain a node object with a type and children (or an array of them); it was kept as a code block.")
   }
@@ -398,8 +412,10 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   const diagnostics: MarkdownDiagnostic[] = []
   if (split.kind === "invalid") diagnostics.push({ code: "front-matter-invalid", severity: "error", message: split.message })
   if (split.kind === "ok" && split.ignored.length) diagnostics.push({ code: "front-matter-invalid", severity: "warning", message: `Front matter keys ${split.ignored.map((key) => `"${key}"`).join(", ")} are not used; set other options with set_publishing.` })
-  const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }), ...(split.cover ? { cover: split.cover } : {}) } : {}
-  const pre = preprocessMarkdown(split.kind === "none" ? markdown : split.rest, context.chatExport ? { chatExport: true } : {})
+  const frontMatter = split.kind === "ok" ? { frontMatter: split.frontMatter, ...(split.numberSections === undefined ? {} : { numberSections: split.numberSections }), ...(split.cover ? { cover: split.cover } : {}), ...(split.maxPages !== undefined ? { maxPages: split.maxPages } : {}) } : {}
+  const body = unwrapFigureDivs(split.kind === "none" ? markdown : split.rest)
+  diagnostics.push(...lintMarkdownSource(body))
+  const pre = preprocessMarkdown(body, context.chatExport ? { chatExport: true } : {})
   const bibtexImports: string[] = []
   if (!pre.source.trim()) return { content: [] as unknown as Value, diagnostics, bibtexImports, idConflicts: [], ...frontMatter }
 
@@ -407,7 +423,7 @@ export function parseUnderleafMarkdown(markdown: string, plugins: readonly AnyPl
   const keys = new Set(context.citationKeys ?? [])
   for (const fence of pre.fences) if (fence.kind === "bibtex") for (const entry of parseBibtex(fence.body).entries) keys.add(entry.key)
   const resolver: Resolver = {
-    ids: [], knownIds: new Set([...existing, ...pre.declaredIds]), citationKeys: keys,
+    ids: [], knownIds: new Set([...existing, ...pre.declaredIds, ...(context.knownIds ?? [])]), citationKeys: keys,
     knownOnly: context.knownBareCitationsOnly === true, tokens: pre.citations, diagnostics,
   }
 

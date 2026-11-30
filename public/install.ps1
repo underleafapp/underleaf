@@ -11,7 +11,7 @@
 # files with it; the app runs the installed CLI and keeps both up to date.
 #
 # Environment: UNDERLEAF_VERSION, UNDERLEAF_INSTALL_DIR, UNDERLEAF_NO_MODIFY_PATH=1,
-# UNDERLEAF_NO_SETUP=1, UNDERLEAF_NO_APP=1, UNDERLEAF_APP_DIR, UNDERLEAF_TOOLS=core,
+# UNDERLEAF_NO_SETUP=1, UNDERLEAF_NO_APP=1, UNDERLEAF_APP_DIR,
 # UNDERLEAF_NPM_REGISTRY, UNDERLEAF_RELEASES_URL (same meaning as install.sh).
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -136,7 +136,7 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
 
 if ($env:UNDERLEAF_NO_SETUP -ne "1") {
   Write-Host "Connecting your AI agents..."
-  if ($env:UNDERLEAF_TOOLS -eq "core") { & $target setup --tools core } else { & $target setup }
+  & $target setup
   if ($LASTEXITCODE -ne 0) { Write-Host "'underleaf setup' did not finish; run it again later." }
 }
 Write-Host ""

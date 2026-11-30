@@ -48,6 +48,8 @@ export const PUBLISHING_SCHEMA = z.object({
   coverPage: z.record(z.string(), z.unknown()).optional(),
   /** Body columns; two-column pages float the front matter across both. */
   columns: z.union([z.literal(1), z.literal(2)]).optional(),
+  /** The most pages the document may print on: agent writes tighten margins, size and spacing to fit. */
+  maxPages: z.number().int().min(1).max(999).optional(),
   /** Every h1 starts a new page, thesis style. */
   chapterBreaks: z.boolean().optional(),
   /** Title block, authors, abstract and keywords printed at the start of the body. */

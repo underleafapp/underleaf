@@ -24,7 +24,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   setup: {
     summary: "Connect every agent found on PATH (Claude, Codex) and install the Underleaf skill.",
     description: "Registers 'underleaf mcp serve' at user scope with your home directory as its root, so the tools load in every folder. Run it again after installing a new agent. One agent failing does not stop the others.",
-    examples: ["underleaf setup", "underleaf setup --root ~/Documents", "underleaf setup --tools core", "underleaf setup --no-skill --json"],
+    examples: ["underleaf setup", "underleaf setup --root ~/Documents", "underleaf setup --no-skill --json"],
     guide: "agents",
   },
   update: {
@@ -45,7 +45,7 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   "connect claude": {
     summary: "Register the MCP server with Claude at user scope and install the skill.",
     description: "Replaces any earlier user-scope entry. --check reports whether it is registered (and warns when a project-only entry would shadow it); --remove removes the entry and the skill.",
-    examples: ["underleaf connect claude --root ~/Documents", "underleaf connect claude --root ~/Documents --tools core", "underleaf connect claude --check --json", "underleaf connect claude --remove"],
+    examples: ["underleaf connect claude --root ~/Documents", "underleaf connect claude --check --json", "underleaf connect claude --remove"],
     guide: "agents",
   },
   "connect codex": {
@@ -56,8 +56,8 @@ export const COMMAND_DOCS: Readonly<Record<string, CommandDoc>> = {
   },
   "mcp serve": {
     summary: "Run the MCP server over stdio (agents start this; you rarely run it yourself).",
-    description: "stdout carries protocol messages only. --root limits which local files the agent may touch. --tools core offers only the document, apply, read, render and history tools, roughly halving the tool list the agent reads every turn. --no-editor leaves out the localhost editor and its links; the editor's own agent panel starts the server this way.",
-    examples: ["underleaf mcp serve --root ./project", "underleaf mcp serve --root ./project --tools core"],
+    description: "stdout carries protocol messages only. --root limits which local files the agent may touch. --no-editor leaves out the localhost editor and its links; the editor's own agent panel starts the server this way.",
+    examples: ["underleaf mcp serve --root ./project"],
     guide: "mcp",
   },
   capabilities: {
