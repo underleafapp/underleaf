@@ -5,7 +5,7 @@ import path from "node:path"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentModel, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
-import { launchCommand, npmShimScript } from "./windows-shim"
+import { launchCommand, npmShimScript, windowsExtraPath } from "./windows-shim"
 import { agentModels, pickModel } from "./agent-models"
 import { agentArguments, agentLineParser, agentPrompt, completionArguments, completionResult } from "./agent-commands"
 
@@ -211,10 +211,22 @@ function childEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * starts Node on that script, since running the `.cmd` needs a shell, which
  * would mangle the arguments (`launchCommand`).
  */
-export async function findOnPath(command: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
-  const windows = process.platform === "win32"
+export async function findOnPath(
+  command: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  extraPath: (env: NodeJS.ProcessEnv) => Promise<string[]> = windowsExtraPath,
+): Promise<string | undefined> {
+  const windows = platform === "win32"
+  const folders = (env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter(Boolean)
+  return await searchFolders(command, folders, windows)
+    // The PATH above is the one this process started with; see `windowsExtraPath`.
+    ?? (windows ? await searchFolders(command, (await extraPath(env)).filter((folder) => !folders.includes(folder)), true) : undefined)
+}
+
+async function searchFolders(command: string, folders: readonly string[], windows: boolean): Promise<string | undefined> {
   const extensions = windows ? [".exe", ".com", ".cmd"] : [""]
-  for (const directory of (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean)) {
+  for (const directory of folders) {
     for (const extension of extensions) {
       const candidate = path.join(directory, `${command}${extension}`)
       try {
