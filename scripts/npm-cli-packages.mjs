@@ -3,7 +3,7 @@
 //   node scripts/npm-cli-packages.mjs --version 1.2.3 --binaries <dir> [--out release-npm] [--allow-missing]
 //
 // <dir> holds one folder per platform package, as the release workflow
-// downloads them: <dir>/underleaf-darwin-arm64/underleaf, …/underleaf-win32-x64/underleaf.exe.
+// downloads them: <dir>/underleaf-darwin-arm64/underleaf, …/underleaf-windows-x64/underleaf.exe.
 // The desktop app is not in these packages: it is a GitHub release asset
 // (scripts/build-desktop-app.ts), downloaded by the install scripts and the app's updater.
 // The output has one folder per package; publish the platform packages first,

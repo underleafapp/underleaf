@@ -64,7 +64,7 @@ jobs:
           - { runner: macos-15-intel, target: bun-darwin-x64, package: underleaf-darwin-x64, exe: underleaf }
           - { runner: ubuntu-24.04, target: bun-linux-x64, package: underleaf-linux-x64, exe: underleaf }
           - { runner: ubuntu-24.04-arm, target: bun-linux-arm64, package: underleaf-linux-arm64, exe: underleaf }
-          - { runner: windows-2025, target: bun-windows-x64, package: underleaf-win32-x64, exe: underleaf.exe }
+          - { runner: windows-2025, target: bun-windows-x64, package: underleaf-windows-x64, exe: underleaf.exe }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
