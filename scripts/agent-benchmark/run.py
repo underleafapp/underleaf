@@ -6,7 +6,6 @@ TALEX = os.environ.get("TALEX", str(pathlib.Path(__file__).resolve().parents[2])
 AGENT = os.environ.get("BENCH_AGENT", "codex")  # "codex" (its configured default model) or "claude"
 MODEL = os.environ.get("BENCH_MODEL", "" if AGENT == "codex" else "claude-haiku-5-5")
 EFFORT = os.environ.get("BENCH_EFFORT", "" if AGENT == "codex" else "low")
-MCP_TOOLS = os.environ.get("BENCH_MCP_TOOLS", "all")  # "core" for `mcp serve --tools core`
 DOCS = ("report", "resume", "paper")
 LATEX_HINT = {
     "report": "packages include amsmath, graphicx, booktabs, hyperref, cleveref, tikz, pgfplots, tcolorbox, enumitem, geometry",
@@ -48,7 +47,7 @@ def claude(cond, prompt, sysp, resume=None, log=None):
     if cond == "latex":
         args += ["--tools", "Bash,Read,Write,Edit", "--allowedTools", "Read", "Write(./**)", "Edit(./**)", "--settings", json.dumps({"sandbox": {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}})]
     else:
-        cfg = {"mcpServers": {"underleaf": {"command": "bun", "args": [f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd(), "--tools", MCP_TOOLS]}}}
+        cfg = {"mcpServers": {"underleaf": {"command": "bun", "args": [f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd()]}}}
         pathlib.Path(".mcp-bench.json").write_text(json.dumps(cfg))
         args += ["--tools", "Read,ListMcpResourcesTool,ReadMcpResourceTool", "--mcp-config", ".mcp-bench.json", "--allowedTools", "mcp__underleaf", "ListMcpResourcesTool", "ReadMcpResourceTool", "Read"]
     if resume: args += ["--resume", resume]
@@ -84,7 +83,7 @@ def codex(cond, prompt, sysp, resume=None, log=None):
     else:
         skill = home / "skills" / "underleaf"; skill.mkdir(parents=True, exist_ok=True)
         (skill / "SKILL.md").write_text(skill_text())
-        mcp = ["bun", f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd(), "--tools", MCP_TOOLS]
+        mcp = ["bun", f"{TALEX}/packages/cli/src/bin.ts", "mcp", "serve", "--root", os.getcwd()]
         args += ["-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
                  "-c", f"mcp_servers.underleaf.command={toml(mcp[0])}",
                  "-c", f"mcp_servers.underleaf.args=[{','.join(toml(a) for a in mcp[1:])}]",

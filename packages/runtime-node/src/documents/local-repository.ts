@@ -11,7 +11,7 @@ import { fileDigest, nodeAtomicFilePublishPort, readBoundedFile, writeAtomicFile
 import { withFileLock } from "../files/lock"
 import { resolveProjectPath } from "../files/paths"
 import { LocalOperationIdentityStore } from "./operation-identities"
-import { recordLocalVersion } from "../history/local-store"
+import { readLocalObject, recordLocalVersion } from "../history/local-store"
 
 const receiptSchema = z.object({
   operationId: z.string(), requestHash: z.string(), result: OPERATION_RESULT_SCHEMA,
@@ -61,6 +61,11 @@ export class LocalDocumentRepository implements DocumentRepository {
       if (hasErrorCode(error, "ENOENT") || (error instanceof RuntimeError && error.code === "TARGET_NOT_FOUND")) return { kind: "not-found" }
       throw error
     }
+  }
+
+  async readRevision(target: DocumentTarget, digest: string, signal?: AbortSignal) {
+    checkAbort(signal)
+    try { return await readLocalObject(await this.resolve(target), digest) } catch { return undefined }
   }
 
   private async journal(file: string, operationId: string, signal?: AbortSignal): Promise<Journal | null> {

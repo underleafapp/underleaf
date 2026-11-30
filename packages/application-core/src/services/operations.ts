@@ -14,6 +14,7 @@ import {
 import type { DocumentTarget, RevisionExpectation } from "@underleaf/contracts/agent/targets"
 import { applyNativeDocumentOperations } from "@underleaf/document-core/operations"
 import { canonicalJson, documentRevision, digest } from "@underleaf/document-core/digest"
+import { rebaseBatch } from "./rebase"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import { referenceIssues } from "@underleaf/document-core/references"
 import { AGENT_AUTHORING_OPERATIONS, enforceAgentDesignPolicy, type DesignDiagnostic } from "@underleaf/document-core/design-policy"
@@ -333,11 +334,27 @@ export function createDocumentOperationService(options: DocumentOperationService
       })
     }
     if (!current.writable) return withRequest("BUSY", "The selected document is currently locked for writing.", { retryable: true })
+    let rebasedOver = 0
     if (!expectedRevisionMatches(envelope.expectedRevision, current)) {
-      return withRequest("STALE_REVISION", "The document changed since it was read. Read the latest revision and retry with a new operationId.", {
-        recoveryAction: "Read the current document revision and submit a new operationId.",
-        details: { currentRevision: current.revision, expectedRevision: nextExpectation(current) },
+      // Someone else wrote since the caller's revision. Apply only if provably what the caller meant.
+      const stale = (message: string, conflicts?: { blocks: string[]; settings: string[] }) => withRequest("STALE_REVISION", message, {
+        recoveryAction: "Read the current document and submit the batch again against its revision.",
+        details: { currentRevision: current.revision, expectedRevision: nextExpectation(current), ...(conflicts ? { conflictingBlocks: conflicts.blocks, conflictingSettings: conflicts.settings } : {}) },
       })
+      const baseDigest = envelope.expectedRevision.fileDigest
+      const base = baseDigest && repository.readRevision ? await repository.readRevision(envelope.target, baseDigest, signal).catch(() => undefined) : undefined
+      if (!base) return stale("The document changed since it was read. Read the latest revision and retry with a new operationId.")
+      let rebased: Awaited<ReturnType<typeof rebaseBatch>>
+      try {
+        rebased = await rebaseBatch(nativeState(base), nativeState(validatedDocument.data), envelope.operations, envelope.operationId, options.expandOperations)
+      } catch {
+        return stale("The document changed since it was read, and the change could not be checked safely. Read it again and retry.")
+      }
+      if (!rebased.ok) {
+        const named = [...rebased.blocks.map((id) => `{#${id}}`), ...rebased.settings].slice(0, 12).join(", ")
+        return stale(`The document changed since your revision and nothing was applied. ${rebased.message}${named ? ` Changed: ${named}.` : ""} Read it again and resend the batch.`, rebased)
+      }
+      rebasedOver = rebased.keptBlocks
     }
     if (signal?.aborted) return withRequest("CANCELLED", "The operation was cancelled before applying changes.")
     // Commit against exactly what was read: for a local file matched by revision, that is its digest.
@@ -351,7 +368,7 @@ export function createDocumentOperationService(options: DocumentOperationService
       if (!options.expandOperations) return withRequest("CAPABILITY_UNAVAILABLE", "This runtime cannot convert Markdown operations. Use insertNodes with native content instead.")
       try {
         const expanded = await options.expandOperations(before, operations, envelope.operationId)
-        if (!expanded.ok) return withRequest("INVALID_INPUT", expanded.error, { details: { operationIndex: expanded.operationIndex } })
+        if (!expanded.ok) return withRequest("INVALID_INPUT", expanded.error, { details: { operationIndex: expanded.operationIndex, ...(expanded.failures && expanded.failures.length > 1 ? { failures: expanded.failures } : {}) } })
         operations = expanded.operations
         sourceIndexes = expanded.sourceIndexes
         expansionDiagnostics = expanded.diagnostics
@@ -387,7 +404,10 @@ export function createDocumentOperationService(options: DocumentOperationService
     const candidate = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validatedDocument.data, ...staged.state, updatedAt })
     if (!candidate.success) return withRequest("DOCUMENT_INVALID", candidate.error.issues[0]?.message ?? "The edited document failed V2 validation.")
     const diagnostics = writeDiagnostics(
-      await documentDiagnostics(candidate.data.content, candidate.data.publishing, options.checkDocument, [...expansionDiagnostics, ...staged.diagnostics, ...policyDiagnostics]),
+      await documentDiagnostics(candidate.data.content, candidate.data.publishing, options.checkDocument, [
+        ...(rebasedOver ? [{ code: "revision-merged", severity: "info" as const, message: `The document changed since your revision (${rebasedOver} block${rebasedOver === 1 ? "" : "s"} or settings edited by someone else). Your batch touched none of them and gives the same result on the current document, so it was applied there; their edits are kept.` }] : []),
+        ...expansionDiagnostics, ...staged.diagnostics, ...policyDiagnostics,
+      ]),
       changes,
     )
 

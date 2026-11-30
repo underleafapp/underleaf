@@ -218,7 +218,7 @@ function analyze(content: unknown): { index: ReferenceIndex; issues: ReferenceIs
       }
       const unknown = keys.filter((key) => !citationKeys.has(key))
       if (unknown.length > 0) {
-        issues.push({ code: "citation-unknown-key", severity: "error", message: `Citation key${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not in the bibliography.`, blockId: topId })
+        issues.push({ code: "citation-unknown-key", severity: "error", message: `Citation key${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not in the bibliography${unknown.some((key) => types.has(key)) ? "" : `, and no block has ${unknown.length === 1 ? "that ID" : "those IDs"}: add the entry to the bibliography, or give the figure, table or section that ID ({#${unknown[0]}}) and cite it as @${unknown[0]} to make it a cross-reference`}.`, blockId: topId })
       }
       for (const key of keys) if (citationKeys.has(key)) citedKeys.add(key)
     }

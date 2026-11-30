@@ -17,7 +17,7 @@ export interface CompactReadRenderer {
 
 export type ExpandedOperations =
   | { ok: true; operations: NativeOperationRequest[]; diagnostics: NativeOperationDiagnostic[]; sourceIndexes: number[] }
-  | { ok: false; error: string; operationIndex: number }
+  | { ok: false; error: string; operationIndex: number; failures?: Array<{ operationIndex: number; error: string }> }
 
 /**
  * Expands operations that need the Markdown codec (`insertMarkdown`,

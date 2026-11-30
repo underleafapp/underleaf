@@ -6,12 +6,13 @@ import { DOCUMENT_POLICY } from "@underleaf/contracts/config/policy"
 import { applyPublishingPreset } from "@underleaf/application-core/presets"
 import { savedStyleResolver } from "@underleaf/runtime-node/styles/catalog"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
-import { frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
+import { COVER_FIELDS_IN_YAML, frontMatterYaml, parseFrontMatter } from "@underleaf/document-core/front-matter"
 import type { LiveFileSession, UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { FORMAT_SPEC_SCHEMA } from "@underleaf/contracts/format-spec"
 import { z } from "zod"
 import { action, registerActionTool } from "./action-tool"
 import { actorForMcp } from "./common"
+import { editReport } from "./edit-report"
 import { OPERATION_ID } from "./shared"
 
 const COLLECTION_TARGET_SCHEMA = z.object({ kind: z.literal("local"), rootPath: z.string().trim().min(1).max(4096) }).strict()
@@ -60,7 +61,8 @@ const isRecord = (value: unknown): value is Json => typeof value === "object" &&
 
 /** The exact expectedRevision to pass to the next mutation, so agents never pick the wrong field. */
 function expectationOf(value: Json): Json | undefined {
-  return typeof value.fileDigest === "string" ? { fileDigest: value.fileDigest } : undefined
+  // 16 hex characters: short enough that agents copy it without slips, resolved exactly on the way back in.
+  return typeof value.fileDigest === "string" ? { fileDigest: value.fileDigest.slice(0, 16) } : undefined
 }
 
 /**
@@ -103,8 +105,14 @@ export function shapeWriteResult(value: unknown): unknown {
 export function shapeCompactRead(value: unknown): unknown {
   if (!isRecord(value) || typeof value.markdown !== "string") return value
   const publishing = isRecord(value.publishing) ? value.publishing : {}
-  const { frontMatter, headingNumbering, ...otherPublishing } = publishing
-  const yaml = value.offset === 0 ? frontMatterYaml(parseFrontMatter(frontMatter), typeof headingNumbering === "string" && headingNumbering !== "" ? true : undefined) : ""
+  const { frontMatter, headingNumbering, coverPage, maxPages, ...otherPublishing } = publishing
+  const yaml = value.offset === 0 ? frontMatterYaml(parseFrontMatter(frontMatter), typeof headingNumbering === "string" && headingNumbering !== "" ? true : undefined, coverPage, maxPages) : ""
+  // The cover's text fields are in the YAML; only what YAML cannot hold (a logo, a font) stays in the header.
+  if (isRecord(coverPage)) {
+    const rest = Object.fromEntries(Object.entries(coverPage).filter(([key]) => !COVER_FIELDS_IN_YAML.has(key)))
+    if (!yaml || coverPage.enabled === false) otherPublishing.coverPage = coverPage
+    else if (Object.keys(rest).length) otherPublishing.coverPage = rest
+  }
   const variables = Array.isArray(value.variables) && value.variables.length ? { variables: value.variables } : {}
   return {
     format: "compact",
@@ -115,6 +123,21 @@ export function shapeCompactRead(value: unknown): unknown {
     ...variables,
     markdown: yaml ? `${yaml}\n\n${value.markdown}` : value.markdown,
   }
+}
+
+/**
+ * Run a write and add `edited`: every block it changed, before and after, as compact Markdown, and
+ * every setting it changed. The agent verifies its edit from this instead of reading the document.
+ */
+async function withEditReport(service: UnderleafAgentRuntime, target: DocumentTarget, signal: AbortSignal | undefined, write: () => Promise<unknown>): Promise<unknown> {
+  // The report is extra: a runtime that cannot capture documents still writes, just without it.
+  const capture = () => Promise.resolve().then(() => service.documents.capture(target, signal)).catch(() => undefined)
+  const before = await capture()
+  const result = await write()
+  if (!before || !isRecord(result) || result.ok !== true || result.applied === false) return shapeWriteResult(result)
+  const after = await capture()
+  const edited = after ? await editReport(before.document, after.document).catch(() => undefined) : undefined
+  return { ...(shapeWriteResult(result) as Json), ...(edited ? { edited } : {}) }
 }
 
 export function registerDocumentTools(server: McpServer, runtime: UnderleafAgentRuntime): void {
@@ -163,7 +186,7 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
           const result = await service.operations.apply({
             apiVersion: AGENT_API_VERSION,
             target: created.target,
-            expectedRevision: expectationOf(read) ?? { revision: created.revision },
+            expectedRevision: typeof read.fileDigest === "string" ? { fileDigest: read.fileDigest } : { revision: created.revision },
             operationId: `${id}:content`,
             operations: [typeof blank === "string"
               ? { name: "replaceWithMarkdown", args: { nodeIds: [blank], markdown } }
@@ -276,6 +299,9 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
     })
 
   // apiVersion has one value and operationId only dedupes retries: default both rather than refuse a write for leaving them out.
+  // expectedRevision is always required: every write result carries the next one, so editing what you
+  // just wrote needs no read. If someone else edited since, the service applies the batch only when it
+  // provably touches none of their changes (see application-core rebase.ts); otherwise STALE_REVISION.
   const operationShape = z.object({
     ...OPERATION_ENVELOPE_SCHEMA.shape,
     apiVersion: z.literal(AGENT_API_VERSION).default(AGENT_API_VERSION),
@@ -284,38 +310,39 @@ export function registerDocumentTools(server: McpServer, runtime: UnderleafAgent
     const issue = validateTargetRevisionPair(envelope.target, envelope.expectedRevision, { localRevision: true })
     if (issue) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: issue })
   })
+  const WRITE = { ...LIFECYCLE, reason: z.string().trim().max(200).optional() }
+  type Revision = z.infer<typeof REVISION_EXPECTATION_SCHEMA>
+  const apply = (service: UnderleafAgentRuntime, actor: Parameters<UnderleafAgentRuntime["operations"]["apply"]>[1], input: { target: DocumentTarget; expectedRevision: Revision; operationId?: string; reason?: string }, operations: Array<{ name: string; args: Record<string, unknown> }>, signal?: AbortSignal) =>
+    withEditReport(service, input.target, signal, () => service.operations.apply({
+      apiVersion: AGENT_API_VERSION, target: input.target, expectedRevision: input.expectedRevision,
+      operationId: input.operationId ?? randomUUID(), operations, ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+    }, actor, signal))
   registerActionTool(server, context, "underleaf_apply",
-    "Atomically change document content and settings with revision-checked native operations (catalog: underleaf://guide/operations, underleaf://guide/academic; charts/drawings: underleaf://guide/visuals). Retry check: underleaf_read receipt.", {
+    "Change a document in one all-or-nothing batch; the result has diagnostics, pdf, pages, the changed blocks before and after, and the expectedRevision for your next write. Operations: underleaf://guide/operations.", {
       operations: action({
         schema: operationShape,
         destructive: true,
-        note: "batch of {name,args}, all or nothing; the result carries expectedRevision for your next write",
-        run: async (envelope, { runtime: service, actor }, signal) => shapeWriteResult(await service.operations.apply({ ...envelope, operationId: envelope.operationId ?? randomUUID() }, actor, signal)),
+        note: "[{name,args}]: replaceText{find,replace,all?} matches any text the compact read shows (front matter, table rows, fence JSON); insertMarkdown{markdown,afterId?}; replaceWithMarkdown{nodeIds,markdown}; setElementProperties{nodeId,properties}; updatePublishing{...}",
+        run: async ({ operations, ...envelope }, { runtime: service, actor }, signal) => apply(service, actor, envelope, operations, signal),
       }),
       set_publishing: action({
-        schema: z.object({ ...LIFECYCLE, publishing: z.record(z.string(), z.unknown()) }).strict(),
-        note: "change only the publishing fields you pass; frontMatter merges field by field (title, subtitle, authors, affiliations, abstract, keywords, date), null removes a field. frontMatter.title is the printed title and also renames the document",
-        run: ({ target, expectedRevision, operationId, publishing }, { runtime: service, actor }, signal) => service.operations.apply({
-          apiVersion: AGENT_API_VERSION, target, expectedRevision, operationId: operationId ?? randomUUID(),
-          operations: [{ name: "updatePublishing", args: publishing }],
-        }, actor, signal),
+        schema: z.object({ ...WRITE, publishing: z.record(z.string(), z.unknown()) }).strict(),
+        note: "change only the fields you pass; frontMatter merges field by field, null removes a field",
+        run: ({ publishing, ...input }, { runtime: service, actor }, signal) => apply(service, actor, input, [{ name: "updatePublishing", args: publishing }], signal),
       }),
       set_variables: action({
-        schema: z.object({ ...LIFECYCLE, variables: z.array(z.object({ key: z.string(), value: z.string() }).strict()).max(200) }).strict(),
+        schema: z.object({ ...WRITE, variables: z.array(z.object({ key: z.string(), value: z.string() }).strict()).max(200) }).strict(),
         destructive: true,
         note: "replace all variables",
-        run: ({ target, expectedRevision, operationId, variables }, { runtime: service, actor }, signal) => service.operations.apply({
-          apiVersion: AGENT_API_VERSION, target, expectedRevision, operationId: operationId ?? randomUUID(),
-          operations: [{ name: "setVariables", args: { variables } }],
-        }, actor, signal),
+        run: ({ variables, ...input }, { runtime: service, actor }, signal) => apply(service, actor, input, [{ name: "setVariables", args: { variables } }], signal),
       }),
       apply_preset: action({
-        schema: z.object({ ...LIFECYCLE, presetId: z.string().trim().min(1).max(80) }).strict(),
+        schema: z.object({ ...WRITE, presetId: z.string().trim().min(1).max(80) }).strict(),
         destructive: true,
         note: "margins (compact|normal|wide), a style id from underleaf_read presets, or a saved user:<id>",
-        run: ({ target, presetId, expectedRevision, operationId }, { runtime: service, actor }, signal) => applyPublishingPreset(service.operations, {
+        run: ({ target, presetId, expectedRevision, operationId }, { runtime: service, actor }, signal) => withEditReport(service, target, signal, () => applyPublishingPreset(service.operations, {
           target, presetId, expectedRevision, operationId: operationId ?? randomUUID(),
-        }, actor, signal, savedStyleResolver()),
+        }, actor, signal, savedStyleResolver())),
       }),
       receipt: action({
         schema: z.object({ ...TARGET, operationId: z.string().trim().min(1).max(128) }).strict(),

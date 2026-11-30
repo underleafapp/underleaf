@@ -2,6 +2,9 @@ import type { NativeDocumentState } from "@underleaf/document-core/operations"
 import type { CompactBlock } from "./underleaf-md-blocks"
 import { findInMarkdown, withKeptIds, type MarkdownMatch } from "./replace-markdown-match"
 import { isRecord } from "./underleaf-md-shared"
+import { frontMatterYaml, parseFrontMatter, COVER_FIELDS_IN_YAML } from "@underleaf/document-core/front-matter"
+import { splitFrontMatter } from "./underleaf-md-front-matter"
+import { canonicalJson } from "@underleaf/document-core/digest"
 
 /**
  * `replaceText {find, replace, all?, nodeId?}`: plain find-and-replace for agents, the same
@@ -26,6 +29,10 @@ interface LeafMatch { nodeId: string; path: number[]; text: string; count: numbe
 const FRONT_MATTER_TEXT = ["title", "subtitle", "abstract"] as const
 /** Replacement text that only means something once parsed as Underleaf Markdown. */
 const MARKDOWN_SYNTAX = /\[@|(?:^|[\s(\[])@[A-Za-z]|\$|\*\*|`|\n|\{#|^:::/m
+const MARKDOWN_TOKENS = [/\[@/g, /(?:^|[\s(\[])@[A-Za-z]/g, /\$/g, /\*\*/g, /`/g, /\n/g, /\{#/g, /^:::/gm, /\[\^/g]
+const count = (text: string, token: RegExp) => text.match(token)?.length ?? 0
+/** The replacement adds Markdown the find did not have (a new block, a citation, math): it must be parsed, not stored as text. */
+const addsMarkdown = (find: string, replace: string) => MARKDOWN_TOKENS.some((token) => count(replace, token) > count(find, token))
 
 function countOf(text: string, find: string): number {
   let count = 0
@@ -119,6 +126,58 @@ function markdownReplacement(state: NativeDocumentState, args: ReplaceTextArgs, 
 }
 
 /**
+ * Text in the YAML front matter that `document_read` compact shows (`subtitle: Q3 2026`,
+ * `number-sections: true`, a `cover:` field): edit that YAML and read it back, as a write would.
+ * The edited YAML replaces the title block, so removing a line removes that field.
+ */
+function frontMatterReplacement(state: NativeDocumentState, args: ReplaceTextArgs): { ok: true; operations: Request[] } | { ok: false; error: string } | null {
+  if (args.nodeId !== undefined) return null
+  const publishing = state.publishing as Record<string, unknown>
+  const numbered = typeof publishing.headingNumbering === "string" && publishing.headingNumbering !== ""
+  // The read shows plain YAML; agents that quote every value (as older reads did) match the quoted form.
+  const forms = [false, true].map((quoted) => frontMatterYaml(parseFrontMatter(publishing.frontMatter), numbered ? true : undefined, publishing.coverPage, publishing.maxPages, { quoted }))
+  if (!forms[0]) return null
+  const found = forms.map((yaml) => ({ yaml, matches: findInMarkdown(yaml, args.find) })).find((form) => form.matches.length)
+  if (!found) return null
+  // Only edit through YAML that reads back to exactly the stored title block; anything else could lose a field.
+  const echo = splitFrontMatter(`${found.yaml}\n`)
+  const stored = parseFrontMatter(publishing.frontMatter) ?? {}
+  if (echo.kind !== "ok" || canonicalJson(echo.frontMatter) !== canonicalJson(stored)) {
+    return { ok: false, error: "This title block has details the front-matter YAML cannot show exactly (such as an affiliation no author uses), so it was not edited as text. Change it with updatePublishing {frontMatter: {...}}, which merges field by field." }
+  }
+  const { yaml, matches } = found
+  if (matches.length > 1 && !args.all) return { ok: false, error: `"${clipText(args.find, 120)}" matches ${matches.length} times in the front matter. Add surrounding text so it matches once, or set all: true.` }
+  // Matches start after the find's leading indentation; take the same indentation off the replacement.
+  const lead = /^[ \t]*/.exec(args.find.replace(/^\n+/, ""))![0]
+  const body = args.replace.replace(/^\n+/, "")
+  const replacement = lead && body.startsWith(lead) ? body.slice(lead.length) : body.trimStart()
+  let edited = yaml
+  for (const match of [...matches].reverse()) edited = edited.slice(0, match.start) + replacement + edited.slice(match.end)
+  const split = splitFrontMatter(`${edited}\n`)
+  if (split.kind === "none") {
+    if (!edited.replace(/^---\s*|\s*---$/g, "").trim()) return { ok: true, operations: [{ name: "setPublishing", args: { publishing: { frontMatter: null, headingNumbering: null, maxPages: null } } }] }
+    return { ok: false, error: "That edit leaves the front matter unreadable (it must stay `---` / key: value lines / `---`). Replace a value, not the fences." }
+  }
+  if (split.kind === "invalid") return { ok: false, error: split.message }
+  // setPublishing merges: null removes what the edited YAML no longer has.
+  const next: Record<string, unknown> = {
+    frontMatter: Object.keys(split.frontMatter).length ? split.frontMatter : null,
+    maxPages: typeof split.maxPages === "number" ? split.maxPages : null,
+  }
+  if (split.numberSections === true && !numbered) next.headingNumbering = "1"
+  if (split.numberSections !== true && numbered) next.headingNumbering = null
+  const current = isRecord(publishing.coverPage) ? publishing.coverPage : undefined
+  if (split.cover) {
+    // Fields YAML cannot show (a logo, a font) are kept; the ones it shows are replaced as edited.
+    const kept = current ? Object.fromEntries(Object.entries(current).filter(([key]) => !COVER_FIELDS_IN_YAML.has(key))) : {}
+    next.coverPage = { ...kept, ...split.cover }
+  } else if (current && current.enabled !== false) {
+    next.coverPage = { ...current, enabled: false }
+  }
+  return { ok: true, operations: [{ name: "setPublishing", args: { publishing: next } }] }
+}
+
+/**
  * The not-found error, with the closest passage when there is one: usually the text was reworded
  * or an earlier operation in the same batch already changed it, and the agent can retry from this.
  */
@@ -172,7 +231,7 @@ export function expandReplaceText(state: NativeDocumentState, args: ReplaceTextA
   // parsed, not stored as literal characters: both rewrite the containing blocks from their Markdown.
   if (serialize) {
     const leafTotal = leaves.reduce((sum, leaf) => sum + leaf.count, 0)
-    const writesMarkdown = MARKDOWN_SYNTAX.test(replace) && !MARKDOWN_SYNTAX.test(find)
+    const writesMarkdown = MARKDOWN_SYNTAX.test(replace) && addsMarkdown(find, replace)
     const viaMarkdown = markdownReplacement(state, args, serialize)
     if (viaMarkdown && !viaMarkdown.ok) return viaMarkdown
     if (viaMarkdown?.ok && (viaMarkdown.count > leafTotal || (writesMarkdown && viaMarkdown.count === leafTotal))) {
@@ -187,6 +246,8 @@ export function expandReplaceText(state: NativeDocumentState, args: ReplaceTextA
     }
   }
   if (total === 0) {
+    const viaYaml = frontMatterReplacement(state, args)
+    if (viaYaml) return viaYaml
     // Say why when the text exists but crosses a formatting or citation boundary.
     const blocks = scope.filter((node) => plainText(node).includes(find)).map((node) => (isRecord(node) ? node.id : undefined)).filter(Boolean)
     return {

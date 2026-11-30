@@ -84,6 +84,8 @@ function stripStyling(node: unknown, kept: ReadonlySet<string>, dropped: Set<str
     const keys = element ? ELEMENT_KEYS : MARK_KEYS
     for (const key of keys) {
       if (!Object.hasOwn(node, key) || kept.has(`${key}=${canonicalJson(node[key])}`)) continue
+      // A bibliography's style is its citation style (ieee, apa), not hand styling.
+      if (key === "style" && node.type === "bibliography" && typeof node.style === "string") continue
       delete node[key]
       dropped.add(key)
     }
@@ -149,7 +151,8 @@ export function enforceAgentDesignPolicy(before: NativeDocumentState, after: Nat
     if (dropped.size > 0) {
       diagnostics.push({
         code: "design-style-dropped",
-        severity: "warning",
+        // Already handled: the write went through without the styling, so there is nothing to fix.
+        severity: "info",
         message: `Dropped ${[...dropped].join(", ")}. ${STYLE_HINT}`,
         ...(id ? { path: [id] } : {}),
       })

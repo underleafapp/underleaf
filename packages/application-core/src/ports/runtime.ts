@@ -126,7 +126,8 @@ export interface LiveFileSession {
   /** Resolves when the session ends. */
   closed: Promise<void>
   /** Merge the file into the open editor now, after a write from this process. */
-  sync?(): Promise<void>
+  /** Merge the file into the open editor now; returns the blocks where unsaved editor content was kept over the file. */
+  sync?(): Promise<{ keptEditorBlocks: string[] } | void>
   close(): Promise<void>
 }
 

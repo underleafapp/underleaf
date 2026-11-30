@@ -11,9 +11,13 @@ import { PANDOC_INFO_ATTRIBUTES } from "./underleaf-md-preprocess"
  * references to those blocks keep resolving.
  */
 
-const ID_ANNOTATION = /[ \t]*\{#[^\s{}]+\}/g
+/** `{#id}` after a block, or ` #id` inside a div's attributes (`::: {.proof #md-1}`). */
+const ID_ANNOTATION = /[ \t]*\{#[^\s{}]+\}|(?<=\{\.[A-Za-z][\w-]*)[ \t]+#[^\s{}"]+/g
 const WORD = /[\p{L}\p{N}_]/u
 const LOOSE = new Set([..."[]{},:"])
+const SUPPLEMENT_BEFORE_REF = /(^|[\s(])(?:figures?|figs?\.|tables?|tabs?\.|sections?|secs?\.|§|equations?|eqs?\.|eqns?\.|theorems?|thms?\.|lemmas?|definitions?|defs?\.|corollar(?:y|ies)|propositions?|props?\.|remarks?|examples?|appendix|appendices|algorithms?|alg\.)[ \t\u00a0~]+(?=@[A-Za-z])/giu
+const TYPED_QED = /[ \t]*(?:∎|□|■|◻|◼|\(QED\)|Q\.E\.D\.|QED\.?)[ \t]*(?=\n|$)/gu
+const ESCAPABLE = new Set([..."\\`*_{}[]()#+-.!|<>~$@^"])
 
 export interface MarkdownMatch { start: number; end: number; ids: Array<{ offset: number; text: string }> }
 
@@ -31,12 +35,15 @@ function pattern(find: string): RegExp {
       let end = index
       while (end + 1 < chars.length && /\s/.test(chars[end + 1]!)) end += 1
       const before = chars[index - 1] ?? "", after = chars[end + 1] ?? ""
-      source += WORD.test(before) && WORD.test(after) ? "\\s+" : "\\s*"
+      // A Markdown hard break is two spaces or a backslash before the newline: either matches.
+      source += WORD.test(before) && WORD.test(after) ? "(?:\\s|\\\\(?=\\n))+" : "(?:\\s|\\\\(?=\\n))*"
       index = end
       continue
     }
     const previous = chars[index - 1]
     if (previous !== undefined && !/\s/.test(previous) && (LOOSE.has(char) || LOOSE.has(previous))) source += "\\s*"
+    // The serializer escapes Markdown punctuation in text (`\$120k`, `\*`); agents write it bare.
+    if (ESCAPABLE.has(char) && previous !== "\\") source += "(?:\\\\)?"
     source += escape(char)
   }
   return new RegExp(source, "gu")
@@ -47,7 +54,10 @@ export function findInMarkdown(source: string, find: string): MarkdownMatch[] {
   if (!find.trim()) return []
   // Agents search for the pandoc form they wrote (`{#fig-a caption="x"}`); the document prints `{#fig-a} caption="x"`.
   find = find.replace(new RegExp(PANDOC_INFO_ATTRIBUTES.source, "g"), (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`)
-  const keepIds = find.includes("{#")
+  // Writes drop what agents type by habit ("Figure @fig-a" prints "Figure Figure 1"; a proof's "∎" prints twice),
+  // so the document never holds it: drop it from what they search for too.
+  find = find.replace(SUPPLEMENT_BEFORE_REF, "$1").replace(TYPED_QED, "")
+  const keepIds = /\{#|\{\.[A-Za-z][\w-]*[^}\n]*#/.test(find)
   // Strip ID annotations, remembering where each stripped character came from.
   let stripped = ""
   const origin: number[] = []

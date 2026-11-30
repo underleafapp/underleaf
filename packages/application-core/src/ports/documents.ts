@@ -65,6 +65,11 @@ export interface DocumentRepository {
     signal?: AbortSignal,
   ): Promise<MutationReceipt | null>
   commitMutation(request: CommitMutationRequest, signal?: AbortSignal): Promise<CommitMutationOutcome>
+  /**
+   * The document exactly as it was at this file digest (from version history), or undefined.
+   * Lets a write made against an older revision be checked against what changed since.
+   */
+  readRevision?(target: DocumentTarget, fileDigest: string, signal?: AbortSignal): Promise<UnderleafDocument | undefined>
 }
 
 export interface DocumentSummary {

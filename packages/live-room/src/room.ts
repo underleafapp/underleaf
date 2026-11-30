@@ -74,7 +74,11 @@ export class LiveRoom {
     } else this.ydoc = createDocumentYDoc(options.document)
     this.awareness = new awarenessProtocol.Awareness(this.ydoc)
     this.awareness.setLocalState(null)
-    this.head = { document: options.document, revision, version: options.version }
+    // The merge base is the document as the room holds it. Yjs drops redundant leaves (an empty text
+    // before an inline reference); a raw-file base would make those blocks look edited live, and the
+    // next outside write to them would be thrown away as a conflict.
+    const held = options.state ? undefined : validateDocument(readDocument(this.ydoc, options.document, metadataOf(options.document), options.document.updatedAt))
+    this.head = { document: held?.ok ? held.document : options.document, revision, version: options.version }
     this.dirty = options.state !== undefined
     this.status = { save: "saved", version: options.version, revision, disk: "disconnected" }
 

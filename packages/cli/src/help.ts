@@ -72,7 +72,6 @@ export const OPTION_DETAILS: Readonly<Record<string, string>> = {
   check: "connect: only report whether Underleaf is registered. update: only report whether a newer version exists.",
   "skills-only": "Only refresh Underleaf skills that are already installed (used by 'underleaf update').",
   "no-skill": "Register the MCP server without installing the Underleaf skill.",
-  tools: "all (default) or core. core registers only the document, apply, read, render and history tools, about half the tool list the agent reads every turn. Import, templates and assets stay available through the CLI.",
   topic: "Guide topic to print, e.g. quickstart, install, agents, editing, markdown, render, mcp, environment, or all. Also accepted as 'underleaf guide <topic>'.",
   "state-directory": "Where the MCP server keeps jobs and receipts (default: the Underleaf cache directory).",
 }

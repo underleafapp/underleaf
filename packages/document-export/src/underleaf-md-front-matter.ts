@@ -124,7 +124,7 @@ function toFrontMatter(yaml: { [key: string]: Yaml }): FrontMatter {
   }
 }
 
-const KNOWN = new Set(["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections", "cover"])
+const KNOWN = new Set(["title", "subtitle", "author", "authors", "affiliation", "affiliations", "abstract", "keywords", "date", "number-sections", "numbersections", "cover", "max-pages", "maxpages", "pages"])
 
 /** Cover-page fields a `cover:` map may set; empty title, author, subject and date fall back to the title block. */
 export interface CoverFromYaml {
@@ -175,7 +175,7 @@ const TRUE = new Set(["true", "yes", "on"])
 
 export type FrontMatterSplit =
   | { kind: "none" }
-  | { kind: "ok"; frontMatter: FrontMatter; rest: string; ignored: string[]; numberSections?: boolean; cover?: CoverFromYaml }
+  | { kind: "ok"; frontMatter: FrontMatter; rest: string; ignored: string[]; numberSections?: boolean; cover?: CoverFromYaml; maxPages?: number | null }
   | { kind: "invalid"; message: string; rest: string }
 
 /** Split leading `---` YAML front matter off a Markdown write. */
@@ -207,8 +207,14 @@ export function splitFrontMatter(markdown: string): FrontMatterSplit {
     const numbering = yaml["number-sections"] ?? yaml.numbersections
     const cover = yaml.cover === undefined ? undefined : toCover(yaml.cover)
     if (typeof cover === "string") return { kind: "invalid", message: `The front matter is invalid (${cover}); it was not applied.`, rest }
+    // `max-pages: 1` keeps the document to that many pages: writes tighten the layout to fit.
+    const pagesValue = yaml["max-pages"] ?? yaml.maxpages ?? yaml.pages
+    const maxPages = typeof pagesValue === "string" && /^\d{1,3}$/.test(pagesValue.trim()) && Number(pagesValue) >= 1 ? Number(pagesValue)
+      : typeof pagesValue === "string" && ["", "none", "null", "false", "~"].includes(pagesValue.trim().toLowerCase()) ? null : undefined
+    if (pagesValue !== undefined && maxPages === undefined) return { kind: "invalid", message: `The front matter is invalid (max-pages takes a whole number of pages, such as 1, not "${String(pagesValue).slice(0, 20)}"); it was not applied.`, rest }
     return {
       ...(cover ? { cover } : {}),
+      ...(maxPages !== undefined ? { maxPages } : {}),
       kind: "ok", frontMatter: parsed.data, rest, ignored: Object.keys(yaml).filter((key) => !KNOWN.has(key)),
       ...(typeof numbering === "string" && numbering ? { numberSections: TRUE.has(numbering.toLowerCase()) } : {}),
     }

@@ -114,6 +114,9 @@ function idLine(id: string): string[] {
   return ["", `${ID_OPEN}${id}${ID_CLOSE}`, ""]
 }
 
+/** A closing fence, optionally followed by the block's `{#id}` (agents put it there by habit). */
+const FENCE_CLOSER = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:\{#([^\s{}\\]{1,256})\}[ \t]*)?$/
+
 function scanLines(source: string, fences: CapturedFence[], declared: Set<string>): string {
   const lines = source.split("\n")
   const out: string[] = []
@@ -124,9 +127,13 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!
     if (fence) {
+      const close = FENCE_CLOSER.exec(line)
+      if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) {
+        fence = null
+        // "``` {#lst-a}": an ID on the closing line names the block, as it does after any other block.
+        if (close[2]) { out.push(close[1]!, ...idLine(declare(close[2]))); continue }
+      }
       out.push(line)
-      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)
-      if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) fence = null
       continue
     }
     if (math) {
@@ -158,16 +165,18 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       const info = open[3]!.trim()
       const captured = open[1] === "" ? CAPTURED_LANGUAGE.exec(info) : null
       let end = index + 1
+      let closingId: string | undefined
       while (end < lines.length) {
-        const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[end]!)
-        if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) break
+        const close = FENCE_CLOSER.exec(lines[end]!)
+        if (close && close[1]![0] === marker[0] && close[1]!.length >= marker.length) { closingId = close[2]; break }
         end += 1
       }
       if (captured) {
         const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
         // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
         const visual = kind === "chart" || kind === "plot" || kind === "drawing" || kind === "mermaid" || kind === "entry"
-        const info = visual ? captured[2]!.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : captured[2]!
+        const written = closingId && !FENCE_INFO_ID.test(captured[2]!) ? `{#${closingId}} ${captured[2]!}` : captured[2]!
+        const info = visual ? written.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : written
         const infoId = visual ? FENCE_INFO_ID.exec(info)?.[1] ?? jsonBodyId(kind, lines.slice(index + 1, end).join("\n")) : undefined
         if (infoId) declare(infoId)
         fences.push({ kind, info: info.trim(), body: lines.slice(index + 1, end).join("\n") })

@@ -1,55 +1,43 @@
 /** Installed by `underleaf connect claude` as ~/.claude/skills/underleaf/SKILL.md. Detail stays in the MCP guide resources. */
 export const UNDERLEAF_SKILL = `---
 name: underleaf
-description: Write, edit, check and render Underleaf documents (.underleaf files) — papers, reports, theses, slides — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
+description: Write, edit, check and render Underleaf documents (.underleaf files) — papers, reports, theses, resumes, slides — through the Underleaf MCP tools. Use when the user mentions Underleaf, a .underleaf file, or asks to draft or typeset a document as a PDF.
 ---
 
 # Underleaf
 
-Underleaf documents are edited only through the \`underleaf_*\` MCP tools. Never edit a \`.underleaf\` file directly: it is validated JSON with stable node IDs and revision checks.
+Edit \`.underleaf\` files only through the \`underleaf_*\` MCP tools, never as files.
 
-## Workflow
+## Two calls: write, then edit
 
-Every write checks the document and renders \`<name>.pdf\` beside it before it returns. A result with \`ok: true\`, no error or warning diagnostics (\`design-*\`, \`layout-*\`; \`design-style-dropped\` is already handled), a \`pdf\` path and the \`pages\` you expect means you are done: never call \`document_check\`, \`capabilities\` or \`underleaf_render\` after a write. Info diagnostics say what Underleaf fixed for you and need nothing.
+Every write validates the document, renders \`<name>.pdf\` beside it and returns \`diagnostics\`, \`pdf\` and \`pages\`. \`ok: true\` with no error or warning diagnostics means done: never call \`document_check\`, \`capabilities\` or \`underleaf_render\` after a write. Info diagnostics say what Underleaf fixed for you.
 
-1. Write the whole paper in one call: \`underleaf_document\` \`create\` with \`scope: {kind: "local", rootPath}\` (the folder the server was started with), \`fileName: "paper"\` and \`markdown\` holding the full paper, front matter included. The result has \`diagnostics\`, \`pdf\` (or \`renderError\`) and the \`expectedRevision\` for your next write.
-2. Make every change in one \`underleaf_apply\` \`operations\` call: an array of operations, the latest \`expectedRevision\` verbatim and a fresh \`operationId\`. The batch applies all or nothing.
-   - \`replaceText {find, replace}\` works like an Edit tool on the document: \`find\` is plain text or any Markdown that \`document_read\` compact shows (a table row, chart JSON, a \`:::\` block, the front matter's title or abstract). \`replace\` may hold Markdown (\`[@key]\`, \`@id\`, \`$math$\`, new paragraphs or \`:::\` blocks) and is parsed. It must match once, or pass \`all: true\`.
-   - \`insertMarkdown {markdown, afterId}\` adds blocks after a block; \`replaceWithMarkdown {nodeIds, markdown}\` rewrites blocks. Keep a block's \`{#id}\` so references to it still resolve.
-   - A new reference: \`insertMarkdown\` a \`\`\`bibtex fence holding only the new entry; it merges into the bibliography. Cite it in the same batch with \`replaceText\`.
-   - \`setElementProperties {nodeId, properties}\` changes one field of a chart (\`labels\`, \`datasets\`), drawing (\`shapes\`) or figure (\`width\`). \`updatePublishing {headingNumbering: "1"}\` changes settings and keeps the rest.
-   To edit a document you did not just write, read it once first: \`underleaf_read\` \`document_read\` with \`format: "compact"\` returns the whole document as the Markdown you would write, with its \`{#id}\`s and \`expectedRevision\`. Never guess IDs, and never open the \`.underleaf\` file itself.
-3. If the result has error diagnostics or \`renderError\`, fix them with one more batch. \`underleaf_render\` is only for another format or a PDF somewhere else.
+1. **Write** the whole document in one call: \`underleaf_document\` \`create\` with \`scope: {kind: "local", rootPath}\`, \`fileName: "paper"\` and \`markdown\` holding all of it, front matter included.
+2. **Edit** with one \`underleaf_apply\` \`operations\` call holding every change: \`{target: {kind: "local", path}, expectedRevision, operations: [...]}\`, with the \`expectedRevision\` your last write returned, verbatim. For a document you wrote in this conversation you need no read: \`replaceText\` finds the Markdown you wrote. Read once (\`underleaf_read\` \`document_read\`, \`format: "compact"\`) a document you have not seen, or after \`STALE_REVISION\`.
+   - \`replaceText {find, replace}\` is an Edit tool over the document's Markdown: plain text, a table row, chart or plot JSON, a Mermaid line, a list item, a \`:::\` block or a front-matter line (\`subtitle: Q3 2026\`). \`find\` must match exactly once (or pass \`all: true\`); letter case and wording must be exact. \`replace\` is parsed as Markdown, so it can add list items, rows, paragraphs, \`[@key]\` and \`@id\`. Operations run in order: make each change to a sentence in one \`replaceText\`.
+   - \`insertMarkdown {markdown, afterId}\` adds blocks after a block \`{#id}\` you know; \`replaceWithMarkdown {nodeIds, markdown}\` rewrites blocks. A new reference: \`insertMarkdown\` a \`\`\`bibtex fence with only the new entry (it merges) and cite it with \`replaceText\` in the same batch.
+   - \`updatePublishing {...}\` changes settings and keeps the rest; \`frontMatter\` merges field by field.
+3. The batch is all or nothing. A failure lists every failed operation with the closest text: fix those and resend the batch once. A success returns \`edited\`: every block it changed, before and after, and any front-matter or setting change. Check it says what you meant. If the person edited the file meanwhile, your batch still lands when it touches none of their changes; otherwise you get \`STALE_REVISION\` naming the blocks: read and resend.
 
-## Showing the person, and editing together
-
-Every write to a local file returns \`editorUrl\` (usually \`http://127.0.0.1:4729/live/...\`): the full editor, hosted by the MCP server, with the PDF beside it. After your first write, give the person that link once. They can edit there while you work, and each of your writes shows up in it before your call returns. The link stays the same for the whole session: never restart anything or give out a new one. Never run \`underleaf open\` or \`underleaf preview\` from a shell, and never build the editor from a source checkout. If you need the link without writing, call \`underleaf_document\` \`open\`. If the person edited since you read, a write returns \`STALE_REVISION\`: read again and retry.
-
-To change the title, abstract, authors or keywords, use \`underleaf_apply\` \`set_publishing\` with only the fields that change, e.g. \`{frontMatter: {title: "New title"}}\`: the rest is kept, and the document's name follows the title.
+Give the person the \`editorUrl\` from your first write once: the live editor, where they can edit while you work. Never run \`underleaf open\` from a shell.
 
 ## Underleaf Markdown
 
-Start with pandoc-style YAML front matter (\`---\` / \`title:\` / \`subtitle:\` / \`author:\` list of \`{name, affiliation, email}\` / \`date:\` / \`abstract: |\` / \`keywords:\` / \`number-sections: true\` / \`---\`) for the title block and numbered headings. A cover page is \`cover: true\` there, or a map: \`cover:\` / \`  organization: Acme\` (also \`subject\`, \`variant: centered|minimal|academic\`, \`lines\`); a table of contents is a \`\`\`underleaf\` fence of \`{"type":"toc","children":[{"text":""}]}\` (it prints its own title: no heading before it). Then GFM plus \`$inline$\` and \`$$display$$ {#eq-id}\` math, \`# Heading {#sec-id}\`, \`Table: caption {#tab-id}\` before a table, \`![caption](image.png)\` image files, \`{#id}\` block IDs, \`[@key]\` citations, bare \`@id\` cross-references (write "see @fig-arch", not "Figure @fig-arch": the reference prints "Figure 1" itself), \`::: {.theorem #thm-id title="Name"}\` … \`:::\` for theorem, lemma, definition, corollary and proof, a \`\`\`bibtex fence for the bibliography, \`\`\`chart / \`\`\`drawing / \`\`\`mermaid fences for figures, and a \`\`\`underleaf fence holding one JSON node for anything else.
+YAML front matter: \`title\`, \`subtitle\`, \`author\` (list of \`{name, affiliation, email}\`), \`date\`, \`abstract\`, \`keywords\`, \`number-sections: true\`, \`cover: true\` (or a map: \`organization\`, \`subject\`, \`variant: centered|minimal|academic\`, \`lines\`), and \`max-pages: 1\` for anything that must fit a page count: every write then tightens margins, spacing and type to fit, and warns only if the text is still too long. A resume or letter starts with \`# Name\` and has no title or author in its front matter (only \`max-pages: 1\`); the title block is for papers and reports.
 
-Never hand-write TikZ, pgfplots or stroke points. Figures are fences whose info string names them:
+Then GFM plus \`$inline$\` and \`$$display$$ {#eq-id}\` math, \`# Heading {#sec-id}\`, \`Table: caption {#tab-id}\` before a table, \`![caption](image.png)\`, \`[@key]\` citations with a \`\`\`bibtex fence, footnotes \`text[^1]\` / \`[^1]: note\`, and bare \`@id\` cross-references (write "see @fig-arch", not "Figure @fig-arch": it prints "Figure 1"). A table of contents is a \`\`\`underleaf fence of \`{"type":"toc","children":[{"text":""}]}\` (no heading before it).
 
-- Chart: \`\`\`chart {#fig-acc}\` then JSON \`{"chartType": "bar", "labels": ["A", "B"], "datasets": [{"label": "Accuracy", "data": [71.2, 66.8]}], "yAxisLabel": "%", "caption": "Accuracy by model."}\`. chartType: bar, horizontalBar, stackedBar, line, area, scatter, pie, donut (pie/donut use the first dataset).
-- Diagram: \`\`\`mermaid {#fig-arch} caption="RSA architecture."\` then \`flowchart LR\` source; layout is automatic. Every figure fence (chart, plot, drawing, mermaid) takes \`caption="…"\` and \`width="60%"\` after its ID. Use a \`\`\`drawing\` fence of shapes on a 100 × 75 grid only when you need free placement.
-- Theorem-like: \`::: {.lemma #lem-rows}\` … \`:::\`; proofs are \`::: {.proof}\` … \`:::\`. Callouts: \`::: {.callout variant="tip" title="Key takeaway"}\` … \`:::\`. Columns: \`::: {.columns}\` of \`::: {.column width="50%"}\` divs. Headline numbers, timelines, memos: an \`\`\`entry\` fence (\`{"kind": "stats", "figures": [{"value": "8", "label": "experts"}]}\`, \`{"kind": "timeline", "milestones": [{"date": "Q1", "event": "Ship"}]}\`). Footnotes: \`text[^1]\` and \`[^1]: note\`. Refer to any of these, sections, equations and tables with \`@id\`.
+Figures are fences; each takes \`{#fig-id} caption="…" width="60%"\`:
+- \`\`\`chart: \`{"chartType": "bar", "labels": ["A", "B"], "datasets": [{"label": "Accuracy", "data": [71.2, 66.8]}], "yAxisLabel": "%"}\`; chartType bar, horizontalBar, stackedBar, line, area, scatter, pie, donut.
+- \`\`\`plot: \`{"functions": [{"expression": "x^2", "label": "f"}], "xMin": 0, "xMax": 4}\`.
+- \`\`\`mermaid: \`flowchart LR\` source; layout is automatic. Use a \`\`\`drawing fence (shapes on a 100 × 75 grid) only for free placement. Never hand-write TikZ.
+- \`\`\`entry: \`{"kind": "stats", "figures": [{"value": "8", "label": "experts"}]}\` or \`{"kind": "timeline", "milestones": [{"date": "Q1", "event": "Ship"}]}\`.
 
-Resize any figure with setElementProperties \`{ width: "60%" }\`. This covers papers; read \`underleaf://guide/visuals\` only for unusual figures.
+Divs: \`::: {.theorem #thm-id title="Name"}\` … \`:::\` (also lemma, definition, corollary, proof), \`::: {.callout variant="tip" title="Key takeaway"}\`, \`::: {.columns}\` of \`::: {.column width="50%"}\`.
 
-## Look and design
+## Look
 
-You write structure; the document theme sets the look. Never hand-style: colors, fonts, font sizes, line spacing, chart hex colors and Mermaid themes are dropped from your writes (\`design-style-dropped\`). Never add blank paragraphs or repeated breaks as spacers (they are collapsed). To change the look, apply a style (\`apply_preset\` with a style id from \`presets\`) or change its accent or fonts with \`updatePublishing\` \`style\`. Writes report \`design-*\` warnings on the blocks you touched (skipped heading levels, empty sections, walls of text, all-bold or all-caps paragraphs, literal HTML, stacked callouts, overloaded charts or tables): fix them in the same follow-up batch as anything else before you finish.
+You write structure; the theme sets the look. Colors, fonts, sizes and chart colors you add are dropped (\`design-style-dropped\`). No blank paragraphs as spacers. To change the look: \`updatePublishing\` with \`theme\` or \`style\` (accent, fonts), or \`apply_preset\`. Fix \`design-*\` warnings in your next batch.
 
-## Before unusual work
-
-- For anything the sections above do not cover, read the MCP resources \`underleaf://guide/operations\` (targets, revisions, the operation catalog), \`underleaf://guide/academic\` (paper blocks: theorem, proof, abstract and so on) and \`underleaf://guide/visuals\` (charts, drawings, Mermaid, sizing).
-- \`underleaf_read\` \`node_schema\` gives one node type's exact properties; \`template_list\`, \`presets\` and \`fonts\` list styling options.
-
-## Errors
-
-- \`FORBIDDEN\` "outside the configured project root": the local path is not under the server's \`--root\`. Ask the user to move the file or reconnect with \`underleaf connect claude --root <folder>\`.
-- \`STALE_REVISION\` / \`CONFLICT\`: the error details carry the current \`expectedRevision\`; rebuild the change against it with a new \`operationId\` (read again first if someone else may have edited).
+This covers every block of a paper, report or resume: write straight away, without reading guides or capabilities first. Every error names its fix; only if one does not, read \`underleaf://guide/visuals\`, \`underleaf://guide/academic\` or \`underleaf://guide/operations\`.
 `

@@ -6,14 +6,10 @@ import { registerUnderleafTools } from "./tools/index"
 
 const runtime = { actor: { source: "internal" } } as unknown as UnderleafAgentRuntime
 
-describe("MCP tool sets", () => {
-  it("core offers only the tools for writing documents, and their read actions", () => {
-    const all = new McpServer({ name: "all", version: "1" })
-    registerUnderleafTools(all, runtime, process.cwd())
-    const core = new McpServer({ name: "core", version: "1" })
-    registerUnderleafTools(core, runtime, process.cwd(), "core")
-    const coreNames = [...getRegisteredMcpToolNames(core)].sort()
-    expect(coreNames).toEqual(["underleaf_apply", "underleaf_document", "underleaf_history", "underleaf_read", "underleaf_render"])
-    expect(getRegisteredMcpToolNames(all).size).toBe(10)
+describe("MCP tool set", () => {
+  it("offers one tool set, with every tool", () => {
+    const server = new McpServer({ name: "all", version: "1" })
+    registerUnderleafTools(server, runtime, process.cwd())
+    expect(getRegisteredMcpToolNames(server).size).toBe(10)
   })
 })

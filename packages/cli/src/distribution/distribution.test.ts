@@ -174,13 +174,6 @@ describe("underleaf setup", () => {
     expect(deps.connect).toHaveBeenCalledWith("claude", expect.objectContaining({ command: ["connect", "claude"] }))
   })
 
-  it("passes the core tool set through to each agent and rejects unknown sets", async () => {
-    const deps = dependencies(["claude"])
-    await expect(runSetup(parseArguments(["setup", "--tools", "core"]), deps)).resolves.toMatchObject({ tools: "core" })
-    expect((deps.connect as ReturnType<typeof vi.fn>).mock.calls[0]?.[1].flags.get("tools")).toBe("core")
-    await expect(runSetup(parseArguments(["setup", "--tools", "tiny"]), deps)).rejects.toThrow(/all or core/)
-  })
-
   it("explains what to do when no agent is installed", async () => {
     const result = await runSetup(parseArguments(["setup"]), dependencies([]))
     expect(result.next).toMatch(/No supported agent/)

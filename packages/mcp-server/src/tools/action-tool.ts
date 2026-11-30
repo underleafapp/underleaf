@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z } from "zod"
-import { isMcpToolOffered, registerMcpTool, type McpToolContext } from "./common"
+import { registerMcpTool, type McpToolContext } from "./common"
 
 /**
  * Consolidated tools expose one `action` discriminator. The advertised schema is a compact,
@@ -25,7 +25,7 @@ const FIELD_HINTS: Readonly<Record<string, string>> = {
   target: "{kind:'local',path}",
   scope: "{kind:'local',rootPath}",
   destination: "{kind:'local',path}",
-  expectedRevision: "{fileDigest} from the last read",
+  expectedRevision: "as your last write or read returned it",
   document: "Full UnderleafDocument V2 value",
   definition: "{title,description?,state}",
   operations: "[{name,args}]; see underleaf://guide/operations",
@@ -119,7 +119,8 @@ export function buildAdvertisement(summary: string, actions: Readonly<Record<str
     const first = JSON.stringify(entry.compacts[0])
     const consistent = entry.compacts.every((candidate) => JSON.stringify(candidate) === first)
     const hint = FIELD_HINTS[field]
-    const base = toZod(consistent ? entry.compacts[0]! : { kind: "unknown" }, hint)
+    // A revision may also come as the digest string itself; it is resolved exactly before validation.
+    const base = field === "expectedRevision" ? z.union([z.looseObject({}), z.string()]).describe(hint ?? "") : toZod(consistent ? entry.compacts[0]! : { kind: "unknown" }, hint)
     shape[field] = entry.requiredIn === names.length ? base : base.optional()
   }
   return {
@@ -161,7 +162,6 @@ export function registerActionTool(
   allActions: Readonly<Record<string, ActionDefinition>>,
   options: ActionToolOptions & { split?: boolean } = {},
 ): void {
-  if (!isMcpToolOffered(server, name)) return
   let actions = allActions
   if (options.split !== false) {
     const prefix = options.readPrefix ?? name.replace(/^underleaf_/, "")

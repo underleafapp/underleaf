@@ -62,7 +62,7 @@ describe("CLI help for people", () => {
     const render = formatCliHelp(cliHelp(["render"]))
     expect(render).toContain("Examples:")
     expect(render).toContain("More: underleaf guide render")
-    expect(formatCliHelp(cliHelp(["mcp", "serve"]))).toContain("--tools <value>")
+    expect(formatCliHelp(cliHelp(["mcp", "serve"]))).not.toContain("--tools")
   })
 })
 

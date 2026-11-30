@@ -4,6 +4,7 @@ import { compileExpression } from "@underleaf/document-core/function-expression"
 import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
 import type { CapturedFence } from "./underleaf-md-preprocess"
 import { WRITABLE_ID, isRecord, type Json } from "./underleaf-md-shared"
+import { fitShapesToGrid, graphAsFlowchart } from "./drawing-leniency"
 
 /**
  * Readable fences for the visual blocks agents edit most: ```chart, ```plot and
@@ -95,10 +96,35 @@ function parseAttributes(info: string): Json {
  * list from node_schema). Those fields carry no information a fence lacks, so drop them
  * instead of rejecting the figure; an "id" names the block when the info string does not.
  */
+/** A chart series as other libraries spell it: `name` for `label`, `values` / `y` for `data`. */
+function seriesFields(series: unknown): unknown {
+  if (!isRecord(series)) return series
+  const next: Json = { ...series }
+  if (typeof next.name === "string" && next.label === undefined) { next.label = next.name; delete next.name }
+  for (const alias of ["values", "y", "points_y"]) if (Array.isArray(next[alias]) && next.data === undefined) { next.data = next[alias]; delete next[alias] }
+  return next
+}
+
+const CHART_TYPES = new Set(["bar", "horizontalBar", "stackedBar", "line", "area", "scatter", "pie", "donut"])
+const CHART_RENAMES: ReadonlyArray<readonly [string, string]> = [["xLabel", "xAxisLabel"], ["yLabel", "yAxisLabel"], ["categories", "labels"], ["series", "datasets"]]
+
 function lenientFields(kind: "chart" | "drawing", body: Json): { fields: Json; id?: string } {
   const fields: Json = { ...body }
   const expected = kind === "chart" ? "barchart" : "drawing"
   if (fields.type === expected || (kind === "chart" && fields.type === "chart")) delete fields.type
+  if (kind === "chart") {
+    // Chart.js and Vega habits: `"type": "bar"`, `xLabel`, `categories`. Take what they clearly mean.
+    for (const key of ["type", "kind"]) if (typeof fields[key] === "string" && CHART_TYPES.has(fields[key] as string) && fields.chartType === undefined) { fields.chartType = fields[key]; delete fields[key] }
+    for (const [from, to] of CHART_RENAMES) if (fields[from] !== undefined && fields[to] === undefined) { fields[to] = fields[from]; delete fields[from] }
+    for (const [from, to] of [["legend", "showLegend"], ["grid", "showGrid"]] as const) if (typeof fields[from] === "boolean" && fields[to] === undefined) { fields[to] = fields[from]; delete fields[from] }
+    // Axis titles as objects (`"yAxis": {"title": "ms"}`), and series as {name, values}.
+    for (const axis of ["x", "y"] as const) {
+      const value = fields[`${axis}Axis`]
+      const title = isRecord(value) ? value.title ?? value.label : undefined
+      if (typeof title === "string" && fields[`${axis}AxisLabel`] === undefined) { fields[`${axis}AxisLabel`] = title; delete fields[`${axis}Axis`] }
+    }
+    if (Array.isArray(fields.datasets)) fields.datasets = fields.datasets.map(seriesFields)
+  }
   if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
   if (kind === "drawing" && Array.isArray(fields.strokes) && fields.strokes.length === 0) delete fields.strokes
   const id = typeof fields.id === "string" && WRITABLE_ID.test(fields.id) ? fields.id : undefined
@@ -143,8 +169,10 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
   const defaults = kind === "mermaid" || kind === "entry" ? {} : infoDefaults(captured.info)
   // Say so when an info attribute does nothing, rather than drop it quietly.
   const ignored = kind === "mermaid" ? [] : Object.keys(parseAttributes(captured.info)).filter((key) => !(key in defaults))
+  // An entry (stats, timeline) prints no caption; ignoring one needs no second write.
+  const harmless = kind === "entry" && ignored.every((key) => key === "caption" || key === "width")
   const notes: Diagnostic[] = ignored.length ? [{
-    code: "markdown-fence-attribute-ignored", severity: "warning",
+    code: "markdown-fence-attribute-ignored", severity: harmless ? "info" : "warning",
     message: `The ${kind} fence ignored ${ignored.map((key) => `${key}=`).join(", ")} in its info string${kind === "entry" ? "" : " (it takes caption= and width=)"}; put other fields in the JSON body.`,
   }] : []
   const withId = (node: Json) => {
@@ -167,6 +195,17 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     // A bare array is shorthand for { "shapes": [...] }.
     let fields: unknown = Array.isArray(body) ? { shapes: body } : body
     if (isRecord(fields)) { const lenient = lenientFields("drawing", fields); fields = lenient.fields; id ??= lenient.id }
+    const flowchart = isRecord(fields) ? graphAsFlowchart(fields) : undefined
+    if (flowchart !== undefined && isRecord(fields)) {
+      const caption = typeof fields.caption === "string" ? { caption: fields.caption } : {}
+      const drawn = withId({ type: "mermaid", ...defaults, ...caption, source: flowchart })
+      return { ...drawn, diagnostics: [...drawn.diagnostics.filter((item) => item.code !== "markdown-fence-field-unknown"), { code: "drawing-graph-as-mermaid", severity: "info", message: "The drawing held nodes and edges, so it is drawn as a Mermaid flowchart (laid out automatically); write ```mermaid for diagrams like this." }] }
+    }
+    const fit = isRecord(fields) && Array.isArray(fields.shapes) ? fitShapesToGrid(fields.shapes) : undefined
+    if (fit && isRecord(fields)) {
+      fields = { ...fields, shapes: fit.shapes }
+      notes.push({ code: "drawing-fitted-to-grid", severity: "info", message: `Some shapes were outside the 100 × 75 drawing grid, so the drawing was ${fit.scale < 1 ? `scaled to ${Math.round(fit.scale * 100)}% and ` : ""}moved onto it. Place shapes within x 0–100 and y 0–75.` })
+    }
     if (!isRecord(fields)) return reject("The drawing fence must hold a shapes array or an object with \"shapes\"; it was kept as a code block.")
     const issue = drawingShapeIssues(fields.shapes)[0]
     if (issue || !DRAWING_SHAPES_SCHEMA.safeParse(fields.shapes).success) return reject(`The drawing fence is invalid: ${issue ?? "shapes is required"}; it was kept as a code block.`)
@@ -183,7 +222,13 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     if (typeof fields.id === "string" && WRITABLE_ID.test(fields.id)) { id ??= fields.id; delete fields.id }
     if (Object.keys(fields).some((key) => STRUCTURAL.has(key))) return reject("The plot fence holds plot fields only (no id, type or children); put the ID in the fence info as {#id}.")
     // Shorthand: "functions": ["sin(x)", "x^2"].
+    // "series" / "curves" holding functions (Chart.js and pgfplots habits) are the plot's functions.
+    for (const alias of ["series", "curves", "functions_"]) {
+      if (fields.functions === undefined && Array.isArray(fields[alias])) { fields.functions = fields[alias]; delete fields[alias] }
+    }
     if (Array.isArray(fields.functions)) fields.functions = fields.functions.map((fn) => typeof fn === "string" ? { expression: fn } : fn)
+    normalizePlotAliases(fields)
+    noteAliases("plot", body, fields, notes)
     const node: Json = { type: "plot", ...defaults, ...fields }
     const parsed = PLOT_NODE_DATA_SCHEMA.safeParse(node)
     if (!parsed.success) return reject(`The plot fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
@@ -206,6 +251,7 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
   }
   if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
   const lenient = lenientFields("chart", body)
+  noteAliases("chart", body, lenient.fields, notes)
   body = lenient.fields
   id ??= lenient.id
   if (!isRecord(body)) return reject("The chart fence must hold one JSON object of chart fields; it was kept as a code block.")
@@ -215,4 +261,55 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
   return parsed.success
     ? withId(node)
     : reject(`The chart fence is invalid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}; it was kept as a code block.`.replace(/\s+;/, ";"))
+}
+
+/** Field names in a fence body and its series items, for reporting what was read under another name. */
+function fieldNames(body: Json): Set<string> {
+  const names = new Set(Object.keys(body).filter((key) => !STRUCTURAL.has(key)))
+  for (const list of ["datasets", "series", "functions", "curves"]) {
+    if (Array.isArray(body[list])) for (const item of body[list]) if (isRecord(item)) for (const key of Object.keys(item)) names.add(`${list === "series" || list === "datasets" ? "series" : "function"}.${key}`)
+  }
+  return names
+}
+
+/** Say which fields were read under their Underleaf names, so no reinterpretation is silent. */
+function noteAliases(kind: "chart" | "plot", written: unknown, read: Json, notes: Diagnostic[]): void {
+  if (!isRecord(written)) return
+  const [before, after] = [fieldNames(written), fieldNames(read)]
+  const gone = [...before].filter((name) => !after.has(name))
+  const added = [...after].filter((name) => !before.has(name))
+  if (!gone.length) return
+  const plain = (names: string[]) => names.map((name) => name.replace(/^(series|function)\./, "")).join(", ")
+  notes.push({ code: "markdown-fence-fields-renamed", severity: "info", message: `The ${kind} fence's ${plain(gone)} ${gone.length === 1 ? "was" : "were"} read as ${plain(added) || "the matching fields"}. Write ${kind} fields with these names.` })
+}
+
+/**
+ * Plot axis ranges in the shapes agents write by habit (`"x": {"min": 0, "max": 4}`,
+ * `"xRange": [0, 4]`, `"domain": [0, 4]`) and `fn` / `expr` for a function's expression,
+ * turned into the plot's own fields instead of a warning and a second write.
+ */
+function normalizePlotAliases(fields: Json): void {
+  const range = (value: unknown): [number, number] | undefined => {
+    if (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === "number")) return value as [number, number]
+    if (isRecord(value) && typeof value.min === "number" && typeof value.max === "number") return [value.min, value.max]
+    return undefined
+  }
+  for (const axis of ["x", "y"] as const) {
+    const lower = `${axis}Min`, upper = `${axis}Max`
+    for (const alias of [axis, `${axis}Range`, `${axis}Domain`, ...(axis === "x" ? ["domain"] : ["range"])]) {
+      const found = range(fields[alias])
+      if (!found) continue
+      if (fields[lower] === undefined) fields[lower] = found[0]
+      if (fields[upper] === undefined) fields[upper] = found[1]
+      delete fields[alias]
+    }
+  }
+  if (Array.isArray(fields.functions)) {
+    fields.functions = fields.functions.map((fn) => {
+      if (!isRecord(fn) || typeof fn.expression === "string") return fn
+      const { fn: a, expr: b, f: c, ...rest } = fn
+      const expression = [a, b, c].find((value) => typeof value === "string")
+      return expression === undefined ? fn : { ...rest, expression }
+    }).map((fn) => (isRecord(fn) && typeof fn.name === "string" && fn.label === undefined ? (({ name, ...rest }) => ({ ...rest, label: name }))(fn) : fn))
+  }
 }
