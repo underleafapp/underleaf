@@ -23,7 +23,7 @@ $appParent = if ($env:UNDERLEAF_APP_DIR) { $env:UNDERLEAF_APP_DIR } else { Join-
 
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 if ($arch -ne "X64") { throw "Underleaf has no Windows build for $arch yet." }
-$package = "underleaf-win32-x64"
+$package = "underleaf-windows-x64"
 
 $version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION } else { (Invoke-RestMethod "$registry/underleaf/latest").version }
 if (-not $version) { throw "Could not read the latest Underleaf version from $registry." }

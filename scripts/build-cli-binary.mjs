@@ -35,9 +35,11 @@ const work = path.join(root, ".cli-binary")
 const fontsRoot = path.join(root, "public/fonts")
 const [, targetOs, targetCpu, targetLibc = "glibc"] = target.split("-")
 const nodeOs = targetOs === "windows" ? "win32" : targetOs
-// The npm package that carries this executable (see scripts/npm-cli-packages.mjs);
-// `underleaf update` downloads the next version of the same package.
-const npmPackage = `underleaf-${nodeOs}-${targetCpu}${nodeOs === "linux" && targetLibc === "musl" ? "-musl" : ""}`
+// The npm package that carries this executable, as named in npm/underleaf/platforms.json
+// (see scripts/npm-cli-packages.mjs); `underleaf update` downloads the next version of it.
+const { PLATFORMS } = JSON.parse(await readFile(path.join(root, "npm/underleaf/platforms.json"), "utf8"))
+const npmPackage = PLATFORMS.find(platform => platform.os === nodeOs && platform.cpu === targetCpu && (platform.libc ?? "glibc") === targetLibc)?.package
+  ?? `underleaf-${nodeOs}-${targetCpu}${nodeOs === "linux" && targetLibc === "musl" ? "-musl" : ""}`
 const version = values.version ?? manifest.version
 await rm(work, { recursive: true, force: true })
 await mkdir(work, { recursive: true })
