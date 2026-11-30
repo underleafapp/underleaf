@@ -9,7 +9,7 @@ import { RuntimeError } from "../errors"
 import { resolveProjectPath } from "../files/paths"
 import { openLocalFileRoom, type LocalFileRoom } from "./file-room"
 import { editorShell, findEditorDirectory, serveStatic, type EditorTelemetry } from "./static-files"
-import { handleLocalUpload, serveLocalAsset } from "./uploads"
+import { handleConvertImage, handleLocalUpload, serveLocalAsset } from "./uploads"
 import { handleLocalHistory } from "./history-routes"
 import { createLocalAgentRoutes } from "./agent-routes"
 import { handleLocalStyles, localStyleStore } from "./styles-routes"
@@ -34,7 +34,7 @@ export interface LocalEditorServerOptions {
   mount?: readonly LocalEditorMount[]
   onError?: (message: string) => void
   snapshotDelayMs?: number
-  /** Lets the editor hand requests to Claude Code or Codex on this computer. */
+  /** Lets the editor hand requests to Claude or Codex on this computer. */
   agents?: LocalAgentHost
   /** When set, the editor sends anonymous usage analytics under this install id. */
   telemetry?: EditorTelemetry
@@ -64,7 +64,7 @@ function json(response: ServerResponse, status: number, value: unknown): void {
  * The local editor: a loopback-only HTTP server that serves the web editor in
  * local mode and hosts one in-process live room per open file. It needs no
  * account. It also serves the home screen's file list for its folder. With
- * `agents`, the editor can start Claude Code or Codex on the open file and
+ * `agents`, the editor can start Claude or Codex on the open file and
  * answer inline AI requests with them.
  */
 export async function startLocalEditorServer(options: LocalEditorServerOptions): Promise<LocalEditorServer> {
@@ -109,6 +109,11 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
       // Writes come only from pages this server served.
       if (!sameOrigin(request)) { json(response, 403, { error: "Forbidden" }); return }
       await handleLocalUpload(request, response, upload[1]!, rooms.values(), options.root)
+      return
+    }
+    if (url.pathname === "/api/local/convert-image" && method === "POST") {
+      if (!sameOrigin(request)) { json(response, 403, { error: "Forbidden" }); return }
+      await handleConvertImage(request, response)
       return
     }
     if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return

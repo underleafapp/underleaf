@@ -82,7 +82,7 @@ export function registerMcpTool<Schema extends z.ZodType>(
 
 /**
  * A compact read returns its metadata as one JSON line and then the Markdown, unescaped, in one text
- * block. It carries no structuredContent: clients such as Claude Code show only structuredContent
+ * block. It carries no structuredContent: clients such as Claude show only structuredContent
  * when it is present, which would hide the Markdown the agent asked for.
  */
 function compactReadResult(safe: unknown): CallToolResult | null {

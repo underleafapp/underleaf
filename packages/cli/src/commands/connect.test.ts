@@ -59,7 +59,7 @@ describe("Codex MCP connection", () => {
 
 })
 
-describe("Claude Code MCP connection", () => {
+describe("Claude MCP connection", () => {
   function memorySkills(): SkillStore & { content?: string } {
     const store: SkillStore & { content?: string } = {
       install: async (content) => { store.content = content; return "/home/.claude/skills/underleaf/SKILL.md" },

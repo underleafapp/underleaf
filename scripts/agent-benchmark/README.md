@@ -22,6 +22,6 @@ python3 scripts/agent-benchmark/show.py scripts/agent-benchmark/runs/ul-report-1
 
 `BENCH_MODEL` (default `claude-haiku-5-5`) and `BENCH_EFFORT` (default `low`) choose the agent; `BENCH_MCP_TOOLS=core` runs the MCP server with `--tools core`. Runs land in `scripts/agent-benchmark/runs/`, or in `BENCH_RUNS`. The Underleaf agent gets the skill that `underleaf connect claude` installs (read from `packages/cli/src/commands/skill.ts`) and the MCP server from this checkout, so a run measures the code as it is. Don't edit the code while runs are going: each phase starts its own MCP server.
 
-Both agents run with `--permission-mode dontAsk`. The LaTeX agent's bash runs in Claude Code's sandbox, with writes limited to its run folder. An allowlist of commands would deny compound compile commands, which costs LaTeX turns it would not spend in real use. The Underleaf agent gets only the `underleaf_*` tools, MCP resources and Read.
+Both agents run with `--permission-mode dontAsk`. The LaTeX agent's bash runs in Claude's sandbox, with writes limited to its run folder. An allowlist of commands would deny compound compile commands, which costs LaTeX turns it would not spend in real use. The Underleaf agent gets only the `underleaf_*` tools, MCP resources and Read.
 
 `pdfOK` in the summary means the PDF exists, has no unresolved references, contains every required string for that phase (`WANT` in `metrics.py`) and, for the resume, is one page. Compare runs of the same document only.

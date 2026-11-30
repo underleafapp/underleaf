@@ -20,7 +20,7 @@ What Underleaf has that a web-native doc does not:
 - Local files with no account.
 - A CLI and MCP server that any agent can use.
 
-Users compose documents from native Plate nodes (sections, math, code, charts, tables and more). A document is printed to PDF from print HTML (KaTeX math, Paged.js pagination) by Chromium. The editor uses the browser. The CLI and MCP use headless Chromium. Coding agents (Claude Code, Codex) write and edit documents through the CLI and MCP server. People review and polish them in the web editor.
+Users compose documents from native Plate nodes (sections, math, code, charts, tables and more). A document is printed to PDF from print HTML (KaTeX math, Paged.js pagination) by Chromium. The editor uses the browser. The CLI and MCP use headless Chromium. Coding agents (Claude, Codex) write and edit documents through the CLI and MCP server. People review and polish them in the web editor.
 
 Product surfaces:
 - **Local product** (free, no account, works offline): the CLI and MCP create, edit, check, render and export local `.underleaf` files. `underleaf open` serves the full visual editor from the CLI on localhost with a live PDF preview. Every change is written to the file. Local templates, version history and every render format (DOCX included, no quota) work without an account. Nothing leaves the machine.
@@ -68,7 +68,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 - Bundled font catalog, set per document or per block.
 
 ### 4.3 AI and agents
-- There is no in-app chat agent. Agents (Claude Code, Codex) edit documents through the CLI and MCP server, using the same native blocks as the editor.
+- There is no in-app chat agent. Agents (Claude, Codex) edit documents through the CLI and MCP server, using the same native blocks as the editor.
 - Inline AI (`POST /api/inline-ai`) rewrites, summarizes, fixes grammar, and drafts math, tables, charts and Mermaid diagrams for the selected node. Every proposal is shown as a diff to accept or reject. It needs a signed-in account.
 - Agents never drive an open browser page. They change documents through the CLI and MCP, and open editors pick the changes up. Live co-editing is described in `docs/live-editing.md`.
 - Agents read and write the Underleaf Markdown codec (GFM, math, `{#id}` block IDs, `[@key]` citations, a BibTeX fence, JSON fences for anything else). It lives in `packages/document-export` and is never stored as the document.

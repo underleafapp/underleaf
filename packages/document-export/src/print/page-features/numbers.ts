@@ -20,7 +20,8 @@ export function headingNumber(node: Rec, numbering: ReferenceNumbering): string 
   // The node may be a copy (prepared values copy changed subtrees): look it up by id.
   if (numbering.headingNumbers.size === 0 || typeof node.id !== "string") return undefined
   const target = numbering.byId.get(node.id)
-  return target?.kind === "heading" ? target.numberLabel : undefined
+  // Only a numbered heading's label is "Section <number>"; others carry their title.
+  return target?.kind === "heading" && target.numberLabel !== undefined && target.label === `Section ${target.numberLabel}` ? target.numberLabel : undefined
 }
 
 /**

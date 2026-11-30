@@ -8,10 +8,11 @@ import { LandingFeatures } from "./landing-features"
 import { LandingTestimonials } from "./landing-testimonials"
 import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
-import { InstallPrompt } from "./install-prompt"
+import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
 import { AiAgent } from "./ai-agent"
+import { LandingPrivacy } from "./landing-privacy"
 import { BlockLibrary } from "./block-library"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
@@ -26,7 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
-    expect(screen.getByText(/write better documents/i)).toBeInTheDocument()
+    expect(screen.getByText(/let your agent write it/i)).toBeInTheDocument()
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 
@@ -34,6 +35,7 @@ describe("landing components", () => {
     render(<LandingNav />)
     expect(screen.getByText("Underleaf")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Install" })).toHaveAttribute("href", "#install")
+    expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/underleafapp/underleaf")
     expect(screen.queryByText(/sign in|pricing/i)).not.toBeInTheDocument()
   })
 
@@ -45,14 +47,16 @@ describe("landing components", () => {
 
   it("LandingFaq renders the section heading and questions", () => {
     render(<LandingFaq />)
-    expect(screen.getByText("What is Underleaf?")).toBeInTheDocument()
+    expect(screen.getByText("Is Underleaf free?")).toBeInTheDocument()
     expect(screen.getByText(/is my writing private/i)).toBeInTheDocument()
   })
 
 
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("Write with your agent, roll back anything")).toBeInTheDocument()
+    expect(screen.getByText("Edit it yourself, any time")).toBeInTheDocument()
+    expect(screen.getByText("Version history")).toBeInTheDocument()
+    expect(screen.getByText("The page you write on is the page you print")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -91,12 +95,20 @@ describe("landing components", () => {
     render(<AiAgent />)
     expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
     expect(screen.getByText("Everything checks out")).toBeInTheDocument()
+    expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
+    expect(screen.getByText("Underleaf")).toBeInTheDocument()
+  })
+
+  it("LandingPrivacy shows the privacy points", () => {
+    render(<LandingPrivacy />)
+    expect(screen.getByText("Nothing in the cloud")).toBeInTheDocument()
   })
 
   it("BlockLibrary renders the block grid", () => {
     const { container } = render(<BlockLibrary />)
     expect(container.firstChild).toBeInTheDocument()
-    expect(screen.getByText("Everything a paper needs")).toBeInTheDocument()
+    expect(screen.getByText("From papers to invoices")).toBeInTheDocument()
+    expect(screen.getAllByText("Invoices").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Callouts")).toHaveLength(1)
     expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
   })
@@ -106,6 +118,7 @@ describe("landing components", () => {
     expect(screen.getByText("Start from a template, or the file you have")).toBeInTheDocument()
     expect(screen.getByText("Conference paper")).toBeInTheDocument()
     expect(screen.getByText("Thesis")).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /thesis/i })).toHaveAttribute("aria-selected")
   })
 
   it("renders the import and export formats", () => {
@@ -118,7 +131,7 @@ describe("landing components", () => {
   })
 
   it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
-    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "")
+    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "").replace(/_r_\w+_/g, "id")
     expect(draw("Maya")).toBe(draw("Maya"))
     const faces = new Set(["Maya", "Claude", "Iris", "Tomas", "Noor", "Kenji"].map(draw))
     expect(faces.size).toBeGreaterThan(3)
@@ -134,6 +147,14 @@ describe("InstallPrompt", () => {
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[1].command)
     expect(AGENT_INSTALL_PROMPT).toContain("underleaf setup --tools core")
     expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
+  })
+
+  it("opens as a dialog while the URL hash is #install and clears it on close", async () => {
+    window.history.replaceState(null, "", "/#install")
+    render(<InstallDialog />)
+    expect(await screen.findByRole("dialog", { name: "Install Underleaf" })).toBeInTheDocument()
+    screen.getByRole("button", { name: "Close" }).click()
+    await vi.waitFor(() => expect(window.location.hash).toBe(""))
   })
 })
 

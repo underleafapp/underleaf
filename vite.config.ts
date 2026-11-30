@@ -53,6 +53,11 @@ export default defineConfig({
   server: {
     strictPort: true,
   },
+  // Scan only the app's entry. Without this Vite crawls every .html in the repo,
+  // including promo/stage (its own package, deps not installed here) and old worktrees.
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   envPrefix: ["VITE_", "TAURI_"],
   build: {
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2020",

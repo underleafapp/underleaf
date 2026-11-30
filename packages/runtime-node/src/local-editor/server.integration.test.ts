@@ -294,12 +294,26 @@ describe("local editor server", () => {
     expect(await notAsset.text()).not.toContain("local-doc")
   })
 
+  it("converts HEIC photos to JPEG for pages it served", async () => {
+    const running = await start()
+    const heic = await readFile(new URL("../import/fixtures/sample.heic", import.meta.url))
+    const convert = (origin: string, type = "image/heic") => fetch(`${running.url}/api/local/convert-image`, { method: "POST", headers: { "Content-Type": type, Origin: origin, "x-filename": "IMG_0001.HEIC" }, body: heic })
+    expect((await convert("https://evil.example")).status).toBe(403)
+    expect((await convert(running.url, "image/png")).status).toBe(415)
+    const converted = await convert(running.url)
+    expect(converted.status).toBe(200)
+    expect(converted.headers.get("content-type")).toBe("image/jpeg")
+    expect(Buffer.from(await converted.arrayBuffer()).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]))
+    const broken = await fetch(`${running.url}/api/local/convert-image`, { method: "POST", headers: { "Content-Type": "image/heic", Origin: running.url }, body: Buffer.from("not a heic") })
+    expect(broken.status).toBe(422)
+  })
+
   it("runs an agent on the open file for pages it served, one run per file", async () => {
     const runs: { file: string; prompt: string }[] = []
     let release!: () => void
     const held = new Promise<void>((resolve) => { release = resolve })
     const agents: LocalAgentHost = {
-      list: async () => [{ id: "claude", name: "Claude Code", available: true }, { id: "codex", name: "Codex", available: false }],
+      list: async () => [{ id: "claude", name: "Claude", available: true, models: [] }, { id: "codex", name: "Codex", available: false, models: [] }],
       async run(request, emit, signal) {
         runs.push({ file: request.file, prompt: request.prompt })
         emit({ type: "session", id: "s-1" })

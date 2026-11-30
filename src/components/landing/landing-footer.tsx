@@ -26,7 +26,7 @@ const FOOTER_COLUMNS = [
     title: "Social",
     links: [
       { label: "Twitter", href: "https://x.com/underleafapp" },
-      { label: "GitHub", href: "https://github.com/underleafapp" },
+      { label: "GitHub", href: "https://github.com/underleafapp/underleaf" },
       { label: "Instagram", href: "https://instagram.com/underleafapp" },
     ],
   },
@@ -75,7 +75,7 @@ export function LandingFooter() {
           <a href="https://x.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
             <TwitterLogo weight="fill" className="size-3.5" />
           </a>
-          <a href="https://github.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
+          <a href="https://github.com/underleafapp/underleaf" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">
             <GithubLogo weight="fill" className="size-3.5" />
           </a>
           <a href="https://instagram.com/underleafapp" className="size-7 flex items-center justify-center rounded-lg text-foreground/40 hover:text-foreground hover:bg-foreground/5 transition-colors">

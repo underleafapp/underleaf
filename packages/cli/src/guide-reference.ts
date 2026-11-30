@@ -56,7 +56,7 @@ or let a coding agent write them for you.
 
      underleaf render --target file:my-report-1a2b.underleaf --out report.pdf
 
-To have an agent do the writing, run 'underleaf setup', start Claude Code or Codex in the
+To have an agent do the writing, run 'underleaf setup', start Claude or Codex in the
 folder and ask it to write the document. See 'underleaf guide agents'.
 
 Every command has its own help with examples: 'underleaf render --help'.

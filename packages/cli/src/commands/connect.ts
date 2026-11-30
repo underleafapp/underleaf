@@ -42,10 +42,10 @@ export async function connectCodex(args: ParsedArguments, run: AgentRunner = age
   return { name: "underleaf", configured: true, rootPath: server.rootPath }
 }
 
-/** Register with Claude Code at user scope so the server loads in every folder, not only the current project. */
+/** Register with Claude at user scope so the server loads in every folder, not only the current project. */
 export async function connectClaude(
   args: ParsedArguments,
-  run: AgentRunner = agentRunner("claude", "Claude Code"),
+  run: AgentRunner = agentRunner("claude", "Claude"),
   skills: SkillStore = claudeSkillStore(),
 ): Promise<Record<string, unknown>> {
   const remove = flagBoolean(args, "remove")

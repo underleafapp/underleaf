@@ -15,7 +15,7 @@ export interface SetupDependencies {
 }
 
 const AGENTS: readonly { agent: Agent; command: string; product: string }[] = [
-  { agent: "claude", command: "claude", product: "Claude Code" },
+  { agent: "claude", command: "claude", product: "Claude" },
   { agent: "codex", command: "codex", product: "Codex" },
 ]
 
@@ -66,7 +66,7 @@ export async function runSetup(args: ParsedArguments, dependencies: SetupDepende
     agents,
     next: connected.length > 0
       ? `Restart ${connected.join(" and ")} to load the Underleaf tools.`
-      : "No supported agent was found on PATH. Install Claude Code or Codex, then run 'underleaf setup'. Other MCP clients can start 'underleaf mcp serve --root <folder>'.",
+      : "No supported agent was found on PATH. Install Claude or Codex, then run 'underleaf setup'. Other MCP clients can start 'underleaf mcp serve --root <folder>'.",
   }
 }
 

@@ -56,6 +56,10 @@ const useUploadErrorToast = () => {
         break;
       }
       case UploadErrorCode.TOO_MANY_FILES: {
+        if (data.maxFileCount === 0) {
+          toast.error('Video and audio files can’t go in a document.');
+          break;
+        }
         toast.error(
           `The maximum number of files is ${data.maxFileCount} ${
             data.fileType ? `for ${data.fileType}` : ''

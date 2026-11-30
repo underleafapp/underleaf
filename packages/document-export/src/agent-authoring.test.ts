@@ -230,3 +230,68 @@ describe("agent authoring shortcuts", () => {
     expect((next.content[0] as Node).source).toContain("A --> C")
   })
 })
+
+describe("every block an agent can write", () => {
+  const BLOCKS = `## Plan {#sec-plan}
+
+::: {.callout #tip variant="warning" icon="⚠️" title="Before you start"}
+Back up the **data** first.
+:::
+
+::: {.columns #row}
+::: {.column width="66.67%"}
+### Before
+
+- Manual review
+- Two days
+:::
+
+::: {.column width="33.33%"}
+::: {.callout variant="success"}
+An hour.
+:::
+:::
+:::
+
+> A quoted line.
+
+---
+
+\`\`\`underleaf
+{"id":"contents","type":"toc","children":[{"text":""}]}
+\`\`\`
+
+\`\`\`underleaf
+{"id":"break","type":"pagebreak","children":[{"text":""}]}
+\`\`\`
+
+\`\`\`underleaf
+{"id":"dated","type":"p","children":[{"text":"Due "},{"type":"date","date":"2026-12-01","children":[{"text":""}]},{"text":"."}]}
+\`\`\`
+`
+
+  it("writes callouts, columns, quotes, dividers, contents, page breaks and dates from Markdown, and reads them back the same", () => {
+    const written = state(BLOCKS)
+    const types = (written.content as Node[]).map((node) => node.type)
+    expect(types).toEqual(["h2", "callout", "column_group", "blockquote", "hr", "toc", "pagebreak", "p"])
+    const [, callout, row] = written.content as Node[]
+    expect(callout).toMatchObject({ id: "tip", variant: "warning", icon: "⚠️", title: "Before you start", children: [{ text: "Back up the " }, { text: "data", bold: true }, { text: " first." }] })
+    expect(row).toMatchObject({ id: "row", children: [{ type: "column", width: "66.67%" }, { type: "column", width: "33.33%", children: [{ type: "callout", variant: "success" }] }] })
+    const compact = codec.serialize(written.content as unknown[])
+    expect(compact).toContain('::: {.callout #tip variant="warning" icon="⚠️" title="Before you start"}')
+    expect(compact).toContain("::: {.columns #row}")
+    const again = state(compact)
+    expect(again.content.map((node) => codec.serialize([node]))).toEqual(written.content.map((node) => codec.serialize([node])))
+  })
+
+  it("edits a callout's style and a date through setElementProperties", () => {
+    const written = state(BLOCKS)
+    const dateId = ((written.content as Node[])[7]!.children as Node[])[1]!.id as string
+    const restyled = apply(written, "setElementProperties", { nodeId: "tip", properties: { variant: "error" } })
+    expect(restyled.error).toBeUndefined()
+    expect(apply(written, "setElementProperties", { nodeId: "tip", properties: { variant: "purple" } }).error).toBeDefined()
+    const redated = apply(written, "setElementProperties", { nodeId: dateId, properties: { date: "2027-01-15" } })
+    expect(redated.error).toBeUndefined()
+    expect(apply(written, "setElementProperties", { nodeId: dateId, properties: { date: "next week" } }).error).toBeDefined()
+  })
+})

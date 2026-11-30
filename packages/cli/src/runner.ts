@@ -36,9 +36,16 @@ export interface CliRunnerOptions {
   argv?: readonly string[]
   io?: CliIO
   runtime?: UnderleafAgentRuntime & { close?: () => Promise<void> }
-  createRuntime?: (options: { projectRoot: string; source: "cli"; agentLauncher?: readonly string[]; editorTelemetry?: { installId: string; version: string } }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
+  createRuntime?: (options: { projectRoot: string; source: "cli"; agentLauncher?: readonly string[]; editorTelemetry?: { installId: string; version: string }; editorPort?: number }) => Promise<UnderleafAgentRuntime & { close(): Promise<void> }>
   signal?: AbortSignal
 }
+
+/**
+ * `open` tries the same port every time, so the page keeps one origin across
+ * launches and its browser storage (tour progress, theme, panel layout) survives
+ * a restart of the app. Taken → a free port. 4729 belongs to the MCP server.
+ */
+const OPEN_EDITOR_PORT = 4728
 
 const COMMANDS: Readonly<Record<string, CliCommandHandler>> = {
   ...systemCommands,
@@ -262,11 +269,11 @@ export async function runCli(options: CliRunnerOptions = {}): Promise<number> {
   const projectRoot = flagValue(args, "root") ?? process.cwd()
   let ownedRuntime: (UnderleafAgentRuntime & { close?: () => Promise<void> }) | undefined
   try {
-    // The editor `open` serves can start Claude Code or Codex, which need this CLI's MCP server.
+    // The editor `open` serves can start Claude or Codex, which need this CLI's MCP server.
     const opening = commandName(args) === "open"
     const agentLauncher = opening ? underleafLauncher() : undefined
     const editorTelemetry = opening && !options.runtime ? await editorAnalytics(io) : undefined
-    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli", ...(agentLauncher ? { agentLauncher } : {}), ...(editorTelemetry ? { editorTelemetry } : {}) })
+    const runtime = options.runtime ?? await (options.createRuntime ?? createNodeRuntime)({ projectRoot, source: "cli", ...(agentLauncher ? { agentLauncher } : {}), ...(editorTelemetry ? { editorTelemetry } : {}), ...(opening ? { editorPort: OPEN_EDITOR_PORT } : {}) })
     if (!options.runtime) ownedRuntime = runtime
     const actor = actorForCli(runtime)
     const result = await handler({ runtime, actor, io, args, ...(options.signal ? { signal: options.signal } : {}) })

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowUpIcon, CheckIcon, SpinnerGapIcon, StopIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, ArrowUpIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
 import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { cn } from '@/lib/utils';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
-import { Message, MessageContent } from '@/components/ui/message';
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -15,12 +14,11 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
-import { AgentMarkdown } from './agent-markdown';
 import { AgentPicker } from './agent-picker';
-import { AgentSetup, AgentWelcome, markIntroSeen } from './agent-welcome';
-import { agentStepLabel } from './agent-step-label';
+import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
+import { Reply, Request } from './agent-turn';
 import { listLocalAgents } from './local-agent-client';
-import { useLocalAgentStore, type AgentTurn } from './local-agent-store';
+import { useLocalAgentStore } from './local-agent-store';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -59,19 +57,20 @@ function useSelectionPreview(): string | undefined {
 }
 
 /**
- * Ask Claude Code or Codex, installed on this computer, to work on the open
+ * Ask Claude or Codex, installed on this computer, to work on the open
  * file. The agent edits through Underleaf's own tools, so its changes land on
  * the page as it works and each one is a version in the file's history.
  * Only in the local editor (`underleaf open`). Render inside `<Plate>`.
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, models, turns, running, focusRequest, setAgent, setModel, send, stop, reset } = useLocalAgentStore();
+  const { agent, models, efforts, turns, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset } = useLocalAgentStore();
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
   const selectionPreview = useSelectionPreview();
+  const suggestion = useRotatingSuggestion(!draft && !running && turns.length > 0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -177,7 +176,10 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={noneInstalled ? 'Install an assistant to start' : 'Ask for an edit, a draft or a check…'}
+            placeholder={noneInstalled
+              ? 'Install an assistant to start'
+              : running ? `${name} is working on it…`
+              : turns.length > 0 ? `Follow up, or try “${suggestion}”` : 'Ask for an edit, a draft or a check…'}
             aria-label={`Message ${name}`}
             disabled={!available}
             maxLength={LOCAL_AGENT_PROMPT_MAX}
@@ -186,7 +188,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           />
           <InputGroupAddon align="block-end" className="gap-1 pt-0">
             {!noneInstalled && (
-              <AgentPicker agent={agent} model={models[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} />
+              <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
             )}
             {turns.length > 0 && !running && (
               <InputGroupButton size="icon-sm" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New conversation" title="New conversation" onClick={reset}>
@@ -194,11 +196,13 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
               </InputGroupButton>
             )}
             {running ? (
-              <InputGroupButton variant="secondary" size="icon-sm" className="ml-auto" aria-label="Stop" title="Stop" onClick={stop}>
+              <InputGroupButton variant="secondary" size="icon-sm" className="relative ml-auto animate-scale-in" aria-label="Stop" title="Stop" onClick={stop}>
+                {/* A ring that keeps turning while the agent works. */}
+                <span aria-hidden className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]" />
                 <StopIcon className="size-3.5" weight="fill" />
               </InputGroupButton>
             ) : (
-              <InputGroupButton type="submit" variant="default" size="icon-sm" className={turns.length > 0 ? undefined : 'ml-auto'} aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available}>
+              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available}>
                 <ArrowUpIcon className="size-3.5" />
               </InputGroupButton>
             )}
@@ -209,53 +213,15 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   );
 }
 
-/** The person's request, with the start of the selection sent with it. */
-function Request({ turn }: { turn: AgentTurn }) {
-  return (
-    <Message align="end">
-      <MessageContent>
-        <Bubble align="end" variant="secondary">
-          <BubbleContent className="px-2.5 py-1.5 whitespace-pre-wrap">
-            {turn.selection && <div className="mb-1 truncate border-l-2 border-line-strong pl-1.5 text-2xs text-muted-foreground">{turn.selection}</div>}
-            {turn.prompt}
-          </BubbleContent>
-        </Bubble>
-      </MessageContent>
-    </Message>
-  );
-}
-
-/** What the agent said and did, in order, as it streams in. */
-function Reply({ turn }: { turn: AgentTurn }) {
-  return (
-    <Message align="start">
-      <MessageContent className="gap-2 px-0.5">
-        {turn.items.map((item, index) => item.kind === 'text'
-          ? <AgentMarkdown key={index} text={item.text} />
-          : (
-            <div key={item.step.id} className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground" title={item.step.error}>
-              <span className="mt-px shrink-0">
-                {item.step.status === 'running' && <SpinnerGapIcon className="size-3.5 animate-spin" />}
-                {item.step.status === 'done' && <CheckIcon className="size-3.5" />}
-                {item.step.status === 'failed' && <WarningCircleIcon className="size-3.5 text-destructive" />}
-              </span>
-              <span className="min-w-0 truncate">{agentStepLabel(item.step)}</span>
-            </div>
-          ))}
-        {turn.status === 'running' && turn.items.length === 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <SpinnerGapIcon className="size-3.5 animate-spin" /> Starting {LOCAL_AGENT_NAMES[turn.agent]}…
-          </div>
-        )}
-        {turn.status === 'failed' && (
-          <Bubble variant="destructive" className="max-w-full">
-            <BubbleContent className="px-2.5 py-1.5 text-xs">{turn.error ?? 'The agent stopped with an error.'}</BubbleContent>
-          </Bubble>
-        )}
-        {turn.status === 'cancelled' && <p className="text-xs text-muted-foreground">Stopped.</p>}
-      </MessageContent>
-    </Message>
-  );
+/** One of the starter ideas, changing every few seconds while `active`, as a hint in the composer. */
+function useRotatingSuggestion(active: boolean): string {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % DOCUMENT_IDEAS.length), 4000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return DOCUMENT_IDEAS[index % DOCUMENT_IDEAS.length]!.text.toLowerCase();
 }
 
 function Notice({ children }: { children: ReactNode }) {

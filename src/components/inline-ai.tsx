@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useState } from "react"
-import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, SparkleIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, CheckCircleIcon, ListDashesIcon, GraduationCapIcon, LightningIcon, BroomIcon, ChatCircleTextIcon, EraserIcon, CursorIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { Analytics } from "@/lib/analytics"
 import { captureSentryException } from "@/lib/sentry"
@@ -23,7 +23,7 @@ const INLINE_AI_ACTIONS = [
 
 const CODE_AI_ACTIONS = [
   { id: "optimize", label: "Optimize", icon: LightningIcon },
-  { id: "simplify", label: "Simplify", icon: SparkleIcon },
+  { id: "simplify", label: "Simplify", icon: BroomIcon },
   { id: "comment", label: "Add Comments", icon: ChatCircleTextIcon },
   { id: "decomment", label: "Remove Comments", icon: EraserIcon },
 ] as const

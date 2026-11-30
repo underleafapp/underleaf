@@ -1,9 +1,11 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react"
-import { landingPaperCard } from "@/components/landing/landing-card"
-import { Doodle, Scrawl } from "@/components/landing/doodles"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
+
+/** The landing page's install links point here; the dialog opens while the URL carries it. */
+export const INSTALL_HASH = "#install"
 
 function useCopy(text: string): [boolean, () => Promise<void>] {
   const [copied, setCopied] = useState(false)
@@ -17,21 +19,6 @@ function useCopy(text: string): [boolean, () => Promise<void>] {
     }
   }
   return [copied, copy]
-}
-
-/** The hero's second action: copy the install prompt to paste into your agent. */
-export function CopyPromptButton() {
-  const [copied, copy] = useCopy(AGENT_INSTALL_PROMPT)
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-foreground ring-1 ring-[rgb(15_15_25/0.12)] shadow-[0_1px_2px_rgb(15_15_25/0.06)] transition-colors hover:bg-[#f4f4f5]"
-    >
-      {copied ? <CheckIcon className="size-4" weight="bold" /> : <CopyIcon className="size-4" />}
-      {copied ? "Copied, paste it into your agent" : "Copy prompt for your agent"}
-    </button>
-  )
 }
 
 function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
@@ -49,50 +36,84 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
   )
 }
 
-/** A prompt to paste into your agent: it installs the CLI and connects itself. */
+/** The install steps: a prompt for your agent, or the command to run yourself. */
 export function InstallPrompt() {
   const [platform, setPlatform] = useState(0)
   const manual = INSTALL_COMMANDS[platform]
   return (
-    <div id="install" className="relative mx-auto mt-16 max-w-3xl scroll-mt-24 md:mt-20">
-      <div className="pointer-events-none absolute -top-9 left-4 flex items-end gap-1 text-foreground/60 md:-left-6" aria-hidden>
-        <Scrawl className="-rotate-2 text-2xl">paste this into your agent</Scrawl>
-        <Doodle kind="arrow-down" className="h-9 w-8 translate-y-3" />
-      </div>
-      <div className={cn(landingPaperCard, "p-5 md:p-6")}>
-        <div className="flex items-start gap-4">
-          <p className="flex-1 font-mono text-[12px] leading-relaxed text-foreground/85" data-testid="agent-install-prompt">
-            {AGENT_INSTALL_PROMPT}
-          </p>
+    <div className="space-y-5">
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-ui font-medium text-foreground">Ask your agent</h3>
           <CopyButton text={AGENT_INSTALL_PROMPT} label="Copy the agent prompt" />
         </div>
-        <div className="mt-5 border-t border-dashed border-[rgb(15_15_25/0.14)] pt-4">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-            <Scrawl className="text-lg text-foreground/55">or run it yourself</Scrawl>
-            <div className="flex gap-1" role="tablist" aria-label="Platform">
-              {INSTALL_COMMANDS.map((item, index) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  role="tab"
-                  aria-selected={index === platform}
-                  onClick={() => setPlatform(index)}
-                  className={cn("rounded-full px-2.5 py-1 font-medium transition-colors", index === platform ? "bg-[#ececee] text-foreground" : "text-muted-foreground hover:text-foreground")}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+        <p className="text-xs text-muted-foreground">Paste this into your agent. It installs Underleaf and connects itself.</p>
+        <p
+          className="max-h-28 overflow-y-auto rounded-xl bg-muted/60 px-3.5 py-3 font-mono text-[11px] leading-relaxed text-foreground/75"
+          data-testid="agent-install-prompt"
+        >
+          {AGENT_INSTALL_PROMPT}
+        </p>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-ui font-medium text-foreground">Or run it yourself</h3>
+          <div className="flex gap-1" role="tablist" aria-label="Platform">
+            {INSTALL_COMMANDS.map((item, index) => (
+              <button
+                key={item.label}
+                type="button"
+                role="tab"
+                aria-selected={index === platform}
+                onClick={() => setPlatform(index)}
+                className={cn("rounded-full px-2.5 py-1 text-xs font-medium transition-colors", index === platform ? "bg-fill-selected text-foreground" : "text-muted-foreground hover:text-foreground")}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
-          <div className="mt-3 flex items-center gap-3 rounded-xl bg-[#f4f4f5] px-4 py-2.5">
-            <code className="flex-1 overflow-x-auto whitespace-nowrap font-mono text-[12px] text-foreground/85">{manual.command}</code>
-            <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} className="bg-transparent px-2 text-foreground ring-1 ring-[rgb(15_15_25/0.15)]" />
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Installs Underleaf, connects your agent, and keeps itself up to date.
-          </p>
         </div>
-      </div>
+        <div className="flex items-center gap-3 rounded-xl bg-muted/60 py-2 pr-2 pl-3.5">
+          <code className="flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground/85">{manual.command}</code>
+          <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} />
+        </div>
+        <p className="text-xs text-muted-foreground">Then type <code className="font-mono">underleaf</code> in a terminal. It keeps itself up to date.</p>
+      </section>
     </div>
+  )
+}
+
+function hashIsInstall() {
+  return typeof window !== "undefined" && window.location.hash === INSTALL_HASH
+}
+
+/** Mounted once on the landing page: opens when the URL hash is #install, clears it on close. */
+export function InstallDialog() {
+  const [open, setOpen] = useState(hashIsInstall)
+
+  useEffect(() => {
+    const sync = () => setOpen(hashIsInstall())
+    window.addEventListener("hashchange", sync)
+    return () => window.removeEventListener("hashchange", sync)
+  }, [])
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next && hashIsInstall()) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="gap-5 sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Install Underleaf</DialogTitle>
+          <DialogDescription>Free, on macOS, Windows and Linux. No account.</DialogDescription>
+        </DialogHeader>
+        <InstallPrompt />
+      </DialogContent>
+    </Dialog>
   )
 }

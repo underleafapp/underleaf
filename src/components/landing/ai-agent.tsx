@@ -1,96 +1,116 @@
 import { useRef } from "react"
-import { EyeIcon, PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
-import { landingPaperCard } from "@/components/landing/landing-card"
+import { PlugsConnectedIcon, QuotesIcon } from "@phosphor-icons/react"
 import { SectionHeading } from "@/components/landing/section-heading"
 import { cn } from "@/lib/utils"
-import { InstallPrompt } from "@/components/landing/install-prompt"
 import { Reveal, useLoop } from "@/components/landing/motion"
+
+type Kind = "step" | "error" | "ok"
+
+/** The same job, a new section with a figure, done both ways. */
+const LATEX: ReadonlyArray<{ kind: Kind; text: string }> = [
+  { kind: "step", text: "Writes the section as LaTeX code" },
+  { kind: "step", text: "Compiles the file" },
+  { kind: "error", text: "Undefined control sequence, line 214" },
+  { kind: "step", text: "Fixes the code, compiles again" },
+  { kind: "step", text: "Renders the pages as images to look" },
+  { kind: "error", text: "The table runs off the page" },
+  { kind: "step", text: "Tries new column widths" },
+  { kind: "step", text: "Compiles again, looks again" },
+  { kind: "ok", text: "Done" },
+]
+
+const UNDERLEAF: ReadonlyArray<{ kind: Kind; text: string }> = [
+  { kind: "step", text: "Writes the section in plain Markdown" },
+  { kind: "error", text: "Told right away: Figure 3 is mentioned but missing" },
+  { kind: "step", text: "Adds Figure 3" },
+  { kind: "ok", text: "Everything checks out" },
+]
+
+const HOLD = 5
+
+function Track({ title, lines, frame, highlight }: { title: string; lines: typeof LATEX; frame: number; highlight?: boolean }) {
+  const shown = Math.min(frame + 1, lines.length)
+  const done = shown === lines.length
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-baseline justify-between border-b border-[rgb(15_15_25/0.1)] pb-3 dark:border-white/10">
+        <p className={cn("text-sm font-medium", highlight ? "text-foreground" : "text-muted-foreground")}>{title}</p>
+        <p className="font-mono text-xs tabular-nums text-muted-foreground">
+          <span className={cn("text-base", highlight ? "text-foreground" : "text-foreground/70")}>{shown}</span> {shown === 1 ? "step" : "steps"}
+          {done && <span className={cn("ml-2", highlight ? "text-emerald-600" : "text-muted-foreground")}>· finished</span>}
+        </p>
+      </div>
+      <ol className="mt-1">
+        {lines.map((line, index) => (
+          <li key={line.text} className="landing-step flex items-center gap-3 border-b border-dashed border-[rgb(15_15_25/0.08)] py-2.5 text-[13px] dark:border-white/8" data-on={index < shown || undefined}>
+            <span
+              className={cn(
+                "size-1.5 shrink-0 rounded-full",
+                line.kind === "step" && "bg-foreground/30",
+                line.kind === "error" && "bg-red-500",
+                line.kind === "ok" && "bg-emerald-500",
+              )}
+              aria-hidden
+            />
+            <span className={cn(line.kind === "error" ? "text-red-600" : line.kind === "ok" ? "font-medium text-emerald-700" : "text-foreground/80")}>{line.text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
 
 const AGENT_POINTS = [
   {
     icon: PlugsConnectedIcon,
     title: "The agent you already pay for",
-    description: "Pick Claude Code or Codex in the side panel. It runs on your own computer and your own plan, with nothing else to sign up for.",
-  },
-  {
-    icon: EyeIcon,
-    title: "Watch it write",
-    description: "Every edit shows up on the page as it happens, and each one is kept in history so you can undo it.",
+    description: "Pick it in the side panel. It runs on your computer, on your own plan.",
   },
   {
     icon: QuotesIcon,
     title: "Quick help on any sentence",
-    description: "Select any text to rewrite, shorten or fix grammar, or turn a sentence into a table, chart or diagram. Keep only what you like.",
+    description: "Select text to rewrite, shorten or fix grammar, or turn it into a table, chart or diagram.",
   },
 ]
 
-/** The checker at work: an agent writes, a missing figure is caught, the agent adds it. */
-const CHECK_LOG = [
-  { kind: "call", text: "Edited the document", detail: "Method, 6 paragraphs" },
-  { kind: "error", text: "Figure 3 is mentioned but missing", detail: "page 4" },
-  { kind: "call", text: "Added Figure 3", detail: "Cost as noise grows" },
-  { kind: "ok", text: "Everything checks out", detail: "ready to share" },
-] as const
-
-function CheckLoop() {
-  const ref = useRef<HTMLDivElement>(null)
-  // Frames 0-3 add a line each; 4-6 hold the finished log before it starts over
-  const frame = useLoop(ref, CHECK_LOG.length + 3, 1100)
-  return (
-    <div ref={ref} className="flex flex-1 flex-col justify-center space-y-3 rounded-xl bg-[#f4f4f5] px-5 py-6 text-[13px]" aria-label="Your agent writes a section, notices a missing figure and adds it">
-      {CHECK_LOG.map((line, index) => (
-        <p key={index} className="landing-step flex items-center gap-2.5" data-on={index <= frame || undefined}>
-          <span
-            className={cn(
-              "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white",
-              line.kind === "call" && "bg-foreground/25",
-              line.kind === "error" && "bg-red-500",
-              line.kind === "ok" && "bg-emerald-500",
-            )}
-            aria-hidden
-          >
-            {line.kind === "error" ? "!" : line.kind === "ok" ? "✓" : "›"}
-          </span>
-          <span className={cn(line.kind === "error" ? "text-red-600" : line.kind === "ok" ? "text-emerald-700" : "text-foreground/85")}>{line.text}</span>
-          <span className="text-muted-foreground">{line.detail}</span>
-        </p>
-      ))}
-    </div>
-  )
-}
-
+/**
+ * A race: the same edit made through LaTeX or Word and through Underleaf,
+ * one step per tick, side by side.
+ */
 export function AiAgent() {
+  const ref = useRef<HTMLDivElement>(null)
+  const frame = useLoop(ref, LATEX.length + HOLD, 750)
   return (
     <section id="ai" className="w-full max-w-5xl mx-auto scroll-mt-24">
       <SectionHeading
-        title="Your agent drafts. You don’t clean up."
-        description="Ask from the side panel for a section, a figure or a whole first draft. It lands on the page formatted, numbered and ready for you to edit."
+        title="Faster and cheaper than LaTeX or Word"
+        description="To edit LaTeX or Word, your agent writes code, then renders the file to see what happened. In Underleaf it writes plain Markdown and is told what to fix."
       />
 
-      <div className="mt-10 md:mt-14 grid grid-cols-1 gap-4 md:grid-cols-5">
-        <Reveal className={cn(landingPaperCard, "flex flex-col gap-5 p-6 md:col-span-3 md:p-7")}>
-          <CheckLoop />
-          <div className="space-y-2">
-            <h3 className="font-display text-lg font-medium text-foreground">Mistakes caught before you see them</h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              If your agent cites a source that doesn’t exist, points to a missing figure or runs past the page limit, it hears about it right away and fixes it. You never open a broken PDF.
-            </p>
-          </div>
-        </Reveal>
-        <div className="grid gap-4 md:col-span-2">
-          {AGENT_POINTS.map((point, index) => (
-            <Reveal key={point.title} delay={120 * (index + 1)} className={cn(landingPaperCard, "flex gap-3.5 p-5")}>
-              <point.icon className="mt-0.5 size-5 shrink-0 text-foreground/70" weight="regular" />
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-foreground">{point.title}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">{point.description}</p>
-              </div>
-            </Reveal>
-          ))}
+      <Reveal className="mt-10 md:mt-16">
+        <div ref={ref} className="grid gap-10 md:grid-cols-2 md:gap-14" aria-label="The same edit made in LaTeX or Word and in Underleaf, step by step">
+          <Track title="LaTeX or Word" lines={LATEX} frame={frame} />
+          <Track title="Underleaf" lines={UNDERLEAF} frame={frame} highlight />
         </div>
-      </div>
+      </Reveal>
 
-      <InstallPrompt />
+      <div className="mt-14 grid gap-8 md:grid-cols-3 md:gap-10">
+        <Reveal className="space-y-2">
+          <h3 className="font-display text-xl font-medium text-foreground">Mistakes caught before you see them</h3>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            A missing figure, a source that doesn’t exist, a page limit gone over: your agent is told right away and fixes it.
+          </p>
+        </Reveal>
+        {AGENT_POINTS.map((point, index) => (
+          <Reveal key={point.title} delay={120 * (index + 1)} className="space-y-2">
+            <h3 className="flex items-center gap-2 font-display text-xl font-medium text-foreground">
+              <point.icon className="size-5 text-foreground/60" />
+              {point.title}
+            </h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{point.description}</p>
+          </Reveal>
+        ))}
+      </div>
     </section>
   )
 }

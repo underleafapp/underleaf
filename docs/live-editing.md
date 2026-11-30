@@ -160,7 +160,7 @@ Agents don't hold a socket. The room sets an agent's awareness when it applies a
 
 1. Starts a room for the session, seeded from the file. The session is tied to the signed-in account; the room is discarded when the session ends.
 2. Keeps the CLI or MCP process attached as the file's **bridge**: an ordinary Yjs client of the room.
-3. Returns a normal underleaf.app URL, which opens in Claude Code's browser pane or any browser.
+3. Returns a normal underleaf.app URL, which opens in Claude's browser pane or any browser.
 
 The bridge:
 
