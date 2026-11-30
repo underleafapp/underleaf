@@ -191,6 +191,21 @@ jobs:
             if npm view "$name@$version" version >/dev/null 2>&1; then echo "$name@$version already published"; continue; fi
             # Staging only bootstraps new packages; skip any that already exist.
             if [ "$PUBLISH" = "stage publish" ] && npm view "$name" name >/dev/null 2>&1; then echo "$name already exists"; continue; fi
+            # `underleaf@latest` is what the installers and updaters read, so it waits
+            # until every platform package it points to can be downloaded: npm can take
+            # minutes to process a large tarball after accepting it.
+            if [ "$name" = underleaf ] && [ -z "$DRY_RUN" ] && [ "$PUBLISH" = publish ]; then
+              for platform in release-npm/underleaf-*; do
+                pname=$(node -p "require('./$platform/package.json').name")
+                case " ${failed:-} " in *" $pname "*) continue ;; esac
+                for attempt in $(seq 1 60); do
+                  curl -sfo /dev/null "https://registry.npmjs.org/$pname/$version" && break
+                  if [ "$attempt" = 60 ]; then echo "$pname@$version is still not available" >&2; exit 1; fi
+                  echo "Waiting for $pname@$version to become available..."
+                  sleep 30
+                done
+              done
+            fi
             # "./" makes npm read a folder; a bare "a/b" is GitHub shorthand for a repo.
             # Provenance links each package to this workflow run (public repository only).
             # One platform failing must not hold back the others or `underleaf`:
