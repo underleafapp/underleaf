@@ -312,20 +312,15 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
   {
     id: "render",
     title: "Render and export",
-    summary: "PDF, PNG, HTML, Markdown, web pages, slides and email",
+    summary: "PDF, and PNG page previews",
     body: `
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
-  underleaf export --target <t> --format markdown --out report.md
 
-  underleaf export --target <t> --format web --out report.html     # responsive page, themed, with outline
-  underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
-  underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
-Formats: pdf, png, html, markdown, web, slides, email ('underleaf formats list').
-Every format exports offline with no limits. --overwrite replaces an
-existing output file.
-
-Word (DOCX) and LaTeX export are switched off for now.
+Formats: pdf, and png for page previews ('underleaf formats list').
+Rendering runs offline with no limits. --overwrite replaces an existing
+output file. To read a document as Markdown, use document read
+--format compact.
 
 Without --out or --wait a render returns a job ID right away:
   underleaf jobs status --job-id <id>

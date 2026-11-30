@@ -53,7 +53,7 @@ Everything in a document is a native block.
 - **Free and offline.** The CLI and MCP create, edit, check, render and export local `.underleaf` files. No account is needed and nothing leaves the machine.
 - **Local editor.** `underleaf open` serves the same visual editor from your machine at a 127.0.0.1 address, with a live preview. Every change is written to the file.
 - **Local history and templates.** Version history, checkpoints and templates work without an account.
-- **Render formats.** PDF, PNG, HTML, Markdown, a responsive web page, slides and email. Word (DOCX) and LaTeX export are switched off for now.
+- **Render formats.** PDF, plus PNG page previews. The editor also exports the .uleaf file, images included.
 - **Reviewed imports.** Imported files are reviewed before they are committed.
 - **Clearly separate from the cloud.** `push` and `pull` copy a document between a local file and a cloud document. Each copy is one-way and nothing stays linked.
 
@@ -69,7 +69,7 @@ Everything in a document is a native block.
 Underleaf has no built-in chat. Agents such as Claude and Codex use the same blocks you write with, through the CLI and the MCP server.
 - **Underleaf Markdown.** Agents read and write a compact Markdown dialect (GitHub-flavored Markdown, `$...$` math, `{#id}` block IDs, `[@key]` citations, a BibTeX fence). Anything it cannot express round-trips as a JSON fence, so nothing is lost.
 - **Operations.** Insert or replace Markdown, find and replace text, update publishing settings and variables, manage assets, templates and history.
-- **Check and render.** `underleaf check` reports diagnostics. Render jobs produce PDF, PNG, HTML, Markdown, a web page, slides or email.
+- **Check and render.** `underleaf check` reports diagnostics. Render jobs produce a PDF or PNG page previews.
 - **Device sign-in.** Connect with a named, scoped token you can revoke in Settings.
 - **Open editors follow.** When an agent changes a document, open editors pick the change up.
 - **Guides.** `underleaf guide` and the `underleaf://guide/*` MCP resources hold the manual.

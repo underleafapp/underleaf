@@ -11,7 +11,7 @@ export function createDiscovery(): RuntimeDiscoveryPort {
     capabilities,
     operation: name => capabilities().operations.find(operation => operation.id === name) ?? null,
     async fonts() { return FONT_CATALOG.map(font => ({ id: font.id, label: font.family, metadata: { category: font.category } })) },
-    async formats() { return RENDER_FORMATS.map(id => ({ id, label: id === "web" ? "Web page" : id === "slides" ? "Slides" : id === "email" ? "Email" : id.toUpperCase() })) },
+    async formats() { return RENDER_FORMATS.map(id => ({ id, label: id.toUpperCase() })) },
     nodeSchema: type => {
       const node = nativeElementSchemaDescription(type)
       if (!node) return null
