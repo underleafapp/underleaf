@@ -21,7 +21,7 @@ export function registerRenderTools(server: McpServer, runtime: UnderleafAgentRu
   const ARTIFACT_ID = z.string().trim().min(1).max(256)
 
   registerSimpleTool(server, context, "underleaf_render",
-    "Render or export a document revision (pdf, png, html, markdown; web = responsive web page, slides = slide deck, email = email-ready HTML, all HTML files). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
+    "Render a document revision as a PDF (or png page images). With out (a path in the project) it waits and saves the file in one call; without, it returns a job for underleaf_read job_wait.", action({
       schema: z.object({
         target: DOCUMENT_TARGET_SCHEMA,
         operationId: z.string().trim().min(1).max(128).optional(),

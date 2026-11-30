@@ -52,17 +52,17 @@ describe("Underleaf CLI subprocess integration", () => {
       expect(changed.status).toBe(4)
       expect(JSON.parse(changed.stdout).error.code).toBe("OPERATION_ID_REUSED")
       const target = `file:${JSON.parse(first.stdout).target.path}`
-      const output = path.join(project, "first.md")
-      const rendered = await invoke(["render", "--target", target, "--format", "markdown", "--operation-id", "first-render", "--out", output])
+      const output = path.join(project, "first.pdf")
+      const rendered = await invoke(["render", "--target", target, "--format", "pdf", "--operation-id", "first-render", "--out", output])
       expect(rendered.status, rendered.stdout + rendered.stderr).toBe(0)
       const result = JSON.parse(rendered.stdout)
       expect(result.job.status).toBe("succeeded")
       expect(await readFile(output, "utf8")).toBeDefined()
-      const repeated = await invoke(["render", "--target", target, "--format", "markdown", "--operation-id", "first-render"])
+      const repeated = await invoke(["render", "--target", target, "--format", "pdf", "--operation-id", "first-render"])
       expect(repeated.status, repeated.stdout + repeated.stderr).toBe(0)
       expect(JSON.parse(repeated.stdout)).toMatchObject({ jobId: result.job.jobId, status: "succeeded" })
     } finally { await rm(project, { recursive: true, force: true }) }
-  }, 30_000)
+  }, 60_000)
 
   it("exposes validated command and group help without opening a runtime", async () => {
     const createRuntime = vi.fn()

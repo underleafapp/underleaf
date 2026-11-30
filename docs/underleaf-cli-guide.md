@@ -15,7 +15,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Underleaf Markdown](#markdown): The Markdown dialect for reading and writing documents
 - [Page setup, variables and templates](#layout): The look, publishing settings, fonts and templates
 - [Images and bibliography](#assets): Add images, read them back, import BibTeX
-- [Render and export](#render): PDF, PNG, HTML, Markdown, web pages, slides and email
+- [Render and export](#render): PDF, and PNG page previews
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Exit codes and troubleshooting](#errors): What a failure means and what to do
@@ -406,21 +406,16 @@ there is none). Existing keys are kept; --on-conflict replace overwrites them.
 
 ## Render and export
 
-PDF, PNG, HTML, Markdown, web pages, slides and email. In the terminal: `underleaf guide render`.
+PDF, and PNG page previews. In the terminal: `underleaf guide render`.
 
 ````text
   underleaf render --target <t> --format pdf --out report.pdf
   underleaf preview --target <t> --pages 1,2 --ppi 144 --out page.png
-  underleaf export --target <t> --format markdown --out report.md
 
-  underleaf export --target <t> --format web --out report.html     # responsive page, themed, with outline
-  underleaf export --target <t> --format slides --out deck.html    # 16:9 deck, new slide at each h1/h2 or divider
-  underleaf export --target <t> --format email --out mail.html     # inline-styled, 600px, charts/math as images
-Formats: pdf, png, html, markdown, web, slides, email ('underleaf formats list').
-Every format exports offline with no limits. --overwrite replaces an
-existing output file.
-
-Word (DOCX) and LaTeX export are switched off for now.
+Formats: pdf, and png for page previews ('underleaf formats list').
+Rendering runs offline with no limits. --overwrite replaces an existing
+output file. To read a document as Markdown, use document read
+--format compact.
 
 Without --out or --wait a render returns a job ID right away:
   underleaf jobs status --job-id <id>

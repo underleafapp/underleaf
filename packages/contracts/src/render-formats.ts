@@ -1,14 +1,15 @@
 /**
- * The formats `render` and `export` accept, in the CLI, the MCP server and the job queue.
+ * The formats `render`, `export` and `preview` accept, in the CLI, the MCP server and the job queue.
  *
- * DOCX and LaTeX export are switched off for now: the serializers still exist
- * (`document-export/src/docx.ts`, `document-export/src/latex/`) but nothing offers them, so
- * there is nothing to support while the rest of the product settles. To turn one back on, add
- * it here and restore its help text, guide section and the editor's export option.
+ * Documents leave Underleaf as a PDF; PNG is the page images `preview` makes so an agent can
+ * look at a page. Every other export (HTML, Markdown, web page, slides, email, DOCX, LaTeX) is
+ * switched off: the serializers still exist (`runtime-node/src/render/`, `document-export/src/docx.ts`,
+ * `document-export/src/latex/`) but nothing offers them. To turn one back on, add it here and
+ * restore its help text, guide section and the editor's export option.
  */
-export const RENDER_FORMATS = ["pdf", "png", "html", "markdown", "web", "slides", "email"] as const
+export const RENDER_FORMATS = ["pdf", "png"] as const
 
 export type EnabledRenderFormat = (typeof RENDER_FORMATS)[number]
 
-/** "pdf, png, ..., slides or email" for help text and error messages. */
+/** "pdf or png" for help text and error messages. */
 export const RENDER_FORMATS_TEXT = `${RENDER_FORMATS.slice(0, -1).join(", ")} or ${RENDER_FORMATS.at(-1)}`

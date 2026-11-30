@@ -28,53 +28,27 @@ it("keeps local document operations available when the diagram helper is damaged
 it("rejects deterministic render failures before starting a job", async () => {
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), fontDirectory: path.join(root, "missing-fonts") })
   const target = { kind: "local" as const, path: "document.underleaf" }
-  // Word and LaTeX export are switched off.
-  for (const format of ["docx", "latex"]) {
+  // Every export but PDF (and PNG page previews) is switched off.
+  for (const format of ["docx", "latex", "html", "markdown", "web", "slides", "email"]) {
     await expect(runtime.render.start({ target, format: format as "pdf", operationId: `off-${format}` })).rejects.toMatchObject({ code: "INVALID_INPUT" })
   }
-  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "html", operationId: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-pages", pages: [1, 1] })).rejects.toMatchObject({ code: "INVALID_INPUT" })
-  await expect(runtime.render.start({ target, format: "html", operationId: "invalid-ppi", ppi: 601 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "pdf", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "pdf", operationId: "   " })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "pdf", operationId: "invalid-pages", pages: [1, 1] })).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  await expect(runtime.render.start({ target, format: "pdf", operationId: "invalid-ppi", ppi: 601 })).rejects.toMatchObject({ code: "INVALID_INPUT" })
 
   const chartDocument = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Local", content: [
     { id: "chart", type: "barchart", labels: ["Q1"], datasets: [{ label: "Net", data: [4] }], children: [{ text: "" }] },
   ], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
   await writeFile(path.join(root, "document.underleaf"), JSON.stringify(chartDocument))
-  await expect(runtime.render.start({ target, format: "html", operationId: "missing-chart-fonts" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
-})
-
-it("starts text-only renders without resolving configured fonts or Chromium", async () => {
-  runtime = await createNodeRuntime({
-    projectRoot: root,
-    stateDirectory: path.join(root, "state"),
-    fontDirectory: path.join(root, "missing-fonts"),
-    chromiumExecutablePath: path.join(root, "missing-chromium"),
-  })
-  const queuedJob: JobStatusResult = {
-    jobId: "job-without-worker",
-    status: "queued",
-    diagnostics: [],
-    artifacts: [],
-    createdAt: "2026-10-11T00:00:00.000Z",
-    updatedAt: "2026-10-11T00:00:00.000Z",
-    canCancel: true,
-  }
-  const start = vi.spyOn(DetachedJobRunner.prototype, "start").mockResolvedValue(queuedJob)
-  const target = { kind: "local" as const, path: "document.underleaf" }
-  const queued = await runtime.render.start({ target, format: "markdown" })
-  expect(queued.status).toBe("queued")
-  expect(start).toHaveBeenCalledOnce()
-  const jobRequest = start.mock.calls[0]?.[0]
-  expect(jobRequest).toMatchObject({ kind: "render", format: "markdown", fontDirectory: path.join(root, "missing-fonts") })
-  expect(jobRequest?.chromiumExecutablePath).toBeUndefined()
+  await expect(runtime.render.start({ target, format: "pdf", operationId: "missing-chart-fonts" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
 })
 
 it("runs an attached render in this process and still records a durable job", async () => {
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
   const detached = vi.spyOn(DetachedJobRunner.prototype, "start")
   const target = { kind: "local" as const, path: "document.underleaf" }
-  const started = await runtime.render.start({ target, format: "markdown" }, { attached: true })
+  const started = await runtime.render.start({ target, format: "pdf" }, { attached: true })
   const completed = await runtime.jobs.wait({ jobId: started.jobId, timeoutMs: 30_000 })
 
   expect(detached).not.toHaveBeenCalled()
@@ -82,13 +56,13 @@ it("runs an attached render in this process and still records a durable job", as
   expect(await runtime.jobs.status({ jobId: started.jobId })).toMatchObject({ status: "succeeded" })
   const artifact = await runtime.jobs.artifact({ artifactId: completed.artifacts[0]!.id })
   expect(artifact.artifact.byteLength).toBeGreaterThan(0)
-})
+}, 60_000)
 
 it("keeps operation-ID renders on the detached worker even when attached", async () => {
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
   const queuedJob: JobStatusResult = { jobId: "replayable", status: "queued", diagnostics: [], artifacts: [], createdAt: "2026-10-11T00:00:00.000Z", updatedAt: "2026-10-11T00:00:00.000Z", canCancel: true }
   const detached = vi.spyOn(DetachedJobRunner.prototype, "start").mockResolvedValue(queuedJob)
-  await runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "markdown", operationId: "replay-me" }, { attached: true })
+  await runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "pdf", operationId: "replay-me" }, { attached: true })
   expect(detached).toHaveBeenCalledOnce()
   expect(detached.mock.calls[0]?.[2]).toBe("replay-me")
 })
