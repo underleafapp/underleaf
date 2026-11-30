@@ -29,11 +29,11 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = Object.fromEn
     guide: ["topic"],
     capabilities: ["target-kind"],
     doctor: [],
-    setup: ["no-skill", "skills-only", "tools"],
+    setup: ["no-skill", "skills-only"],
     update: ["check"],
     version: [],
-    "connect codex": ["remove", "check", "tools"],
-    "connect claude": ["remove", "check", "no-skill", "tools"],
+    "connect codex": ["remove", "check"],
+    "connect claude": ["remove", "check", "no-skill"],
     open: ["target", "no-launch"],
     telemetry: [],
     "telemetry on": [],
@@ -101,8 +101,11 @@ const BOOLEAN_FLAGS = new Set([
 ])
 
 /** Help and parsing share this grammar, so documented flags cannot drift. */
+/** Accepted so existing agent registrations keep starting, but no longer documented (`mcp serve --tools core`). */
+const RETIRED_FLAGS = new Set(["tools"])
+
 export function commandOptionGrammar(command: string): readonly { name: string; type: "boolean" | "value" }[] {
-  return (COMMAND_FLAGS[command] ?? GLOBAL_FLAGS).map((name) => ({ name, type: BOOLEAN_FLAGS.has(name) ? "boolean" : "value" }))
+  return (COMMAND_FLAGS[command] ?? GLOBAL_FLAGS).filter((name) => !RETIRED_FLAGS.has(name)).map((name) => ({ name, type: BOOLEAN_FLAGS.has(name) ? "boolean" : "value" }))
 }
 
 export function parseArguments(argv: readonly string[], commandPaths = COMMAND_PATHS): ParsedArguments {

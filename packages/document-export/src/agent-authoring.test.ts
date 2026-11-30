@@ -212,7 +212,7 @@ describe("agent authoring shortcuts", () => {
   it("prints front matter as YAML that reads back to the same title block", () => {
     const paper = state(PAPER)
     const yaml = frontMatterYaml(paper.publishing.frontMatter as never, true)
-    expect(yaml).toContain('affiliation: "Northfield University"')
+    expect(yaml).toContain("affiliation: Northfield University")
     const back = splitFrontMatter(`${yaml}\n\nBody.`)
     expect(back.kind).toBe("ok")
     if (back.kind === "ok") {

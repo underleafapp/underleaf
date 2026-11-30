@@ -19,7 +19,7 @@ The manual for using the Underleaf CLI by hand. It is the same text as `underlea
 - [Import PDF, Word, Markdown and HTML](#import): Turn an existing file into an Underleaf document
 - [Version history and undo](#history): List, compare, restore and snapshot versions
 - [Exit codes and troubleshooting](#errors): What a failure means and what to do
-- [The MCP server](#mcp): mcp serve, --root, --tools core, the tool list, resources, and the live preview URL
+- [The MCP server](#mcp): mcp serve, --root, the tool list, resources, and the live preview URL
 - [Environment variables and files](#environment): Every UNDERLEAF_* variable, and where Underleaf keeps settings, caches and history
 - [Reference: discovery commands and JSON output](#reference): capabilities, schemas, fonts and formats; targets; scripting with --json
 
@@ -138,8 +138,6 @@ another agent. To do one agent at a time:
   underleaf connect claude --check       is it registered, and where?
   underleaf connect claude --no-skill    register without the skill
   underleaf connect claude --remove      undo it
-  underleaf setup --tools core          a smaller tool set (documents, edits,
-                                         reads, render, history) for cheaper turns
 
 Any other MCP client can start the server over stdio:
 
@@ -516,22 +514,15 @@ Problems or questions: open an issue on the Underleaf GitHub repository.
 
 ## The MCP server
 
-mcp serve, --root, --tools core, the tool list, resources, and the live preview URL. In the terminal: `underleaf guide mcp`.
+mcp serve, --root, the tool list, resources, and the live preview URL. In the terminal: `underleaf guide mcp`.
 
 ````text
   underleaf mcp serve --root /path/to/documents
-  underleaf mcp serve --root /path/to/documents --tools core
 
 The server speaks MCP over stdio; stdout carries protocol messages only, logs go to stderr.
 'setup' and 'connect' register it for you, so you rarely run it by hand.
 
   --root <folder>        The only folder whose files the agent may read or write.
-  --tools all|core       all (default) registers every tool. core registers only
-                         underleaf_document, underleaf_apply, underleaf_read, underleaf_render,
-                         underleaf_history and underleaf_describe: about half the tool-definition
-                         text the agent reads on every turn, which makes each turn cheaper.
-                         Import, templates, assets and jobs then stay available through
-                         the CLI.
   --state-directory <d>  Where jobs and receipts are kept (default: the Underleaf cache).
 
 TOOLS

@@ -161,6 +161,28 @@ export async function listLocalVersions(file: string): Promise<LocalVersionEntry
   return (await readLog(file)).reverse()
 }
 
+/**
+ * The document exactly as it was when the file had this digest, if history kept it. Versions are
+ * stored by the digest of their bytes, and the bytes are checked again, so this never returns a
+ * near match.
+ */
+export async function readLocalObject(file: string, digest: string): Promise<UnderleafDocument | undefined> {
+  if (!/^[0-9a-f]{64}$/.test(digest)) return undefined
+  let bytes: Uint8Array
+  try { bytes = await readBoundedFile(objectFile(file, digest)) } catch { return undefined }
+  if (fileDigest(bytes) !== digest) return undefined
+  try {
+    const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse(JSON.parse(new TextDecoder().decode(bytes)))
+    return parsed.success ? parsed.data : undefined
+  } catch { return undefined }
+}
+
+/** Digests of every version history keeps for this file, for resolving a short revision exactly. */
+export async function listStoredDigests(file: string): Promise<string[]> {
+  try { return (await readdir(path.join(historyDirectory(file), "objects"))).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)) }
+  catch { return [] }
+}
+
 export async function readLocalVersion(file: string, version: number): Promise<{ entry: LocalVersionEntry; document: UnderleafDocument }> {
   const entry = (await readLog(file)).find(value => value.version === version)
   if (!entry) throw new RuntimeError("TARGET_NOT_FOUND", `Version ${version} does not exist in this file's history.`)

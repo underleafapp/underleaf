@@ -31,14 +31,32 @@ describe("local operation persistence with real files", () => {
     expect(await repository.findMutationReceipt(target, envelope.operationId)).toMatchObject({ result: first })
     expect(JSON.parse(stored).content[0].children[0].text).toBe("After")
   })
-  it("serializes concurrent writers and rejects the stale expected file", async () => {
+  it("serializes concurrent writers and keeps both when they change different things", async () => {
     const { service, envelope } = await fixture()
     const results = await Promise.all([
       service.apply(envelope, { source: "cli" }),
       service.apply({ ...envelope, operationId: "operation-2", operations: [{ name: "setTitle", args: { title: "Competing" } }] }, { source: "mcp" }),
     ])
+    expect(results.filter(result => result.ok)).toHaveLength(2)
+    const stored = JSON.parse(await readFile(path.join(root, "draft.underleaf"), "utf8"))
+    expect(stored.title).toBe("Competing")
+    expect(stored.content[0].children[0].text).toBe("After")
+    expect(results.some(result => result.ok && result.diagnostics.some(item => item.code === "revision-merged"))).toBe(true)
+  })
+  it("rejects the stale writer when both change the same block, and names it", async () => {
+    const { service, envelope } = await fixture()
+    const results = await Promise.all([
+      service.apply(envelope, { source: "cli" }),
+      service.apply({ ...envelope, operationId: "operation-2", operations: [{ name: "setText", args: { nodeId: "p", path: [0], text: "Competing" } }] }, { source: "mcp" }),
+    ])
     expect(results.filter(result => result.ok)).toHaveLength(1)
-    expect(results.filter(result => !result.ok)).toMatchObject([{ error: { code: "STALE_REVISION" } }])
+    expect(results.filter(result => !result.ok)).toMatchObject([{ error: { code: "STALE_REVISION", details: { conflictingBlocks: ["p"] } } }])
+  })
+  it("rejects a stale write when the revision it was made against is not in history", async () => {
+    const { service, envelope } = await fixture()
+    const result = await service.apply({ ...envelope, expectedRevision: { fileDigest: "0".repeat(64) } }, { source: "cli" })
+    expect(result).toMatchObject({ ok: false, error: { code: "STALE_REVISION" } })
+    expect(JSON.parse(await readFile(path.join(root, "draft.underleaf"), "utf8")).content[0].children[0].text).toBe("Before")
   })
   it("recovers a crash after replacement but before the final receipt write", async () => {
     const { target, service, envelope, repository } = await fixture()

@@ -21,7 +21,6 @@
 #   UNDERLEAF_APP_DIR=<dir>        install the app here instead of ~/Applications (macOS)
 #                                  or ~/.local/share/underleaf (Linux)
 #   UNDERLEAF_RELEASES_URL=<url>   download the app from a mirror of the GitHub releases
-#   UNDERLEAF_TOOLS=core           connect agents to the smaller core MCP tool set
 #   UNDERLEAF_NPM_REGISTRY=<url>   use an npm registry mirror
 set -eu
 
@@ -223,7 +222,7 @@ fi
 
 if [ "${UNDERLEAF_NO_SETUP:-0}" != 1 ]; then
   say "Connecting your AI agents…"
-  if [ "${UNDERLEAF_TOOLS:-}" = core ]; then set -- --tools core; else set --; fi
+  set --
   "$install_dir/underleaf" setup "$@" || say "'underleaf setup' did not finish; run it again later."
 fi
 

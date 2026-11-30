@@ -1,3 +1,5 @@
+import type { DocumentTarget } from "@underleaf/contracts/agent/targets"
+import { listStoredDigests } from "@underleaf/runtime-node/history/local-store"
 import type { McpServer, ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult, ServerNotification, ServerRequest, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js"
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js"
@@ -21,22 +23,6 @@ export function actorForMcp(runtime: UnderleafAgentRuntime): OperationActor {
   return { ...runtime.actor, source: "mcp" }
 }
 
-/** Tools a server offers when started with `--tools core`: write, read, render and roll back documents. */
-export const CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "underleaf_document", "underleaf_apply", "underleaf_read", "underleaf_render", "underleaf_history", "underleaf_describe",
-])
-const toolAllowLists = new WeakMap<McpServer, ReadonlySet<string>>()
-
-/** Offer only these tools (and their read actions) on this server; every other registration is skipped. */
-export function limitMcpTools(server: McpServer, names: ReadonlySet<string>): void {
-  toolAllowLists.set(server, names)
-}
-
-/** False when the server was limited to a tool set that leaves this tool out. */
-export function isMcpToolOffered(server: McpServer, name: string): boolean {
-  return toolAllowLists.get(server)?.has(name) ?? true
-}
-
 export function getRegisteredMcpToolNames(server: McpServer): ReadonlySet<string> {
   return new Set(registeredToolNames.get(server))
 }
@@ -52,9 +38,9 @@ export function registerMcpTool<Schema extends z.ZodType>(
   advertisedSchema?: z.ZodType,
   inputHint?: (input: unknown) => string | undefined,
 ): ReturnType<McpServer["registerTool"]> | undefined {
-  if (!isMcpToolOffered(server, name)) return undefined
   const callback = async (input: unknown, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
     try {
+      input = await resolveRevisionInput(input, context.runtime)
       const parsed = inputSchema.safeParse(input)
       if (!parsed.success) throw new McpToolInputError(parsed.error.issues, inputHint?.(input))
       const result = await handler(parsed.data, context, extra.signal)
@@ -78,6 +64,34 @@ export function registerMcpTool<Schema extends z.ZodType>(
   }
   names.add(name)
   return registered
+}
+
+const HEX = /^[0-9a-f]{8,64}$/
+
+/**
+ * Revisions as agents copy them: a 16-character digest (what results return), a bare digest
+ * string, or the document revision "sha256:…". A short digest is resolved exactly, to the file's
+ * current digest or one version history keeps; one that matches none passes through (the write
+ * is then refused as stale) and one that matches several is refused. Never a near match.
+ */
+async function resolveRevisionInput(input: unknown, runtime: UnderleafAgentRuntime): Promise<unknown> {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input
+  const record = input as Record<string, unknown>
+  const target = record.target
+  let expected = record.expectedRevision
+  if (expected === undefined || typeof target !== "object" || target === null) return input
+  if (typeof expected === "string") {
+    const text = expected.trim()
+    expected = text.startsWith("sha256:") ? { revision: text } : HEX.test(text.toLowerCase()) ? { fileDigest: text.toLowerCase() } : expected
+  }
+  const prefix = typeof expected === "object" && expected !== null && typeof (expected as Record<string, unknown>).fileDigest === "string" ? ((expected as Record<string, unknown>).fileDigest as string).toLowerCase() : undefined
+  if (!prefix || !HEX.test(prefix) || prefix.length === 64) return { ...record, expectedRevision: expected }
+  const read = await runtime.documents.read({ target: target as DocumentTarget, offset: 0, limit: 1, maxBytes: 250_000, format: "json" }).catch(() => undefined) as { fileDigest?: string } | undefined
+  if (read?.fileDigest?.startsWith(prefix)) return { ...record, expectedRevision: { ...(expected as object), fileDigest: read.fileDigest } }
+  const linked = await runtime.documents.link(target as DocumentTarget).catch(() => undefined)
+  const stored = linked ? (await listStoredDigests(linked.path)).filter((digest) => digest.startsWith(prefix)) : []
+  if (stored.length > 1) throw new McpToolInputError([{ code: "custom", path: ["expectedRevision"], message: `fileDigest ${prefix} matches ${stored.length} versions; pass the expectedRevision your last write or read returned.` } as never])
+  return { ...record, expectedRevision: { ...(expected as object), fileDigest: stored[0] ?? prefix } }
 }
 
 /**

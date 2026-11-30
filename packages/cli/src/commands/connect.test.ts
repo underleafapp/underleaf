@@ -37,14 +37,6 @@ describe("Codex MCP connection", () => {
     ])
   })
 
-  it("registers the core tool set when asked", async () => {
-    vi.stubEnv("UNDERLEAF_EXECUTABLE", "/opt/underleaf")
-    const run = vi.fn(async () => ({ stdout: "" }))
-    await connectCodex(parseArguments(["connect", "codex", "--root", "/work", "--tools", "core"]), run)
-    expect(run).toHaveBeenCalledWith(["mcp", "add", "underleaf", "--", "/opt/underleaf", "mcp", "serve", "--root", "/work", "--tools", "core"])
-    await expect(connectCodex(parseArguments(["connect", "codex", "--tools", "tiny"]), run)).rejects.toThrow(/all or core/)
-  })
-
   it("registers installed launchers as Node plus an absolute JavaScript entry for Windows compatibility", async () => {
     vi.stubEnv("UNDERLEAF_EXECUTABLE", "")
     vi.stubEnv("UNDERLEAF_MCP_COMMAND", "/opt/underleaf/node.exe")
