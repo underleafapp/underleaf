@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keyCapLabel } from '@/lib/platform';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEditorRef } from 'platejs/react';
 import { ConfettiIcon, LeafIcon, LightbulbIcon, MinusIcon, SkipForwardIcon, XIcon } from '@phosphor-icons/react';
@@ -127,7 +128,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
     icon: LeafIcon,
     onSelect: restart,
   }], [restart]);
-  useRegisterCommands('onboarding', commands);
+  useRegisterCommands('Help', commands);
 
   const spotlight = active && quest && !cheering ? target : null;
 
@@ -290,7 +291,7 @@ function QuestKeys({ keys }: { keys: string[] }) {
       {keys.map((key, index) => (
         <span key={`${key}-${index}`} className="inline-flex items-center gap-1">
           {index > 0 ? <span className="text-2xs text-muted-foreground">then</span> : null}
-          {key.split('+').map((part) => <Kbd key={part}>{part}</Kbd>)}
+          {key.split('+').map((part) => <Kbd key={part}>{keyCapLabel(part)}</Kbd>)}
         </span>
       ))}
     </KbdGroup>
@@ -300,7 +301,7 @@ function QuestKeys({ keys }: { keys: string[] }) {
 function TipRow({ keys, children }: { keys: string[]; children: React.ReactNode }) {
   return (
     <li className="flex items-center gap-2">
-      <KbdGroup className="w-20 shrink-0 justify-end">{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}</KbdGroup>
+      <KbdGroup className="w-20 shrink-0 justify-end">{keys.map((key) => <Kbd key={key}>{keyCapLabel(key)}</Kbd>)}</KbdGroup>
       <span>{children}</span>
     </li>
   );

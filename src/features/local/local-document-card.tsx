@@ -174,7 +174,7 @@ export function DocumentRow({ document, actions }: { document: LocalDocument; ac
           <span className="block truncate font-medium">{document.title}</span>
           {actions.showPath && document.path.includes("/") ? <span className="block truncate text-xs text-muted-foreground">{document.path}</span> : null}
         </span>
-        <span className="w-28 shrink-0 text-right text-xs text-muted-foreground">{formatRelativeTime(document.modifiedAt)}</span>
+        <span className="shrink-0 whitespace-nowrap pl-3 text-right text-xs text-muted-foreground">{formatRelativeTime(document.modifiedAt)}</span>
       </OpenArea>
       <DocumentMenu document={document} actions={actions} />
     </li>

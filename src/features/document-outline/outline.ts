@@ -60,10 +60,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
   const headingDepth = Object.hasOwn(HEADING_DEPTHS, type)
     ? HEADING_DEPTHS[type as keyof typeof HEADING_DEPTHS]
     : undefined
-  if (headingDepth) {
-    const suffix = type === "heading" ? "" : ` ${type.slice(1)}`
-    return { title: text || `Heading${suffix}`, depth: headingDepth }
-  }
+  // An empty heading (just inserted, nothing typed yet) is not listed, as print's contents leave it out.
+  if (headingDepth) return text ? { title: text, depth: headingDepth } : null
 
   const fixed = Object.hasOwn(FIXED_OUTLINE_ITEMS, type) ? FIXED_OUTLINE_ITEMS[type] : undefined
   if (fixed) return { title: fixed[0], depth: fixed[1] }

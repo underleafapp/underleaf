@@ -189,7 +189,8 @@ describe("CommandMenu", () => {
     )
     await openMenu()
     expect(screen.getByText("Export PDF")).toBeDefined()
-    expect(screen.getByText("⇧⌘E")).toBeDefined()
+    // Shown for the platform: jsdom is not a Mac, so Ctrl and Shift are spelled out.
+    expect(screen.getByText("Ctrl+Shift+E")).toBeDefined()
   })
 
   it("renders command descriptions in the action hub", async () => {

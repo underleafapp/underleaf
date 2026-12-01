@@ -17,6 +17,22 @@ export const ExitBreakKit = [
         },
       },
       insertBefore: { keys: 'mod+shift+enter' },
+      // The browser keeps Ctrl+Home/End inside a table cell; these always
+      // reach the start or end of the document.
+      documentStart: {
+        keys: 'ctrl+home',
+        handler: ({ editor }) => {
+          const start = editor.api.start([]);
+          if (start) editor.tf.select(start);
+        },
+      },
+      documentEnd: {
+        keys: 'ctrl+end',
+        handler: ({ editor }) => {
+          const end = editor.api.end([]);
+          if (end) editor.tf.select(end);
+        },
+      },
     },
   }),
 ];

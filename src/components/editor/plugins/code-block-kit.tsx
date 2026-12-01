@@ -1,6 +1,6 @@
 'use client';
 
-import { KEYS, defineInputRule } from 'platejs';
+import { KEYS, defineInputRule, type SlateEditor } from 'platejs';
 import {
   CodeBlockPlugin,
   CodeLinePlugin,
@@ -51,6 +51,36 @@ const codeFenceRule = defineInputRule({
   },
 });
 
+/**
+ * Enter on a blank last line that follows another blank line leaves the code
+ * block: the two blank lines are dropped and a paragraph follows the block,
+ * the way three Enters end a code block in most editors.
+ */
+const exitCodeBlock = (editor: SlateEditor): boolean => {
+  if (!editor.selection || !editor.api.isCollapsed()) return false;
+  const block = editor.api.above({ match: { type: editor.getType(KEYS.codeBlock) } });
+  const line = editor.api.above({ match: { type: editor.getType(KEYS.codeLine) } });
+  if (!block || !line) return false;
+  const [blockNode, blockPath] = block;
+  const lines = blockNode.children;
+  const index = line[1][line[1].length - 1];
+  if (lines.length < 3 || index !== lines.length - 1) return false;
+  const blank = (i: number) => editor.api.string([...blockPath, i]) === '';
+  if (!blank(index) || !blank(index - 1)) return false;
+  const after = [...blockPath.slice(0, -1), blockPath[blockPath.length - 1] + 1];
+  editor.tf.withoutNormalizing(() => {
+    editor.tf.removeNodes({ at: [...blockPath, index] });
+    editor.tf.removeNodes({ at: [...blockPath, index - 1] });
+    editor.tf.insertNodes(
+      { type: editor.getType(KEYS.p), children: [{ text: '' }] },
+      { at: after }
+    );
+  });
+  const start = editor.api.start(after);
+  if (start) editor.tf.select(start);
+  return true;
+};
+
 export const CodeBlockKit = [
   CodeBlockPlugin.configure({
     inputRules: [codeFenceRule],
@@ -58,7 +88,15 @@ export const CodeBlockKit = [
     // The code element loads grammars on its first render and redecorates.
     options: { defaultLanguage: 'auto' },
     shortcuts: { toggle: { keys: 'mod+alt+8' } },
-  }),
+    // Runs before the code block's own Enter, which indents the new line.
+  }).overrideEditor(({ editor, tf: { insertBreak } }) => ({
+    transforms: {
+      insertBreak() {
+        if (exitCodeBlock(editor)) return;
+        insertBreak();
+      },
+    },
+  })),
   CodeLinePlugin.withComponent(CodeLineElement),
   CodeSyntaxPlugin.withComponent(CodeSyntaxLeaf),
 ];

@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import {
   BarChart3,
+  BookBookmarkIcon,
+  BracesIcon,
   FunctionGraph,
   CalendarIcon,
   Columns3Icon,
@@ -24,11 +26,14 @@ import {
   PlusIcon,
   QuoteIcon,
   RadicalIcon,
+  Scissors,
+  SigmaIcon,
   SuperscriptIcon,
   TableIcon,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
+import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { type PlateEditor, useEditorRef } from 'platejs/react';
 
 import {
@@ -190,9 +195,34 @@ export const insertGroups: Group[] = [
         label: 'Drawing',
         value: 'drawing',
       },
+      {
+        icon: <Scissors />,
+        label: 'New page',
+        value: 'pagebreak',
+      },
     ].map((item) => ({
       ...item,
       onSelect: (editor, value) => {
+        insertBlock(editor, value);
+      },
+    })),
+  },
+  {
+    group: 'Academic',
+    items: [
+      {
+        icon: <BracesIcon />,
+        label: 'Bibliography',
+        value: 'bibliography',
+      },
+      ...THEOREM_KINDS.map((kind) => ({
+        icon: <SigmaIcon />,
+        label: THEOREM_NAMES[kind],
+        value: `theorem:${kind}`,
+      })),
+    ].map((item) => ({
+      ...item,
+      onSelect: (editor: PlateEditor, value: string) => {
         insertBlock(editor, value);
       },
     })),
@@ -227,6 +257,18 @@ export const insertGroups: Group[] = [
         icon: <SuperscriptIcon />,
         label: 'Footnote',
         value: 'action_footnote',
+      },
+      {
+        focusEditor: false,
+        icon: <Link2Icon />,
+        label: 'Reference',
+        value: 'action_reference',
+      },
+      {
+        focusEditor: false,
+        icon: <BookBookmarkIcon />,
+        label: 'Cite',
+        value: 'action_cite',
       },
       {
         focusEditor: false,

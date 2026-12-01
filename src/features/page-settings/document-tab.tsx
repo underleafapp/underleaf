@@ -139,7 +139,7 @@ export function DocumentTab() {
         <PanelRow label="Corners">
           <Segmented
             label="Corners"
-            className="w-[8.5rem]"
+            className="w-[11rem]"
             value={tokens.corners}
             options={[{ value: 'square', label: 'Square' }, { value: 'soft', label: 'Soft' }, { value: 'round', label: 'Round' }]}
             onChange={(corners) => change({ tokens: { corners } })}
