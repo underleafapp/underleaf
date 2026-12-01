@@ -16,6 +16,8 @@ export function editorScrollSelector(editorUid: string): string {
   return `[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}="${editorUid}"]`
 }
 
+const FIGURE_TYPES = new Set<string>([KEYS.img, 'mermaid', 'drawing', 'barchart', 'plot', KEYS.toc, 'bibliography'])
+
 function isSelectableBlock(element: TElement): boolean {
   // These nodes are structural/internals. Selecting them creates an invalid
   // block action target and conflicts with their own table/code interactions.
@@ -37,6 +39,26 @@ export const BlockSelectionKit = [
       })(),
     },
   })),
+  // A click on a figure (a chart, graph, diagram or drawing has no caret of
+  // its own) puts the selection in it, so the Block tab shows its settings.
+  // Clicks on the figure's own fields and buttons keep their behaviour.
+  createPlatePlugin({
+    key: 'underleaf-select-figure',
+    handlers: {
+      onMouseDown: ({ editor, event }) => {
+        if (event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey) return
+        const target = event.target as HTMLElement | null
+        if (!target || target.closest('input, textarea, select, button, a, [role="button"], [contenteditable="true"]')) return
+        const element = target.closest<HTMLElement>('[data-slate-node="element"][data-slate-void="true"]')
+        if (!element) return
+        const node = editor.api.toSlateNode(element) as TElement | undefined
+        if (!node || !FIGURE_TYPES.has(node.type)) return
+        const path = editor.api.findPath(node)
+        const start = path && editor.api.start(path)
+        if (start) editor.tf.select(start)
+      },
+    },
+  }),
   createPlatePlugin({
     key: 'underleaf-block-menu',
     render: {

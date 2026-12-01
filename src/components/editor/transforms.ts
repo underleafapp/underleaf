@@ -49,12 +49,14 @@ export function insertionAfterCurrentTopLevelBlock(editor: Pick<PlateEditor, "ap
   return typeof id === 'string' && id.length > 0 ? { afterId: id } : {}
 }
 
-const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => {
-  const node = createCustomDocumentNode(type);
-  if (!insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) return;
-  // Leave the caret in a paragraph after the new block: selected, a chart or diagram has no
-  // caret on the page, and the next keystroke would act on wherever the DOM selection fell.
-  // The insert selects the new block (its ID can be renumbered on the way in).
+/**
+ * Leaves the caret in a paragraph after the block just inserted. A void block
+ * (a chart, diagram, table of contents or bibliography) has no caret on the
+ * page, so the next keystroke would act on wherever the DOM selection fell:
+ * dropped, or typed into the block above. The insert selects the new block
+ * (its ID can be renumbered on the way in).
+ */
+const placeCaretAfterInserted = (editor: PlateEditor, type: string) => {
   const index = editor.selection?.anchor.path[0];
   if (index === undefined || editor.children[index]?.type !== type) return;
   const next = editor.children[index + 1];
@@ -62,6 +64,12 @@ const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => 
     editor.tf.insertNodes({ ...editor.api.create.block({ type: KEYS.p }), id: crypto.randomUUID() }, { at: [index + 1] });
   }
   editor.tf.select(editor.api.start([index + 1])!);
+};
+
+const insertCustomNode = (editor: PlateEditor, type: CustomDocumentNodeType) => {
+  const node = createCustomDocumentNode(type);
+  if (!insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) return;
+  placeCaretAfterInserted(editor, type);
 };
 
 const insertList = (editor: PlateEditor, type: string) => {
@@ -122,7 +130,10 @@ const insertBlockMap: Record<
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
   [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
   [KEYS.table]: insertStarterTable,
-  [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
+  [KEYS.toc]: (editor) => {
+    insertToc(editor, { select: true });
+    placeCaretAfterInserted(editor, editor.getType(KEYS.toc));
+  },
   ...Object.fromEntries(THEOREM_KINDS.map((kind) => [`theorem:${kind}`, (editor: PlateEditor) => {
     const node = { type: 'theorem', kind, children: [{ type: 'p', children: [{ text: '' }] }] };
     insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
@@ -147,7 +158,9 @@ const insertBlockMap: Record<
   }])),
   bibliography: (editor) => {
     const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };
-    insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+    if (insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) {
+      placeCaretAfterInserted(editor, 'bibliography');
+    }
   },
   pagebreak: (editor) => {
     if (insertPageBreakAtCaret(editor)) return;

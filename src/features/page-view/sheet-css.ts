@@ -134,6 +134,9 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-theorem { margin: 0.9em 0; position: relative; }
 .slate-theorem > [contenteditable="false"] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
 .slate-theorem > [contenteditable="false"] > input { field-sizing: content; flex: none; padding: 0; }
+/* An empty title field is as wide as its placeholder: keep it out of the line, beside the kind
+   picker, so the body runs straight on from the label ("Proof. The body"). */
+.slate-theorem > [contenteditable="false"] > input:placeholder-shown { position: absolute; top: 0; right: 6rem; text-align: right; }
 .slate-theorem > [contenteditable="false"] > [role="combobox"] { position: absolute; top: 0; right: 0; }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
 .slate-column_group { margin: 0; }

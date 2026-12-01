@@ -1,6 +1,6 @@
 import path from "node:path"
 import { randomUUID } from "node:crypto"
-import { cp, open, readFile, readdir, rm, stat } from "node:fs/promises"
+import { cp, open, readFile, readdir, rename, rm, stat } from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { createBlankDocument } from "@underleaf/document-core/create"
 import { RuntimeError } from "../errors"
@@ -197,12 +197,64 @@ async function setTrashed(file: string, trashed: boolean): Promise<void> {
   await writeAtomicFile(flagsFile(file), new TextEncoder().encode(`${JSON.stringify({ ...flags, trashed }, null, 2)}\n`), { overwrite: true })
 }
 
-/** Give a document a new title (the file keeps its name). An open editor picks the change up from the file. */
-export async function renameLocalDocument(file: string, title: string): Promise<void> {
+const exists = (file: string) => stat(file).then(() => true, () => false)
+
+/** Another document in the same folder already called `title` (ignoring case), if any. */
+async function titleTakenBy(file: string, title: string): Promise<string | undefined> {
+  const directory = path.dirname(file)
+  const wanted = title.trim().toLocaleLowerCase()
+  let entries
+  try { entries = await readdir(directory, { withFileTypes: true }) } catch { return undefined }
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".underleaf") || entry.name.startsWith(".")) continue
+    const other = path.join(directory, entry.name)
+    if (other === file) continue
+    const otherTitle = (await readTitle(other).catch(() => undefined)) ?? path.basename(other, ".underleaf")
+    if (otherTitle.trim().toLocaleLowerCase() === wanted && !(await readFlags(other)).trashed) return other
+  }
+  return undefined
+}
+
+/** Move a document and what lives beside it (images, history, flags) to `target`. */
+async function moveDocumentFiles(file: string, target: string): Promise<void> {
+  const directory = path.dirname(file)
+  const from = path.basename(file), to = path.basename(target)
+  const companions: [string, string][] = [
+    [file.replace(/\.underleaf$/i, ".assets"), target.replace(/\.underleaf$/i, ".assets")],
+    [path.join(directory, `.${from}.history`), path.join(directory, `.${to}.history`)],
+    [flagsFile(file), flagsFile(target)],
+  ]
+  await rename(file, target)
+  for (const [source, destination] of companions) {
+    if (await exists(source) && !(await exists(destination))) await rename(source, destination)
+  }
+}
+
+/**
+ * Give a document a new title. Two documents in one folder never share a
+ * title. With `renameFile` (the document is not open in an editor, whose room
+ * holds the path) the file and its companions take a name from the title
+ * too, so the library and the folder agree; an open editor keeps its file and
+ * picks the new title up from it. Returns the document's path afterwards.
+ */
+export async function renameLocalDocument(file: string, title: string, options: { renameFile?: boolean } = {}): Promise<string> {
   const document = asRecord(JSON.parse(await readFile(file, "utf8")))
   if (!document) throw new RuntimeError("INVALID_INPUT", "This file is not an Underleaf document.")
-  const next = { ...document, title: title.trim() || "Untitled", updatedAt: new Date().toISOString() }
+  const nextTitle = title.trim() || "Untitled"
+  if (await titleTakenBy(file, nextTitle)) throw new RuntimeError("CONFLICT", `Another document is already called “${nextTitle}”.`)
+  const next = { ...document, title: nextTitle, updatedAt: new Date().toISOString() }
   await writeAtomicFile(file, new TextEncoder().encode(`${JSON.stringify(next, null, 2)}\n`), { overwrite: true })
+  if (!options.renameFile) return file
+  const base = fileNameForTitle(nextTitle)
+  if (path.basename(file, ".underleaf") === base) return file
+  for (let attempt = 1; attempt <= 100; attempt++) {
+    const target = path.join(path.dirname(file), attempt === 1 ? `${base}.underleaf` : `${base} ${attempt}.underleaf`)
+    if (target === file) return file
+    if (await exists(target)) continue
+    await moveDocumentFiles(file, target)
+    return target
+  }
+  return file
 }
 
 /** Copy a document (with its images) beside the original as "<title> copy". */
@@ -323,8 +375,8 @@ export async function handleLocalFiles(
     const file = await resolveProjectPath(root, body.path)
     if (route === "rename") {
       const title = typeof body.title === "string" ? body.title.slice(0, 200) : ""
-      await renameLocalDocument(file, title)
-      json(response, 200, { title: title.trim() || "Untitled" })
+      const renamed = await renameLocalDocument(file, title, { renameFile: !openPaths.has(file) })
+      json(response, 200, { title: title.trim() || "Untitled", path: relative(renamed) })
     } else if (route === "duplicate") {
       const copy = await duplicateLocalDocument(file)
       json(response, 201, { path: relative(copy) })

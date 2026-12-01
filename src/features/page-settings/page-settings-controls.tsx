@@ -96,11 +96,21 @@ export function TextSetting({ id, label, placeholder, maxLength, value, nested, 
   onCommit: (value: string | undefined) => void;
 }) {
   const [draft, setDraft] = useState(value ?? '');
-  useEffect(() => setDraft(value ?? ''), [value]);
+  // Follow outside changes, but not our own commits: they are trimmed, and
+  // replacing the draft with them would eat a space as it is typed.
+  useEffect(() => setDraft((current) => (current.trim() || undefined) === value ? current : value ?? ''), [value]);
   const commit = () => {
     const next = draft.trim() || undefined;
     if (next !== value) onCommit(next);
   };
+  // The page follows as you type, a moment after each pause.
+  useEffect(() => {
+    const next = draft.trim() || undefined;
+    if (next === value) return;
+    const timer = window.setTimeout(() => onCommit(next), 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new draft schedules a commit
+  }, [draft]);
   return (
     <PanelRow label={label} htmlFor={id} nested={nested}>
       <Input
@@ -108,10 +118,11 @@ export function TextSetting({ id, label, placeholder, maxLength, value, nested, 
         value={draft}
         placeholder={placeholder}
         maxLength={maxLength}
+        title={draft || undefined}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commit(); } }}
-        className={cn(FIELD, 'placeholder:text-muted-foreground/60')}
+        className={cn(FIELD, 'min-w-0 flex-1 max-w-[13rem] placeholder:text-muted-foreground/60')}
       />
     </PanelRow>
   );

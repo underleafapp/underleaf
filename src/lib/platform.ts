@@ -65,3 +65,9 @@ export function modDisplay(shortcut: string): string {
   if (!keyStr) return modStr
   return modStr ? `${modStr}${separator}${keyStr}` : keyStr
 }
+
+/** One key cap of a shortcut ("⌘", "⇧", "Enter", "B") as this platform names it. */
+export function keyCapLabel(key: string): string {
+  const mod = SYMBOL_TO_MOD[key] ?? (key === "Cmd" || key === "Ctrl" ? "Cmd" : key === "Alt" || key === "Shift" ? key : undefined)
+  return mod ? MODIFIER_LABELS[mod][isMac() ? "mac" : "win"] : key
+}

@@ -14,6 +14,7 @@ import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
+import { modDisplay } from '@/lib/platform';
 
 import { AiToolbarButton } from './ai-toolbar-button';
 import { AlignToolbarButton } from './align-toolbar-button';
@@ -83,7 +84,7 @@ export function EditorToolbarButtons() {
           <ToolbarGroup>
             <MarkToolbarButton
               nodeType={KEYS.strikethrough}
-              tooltip={`Strikethrough (${EDITOR_SHORTCUTS.strikethrough.label})`}
+              tooltip={`Strikethrough (${modDisplay(EDITOR_SHORTCUTS.strikethrough.label)})`}
             >
               <StrikethroughIcon />
             </MarkToolbarButton>
