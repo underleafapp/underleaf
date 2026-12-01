@@ -408,8 +408,8 @@ function restoreEditorFocus(editor: ReturnType<typeof useEditorRef>) {
     const active = document.activeElement;
     if (!root) return;
     if (!active || active === document.body || !active.isConnected) {
-      root.focus({ preventScroll: true });
-      return;
+      // Plate's focus moves the browser's caret to the editor's selection; a bare DOM focus leaves it where it was.
+      try { editor.tf.focus(); } catch { root.focus({ preventScroll: true }); } return;
     }
     // The input is still mounted for a frame or two after the pick.
     const waitingForInput = active instanceof HTMLInputElement && root.contains(active);

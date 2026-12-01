@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { modDisplay } from "@/lib/platform"
 import { useNavigate } from "@tanstack/react-router"
 import {
   Keyboard,
@@ -132,7 +133,7 @@ function CommandRow({
       </span>
       {command.shortcut && (
         <kbd className="shrink-0 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
-          {command.shortcut}
+          {modDisplay(command.shortcut)}
         </kbd>
       )}
     </CommandItem>
