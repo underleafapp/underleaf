@@ -5,6 +5,7 @@
 mod documents;
 mod engine;
 mod menu;
+mod print;
 mod updater;
 
 use std::path::PathBuf;
@@ -52,8 +53,8 @@ fn background(theme: Theme) -> tauri::window::Color {
     }
 }
 
-/// What the page sees of the app (src/lib/desktop-app.ts reads it). No `print`
-/// yet: the editor uses its browser print path until the Typst engine saves PDFs.
+/// What the page sees of the app (src/lib/desktop-app.ts reads it).
+/// `printDocument` saves a PDF made by the Typst engine (print.rs).
 fn bridge_script() -> String {
     let platform = match std::env::consts::OS {
         "macos" => "darwin",
@@ -72,6 +73,7 @@ fn bridge_script() -> String {
     platform: "{platform}",
     titlebar: {titlebar},
     restartToUpdate: () => invoke("restart_to_update"),
+    printDocument: (request) => invoke("print_document", {{ request }}),
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
   Object.defineProperty(window, "__underleafUpdateReady", {{ value: (version) => listeners.forEach((l) => l(version)) }})
@@ -91,6 +93,11 @@ fn bridge_script() -> String {
 #[tauri::command]
 fn set_title(window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
+}
+
+#[tauri::command]
+async fn print_document(app: AppHandle, request: print::PrintRequest) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || print::save_pdf(&app, request)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -418,7 +425,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, restart_to_update])
+        .invoke_handler(tauri::generate_handler![set_title, restart_to_update, print_document])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -433,6 +440,10 @@ pub fn run() {
             });
             create_window(&handle)?;
             start_engine(handle.clone());
+            // Parse the bundled fonts now, so the first export is quick.
+            std::thread::spawn(|| {
+                print::fonts();
+            });
             start_update_timer(handle);
             Ok(())
         })

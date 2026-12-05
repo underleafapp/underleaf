@@ -12,6 +12,8 @@ export interface DesktopApp {
   titlebar?: { height: number, inset: number } | null
   /** Saves print HTML as a PDF (a Save panel, no print panel), first laying it out in pages with `pagedBundle` (Paged.js) when given. Resolves without saving when the panel is cancelled. */
   print?(html: string, title?: string, pagedBundle?: string): Promise<void>
+  /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
+  printDocument?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<boolean>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

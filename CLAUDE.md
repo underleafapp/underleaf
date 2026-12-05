@@ -37,6 +37,10 @@ Dependency direction runs `src/contracts` → domain/editor services → runtime
 
 The Rust replacement for the Electron app, in the root Cargo workspace (`cargo build -p underleaf-app`, `cargo test -p underleaf-app`). It works the same way: it starts the installed CLI as the engine and shows its pages. Build, run and what has been checked: `apps/tauri/README.md`. The plan for it and the Typst engine: `docs/tauri-typst-plan.md`.
 
+## Typst engine (`crates/underleaf-typst`)
+
+Converts a V2 document (Plate value plus publishing settings) to Typst source and lays it out in-process with Typst 0.15 (`layout`, then `pdf`). `convert.rs` holds the converter (text goes in as string literals, so typed text is never read as markup; every block gets a `<b-{id}>` label), `entry.rs` the record blocks, `theme.rs` the look presets and tokens, `world.rs` the Typst `World` (no disk or network while compiling). LaTeX math goes through tex2typst-rs. Figures that need a JS renderer (Mermaid, drawings, charts, graphs) are passed in as SVG in `Resources.figures`. Try it: `cargo run -p underleaf-typst --bin underleaf-typst -- crates/underleaf-typst/samples/paper.underleaf -o out.pdf --typ out.typ` (prints diagnostics as JSON). Tests: `cargo test -p underleaf-typst`. The Tauri app uses it with fonts embedded for PDF export (`apps/tauri/src-tauri/src/print.rs`). `cargo` lives in `~/.cargo/bin`; the dev machine is short on disk, so the workspace dev profile keeps debug info small.
+
 ## Known failures already on the branch
 
 Before treating these as regressions from your change, check whether they were failing already:

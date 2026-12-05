@@ -11,13 +11,16 @@ The plan it belongs to is `docs/tauri-typst-plan.md`.
 | `src-tauri/src/engine.rs` | Finds the CLI (`UNDERLEAF_ENGINE`, `~/.underleaf/bin`, login-shell PATH) and starts it |
 | `src-tauri/src/documents.rs` | `.uleaf` arguments and import through `POST /api/local/import` |
 | `src-tauri/src/menu.rs` | The menu bar |
+| `src-tauri/src/print.rs` | PDF export: the document laid out by `crates/underleaf-typst` (fonts embedded), then the Save panel |
 | `src-tauri/src/updater.rs` | `underleaf update`, then the app archive from the GitHub release, checked against `SHA256SUMS` |
 | `static/index.html` | The "Opening Underleaf…" page shown until the engine serves |
 
-The page may call two commands, `set_title` and `restart_to_update`
-(`capabilities/default.json`, limited to `http://127.0.0.1` and `localhost`).
-`print` is not offered yet, so PDF export uses the editor's browser print path
-until the Typst engine saves PDFs (milestone 2).
+The page may call three commands, `set_title`, `restart_to_update` and
+`print_document` (`capabilities/default.json`, limited to `http://127.0.0.1`
+and `localhost`). Export calls `printDocument` with the document and its
+figures (Mermaid, drawings, charts and graphs as SVG, built by the page's own
+renderers in `src/editor/export/print/typst-request.ts`); the app lays it out
+with Typst and asks where to save the PDF. No Chromium print is involved.
 
 ## Build and run
 

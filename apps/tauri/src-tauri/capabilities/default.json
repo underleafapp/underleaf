@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The editor pages the engine serves on this computer may set the window title and restart to update. Nothing else.",
+  "description": "The editor pages the engine serves on this computer may set the window title, restart to update and save a PDF. Nothing else.",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*"] },
-  "permissions": ["allow-set-title", "allow-restart-to-update"]
+  "permissions": ["allow-set-title", "allow-restart-to-update", "allow-print-document"]
 }

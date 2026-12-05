@@ -37,9 +37,13 @@ until the engine move is done. Decide after milestone 4.
      saved window size.
    - Links outside the editor open in the browser; downloads are saved.
    - Updates through the CLI.
-   - `window.__UNDERLEAF_APP__` keeps its shape. Until milestone 2, PDF export
-     falls back to the editor's browser print path.
+   - `window.__UNDERLEAF_APP__` keeps its shape, plus `printDocument`.
 2. **Typst engine crate** (`crates/underleaf-typst`).
+   *Done for PDF export in the Tauri app. Every block type converts, entry
+   blocks included; fonts are embedded (`embedded-fonts` feature); a formula
+   Typst cannot typeset prints as LaTeX with a diagnostic. Mermaid, drawings,
+   charts and graphs come in as SVG from the page's renderers. The frame
+   reader is not wired in yet (milestone 4 needs it).*
    - The frame reader from the spike, plus a converter from the V2 Plate value
      to Typst content.
    - Block types, in order: paragraph, headings, lists, marks and links, code,

@@ -47,6 +47,14 @@ impl Fonts {
         Ok(Self::new(fonts))
     }
 
+    /// The bundled catalog, when built with the `embedded-fonts` feature.
+    pub fn embedded() -> Self {
+        mod files {
+            include!(concat!(env!("OUT_DIR"), "/embedded_fonts.rs"));
+        }
+        Self::new(files::FONT_FILES.iter().flat_map(|data| Font::iter(Bytes::new(*data))).collect())
+    }
+
     pub fn families(&self) -> Vec<String> {
         let mut names: Vec<String> = self.book.families().map(|(name, _)| name.to_string()).collect();
         names.sort();

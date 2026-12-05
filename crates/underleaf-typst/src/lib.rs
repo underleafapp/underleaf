@@ -2,6 +2,7 @@
 //! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
 
 pub mod convert;
+mod entry;
 pub mod theme;
 pub mod world;
 

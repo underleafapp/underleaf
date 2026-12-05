@@ -78,7 +78,7 @@ pub fn label_name(id: &str) -> String {
     format!("b-{safe}")
 }
 
-fn color(value: &str) -> String {
+pub(crate) fn color(value: &str) -> String {
     format!("rgb({})", lit(value))
 }
 
@@ -165,7 +165,7 @@ fn align_of(node: &Value) -> Option<&'static str> {
     }
 }
 
-fn data_url(url: &str) -> Option<(Vec<u8>, &'static str)> {
+pub(crate) fn data_url(url: &str) -> Option<(Vec<u8>, &'static str)> {
     let rest = url.strip_prefix("data:")?;
     let (meta, payload) = rest.split_once(',')?;
     let mime = meta.split(';').next().unwrap_or("").to_ascii_lowercase();
@@ -262,18 +262,20 @@ pub fn tex_to_typst(tex: &str) -> Option<String> {
     Some(out)
 }
 
-struct Converter<'a> {
-    theme: &'a Theme,
+pub(crate) struct Converter<'a> {
+    pub(crate) theme: &'a Theme,
     publishing: &'a Value,
     resources: &'a Resources,
-    out: String,
-    files: Vec<(String, Vec<u8>)>,
+    pub(crate) out: String,
+    pub(crate) files: Vec<(String, Vec<u8>)>,
     diagnostics: Vec<Diagnostic>,
-    math: Vec<MathSpan>,
+    pub(crate) math: Vec<MathSpan>,
     footnotes: HashMap<String, &'a Value>,
     /// Ids that a `ref` may point at, and what they are.
     targets: HashMap<String, &'static str>,
     citation_keys: HashSet<String>,
+    /// Unnumbered headings by id: a reference prints their text.
+    heading_text: HashMap<String, String>,
     has_bibliography: bool,
     bibliography_done: bool,
     image_count: usize,
@@ -281,12 +283,12 @@ struct Converter<'a> {
 }
 
 impl<'a> Converter<'a> {
-    fn diag(&mut self, code: &str, message: impl Into<String>, node: Option<&Value>) {
+    pub(crate) fn diag(&mut self, code: &str, message: impl Into<String>, node: Option<&Value>) {
         let id = node.and_then(|n| str_of(n, "id")).map(String::from);
         self.diagnostics.push(Diagnostic::new(code, "warning", message, id.as_deref()));
     }
 
-    fn label(&self, node: &Value) -> String {
+    pub(crate) fn label(&self, node: &Value) -> String {
         str_of(node, "id").map(|id| format!(" <{}>", label_name(id))).unwrap_or_default()
     }
 
@@ -428,6 +430,10 @@ impl<'a> Converter<'a> {
             }
             Some(_) => {
                 write!(self.out, "#ref(<{}>)", label_name(target)).ok();
+            }
+            None if self.heading_text.contains_key(target) => {
+                let text = self.heading_text[target].clone();
+                write!(self.out, "#link(<{}>, {})", label_name(target), lit(&text)).ok();
             }
             None => {
                 self.diag("reference-missing-target", format!("The cross-reference to {target} points at nothing numbered."), Some(node));
@@ -701,9 +707,7 @@ impl<'a> Converter<'a> {
             "column" => self.blocks(children(node)),
             "bibliography" => self.bibliography(node),
             "theorem" => self.theorem(node),
-            "entry" => {
-                self.diag("entry-not-rendered", "Record blocks (entry) are not laid out by the Typst engine yet.", Some(node));
-            }
+            "entry" => self.entry(node),
             "code_line" => {
                 write!(self.out, "#raw({})\n\n", lit(&plain_text(node))).ok();
             }
@@ -770,7 +774,11 @@ impl<'a> Converter<'a> {
         let columns = rows.iter().map(|r| children(r).iter().map(|c| span(c, "colSpan")).sum::<usize>()).max().unwrap_or(1).max(1);
         let header = children(rows[0]).iter().all(|c| matches!(node_type(c), "th" | "table_header_cell"));
         let sizes: Vec<f64> = node.get("colSizes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).filter(|v| *v > 0.0).collect()).unwrap_or_default();
-        let cols = if sizes.len() == columns { format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", ")) } else { columns.to_string() };
+        let cols = if sizes.len() == columns {
+            format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", "))
+        } else {
+            format!("({})", vec!["1fr"; columns].join(", "))
+        };
         let rule = color(self.theme.surface.rule);
         let ink = color(self.theme.surface.ink);
         let style = self.theme.tokens.table_style.as_str();
@@ -909,6 +917,14 @@ impl<'a> Converter<'a> {
 
     fn figure_svg(&mut self, node: &'a Value) {
         let id = str_of(node, "id").unwrap_or("");
+        // A figure may also come as an image data URL (a rasterized diagram).
+        if let Some((bytes, ext)) = self.resources.figures.get(id).and_then(|f| data_url(f)) {
+            let path = format!("/figures/{}.{ext}", label_name(id));
+            self.files.push((path.clone(), bytes));
+            let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
+            self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
+            return;
+        }
         let Some(svg) = self.resources.figures.get(id) else {
             let what = match node_type(node) {
                 "mermaid" => "diagram",
@@ -968,7 +984,7 @@ impl<'a> Converter<'a> {
         } else {
             write!(
                 self.out,
-                "#counter({c}).step()#strong[#{} #context counter({c}).display()]{}#strong[.] ",
+                "#counter({c}).step()#strong[#{} #context counter({c}).display(){}.] ",
                 lit(name),
                 title.map(|t| format!(" #{}", lit(&format!("({t})")))).unwrap_or_default(),
                 c = lit(&format!("underleaf-{counter}"))
@@ -1040,6 +1056,8 @@ impl<'a> Converter<'a> {
                 };
                 if let Some(k) = kind {
                     self.targets.insert(id.to_string(), k);
+                } else if t.len() == 2 && t.starts_with('h') {
+                    self.heading_text.insert(id.to_string(), plain_text(node).trim().to_string());
                 }
             }
             if t != "bibliography" {
@@ -1231,11 +1249,13 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     writeln!(s, "#show raw: set text(font: ({}, \"JetBrains Mono\"), size: 0.8em / 0.8 * 0.8)", lit(theme.mono_family)).ok();
     writeln!(s, "#show raw.where(block: false): set text(size: 0.9em)").ok();
     writeln!(s, "#show link: it => it").ok();
-    writeln!(s, "#set list(indent: 0.4em, body-indent: 0.5em, spacing: {}em)", leading + 0.1).ok();
-    writeln!(s, "#set enum(indent: 0.4em, body-indent: 0.5em, spacing: {}em)", leading + 0.1).ok();
+    writeln!(s, "#show bibliography: set heading(level: 2)\n#show bibliography: set par(justify: false)").ok();
+    writeln!(s, "#set list(indent: 1em, body-indent: 0.6em, spacing: {}em)", leading + 0.1).ok();
+    writeln!(s, "#set enum(indent: 1em, body-indent: 0.5em, spacing: {}em)", leading + 0.1).ok();
     writeln!(s, "#set footnote.entry(separator: line(length: 30%, stroke: 0.5pt + {}))", color(theme.surface.rule)).ok();
     writeln!(s, "#show figure.caption: set text(size: 0.9em, fill: {muted})").ok();
     writeln!(s, "#set figure(gap: 0.45em)").ok();
+    writeln!(s, "#show figure.caption.where(kind: table): set align(left)").ok();
     writeln!(s, "#show figure: set block(above: 1em, below: 1em)").ok();
     writeln!(s, "#set table(stroke: none)").ok();
     writeln!(s, "#show table: set text(size: 0.94em)").ok();
@@ -1275,6 +1295,10 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     }
     if let Some((pattern, depth)) = publishing.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering) {
         writeln!(s, "#set heading(numbering: (..n) => if n.pos().len() <= {depth} {{ numbering({}, ..n.pos()) }}, supplement: [Section])", lit(pattern)).ok();
+        // Deeper headings get no number, and so no gap where the number would be.
+        for level in depth + 1..=6 {
+            writeln!(s, "#show heading.where(level: {level}): set heading(numbering: none)").ok();
+        }
     }
     if publishing.get("chapterBreaks").and_then(Value::as_bool) == Some(true) {
         writeln!(s, "#show heading.where(level: 1): it => {{ pagebreak(weak: true); it }}").ok();
@@ -1328,13 +1352,13 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
         let paras: Vec<String> = a.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).map(lit).collect();
         write!(
             b,
-            " + pad(x: 2.5em, top: 0.8em)[#set text(size: 0.92em)\n#set par(first-line-indent: 0em)\n#align(center, strong(\"Abstract\"))\n\n{}]",
+            " + block(width: 100%, above: 1.2em)[#set align(left)\n#set par(first-line-indent: 0em)\n#strong(\"Abstract.\") {}]",
             paras.iter().map(|p| format!("#{p}")).collect::<Vec<_>>().join("\n\n")
         )
         .ok();
     }
     if !keywords.is_empty() {
-        write!(b, " + pad(x: 2.5em, top: 0.4em, text(size: 0.92em)[#emph(\"Keywords: \")#{}])", lit(&keywords.join(", "))).ok();
+        write!(b, " + block(width: 100%, above: 0.8em)[#set align(left)\n#strong(\"Keywords:\") #{}]", lit(&keywords.join(", "))).ok();
     }
     if two_columns {
         write!(c.out, "#place(top, float: true, scope: \"parent\", clearance: 1.6em, {{ {b} }})\n\n").ok();
@@ -1404,6 +1428,7 @@ pub fn convert(document: &Value, resources: &Resources) -> Converted {
         footnotes: HashMap::new(),
         targets: HashMap::new(),
         citation_keys: HashSet::new(),
+        heading_text: HashMap::new(),
         has_bibliography: false,
         bibliography_done: false,
         image_count: 0,

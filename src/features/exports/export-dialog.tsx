@@ -58,7 +58,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const publishing = useDocumentStore((s) => s.publishing);
   const variables = useDocumentStore((s) => s.variables);
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
-  const savesPdf = Boolean(desktopApp()?.print);
+  const savesPdf = Boolean(desktopApp()?.print || desktopApp()?.printDocument);
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
   const [printView, setPrintView] = React.useState<PrintView | null>(null);

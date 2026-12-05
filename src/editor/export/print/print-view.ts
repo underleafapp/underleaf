@@ -111,9 +111,15 @@ export async function paginatePrintFrame(frame: HTMLIFrameElement, view: Pick<Pr
  * the same PDF as `underleaf render` (both are Chromium printing this HTML).
  */
 export async function printDocument(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<void> {
-  const view = await buildPrintView(value, options, signal)
-  // The desktop app paginates this HTML and saves it as a PDF itself, with a Save panel.
   const app = desktopApp()
+  // The Tauri app prints with its own Typst engine.
+  if (app?.printDocument) {
+    const { buildTypstPrintRequest } = await import("./typst-request")
+    await app.printDocument(await buildTypstPrintRequest(value, options, signal))
+    return
+  }
+  const view = await buildPrintView(value, options, signal)
+  // The Electron app paginates this HTML and saves it as a PDF itself, with a Save panel.
   if (app?.print) {
     await app.print(view.html, options.title, await loadPagedBundle())
     return
