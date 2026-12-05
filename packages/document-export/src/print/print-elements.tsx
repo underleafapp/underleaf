@@ -1,4 +1,5 @@
 import katex from "katex"
+import { KATEX_MACROS, displayMathSource } from "./math-source"
 import type { TImageElement } from "platejs"
 import { SlateElement, type SlateElementProps } from "platejs/static"
 import type { CSSProperties, ReactNode } from "react"
@@ -101,13 +102,18 @@ export function PrintDrawingElement(props: SlateElementProps) {
   return <PrintFigure props={props} alt="Drawing" fallback={null} />
 }
 
+/** The document's body face (theme token or legacy setting, as the page's text uses) and chart colors. */
+function figureLook(props: SlateElementProps) {
+  const theme = resolveTheme(printContextOf(props.editor)?.publishing)
+  return { fontFamily: resolveFontFamily(theme.bodyFamily) ?? DEFAULT_FONT_FAMILY, theme: chartThemeOf(theme) }
+}
+
 /** Charts are drawn as inline vector SVG in the document's font, never rasterized. */
 export function PrintChartElement(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
   const model = normalizeChartData(element)
-  const publishing = printContextOf(props.editor)?.publishing
-  const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
-  const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) }) : undefined
+  const { fontFamily, theme } = figureLook(props)
+  const chart = chartHasData(model) ? renderChartSvg(element, { fontFamily, theme }) : undefined
   return (
     <SlateElement {...props}>
       <figure className="ul-chart" style={figureStyle(element)}>
@@ -122,9 +128,8 @@ export function PrintChartElement(props: SlateElementProps) {
 /** Graphs print as inline vector SVG in the document's font and colors, like charts. */
 export function PrintPlotElement(props: SlateElementProps) {
   const element = props.element as Record<string, unknown>
-  const publishing = printContextOf(props.editor)?.publishing
-  const fontFamily = resolveFontFamily(publishing?.fontFamily) ?? DEFAULT_FONT_FAMILY
-  const plot = renderPlotSvg(element, { fontFamily, theme: chartThemeOf(resolveTheme(publishing)) })
+  const { fontFamily, theme } = figureLook(props)
+  const plot = renderPlotSvg(element, { fontFamily, theme })
   return (
     <SlateElement {...props}>
       <figure className="ul-chart" style={figureStyle(element)}>
@@ -165,10 +170,10 @@ export function PrintImageElement(props: SlateElementProps<TImageElement>) {
 
 function mathMarkup(expression: string, displayMode: boolean): string {
   // \tag is shown as the equation number instead, as in the PDF.
-  const source = displayMode ? expression.replace(/\\tag\*?\s*\{[^{}]*\}/g, "") : expression
+  const source = displayMode ? displayMathSource(expression) : expression
   try {
     // KaTeX's HTML output with its own fonts typesets like TeX; the MathML copy stays for screen readers.
-    return katex.renderToString(source, { displayMode, output: "htmlAndMathml", throwOnError: false, strict: "ignore", trust: false })
+    return katex.renderToString(source, { displayMode, output: "htmlAndMathml", throwOnError: false, strict: "ignore", trust: false, macros: { ...KATEX_MACROS } })
   } catch {
     const escaped = source.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
     return `<code>${escaped}</code>`
@@ -230,10 +235,13 @@ export function PrintTableElement(props: SlateElementProps) {
   const colSizes = Array.isArray(element.colSizes) ? element.colSizes.filter((size): size is number => typeof size === "number" && size > 0) : []
   const total = colSizes.reduce((sum, size) => sum + size, 0)
   const rows = Array.isArray(element.children) ? element.children.length : 0
+  // The indent the editor shows (Tab in a table's first cell), in CSS pixels.
+  const marginLeft = typeof element.marginLeft === "number" && Number.isFinite(element.marginLeft) && element.marginLeft > 0 ? Math.min(element.marginLeft, 400) : 0
   // Short tables move whole to the next page; long ones split between rows with the header repeated.
   return (
-    <SlateElement {...props} className={rows <= 12 ? "ul-table ul-table-keep" : "ul-table"}>
-      <table {...(styled ? { "data-styled": "" } : {})}>
+    <SlateElement {...props} className={rows <= 12 ? "ul-table ul-table-keep" : "ul-table"} style={marginLeft > 0 ? { paddingLeft: marginLeft } : undefined}>
+      {/* Stored widths fix the columns, as the editor lays them out; without them the table sizes to its content. */}
+      <table {...(styled ? { "data-styled": "" } : {})} style={total > 0 ? { tableLayout: "fixed" } : undefined}>
         {caption || label ? <caption><span className="ul-caption-label">{label}{caption && label ? ": " : ""}</span><CaptionContent caption={element.caption} /></caption> : null}
         {total > 0 ? <colgroup>{colSizes.map((size, index) => <col key={index} style={{ width: `${((size / total) * 100).toFixed(2)}%` }} />)}</colgroup> : null}
         <tbody>{props.children}</tbody>

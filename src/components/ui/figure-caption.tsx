@@ -1,27 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { useEditorSelector, useElement } from 'platejs/react';
 
-import { useDocumentStore } from '@/editor/document/store';
-import { numberingFor } from '@/editor/features/references/numbering';
 import { cn } from '@/lib/utils';
 
 import { CaptionTextarea } from './caption';
+import { useCaptionLabel } from './caption-label';
 
-/** "Figure 2" or "Table 1", as print numbers this block before its caption; none while unnumbered. */
-export function useCaptionLabel(): string | undefined {
-  const element = useElement();
-  const id = typeof element.id === 'string' ? element.id : undefined;
-  const publishing = useDocumentStore((state) => state.publishing);
-  return useEditorSelector(
-    (editor) => {
-      const target = id ? numberingFor(editor.children, publishing).byId.get(id) : undefined;
-      return target && !target.provisional ? target.label : undefined;
-    },
-    [publishing, id],
-  );
-}
+export { useCaptionLabel } from './caption-label';
 
 /**
  * The caption of a chart, graph, diagram or drawing (a plain string on the

@@ -107,7 +107,7 @@ function pairText(kit: EntryEditKit, field: string, index: number, key: string, 
 
 /** The list's add control under the rows, editor only. */
 function AddRow({ kit, field, label }: { kit: EntryEditKit; field: string; label: string }) {
-  return kit.editing ? <div style={{ marginTop: "0.4em" }}>{kit.add([field], {}, label)}</div> : null
+  return kit.editing ? <div data-edit-row="" style={{ marginTop: "0.4em" }}>{kit.add([field], {}, label)}</div> : null
 }
 
 function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
@@ -132,7 +132,7 @@ function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
             <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.1em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums" }}>
               {kit.editing ? pairText(kit, "figures", index, "value", figure.value, "42%") : figure.value || "—"}
             </div>
-            {figure.label || kit.editing ? <div style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
+            {figure.label || kit.editing ? <div data-empty-part={figure.label ? undefined : ""} style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
           </div>
         ))}
       </div>
@@ -193,7 +193,7 @@ function Memo({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   if (!rows.length && !heading) return <Placeholder label="Memo header — click to fill in" />
   return (
     <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid currentColor" }) }}>
-      {heading || kit.editing ? <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
+      {heading || kit.editing ? <div data-empty-part={heading ? undefined : ""} style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
       <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "1.2em", rowGap: "0.2em" }}>
         {rows.map(([key, label, placeholder]) => (
           <div key={key} style={{ display: "contents" }}>
@@ -233,7 +233,7 @@ function Signatures({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
               {kit.editing
                 ? <div style={{ fontWeight: 600 }}>{pairText(kit, "signers", index, "name", signer.name, "Name")}</div>
                 : signer.name ? <div style={{ fontWeight: 600 }}>{signer.name}</div> : signer.image ? null : <Placeholder label="Signature — click to add signers" />}
-              {signer.role || kit.editing ? <div style={{ ...muted, fontSize: "0.9em" }}>{pairText(kit, "signers", index, "role", signer.role, "Title")}</div> : null}
+              {signer.role || kit.editing ? <div data-empty-part={signer.role ? undefined : ""} style={{ ...muted, fontSize: "0.9em" }}>{pairText(kit, "signers", index, "role", signer.role, "Title")}</div> : null}
             </div>
             {dateLine ? <div style={{ ...line, marginTop: "1.8em", width: "60%", ...muted, fontSize: "0.9em" }}>Date</div> : null}
           </div>

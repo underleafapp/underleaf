@@ -36,23 +36,26 @@ export function TheoremElement(props: PlateElementProps) {
     else editor.tf.unsetNodes('title', { at });
   };
 
+  const trimmed = title.trim();
+  const header = proof ? `${trimmed || label}.` : `${label}${trimmed ? ` (${trimmed})` : ''}.`;
   const quiet = 'opacity-0 transition-opacity duration-150 group-hover/theorem:opacity-100 group-focus-within/theorem:opacity-100 focus:opacity-100 max-md:opacity-100 motion-reduce:transition-none';
 
-  // Reads like a typeset theorem: a bold label and the body, no box. The title
-  // field and the kind picker appear on hover or focus.
   return (
     <PlateElement
       {...props}
       className={cn('group/theorem my-3', props.className)}
       data-theorem-kind={kind}
     >
-      <div contentEditable={false} className="mb-0.5 flex select-none items-center gap-1.5">
-        <span className="font-semibold" data-theorem-label="">{proof ? (title || label) : label}{proof ? '.' : ''}</span>
+      {/* The run-in header print sets ("Theorem 1 (Title)." in bold, "Proof." in italics). The title
+          field and kind picker float over the block's top right, so they take no room on the page. */}
+      <div contentEditable={false} data-theorem-header="" className="flex select-none items-center">
+        <span data-theorem-label="" style={{ fontWeight: proof ? 'normal' : 'bold', fontStyle: proof ? 'italic' : 'normal' }}>{header}</span>
         <input
+          data-underleaf-ui
           aria-label={proof ? 'Proof title' : 'Theorem title'}
           className={cn(
-            'min-w-0 flex-1 rounded-sm bg-transparent px-1 text-muted-foreground outline-none placeholder:text-muted-foreground/50 focus:bg-muted/60',
-            !title && quiet,
+            'w-40 rounded-sm bg-(--ul-bg) px-1 text-muted-foreground outline-none placeholder:text-muted-foreground/50 focus:bg-muted',
+            quiet,
           )}
           placeholder={proof ? 'Replace “Proof”' : 'Add a title'}
           value={title}
@@ -68,6 +71,7 @@ export function TheoremElement(props: PlateElementProps) {
         </Select>
       </div>
       <div className={cn(THEOREM_ITALIC_KINDS.has(kind) && 'italic')}>{props.children}</div>
+      {proof ? <div contentEditable={false} data-theorem-qed="" className="select-none" style={{ textAlign: 'right', fontStyle: 'normal' }}>∎</div> : null}
     </PlateElement>
   );
 }

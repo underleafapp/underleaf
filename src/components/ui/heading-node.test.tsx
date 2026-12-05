@@ -14,7 +14,7 @@ vi.mock('platejs/react', () => ({
 
 const heading = (id: string, level: number, value: string) => ({ id, type: `h${level}`, children: [{ text: value }] })
 const props = (element: unknown) => ({ element, attributes: {}, children: null }) as never
-const numberOf = (container: HTMLElement) => container.querySelector('[data-testid="heading"]')?.getAttribute('data-heading-number') ?? null
+const numberOf = (container: HTMLElement) => container.querySelector('[data-testid="heading"] .ul-heading-number')?.textContent ?? null
 
 beforeEach(() => {
   useDocumentStore.setState({ publishing: {} })

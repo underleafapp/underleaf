@@ -16,7 +16,7 @@ export function LinkElement(props: PlateElementProps<TLinkElement>) {
       {...props}
       as="a"
       className={cn(
-        'font-medium text-primary underline decoration-primary underline-offset-4',
+        'text-primary underline decoration-primary underline-offset-4',
         inlineSuggestionVariants()
       )}
       attributes={{

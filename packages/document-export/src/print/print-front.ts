@@ -109,12 +109,20 @@ export function renderCoverHtml(cover: CoverPageConfig, fontCss?: string, option
   const font = fontCss ? ` style="font-family:${escapeHtml(fontCss)}"` : ""
   const field = (key: CoverField, className: string, style = "") => {
     if (!editable) return div(className, cover[key], style)
-    return `<div class="${className}"${style ? ` style="${style}"` : ""} data-cover-field="${key}" data-placeholder="${COVER_FIELD_PLACEHOLDERS[key]}">${escapeHtml(cover[key]?.trim() ?? "")}</div>`
+    const value = cover[key]?.trim() ?? ""
+    // Print leaves an empty field out; the editor keeps it (marked) so it can be typed into, and hides it while the cover is not in use.
+    return `<div class="${className}"${style ? ` style="${style}"` : ""} data-cover-field="${key}" data-placeholder="${COVER_FIELD_PLACEHOLDERS[key]}"${value ? "" : " data-empty-part"}>${escapeHtml(value)}</div>`
   }
   const title = (style: string) => editable
-    ? `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""} data-cover-field="title" data-placeholder="${COVER_FIELD_PLACEHOLDERS.title}">${escapeHtml(cover.title?.trim() ?? "")}</h1>`
+    // An empty title prints as "Untitled"; the editor shows the same word as its placeholder.
+    ? `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""} data-cover-field="title" data-placeholder="Untitled">${escapeHtml(cover.title?.trim() ?? "")}</h1>`
     : `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""}>${escapeHtml(cover.title || "Untitled")}</h1>`
   const hasDate = editable || !!cover.date?.trim()
+  // The date and the space above it go together; in the editor an empty date takes neither until the cover is in use.
+  const dated = (space: string, style = "") => {
+    const inner = `${spacer(space)}${field("date", "ul-cover-meta", style)}`
+    return editable ? `<div${cover.date?.trim() ? "" : " data-empty-part"}>${inner}</div>` : inner
+  }
   const logoSrc = safeCoverLogo(cover.logo)
   // The logo takes its room from the space above the title, so the rest of the cover stays put.
   const top = (height: number, before: number, after: number) => logoSrc
@@ -130,7 +138,7 @@ ${field("author", "ul-cover-author")}
 ${field("college", "ul-cover-college")}
 ${field("registrationNumber", "ul-cover-meta")}
 ${lines}
-${hasDate ? `${spacer("3mm")}${field("date", "ul-cover-meta", "font-size:0.9em")}` : ""}
+${hasDate ? dated("3mm", "font-size:0.9em") : ""}
 </section>`
   }
   if (variant === "academic") {
@@ -144,7 +152,7 @@ ${spacer("18mm")}
 ${field("author", "ul-cover-author", "font-size:1.1em")}
 ${field("registrationNumber", "ul-cover-meta")}
 ${lines}
-${hasDate ? `${spacer("12mm")}${field("date", "ul-cover-meta", "font-size:0.9em")}` : ""}
+${hasDate ? dated("12mm", "font-size:0.9em") : ""}
 </section>`
   }
   return `<section class="ul-cover ul-cover-centered"${font}>
@@ -157,7 +165,7 @@ ${spacer("12mm")}
 ${field("subject", "ul-cover-subject")}
 ${field("author", "ul-cover-author", "margin-top:3mm")}
 ${lines ? `<div class="ul-cover-meta" style="margin-top:3mm">${lines}</div>` : ""}
-${hasDate ? `${spacer("9mm")}${field("date", "ul-cover-meta")}` : ""}
+${hasDate ? dated("9mm") : ""}
 </section>`
 }
 

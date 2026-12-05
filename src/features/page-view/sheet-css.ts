@@ -1,7 +1,8 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { parseFrontMatter } from "@underleaf/document-core/front-matter"
-import { buildPrintCssParts, pageNumberLabel, printPageGeometry } from "@underleaf/document-export/print/print-css"
+import { buildPrintCssParts, coverFullBleedColor, pageNumberLabel, printPageGeometry } from "@underleaf/document-export/print/print-css"
 import { TOC_CSS } from "@underleaf/document-export/print/toc"
+import { BIBLIOGRAPHY_CSS } from "@underleaf/document-export/print/page-features/bibliography-css"
 import { coverWithFrontMatter, normalizeCoverPageConfig, renderCoverHtml, renderFrontMatterHtml } from "@underleaf/document-export/print/print-front"
 import { resolveFontFamily } from "@underleaf/document-export/fonts"
 import { resolveTheme } from "@underleaf/document-core/theme"
@@ -59,10 +60,10 @@ const PRINT_ONLY_RULES = [
 const LIST_ITEM = `.slate-p[class*="slate-listStyleType-"]`
 /** A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item. */
 const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), :has(> .slate-blockWrapper > ${LIST_ITEM}, > .slate-blockWrapper > .slate-p > ol, > .slate-blockWrapper > .slate-p > ul))`
-/** A paragraph that is not a list item. */
-const PARAGRAPH = `.slate-p:not([class*="slate-listStyleType-"])`
-/** The block element right after a run of list items. */
-const AFTER_LIST = `[data-slate-editor] > ${LIST_BLOCK} + :not(${LIST_BLOCK}) > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > ${LIST_BLOCK} + [data-slate-node="element"]:not(${LIST_BLOCK})`
+/** A paragraph that is not a list item (bulleted items carry the marker class, numbered ones hold a list), as in print. */
+const PARAGRAPH = `.slate-p:not([class*="slate-listStyleType-"]):not(:has(> ul)):not(:has(> ol))`
+/** The block element right after a run of list items, at the top level or inside a callout, column or cell. */
+const AFTER_LIST = `${LIST_BLOCK} + :not(${LIST_BLOCK}) > .slate-blockWrapper > [data-slate-node="element"], ${LIST_BLOCK} + [data-slate-node="element"]:not(${LIST_BLOCK})`
 
 /** Rules the editor adds on top of the print rules. Kept free of anything that changes how content measures. */
 const EDITOR_RULES = `
@@ -88,8 +89,10 @@ const EDITOR_RULES = `
 
 /* Utilities on interactive nodes that would change print metrics. */
 .slate-p { padding: 0; font-size: inherit; line-height: inherit; color: inherit; }
+/* Links print at the weight of the text around them; keys print flat, with only their border. */
+a { font-weight: inherit; }
+kbd { background: none; box-shadow: none; }
 h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
-h1[data-heading-number]::before, h2[data-heading-number]::before, h3[data-heading-number]::before, h4[data-heading-number]::before, h5[data-heading-number]::before, h6[data-heading-number]::before { margin-right: 0.3em; color: inherit; }
 /* Block wrappers must let margins collapse as they do on the printed page. */
 .slate-blockWrapper { display: block; }
 
@@ -122,6 +125,11 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
    which print leaves out, appear only while a field in it has focus. */
 [data-entry-kind="title-block"]:not(:focus-within) :is([data-empty-part], [data-edit-control]) { display: none; }
 [data-entry-kind="title-block"]:focus-within [data-edit-control] { opacity: 1; }
+/* Record blocks (resume, invoice, key figures, memo, signatures) take print's room too: their empty
+   optional parts and add rows appear only while a field in the block has focus. */
+[data-entry-kind]:not(:focus-within) :is([data-empty-part], [data-edit-row]) { display: none; }
+/* The cover leaves out empty fields as print does, and shows them to be typed into while it is pointed at or edited. */
+.ul-cover:not(:hover):not(:focus-within) [data-empty-part] { display: none; }
 /* Print gives the title block column-span: all, so its bottom margin never merges with the first
    heading's top margin; the two add up. Its own formatting context does the same here. */
 [data-entry-kind="title-block"] { display: flow-root; }
@@ -132,12 +140,12 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-callout .slate-p:last-child { margin-bottom: 0; }
 /* Theorems: the label runs into the first line, as in print. */
 .slate-theorem { margin: 0.9em 0; position: relative; }
-.slate-theorem > [contenteditable="false"] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
-.slate-theorem > [contenteditable="false"] > input { field-sizing: content; flex: none; padding: 0; }
-/* An empty title field is as wide as its placeholder: keep it out of the line, beside the kind
-   picker, so the body runs straight on from the label ("Proof. The body"). */
-.slate-theorem > [contenteditable="false"] > input:placeholder-shown { position: absolute; top: 0; right: 6rem; text-align: right; }
-.slate-theorem > [contenteditable="false"] > [role="combobox"] { position: absolute; top: 0; right: 0; }
+.slate-theorem > [data-theorem-header] { float: left; margin: 0 0.35em 0 0; height: calc(var(--ul-leading) * 1em); }
+/* The title field and kind picker are controls over the block's top right, out of the line. */
+.slate-theorem > [data-theorem-header] > input { position: absolute; top: 0; right: 6rem; text-align: right; }
+.slate-theorem > [data-theorem-header] > [role="combobox"] { position: absolute; top: 0; right: 0; }
+/* A proof ends with print's square on the last line. */
+.slate-theorem > [data-theorem-qed] { margin-top: calc(var(--ul-leading) * -1em - var(--ul-space)); }
 /* Side by side: the print layout, with a faint outline per column while the pointer is over the row. */
 .slate-column_group { margin: 0; }
 /* The first and last block of a column sit flush with it, as in print; the editor wraps each block
@@ -152,13 +160,19 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-code_block > div { margin: 0; border: 0; border-radius: 0; background: none; }
 .slate-code_block pre { overflow: visible; tab-size: 2; }
 /* Tables: full width, print cell padding, the theme's rules instead of the editing grid. */
-.slate-table { padding: 0; margin: 1em 0 1em -0.5rem; overflow: visible; }
-.slate-table > div { width: calc(100% + 0.5rem); }
+.slate-table { padding: 0; margin: 1em 0; overflow: visible; }
+/* While editing, the row drag handles take a narrow column left of the table; it hangs in the margin.
+   Read-only tables have no such column and sit on the text column, as in print. */
+[data-slate-editor][contenteditable="true"] .slate-table { margin-left: -0.5rem; }
+[data-slate-editor][contenteditable="true"] .slate-table > div { width: calc(100% + 0.5rem); }
 /* A content-sized table (no stored column widths) is exactly as wide as the block. */
 .slate-table > div.w-full { width: 100%; }
 .slate-table .slate-p { margin: 0; }
 /* The bibliography's title field is set as print sets its <h2>. */
 .slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }
+/* Its title row stands where print's <h2> does, with the heading's margins. */
+.slate-bibliography .ul-bibliography-heading { margin: var(--ul-heading-space) 0 0.45em; }
+.slate-bibliography h2.ul-bibliography-title { margin: 0; }
 /* The drag-handle column hangs in the margin; the table's rules start at the text column, as in print. */
 .slate-table td[role="presentation"] { border: none; background: none; }
 .slate-table :is(th, td)::before { border-color: transparent; }
@@ -185,9 +199,13 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
   for (const rule of PRINT_ONLY_RULES) content = content.replace(rule, "")
   // While editing, paragraphs sit in drag wrappers, so print's `p + p` indent rule needs the wrapper spelled out.
   const indent = resolveTheme(publishing).tokens.paragraphStyle === "indented"
-    ? `[data-slate-editor] > :has(> .slate-blockWrapper > ${PARAGRAPH}) + * > .slate-blockWrapper > ${PARAGRAPH} { text-indent: 1.5em; }`
+    ? `:has(> .slate-blockWrapper > ${PARAGRAPH}) + * > .slate-blockWrapper > ${PARAGRAPH} { text-indent: 1.5em; }`
     : ""
-  const firstBlock = options.hasFrontMatter ? "" : `[data-slate-editor] > :first-child [data-slate-node="element"] { margin-top: 0; }`
+  // Print zeroes the first block's top margin and that of the figure or block it opens with
+  // (`.ul-body > :first-child, .ul-body > div:first-child > :first-child`), never blocks further inside it.
+  const firstBlock = options.hasFrontMatter
+    ? ""
+    : `[data-slate-editor] > :first-child, [data-slate-editor] > :first-child [data-slate-node="element"]:first-child, [data-slate-editor] > :first-child > .slate-blockWrapper > [data-slate-node="element"], [data-slate-editor] > :first-child figure:first-child { margin-top: 0; }`
   // Faces for the theme's fonts; fonts picked on single blocks come from the app's own catalog rules (src/fonts.css).
   return `${documentFontFaces(undefined, publishing).join("\n")}
 .ul-sheet {
@@ -196,6 +214,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
 ${content}
 ${EDITOR_RULES}
 ${TOC_CSS}
+${BIBLIOGRAPHY_CSS}
 ${indent}
 ${firstBlock}
 }`
@@ -221,6 +240,11 @@ export function buildSheetFront(publishing: Partial<PublishingSettings> | undefi
   }
 }
 
+/** The color of a full-bleed cover's sheet, or undefined when the cover sits inside the margins. */
+export function coverBleedColor(publishing: Partial<PublishingSettings> | undefined, hasCover: boolean): string | undefined {
+  return coverFullBleedColor(publishing ?? {}, hasCover)
+}
+
 export interface MarginBoxes {
   header?: string
   headerRight?: string
@@ -230,15 +254,17 @@ export interface MarginBoxes {
 }
 
 /** What a sheet shows in its margins, following the `@page` rules of the print stylesheet. */
-export function marginBoxesFor(pageIndex: number, publishing: Partial<PublishingSettings> | undefined, options: { title: string; hasCover: boolean }): MarginBoxes {
+export function marginBoxesFor(pageIndex: number, publishing: Partial<PublishingSettings> | undefined, options: { title: string; hasCover: boolean; section?: string }): MarginBoxes {
   const settings = publishing ?? {}
   const fontSize = typeof settings.fontSize === "number" && settings.fontSize > 0 && settings.fontSize <= 72 ? settings.fontSize : 11
   const boxes: MarginBoxes = { fontSizePt: Math.max(7, fontSize - 2) }
   if (options.hasCover && pageIndex === 0) return boxes
   if (settings.header === true) {
     const text = settings.headerText?.trim() ? settings.headerText.trim() : "{title}"
-    // The running section is resolved at print time; the editor shows the rest.
-    boxes.header = text.replace(/\{title\}/g, options.title).replace(/\{section\}/g, "").trim()
+    // The running section is the h1 print's `string(ul-section)` shows on this page (running-sections.ts).
+    const section = options.section ?? ""
+    boxes.header = text.replace(/\{title\}/g, () => options.title).replace(/\{section\}/g, () => section).trim()
+    if (settings.headerSection === true && section) boxes.headerRight = section
   }
   const footerText = settings.footerText?.trim()
   if (footerText && settings.footer !== false) boxes.footer = footerText

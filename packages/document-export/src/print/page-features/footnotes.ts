@@ -115,3 +115,40 @@ export function prepareFootnotes(value: Value): FootnoteResult {
   const top = transformChildren(value as unknown[], 0)
   return { value: (top ?? value) as Value, numbers, missing }
 }
+
+export interface FootnoteCalls {
+  /** Footnote number by identifier, in order of first reference (print's numbering). */
+  numbers: ReadonlyMap<string, number>
+  /** The first reference node of each identifier; later ones repeat its number without a new note. */
+  first: ReadonlyMap<string, unknown>
+}
+
+const callsCache = new WeakMap<object, FootnoteCalls>()
+
+/**
+ * The numbers print gives footnote calls (`prepareFootnotes`), without
+ * rewriting the document: for the editor, which shows the same numbers.
+ * Cached per value, so every call on screen shares one walk per change.
+ */
+export function footnoteCalls(value: readonly unknown[]): FootnoteCalls {
+  const cached = callsCache.get(value)
+  if (cached) return cached
+  const numbers = new Map<string, number>()
+  const first = new Map<string, unknown>()
+  const visit = (node: unknown, depth: number) => {
+    if (!isRecord(node) || depth > 256 || node.type === "footnoteDefinition") return
+    if (node.type === "footnoteReference" || node.type === "footnote") {
+      const identifier = identifierOf(node)
+      if (identifier && !numbers.has(identifier)) {
+        numbers.set(identifier, numbers.size + 1)
+        first.set(identifier, node)
+      }
+      return
+    }
+    if (Array.isArray(node.children)) for (const child of node.children) visit(child, depth + 1)
+  }
+  for (const node of value) visit(node, 0)
+  const calls = { numbers, first }
+  callsCache.set(value, calls)
+  return calls
+}
