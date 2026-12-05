@@ -234,6 +234,8 @@ export function createMarkdownOperationExpander(parser: MarkdownParser) {
     for (const operation of operations) {
       const text = [operation.args.markdown, operation.args.replace].find((value): value is string => typeof value === "string")
       if (!text || !isMarkdownOperationName(operation.name)) continue
+      // A write over the size or nesting limits is rejected below without being read; reading it here first cost seconds.
+      if (!MARKDOWN_OPERATION_ARGUMENT_SCHEMAS[operation.name as keyof typeof MARKDOWN_OPERATION_ARGUMENT_SCHEMAS].safeParse(operation.args).success) continue
       // Too deep to read: the operation's own parse below reports it.
       try { for (const id of preprocessMarkdown(text).declaredIds) batchIds.add(id) } catch { /* reported below */ }
     }

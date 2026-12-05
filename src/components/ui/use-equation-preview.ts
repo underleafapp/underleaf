@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { equationRenderOptions } from './equation-render-options'
+import { displayMathSource } from '@underleaf/document-export/print/math-source'
 import type { KatexOptions } from 'katex'
 
 interface EquationRenderer {
@@ -22,7 +23,7 @@ export function useEquationPreview(
     if (!expression) return
     let active = true
     void load().then(katex => {
-      if (active && ref.current === target) katex.render(expression, target, equationRenderOptions(displayMode))
+      if (active && ref.current === target) katex.render(displayMode ? displayMathSource(expression) : expression, target, equationRenderOptions(displayMode))
     }).catch(() => { /* The source remains visible and editable. */ })
     return () => { active = false }
   }, [ref, expression, displayMode, load])

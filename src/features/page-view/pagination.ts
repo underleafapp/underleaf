@@ -23,6 +23,8 @@ export interface PageMetrics {
 export type BlockKind =
   /** Moves to the next page whole when it does not fit. */
   | "keep"
+  /** Flows across pages between its rows (code lines, table rows past print's keep limit, contents entries). */
+  | "rows"
   /** A paragraph: may split between lines. */
   | "text"
   /** A heading: never last on a page. */
@@ -142,13 +144,13 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       const atPageTop = top <= pageTop(page) + (block.topMargin ?? 0) + EPSILON
       // A table or code block taller than a page splits between its rows, as print splits it.
       const tallKeep = block.kind === "keep" && block.height > contentHeight + EPSILON
-      if (!fits && (block.kind === "text" || tallKeep)) {
+      if (!fits && (block.kind === "text" || block.kind === "rows" || tallKeep)) {
         const lines = readLines?.(block.id)
-        const planned = lines ? splitLines(lines, top, page, pageLimit, pageTop) : undefined
+        const planned = lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1) : undefined
         if (planned) {
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
-        } else if (!atPageTop && (block.height <= contentHeight || tallKeep)) {
+        } else if (!atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
           moveToNextPage()
         }
       } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {
@@ -164,7 +166,8 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
     lastBottom = cursor
   }
 
-  const pageCount = pageOf(Math.max(0, lastBottom - EPSILON * 2)) + 1 + (forced ? 1 : 0)
+  // A page break at the very end opens no page of its own: print leaves no blank sheet after it.
+  const pageCount = pageOf(Math.max(0, lastBottom - EPSILON * 2)) + 1
   return { placements, pageCount }
 }
 
@@ -175,9 +178,11 @@ function splitLines(
   startPage: number,
   pageLimit: (page: number) => number,
   pageTop: (page: number) => number,
+  orphans = ORPHANS,
+  widows = WIDOWS,
 ): BlockSplit[] | undefined {
   const count = lines.length
-  if (count < ORPHANS + WIDOWS) return undefined
+  if (count < orphans + widows) return undefined
   const splits: BlockSplit[] = []
   let page = startPage
   /** Space opened so far inside the block. */
@@ -190,8 +195,8 @@ function splitLines(
     while (fit < count && top + shift + lines[fit]! <= limit + EPSILON) fit += 1
     if (fit >= count) break
     // Keep two lines on each side of the break.
-    if (count - fit < WIDOWS) fit = count - WIDOWS
-    if (fit - first < (first === 0 ? ORPHANS : 1)) {
+    if (count - fit < widows) fit = count - widows
+    if (fit - first < (first === 0 ? orphans : 1)) {
       if (first === 0) return undefined
       // A later page cannot take even one line: stop splitting and let it run.
       break

@@ -2,13 +2,33 @@
 
 import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorSelector } from 'platejs/react';
+import { useStore } from 'zustand';
+import { blockPageLabel, blockPagesStore } from '@/features/page-view/block-pages-store';
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
 import { cn } from '@/lib/utils';
 
 type NodeRecord = Record<string, unknown>;
 
-const chipClass = 'mx-px inline-block rounded-sm px-1 text-[0.92em] align-baseline';
+// Set as print sets refs and citations: plain text in the line's own size and color. Only a hover tint shows it is a link.
+const chipClass = 'rounded-xs transition-colors hover:bg-(--ul-fill)';
+
+type Block = { id?: unknown; children?: unknown };
+
+/** Store key when the element renders without an editor (isolated tests). */
+const NO_EDITOR = {};
+
+/** Id of the top-level block that holds the node with `target` as its id. */
+function topLevelBlockOf(children: readonly Block[], target: string): string | undefined {
+  const holds = (node: unknown, depth: number): boolean => {
+    if (!node || typeof node !== 'object' || depth > 64) return false;
+    const record = node as Block;
+    if (record.id === target) return true;
+    return Array.isArray(record.children) && record.children.some((child) => holds(child, depth + 1));
+  };
+  const block = children.find((node) => holds(node, 0));
+  return typeof block?.id === 'string' ? block.id : undefined;
+}
 
 /** Shows what a ref points at, with the number the PDF will show. */
 export function RefElement(props: PlateElementProps) {
@@ -22,15 +42,20 @@ export function RefElement(props: PlateElementProps) {
   }, [element, publishing]);
   const broken = label === '??';
   const target = typeof element.target === 'string' ? element.target : '';
+  // A page reference shows the page its target starts on in the page view, as print fills it in.
+  const pageForm = element.form === 'page' && !broken;
+  const targetBlock = useEditorSelector((editor) => (pageForm && target ? topLevelBlockOf(editor.children as Block[], target) : undefined), [pageForm, target]);
+  const pageLabel = useStore(blockPagesStore(props.editor ?? NO_EDITOR), (state) => (targetBlock ? blockPageLabel(state, targetBlock) : undefined));
+  const shown = pageForm ? (pageLabel ?? label) : label;
   return (
     <PlateElement {...props} as="span" className="inline-block" attributes={{ ...props.attributes, contentEditable: false }}>
       <span
         contentEditable={false}
         data-reference-chip="ref"
         title={broken ? `No numbered node with ID ${target || '(none)'}` : `Reference${detail ? `: ${detail}` : ''}`}
-        className={cn(chipClass, broken ? 'bg-destructive/10 text-destructive' : 'bg-sky-500/10 text-sky-700 dark:text-sky-300')}
+        className={cn(chipClass, broken && 'text-destructive')}
       >
-        {label}
+        {shown}
       </span>
       {props.children}
     </PlateElement>
@@ -49,7 +74,7 @@ export function CiteElement(props: PlateElementProps) {
         contentEditable={false}
         data-reference-chip="cite"
         title={broken ? `Not in the bibliography: ${keys.join(', ') || '(no keys)'}` : `Citation: ${keys.join(', ')}`}
-        className={cn(chipClass, broken ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300')}
+        className={cn(chipClass, broken && 'text-destructive')}
       >
         {label}
       </span>

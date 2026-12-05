@@ -8,6 +8,8 @@ import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+import { useDocumentStore } from '@/editor/document/store';
+import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
 import {
   mediaResizeHandleVariants,
@@ -71,7 +73,9 @@ function DrawingElementBase({
     if (drawing && !deepEqual(drawing.getStrokes(), strokes)) drawing.setStrokes(strokes);
   }, [strokes, isEditing]);
 
-  const previewSvg = React.useMemo(() => renderDrawingSvg(strokes).svg, [strokes]);
+  // Default ink follows the page's text color, so a drawing on dark paper stays visible, as in print.
+  const ink = useDocumentStore((state) => resolveTheme(state.publishing).ink);
+  const previewSvg = React.useMemo(() => renderDrawingSvg(strokes, DRAWING_BOARD, { ink }).svg, [strokes, ink]);
 
   const handleChange = React.useCallback((nextStrokes: Stroke[]) => {
     if (readOnly || deepEqual(nextStrokes, strokes)) return;

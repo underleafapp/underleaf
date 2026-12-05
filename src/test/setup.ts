@@ -30,7 +30,9 @@ Object.defineProperty(globalThis, "crypto", {
   value: {
     randomUUID: () => "00000000-0000-4000-8000-000000000000",
     subtle: webcrypto.subtle,
-    getRandomValues: (arr: Uint8Array) => arr,
+    // Real random bytes: an unfilled array gives every Yjs document client ID 0 under Bun, so two
+    // editors in one test look like the same person. Only randomUUID stays fixed for stable snapshots.
+    getRandomValues: <T extends ArrayBufferView | null>(arr: T): T => webcrypto.getRandomValues(arr as never) as T,
   },
 })
 

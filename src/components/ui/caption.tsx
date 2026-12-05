@@ -19,6 +19,7 @@ import { useEditorRef, useElement, usePluginOption, useReadOnly } from 'platejs/
 import { Button } from '@/components/ui/plate/button';
 import { mediaCaptionText } from '@/components/ui/media-caption-text';
 import { cn } from '@/lib/utils';
+import { useCaptionLabel } from './caption-label';
 
 function isPath(value: unknown): value is number[] {
   return Array.isArray(value) && value.every((part: unknown) => typeof part === 'number' && Number.isInteger(part) && part >= 0);
@@ -55,10 +56,12 @@ export function Caption({
   const elementId = typeof element.id === 'string' ? element.id : String(element.id ?? '');
   const isVisible = usePluginOption(CaptionPlugin, 'isVisible', elementId);
   const captionText = mediaCaptionText(element.caption);
+  // A referenced figure prints "Figure 1" even with no caption text, so its caption shows here too.
+  const label = useCaptionLabel();
   const isHidden =
     hiddenProp !== undefined
       ? hiddenProp
-      : !isVisible && captionText.length === 0;
+      : !isVisible && captionText.length === 0 && label === undefined;
 
   return (
     <figcaption

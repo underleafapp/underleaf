@@ -83,5 +83,6 @@ it('B71/B72: editor chart honors visible values and configured rounding', () => 
   const texts = [...container.querySelectorAll('text')].map((node) => node.textContent)
   expect(texts).toContain('-2')
   expect(texts.filter((text) => text === '4').length).toBeGreaterThanOrEqual(1)
-  expect(container.querySelector('path[fill="#4f5bd5"]')?.getAttribute('d')).toContain('Q')
+  // Rounded bars (the document's palette colors them, as in print).
+  expect([...container.querySelectorAll('path')].some((path) => path.getAttribute('d')?.includes('Q'))).toBe(true)
 })

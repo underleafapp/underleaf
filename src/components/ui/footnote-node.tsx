@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import type { TFootnoteElement } from '@platejs/footnote';
 import { PathApi, type Path } from 'platejs';
+import { footnoteCalls } from '@underleaf/document-export/print/page-features/footnotes';
 import { FootnoteReferencePlugin } from '@platejs/footnote/react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
 
@@ -125,6 +126,8 @@ export function FootnoteReferenceElement(
   }, [hoverOpen, identifier]);
   const isResolved = livePreview?.isResolved ?? fallbackResolved;
   const previewText = livePreview?.previewText ?? fallbackPreviewText;
+  // Print numbers footnotes 1, 2, 3 in order of first call; a later call repeats its number.
+  const callNumber = useEditorSelector((currentEditor) => footnoteCalls(currentEditor.children).numbers.get(identifier), [identifier]);
   const selected = useSelected();
   const isSelectionInsideAtom = useEditorSelector(
     (currentEditor) => {
@@ -145,7 +148,8 @@ export function FootnoteReferenceElement(
     <PlateElement
       {...props}
       as="sup"
-      className="group/footnote-ref mx-0.5 align-super"
+      className="group/footnote-ref align-super"
+      style={{ fontSize: '0.68em', lineHeight: 0 }}
       attributes={{
         ...getNavigationAttributes(props.attributes, navigationHighlight),
         contentEditable: false,
@@ -158,7 +162,7 @@ export function FootnoteReferenceElement(
           <button
             type="button"
             className={cn(
-              'cursor-pointer rounded-xs font-medium text-primary text-xs focus:ring-2 focus:ring-ring focus:ring-offset-1 group-data-[nav-target=true]/footnote-ref:bg-(--color-highlight)',
+              'cursor-pointer rounded-xs focus:ring-2 focus:ring-ring focus:ring-offset-1 group-data-[nav-target=true]/footnote-ref:bg-(--color-highlight)',
               (selected && focused) || isSelectionInsideAtom
                 ? 'ring-2 ring-ring ring-offset-1'
                 : null
@@ -181,7 +185,7 @@ export function FootnoteReferenceElement(
               }
             }}
           >
-            [{identifier}]
+            {callNumber ?? identifier}
           </button>
         </HoverCardTrigger>
         {previewText ? (
@@ -256,6 +260,7 @@ export function FootnoteDefinitionElement(
     };
   }, [identifier, path]);
   const navigationHighlight = useNavigationHighlight(definitionState?.path);
+  const footnoteNumber = useEditorSelector((currentEditor) => footnoteCalls(currentEditor.children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;
   const duplicateReplacementIdentifier =
     definitionState?.duplicateReplacementIdentifier;
@@ -309,7 +314,7 @@ export function FootnoteDefinitionElement(
                 }}
                 onMouseDown={(event) => event.preventDefault()}
               >
-                {identifier}
+                {footnoteNumber ?? identifier}
               </button>
             </PopoverAnchor>
 

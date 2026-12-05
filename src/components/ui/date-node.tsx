@@ -29,7 +29,8 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
   const trigger = (
     <span
       className={cn(
-        'w-fit cursor-pointer rounded-sm bg-muted px-1 text-muted-foreground',
+        // Plain text in the line, as print sets a date; only a hover tint shows it opens a picker.
+        'w-fit cursor-pointer rounded-xs transition-colors hover:bg-(--ul-fill)',
         inlineSuggestionVariants()
       )}
       contentEditable={false}

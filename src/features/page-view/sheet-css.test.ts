@@ -33,7 +33,7 @@ describe("buildSheetCss", () => {
 
   it("drops the first block's top margin only when no title block sits above it", () => {
     const options = { title: "T", hasCover: false }
-    const rule = '[data-slate-editor] > :first-child [data-slate-node="element"] { margin-top: 0; }'
+    const rule = '[data-slate-editor] > :first-child [data-slate-node="element"]:first-child'
     expect(buildSheetCss({}, { ...options, hasFrontMatter: false })).toContain(rule)
     expect(buildSheetCss({}, { ...options, hasFrontMatter: true })).not.toContain(rule)
   })

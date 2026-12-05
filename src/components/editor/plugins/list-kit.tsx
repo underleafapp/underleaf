@@ -92,7 +92,8 @@ export const ListKit = [
         query: ({ nodeProps }) => {
           const element = nodeProps.element;
 
-          return !!element?.listStyleType && !isOrderedList(element);
+          // To-do items are drawn as a list of their own with a box, as print draws them (block-list.tsx).
+          return !!element?.listStyleType && !isOrderedList(element) && element.listStyleType !== 'todo';
         },
         transformProps: ({ props }) => ({
           ...props,

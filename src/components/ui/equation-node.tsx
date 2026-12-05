@@ -62,7 +62,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
               'group flex cursor-pointer select-none items-center justify-center rounded-sm hover:bg-primary/10 data-[selected=true]:bg-primary/10',
               texExpression.length === 0
                 ? 'bg-muted p-3 pr-9'
-                : 'px-2 py-1'
+                : 'p-0'
             )}
             data-selected={selected}
             contentEditable={false}
@@ -72,7 +72,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
               <>
                 {/* The number sits at the right margin, as in the PDF; a hidden twin on the left keeps the math centered. */}
                 {number && <span aria-hidden="true" className="ul-equation-number invisible">{number}</span>}
-                <span ref={katexRef} className="block min-w-0 flex-1 [&_.katex-display]:w-full [&_.katex-display]:overflow-x-auto" />
+                <span ref={katexRef} className="ul-equation-body block min-w-0 flex-1 [&_.katex-display]:w-full" />
                 {number && <span className="ul-equation-number">{number}</span>}
               </>
             ) : (
@@ -139,7 +139,7 @@ export function InlineEquationElement(
       {...props}
       as="span"
       className={cn(
-        'mx-1 inline-block select-none rounded-sm [&_.katex-display]:my-0!'
+        'inline-block select-none rounded-sm [&_.katex-display]:my-0!'
       )}
     >
       <Popover open={open} onOpenChange={setOpen} modal={false}>
@@ -147,7 +147,7 @@ export function InlineEquationElement(
           <span
             className={cn(
               'after:-top-0.5 after:-left-1 after:absolute after:inset-0 after:z-1 after:h-[calc(100%)+4px] after:w-[calc(100%+8px)] after:rounded-sm after:content-[""]',
-              'h-6',
+              texExpression.length === 0 && 'h-6',
               inlineSuggestionVariants(),
               ((texExpression.length > 0 && open) || selected) &&
                 'after:bg-brand/15',
@@ -159,8 +159,8 @@ export function InlineEquationElement(
             <span
               ref={katexRef}
               className={cn(
-                texExpression.length === 0 && 'hidden',
-                'font-mono leading-none'
+                // Set in the line as print sets it: the text's own font size and line height.
+                texExpression.length === 0 && 'hidden'
               )}
             />
             {texExpression.length === 0 && (

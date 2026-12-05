@@ -146,7 +146,7 @@ describe("Underleaf Markdown parity", () => {
     const many = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "- a\n".repeat(12_001) } }], "many")
     expect(many).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining("12000 lines") })
     const deep = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "> ".repeat(20_000) + "x" } }], "deep")
-    expect(deep).toMatchObject({ ok: false, operationIndex: 0 })
+    expect(deep).toMatchObject({ ok: false, operationIndex: 0, error: expect.stringContaining("nested quote levels") })
     const started = performance.now()
     const dollars = expandMarkdownOperations(state, [{ name: "insertMarkdown", args: { markdown: "$5 and $10 ".repeat(5_000) } }], "dollars")
     expect(dollars.ok).toBe(true)

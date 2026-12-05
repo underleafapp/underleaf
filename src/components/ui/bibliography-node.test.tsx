@@ -32,13 +32,16 @@ beforeEach(() => {
 })
 
 describe('BibliographyElement', () => {
-  it('lists entries with the citation number each will get, and flags uncited ones', () => {
+  it('lists the cited entries as print does, in citation order, and shows uncited ones on request', async () => {
+    const user = userEvent.setup()
     renderBibliography()
-    const rows = screen.getAllByRole('listitem')
-    expect(rows[0]).toHaveTextContent(/^2.*smith2020/)
-    expect(rows[1]).toHaveTextContent(/^1.*lee2019/)
-    expect(rows[2]).toHaveTextContent(/^–.*unused/)
-    expect(screen.getByRole('status')).toHaveTextContent('1 entry is never cited')
+    let rows = screen.getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent(/^\[1\].*Big Book.*lee2019/)
+    expect(rows[1]).toHaveTextContent(/^\[2\].*A study of things.*smith2020/)
+    await user.click(screen.getByRole('button', { name: 'Show 1 not cited' }))
+    rows = screen.getAllByRole('listitem')
+    expect(rows[2]).toHaveTextContent(/^–.*Never cited.*unused/)
   })
 
   it('changes the style and the title', async () => {
@@ -110,6 +113,7 @@ describe('BibliographyElement', () => {
   it('deletes an entry', async () => {
     const user = userEvent.setup()
     renderBibliography()
+    await user.click(screen.getByRole('button', { name: 'Show 1 not cited' }))
     await user.click(screen.getByRole('button', { name: 'Edit unused' }))
     await user.click(screen.getByRole('button', { name: 'Delete unused' }))
     expect(mocks.setNodes).toHaveBeenCalledWith({ entries: entries.slice(0, 2) }, { at: [1] })

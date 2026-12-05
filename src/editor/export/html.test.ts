@@ -330,7 +330,8 @@ describe('Browser audit HTML regressions', () => {
     expect(chart.getAttribute('aria-label')).toBe('Bar chart; S: A -5');
     const svg = chart.querySelector('svg')!;
     expect(svg.getAttribute('viewBox')).toBe('0 0 640 380');
-    expect(svg.querySelector('path[fill="#4f5bd5"]')).not.toBeNull();
+    // Bars take the document's chart palette, as in print.
+    expect(svg.querySelector('path')).not.toBeNull();
   });
   it('B42/B34: TOC entries are anchors pointing to headings with depth-six indentation', async () => {
     const html = await plateToHtml([{ id: 'toc', type: 'toc', children: [{ text: '' }] }, { id: 'deep', type: 'h6', children: [{ text: 'Deep' }] }] as any);

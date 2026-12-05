@@ -18,8 +18,27 @@ export const MAX_MARKDOWN_OPERATION_CHARACTERS = 1_000_000
  */
 export const MAX_MARKDOWN_OPERATION_LINES = 12_000
 
+/**
+ * Quote markers a line may open (`> > >`). The parser recurses once per level, so a hostile
+ * write of thousands only fails after seconds of work; a document is never nested this deep.
+ */
+export const MAX_MARKDOWN_OPERATION_NESTING = 64
+
+/** The most quote markers any line opens with, stopping early once past the limit. */
+function quoteDepth(text: string): number {
+  let deepest = 0
+  for (const match of text.matchAll(/^[ \t]*>(?:[ \t]*>)*/gm)) {
+    let depth = 0
+    for (const char of match[0]) if (char === ">") depth += 1
+    if (depth > deepest) deepest = depth
+    if (deepest > MAX_MARKDOWN_OPERATION_NESTING) break
+  }
+  return deepest
+}
+
 const MARKDOWN_TEXT = z.string().min(1).max(MAX_MARKDOWN_OPERATION_CHARACTERS)
   .refine((text) => (text.match(/\n/g)?.length ?? 0) < MAX_MARKDOWN_OPERATION_LINES, `Markdown writes are limited to ${MAX_MARKDOWN_OPERATION_LINES} lines; split the write into several operations`)
+  .refine((text) => quoteDepth(text) <= MAX_MARKDOWN_OPERATION_NESTING, `Markdown writes are limited to ${MAX_MARKDOWN_OPERATION_NESTING} nested quote levels; flatten the quotes`)
 
 export const MARKDOWN_OPERATION_ARGUMENT_SCHEMAS = {
   insertMarkdown: z.object({

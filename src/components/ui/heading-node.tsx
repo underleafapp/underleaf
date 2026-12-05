@@ -8,7 +8,6 @@ import { PlateElement, useEditorSelector } from 'platejs/react';
 
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
-import { cn } from '@/lib/utils';
 
 const headingVariants = cva(
   'relative mb-1 data-[nav-target=true]:rounded-md data-[nav-target=true]:bg-(--color-highlight)',
@@ -39,10 +38,11 @@ export function HeadingElement({
   return (
     <PlateElement
       as={variant!}
-      className={cn(headingVariants({ variant }), number && 'before:mr-[0.5em] before:text-muted-foreground before:tabular-nums before:content-[attr(data-heading-number)]')}
+      className={headingVariants({ variant })}
       {...props}
-      attributes={number ? { ...props.attributes, 'data-heading-number': number } as typeof props.attributes : props.attributes}
     >
+      {/* The number is its own span, as print sets it, so a heading's ::before stays free for the theme's accent bar. */}
+      {number && <span className="ul-heading-number select-none" contentEditable={false}>{number}</span>}
       {props.children}
     </PlateElement>
   );

@@ -37,6 +37,11 @@ export function watermarkDataUri(text: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
+/** The color a full-bleed cover paints its whole page with, or undefined when the cover sits inside the margins. */
+export function coverFullBleedColor(publishing: Pick<PublishingSettings, "coverFullBleed" | "coverBackground">, hasCover: boolean): string | undefined {
+  return hasCover && publishing.coverFullBleed === true ? (safeColor(publishing.coverBackground) ?? "#16181d") : undefined
+}
+
 function coverTextOn(hex: string): string {
   const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex
   const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(full.slice(i, i + 2), 16))
@@ -118,7 +123,7 @@ export function buildPrintCssParts(publishing: PublishingSettings, options: Prin
   const headerText = publishing.headerText?.trim() ? publishing.headerText.trim() : "{title}"
   const footerText = publishing.footerText?.trim()
   const watermark = publishing.watermark?.trim().slice(0, 24).toUpperCase()
-  const coverBg = options.hasCover && publishing.coverFullBleed === true ? (safeColor(publishing.coverBackground) ?? "#16181d") : undefined
+  const coverBg = coverFullBleedColor(publishing, options.hasCover)
   const marginBoxText = `font-family: var(--ul-font); font-size: ${Math.max(7, fontSize - 2)}pt; color: var(--ul-muted);`
 
   const pageRules = [

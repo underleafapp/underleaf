@@ -1,5 +1,9 @@
+import * as React from 'react'
+import { chartThemeOf } from '@underleaf/document-export/chart-svg'
+import { resolveTheme } from '@underleaf/document-core/theme'
+import { useDocumentStore } from '@/editor/document/store'
 import { chartColor, normalizeChartData, type ChartDataset } from '@/lib/chart-model'
-import { renderChartSvg } from '@underleaf/document-export/chart-svg'
+import { chartHasData, renderChartSvg } from '@underleaf/document-export/chart-svg'
 
 export type { ChartDataset }
 export { chartColor }
@@ -35,7 +39,12 @@ export function themeChartSvg(svg: string): string {
  * looks identical in both places.
  */
 export function ChartPreview({ element }: { element: Record<string, unknown> }) {
-  const { svg, description } = renderChartSvg(element, { fontFamily: 'inherit' })
+  const publishing = useDocumentStore((state) => state.publishing)
+  // The document's chart colors (palette, surface, corners), as print draws them.
+  const theme = React.useMemo(() => chartThemeOf(resolveTheme(publishing)), [publishing])
+  // An empty chart prints one line; the page shows the same line (click the chart to add data).
+  if (!chartHasData(normalizeChartData(element))) return <p>No chart data.</p>
+  const { svg, description } = renderChartSvg(element, { fontFamily: 'inherit', theme })
   return (
     <div
       role="img"
@@ -43,7 +52,7 @@ export function ChartPreview({ element }: { element: Record<string, unknown> }) 
       className="mx-auto w-full [&>svg]:h-auto [&>svg]:w-full"
       style={{ width: '100%' }}
       // The SVG is generated locally and every text value is XML-escaped.
-      dangerouslySetInnerHTML={{ __html: themeChartSvg(svg).replace(/ role="img"/, ' aria-hidden="true"') }}
+      dangerouslySetInnerHTML={{ __html: svg.replace(/ role="img"/, ' aria-hidden="true"') }}
     />
   )
 }

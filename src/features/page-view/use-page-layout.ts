@@ -28,12 +28,30 @@ interface Applied {
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"])
 const MAX_PASSES = 4
 
-function blockKind(type: unknown): BlockKind {
+/** Print keeps a table of at most this many rows on one page (`ul-table-keep`, print-elements.tsx). */
+const TABLE_KEEP_ROWS = 12
+
+interface BlockNode {
+  type?: unknown
+  children?: unknown
+}
+
+/** How a block meets a page boundary, following the print stylesheet. */
+function blockKind(node: BlockNode | undefined): BlockKind {
+  const type = node?.type
   if (type === "pagebreak") return "break"
-  if (type === "p") return "text"
+  // Paragraphs and quotes flow between lines.
+  if (type === "p" || type === "blockquote") return "text"
   if (typeof type === "string" && HEADINGS.has(type)) return "heading"
+  // Code, contents lists and record blocks flow between their lines, entries or rows; print sets no
+  // break-inside on them. Long tables split between rows too; short ones stay whole (ul-table-keep).
+  if (type === "code_block" || type === "toc" || type === "entry") return "rows"
+  if (type === "table") return Array.isArray(node?.children) && node.children.length > TABLE_KEEP_ROWS ? "rows" : "keep"
   return "keep"
 }
+
+/** Kinds measured and split by rows rather than lines. */
+const isRowKind = (kind: BlockKind) => kind === "keep" || kind === "rows"
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {
   return a.length === b.length && a.every((split, index) => Math.abs(split.offset - b[index]!.offset) < 0.5 && Math.abs(split.size - b[index]!.size) < 0.5)
@@ -126,7 +144,11 @@ function rowsOf(inner: HTMLElement): HTMLElement[] {
   if (table) return Array.from(table.rows)
   const lines = inner.querySelectorAll<HTMLElement>(".slate-code_line")
   if (lines.length > 0) return Array.from(lines)
-  return Array.from(inner.querySelectorAll<HTMLElement>(".ul-toc-entry"))
+  const entries = inner.querySelectorAll<HTMLElement>(".ul-toc-entry")
+  if (entries.length > 0) return Array.from(entries)
+  // Record blocks: the innermost parts print keeps whole (a resume entry, a timeline milestone, an invoice line).
+  const kept = Array.from(inner.querySelectorAll<HTMLElement>('[style*="break-inside: avoid"]'))
+  return kept.filter((element) => !kept.some((other) => other !== element && element.contains(other)))
 }
 
 /** Row boundaries of a table or code block, from its top, with any opened gaps taken back out. */
@@ -154,7 +176,8 @@ const ROW_GAP = "data-pv-row-gap"
 function clearRowGaps(inner: HTMLElement): void {
   for (const element of Array.from(inner.querySelectorAll<HTMLElement>(`[${ROW_GAP}]`))) {
     if (element.dataset.pvBase !== undefined) element.style.paddingTop = element.dataset.pvBase
-    else element.style.marginTop = ""
+    else element.style.marginTop = element.dataset.pvBaseMargin ?? ""
+    delete element.dataset.pvBaseMargin
     element.removeAttribute(ROW_GAP)
     delete element.dataset.pvBase
   }
@@ -175,7 +198,9 @@ function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], zoom: n
         cell.setAttribute(ROW_GAP, "")
       }
     } else {
-      target.style.marginTop = `${split.size}px`
+      // Keep the row's own margin (a record block's entries carry one inline) under the gap.
+      target.dataset.pvBaseMargin = target.style.marginTop
+      target.style.marginTop = `calc(${getComputedStyle(target).marginTop} + ${split.size}px)`
       target.setAttribute(ROW_GAP, "")
     }
   }
@@ -247,7 +272,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       if (!root) return false
       const origin = sheet.getBoundingClientRect().top / zoom + geometry.marginPx
       const types = new Map<string, unknown>()
-      for (const node of editor.children) if (typeof node.id === "string") types.set(node.id, node.type)
+      const kinds = new Map<string, BlockKind>()
+      for (const node of editor.children) {
+        if (typeof node.id !== "string") continue
+        types.set(node.id, node.type)
+        kinds.set(node.id, blockKind(node))
+      }
 
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
       const inners = new Map<string, HTMLElement>()
@@ -258,7 +288,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       outers.forEach((outer, index) => {
         const inner = innerElement(outer)
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
-        const kind = blockKind(types.get(id))
+        const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
         const rect = inner.getBoundingClientRect()
         const top = rect.top / zoom
@@ -289,7 +319,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!lineCache.has(id)) {
           const inner = inners.get(id)
           const outer = outerOf.get(id)
-          const read = blockKind(types.get(id)) === "keep" ? readRowBottoms : readLineBottoms
+          const read = isRowKind(kinds.get(id) ?? "keep") ? readRowBottoms : readLineBottoms
           lineCache.set(id, inner && outer ? read(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
         }
         return lineCache.get(id)
@@ -310,7 +340,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           changed = true
         }
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
-          const rowSplit = block.kind === "keep"
+          const rowSplit = isRowKind(block.kind)
           if (placement.splits.length > 0) {
             if (rowSplit) applyRowGaps(inner, placement.splits, zoom)
             else {
