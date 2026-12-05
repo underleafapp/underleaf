@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasLikelyMarkdownRecoveryHazard as hazard, hasUnsafeMarkdownPasteSyntax as unsafe, isClearlyStructuredMarkdown as structured, normalizePastedMathArtifacts as normalize } from './markdown-paste-heuristics'
+import { hasLikelyMarkdownRecoveryHazard as hazard, hasUnsafeMarkdownPasteSyntax as unsafe, isClearlyStructuredMarkdown as structured, normalizePastedMathArtifacts as normalize } from '@underleaf/document-export/markdown-paste-heuristics'
 
 // Each numbered case is a separately reproducible editor regression; see docs/editor-audit.md.
 describe('Markdown clipboard audit', () => {

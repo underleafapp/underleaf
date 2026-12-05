@@ -276,7 +276,7 @@ describe("handleMarkdownPaste", () => {
   })
 
   it("permits structured markdown with single-hyphen tables, single-line math, and underleaf tags", async () => {
-    const { isClearlyStructuredMarkdown, hasUnsafeMarkdownPasteSyntax, normalizePastedMathArtifacts } = await import("./markdown-paste-heuristics")
+    const { isClearlyStructuredMarkdown, hasUnsafeMarkdownPasteSyntax, normalizePastedMathArtifacts } = await import("@underleaf/document-export/markdown-paste-heuristics")
 
     // Single-hyphen table
     expect(isClearlyStructuredMarkdown("| Col A | Col B |\n| - | - |\n| 1 | 2 |")).toBe(true)
@@ -288,6 +288,8 @@ describe("handleMarkdownPaste", () => {
     expect(isClearlyStructuredMarkdown("<underleaf-mermaid data-underleaf=\"abc\" />\n")).toBe(true)
     expect(hasUnsafeMarkdownPasteSyntax("<underleaf-mermaid data-underleaf=\"abc\" />")).toBe(false)
     expect(hasUnsafeMarkdownPasteSyntax("<underleaf-drawing data-underleaf=\"abc\" />")).toBe(false)
+    // The editor once kept its own copy of this allowlist, which lacked plots.
+    expect(hasUnsafeMarkdownPasteSyntax("<underleaf-plot data-underleaf=\"abc\" />")).toBe(false)
 
     // Normal English line starting with 'import' or 'export' is NOT unsafe MDX
     expect(hasUnsafeMarkdownPasteSyntax("import raw materials from overseas\nand produce goods.")).toBe(false)
@@ -306,7 +308,7 @@ describe("handleMarkdownPaste", () => {
   })
 
   it("repairs duplicated visible/TeX forms across CNF-style math without touching prose", async () => {
-    const { normalizePastedMathArtifacts } = await import("./markdown-paste-heuristics")
+    const { normalizePastedMathArtifacts } = await import("@underleaf/document-export/markdown-paste-heuristics")
     const cases = [
       ["A→BCA\\to BC B→aB\\to a", "$A\\to BC$ $B\\to a$"],
       ["A→BA\\to B", "$A\\to B$"],

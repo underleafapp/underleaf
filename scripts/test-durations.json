@@ -139,7 +139,7 @@
     "src/components/ui/theorem-node.test.tsx": 574,
     "src/components/ui/use-equation-preview.test.tsx": 40,
     "src/components/version-history-dialog.test.tsx": 1040,
-    "src/contracts/config/policy.contract.test.ts": 7,
+    "packages/contracts/src/config/policy.contract.test.ts": 7,
     "src/contracts/document/schema.contract.test.ts": 14,
     "src/contracts/errors.contract.test.ts": 8,
     "src/editor/action-registry.test.ts": 13,

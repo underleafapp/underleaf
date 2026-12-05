@@ -104,7 +104,6 @@
   "duplicatePackageFamilies": {
     "ui-primitives": [
       "@base-ui/react",
-      "@radix-ui/react-dropdown-menu",
       "@shadcn/react"
     ],
     "icons": [

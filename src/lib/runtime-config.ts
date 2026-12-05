@@ -1,5 +1,5 @@
 import { ConfigDomainError } from '@/contracts/errors';
-import { parseAppEnvironment, type AppEnvironment } from '@/contracts/config/policy';
+import { parseAppEnvironment, type AppEnvironment } from '@underleaf/contracts/config/policy';
 
 export interface ClientConfigInput {
   [key: string]: unknown;

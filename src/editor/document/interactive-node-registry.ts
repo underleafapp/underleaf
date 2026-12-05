@@ -5,7 +5,7 @@ import { DrawingKit } from '@/editor/features/drawing/interactive'
 import { MermaidKit } from '@/editor/features/mermaid/interactive'
 import { PlotKit } from '@/editor/features/plot/interactive'
 
-import { CUSTOM_DOCUMENT_NODE_DEFINITIONS, type CustomNodeDefinition } from './custom-node-definitions'
+import { CUSTOM_DOCUMENT_NODE_DEFINITIONS, type CustomNodeDefinition } from '@underleaf/document-export/custom-node-definitions'
 
 export type InteractiveCustomNodeDefinition = CustomNodeDefinition & { readonly editorKit: readonly AnyPluginConfig[] }
 

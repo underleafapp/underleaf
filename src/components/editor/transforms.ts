@@ -21,7 +21,7 @@ import {
   KEYS,
   PathApi,
 } from 'platejs';
-import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/document/custom-node-definitions';
+import { createCustomDocumentNode, type CustomDocumentNodeType } from '@underleaf/document-export/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
