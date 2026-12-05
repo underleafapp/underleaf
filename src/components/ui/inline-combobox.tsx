@@ -313,7 +313,8 @@ const InlineComboboxInput = ({
 
       <span className="relative min-h-[1lh]">
         <span
-          className="invisible overflow-hidden text-nowrap"
+          // Room for the caret: an input exactly as wide as its text scrolls the first character out of view in WebKit.
+          className="invisible overflow-hidden pr-[3px] text-nowrap"
           aria-hidden="true"
         >
           {value || '\u200B'}
@@ -322,7 +323,7 @@ const InlineComboboxInput = ({
         <Combobox.Input
           ref={ref}
           className={cn(
-            'absolute top-0 left-0 size-full bg-transparent outline-none',
+            'absolute top-0 left-0 size-full bg-transparent p-0 outline-none',
             className
           )}
           {...inputProps}
