@@ -65,7 +65,7 @@ until the engine move is done. Decide after milestone 4.
    - The release workflow's Electron jobs move to Tauri bundles.
 
 Done at any point (no dependencies):
-- Delete the HTML, email and web exports.
+- ~~Delete the HTML, email and web exports.~~ Done.
 - Delete legacy theme presets and migrations.
 
 ## Per-platform notes

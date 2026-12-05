@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import JSZip from "jszip"
-import { JSDOM } from "jsdom"
 import { afterEach, describe, expect, it } from "vitest"
 import { makeDocument, requestFor, hasBytes, trackedRenderService, closeRenderServices } from "./render-test-harness"
 
@@ -47,7 +46,7 @@ describe("headless Node render service: media", () => {
     expect(pdf.pageCount).toBe(1)
   }, 120_000)
 
-  it("renders the remaining native static families in HTML and preserves DOCX fallbacks with diagnostics", async () => {
+  it("preserves DOCX fallbacks for the remaining native static families with diagnostics", async () => {
     const document = makeDocument([
       { id: "static-title", type: "h1", children: [{ text: "Static family title" }] },
       { id: "static-toc", type: "toc", children: [{ text: "" }] },
@@ -65,22 +64,6 @@ describe("headless Node render service: media", () => {
       { id: "static-page-break", type: "pagebreak", children: [{ text: "" }] },
     ])
     const service = trackedRenderService()
-
-    const html = await service.render(await requestFor(document, "html"))
-    const htmlSource = new TextDecoder().decode(html.artifact.bytes)
-    const parsedHtml = new JSDOM(htmlSource).window.document
-    expect(htmlSource).toContain("More details")
-    expect(htmlSource).toContain("Toggle body")
-    expect(htmlSource).toContain("2026-10-11")
-    expect(htmlSource).toContain("<video")
-    expect(htmlSource).toContain("<audio")
-    expect(htmlSource).toContain("Guide PDF")
-    expect(htmlSource).toContain("Open embedded media")
-    expect(htmlSource).toContain("Chart placeholder")
-    expect(htmlSource).toContain("Left column")
-    expect(htmlSource).toContain("Right column")
-    expect(parsedHtml.querySelector(".slate-pagebreak")?.getAttribute("style")?.replaceAll(" ", "")).toContain("break-after:page")
-    expect(html.diagnostics).toEqual([])
 
     const docx = await service.render(await requestFor(document, "docx"))
     const archive = await JSZip.loadAsync(docx.artifact.bytes)

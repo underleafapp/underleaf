@@ -40,7 +40,7 @@ The Rust replacement for the Electron app, in the root Cargo workspace (`cargo b
 ## Known failures already on the branch
 
 Before treating these as regressions from your change, check whether they were failing already:
-- `bun run check:architecture` flags module sizes in `publish-html.ts`, `block-draggable.tsx`, `block-menu.tsx`, `inline-combobox.tsx` and `table-node.tsx`.
+- `bun run check:architecture` flags module sizes in `block-draggable.tsx`, `block-menu.tsx`, `inline-combobox.tsx` and `table-node.tsx`.
 
 ## Running the app from source
 

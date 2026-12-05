@@ -1,6 +1,6 @@
 import type { Diagnostic } from "@underleaf/contracts/agent/results"
 
-type ExportFormat = "html" | "docx"
+type ExportFormat = "docx"
 
 interface LossCount {
   code: string

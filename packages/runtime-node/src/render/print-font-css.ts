@@ -46,8 +46,8 @@ function faceSettings(face: string): { weight: 400 | 700; style: "normal" | "ita
   }
 }
 
-/** Embed the same bundled font faces used by the browser's standalone HTML export. */
-export async function buildHtmlFontCss(document: UnderleafDocument, fontDirectory: string): Promise<string> {
+/** The document's own font faces, embedded. */
+async function documentFontCss(document: UnderleafDocument, fontDirectory: string): Promise<string> {
   const css: string[] = []
   for (const family of collectFontFamilies(document)) {
     const catalogFamily = FONT_CATALOG.find((item) => item.family === family)
@@ -71,7 +71,7 @@ const MONO_FAMILY = "JetBrains Mono"
 
 /** Document fonts plus the math and code faces the print stylesheet names. */
 export async function buildPrintFontCss(document: UnderleafDocument, fontDirectory: string): Promise<string> {
-  const css = [await buildHtmlFontCss(document, fontDirectory)]
+  const css = [await documentFontCss(document, fontDirectory)]
   try {
     const bytes = await readFile(fontPath(fontDirectory, MATH_FONT))
     css.push(`@font-face{font-family:"Latin Modern Math";src:url(data:font/otf;base64,${bytes.toString("base64")})}`)

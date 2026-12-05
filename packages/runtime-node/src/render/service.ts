@@ -14,13 +14,11 @@ import { parseFrontMatter } from "@underleaf/document-core/front-matter"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/fonts"
 import { underleafMarkdown } from "@underleaf/document-export/headless-underleaf-markdown"
-import { createHtmlCodec } from "@underleaf/document-export/html"
-import { HEADLESS_STATIC_DOCX_EDITOR_KIT, HEADLESS_STATIC_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
+import { HEADLESS_STATIC_DOCX_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
 import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
-import { buildHtmlFontCss, buildPrintFontCss } from "./html-font-css"
+import { buildPrintFontCss } from "./print-font-css"
 import { renderPrintHtml } from "@underleaf/document-export/print"
-import { renderEmailHtml, renderPublished } from "@underleaf/document-export/publish"
 import { printPageGeometry } from "@underleaf/document-export/print/print-css"
 import { renderPrintPdf, renderPrintPngs } from "./print-pdf"
 import { HeadlessMermaidRenderer } from "./mermaid"
@@ -38,15 +36,10 @@ const UTF8 = new TextEncoder()
 const MIME_BY_FORMAT = {
   pdf: PDF_MIME_TYPE,
   png: "image/png",
-  html: "text/html;charset=utf-8",
-  web: "text/html;charset=utf-8",
-  slides: "text/html;charset=utf-8",
-  email: "text/html;charset=utf-8",
   markdown: "text/markdown;charset=utf-8",
   docx: DOCX_MIME_TYPE,
 } as const
 
-const headlessHtmlCodec = createHtmlCodec({ plugins: HEADLESS_STATIC_EDITOR_KIT })
 let headlessDocxCodec: Promise<import("@underleaf/document-export/docx").DocxCodec> | undefined
 
 function docxCodec(): Promise<import("@underleaf/document-export/docx").DocxCodec> {
@@ -121,11 +114,6 @@ function contentWithEmbeddedAssets(
     return { ...node, ...(Array.isArray(children) ? { children } : {}) }
   }
   return visit(content) as Value
-}
-
-function cloneDocumentWithFont(document: UnderleafDocument, fontFamily?: string): UnderleafDocument {
-  if (!fontFamily) return document
-  return { ...document, publishing: { ...document.publishing, fontFamily } }
 }
 
 /** PNG pages are already deflated, so recompressing them costs time and saves almost nothing. */
@@ -203,27 +191,6 @@ async function printDocumentPdf(
     diagnostics: [...result.diagnostics, ...pageSpillDiagnostics(document, result.pageCount)],
     rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`,
   }
-}
-
-/** The same print HTML, wrapped for the web, a slide deck or an email body. */
-async function publishDocument(
-  kind: "web" | "slides" | "email",
-  document: UnderleafDocument,
-  assets: readonly PreparedMediaAsset[],
-  fontDirectory: string,
-  mermaid: HeadlessMermaidRenderer,
-  description: string | undefined,
-  context?: OperationContext,
-) {
-  const content = contentWithEmbeddedAssets(document.content, assets)
-  const printable = { title: document.title, content, publishing: document.publishing, variables: document.variables }
-  const options = { ...(description ? { description } : {}) }
-  if (kind === "email") {
-    const { prepareEmailBody } = await import("./email-body")
-    return renderEmailHtml(printable, { ...options, prepareBody: async (page) => prepareEmailBody(await mermaid.browser(context), page.html, await buildPrintFontCss(document, fontDirectory)) })
-  }
-  const fontCss = await buildPrintFontCss(document, fontDirectory)
-  return renderPublished(kind, printable, { ...options, fontCss })
 }
 
 async function generatePngArtifact(
@@ -358,8 +325,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           })
         }
 
-        if (parsedOptions.format === "html" || parsedOptions.format === "docx") {
-          const exportOptions = parsedOptions
+        if (parsedOptions.format === "docx") {
           const mediaAssets = await prepareMediaAssets({
             assets: renderAssets,
             content: document.content,
@@ -369,21 +335,8 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
             mermaid,
             context,
           })
-          const fontFamily = resolveFontFamily(exportOptions.options.fontFamily ?? document.publishing.fontFamily)
-          const htmlDocument = cloneDocumentWithFont(document, fontFamily)
-          if (exportOptions.format === "html") {
-            const content = contentWithEmbeddedAssets(document.content, mediaAssets)
-            const body = await headlessHtmlCodec.plateToHtml(content, { variables: document.variables })
-            await assertFontDirectory()
-            const fontCss = await buildHtmlFontCss(htmlDocument, options.fontDirectory)
-            const html = headlessHtmlCodec.wrapHtmlDocument(body, { title: document.title, fontFamily, fontCss })
-            checkAbort(context?.signal)
-            return makeGeneratedArtifact(request, document, {
-              fileName: `${stem}.html`, mimeType: MIME_BY_FORMAT.html, bytes: UTF8.encode(html),
-              diagnostics: exportDiagnostics(document.content, "html", renderAssets), rendererVersion: EXPORT_ENGINE_VERSION, fontCatalogVersion: FONT_CATALOG_VERSION,
-            })
-          }
-          const docxOptions = exportOptions.options
+          const docxOptions = parsedOptions.options
+          const fontFamily = resolveFontFamily(docxOptions.fontFamily ?? document.publishing.fontFamily)
           const docxAssets = await normalizeMediaAssetsForDocx(mediaAssets, context)
           const content = contentWithEmbeddedAssets(document.content, docxAssets)
           const blob = await (await docxCodec()).export(content, {
@@ -410,16 +363,6 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           context,
           vectorFigures: true,
         })
-        if (parsedOptions.format === "web" || parsedOptions.format === "slides" || parsedOptions.format === "email") {
-          await assertFontDirectory()
-          const published = await publishDocument(parsedOptions.format, document, mediaAssets, options.fontDirectory, mermaid, parsedOptions.options.description, context)
-          checkAbort(context?.signal)
-          return makeGeneratedArtifact(request, document, {
-            fileName: `${stem}${parsedOptions.format === "web" ? "" : `-${parsedOptions.format}`}.html`, mimeType: MIME_BY_FORMAT[parsedOptions.format], bytes: UTF8.encode(published.html),
-            diagnostics: published.notes.map((note) => ({ code: note.code, severity: "info" as const, message: note.message })),
-            rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}`, fontCatalogVersion: FONT_CATALOG_VERSION, templateVersion: PRINT_ENGINE_VERSION,
-          })
-        }
         if (parsedOptions.format === "pdf") {
           await assertFontDirectory()
           const pdf = await printDocumentPdf(document, mediaAssets, options.fontDirectory, mermaid, compilerTimeoutMs, context)

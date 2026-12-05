@@ -1,10 +1,8 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@/editor/document/schema"
-import { htmlFontCss } from "./html-fonts"
-import { wrapHtmlDocument } from "./html"
 
 /** Word export is switched off for now; `./docx.ts` is kept but not offered. */
-export type ExportJobFormat = "markdown" | "html" | "underleaf"
+export type ExportJobFormat = "markdown" | "underleaf"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -15,7 +13,6 @@ export interface ExportJobRequest {
   id?: string
   createdAt?: string
   markdownText?: string
-  htmlText?: string
 }
 
 export interface ExportJobResult {
@@ -42,15 +39,6 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
     case "markdown":
       if (request.markdownText === undefined) throw new Error("Markdown source is not ready")
       return { blob: new Blob([request.markdownText], { type: "text/markdown" }), filename: `${stem}.md` }
-    case "html": {
-      if (request.htmlText === undefined) throw new Error("HTML source is not ready")
-      const body = wrapHtmlDocument(request.htmlText, {
-        title: request.title,
-        fontFamily: request.publishing?.fontFamily,
-        fontCss: await htmlFontCss(request.value, request.publishing?.fontFamily),
-      })
-      return { blob: new Blob([body], { type: "text/html;charset=utf-8" }), filename: `${stem}.html` }
-    }
     case "underleaf": {
       if (!request.value) throw new Error("Document content is unavailable")
       const doc: UnderleafDocument = {

@@ -29,7 +29,7 @@ it("rejects deterministic render failures before starting a job", async () => {
   runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), fontDirectory: path.join(root, "missing-fonts") })
   const target = { kind: "local" as const, path: "document.underleaf" }
   // Every export but PDF (and PNG page previews) is switched off.
-  for (const format of ["docx", "latex", "html", "markdown", "web", "slides", "email"]) {
+  for (const format of ["docx", "latex", "markdown", "html"]) {
     await expect(runtime.render.start({ target, format: format as "pdf", operationId: `off-${format}` })).rejects.toMatchObject({ code: "INVALID_INPUT" })
   }
   await expect(runtime.render.start({ target, format: "pdf", operationId: "invalid-options", options: { unknown: true } })).rejects.toMatchObject({ code: "INVALID_INPUT" })

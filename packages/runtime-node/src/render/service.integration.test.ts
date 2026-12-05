@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto"
 import JSZip from "jszip"
-import { JSDOM } from "jsdom"
 import { afterEach, describe, expect, it } from "vitest"
 import { validateRenderOptions } from "./options"
 import { runImportWorker } from "../import/worker-client"
@@ -9,7 +8,7 @@ import { TINY_PNG, makeDocument, requestFor, hasBytes, trackedRenderService, clo
 afterEach(closeRenderServices)
 
 describe("headless Node render service: formats", () => {
-  it("exports a real V2 document through every format with tables, media, math, code, lists, callouts, and footnotes", async () => {
+  it("exports a real V2 document through PDF, PNG and DOCX with tables, media, math, code, lists, callouts, and footnotes", async () => {
     const imageHash = createHash("sha256").update(TINY_PNG).digest("hex")
     const image = {
       nodeId: "render-image",
@@ -51,29 +50,6 @@ describe("headless Node render service: formats", () => {
     const markdown = await service.render(await requestFor(document, "markdown", [image]))
     expect(markdown.artifact.mimeType).toBe("text/markdown;charset=utf-8")
     expect(new TextDecoder().decode(markdown.artifact.bytes)).toContain("Real compiler proof")
-
-    const html = await service.render(await requestFor(document, "html", [image]))
-    const htmlSource = new TextDecoder().decode(html.artifact.bytes)
-    expect(htmlSource).toContain("<table")
-    expect(htmlSource).toContain("Real compiler proof")
-    expect(htmlSource).toContain("<math")
-    expect(htmlSource).toContain("<pre")
-    expect(htmlSource).toContain("<ul")
-    expect(htmlSource).toContain("<aside")
-    expect(htmlSource).toContain("Callout content is preserved")
-    expect(htmlSource).toContain("footnote-1")
-    expect(htmlSource).toContain("Footnote definition content")
-    expect(htmlSource).toContain('data-block-id="render-inline-equation"')
-    expect(htmlSource).toContain("<hr")
-    expect(htmlSource).toContain("dashed")
-    expect(htmlSource).toContain("Diagram caption")
-    expect(htmlSource).toContain("Drawing caption")
-    expect(htmlSource).toContain("Chart caption")
-    expect(htmlSource).toContain("data:image/svg+xml;base64,")
-    expect(htmlSource.match(/<img\b/g)?.length).toBeGreaterThanOrEqual(4)
-    expect(htmlSource).toContain("First semantic list item")
-    const parsedHtml = new JSDOM(htmlSource).window.document
-    expect(parsedHtml.querySelector("pre")?.textContent).toContain("const answer = 42")
 
     const docx = await service.render(await requestFor(document, "docx", [image]))
     const archive = await JSZip.loadAsync(docx.artifact.bytes)

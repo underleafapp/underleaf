@@ -17,7 +17,6 @@
     "./html": "./src/html.ts",
     "./print": "./src/print/print-document.ts",
     "./print/*": "./src/print/*.ts",
-    "./publish": "./src/publish/publish-html.ts",
     "./docx": "./src/docx.ts",
     "./latex": "./src/latex/serialize.ts",
     "./docx-import": "./src/docx-import.ts",

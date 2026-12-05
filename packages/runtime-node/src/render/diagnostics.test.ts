@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { exportDiagnostics } from "./diagnostics"
 
 describe("export diagnostics", () => {
-  it("groups DOCX losses by representation without reporting native HTML output as lossy", () => {
+  it("groups DOCX losses by representation", () => {
     const content = [
       { type: "equation", children: [{ text: "" }] },
       { type: "p", children: [{ type: "inline_equation", children: [{ text: "" }] }] },
@@ -14,7 +14,6 @@ describe("export diagnostics", () => {
       { id: "animated-image", type: "img", children: [{ text: "" }] },
     ]
 
-    expect(exportDiagnostics(content, "html", [{ nodeId: "animated-image", mimeType: "image/gif" }])).toEqual([])
     expect(exportDiagnostics(content, "docx", [{ nodeId: "animated-image", mimeType: "image/gif" }])).toEqual([
       { code: "docx-equation-as-text", severity: "info", message: "2 items: equation is preserved as LaTeX text rather than a native Word equation." },
       { code: "docx-media-as-link", severity: "info", message: "3 items: media playback is represented by its source link in Word." },

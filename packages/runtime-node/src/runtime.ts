@@ -256,10 +256,10 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const snapshot = await capture(input.target, context?.signal)
         const assets = await captureAssets(snapshot.document, input.target, context?.signal)
         const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
-        const needsFonts = input.format === "pdf" || input.format === "png" || input.format === "html" || input.format === "web" || input.format === "slides" || input.format === "email" || (input.format !== "markdown" && media.chart)
+        const needsFonts = input.format === "pdf" || input.format === "png" || (input.format !== "markdown" && media.chart)
         const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
-        // Diagrams render without a browser; only printing to PDF, PNG or an email body needs Chromium.
-        const chromiumExecutablePath = input.format === "pdf" || input.format === "png" || input.format === "email" ? await getChromium() : undefined
+        // Diagrams render without a browser; only printing to PDF or PNG needs Chromium.
+        const chromiumExecutablePath = input.format === "pdf" || input.format === "png" ? await getChromium() : undefined
         const operationId = input.operationId ?? randomUUID()
         const job = {
           target: input.target, format: input.format, options: input.options,

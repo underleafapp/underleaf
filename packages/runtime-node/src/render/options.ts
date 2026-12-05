@@ -9,8 +9,6 @@ const pdfOptionsSchema = z.object({
   pdfTags: z.boolean().optional(),
   creationTimestamp: z.number().int().nonnegative().max(253_402_300_799).optional(),
 }).strict()
-const htmlOptionsSchema = z.object({ fontFamily: z.string().trim().min(1).max(128).optional() }).strict()
-const publishOptionsSchema = z.object({ description: z.string().trim().min(1).max(300).optional() }).strict()
 const docxOptionsSchema = z.object({
   orientation: z.enum(["portrait", "landscape"]).optional(),
   fontFamily: z.string().trim().min(1).max(128).optional(),
@@ -18,16 +16,11 @@ const docxOptionsSchema = z.object({
 }).strict()
 
 export type PdfRenderOptions = z.infer<typeof pdfOptionsSchema>
-export type HtmlRenderOptions = z.infer<typeof htmlOptionsSchema>
-export type PublishRenderOptions = z.infer<typeof publishOptionsSchema>
 export type DocxRenderOptions = z.infer<typeof docxOptionsSchema>
 export type ParsedRenderOptions =
   | { format: "pdf" | "png"; options: PdfRenderOptions }
-  | { format: "html"; options: HtmlRenderOptions }
   | { format: "docx"; options: DocxRenderOptions }
   | { format: "markdown" | "latex"; options: Record<string, never> }
-  | { format: "web" | "slides" | "email"; options: PublishRenderOptions }
-  | { format: "markdown"; options: Record<string, never> }
 
 function parseOptions<T>(
   schema: z.ZodType<T>,
@@ -50,10 +43,6 @@ export function parsePdfRenderOptions(
   return parseOptions(pdfOptionsSchema, value, format)
 }
 
-export function parseHtmlRenderOptions(value: Readonly<Record<string, unknown>> | undefined): HtmlRenderOptions {
-  return parseOptions(htmlOptionsSchema, value, "html")
-}
-
 export function parseDocxRenderOptions(value: Readonly<Record<string, unknown>> | undefined): DocxRenderOptions {
   return parseOptions(docxOptionsSchema, value, "docx")
 }
@@ -66,14 +55,8 @@ export function parseRenderOptions(
     case "pdf":
     case "png":
       return { format, options: parsePdfRenderOptions(options, format) }
-    case "html":
-      return { format, options: parseHtmlRenderOptions(options) }
     case "docx":
       return { format, options: parseDocxRenderOptions(options) }
-    case "web":
-    case "slides":
-    case "email":
-      return { format, options: parseOptions(publishOptionsSchema, options, format) }
     case "markdown":
     case "latex":
       return { format, options: parseOptions(noOptionsSchema, options, format) }
