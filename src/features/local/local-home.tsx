@@ -11,6 +11,10 @@ import {
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
 import { NewDocumentButton } from "./new-document-button"
+import { LocalLauncher } from "./local-launcher"
+import { desktopApp } from "@/lib/desktop-app"
+import { localTelemetry } from "@/lib/product-mode"
+import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
@@ -33,6 +37,15 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
+  // The desktop app shows the home screen as a small fixed launcher window, like an IDE's welcome window.
+  const launcher = typeof desktopApp()?.setWindowMode === "function"
+  const welcomed = useWelcomeStore((state) => state.done)
+  useEffect(() => {
+    if (!launcher) return
+    const bridge = desktopApp()
+    void bridge?.setWindowMode?.("launcher")
+    return () => { void bridge?.setWindowMode?.("editor") }
+  }, [launcher])
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -98,15 +111,53 @@ export function LocalHome() {
   })
 
   const trashView = view === "trash"
+  const actionsFor = (document: LocalDocument): DocumentActions => ({
+    trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
+    renaming: renaming === document.path,
+    onOpen: () => { void open(document) },
+    onStartRename: () => setRenaming(document.path),
+    onRename: (title) => { void rename(document, title) },
+    onCancelRename: () => setRenaming(null),
+    onDuplicate: () => { void duplicate(document) },
+    onExport: () => downloadFrom(exportUrl({ path: document.path })),
+    onTrash: () => { void trash(document) },
+    onRestore: () => { void restore(document) },
+    onDestroy: () => { void destroy(document) },
+  })
+  const dropHandlers = {
+    onDragOver: (event: React.DragEvent) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true) } },
+    onDragLeave: (event: React.DragEvent) => { if (event.currentTarget === event.target) setDragging(false) },
+    onDrop: (event: React.DragEvent) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) },
+  }
+  const picked = <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+
+  if (launcher && !welcomed) {
+    return (
+      <WelcomeFlow onDone={(next) => {
+        useWelcomeStore.getState().finish()
+        if (next === "blank") void create()
+        else if (next === "tour") void startTour()
+      }} />
+    )
+  }
+  if (launcher) {
+    return (
+      <LocalLauncher
+        version={localTelemetry()?.version}
+        trashView={trashView} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
+        actionsFor={actionsFor}
+        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
+        onToggleTrash={() => setView(trashView ? "documents" : "trash")} onRetry={() => { void refresh() }}
+      />
+    )
+  }
   return (
     <main
       className="min-h-screen bg-desk text-foreground"
-      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true) } }}
-      onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false) }}
-      onDrop={(event) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) }}
+      {...dropHandlers}
     >
       {app ? <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 h-13" /> : null}
-      <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+      {picked}
       <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-14">
         <header className="mb-8 flex items-end justify-between gap-4">
           <div className="min-w-0">
@@ -153,22 +204,9 @@ export function LocalHome() {
             className={cn(cards ? "grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4" : "surface-panel divide-y divide-line overflow-hidden", dragging && "rounded-xl ring-2 ring-brand")}
             aria-label={trashView ? "Trash" : "Documents"}
           >
-            {list.files.map((document) => {
-              const actions: DocumentActions = {
-                trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
-                renaming: renaming === document.path,
-                onOpen: () => { void open(document) },
-                onStartRename: () => setRenaming(document.path),
-                onRename: (title) => { void rename(document, title) },
-                onCancelRename: () => setRenaming(null),
-                onDuplicate: () => { void duplicate(document) },
-                onExport: () => downloadFrom(exportUrl({ path: document.path })),
-                onTrash: () => { void trash(document) },
-                onRestore: () => { void restore(document) },
-                onDestroy: () => { void destroy(document) },
-              }
-              return cards ? <DocumentCard key={document.path} document={document} actions={actions} /> : <DocumentRow key={document.path} document={document} actions={actions} />
-            })}
+            {list.files.map((document) => cards
+              ? <DocumentCard key={document.path} document={document} actions={actionsFor(document)} />
+              : <DocumentRow key={document.path} document={document} actions={actionsFor(document)} />)}
           </ul>
         )}
         {list?.truncated ? <p className="mt-3 text-xs text-muted-foreground">Showing the 500 most recent documents.</p> : null}

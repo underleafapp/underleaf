@@ -6,6 +6,7 @@
   "build": { "frontendDist": "../static" },
   "app": {
     "withGlobalTauri": false,
+    "macOSPrivateApi": true,
     "windows": [],
     "security": { "csp": null }
   },

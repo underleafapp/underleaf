@@ -877,3 +877,24 @@ span[data-dynamic-variable] {
     outline: 2px solid currentColor !important;
   }
 }
+
+/* The desktop app's home screen is a launcher window. On macOS the window is a
+   translucent sidebar material, so the page leaves the root clear and the left
+   pane paints nothing (`local-launcher.tsx`). */
+html.launcher-window {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html.mac-app.launcher-window,
+html.mac-app.launcher-window body {
+  background: transparent;
+}
+
+/* A translucent window (the macOS app, chosen in the welcome flow): the root and
+   the desk around the page leave the window's material clear. Pages, panels and
+   menus keep their own opaque fills. The launcher's own rules come first. */
+html.mac-app.window-translucent,
+html.mac-app.window-translucent body,
+html.mac-app.window-translucent .bg-desk {
+  background-color: transparent;
+}
