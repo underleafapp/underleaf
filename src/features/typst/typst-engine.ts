@@ -1,7 +1,7 @@
 import type { Value } from "platejs"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { chartFigures } from "@underleaf/document-export/typst-figures"
-import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
+import { isTransientEditorNode, stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 import { resolvePlateMedia } from "@/editor/export/media/media"
 import { desktopApp } from "@/lib/desktop-app"
 import type { EngineAssets, PageMap } from "./protocol"
@@ -49,23 +49,62 @@ function collect(value: readonly unknown[], types: ReadonlySet<string>, into: un
   return into
 }
 
+/**
+ * `collect` over a document's top-level blocks, remembering each block's answer.
+ * Plate keeps an unchanged block the same object across edits, so a keystroke
+ * walks only the block that changed instead of the whole document.
+ */
+const collected = new WeakMap<ReadonlySet<string>, WeakMap<object, unknown[]>>()
+function collectCached(value: readonly unknown[], types: ReadonlySet<string>): unknown[] {
+  let cache = collected.get(types)
+  if (!cache) collected.set(types, (cache = new WeakMap()))
+  const found: unknown[] = []
+  for (const child of value) {
+    if (!child || typeof child !== "object") continue
+    let list = cache.get(child)
+    if (!list) cache.set(child, (list = collect([child], types)))
+    for (const node of list) found.push(node)
+  }
+  return found
+}
+
 function sameList(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index])
 }
 
-/** The document as the engine reads it, with images pointing at their keys. */
+function imageUrls(_key: string, value: unknown): unknown {
+  if (value && typeof value === "object" && (value as { type?: unknown }).type === "img") {
+    const node = value as { id?: unknown }
+    if (typeof node.id === "string") return { ...value, url: imageKey(node.id) }
+  }
+  return value
+}
+
+const nodeJson = new WeakMap<object, string>()
+
+/** One top-level block as the engine reads it; unchanged blocks are serialised once. */
+function blockJson(node: unknown): string {
+  if (!node || typeof node !== "object") return JSON.stringify(node) ?? "null"
+  let json = nodeJson.get(node)
+  if (json === undefined) {
+    json = JSON.stringify(stripTransientEditorNodes(node), imageUrls)
+    nodeJson.set(node, json)
+  }
+  return json
+}
+
+/**
+ * The document as the engine reads it, with images pointing at their keys.
+ * Serialising a whole document on every keystroke cost more than the layout;
+ * the blocks that did not change reuse their text from the last call.
+ */
 export function engineDocumentJson(document: EngineDocument): string {
-  const content = stripTransientEditorNodes(document.content)
-  return JSON.stringify(
-    { title: document.title, content, publishing: document.publishing, variables: document.variables },
-    (_key, value: unknown) => {
-      if (value && typeof value === "object" && (value as { type?: unknown }).type === "img") {
-        const node = value as { id?: unknown }
-        if (typeof node.id === "string") return { ...value, url: imageKey(node.id) }
-      }
-      return value
-    },
-  )
+  const blocks = document.content.filter((node) => !isTransientEditorNode(node)).map(blockJson)
+  const field = (key: string, value: unknown) => {
+    const json = JSON.stringify(value)
+    return json === undefined ? [] : [`${JSON.stringify(key)}:${json}`]
+  }
+  return `{${[...field("title", document.title), `"content":[${blocks.join(",")}]`, ...field("publishing", document.publishing), ...field("variables", document.variables)].join(",")}}`
 }
 
 function blobBytes(file: Blob): Promise<Uint8Array> {
@@ -148,13 +187,13 @@ export class TypstEngine {
    * again once they arrive.
    */
   private syncAssets(document: EngineDocument) {
-    const charts = collect(document.content, CHART_TYPES)
+    const charts = collectCached(document.content, CHART_TYPES)
     if (!sameList(charts, this.chartNodes) || document.publishing !== this.publishing) {
       this.chartNodes = charts
       const figures = chartFigures(stripTransientEditorNodes(document.content), document.publishing)
       this.sendFigures(figures, CHART_TYPES)
     }
-    const media = collect(document.content, MEDIA_TYPES)
+    const media = collectCached(document.content, MEDIA_TYPES)
     if (sameList(media, this.mediaNodes) && document.publishing === this.publishing) return
     this.publishing = document.publishing
     this.mediaNodes = media

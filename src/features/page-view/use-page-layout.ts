@@ -25,6 +25,12 @@ interface Applied {
   naturalGap: number
   /** The block's own top margin, read before this pass set one on it. */
   ownMarginTop: number
+  /** The Slate node these measurements were made for: an unchanged node needs no new reads. */
+  node: unknown
+  /** The node before it: sibling selectors can change a block's margin. */
+  prev: unknown
+  /** Line (or row) bottoms read for the block at this width and height. */
+  lines?: { width: number; height: number; bottoms: readonly number[] | undefined }
 }
 
 /** Kinds measured and split by rows rather than lines. */
@@ -250,8 +256,17 @@ export function engineHints(children: readonly object[], layout: EngineLayout): 
  * stretches it there. A line before a forced break is not stretched by the
  * browser, so this does what `text-align: justify` would.
  */
-function applyWordSpacing(inner: HTMLElement, zoom: number): void {
+/** Bumped whenever the stylesheet, zoom or geometry restarts the page pass: spacing worked out under the old look is stale. */
+let spacingGeneration = 0
+const spacingState = new WeakMap<HTMLElement, { node: unknown; signature: string }>()
+
+function applyWordSpacing(inner: HTMLElement, zoom: number, node: unknown): void {
   const leaves = Array.from(inner.querySelectorAll<HTMLElement>("[data-ul-line]"))
+  // The spacing depends on the block, its width and the lines the engine broke: when none changed, the values set last time still hold.
+  const signature = `${spacingGeneration}|${inner.offsetWidth}|${zoom}|${leaves.map((leaf) => `${leaf.dataset.ulLine}:${leaf.textContent}`).join("\u0001")}`
+  const known = spacingState.get(inner)
+  if (known && known.node === node && known.signature === signature) return
+  spacingState.set(inner, { node, signature })
   if (leaves.length === 0 || getComputedStyle(inner).textAlign !== "justify") {
     for (const name of Array.from(inner.style)) if (name.startsWith("--ul-ws-")) inner.style.removeProperty(name)
     return
@@ -321,9 +336,11 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const sheet = sheetRef.current
     if (!sheet || typeof ResizeObserver === "undefined") return
     const applied = new WeakMap<HTMLElement, Applied>()
+    spacingGeneration += 1
     let frame = 0
     let disposed = false
     let observedRoot: HTMLElement | null = null
+    const observed = new Set<Element>()
 
     const pass = (): boolean => {
       const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
@@ -331,24 +348,28 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const origin = sheet.getBoundingClientRect().top / zoom + geometry.marginPx
       const types = new Map<string, unknown>()
       const kinds = new Map<string, BlockKind>()
+      const nodes = new Map<string, unknown>()
       for (const node of editor.children) {
         if (typeof node.id !== "string") continue
         types.set(node.id, node.type)
         kinds.set(node.id, blockKind(node))
+        nodes.set(node.id, node)
       }
 
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
       const inners = new Map<string, HTMLElement>()
       const outerOf = new Map<string, HTMLElement>()
       const ownMargins = new Map<string, number>()
+      const prevOf = new Map<string, unknown>()
       const blocks: MeasuredBlock[] = []
       let previousBottom = origin
+      let previousId: string | undefined
       outers.forEach((outer, index) => {
         const inner = innerElement(outer)
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
         const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
-        applyWordSpacing(inner, zoom)
+        applyWordSpacing(inner, zoom, nodes.get(id))
         const rect = inner.getBoundingClientRect()
         const top = rect.top / zoom
         const bottom = rect.bottom / zoom
@@ -356,8 +377,14 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const breakBefore = chapterBreaks && types.get(id) === "h1"
         const measuredGap = top - previousBottom
         const gapBefore = state && state.before > 0 ? state.naturalGap : measuredGap
-        const marginTop = ownMarginTop(outer, inner, state)
+        // Computed styles are read once per node: an unchanged block keeps its margin until the stylesheet changes (which restarts this effect).
+        const node = nodes.get(id)
+        const prev = previousId === undefined ? undefined : nodes.get(previousId)
+        previousId = id
+        const cached = state && node !== undefined && state.node === node && state.prev === prev
+        const marginTop = cached ? state.ownMarginTop : ownMarginTop(outer, inner, state)
         ownMargins.set(id, marginTop)
+        prevOf.set(id, prev)
         blocks.push({
           id,
           kind,
@@ -375,12 +402,23 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const hints = engineHints(editor.children, engineLayoutStore(editor).getState())
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
+      const freshLines = new Map<string, NonNullable<Applied["lines"]>>()
       const layout = paginate(blocks, { contentHeight: geometry.contentHeightPx, jump: geometry.jumpPx }, (id) => {
         if (!lineCache.has(id)) {
           const inner = inners.get(id)
           const outer = outerOf.get(id)
           const read = isRowKind(kinds.get(id) ?? "keep") ? readRowBottoms : readLineBottoms
-          lineCache.set(id, inner && outer ? read(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
+          const height = heights.get(id) ?? 0
+          const state = outer ? applied.get(outer) : undefined
+          const width = inner?.offsetWidth ?? 0
+          const node = nodes.get(id)
+          // Lines only move when the block's text, width or height does.
+          if (state?.lines && state.node === node && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) lineCache.set(id, state.lines.bottoms)
+          else {
+            const bottoms = inner && outer ? read(inner, zoom, height, state?.splits ?? []) : undefined
+            lineCache.set(id, bottoms)
+            freshLines.set(id, { width, height, bottoms })
+          }
         }
         return lineCache.get(id)
       }, 0, (id) => hints.get(id))
@@ -430,6 +468,9 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           fill: placement.fill,
           naturalGap: previous && previous.before > 0 ? previous.naturalGap : block.gapBefore,
           ownMarginTop: ownMargins.get(block.id) ?? 0,
+          node: nodes.get(block.id),
+          prev: prevOf.get(block.id),
+          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) ? previous?.lines : undefined),
         })
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
@@ -443,9 +484,20 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         mutations.disconnect()
         mutations.observe(root, { childList: true })
       }
-      resizes.disconnect()
-      resizes.observe(sheet)
-      for (const outer of outers) resizes.observe(outer)
+      // Observe only what is new: a fresh observe() reports at once, which would start another pass, forever.
+      const present = new Set<Element>(outers)
+      for (const element of observed) {
+        if (!present.has(element)) {
+          resizes.unobserve(element)
+          observed.delete(element)
+        }
+      }
+      for (const outer of outers) {
+        if (!observed.has(outer)) {
+          resizes.observe(outer)
+          observed.add(outer)
+        }
+      }
       return changed
     }
 
@@ -459,6 +511,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       if (!frame && !disposed) frame = requestAnimationFrame(run)
     }
     const resizes = new ResizeObserver(schedule)
+    resizes.observe(sheet)
     const mutations = new MutationObserver(schedule)
     const stopEngine = engineLayoutStore(editor).subscribe(schedule)
     schedule()
