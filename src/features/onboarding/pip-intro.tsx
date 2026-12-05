@@ -2,14 +2,13 @@ import { motion, useReducedMotion } from 'motion/react';
 
 import { cn } from '@/lib/utils';
 
-export type ChipiPose = 'seed' | 'sprout' | 'idle' | 'wave' | 'happy';
+export type PipPose = 'seed' | 'sprout' | 'idle' | 'wave' | 'happy';
 
 /**
- * Chipi, the welcome flow's host. GUESS: Chipi is the leaf mascot the tour
- * calls Pip (same artwork), so this reuses that leaf and adds a growing-up
+ * Pip, the welcome flow's host: the tour's leaf mascot (same artwork) with a growing-up
  * entrance: a seed, a stem that draws itself, the leaf unfurling, eyes opening.
  */
-export function Chipi({ pose = 'idle', look = 0, className }: { pose?: ChipiPose; look?: number; className?: string }) {
+export function Pip({ pose = 'idle', look = 0, className }: { pose?: PipPose; look?: number; className?: string }) {
   const still = useReducedMotion();
   const grown = pose !== 'seed' && pose !== 'sprout';
   const happy = pose === 'happy';

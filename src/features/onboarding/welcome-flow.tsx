@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { useThemeStore } from '@/lib/theme-store';
 import { hasWindowMaterial, useWindowLook, type WindowMaterial } from '@/lib/window-look';
 
-import { Chipi, type ChipiPose } from './chipi';
+import { Pip, type PipPose } from './pip-intro';
 
 /** Whether the first-run welcome has been completed (or skipped). */
 export const useWelcomeStore = create<{ done: boolean; finish: () => void }>()(
@@ -69,14 +69,14 @@ function Choice({ selected, label, hint, onSelect, children }: { selected: boole
 }
 
 const COPY: Record<Step, { title: string; line: string }> = {
-  hello: { title: 'Hi, I’m Chipi.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
+  hello: { title: 'Hi, I’m Pip.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
   theme: { title: 'How should it look?', line: 'Light, dark, or whatever your Mac is doing. You can change it any time.' },
   window: { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' },
   ready: { title: 'All set.', line: 'Everything is in the menu if you change your mind. Shall we write something?' },
 };
 
 /**
- * First-run welcome in the launcher window: Chipi grows up, introduces itself,
+ * First-run welcome in the launcher window: Pip grows up, introduces itself,
  * and asks for the look (theme) and the window material (translucent or
  * opaque). Choices apply live and persist (`theme-store`, `window-look`).
  * GUESSES: the steps, the copy, and that paper size, typeface and telemetry are
@@ -87,7 +87,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
   const material = hasWindowMaterial();
   const steps: Step[] = material ? ['hello', 'theme', 'window', 'ready'] : ['hello', 'theme', 'ready'];
   const [index, setIndex] = useState(0);
-  const [pose, setPose] = useState<ChipiPose>('seed');
+  const [pose, setPose] = useState<PipPose>('seed');
   const step = steps[index] ?? 'hello';
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
@@ -114,7 +114,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
   return (
     <main className="relative flex h-screen cursor-default select-none flex-col items-center overflow-hidden px-10 pb-7 pt-14 text-foreground">
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
-      <Chipi pose={last && index > 0 ? 'happy' : pose} look={lookAt} className="h-[132px] w-[132px] shrink-0" />
+      <Pip pose={last && index > 0 ? 'happy' : pose} look={lookAt} className="h-[132px] w-[132px] shrink-0" />
       <div className="mt-3 flex min-h-0 w-full flex-1 flex-col items-center">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -160,7 +160,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
       </div>
       {last ? (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.4, ease }} className="absolute inset-x-0 bottom-6 flex justify-center gap-2">
-          <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Chipi</button>
+          <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
           <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-[13px] font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
         </motion.div>
       ) : null}
