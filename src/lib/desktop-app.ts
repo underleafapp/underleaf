@@ -21,6 +21,8 @@ export interface DesktopApp {
     png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
     pageCount(): Promise<number>
   }
+  /** Sizes the window: a small fixed launcher for the home screen, the resizable editor window otherwise (the Tauri app). */
+  setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

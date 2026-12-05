@@ -15,7 +15,9 @@ The plan it belongs to is `docs/tauri-typst-plan.md`.
 | `src-tauri/src/updater.rs` | `underleaf update`, then the app archive from the GitHub release, checked against `SHA256SUMS` |
 | `static/index.html` | The "Opening Underleaf…" page shown until the engine serves |
 
-The page may call three commands, `set_title`, `restart_to_update` and
+The home screen is a small fixed launcher window (`set_window_mode`, called by `src/features/local/local-launcher.tsx`); opening a document restores the resizable editor window.
+
+The page may call four commands, `set_title`, `set_window_mode`, `restart_to_update` and
 `print_document` (`capabilities/default.json`, limited to `http://127.0.0.1`
 and `localhost`). Export calls `printDocument` with the document and its
 figures (Mermaid, drawings, charts and graphs as SVG, built by the page's own

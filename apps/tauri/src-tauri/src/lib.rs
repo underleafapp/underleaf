@@ -22,6 +22,10 @@ use crate::menu::MenuState;
 use crate::updater::{UpdateResult, Updater};
 
 const MAIN: &str = "main";
+/// The home screen's window: small and fixed, like an IDE's welcome window.
+const LAUNCHER_SIZE: (f64, f64) = (860.0, 540.0);
+const EDITOR_SIZE: (f64, f64) = (1280.0, 860.0);
+const EDITOR_MIN: (f64, f64) = (720.0, 480.0);
 
 #[derive(Default)]
 struct App {
@@ -34,6 +38,10 @@ struct App {
     after_load: Option<String>,
     updater: Updater,
     menu: MenuState,
+    /// The editor window's size, kept while the window is a launcher.
+    editor_size: Option<tauri::LogicalSize<f64>>,
+    /// None until the page has chosen; the window starts as a launcher.
+    launcher: Option<bool>,
 }
 
 type State = Mutex<App>;
@@ -72,6 +80,7 @@ fn bridge_script() -> String {
     shell: "tauri",
     platform: "{platform}",
     titlebar: {titlebar},
+    setWindowMode: (mode) => invoke("set_window_mode", {{ mode }}),
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
     typst: {{
@@ -101,6 +110,48 @@ fn bridge_script() -> String {
 #[tauri::command]
 fn set_title(window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
+}
+
+/// The home screen is a small fixed launcher; the editor is the resizable window.
+fn apply_window_mode(app: &AppHandle, launcher: bool) {
+    let Some(w) = window(app) else { return };
+    let scale = w.scale_factor().unwrap_or(1.0);
+    {
+        let mut s = state(app);
+        if s.launcher == Some(launcher) {
+            return;
+        }
+        // Leaving the editor for the launcher: keep its size for the way back.
+        if launcher && s.launcher == Some(false) && !w.is_fullscreen().unwrap_or(false)
+            && let Ok(size) = w.inner_size()
+        {
+            s.editor_size = Some(size.to_logical::<f64>(scale));
+        }
+        s.launcher = Some(launcher);
+    }
+    if launcher {
+        if w.is_fullscreen().unwrap_or(false) {
+            let _ = w.set_fullscreen(false);
+        }
+        let _ = w.unmaximize();
+        let _ = w.set_min_size(None::<tauri::LogicalSize<f64>>);
+        let _ = w.set_resizable(false);
+        let _ = w.set_maximizable(false);
+        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1));
+        let _ = w.center();
+    } else {
+        let size = state(app).editor_size.unwrap_or_else(|| tauri::LogicalSize::new(EDITOR_SIZE.0, EDITOR_SIZE.1));
+        let _ = w.set_resizable(true);
+        let _ = w.set_maximizable(true);
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(EDITOR_MIN.0, EDITOR_MIN.1)));
+        let _ = w.set_size(size);
+        let _ = w.center();
+    }
+}
+
+#[tauri::command]
+fn set_window_mode(app: AppHandle, mode: String) {
+    apply_window_mode(&app, mode == "launcher");
 }
 
 #[tauri::command]
@@ -189,6 +240,7 @@ fn open_document(app: &AppHandle, file: PathBuf) {
     let app = app.clone();
     std::thread::spawn(move || match documents::import_document(&url, &file) {
         Ok(editor) => {
+            apply_window_mode(&app, false);
             navigate(&app, &editor);
             if let Some(w) = window(&app) {
                 let _ = w.unminimize();
@@ -328,8 +380,10 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let download_app = app.clone();
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("Underleaf")
-        .inner_size(1280.0, 860.0)
-        .min_inner_size(720.0, 480.0)
+        .inner_size(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .center()
         .visible(false)
         .disable_drag_drop_handler()
         .initialization_script(bridge_script())
@@ -428,14 +482,14 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::SIZE & !tauri_plugin_window_state::StateFlags::POSITION & !tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
