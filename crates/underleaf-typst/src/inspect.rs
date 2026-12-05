@@ -219,8 +219,12 @@ pub struct PageMap {
 }
 
 /// UTF-16 offset of a byte offset into a literal's value (glyph spans count bytes of the string).
+/// Plain ASCII text (the common case) needs no counting.
 fn value_offset(value: &str, byte: usize) -> usize {
     let mut byte = byte.min(value.len());
+    if value.is_ascii() {
+        return byte;
+    }
     while !value.is_char_boundary(byte) {
         byte -= 1;
     }
@@ -242,6 +246,8 @@ struct MapWalk<'r> {
     rendered: &'r Rendered,
     /// Literal start → index into `rendered.text`.
     literals: HashMap<usize, usize>,
+    /// A span's literal, found once: every glyph of a string shares its span, and looking one up walks the syntax tree.
+    spans: HashMap<typst::syntax::Span, Option<usize>>,
     page: usize,
     starts: HashMap<String, (usize, f64)>,
     ends: HashMap<String, (usize, f64)>,
@@ -285,13 +291,16 @@ impl MapWalk<'_> {
                     for glyph in &text.glyphs {
                         let advance = glyph.x_advance.at(text.size);
                         let (span, offset) = glyph.span;
-                        let mapped = (!span.is_detached())
-                            .then(|| self.rendered.span_range(span))
-                            .flatten()
-                            .and_then(|range| self.literals.get(&range.start).map(|&i| &self.rendered.text[i]));
+                        let found = if span.is_detached() {
+                            None
+                        } else {
+                            let (rendered, literals) = (self.rendered, &self.literals);
+                            *self.spans.entry(span).or_insert_with(|| rendered.span_range(span).and_then(|range| literals.get(&range.start).copied()))
+                        };
+                        let mapped = found.map(|i| &self.rendered.text[i]);
                         if let Some(literal) = mapped {
                             let within = value_offset(&literal.value, offset as usize);
-                            let source_char = literal.value.encode_utf16().nth(within).and_then(|u| char::from_u32(u as u32));
+                            let source_char = literal.value.get(offset as usize..).and_then(|rest| rest.chars().next());
                             let shown = &text.text[glyph.range()];
                             let added_hyphen = matches!(shown, "-" | "\u{ad}" | "\u{2010}") && source_char != Some('-');
                             let point = at(Point::with_x(x));
@@ -343,6 +352,7 @@ pub fn page_map(rendered: &Rendered) -> PageMap {
     let mut walk = MapWalk {
         rendered,
         literals,
+        spans: HashMap::new(),
         page: 0,
         starts: HashMap::new(),
         ends: HashMap::new(),

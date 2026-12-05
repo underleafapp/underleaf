@@ -23,6 +23,7 @@ fn main() {
     let t = Instant::now();
     let r = session.update(&doc).unwrap();
     let pages = inspect::page_map(r).page_count;
+    if std::env::var("DUMP_MAP").is_ok() { std::fs::write(std::env::var("DUMP_MAP").unwrap(), serde_json::to_string(&inspect::page_map(r)).unwrap()).unwrap(); }
     println!("first layout: {:.1} ms, {pages} pages", t.elapsed().as_secs_f64() * 1e3);
     let mut times = vec![];
     for i in 0..60 {
@@ -33,9 +34,18 @@ fn main() {
         let s = unsafe { &mut *hit.expect("a long paragraph") };
         s.insert(s.len() / 2, if i % 2 == 0 { 'x' } else { 'y' });
         let t = Instant::now();
+        let src = underleaf_typst::source(&doc, &session.resources);
+        let t_src = t.elapsed().as_secs_f64() * 1e3;
+        let t1 = Instant::now();
         let r = session.update(&doc).unwrap();
+        let t_upd = t1.elapsed().as_secs_f64() * 1e3;
+        let t2 = Instant::now();
         let map = inspect::page_map(r);
+        let t_map = t2.elapsed().as_secs_f64() * 1e3;
+        let t3 = Instant::now();
         let _ = serde_json::to_string(&map).unwrap();
+        let t_json = t3.elapsed().as_secs_f64() * 1e3;
+        if i % 20 == 19 { println!("breakdown: convert {t_src:.1} ms (src {} KB), update {t_upd:.1} ms, page_map {t_map:.1} ms, json {t_json:.1} ms", src.len() / 1024); }
         times.push(t.elapsed().as_secs_f64() * 1e3);
     }
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
