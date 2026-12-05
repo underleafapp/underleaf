@@ -23,7 +23,7 @@ use crate::updater::{UpdateResult, Updater};
 
 const MAIN: &str = "main";
 /// The home screen's window: small and fixed, like an IDE's welcome window.
-const LAUNCHER_SIZE: (f64, f64) = (860.0, 540.0);
+const LAUNCHER_SIZE: (f64, f64) = (880.0, 540.0);
 const EDITOR_SIZE: (f64, f64) = (1280.0, 860.0);
 const EDITOR_MIN: (f64, f64) = (720.0, 480.0);
 
@@ -137,16 +137,38 @@ fn apply_window_mode(app: &AppHandle, launcher: bool) {
         let _ = w.set_min_size(None::<tauri::LogicalSize<f64>>);
         let _ = w.set_resizable(false);
         let _ = w.set_maximizable(false);
+        let _ = w.set_minimizable(false);
         let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1));
         let _ = w.center();
     } else {
         let size = state(app).editor_size.unwrap_or_else(|| tauri::LogicalSize::new(EDITOR_SIZE.0, EDITOR_SIZE.1));
         let _ = w.set_resizable(true);
         let _ = w.set_maximizable(true);
+        let _ = w.set_minimizable(true);
         let _ = w.set_min_size(Some(tauri::LogicalSize::new(EDITOR_MIN.0, EDITOR_MIN.1)));
         let _ = w.set_size(size);
         let _ = w.center();
     }
+    paint_window(app, launcher);
+}
+
+/// The launcher is a translucent sidebar material on macOS (the page leaves its
+/// left pane clear); the editor is opaque. Needs the window to be transparent.
+fn paint_window(app: &AppHandle, launcher: bool) {
+    let Some(w) = window(app) else { return };
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::window::{Effect, EffectState, EffectsBuilder};
+        if launcher {
+            let _ = w.set_effects(EffectsBuilder::new().effect(Effect::Sidebar).state(EffectState::Active).build());
+            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+            return;
+        }
+        let _ = w.set_effects(None::<tauri::utils::config::WindowEffectsConfig>);
+    }
+    let _ = launcher;
+    let theme = w.theme().unwrap_or(Theme::Light);
+    let _ = w.set_background_color(Some(background(theme)));
 }
 
 #[tauri::command]
@@ -429,6 +451,13 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 return;
             }
             let app = window.app_handle();
+            // The window's size follows the page, however it was reached (a full load never runs the page's own cleanup).
+            if let Ok(url) = window.url()
+                && is_local(&url)
+                && url.scheme() == "http"
+            {
+                apply_window_mode(app, url.path() == "/");
+            }
             let fullscreen = window.is_fullscreen().unwrap_or(false);
             let _ = window.eval(format!("document.documentElement.classList.toggle('mac-fullscreen', {fullscreen})"));
             let (after, ready) = {
@@ -448,11 +477,13 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
+            .transparent(true)
             .traffic_light_position(tauri::LogicalPosition::new(18.0, 18.0));
     }
     let theme = app.get_webview_window(MAIN).and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
     builder = builder.background_color(background(theme));
     let window = builder.build()?;
+    paint_window(app, true);
     window.show()?;
     Ok(window)
 }
@@ -523,7 +554,10 @@ pub fn run() {
         }
         RunEvent::WindowEvent { event: WindowEvent::ThemeChanged(theme), label, .. } if label == MAIN => {
             if let Some(w) = window(app) {
-                let _ = w.set_background_color(Some(background(theme)));
+                let launcher = state(app).launcher == Some(true);
+                if !(cfg!(target_os = "macos") && launcher) {
+                    let _ = w.set_background_color(Some(background(theme)));
+                }
             }
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]

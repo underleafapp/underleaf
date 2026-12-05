@@ -877,3 +877,15 @@ span[data-dynamic-variable] {
     outline: 2px solid currentColor !important;
   }
 }
+
+/* The desktop app's home screen is a launcher window. On macOS the window is a
+   translucent sidebar material, so the page leaves the root clear and the left
+   pane paints nothing (`local-launcher.tsx`). */
+html.launcher-window {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html.mac-app.launcher-window,
+html.mac-app.launcher-window body {
+  background: transparent;
+}

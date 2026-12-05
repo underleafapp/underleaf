@@ -13,6 +13,7 @@ import { DocumentCard, DocumentRow, type DocumentActions } from "./local-documen
 import { NewDocumentButton } from "./new-document-button"
 import { LocalLauncher } from "./local-launcher"
 import { desktopApp } from "@/lib/desktop-app"
+import { localTelemetry } from "@/lib/product-mode"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
@@ -131,6 +132,7 @@ export function LocalHome() {
   if (launcher) {
     return (
       <LocalLauncher
+        version={localTelemetry()?.version}
         trashView={trashView} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor}
         onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
