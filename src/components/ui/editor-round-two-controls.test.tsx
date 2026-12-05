@@ -21,7 +21,8 @@ function setup(value: any[], plugins: any[], readOnly = false) {
 it('B62: choosing a date commits and closes the calendar', async () => {
   const editor = setup([{ id: 'p', type: 'p', children: [{ id: 'date', type: 'date', date: '2026-10-02', children: [{ text: '' }] }] }], DateKit)
   await userEvent.click(screen.getByRole('button'))
-  const day = await screen.findByRole('gridcell', { name: '6', exact: true })
+  // The calendar is loaded on first open; under a full parallel run that can take more than the default second.
+  const day = await screen.findByRole('gridcell', { name: '6', exact: true }, { timeout: 10_000 })
   await userEvent.click(day)
   expect(editor.children[0].children[1]).toMatchObject({ type: 'date', date: '2026-10-06' })
   expect(screen.queryByRole('dialog')).toBeNull()
