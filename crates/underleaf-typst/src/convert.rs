@@ -1,0 +1,1469 @@
+//! An Underleaf V2 document (Plate value plus publishing settings) as Typst
+//! source. Text goes in as Typst string literals, so nothing a person types
+//! can be read as markup. Every block with an id gets a label `<b-…>` so
+//! cross-references, and later the editor, can find it in the laid-out frames.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+
+use base64::Engine as _;
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::theme::{Theme, is_hex, mix};
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Diagnostic {
+    pub code: String,
+    pub severity: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
+}
+
+impl Diagnostic {
+    fn new(code: &str, severity: &str, message: impl Into<String>, node_id: Option<&str>) -> Self {
+        Diagnostic { code: code.into(), severity: severity.into(), message: message.into(), node_id: node_id.map(String::from) }
+    }
+}
+
+/// A math formula's place in the generated source, so a formula Typst rejects
+/// can be swapped for its LaTeX text without failing the whole document.
+#[derive(Debug, Clone)]
+pub struct MathSpan {
+    pub range: std::ops::Range<usize>,
+    pub tex: String,
+    pub block: bool,
+    pub node_id: Option<String>,
+}
+
+/// What the caller supplies besides the document.
+#[derive(Default)]
+pub struct Resources {
+    /// Rendered figures by node id (Mermaid, drawings, charts, plots): SVG text.
+    pub figures: HashMap<String, String>,
+    /// Image bytes by URL, for anything that is not a data URL.
+    pub images: HashMap<String, Vec<u8>>,
+}
+
+pub struct Converted {
+    pub source: String,
+    pub files: Vec<(String, Vec<u8>)>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub math: Vec<MathSpan>,
+}
+
+/// A Typst string literal.
+pub fn lit(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => {}
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A label name Typst accepts, from a node id.
+pub fn label_name(id: &str) -> String {
+    let safe: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    format!("b-{safe}")
+}
+
+fn color(value: &str) -> String {
+    format!("rgb({})", lit(value))
+}
+
+fn str_of<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
+    node.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn node_type(node: &Value) -> &str {
+    node.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+fn children(node: &Value) -> &[Value] {
+    node.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn is_text(node: &Value) -> bool {
+    node.get("text").is_some_and(Value::is_string)
+}
+
+const INLINE_TYPES: &[&str] =
+    &["a", "inline_equation", "footnoteReference", "footnoteInput", "date", "ref", "cite", "mention", "kbd"];
+
+fn is_inline(node: &Value) -> bool {
+    is_text(node) || INLINE_TYPES.contains(&node_type(node))
+}
+
+/// Plain text of a subtree.
+pub fn plain_text(node: &Value) -> String {
+    if let Some(t) = node.get("text").and_then(Value::as_str) {
+        return t.to_string();
+    }
+    children(node).iter().map(plain_text).collect()
+}
+
+fn list_kind(style: &str) -> Option<(&'static str, Option<&'static str>)> {
+    // (list | enum | todo, numbering pattern)
+    Some(match style {
+        "disc" | "circle" | "square" => ("list", None),
+        "todo" => ("todo", None),
+        "decimal" => ("enum", Some("1.")),
+        "lower-alpha" => ("enum", Some("a.")),
+        "upper-alpha" => ("enum", Some("A.")),
+        "lower-roman" => ("enum", Some("i.")),
+        "upper-roman" => ("enum", Some("I.")),
+        _ => return None,
+    })
+}
+
+fn list_style(node: &Value) -> Option<&str> {
+    let t = node_type(node);
+    if t != "p" && !t.starts_with('h') && t != "blockquote" {
+        return None;
+    }
+    let style = node.get("listStyleType").and_then(Value::as_str)?;
+    list_kind(style).map(|_| style)
+}
+
+fn indent(node: &Value) -> usize {
+    node.get("indent").and_then(Value::as_u64).unwrap_or(1).max(1) as usize
+}
+
+/// A width such as "60%", 320 (px) or "320px" as a Typst length.
+fn width(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::Number(n) => n.as_f64().filter(|v| *v > 0.0).map(|v| format!("{:.2}pt", v * 0.75)),
+        Value::String(s) => {
+            let s = s.trim();
+            if let Some(p) = s.strip_suffix('%') {
+                p.trim().parse::<f64>().ok().filter(|v| *v > 0.0).map(|v| format!("{}%", v.min(100.0)))
+            } else {
+                s.trim_end_matches("px").trim().parse::<f64>().ok().filter(|v| *v > 0.0).map(|v| format!("{:.2}pt", v * 0.75))
+            }
+        }
+        _ => None,
+    }
+}
+
+fn align_of(node: &Value) -> Option<&'static str> {
+    match node.get("align").and_then(Value::as_str)? {
+        "center" => Some("center"),
+        "right" | "end" => Some("right"),
+        "left" | "start" => Some("left"),
+        _ => None,
+    }
+}
+
+fn data_url(url: &str) -> Option<(Vec<u8>, &'static str)> {
+    let rest = url.strip_prefix("data:")?;
+    let (meta, payload) = rest.split_once(',')?;
+    let mime = meta.split(';').next().unwrap_or("").to_ascii_lowercase();
+    let ext = match mime.as_str() {
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/svg+xml" => "svg",
+        "image/webp" => "webp",
+        _ => return None,
+    };
+    let bytes = if meta.ends_with(";base64") {
+        base64::engine::general_purpose::STANDARD.decode(payload.trim()).ok()?
+    } else {
+        percent_decode(payload)
+    };
+    Some((bytes, ext))
+}
+
+fn percent_decode(s: &str) -> Vec<u8> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    out
+}
+
+fn sniff(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG") {
+        Some("png")
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF8") {
+        Some("gif")
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else if bytes.iter().take(512).copied().collect::<Vec<_>>().windows(4).any(|w| w == b"<svg") {
+        Some("svg")
+    } else {
+        None
+    }
+}
+
+/// Greek letters and symbols that read as a function call when a bracket
+/// follows them directly (`alpha(x)`, `dot.op(x)`): those need a space.
+const MATH_SYMBOLS: &[&str] = &[
+    "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi",
+    "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon",
+    "Phi", "Psi", "Omega", "infinity", "partial", "nabla", "dots", "ell", "emptyset", "forall", "exists", "dif", "sum", "product",
+    "integral",
+];
+
+/// LaTeX math as Typst math, or None when it cannot be converted.
+pub fn tex_to_typst(tex: &str) -> Option<String> {
+    let converted = tex2typst_rs::tex2typst(tex).ok()?;
+    let converted = converted.trim();
+    if converted.is_empty() {
+        return None;
+    }
+    let chars: Vec<char> = converted.chars().collect();
+    let mut out = String::with_capacity(converted.len() + 8);
+    let mut i = 0;
+    let mut in_string = false;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' && (i == 0 || chars[i - 1] != '\\') {
+            in_string = !in_string;
+        }
+        if !in_string && c.is_ascii_alphabetic() && (i == 0 || !(chars[i - 1].is_ascii_alphanumeric() || chars[i - 1] == '.')) {
+            let start = i;
+            while i < chars.len() && (chars[i].is_ascii_alphabetic() || (chars[i] == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_alphabetic())) {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            out.push_str(&word);
+            if i < chars.len() && chars[i] == '(' && (word.contains('.') || MATH_SYMBOLS.contains(&word.as_str())) {
+                out.push(' ');
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    Some(out)
+}
+
+struct Converter<'a> {
+    theme: &'a Theme,
+    publishing: &'a Value,
+    resources: &'a Resources,
+    out: String,
+    files: Vec<(String, Vec<u8>)>,
+    diagnostics: Vec<Diagnostic>,
+    math: Vec<MathSpan>,
+    footnotes: HashMap<String, &'a Value>,
+    /// Ids that a `ref` may point at, and what they are.
+    targets: HashMap<String, &'static str>,
+    citation_keys: HashSet<String>,
+    has_bibliography: bool,
+    bibliography_done: bool,
+    image_count: usize,
+    equation_numbering: bool,
+}
+
+impl<'a> Converter<'a> {
+    fn diag(&mut self, code: &str, message: impl Into<String>, node: Option<&Value>) {
+        let id = node.and_then(|n| str_of(n, "id")).map(String::from);
+        self.diagnostics.push(Diagnostic::new(code, "warning", message, id.as_deref()));
+    }
+
+    fn label(&self, node: &Value) -> String {
+        str_of(node, "id").map(|id| format!(" <{}>", label_name(id))).unwrap_or_default()
+    }
+
+    // ---- inline ----------------------------------------------------------
+
+    fn text_leaf(&self, node: &Value) -> String {
+        let text = node.get("text").and_then(Value::as_str).unwrap_or("");
+        if text.is_empty() {
+            return String::new();
+        }
+        let flag = |k: &str| node.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let mut parts = vec![];
+        for (i, piece) in text.split('\n').enumerate() {
+            if i > 0 {
+                parts.push("linebreak()".to_string());
+            }
+            if !piece.is_empty() {
+                parts.push(if flag("code") { format!("raw({})", lit(piece)) } else { lit(piece) });
+            }
+        }
+        let mut expr = if parts.len() == 1 { parts.remove(0) } else { format!("[{}]", parts.iter().map(|p| format!("#{p}")).collect::<String>()) };
+        if flag("subscript") {
+            expr = format!("sub({expr})");
+        }
+        if flag("superscript") {
+            expr = format!("super({expr})");
+        }
+        if flag("kbd") {
+            expr = format!("box(stroke: 0.5pt + {}, radius: 1.5pt, inset: (x: 0.25em), outset: (y: 0.15em), text(font: {}, size: 0.82em, {expr}))", color(self.theme.surface.rule), lit(self.theme.mono_family));
+        }
+        if flag("bold") {
+            expr = format!("strong({expr})");
+        }
+        if flag("italic") {
+            expr = format!("emph({expr})");
+        }
+        if flag("underline") {
+            expr = format!("underline({expr})");
+        }
+        if flag("strikethrough") {
+            expr = format!("strike({expr})");
+        }
+        if flag("highlight") {
+            expr = format!("highlight(fill: {}, {expr})", color(self.theme.surface.mark));
+        }
+        if let Some(c) = str_of(node, "color").filter(|c| is_hex(c)) {
+            expr = format!("text(fill: {}, {expr})", color(c));
+        }
+        if let Some(c) = str_of(node, "backgroundColor").filter(|c| is_hex(c)) {
+            expr = format!("highlight(fill: {}, {expr})", color(c));
+        }
+        format!("#{expr}")
+    }
+
+    fn inline_math(&mut self, tex: &str, node: &Value) {
+        match tex_to_typst(tex) {
+            Some(m) => {
+                let start = self.out.len();
+                write!(self.out, "${m}$").ok();
+                self.math.push(MathSpan { range: start..self.out.len(), tex: tex.into(), block: false, node_id: str_of(node, "id").map(String::from) });
+            }
+            _ => {
+                self.diag("math-unsupported", format!("This formula could not be converted and prints as LaTeX: {tex}"), Some(node));
+                write!(self.out, "#raw({})", lit(tex)).ok();
+            }
+        }
+    }
+
+    fn inlines(&mut self, nodes: &'a [Value]) {
+        for node in nodes {
+            self.inline(node);
+        }
+    }
+
+    fn inline(&mut self, node: &'a Value) {
+        if is_text(node) {
+            let t = self.text_leaf(node);
+            self.out.push_str(&t);
+            return;
+        }
+        match node_type(node) {
+            "a" => {
+                let url = str_of(node, "url").or_else(|| str_of(node, "href")).unwrap_or("");
+                if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+                    write!(self.out, "#link({})[#text(fill: {})[", lit(url), color(&self.theme.accent)).ok();
+                    self.inlines(children(node));
+                    self.out.push_str("]]");
+                } else {
+                    self.inlines(children(node));
+                }
+            }
+            "inline_equation" => {
+                let tex = node.get("texExpression").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                if !tex.is_empty() {
+                    self.inline_math(&tex, node);
+                }
+            }
+            "footnoteReference" => {
+                let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+                if let Some(def) = self.footnotes.get(&id).copied() {
+                    self.out.push_str("#footnote[");
+                    let blocks = children(def);
+                    for (i, b) in blocks.iter().enumerate() {
+                        if i > 0 {
+                            self.out.push_str("#parbreak()");
+                        }
+                        if is_inline(b) { self.inline(b) } else { self.inlines(children(b)) }
+                    }
+                    self.out.push(']');
+                } else {
+                    self.diag("footnote-missing", format!("Footnote [^{id}] has no text."), Some(node));
+                }
+            }
+            "date" => {
+                let text = str_of(node, "rawDate").or_else(|| str_of(node, "date")).unwrap_or("");
+                self.out.push_str(&format!("#{}", lit(text)));
+            }
+            "ref" => self.reference(node),
+            "cite" => self.cite(node),
+            "mention" => {
+                let text = str_of(node, "value").unwrap_or("");
+                self.out.push_str(&format!("#{}", lit(&format!("@{text}"))));
+            }
+            _ => {
+                self.inlines(children(node));
+            }
+        }
+    }
+
+    fn reference(&mut self, node: &Value) {
+        let target = str_of(node, "target").unwrap_or("");
+        let form = str_of(node, "form").unwrap_or("full");
+        match self.targets.get(target) {
+            Some(_) if form == "page" => {
+                write!(self.out, "#context counter(page).at(<{}>).first()", label_name(target)).ok();
+            }
+            Some(_) if form == "number" => {
+                write!(self.out, "#ref(<{}>, supplement: none)", label_name(target)).ok();
+            }
+            Some(_) => {
+                write!(self.out, "#ref(<{}>)", label_name(target)).ok();
+            }
+            None => {
+                self.diag("reference-missing-target", format!("The cross-reference to {target} points at nothing numbered."), Some(node));
+                self.out.push_str("#\"??\"");
+            }
+        }
+    }
+
+    fn cite(&mut self, node: &Value) {
+        let keys: Vec<&str> = node.get("keys").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let locator = str_of(node, "locator");
+        let prose = str_of(node, "form") == Some("prose");
+        for (i, key) in keys.iter().enumerate() {
+            if !self.has_bibliography || !self.citation_keys.contains(*key) {
+                self.diag("citation-missing-entry", format!("No bibliography entry has the key {key}."), Some(node));
+                write!(self.out, "#{}", lit(&format!("[{key}]"))).ok();
+                continue;
+            }
+            write!(self.out, "#cite(label({})", lit(key)).ok();
+            if let Some(l) = locator.filter(|_| i == keys.len() - 1) {
+                write!(self.out, ", supplement: {}", lit(l)).ok();
+            }
+            if prose {
+                self.out.push_str(", form: \"prose\"");
+            }
+            self.out.push(')');
+        }
+    }
+
+    /// Inline content of a block: its children, or for a block that holds
+    /// blocks, those blocks' text joined.
+    fn block_inlines(&mut self, node: &'a Value) {
+        let kids = children(node);
+        if kids.iter().all(is_inline) {
+            self.inlines(kids);
+        } else {
+            for (i, k) in kids.iter().enumerate() {
+                if i > 0 {
+                    self.out.push_str("#linebreak()");
+                }
+                if is_inline(k) { self.inline(k) } else { self.block_inlines(k) }
+            }
+        }
+    }
+
+    fn is_empty_text(node: &Value) -> bool {
+        children(node).iter().all(|c| is_text(c) && c.get("text").and_then(Value::as_str).unwrap_or("").is_empty())
+    }
+
+    // ---- blocks ----------------------------------------------------------
+
+    fn blocks(&mut self, nodes: &'a [Value]) {
+        let mut i = 0;
+        while i < nodes.len() {
+            if list_style(&nodes[i]).is_some() {
+                let start = i;
+                while i < nodes.len() && list_style(&nodes[i]).is_some() {
+                    i += 1;
+                }
+                self.list(&nodes[start..i]);
+                continue;
+            }
+            self.block(&nodes[i]);
+            i += 1;
+        }
+    }
+
+    /// A run of list paragraphs (`listStyleType` plus `indent`) as nested Typst lists.
+    fn list(&mut self, items: &'a [Value]) {
+        let base = items.iter().map(indent).min().unwrap_or(1);
+        let mut i = 0;
+        while i < items.len() {
+            // One list: consecutive items at the base level of the same kind, with deeper items nested.
+            let kind = list_kind(list_style(&items[i]).unwrap_or("disc")).unwrap();
+            let start_value = items[i].get("listStart").or(items[i].get("listRestart")).and_then(Value::as_u64);
+            let mut entries: Vec<(usize, usize)> = vec![]; // (item index, end of its nested run)
+            while i < items.len() {
+                let item = &items[i];
+                if indent(item) > base {
+                    i += 1;
+                    continue;
+                }
+                let k = list_kind(list_style(item).unwrap_or("disc")).unwrap();
+                if k != kind || (!entries.is_empty() && item.get("listRestart").is_some()) {
+                    break;
+                }
+                let mut end = i + 1;
+                while end < items.len() && indent(&items[end]) > base {
+                    end += 1;
+                }
+                entries.push((i, end));
+                i = end;
+            }
+            if entries.is_empty() {
+                // Only deeper items (a list that starts indented): lay them out one level up.
+                let mut end = i;
+                while end < items.len() && indent(&items[end]) > base {
+                    end += 1;
+                }
+                self.list(&items[i..end]);
+                i = end.max(i + 1);
+                continue;
+            }
+            match kind.0 {
+                "enum" => {
+                    write!(self.out, "#enum(numbering: {}, start: {}, tight: true", lit(kind.1.unwrap_or("1.")), start_value.unwrap_or(1)).ok();
+                }
+                "todo" => self.out.push_str("#list(marker: none, body-indent: 0pt, tight: true"),
+                _ => {
+                    let marker = match list_style(&items[entries[0].0]) {
+                        Some("circle") => "◦",
+                        Some("square") => "▪",
+                        _ => "•",
+                    };
+                    write!(self.out, "#list(marker: [#{}], tight: true", lit(marker)).ok();
+                }
+            }
+            for (idx, end) in entries {
+                let item = &items[idx];
+                self.out.push_str(", [");
+                if kind.0 == "todo" {
+                    let checked = item.get("checked").and_then(Value::as_bool).unwrap_or(false);
+                    write!(
+                        self.out,
+                        "#box(width: 0.75em, height: 0.75em, stroke: 0.6pt + {}, radius: 1.5pt, fill: {}, baseline: 0.05em)#h(0.5em)",
+                        color(self.theme.surface.ink),
+                        if checked { color(&self.theme.accent) } else { "none".into() }
+                    )
+                    .ok();
+                }
+                self.block_inlines(item);
+                if end > idx + 1 {
+                    self.out.push('\n');
+                    self.list(&items[idx + 1..end]);
+                }
+                self.out.push(']');
+            }
+            self.out.push_str(")\n");
+        }
+    }
+
+    fn paragraph(&mut self, node: &'a Value) {
+        let mut wrap: Vec<String> = vec![];
+        if let Some(size) = node.get("fontSize").and_then(Value::as_f64).filter(|s| *s > 0.0) {
+            wrap.push(format!("set text(size: {size}pt)"));
+        }
+        if let Some(family) = str_of(node, "fontFamily").and_then(|f| crate::theme::font_family(f).or(Some(f).filter(|f| f.contains(' ')))) {
+            wrap.push(format!("set text(font: {})", lit(family)));
+        }
+        let align = align_of(node);
+        if str_of(node, "align") == Some("justify") {
+            wrap.push("set par(justify: true)".into());
+        }
+        let pad = node.get("indent").and_then(Value::as_u64).filter(|n| *n > 0);
+        let label = self.label(node);
+        let open = !wrap.is_empty() || align.is_some() || pad.is_some();
+        if open {
+            self.out.push_str("#block(width: 100%)[");
+            for w in &wrap {
+                write!(self.out, "#{w}\n").ok();
+            }
+            if let Some(a) = align {
+                write!(self.out, "#set align({a})\n").ok();
+            }
+        }
+        if let Some(n) = pad {
+            write!(self.out, "#pad(left: {}em)[", n as f64 * 1.5).ok();
+        }
+        if Self::is_empty_text(node) {
+            // An empty paragraph still takes a line, as in the editor.
+            self.out.push_str("#box(height: 1em)");
+        } else {
+            self.block_inlines(node);
+        }
+        if pad.is_some() {
+            self.out.push(']');
+        }
+        if open {
+            self.out.push(']');
+        }
+        self.out.push_str(&label);
+        self.out.push_str("\n\n");
+    }
+
+    fn block(&mut self, node: &'a Value) {
+        if is_inline(node) {
+            self.inline(node);
+            self.out.push_str("\n\n");
+            return;
+        }
+        let t = node_type(node);
+        match t {
+            "p" | "lic" | "li" => self.paragraph(node),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                let level = t[1..].parse::<u8>().unwrap_or(1);
+                write!(self.out, "#heading(level: {level})[").ok();
+                self.block_inlines(node);
+                write!(self.out, "]{}\n\n", self.label(node)).ok();
+            }
+            "blockquote" => {
+                write!(
+                    self.out,
+                    "#block(stroke: (left: 2pt + {}), inset: (left: 1em, y: 0.1em), above: 0.9em, below: 0.9em)[#set text(fill: {})\n",
+                    color(self.theme.surface.rule),
+                    color(self.theme.surface.muted)
+                )
+                .ok();
+                if children(node).iter().all(is_inline) { self.block_inlines(node) } else { self.blocks(children(node)) }
+                write!(self.out, "]{}\n\n", self.label(node)).ok();
+            }
+            "hr" => self.rule(node),
+            "pagebreak" => self.out.push_str("#pagebreak(weak: true)\n\n"),
+            "code_block" => {
+                let code: Vec<String> = children(node).iter().map(plain_text).collect();
+                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text");
+                write!(
+                    self.out,
+                    "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[#raw(block: true{}, {})]{}\n\n",
+                    color(self.theme.surface.fill),
+                    color(self.theme.surface.rule),
+                    self.theme.radius,
+                    lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default(),
+                    lit(&code.join("\n")),
+                    self.label(node)
+                )
+                .ok();
+            }
+            "table" => self.table(node),
+            "equation" => {
+                let tex = node.get("texExpression").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                if tex.is_empty() {
+                    return;
+                }
+                match tex_to_typst(&tex) {
+                    Some(m) => {
+                        let start = self.out.len();
+                        write!(self.out, "$ {m} $").ok();
+                        self.math.push(MathSpan { range: start..self.out.len(), tex, block: true, node_id: str_of(node, "id").map(String::from) });
+                        write!(self.out, "{}\n\n", self.label(node)).ok();
+                    }
+                    _ => {
+                        self.diag("math-unsupported", format!("This formula could not be converted and prints as LaTeX: {tex}"), Some(node));
+                        write!(self.out, "#align(center, raw({}))\n\n", lit(&tex)).ok();
+                    }
+                }
+            }
+            "callout" => self.callout(node),
+            "toc" => {
+                let title = str_of(node, "title").unwrap_or("Contents");
+                write!(self.out, "#outline(title: {}, depth: 3)\n\n", lit(title)).ok();
+            }
+            "img" => self.image(node),
+            "mermaid" | "drawing" | "barchart" | "plot" => self.figure_svg(node),
+            "video" | "audio" | "file" | "media_embed" => {
+                let url = str_of(node, "url").unwrap_or("");
+                let name = str_of(node, "name").or_else(|| str_of(node, "caption")).unwrap_or(url);
+                if url.starts_with("http") {
+                    write!(self.out, "#link({})[#text(fill: {}, {})]\n\n", lit(url), color(&self.theme.accent), lit(name)).ok();
+                } else {
+                    write!(self.out, "#{}\n\n", lit(name)).ok();
+                }
+            }
+            "placeholder" | "footnoteDefinition" => {}
+            "toggle" => {
+                if let Some(title) = str_of(node, "title") {
+                    write!(self.out, "#strong({})\n\n", lit(title)).ok();
+                }
+                if children(node).iter().all(is_inline) { self.paragraph(node) } else { self.blocks(children(node)) }
+            }
+            "column_group" => self.columns(node),
+            "column" => self.blocks(children(node)),
+            "bibliography" => self.bibliography(node),
+            "theorem" => self.theorem(node),
+            "entry" => {
+                self.diag("entry-not-rendered", "Record blocks (entry) are not laid out by the Typst engine yet.", Some(node));
+            }
+            "code_line" => {
+                write!(self.out, "#raw({})\n\n", lit(&plain_text(node))).ok();
+            }
+            _ => {
+                if children(node).iter().all(is_inline) { self.paragraph(node) } else { self.blocks(children(node)) }
+            }
+        }
+    }
+
+    fn rule(&mut self, node: &Value) {
+        let variant = str_of(node, "variant").unwrap_or("solid");
+        let c = match str_of(node, "color") {
+            Some("ink") => self.theme.surface.ink.to_string(),
+            Some("accent") => self.theme.accent.clone(),
+            _ => self.theme.surface.rule.to_string(),
+        };
+        let length = if str_of(node, "width") == Some("short") { "30%" } else { "100%" };
+        let stroke = |w: &str, dash: Option<&str>| match dash {
+            Some(d) => format!("(paint: {}, thickness: {w}, dash: {})", color(&c), lit(d)),
+            None => format!("{w} + {}", color(&c)),
+        };
+        let line = match variant {
+            "space" => {
+                self.out.push_str("#v(1.2em)\n\n");
+                return;
+            }
+            "thick" => format!("line(length: {length}, stroke: {})", stroke("1.6pt", None)),
+            "dashed" => format!("line(length: {length}, stroke: {})", stroke("0.8pt", Some("dashed"))),
+            "dotted" => format!("line(length: {length}, stroke: {})", stroke("1pt", Some("dotted"))),
+            "double" => format!("stack(spacing: 1.5pt, line(length: {length}, stroke: {s}), line(length: {length}, stroke: {s}))", s = stroke("0.5pt", None)),
+            _ => format!("line(length: {length}, stroke: {})", stroke("0.6pt", None)),
+        };
+        write!(self.out, "#block(above: 1.2em, below: 1.2em, align(center, {line}))\n\n").ok();
+    }
+
+    fn cell_content(&mut self, cell: &'a Value) {
+        let kids = children(cell);
+        if kids.iter().all(is_inline) {
+            self.inlines(kids);
+        } else {
+            for (i, k) in kids.iter().enumerate() {
+                if i > 0 {
+                    self.out.push_str("#parbreak()");
+                }
+                if list_style(k).is_some() || !matches!(node_type(k), "p" | "lic" | "li") {
+                    self.blocks(std::slice::from_ref(k));
+                } else if let Some(a) = align_of(k) {
+                    write!(self.out, "#align({a})[").ok();
+                    self.block_inlines(k);
+                    self.out.push(']');
+                } else {
+                    self.block_inlines(k);
+                }
+            }
+        }
+    }
+
+    fn table(&mut self, node: &'a Value) {
+        let rows: Vec<&Value> = children(node).iter().filter(|r| matches!(node_type(r), "tr" | "table_row")).collect();
+        if rows.is_empty() {
+            return;
+        }
+        let span = |c: &Value, k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(1).max(1) as usize;
+        let columns = rows.iter().map(|r| children(r).iter().map(|c| span(c, "colSpan")).sum::<usize>()).max().unwrap_or(1).max(1);
+        let header = children(rows[0]).iter().all(|c| matches!(node_type(c), "th" | "table_header_cell"));
+        let sizes: Vec<f64> = node.get("colSizes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).filter(|v| *v > 0.0).collect()).unwrap_or_default();
+        let cols = if sizes.len() == columns { format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", ")) } else { columns.to_string() };
+        let rule = color(self.theme.surface.rule);
+        let ink = color(self.theme.surface.ink);
+        let style = self.theme.tokens.table_style.as_str();
+        let (stroke, fill) = match style {
+            "grid" => (format!("0.5pt + {rule}"), "none".to_string()),
+            "lined" => (format!("(x, y) => (top: if y > 0 {{ 0.5pt + {rule} }}, bottom: 0.5pt + {rule})"), "none".to_string()),
+            "striped" => ("none".to_string(), format!("(x, y) => if calc.odd(y) {{ {} }}", color(&mix(&self.theme.accent_soft, self.theme.surface.bg, 0.4)))),
+            _ => (
+                format!(
+                    "(x, y) => (top: if y == 0 {{ 0.8pt + {ink} }} else if y == 1 and {header} {{ 0.5pt + {ink} }}, bottom: 0.8pt + {ink})"
+                ),
+                "none".to_string(),
+            ),
+        };
+        let caption = node.get("caption").map(|c| match c {
+            Value::String(s) => s.trim().to_string(),
+            Value::Array(a) => a.iter().map(plain_text).collect::<String>().trim().to_string(),
+            _ => String::new(),
+        }).filter(|s| !s.is_empty());
+        let table_align = align_of(node).unwrap_or("center");
+        write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
+        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
+        for (ri, row) in rows.iter().enumerate() {
+            if ri == 0 && header {
+                self.out.push_str(", table.header(");
+            }
+            for (ci, cell) in children(row).iter().enumerate() {
+                if ri == 0 && header && ci > 0 {
+                    self.out.push_str(", ");
+                } else if !(ri == 0 && header) {
+                    self.out.push_str(", ");
+                }
+                let (cs, rs) = (span(cell, "colSpan"), span(cell, "rowSpan"));
+                let is_head = matches!(node_type(cell), "th" | "table_header_cell");
+                let mut args = vec![];
+                if cs > 1 {
+                    args.push(format!("colspan: {cs}"));
+                }
+                if rs > 1 {
+                    args.push(format!("rowspan: {rs}"));
+                }
+                if let Some(a) = align_of(cell) {
+                    args.push(format!("align: {a}"));
+                }
+                if is_head && style == "striped" {
+                    args.push(format!("fill: {}", color(&self.theme.accent_soft)));
+                }
+                write!(self.out, "table.cell({}[", args.iter().map(|a| format!("{a}, ")).collect::<String>()).ok();
+                if is_head {
+                    self.out.push_str("#strong[");
+                }
+                self.cell_content(cell);
+                if is_head {
+                    self.out.push(']');
+                }
+                self.out.push_str("])");
+            }
+            if ri == 0 && header {
+                self.out.push(')');
+            }
+        }
+        self.out.push_str("))");
+        if let Some(c) = caption {
+            write!(self.out, ", caption: figure.caption(position: top, {}))", lit(&c)).ok();
+        } else {
+            self.out.push(')');
+        }
+        write!(self.out, "{}\n\n", self.label(node)).ok();
+    }
+
+    fn callout(&mut self, node: &'a Value) {
+        let (fill, accent) = match str_of(node, "variant").unwrap_or("info") {
+            "warning" => ("#fbf0e4", "#d97706"),
+            "tip" => ("#e4f3f7", "#0891b2"),
+            "note" => ("#eef0f2", "#64748b"),
+            "success" => ("#e5f5eb", "#16a34a"),
+            "error" | "danger" => ("#fbe7e7", "#dc2626"),
+            _ => ("#e7eefd", "#2563eb"),
+        };
+        let fill = if self.theme.surface.dark { mix(accent, self.theme.surface.bg, 0.82) } else { fill.to_string() };
+        write!(
+            self.out,
+            "#block(width: 100%, fill: {}, stroke: (left: 2.5pt + {}), radius: (right: {}pt), inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em, breakable: false)[",
+            color(&fill),
+            color(accent),
+            self.theme.radius
+        )
+        .ok();
+        if let Some(title) = str_of(node, "title") {
+            write!(self.out, "#strong({})#parbreak()", lit(title)).ok();
+        }
+        if children(node).iter().all(is_inline) { self.inlines(children(node)) } else { self.blocks(children(node)) }
+        write!(self.out, "]{}\n\n", self.label(node)).ok();
+    }
+
+    fn caption_text(node: &Value) -> Option<String> {
+        match node.get("caption")? {
+            Value::String(s) => Some(s.trim().to_string()),
+            Value::Array(a) => Some(a.iter().map(plain_text).collect::<String>().trim().to_string()),
+            _ => None,
+        }
+        .filter(|s| !s.is_empty())
+    }
+
+    fn figure(&mut self, node: &Value, body: &str) {
+        let caption = Self::caption_text(node);
+        let align = align_of(node).unwrap_or("center");
+        write!(
+            self.out,
+            "#figure(kind: image, {}align({align}, {body}){})",
+            if caption.is_some() { "" } else { "outlined: false, " },
+            caption.map(|c| format!(", caption: {}", lit(&c))).unwrap_or_default()
+        )
+        .ok();
+        write!(self.out, "{}\n\n", self.label(node)).ok();
+    }
+
+    fn image(&mut self, node: &'a Value) {
+        let url = str_of(node, "url").unwrap_or("");
+        let loaded = data_url(url).or_else(|| {
+            let bytes = self.resources.images.get(url)?.clone();
+            let ext = sniff(&bytes)?;
+            Some((bytes, ext))
+        });
+        let Some((bytes, ext)) = loaded else {
+            self.diag("image-missing", format!("The image {} could not be loaded.", if url.starts_with("data:") { "data" } else { url }), Some(node));
+            self.figure(node, &format!("block(width: 60%, height: 3em, stroke: (paint: {}, dash: \"dashed\"), align(center + horizon, text(fill: {}, size: 0.85em, \"Image unavailable\")))", color(self.theme.surface.rule), color(self.theme.surface.muted)));
+            return;
+        };
+        self.image_count += 1;
+        let path = format!("/images/{}.{ext}", self.image_count);
+        self.files.push((path.clone(), bytes));
+        let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
+        self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
+    }
+
+    fn figure_svg(&mut self, node: &'a Value) {
+        let id = str_of(node, "id").unwrap_or("");
+        let Some(svg) = self.resources.figures.get(id) else {
+            let what = match node_type(node) {
+                "mermaid" => "diagram",
+                "drawing" => "drawing",
+                "plot" => "graph",
+                _ => "chart",
+            };
+            self.diag("figure-not-rendered", format!("This {what} was not rendered."), Some(node));
+            self.figure(node, &format!("block(width: 60%, height: 4em, stroke: (paint: {}, dash: \"dashed\"), align(center + horizon, text(fill: {}, size: 0.85em, {})))", color(self.theme.surface.rule), color(self.theme.surface.muted), lit(&format!("{} not rendered", what))));
+            return;
+        };
+        let path = format!("/figures/{}.svg", label_name(id));
+        self.files.push((path.clone(), svg.clone().into_bytes()));
+        let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
+        self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
+    }
+
+    fn columns(&mut self, node: &'a Value) {
+        let cols: Vec<&Value> = children(node).iter().filter(|c| node_type(c) == "column").collect();
+        if cols.is_empty() {
+            return;
+        }
+        let widths: Vec<String> = cols
+            .iter()
+            .map(|c| c.get("width").and_then(Value::as_str).and_then(|w| w.trim().trim_end_matches('%').parse::<f64>().ok()).filter(|w| *w > 0.0).map(|w| format!("{w:.2}fr")).unwrap_or_else(|| "1fr".into()))
+            .collect();
+        write!(self.out, "#grid(columns: ({},), column-gutter: 1.2em", widths.join(", ")).ok();
+        for c in cols {
+            self.out.push_str(", [");
+            self.blocks(children(c));
+            self.out.push(']');
+        }
+        write!(self.out, "){}\n\n", self.label(node)).ok();
+    }
+
+    fn theorem(&mut self, node: &'a Value) {
+        let kind = str_of(node, "kind").unwrap_or("theorem");
+        let name = match kind {
+            "lemma" => "Lemma",
+            "proposition" => "Proposition",
+            "corollary" => "Corollary",
+            "definition" => "Definition",
+            "remark" => "Remark",
+            "example" => "Example",
+            "proof" => "Proof",
+            _ => "Theorem",
+        };
+        let counter = match kind {
+            "theorem" | "lemma" | "proposition" | "corollary" => "theorem",
+            other => other,
+        };
+        let italic = matches!(kind, "theorem" | "lemma" | "proposition" | "corollary");
+        let title = str_of(node, "title");
+        self.out.push_str("#block(width: 100%, above: 0.9em, below: 0.9em)[");
+        if kind == "proof" {
+            write!(self.out, "#emph({}). ", lit(title.unwrap_or("Proof"))).ok();
+        } else {
+            write!(
+                self.out,
+                "#counter({c}).step()#strong[#{} #context counter({c}).display()]{}#strong[.] ",
+                lit(name),
+                title.map(|t| format!(" #{}", lit(&format!("({t})")))).unwrap_or_default(),
+                c = lit(&format!("underleaf-{counter}"))
+            )
+            .ok();
+        }
+        if italic {
+            self.out.push_str("#set text(style: \"italic\")\n");
+        }
+        let kids = children(node);
+        if kids.iter().all(is_inline) {
+            self.inlines(kids);
+        } else {
+            // The first paragraph runs on after the header, as in LaTeX.
+            for (i, k) in kids.iter().enumerate() {
+                if i == 0 && matches!(node_type(k), "p") && list_style(k).is_none() {
+                    self.block_inlines(k);
+                    self.out.push_str("\n\n");
+                } else {
+                    self.blocks(std::slice::from_ref(k));
+                }
+            }
+        }
+        if kind == "proof" {
+            self.out.push_str("#h(1fr)#sym.qed");
+        }
+        write!(self.out, "]{}\n\n", self.label(node)).ok();
+    }
+
+    fn bibliography(&mut self, node: &'a Value) {
+        if self.bibliography_done {
+            self.diag("bibliography-duplicate", "Only the first bibliography is printed.", Some(node));
+            return;
+        }
+        self.bibliography_done = true;
+        let entries = node.get("entries").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+        if entries.is_empty() {
+            return;
+        }
+        self.files.push(("/references.bib".into(), bibtex(entries).into_bytes()));
+        let style = str_of(node, "style").unwrap_or("ieee");
+        let title = str_of(node, "title").unwrap_or("References");
+        write!(self.out, "#bibliography(\"/references.bib\", style: {}, title: {}, full: true)\n\n", lit(style), lit(title)).ok();
+    }
+
+    // ---- document --------------------------------------------------------
+
+    fn collect(&mut self, nodes: &'a [Value], numbered_depth: usize) {
+        for node in nodes {
+            let t = node_type(node);
+            if t == "footnoteDefinition" {
+                let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+                self.footnotes.insert(id, node);
+            }
+            if t == "bibliography" && !self.has_bibliography {
+                self.has_bibliography = true;
+                for e in node.get("entries").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+                    if let Some(k) = e.get("key").and_then(Value::as_str) {
+                        self.citation_keys.insert(k.to_string());
+                    }
+                }
+            }
+            if let Some(id) = str_of(node, "id") {
+                let kind = match t {
+                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
+                    "img" | "mermaid" | "drawing" | "barchart" | "plot" | "table" => Some("figure"),
+                    "equation" if self.equation_numbering => Some("equation"),
+                    _ => None,
+                };
+                if let Some(k) = kind {
+                    self.targets.insert(id.to_string(), k);
+                }
+            }
+            if t != "bibliography" {
+                self.collect(children(node), numbered_depth);
+            }
+        }
+    }
+}
+
+fn bib_escape(s: &str) -> String {
+    s.replace(['{', '}'], "").replace('\\', "")
+}
+
+/// Bibliography entries as BibTeX, which Typst reads through Hayagriva.
+pub fn bibtex(entries: &[Value]) -> String {
+    let mut out = String::new();
+    for e in entries {
+        let Some(key) = e.get("key").and_then(Value::as_str) else { continue };
+        let kind = e.get("type").and_then(Value::as_str).unwrap_or("misc");
+        let bib_type = match kind {
+            "article" => "article",
+            "inproceedings" => "inproceedings",
+            "book" => "book",
+            "chapter" => "incollection",
+            "thesis" => "phdthesis",
+            "report" => "techreport",
+            "web" => "online",
+            _ => "misc",
+        };
+        let mut fields: Vec<(String, String)> = vec![];
+        let get = |k: &str| e.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(bib_escape);
+        let names = |k: &str| e.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(bib_escape).collect::<Vec<_>>().join(" and ")).filter(|s| !s.is_empty());
+        if let Some(t) = get("title") {
+            fields.push(("title".into(), format!("{{{t}}}")));
+        }
+        if let Some(a) = names("authors") {
+            fields.push(("author".into(), a));
+        }
+        if let Some(a) = names("editors") {
+            fields.push(("editor".into(), a));
+        }
+        if let Some(y) = e.get("year").and_then(Value::as_u64) {
+            fields.push(("year".into(), y.to_string()));
+        }
+        if let Some(m) = e.get("month").and_then(Value::as_u64) {
+            fields.push(("month".into(), m.to_string()));
+        }
+        if let Some(v) = get("venue") {
+            let field = match bib_type {
+                "article" => "journal",
+                "inproceedings" | "incollection" => "booktitle",
+                "phdthesis" => "school",
+                "techreport" => "institution",
+                _ => "howpublished",
+            };
+            fields.push((field.into(), v));
+        }
+        for (k, b) in [("volume", "volume"), ("issue", "number"), ("pages", "pages"), ("publisher", "publisher"), ("edition", "edition"), ("doi", "doi"), ("url", "url"), ("note", "note"), ("accessed", "urldate")] {
+            if let Some(v) = get(k) {
+                fields.push((b.into(), v));
+            }
+        }
+        writeln!(out, "@{bib_type}{{{key},").ok();
+        for (k, v) in fields {
+            writeln!(out, "  {k} = {{{v}}},").ok();
+        }
+        out.push_str("}\n\n");
+    }
+    out
+}
+
+fn positive(value: Option<&Value>, default: f64, max: f64) -> f64 {
+    value.and_then(Value::as_f64).filter(|v| *v > 0.0 && *v <= max).unwrap_or(default)
+}
+
+fn paper(publishing: &Value) -> (f64, f64) {
+    match publishing.get("paperSize").and_then(Value::as_str).unwrap_or("a4") {
+        "us-letter" => (215.9, 279.4),
+        "legal" => (215.9, 355.6),
+        "a3" => (297.0, 420.0),
+        "a5" => (148.0, 210.0),
+        "b5" => (176.0, 250.0),
+        _ => (210.0, 297.0),
+    }
+}
+
+fn margin(publishing: &Value) -> f64 {
+    match publishing.get("margin").and_then(Value::as_str).unwrap_or("normal") {
+        "compact" => 15.0,
+        "wide" => 35.0,
+        _ => 25.0,
+    }
+}
+
+fn heading_numbering(pattern: &str) -> Option<(&'static str, usize)> {
+    // The pattern, and how many heading levels get a number.
+    Some(match pattern {
+        "1" => ("1", 1),
+        "1.1" => ("1.1", 2),
+        "1.1.1" => ("1.1.1", 3),
+        "I" => ("I", 1),
+        "I.1" => ("I.1", 2),
+        "a" => ("a", 1),
+        "a.1" => ("a.1", 2),
+        _ => return None,
+    })
+}
+
+/// The preamble: page, type and every look setting as Typst rules.
+fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> String {
+    let (w, h) = paper(publishing);
+    let m = margin(publishing);
+    let size = positive(publishing.get("fontSize"), 11.0, 72.0);
+    let leading = positive(publishing.get("lineSpacing"), 0.65, 4.0);
+    let justify = publishing.get("justify").and_then(Value::as_bool).unwrap_or(false);
+    let two_columns = publishing.get("columns").and_then(Value::as_u64) == Some(2);
+    let ink = color(theme.surface.ink);
+    let muted = color(theme.surface.muted);
+    let s = &mut String::new();
+    let page_numbers = publishing.get("pageNumbers").and_then(Value::as_bool) != Some(false) && publishing.get("footer").and_then(Value::as_bool) != Some(false);
+    let start = publishing.get("pageNumberStart").and_then(Value::as_i64).filter(|v| *v >= 1).unwrap_or(1) + if has_cover { 1 } else { 0 };
+    let offset = publishing.get("pageNumberOffset").and_then(Value::as_i64).unwrap_or(0);
+    let margin_text = format!("set text(font: {}, size: {}pt, fill: {muted})", lit(theme.body_family), (size - 2.0).max(7.0));
+
+    writeln!(s, "#set document(title: {})", lit(title)).ok();
+    let header = if publishing.get("header").and_then(Value::as_bool) == Some(true) {
+        let text = publishing.get("headerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).unwrap_or("{title}");
+        let mut parts = vec![];
+        for (i, piece) in text.split("{section}").enumerate() {
+            if i > 0 {
+                parts.push("section".to_string());
+            }
+            for (j, p) in piece.split("{title}").enumerate() {
+                if j > 0 {
+                    parts.push(lit(title));
+                }
+                if !p.is_empty() {
+                    parts.push(lit(p));
+                }
+            }
+        }
+        let right = if publishing.get("headerSection").and_then(Value::as_bool) == Some(true) { "#h(1fr)#section" } else { "" };
+        format!(
+            "context {{ if counter(page).get().first() < {start} {{ return none }}; let before = query(heading.where(level: 1).before(here())); let section = if before.len() > 0 {{ before.last().body }} else {{ [] }}; {margin_text}; [#({}){right}] }}",
+            if parts.is_empty() { "none".into() } else { parts.join(" + ") }
+        )
+    } else {
+        "none".into()
+    };
+    let footer_text = publishing.get("footerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty() && publishing.get("footer").and_then(Value::as_bool) != Some(false));
+    let footer = if page_numbers || footer_text.is_some() {
+        format!(
+            "context {{ let n = counter(page).get().first(); if n < {start} {{ return none }}; {margin_text}; grid(columns: (1fr, auto, 1fr), {}, {}, []) }}",
+            footer_text.map(lit).unwrap_or("[]".into()),
+            if page_numbers { format!("str(n - {start} + 1 + {offset})") } else { "[]".into() }
+        )
+    } else {
+        "none".into()
+    };
+    let watermark = publishing.get("watermark").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+    let background = watermark
+        .map(|wm| format!("rotate(-45deg, text(size: 72pt, weight: \"bold\", fill: {}, {}))", color(&mix(theme.surface.muted, theme.surface.bg, 0.8)), lit(wm)))
+        .unwrap_or("none".into());
+    writeln!(
+        s,
+        "#set page(width: {w}mm, height: {h}mm, margin: {m}mm, fill: {}, columns: {}, header: {header}, footer: {footer}, header-ascent: 30%, footer-descent: 30%, background: {background})",
+        color(theme.surface.bg),
+        if two_columns { 2 } else { 1 }
+    )
+    .ok();
+    if two_columns {
+        s.push_str("#set columns(gutter: 1.2em)\n");
+    }
+    writeln!(
+        s,
+        "#set text(font: ({}, \"Latin Modern Roman\"), size: {size}pt, fill: {ink}, lang: \"en\", hyphenate: {justify}, top-edge: \"ascender\", bottom-edge: \"descender\")",
+        lit(theme.body_family)
+    )
+    .ok();
+    let indented = theme.tokens.paragraph_style == "indented";
+    writeln!(
+        s,
+        "#set par(leading: {leading}em, spacing: {}em, justify: {justify}{})",
+        if indented { leading } else { leading + theme.paragraph_space },
+        if indented { ", first-line-indent: 1.5em" } else { "" }
+    )
+    .ok();
+    writeln!(s, "#show math.equation: set text(font: \"Latin Modern Math\")").ok();
+    writeln!(s, "#show raw: set text(font: ({}, \"JetBrains Mono\"), size: 0.8em / 0.8 * 0.8)", lit(theme.mono_family)).ok();
+    writeln!(s, "#show raw.where(block: false): set text(size: 0.9em)").ok();
+    writeln!(s, "#show link: it => it").ok();
+    writeln!(s, "#set list(indent: 0.4em, body-indent: 0.5em, spacing: {}em)", leading + 0.1).ok();
+    writeln!(s, "#set enum(indent: 0.4em, body-indent: 0.5em, spacing: {}em)", leading + 0.1).ok();
+    writeln!(s, "#set footnote.entry(separator: line(length: 30%, stroke: 0.5pt + {}))", color(theme.surface.rule)).ok();
+    writeln!(s, "#show figure.caption: set text(size: 0.9em, fill: {muted})").ok();
+    writeln!(s, "#set figure(gap: 0.45em)").ok();
+    writeln!(s, "#show figure: set block(above: 1em, below: 1em)").ok();
+    writeln!(s, "#set table(stroke: none)").ok();
+    writeln!(s, "#show table: set text(size: 0.94em)").ok();
+    writeln!(s, "#show table: set par(leading: 0.38em, justify: false)").ok();
+
+    // Headings.
+    let weight = if theme.tokens.heading_weight == "bold" { "\"bold\"" } else { "\"regular\"" };
+    writeln!(
+        s,
+        "#show heading: set text(font: ({}, \"Latin Modern Roman\"), weight: {weight}, fill: {})",
+        lit(theme.heading_family),
+        color(&theme.heading)
+    )
+    .ok();
+    writeln!(s, "#show heading: set block(above: {}em, below: 0.45em, sticky: true)", theme.heading_space).ok();
+    writeln!(s, "#show heading: set par(leading: 0.22em, justify: false)").ok();
+    for (i, ratio) in theme.scale.iter().enumerate() {
+        writeln!(s, "#show heading.where(level: {}): set text(size: {:.2}pt)", i + 1, size * ratio).ok();
+    }
+    writeln!(s, "#show heading.where(level: 5): set text(style: \"italic\")").ok();
+    writeln!(s, "#show heading.where(level: 6): set text(fill: {muted})").ok();
+    if theme.tokens.heading_color == "accent" {
+        writeln!(s, "#show heading.where(level: 4): set text(fill: {ink})\n#show heading.where(level: 5): set text(fill: {ink})").ok();
+    }
+    if theme.tokens.heading_case == "small-caps" {
+        writeln!(s, "#show heading.where(level: 1): smallcaps\n#show heading.where(level: 2): smallcaps\n#show heading.where(level: 3): smallcaps").ok();
+    }
+    match theme.tokens.heading_style.as_str() {
+        "rule" => {
+            writeln!(s, "#show heading.where(level: 1): it => block(width: 100%, stroke: (bottom: 0.6pt + {}), inset: (bottom: 0.25em), it)", color(theme.surface.rule)).ok();
+            writeln!(s, "#show heading.where(level: 2): it => block(width: 100%, stroke: (bottom: 0.6pt + {}), inset: (bottom: 0.25em), it)", color(theme.surface.rule)).ok();
+        }
+        "bar" => {
+            writeln!(s, "#show heading.where(level: 2): it => block(stroke: (left: 2.5pt + {}), inset: (left: 0.5em), it)", color(&theme.accent)).ok();
+        }
+        _ => {}
+    }
+    if let Some((pattern, depth)) = publishing.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering) {
+        writeln!(s, "#set heading(numbering: (..n) => if n.pos().len() <= {depth} {{ numbering({}, ..n.pos()) }}, supplement: [Section])", lit(pattern)).ok();
+    }
+    if publishing.get("chapterBreaks").and_then(Value::as_bool) == Some(true) {
+        writeln!(s, "#show heading.where(level: 1): it => {{ pagebreak(weak: true); it }}").ok();
+    }
+    s.clone()
+}
+
+fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
+    let title = str_of(fm, "title");
+    let authors: Vec<&Value> = fm.get("authors").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
+    let affiliations: Vec<&str> = fm.get("affiliations").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let abstract_text = str_of(fm, "abstract");
+    let keywords: Vec<&str> = fm.get("keywords").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if title.is_none() && authors.is_empty() && abstract_text.is_none() && keywords.is_empty() && str_of(fm, "subtitle").is_none() && str_of(fm, "date").is_none() {
+        return;
+    }
+    let mut b = String::new();
+    b.push_str("align(center)[");
+    if let Some(t) = title {
+        write!(b, "#block(below: 0.5em, text(font: {}, size: 1.75em, weight: \"bold\", fill: {}, {}))", lit(c.theme.heading_family), color(&c.theme.heading), lit(t)).ok();
+    }
+    if let Some(t) = str_of(fm, "subtitle") {
+        write!(b, "#block(below: 0.8em, text(size: 1.15em, fill: {}, {}))", color(c.theme.surface.muted), lit(t)).ok();
+    }
+    if !authors.is_empty() {
+        let names: Vec<String> = authors
+            .iter()
+            .map(|a| {
+                let name = lit(str_of(a, "name").unwrap_or(""));
+                let marks: Vec<String> = a.get("affiliations").and_then(Value::as_array).map(|x| x.iter().filter_map(Value::as_u64).map(|i| (i + 1).to_string()).collect()).unwrap_or_default();
+                let star = if a.get("corresponding").and_then(Value::as_bool) == Some(true) { "*" } else { "" };
+                let sup = format!("{}{star}", marks.join(","));
+                if sup.is_empty() { format!("#box({name})") } else { format!("#box[#{name}#super({})]", lit(&sup)) }
+            })
+            .collect();
+        write!(b, "#block(below: 0.4em, text(size: 1.05em)[{}])", names.join("#h(1.2em)")).ok();
+    }
+    if !affiliations.is_empty() {
+        let lines: Vec<String> = affiliations.iter().enumerate().map(|(i, a)| format!("#super({})#{}", lit(&(i + 1).to_string()), lit(a))).collect();
+        write!(b, "#block(below: 0.4em, text(size: 0.9em, fill: {})[{}])", color(c.theme.surface.muted), lines.join("#linebreak()")).ok();
+    }
+    let emails: Vec<String> = authors.iter().filter_map(|a| str_of(a, "email").map(String::from)).collect();
+    if !emails.is_empty() {
+        write!(b, "#block(below: 0.4em, text(size: 0.85em, fill: {}, {}))", color(c.theme.surface.muted), lit(&emails.join(", "))).ok();
+    }
+    if let Some(d) = str_of(fm, "date") {
+        write!(b, "#block(below: 0.4em, text(size: 0.95em, {}))", lit(d)).ok();
+    }
+    b.push(']');
+    if let Some(a) = abstract_text {
+        let paras: Vec<String> = a.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).map(lit).collect();
+        write!(
+            b,
+            " + pad(x: 2.5em, top: 0.8em)[#set text(size: 0.92em)\n#set par(first-line-indent: 0em)\n#align(center, strong(\"Abstract\"))\n\n{}]",
+            paras.iter().map(|p| format!("#{p}")).collect::<Vec<_>>().join("\n\n")
+        )
+        .ok();
+    }
+    if !keywords.is_empty() {
+        write!(b, " + pad(x: 2.5em, top: 0.4em, text(size: 0.92em)[#emph(\"Keywords: \")#{}])", lit(&keywords.join(", "))).ok();
+    }
+    if two_columns {
+        write!(c.out, "#place(top, float: true, scope: \"parent\", clearance: 1.6em, {{ {b} }})\n\n").ok();
+    } else {
+        write!(c.out, "#block(width: 100%, below: 1.6em, {{ {b} }})\n\n").ok();
+    }
+}
+
+fn cover(c: &mut Converter, cover: &Value, title: &str) {
+    let get = |k: &str| str_of(cover, k);
+    let variant = get("variant").unwrap_or("centered");
+    let full_bleed = c.publishing.get("coverFullBleed").and_then(Value::as_bool) == Some(true);
+    let bg = c.publishing.get("coverBackground").and_then(Value::as_str).filter(|v| is_hex(v)).unwrap_or("#111827");
+    let ink = if full_bleed { if crate::theme::contrast("#ffffff", bg) >= crate::theme::contrast("#111111", bg) { "#ffffff" } else { "#111111" } } else { c.theme.surface.ink };
+    let mut body = String::new();
+    if let Some((bytes, ext)) = get("logo").and_then(data_url) {
+        c.files.push((format!("/images/cover-logo.{ext}"), bytes));
+        write!(body, "#image(\"/images/cover-logo.{ext}\", width: auto, height: 30mm, fit: \"contain\")\n#v(8mm)\n").ok();
+    }
+    let title = get("title").unwrap_or(title);
+    write!(body, "#text(font: {}, size: 2.6em, weight: \"bold\", fill: {}, {})\n", lit(c.theme.heading_family), color(if full_bleed { ink } else { &c.theme.heading }), lit(if title.is_empty() { "Untitled" } else { title })).ok();
+    if let Some(s) = get("subject") {
+        write!(body, "#v(0.6em)\n#text(size: 1.15em, fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(s)).ok();
+    }
+    write!(body, "#v(1.6em)\n#line(length: {}, stroke: 1pt + {})\n#v(1.6em)\n", if variant == "centered" { "60%" } else { "40%" }, color(ink)).ok();
+    for k in ["author", "college", "registrationNumber"] {
+        if let Some(v) = get(k) {
+            write!(body, "#text(size: 1.1em, {})\n\n", lit(v)).ok();
+        }
+    }
+    if let Some(lines) = cover.get("lines").and_then(Value::as_array) {
+        for l in lines {
+            if let (Some(label), Some(value)) = (str_of(l, "label"), str_of(l, "value")) {
+                write!(body, "#{}\n\n", lit(&format!("{label}: {value}"))).ok();
+            }
+        }
+    }
+    if let Some(d) = get("date") {
+        write!(body, "#v(1fr)\n#text(fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(d)).ok();
+    }
+    let align = if variant == "centered" { "center + horizon" } else { "left + horizon" };
+    if full_bleed {
+        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n{body}]))\n\n", color(bg), margin(c.publishing), color(bg), color(ink)).ok();
+    } else {
+        write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n{body}])\n\n").ok();
+    }
+}
+
+/// Converts a whole document (`{title, content, publishing, …}`).
+pub fn convert(document: &Value, resources: &Resources) -> Converted {
+    static EMPTY: Value = Value::Null;
+    let publishing = document.get("publishing").filter(|p| p.is_object()).unwrap_or(&EMPTY);
+    let empty_map = Value::Object(Map::new());
+    let publishing_ref = if publishing.is_null() { &empty_map } else { publishing };
+    let theme = Theme::resolve(publishing_ref);
+    let title = document.get("title").and_then(Value::as_str).unwrap_or("Untitled").to_string();
+    let content: &[Value] = document.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let cover_value = publishing_ref.get("coverPage").filter(|c| c.get("enabled").and_then(Value::as_bool) == Some(true));
+    let mut c = Converter {
+        theme: &theme,
+        publishing: publishing_ref,
+        resources,
+        out: String::new(),
+        files: vec![],
+        diagnostics: vec![],
+        math: vec![],
+        footnotes: HashMap::new(),
+        targets: HashMap::new(),
+        citation_keys: HashSet::new(),
+        has_bibliography: false,
+        bibliography_done: false,
+        image_count: 0,
+        equation_numbering: publishing_ref.get("equationNumbering").and_then(Value::as_bool) != Some(false),
+    };
+    c.out.push_str(&preamble(&theme, publishing_ref, &title, cover_value.is_some()));
+    if c.equation_numbering {
+        c.out.push_str("#set math.equation(numbering: \"(1)\", supplement: [Equation])\n");
+    }
+    c.out.push('\n');
+    let numbered = publishing_ref.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering).map(|(_, d)| d).unwrap_or(0);
+    c.collect(content, numbered);
+    if let Some(cv) = cover_value {
+        cover(&mut c, cv, &title);
+    }
+    if let Some(fm) = publishing_ref.get("frontMatter") {
+        let two = publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);
+        front_matter(&mut c, fm, two);
+    }
+    c.blocks(content);
+    Converted { source: c.out, files: c.files, diagnostics: c.diagnostics, math: c.math }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn literals_escape_everything() {
+        assert_eq!(lit("a \"b\" \\ #c\n"), "\"a \\\"b\\\" \\\\ #c\\n\"");
+    }
+
+    #[test]
+    fn converts_marks_and_lists() {
+        let doc = json!({"title": "T", "content": [
+            {"id": "p1", "type": "p", "children": [{"text": "Hi "}, {"text": "bold", "bold": true, "italic": true}]},
+            {"id": "l1", "type": "p", "listStyleType": "disc", "indent": 1, "children": [{"text": "one"}]},
+            {"id": "l2", "type": "p", "listStyleType": "disc", "indent": 2, "children": [{"text": "nested"}]},
+            {"id": "l3", "type": "p", "listStyleType": "decimal", "indent": 1, "children": [{"text": "first"}]},
+        ]});
+        let out = convert(&doc, &Resources::default());
+        assert!(out.source.contains("#emph(strong(\"bold\"))"), "{}", out.source);
+        assert!(out.source.contains("#list(marker: [#\"•\"]"), "{}", out.source);
+        assert!(out.source.contains("#enum(numbering: \"1.\", start: 1"), "{}", out.source);
+        assert!(out.source.contains("<b-p1>"));
+    }
+
+    #[test]
+    fn spaces_symbols_before_brackets() {
+        assert_eq!(tex_to_typst(r"a \cdot \left( b \right)").unwrap(), "a dot.op (b)");
+        assert_eq!(tex_to_typst(r"\sqrt{x}").unwrap(), "sqrt(x)");
+    }
+
+    #[test]
+    fn writes_bibtex() {
+        let bib = bibtex(&[json!({"key": "smith2020", "type": "article", "title": "A {study}", "authors": ["Smith, Jane", "Doe, John"], "year": 2020, "venue": "J"})]);
+        assert!(bib.contains("@article{smith2020,"));
+        assert!(bib.contains("author = {Smith, Jane and Doe, John}"));
+        assert!(bib.contains("journal = {J}"));
+        assert!(bib.contains("title = {{A study}}"));
+    }
+}

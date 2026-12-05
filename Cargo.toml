@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/tauri/src-tauri"]
+members = ["apps/tauri/src-tauri", "crates/underleaf-typst"]
 
 [workspace.package]
 edition = "2024"
@@ -10,3 +10,12 @@ license = "UNLICENSED"
 lto = true
 codegen-units = 1
 strip = true
+
+# Small debug builds: the dev machines are short on disk.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
