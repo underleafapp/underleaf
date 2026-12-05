@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The editor pages the engine serves on this computer may set the window title, restart to update and save a PDF. Nothing else.",
+  "description": "The editor pages the engine serves on this computer may set the window title, restart to update save a PDF and use the Typst layout engine. Nothing else.",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*"] },
-  "permissions": ["allow-set-title", "allow-restart-to-update", "allow-print-document"]
+  "permissions": ["allow-set-title", "allow-restart-to-update", "allow-print-document", "allow-typst-set-image", "allow-typst-set-figures", "allow-typst-layout", "allow-typst-pdf", "allow-typst-png", "allow-typst-page-count"]
 }

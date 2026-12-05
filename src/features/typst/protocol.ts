@@ -1,4 +1,4 @@
-/** Messages between the page and the Typst worker (`typst.worker.ts`). */
+/** What the app's Typst engine answers (`apps/tauri/src-tauri/src/typst.rs`). */
 
 /** A line of text as Typst set it. Lengths are points from the top of the page. */
 export interface EngineLine {
@@ -46,18 +46,3 @@ export interface EngineAssets {
   figures?: [string, string][]
   removedFigures?: string[]
 }
-
-export type ToWorker =
-  | { type: "assets"; assets: EngineAssets }
-  /** Only the newest layout runs; older ones still waiting are dropped. */
-  | { type: "layout"; seq: number; document: string }
-  | { type: "pdf"; id: number; document: string }
-  | { type: "png"; id: number; document: string; page: number; ppi: number }
-
-export type FromWorker =
-  | { type: "ready"; ms: number }
-  | { type: "layout"; seq: number; map: PageMap; ms: number }
-  | { type: "layout-error"; seq: number; message: string }
-  | { type: "file"; id: number; bytes: Uint8Array; pageCount: number }
-  | { type: "file-error"; id: number; message: string }
-  | { type: "fatal"; message: string }

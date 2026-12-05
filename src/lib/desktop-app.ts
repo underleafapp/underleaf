@@ -12,6 +12,15 @@ export interface DesktopApp {
   titlebar?: { height: number, inset: number } | null
   /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
   printDocument?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<boolean>
+  /** The app's in-process Typst layout engine (the Tauri app). */
+  typst?: {
+    setImage(key: string, bytes: Uint8Array): Promise<void>
+    setFigures(assets: { figures: Record<string, string>; removedFigures: string[] }): Promise<void>
+    layout(document: string): Promise<string>
+    pdf(document: string): Promise<ArrayBuffer>
+    png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
+    pageCount(): Promise<number>
+  }
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

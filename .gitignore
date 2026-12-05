@@ -48,5 +48,3 @@ __pycache__/
 # Rust
 /target/
 
-# The Typst engine built to WebAssembly (bun run build:typst-wasm)
-crates/underleaf-typst-wasm/pkg/

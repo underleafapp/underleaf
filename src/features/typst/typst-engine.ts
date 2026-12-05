@@ -3,7 +3,8 @@ import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { chartFigures } from "@underleaf/document-export/typst-figures"
 import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 import { resolvePlateMedia } from "@/editor/export/media/media"
-import type { EngineAssets, FromWorker, PageMap, ToWorker } from "./protocol"
+import { desktopApp } from "@/lib/desktop-app"
+import type { EngineAssets, PageMap } from "./protocol"
 
 /**
  * The page's side of the Typst worker (`typst.worker.ts`): one worker for the
@@ -72,13 +73,10 @@ function blobBytes(file: Blob): Promise<Uint8Array> {
 }
 
 export class TypstEngine {
-  private worker: Worker | undefined
   private seq = 0
-  private nextFileId = 0
-  private readonly files = new Map<number, { resolve: (value: { bytes: Uint8Array; pageCount: number }) => void; reject: (error: Error) => void }>()
   private readonly listeners = new Set<LayoutListener>()
   private failed: string | undefined
-  /** What the worker holds. */
+  /** What the engine holds. */
   private mediaNodes: unknown[] = []
   private chartNodes: unknown[] = []
   private publishing: unknown
@@ -86,50 +84,57 @@ export class TypstEngine {
   private readonly sentImages = new Set<string>()
   private mediaSync: AbortController | undefined
   private latest: EngineDocument | undefined
+  /** Calls into the app run one after another, in the order they were made. */
+  private chain: Promise<unknown> = Promise.resolve()
+  private layoutRunning = false
+  private layoutWaiting: { seq: number; document: string } | undefined
 
-  /** Whether the engine could not start (not built, or WebAssembly refused); the page view then lays out on its own. */
+  constructor() {
+    if (!desktopApp()?.typst) this.failed = "The layout engine is part of the Underleaf app."
+  }
+
+  /** Whether the engine is missing (the editor is open outside the app); the page view then lays out on its own. */
   get unavailable(): string | undefined {
     return this.failed
   }
 
-  private start(): Worker {
-    if (this.worker) return this.worker
-    const worker = new Worker(new URL("./typst.worker.ts", import.meta.url), { type: "module", name: "typst" })
-    worker.onmessage = (event: MessageEvent<FromWorker>) => this.receive(event.data)
-    worker.onerror = (event) => this.fail(event.message || "The layout engine stopped.")
-    this.worker = worker
-    return worker
+  private native() {
+    const typst = desktopApp()?.typst
+    if (!typst) throw new Error(this.failed ?? "The layout engine is part of the Underleaf app.")
+    return typst
   }
 
-  private fail(message: string) {
-    this.failed = message
-    for (const pending of this.files.values()) pending.reject(new Error(message))
-    this.files.clear()
+  /** Runs `job` after everything queued before it. */
+  private queue<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(job, job)
+    this.chain = next.catch(() => undefined)
+    return next
   }
 
-  private receive(message: FromWorker) {
-    switch (message.type) {
-      case "layout":
-        for (const listener of this.listeners) listener({ seq: message.seq, map: message.map, ms: message.ms })
-        return
-      case "file":
-      case "file-error": {
-        const pending = this.files.get(message.id)
-        this.files.delete(message.id)
-        if (!pending) return
-        if (message.type === "file") pending.resolve({ bytes: message.bytes, pageCount: message.pageCount })
-        else pending.reject(new Error(message.message))
-        return
+  /** One layout at a time; one that arrives while another runs replaces any still waiting, so the page only catches up to the newest text. */
+  private requestLayout(seq: number, document: string) {
+    this.layoutWaiting = { seq, document }
+    if (!this.layoutRunning) void this.drainLayouts()
+  }
+
+  private async drainLayouts() {
+    this.layoutRunning = true
+    try {
+      while (this.layoutWaiting) {
+        const { seq, document } = this.layoutWaiting
+        this.layoutWaiting = undefined
+        const started = performance.now()
+        try {
+          // Behind any asset calls already made, so a layout never runs ahead of its images.
+          const map = JSON.parse(await this.queue(() => this.native().layout(document))) as PageMap
+          for (const listener of this.listeners) listener({ seq, map, ms: performance.now() - started })
+        } catch (error) {
+          console.error("Typst layout failed:", error)
+        }
       }
-      case "fatal":
-        this.fail(message.message)
-        return
-      default:
+    } finally {
+      this.layoutRunning = false
     }
-  }
-
-  private post(message: ToWorker, transfer: Transferable[] = []) {
-    this.start().postMessage(message, transfer)
   }
 
   onLayout(listener: LayoutListener): () => void {
@@ -174,7 +179,11 @@ export class TypstEngine {
       for (const id of this.chartIds) if (!(id in figures)) { this.sentFigures.delete(id); assets.removedFigures!.push(id) }
       this.chartIds = new Set(Object.keys(figures))
     }
-    if (assets.figures!.length > 0 || assets.removedFigures!.length > 0) this.post({ type: "assets", assets })
+    if (assets.figures!.length > 0 || assets.removedFigures!.length > 0) {
+      const figures = Object.fromEntries(assets.figures!)
+      const removedFigures = assets.removedFigures!
+      void this.queue(() => this.native().setFigures({ figures, removedFigures })).catch(() => undefined)
+    }
     return assets.figures!.length > 0 || assets.removedFigures!.length > 0
   }
 
@@ -199,9 +208,9 @@ export class TypstEngine {
       }
     }))
     if (signal.aborted) return
-    if (images.length > 0) this.post({ type: "assets", assets: { images } }, images.map(([, bytes]) => bytes.buffer as ArrayBuffer))
+    for (const [key, bytes] of images) void this.queue(() => this.native().setImage(key, bytes)).catch(() => undefined)
     const changed = this.sendFigures(figures, undefined)
-    if ((images.length > 0 || changed) && this.latest) this.post({ type: "layout", seq: ++this.seq, document: engineDocumentJson(this.latest) })
+    if ((images.length > 0 || changed) && this.latest) this.requestLayout(++this.seq, engineDocumentJson(this.latest))
   }
 
   /** Lays the document out; the result comes to `onLayout` listeners. Returns its sequence number. */
@@ -210,22 +219,13 @@ export class TypstEngine {
     this.latest = document
     this.syncAssets(document)
     this.seq += 1
-    this.post({ type: "layout", seq: this.seq, document: engineDocumentJson(document) })
+    this.requestLayout(this.seq, engineDocumentJson(document))
     return this.seq
   }
 
   /** The sequence number of the newest layout asked for. */
   get latestSeq(): number {
     return this.seq
-  }
-
-  private file(message: { type: "pdf"; document: string } | { type: "png"; document: string; page: number; ppi: number }): Promise<{ bytes: Uint8Array; pageCount: number }> {
-    if (this.failed) return Promise.reject(new Error(this.failed))
-    const id = ++this.nextFileId
-    return new Promise((resolve, reject) => {
-      this.files.set(id, { resolve, reject })
-      this.post({ ...message, id } as ToWorker)
-    })
   }
 
   /** Waits for every image and figure, so a file never goes out with one missing. */
@@ -240,11 +240,19 @@ export class TypstEngine {
   }
 
   async pdf(document: EngineDocument): Promise<{ bytes: Uint8Array; pageCount: number }> {
-    return this.file({ type: "pdf", document: await this.complete(document) })
+    const json = await this.complete(document)
+    return this.queue(async () => {
+      const bytes = new Uint8Array(await this.native().pdf(json))
+      return { bytes, pageCount: await this.native().pageCount() }
+    })
   }
 
   async pagePng(document: EngineDocument, page: number, ppi: number): Promise<{ bytes: Uint8Array; pageCount: number }> {
-    return this.file({ type: "png", document: await this.complete(document), page, ppi })
+    const json = await this.complete(document)
+    return this.queue(async () => {
+      const bytes = new Uint8Array(await this.native().png(json, page, ppi))
+      return { bytes, pageCount: await this.native().pageCount() }
+    })
   }
 }
 

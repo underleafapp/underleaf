@@ -5,42 +5,6 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
 import tailwindcss from "@tailwindcss/vite"
 import path from "path"
 import { gzipSync } from "node:zlib"
-import { existsSync } from "node:fs"
-
-/**
- * `underleaf-typst-wasm`: the Typst engine built to WebAssembly by
- * `bun run build:typst-wasm` (crates/underleaf-typst-wasm/pkg). Without that
- * build the module is a stub that fails to start, and the editor's page view
- * lays out on its own; `UNDERLEAF_REQUIRE_TYPST_WASM=1` makes it an error.
- */
-function typstWasmPlugin() {
-  const pkg = path.resolve(import.meta.dirname, "crates/underleaf-typst-wasm/pkg")
-  const id = "\0underleaf-typst-wasm"
-  return {
-    name: "underleaf-typst-wasm",
-    resolveId(source: string) {
-      return source === "underleaf-typst-wasm" ? id : undefined
-    },
-    load(this: { warn: (message: string) => void }, loaded: string) {
-      if (loaded !== id) return undefined
-      const js = path.join(pkg, "underleaf_typst_wasm.js")
-      if (existsSync(js)) {
-        return [
-          `export { default, Engine } from ${JSON.stringify(js)}`,
-          `export { default as wasmUrl } from ${JSON.stringify(`${path.join(pkg, "underleaf_typst_wasm_bg.wasm")}?url`)}`,
-        ].join("\n")
-      }
-      const message = "The Typst engine is not built (run `bun run build:typst-wasm`); the editor will lay pages out without it."
-      if (process.env.UNDERLEAF_REQUIRE_TYPST_WASM === "1") throw new Error(message)
-      this.warn(message)
-      return [
-        `export default async function init() { throw new Error(${JSON.stringify(message)}) }`,
-        "export class Engine {}",
-        "export const wasmUrl = \"\"",
-      ].join("\n")
-    },
-  }
-}
 
 function bundleStatsPlugin() {
   return {
@@ -127,9 +91,5 @@ export default defineConfig({
         }, */
       },
     },
-  },
-  worker: {
-    format: "es",
-    plugins: () => [typstWasmPlugin()],
   },
 })

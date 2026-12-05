@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/tauri/src-tauri", "crates/underleaf-typst", "crates/underleaf-typst-node", "crates/underleaf-typst-wasm"]
+members = ["apps/tauri/src-tauri", "crates/underleaf-typst", "crates/underleaf-typst-node"]
 
 [workspace.package]
 edition = "2024"
@@ -10,12 +10,6 @@ license = "UNLICENSED"
 lto = true
 codegen-units = 1
 strip = true
-
-# The editor's WebAssembly engine: smaller code matters more than speed here (Cloudflare Pages rejects files over 25 MiB).
-[profile.wasm-release]
-inherits = "release"
-opt-level = "z"
-panic = "abort"
 
 # Small debug builds: the dev machines are short on disk.
 [profile.dev]

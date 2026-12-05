@@ -5,6 +5,7 @@ mod documents;
 mod engine;
 mod menu;
 mod print;
+mod typst;
 mod updater;
 
 use std::path::PathBuf;
@@ -73,6 +74,14 @@ fn bridge_script() -> String {
     titlebar: {titlebar},
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
+    typst: {{
+      setImage: (key, bytes) => invoke("typst_set_image", bytes, {{ headers: {{ key: encodeURIComponent(key) }} }}),
+      setFigures: (assets) => invoke("typst_set_figures", {{ assets }}),
+      layout: (document) => invoke("typst_layout", {{ document }}),
+      pdf: (document) => invoke("typst_pdf", {{ document }}),
+      png: (document, page, ppi) => invoke("typst_png", {{ document, page, ppi }}),
+      pageCount: () => invoke("typst_page_count"),
+    }},
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
   Object.defineProperty(window, "__underleafUpdateReady", {{ value: (version) => listeners.forEach((l) => l(version)) }})
@@ -423,8 +432,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        
+        .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, restart_to_update, print_document])
+        .invoke_handler(tauri::generate_handler![set_title, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

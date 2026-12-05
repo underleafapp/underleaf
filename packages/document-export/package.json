@@ -15,7 +15,6 @@
     "./underleaf-md-sample.test-data": "./src/underleaf-md-sample.test-data.ts",
     "./markdown-operations": "./src/markdown-operations.ts",
     "./html": "./src/html.ts",
-    "./print": "./src/print/print-document.ts",
     "./print/*": "./src/print/*.ts",
     "./docx": "./src/docx.ts",
     "./latex": "./src/latex/serialize.ts",

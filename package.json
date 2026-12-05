@@ -34,7 +34,6 @@
     "test:pipeline:coverage": "vitest run --config vitest.pipeline.config.ts --coverage --maxWorkers=2",
     "postinstall": "node scripts/patch-drawesome.mjs",
     "build:typst": "cargo build --release -p underleaf-typst-node",
-    "build:typst-wasm": "bun scripts/build-typst-wasm.ts",
     "build:cli": "node scripts/build-cli.mjs",
     "dist:cli": "bun run build && node scripts/package-cli.mjs",
     "build:cli-binary": "bun run build && bun run build:typst && UNDERLEAF_REQUIRE_EDITOR=1 bun scripts/build-cli-binary.mjs",
