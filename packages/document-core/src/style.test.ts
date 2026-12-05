@@ -37,11 +37,10 @@ describe("styles", () => {
 
   it("applies the look and leaves the page layout and the document's own fields alone", () => {
     const humanities = builtInStyleById("humanities")!
-    const before = { paperSize: "us-letter", columns: 2, margin: "compact", headingNumbering: "1.1", justify: true, footerText: "Draft", fontFamily: "Inter", accentColor: "#e11d48", theme: "midnight", watermark: "X" }
+    const before = { paperSize: "us-letter", columns: 2, margin: "compact", headingNumbering: "1.1", justify: true, footerText: "Draft", theme: "memo", style: { accent: "#e11d48" }, watermark: "X" }
     const after = applyStyleValues(before, humanities.values, { id: humanities.id, name: humanities.name })
     expect(after).toMatchObject({ paperSize: "us-letter", columns: 2, margin: "compact", headingNumbering: "1.1", justify: true, footerText: "Draft", watermark: "X", theme: "humanities", fontSize: 12 })
-    expect(after).not.toHaveProperty("fontFamily")
-    expect(after).not.toHaveProperty("accentColor")
+    expect(after).not.toHaveProperty("style")
     expect(PUBLISHING_SCHEMA.safeParse(after).success).toBe(true)
     expect(styleDifferences(styleValuesOf(after), humanities.values)).toEqual([])
     expect(inferStyle(after)).toMatchObject({ style: { id: "builtin:humanities" }, known: true })
@@ -75,11 +74,9 @@ describe("styles", () => {
     // The old conference page template on the default theme: Classic, with its layout as changes.
     const old = { columns: 2, fontSize: 10, margin: "compact", lineSpacing: 0.55, justify: true, headingNumbering: "1.1" }
     expect(inferStyle(old).style.id).toBe("builtin:classic")
-    // A document that applied the retired Conference style still names it and renders as before.
-    expect(inferStyle({ theme: "conference", columns: 2, styleRef: { id: "builtin:conference", name: "Conference" } })).toMatchObject({ style: { id: "builtin:conference" }, known: true })
-    // A retired dark theme stays itself and keeps rendering as it did.
-    expect(inferStyle({ theme: "midnight" }).style.id).toBe("builtin:midnight")
-    expect(resolveTheme({ theme: "midnight" }).dark).toBe(true)
+    expect(inferStyle({ theme: "spec" }).style.id).toBe("builtin:spec")
+    // A theme this version does not have reads as the default.
+    expect(inferStyle({ theme: "midnight" }).style.id).toBe("builtin:classic")
   })
 
   it("keeps a style saved elsewhere by name, with the document's values standing in", () => {

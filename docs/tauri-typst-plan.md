@@ -70,7 +70,7 @@ until the engine move is done. Decide after milestone 4.
 
 Done at any point (no dependencies):
 - ~~Delete the HTML, email and web exports.~~ Done.
-- Delete legacy theme presets and migrations.
+- ~~Delete legacy theme presets and migrations.~~ Done.
 
 ## Per-platform notes
 

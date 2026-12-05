@@ -13,6 +13,7 @@ import { documentRevision } from "@underleaf/document-core/digest"
 import { parseFrontMatter } from "@underleaf/document-core/front-matter"
 import { UNDERLEAF_DOCUMENT_SCHEMA, type UnderleafDocument } from "@underleaf/document-core/schema"
 import { FONT_CATALOG, resolveFontFamily } from "@underleaf/document-export/fonts"
+import { resolveTheme } from "@underleaf/document-core/theme"
 import { underleafMarkdown } from "@underleaf/document-export/headless-underleaf-markdown"
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
 import { RuntimeError, checkAbort } from "../errors"
@@ -313,7 +314,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
         if (parsedOptions.format === "latex") {
           const mediaAssets = await prepareMediaAssets({
             assets: renderAssets, content: document.content, publishing: document.publishing,
-            fontDirectory: options.fontDirectory, fontFamily: resolveFontFamily(document.publishing.fontFamily), mermaid, context,
+            fontDirectory: options.fontDirectory, fontFamily: resolveTheme(document.publishing).bodyFamily, mermaid, context,
           })
           // pdflatex reads PNG, JPEG and PDF; SVG, GIF and WebP become PNG as for DOCX.
           const latexAssets = await normalizeMediaAssetsForDocx(mediaAssets, context)
@@ -331,12 +332,12 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
             content: document.content,
             publishing: document.publishing,
             fontDirectory: options.fontDirectory,
-            fontFamily: resolveFontFamily(document.publishing.fontFamily),
+            fontFamily: resolveTheme(document.publishing).bodyFamily,
             mermaid,
             context,
           })
           const docxOptions = parsedOptions.options
-          const fontFamily = resolveFontFamily(docxOptions.fontFamily ?? document.publishing.fontFamily)
+          const fontFamily = resolveFontFamily(docxOptions.fontFamily ?? resolveTheme(document.publishing).bodyFamily)
           const docxAssets = await normalizeMediaAssetsForDocx(mediaAssets, context)
           const content = contentWithEmbeddedAssets(document.content, docxAssets)
           const blob = await (await docxCodec()).export(content, {
@@ -358,7 +359,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           content: document.content,
           publishing: document.publishing,
           fontDirectory: options.fontDirectory,
-          fontFamily: resolveFontFamily(document.publishing.fontFamily),
+          fontFamily: resolveTheme(document.publishing).bodyFamily,
           mermaid,
           context,
           vectorFigures: true,

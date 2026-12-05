@@ -24,7 +24,7 @@ import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/file-download';
 import { downloadFrom, exportUrl } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
-import { DEFAULT_FONT_FAMILY, resolveFontFamily } from '@/lib/fonts';
+import { resolveTheme } from '@underleaf/document-core/theme';
 import { PrintFrame } from '@/components/print-frame';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 
@@ -146,7 +146,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const pageSummary = [
     PAPER_LABELS[publishing.paperSize || 'a4'] ?? publishing.paperSize,
     MARGIN_LABELS[publishing.margin || 'normal'] ?? 'Normal margins',
-    resolveFontFamily(publishing.fontFamily) || DEFAULT_FONT_FAMILY,
+    resolveTheme(publishing).bodyFamily,
     publishing.pageNumbers === false ? 'No page numbers' : 'Page numbers',
   ].join(' · ');
 

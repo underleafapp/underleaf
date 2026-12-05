@@ -41,7 +41,7 @@ describe('ExportDialog', () => {
       title: 'Quarterly Report',
       id: 'document-1',
       createdAt: '2026-01-01T00:00:00.000Z',
-      publishing: { paperSize: 'a4', margin: 'normal', fontFamily: 'Inter', pageNumbers: true },
+      publishing: { paperSize: 'a4', margin: 'normal', style: { bodyFont: 'inter', headingFont: 'inter' }, pageNumbers: true },
       variables: [],
     })
     buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })

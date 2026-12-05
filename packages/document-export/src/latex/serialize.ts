@@ -44,7 +44,7 @@ export function serializeLatex(input: LatexInput): LatexExport {
     ...(publishing.justify === true ? [] : ["\\raggedright"]),
   ]
   if (publishing.coverPage && Object.keys(publishing.coverPage).length > 0) ctx.warn("latex-cover-page", "The cover page is not exported; add one to the LaTeX source if the venue needs it.", undefined, "info")
-  if (publishing.fontFamily || publishing.lineSpacing !== undefined) ctx.warn("latex-layout-approximated", "The document font and line spacing are not exported; the LaTeX source uses the class defaults (Latin Modern).", undefined, "info")
+  if (publishing.style || publishing.lineSpacing !== undefined) ctx.warn("latex-layout-approximated", "The document font and line spacing are not exported; the LaTeX source uses the class defaults (Latin Modern).", undefined, "info")
 
   const declarations = frontMatterDeclarations(ctx)
   const front = frontMatterBody(ctx)

@@ -38,7 +38,6 @@ export const PUBLISHING_SCHEMA = z.object({
   coverBackground: z.string().optional(),
   margin: z.enum(["compact", "normal", "wide"]).optional(),
   paperSize: z.string().optional(),
-  fontFamily: z.string().optional(),
   fontSize: z.number().positive().optional(),
   lineSpacing: z.number().positive().optional(),
   justify: z.boolean().optional(),

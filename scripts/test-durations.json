@@ -152,7 +152,6 @@
     "src/editor/document/document-transaction.test.ts": 84,
     "src/editor/document/editor-command-adapter.test.ts": 13,
     "src/editor/document/identity-validation.adversarial.test.ts": 4,
-    "src/editor/document/migration.test.ts": 31,
     "src/editor/document/node-definition-registry.contract.test.ts": 19,
     "src/editor/document/node-identity.adversarial.test.ts": 25,
     "src/editor/document/node-registry.test.ts": 8,
