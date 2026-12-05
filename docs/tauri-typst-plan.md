@@ -64,11 +64,12 @@ until the engine move is done. Decide after milestone 4.
    - Delete `print-pdf.ts`, `paginate.ts`, Playwright, the Paged.js bundle and
      `playwright-roles.ts`.
 4. **Editor page view from Typst.**
-   - Line breaks and block positions come from the engine (WASM worker in the
-     browser, native command in Tauri) instead of `pagination.ts` measuring the
+   - Line breaks and block positions come from the engine (native Tauri
+     commands; the WASM worker was tried, reached 20 MB after size tuning and
+     was dropped when the product became app-only) instead of `pagination.ts` measuring the
      DOM.
    - Export uses the engine's PDF.
-   - Delete `renderPrintHtml`, `sheet-css.ts` print CSS and `print-view.ts`.
+   - ~~Delete `renderPrintHtml` and `print-view.ts`.~~ Done. (`sheet-css.ts` stays: it styles the page view.)
 5. **Remove the old pieces.**
    - The Electron app (`apps/desktop`, `scripts/build-desktop-app.ts`).
    - The release workflow's Electron jobs move to Tauri bundles.
