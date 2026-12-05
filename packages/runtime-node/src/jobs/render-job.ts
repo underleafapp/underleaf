@@ -9,7 +9,7 @@ type RenderJobAsset = Omit<RenderJobRequest["assets"][number], "bytes"> & { byte
 export type RenderJobInput = Omit<RenderJobRequest, "kind" | "root" | "directory" | "assets"> & { assets: readonly RenderJobAsset[] }
 
 export async function runRenderJob(input: RenderJobInput, context: Parameters<JobWork>[0]): ReturnType<JobWork> {
-  const service = createNodeRenderService({ fontDirectory: input.fontDirectory, chromiumExecutablePath: input.chromiumExecutablePath, cacheDirectory: input.cacheDirectory })
+  const service = createNodeRenderService({ fontDirectory: input.fontDirectory, cacheDirectory: input.cacheDirectory })
   try {
     const result = await service.render({ target: input.target, format: input.format, options: input.options, pages: input.pages, ppi: input.ppi, capture: { document: input.document, revision: input.revision, assets: input.assets } }, context)
     return {

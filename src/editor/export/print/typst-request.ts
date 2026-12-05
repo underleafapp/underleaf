@@ -1,9 +1,5 @@
 import type { Value } from "platejs"
-import { resolveTheme } from "@underleaf/document-core/theme"
-import { normalizeChartData } from "@underleaf/document-export/chart-model"
-import { chartHasData, chartThemeOf, renderChartSvg } from "@underleaf/document-export/chart-svg"
-import { renderPlotSvg } from "@underleaf/document-export/function-plot-svg"
-import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "@underleaf/document-export/fonts"
+import { chartFigures } from "@underleaf/document-export/typst-figures"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 import { resolvePlateMedia } from "@/editor/export/media/media"
@@ -60,13 +56,7 @@ export async function buildTypstPrintRequest(value: Value, options: PrintViewOpt
     else figures[nodeId] = asset.ext === "svg" ? await asset.file.text() : await readAsDataUrl(asset.file)
   }))
   if (signal?.aborted) throw new DOMException("Print aborted", "AbortError")
-  const theme = resolveTheme(publishing)
-  const look = { fontFamily: resolveFontFamily(theme.bodyFamily) ?? DEFAULT_FONT_FAMILY, theme: chartThemeOf(theme) }
-  walk(content, (node) => {
-    if (typeof node.id !== "string") return
-    if (node.type === "barchart" && chartHasData(normalizeChartData(node))) figures[node.id] = renderChartSvg(node, look).svg
-    if (node.type === "plot") figures[node.id] = renderPlotSvg(node, look).svg
-  })
+  Object.assign(figures, chartFigures(content, publishing))
   return {
     title: options.title,
     document: { title: options.title, content: withImages(content, images) as unknown[], publishing, variables: [...(options.variables ?? [])] },

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
-import { countPdfPages } from "./print-pdf"
+import { countPdfPages } from "./pages"
 
 export interface PreviewState {
   path: string

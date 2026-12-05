@@ -88,7 +88,7 @@ describe("headless Node render service: formats", () => {
     expect(pdf.artifact.sha256).toBe(createHash("sha256").update(pdf.artifact.bytes).digest("hex"))
     expect(pdf.artifact.sha256).toMatch(/^[a-f0-9]{64}$/)
     expect(pdf.pageCount).toBeGreaterThan(0)
-    expect(pdf.provenance.rendererVersion).toContain("underleaf-print/v1")
+    expect(pdf.provenance.rendererVersion).toContain("underleaf-typst/v1")
     expect(pdf.provenance.fontCatalogVersion).toMatch(/^sha256:[a-f0-9]{64}$/)
 
     const png = await service.render(await requestFor(document, "png", [image]))

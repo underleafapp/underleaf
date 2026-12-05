@@ -7,10 +7,8 @@ const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 const output = path.join(root, "dist-cli")
 const external = [
   "@napi-rs/canvas",
-  "pdfjs-dist", "playwright", "tesseract.js", "@tesseract.js-data/eng",
+  "pdfjs-dist", "tesseract.js", "@tesseract.js-data/eng",
   "sharp", "heic-decode", "libheif-js", "ws",
-  // Printing reads the browser bundle from the installed package (paginate.ts).
-  "pagedjs",
   "esbuild",
 ]
 await rm(output, { recursive: true, force: true })

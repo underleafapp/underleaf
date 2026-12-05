@@ -114,8 +114,8 @@ on the same port.
     body: `
 RUNNING
 
-  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
-                                      and browser, update-check state, jobs.
+  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts and layout
+                                      engine, update-check state, jobs.
   UNDERLEAF_CONFIG_DIR=<dir>          Settings, jobs and templates (default ~/.config/underleaf).
   UNDERLEAF_NO_UPDATE_CHECK=1         Never check for new versions (also off when CI is set).
   CODEX_HOME=<dir>                    Where Codex, and so the Codex skill, lives (default ~/.codex).

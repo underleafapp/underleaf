@@ -1144,7 +1144,8 @@ fn paper(publishing: &Value) -> (f64, f64) {
     }
 }
 
-fn margin(publishing: &Value) -> f64 {
+/// The page margin, the same on every side.
+pub fn page_margin_mm(publishing: &Value) -> f64 {
     match publishing.get("margin").and_then(Value::as_str).unwrap_or("normal") {
         "compact" => 15.0,
         "wide" => 35.0,
@@ -1169,7 +1170,7 @@ fn heading_numbering(pattern: &str) -> Option<(&'static str, usize)> {
 /// The preamble: page, type and every look setting as Typst rules.
 fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> String {
     let (w, h) = paper(publishing);
-    let m = margin(publishing);
+    let m = page_margin_mm(publishing);
     let size = positive(publishing.get("fontSize"), 11.0, 72.0);
     let leading = positive(publishing.get("lineSpacing"), 0.65, 4.0);
     let justify = publishing.get("justify").and_then(Value::as_bool).unwrap_or(false);
@@ -1401,7 +1402,7 @@ fn cover(c: &mut Converter, cover: &Value, title: &str) {
     }
     let align = if variant == "centered" { "center + horizon" } else { "left + horizon" };
     if full_bleed {
-        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n{body}]))\n\n", color(bg), margin(c.publishing), color(bg), color(ink)).ok();
+        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n{body}]))\n\n", color(bg), page_margin_mm(c.publishing), color(bg), color(ink)).ok();
     } else {
         write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n{body}])\n\n").ok();
     }

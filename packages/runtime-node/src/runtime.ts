@@ -2,7 +2,7 @@ import { RENDER_FORMATS } from "@underleaf/contracts/render-formats"
 import path from "node:path"
 import { randomUUID } from "node:crypto"
 import { fileURLToPath } from "node:url"
-import { access, lstat, readFile, stat } from "node:fs/promises"
+import { access, stat } from "node:fs/promises"
 import { constants } from "node:fs"
 import { z } from "zod"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
@@ -30,7 +30,7 @@ import { FileJobStore, JobManager } from "./jobs/store"
 import { DetachedJobRunner } from "./jobs/detached"
 import { validateImportSource } from "./import/source"
 import { createDiscovery } from "./discovery"
-import { RuntimeError, checkAbort, hasErrorCode } from "./errors"
+import { RuntimeError, checkAbort } from "./errors"
 import { validateRenderOptions } from "./render/options"
 import { writeAtomicFile } from "./files/io"
 import { resolveProjectPath } from "./files/paths"
@@ -40,11 +40,10 @@ import { defaultCacheDirectory, defaultConfigDirectory } from "./cache-directory
 export interface NodeRuntimeOptions {
   projectRoot?: string
   stateDirectory?: string
-  /** Downloaded browsers and rendered diagrams. Defaults beside an explicit state directory, else the OS cache. */
+  /** Extracted native files and rendered diagrams. Defaults beside an explicit state directory, else the OS cache. */
   cacheDirectory?: string
   source?: "cli" | "mcp"
   fontDirectory?: string
-  chromiumExecutablePath?: string
   /** Directory holding the built web editor for `open`; defaults to the installed or source build. */
   editorDirectory?: string
   /** Extra routes on the local editor server, e.g. the live preview. */
@@ -61,14 +60,6 @@ export interface NodeRuntimeOptions {
   editorTelemetry?: { installId: string; version: string }
 }
 export interface NodeRuntime extends UnderleafAgentRuntime { close(): Promise<void> }
-
-const installationSchema = z.object({
-  version: z.literal(1),
-  target: z.string().trim().min(1).max(100),
-  nodeVersion: z.string().trim().min(1).max(100),
-  /** Older releases bundled Chromium; current ones resolve a browser when a diagram needs one. */
-  chromium: z.string().trim().min(1).max(4096).optional(),
-}).strict()
 
 const renderStartSchema = z.object({
   target: DOCUMENT_TARGET_SCHEMA,
@@ -125,43 +116,6 @@ function fontDirectoryCandidates(configured?: string): string[] {
     : [fileURLToPath(new URL("./assets/fonts/", import.meta.url)), fileURLToPath(new URL("../../../public/fonts/", import.meta.url))]
 }
 
-async function chromiumExecutable(configured?: string): Promise<string | undefined> {
-  const runtimeDirectory = path.dirname(fileURLToPath(import.meta.url))
-  let executable: string
-  if (configured !== undefined) {
-    if (!path.isAbsolute(configured)) throw new RuntimeError("INVALID_INPUT", "chromiumExecutablePath must be absolute.")
-    executable = path.resolve(configured)
-  } else {
-    let raw: string
-    try { raw = await readFile(path.join(runtimeDirectory, "installation.json"), "utf8") }
-    catch (cause) {
-      if (hasErrorCode(cause, "ENOENT")) return undefined
-      throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The runtime installation metadata could not be read.", { cause })
-    }
-    let value: unknown
-    try { value = JSON.parse(raw) }
-    catch (cause) { throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The runtime installation metadata is malformed.", { cause }) }
-    const parsed = installationSchema.safeParse(value)
-    if (!parsed.success) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The runtime installation metadata is unsupported.", { details: { issues: parsed.error.issues } })
-    if (parsed.data.chromium === undefined) return undefined
-    if (path.isAbsolute(parsed.data.chromium) || parsed.data.chromium.split(/[\\/]+/).some(part => part === "..")) {
-      throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The bundled Chromium path is invalid.")
-    }
-    executable = path.resolve(runtimeDirectory, parsed.data.chromium)
-    const relative = path.relative(runtimeDirectory, executable)
-    if (!relative || relative.startsWith(`..${path.sep}`) || relative === "..") throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The bundled Chromium path escapes the installation directory.")
-  }
-  try {
-    const metadata = await lstat(executable)
-    if (!metadata.isFile() || metadata.isSymbolicLink()) throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The Chromium executable is not a regular file.")
-    await access(executable, constants.X_OK)
-  } catch (cause) {
-    if (cause instanceof RuntimeError) throw cause
-    throw new RuntimeError("CAPABILITY_UNAVAILABLE", "The Chromium executable is missing or cannot be launched.", { cause })
-  }
-  return executable
-}
-
 async function fontDirectory(configured: string | undefined, cacheDirectory: string, required = true): Promise<string> {
   // The single-file executable carries its fonts embedded; renders read them from disk.
   if (configured === undefined && hasStandaloneFonts()) return standaloneFontDirectory(cacheDirectory)
@@ -196,8 +150,6 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
   const directory = path.resolve(options.stateDirectory ?? defaultConfigDirectory())
   const cacheDirectory = path.resolve(options.cacheDirectory ?? (options.stateDirectory ? path.join(directory, "cache") : defaultCacheDirectory()))
   const actor = { source: options.source ?? "cli" } as const
-  let chromium: Promise<string | undefined> | undefined
-  const getChromium = () => chromium ??= chromiumExecutable(options.chromiumExecutablePath)
   const localEditor = createLocalEditorHost({
     root,
     ...(options.editorDirectory ? { editorDirectory: options.editorDirectory } : {}),
@@ -258,13 +210,16 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
         const media = mediaRequirements(snapshot.document.content, new Set(assets.map(asset => asset.nodeId)))
         const needsFonts = input.format === "pdf" || input.format === "png" || (input.format !== "markdown" && media.chart)
         const fonts = await fontDirectory(options.fontDirectory, cacheDirectory, needsFonts)
-        // Diagrams render without a browser; only printing to PDF or PNG needs Chromium.
-        const chromiumExecutablePath = input.format === "pdf" || input.format === "png" ? await getChromium() : undefined
+        // Fail before queueing when the layout engine cannot load.
+        if (input.format === "pdf" || input.format === "png") {
+          const { loadTypstEngine } = await import("./render/typst-engine")
+          await loadTypstEngine(cacheDirectory)
+        }
         const operationId = input.operationId ?? randomUUID()
         const job = {
           target: input.target, format: input.format, options: input.options,
           pages: input.pages ? [...input.pages] : undefined, ppi: input.ppi,
-          fontDirectory: fonts, chromiumExecutablePath, cacheDirectory,
+          fontDirectory: fonts, cacheDirectory,
           document: snapshot.document, revision: snapshot.revision,
         }
         // An attached caller waits anyway, so skip the worker process and its polling.

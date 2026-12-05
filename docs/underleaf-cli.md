@@ -41,7 +41,7 @@ Typst runs as WebAssembly, the same engine as the editor preview, so the CLI, MC
 
 ## Install the internal build
 
-Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, Typst compiler, fonts, and English OCR data. You do not need to install Node or open a browser to render local documents. Mermaid diagrams are drawn in-process and need no browser. PDF and PNG renders print through a Chromium-based browser: Underleaf uses an installed Google Chrome or Microsoft Edge, and otherwise downloads Playwright's headless Chromium shell (about 200 MB on disk) into the user cache the first time it prints. Set `UNDERLEAF_CACHE_DIR` to move that cache.
+Build an artifact with `bun run dist:cli`. The first verified target is macOS ARM64; other targets must pass their own artifact checks before distribution. The archive includes its own Node runtime, the Typst layout engine (`lib/native/underleaf-typst.node`), fonts, and English OCR data. You do not need to install Node or a browser to render local documents: PDF and PNG renders are laid out by Typst in-process, and Mermaid diagrams are drawn in-process too.
 
 Verify the downloaded archive against its published SHA-256 checksum before extracting it. Inside the extracted directory, run:
 

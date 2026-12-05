@@ -2,7 +2,7 @@ import type { Value } from "platejs"
 import JSZip from "jszip"
 import { createHash } from "node:crypto"
 import { stat } from "node:fs/promises"
-import { isAbsolute, join } from "node:path"
+import { isAbsolute } from "node:path"
 import type {
   OperationContext,
   RenderRequest,
@@ -18,10 +18,9 @@ import { underleafMarkdown } from "@underleaf/document-export/headless-underleaf
 import { HEADLESS_STATIC_DOCX_EDITOR_KIT } from "@underleaf/document-export/headless-editor-kit"
 import { RuntimeError, checkAbort } from "../errors"
 import { normalizeDocumentAssets } from "../assets/normalize"
-import { buildPrintFontCss } from "./print-font-css"
-import { renderPrintHtml } from "@underleaf/document-export/print"
 import { printPageGeometry } from "@underleaf/document-export/print/print-css"
-import { renderPrintPdf, renderPrintPngs } from "./print-pdf"
+import { renderWithTypst } from "./typst-engine"
+import { assertPixelBudget, assertPpi, requestedPages } from "./pages"
 import { HeadlessMermaidRenderer } from "./mermaid"
 import { normalizeMediaAssetsForDocx, prepareMediaAssets, validateDocumentAssets, type PreparedMediaAsset } from "./media"
 import { exportDiagnostics } from "./diagnostics"
@@ -30,7 +29,7 @@ import { parseRenderOptions } from "./options"
 
 const FONT_CATALOG_VERSION = `sha256:${createHash("sha256").update(JSON.stringify(FONT_CATALOG)).digest("hex")}`
 const EXPORT_ENGINE_VERSION = "underleaf-document-export/v2"
-const PRINT_ENGINE_VERSION = "underleaf-print/v1"
+const PRINT_ENGINE_VERSION = "underleaf-typst/v1"
 const PDF_MIME_TYPE = "application/pdf"
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const UTF8 = new TextEncoder()
@@ -56,8 +55,8 @@ export interface NodeRenderServiceOptions {
   /** Absolute path to the shipped `public/fonts` directory. */
   fontDirectory: string
   compilerTimeoutMs?: number
-  chromiumExecutablePath?: string
-  cacheDirectory?: string // Downloaded browsers; omit to never download one.
+  /** Where the standalone executable extracts its native files (the Typst engine). */
+  cacheDirectory?: string
 }
 
 export interface NodeRenderService extends RenderService {
@@ -146,16 +145,6 @@ async function validateCapture(request: RenderRequest, context?: OperationContex
   return parsed.data
 }
 
-/** The print HTML and the text column width every Chromium print path starts from. */
-async function printRequest(document: UnderleafDocument, assets: readonly PreparedMediaAsset[], fontDirectory: string, timeoutMs: number) {
-  const content = contentWithEmbeddedAssets(document.content, assets)
-  const fontCss = await buildPrintFontCss(document, fontDirectory)
-  const print = await renderPrintHtml({ title: document.title, content, publishing: document.publishing, variables: document.variables }, { fontCss })
-  const { widthMm, marginMm } = printPageGeometry(document.publishing)
-  return { html: print.html, contentWidthPx: ((widthMm - 2 * marginMm) * 96) / 25.4, timeoutMs }
-}
-
-/** Print HTML (the static block components plus the print stylesheet) → PDF through headless Chromium. */
 /**
  * A resume or invoice is one page by design; say so when the printed document runs longer, since
  * nothing else in a write result shows it. One page per such block, plus a cover page when set.
@@ -177,63 +166,53 @@ function pageSpillDiagnostics(document: UnderleafDocument, pageCount: number): R
   }]
 }
 
-async function printDocumentPdf(
-  document: UnderleafDocument,
-  assets: readonly PreparedMediaAsset[],
-  fontDirectory: string,
-  mermaid: HeadlessMermaidRenderer,
-  timeoutMs: number,
-  context?: OperationContext,
-): Promise<{ bytes: Uint8Array; pageCount: number; diagnostics: readonly RenderResult["diagnostics"][number][]; rendererVersion: string }> {
-  const browser = await mermaid.browser(context)
-  const result = await renderPrintPdf(browser, await printRequest(document, assets, fontDirectory, timeoutMs), context)
-  return {
-    ...result,
-    diagnostics: [...result.diagnostics, ...pageSpillDiagnostics(document, result.pageCount)],
-    rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`,
-  }
-}
-
 async function generatePngArtifact(
   document: UnderleafDocument,
   assets: readonly PreparedMediaAsset[],
   request: RenderRequest,
   fontDirectory: string,
-  mermaid: HeadlessMermaidRenderer,
-  timeoutMs: number,
+  cacheDirectory: string | undefined,
   context?: OperationContext,
 ): Promise<GeneratedArtifact> {
-  const browser = await mermaid.browser(context)
-  const rasterized = await renderPrintPngs(browser, {
-    ...await printRequest(document, assets, fontDirectory, timeoutMs),
-    pageSizeMm: [printPageGeometry(document.publishing).widthMm, printPageGeometry(document.publishing).heightMm],
-    ...(request.pages ? { pages: request.pages } : {}),
-    ...(request.ppi === undefined ? {} : { ppi: request.ppi }),
-  }, context)
-  const rendererVersion = `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; Chromium/${browser.version()}`
-  if (rasterized.pages.length === 1) {
-    const page = rasterized.pages[0]
+  const ppi = assertPpi(request.ppi)
+  const pages = requestedPages(request.pages)
+  const geometry = printPageGeometry(document.publishing)
+  assertPixelBudget([geometry.widthMm, geometry.heightMm], ppi, pages?.length)
+  let rendered
+  try {
+    rendered = await renderWithTypst(document, assets, { fontDirectory, ...(cacheDirectory ? { cacheDirectory } : {}), format: "png", ppi, ...(pages ? { pages } : {}) }, context)
+  } catch (error) {
+    // A page past the end is the caller's mistake, not a failed render.
+    if (error instanceof RuntimeError && /page \d+ does not exist/.test(error.message)) {
+      throw new RuntimeError("INVALID_INPUT", `Requested PNG pages are outside the document. ${error.message.replace(/^.*?(page \d+)/, "The $1")}.`)
+    }
+    throw error
+  }
+  const rendererVersion = `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; ${rendered.engineVersion}`
+  const diagnostics = [...rendered.diagnostics, ...pageSpillDiagnostics(document, rendered.pageCount)]
+  if (rendered.pages.length === 1) {
+    const page = rendered.pages[0]!
     return {
       fileName: `${filenameStem(document.title)}-page-${String(page.pageNumber).padStart(3, "0")}.png`,
       mimeType: MIME_BY_FORMAT.png,
       bytes: page.bytes,
-      pageCount: rasterized.pageCount,
-      diagnostics: rasterized.diagnostics,
+      pageCount: rendered.pageCount,
+      diagnostics,
       rendererVersion,
       fontCatalogVersion: FONT_CATALOG_VERSION,
       templateVersion: PRINT_ENGINE_VERSION,
     }
   }
-  const pages = rasterized.pages.map((page) => ({
+  const files = rendered.pages.map((page) => ({
     path: `${filenameStem(document.title)}-page-${String(page.pageNumber).padStart(3, "0")}.png`,
     bytes: page.bytes,
   }))
   return {
     fileName: `${filenameStem(document.title)}-pages.zip`,
     mimeType: "application/zip",
-    bytes: await createZip(pages, "STORE"),
-    pageCount: rasterized.pageCount,
-    diagnostics: rasterized.diagnostics,
+    bytes: await createZip(files, "STORE"),
+    pageCount: rendered.pageCount,
+    diagnostics,
     rendererVersion,
     fontCatalogVersion: FONT_CATALOG_VERSION,
     templateVersion: PRINT_ENGINE_VERSION,
@@ -266,7 +245,7 @@ function makeGeneratedArtifact(
   }
 }
 
-/** Runtime-neutral export port backed by the Underleaf serializers and headless Chromium printing. */
+/** Runtime-neutral export port: the Typst engine for PDF and page images, the Underleaf serializers for the rest. */
 export function createNodeRenderService(options: NodeRenderServiceOptions): NodeRenderService {
   if (!isAbsolute(options.fontDirectory)) {
     throw new RuntimeError("INVALID_INPUT", "fontDirectory must be an absolute path to the bundled font catalog.")
@@ -288,8 +267,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
     }
     return fontDirectoryCheck
   }
-  const cache = options.cacheDirectory ? { browsersDirectory: join(options.cacheDirectory, "browsers") } : {}
-  const mermaid = new HeadlessMermaidRenderer({ ...(options.chromiumExecutablePath ? { executablePath: options.chromiumExecutablePath } : {}), ...cache })
+  const mermaid = new HeadlessMermaidRenderer()
 
   return {
     async render(request: RenderRequest, context?: OperationContext): Promise<RenderResult> {
@@ -366,11 +344,11 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
         })
         if (parsedOptions.format === "pdf") {
           await assertFontDirectory()
-          const pdf = await printDocumentPdf(document, mediaAssets, options.fontDirectory, mermaid, compilerTimeoutMs, context)
+          const pdf = await renderWithTypst(document, mediaAssets, { fontDirectory: options.fontDirectory, ...(options.cacheDirectory ? { cacheDirectory: options.cacheDirectory } : {}), format: "pdf" }, context)
           return makeGeneratedArtifact(request, document, {
-            fileName: `${stem}.pdf`, mimeType: PDF_MIME_TYPE, bytes: pdf.bytes,
-            pageCount: pdf.pageCount, diagnostics: pdf.diagnostics,
-            rendererVersion: pdf.rendererVersion,
+            fileName: `${stem}.pdf`, mimeType: PDF_MIME_TYPE, bytes: pdf.pdf!,
+            pageCount: pdf.pageCount, diagnostics: [...pdf.diagnostics, ...pageSpillDiagnostics(document, pdf.pageCount)],
+            rendererVersion: `${EXPORT_ENGINE_VERSION}; ${PRINT_ENGINE_VERSION}; ${pdf.engineVersion}`,
             fontCatalogVersion: FONT_CATALOG_VERSION, templateVersion: PRINT_ENGINE_VERSION,
           })
         }
@@ -380,8 +358,7 @@ export function createNodeRenderService(options: NodeRenderServiceOptions): Node
           mediaAssets,
           request,
           options.fontDirectory,
-          mermaid,
-          compilerTimeoutMs,
+          options.cacheDirectory,
           context,
         ))
       } catch (error) {

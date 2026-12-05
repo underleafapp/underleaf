@@ -5,7 +5,7 @@ import type { FormatCheckRequest, FormatCheckResult, UnderleafAgentRuntime } fro
 import { BUILTIN_FORMAT_SPECS, builtinFormatSpec } from "@underleaf/document-core/format-spec-builtin"
 import { evaluateFormatSpec, type MeasuredLayout } from "@underleaf/document-core/format-spec"
 import { RuntimeError, checkAbort } from "../errors"
-import { countPdfPages } from "../render/print-pdf"
+import { countPdfPages } from "../render/pages"
 
 /**
  * Check a document against a format spec. The evaluator is pure; this wires

@@ -24,7 +24,7 @@ const nodeName = process.platform === "win32" ? "node.exe" : "node"
 const nodeDistribution = await copyNodeDistribution(path.join(directory, "runtime"), path.join(root, ".cli-runtime-cache"), target)
 
 // Resolve exactly the installed versions, including host-native optional packages.
-const names = ["@napi-rs/canvas", "pdfjs-dist", "playwright", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws", "pagedjs"]
+const names = ["@napi-rs/canvas", "pdfjs-dist", "tesseract.js", "@tesseract.js-data/eng", "sharp", "heic-decode", "libheif-js", "ws"]
 const dependencies = {}
 for (const dependency of names) {
   const installed = await readInstalledPackageManifest(dependency)
@@ -33,8 +33,11 @@ for (const dependency of names) {
 await writeFile(path.join(directory, "lib/package.json"), JSON.stringify({ name: "underleaf-runtime", version: manifest.version, private: true, type: "module", dependencies }, null, 2))
 await run("bun", ["install", "--production", "--ignore-scripts"], { cwd: path.join(directory, "lib"), maxBuffer: 10_000_000 })
 
-// Printing resolves a browser at render time (installed Chrome or Edge, else a
-// one-time headless-shell download into the user cache), so none is bundled.
+// The Typst engine prints PDFs and page images: its addon sits beside main.js.
+await run("cargo", ["build", "--release", "-p", "underleaf-typst-node"], { cwd: root, maxBuffer: 10_000_000 })
+const addonLibrary = process.platform === "win32" ? "underleaf_typst_node.dll" : process.platform === "darwin" ? "libunderleaf_typst_node.dylib" : "libunderleaf_typst_node.so"
+await mkdir(path.join(directory, "lib/native"), { recursive: true })
+await cp(path.join(root, "target/release", addonLibrary), path.join(directory, "lib/native/underleaf-typst.node"))
 await writeFile(path.join(directory, "lib/installation.json"), JSON.stringify({ version: 1, target, nodeVersion: `v${NODE_VERSION}` }, null, 2))
 
 if (process.platform === "win32") {

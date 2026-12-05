@@ -15,8 +15,6 @@ export const STANDALONE_ROLE_ENV = "UNDERLEAF_STANDALONE_ROLE"
 
 export const STANDALONE_ROLES = [
   "job-worker", "docx-worker", "pdf-worker", "html-worker", "image-worker",
-  // Playwright's headless-shell installer and the download child it forks.
-  "playwright-install", "playwright-download",
 ] as const
 export type StandaloneRole = typeof STANDALONE_ROLES[number]
 
@@ -25,14 +23,10 @@ export interface StandaloneAssets {
   version: string
   /**
    * Font catalog paths relative to `public/fonts`, mapped to their embedded file paths.
-   * Here and in `nativeFiles` and `pagedBundle`, an embedded path ending in
+   * Here and in `nativeFiles`, an embedded path ending in
    * `.gz` (where the key does not) is stored gzip-compressed.
    */
   fonts: Readonly<Record<string, string>>
-  /** Embedded `pagedjs/dist/paged.min.js`, which paginates the HTML print engine's pages. */
-  pagedBundle?: string
-  /** Embedded `playwright-core/browsers.json`, which pins the headless shell revision. */
-  playwrightBrowsers?: string
   /** Embedded directory holding `eng.traineddata.gz` for OCR. */
   ocrLanguageDirectory?: string
   /** Embedded Tesseract worker-thread script. */
@@ -45,10 +39,12 @@ export interface StandaloneAssets {
   nativeFiles?: Readonly<Record<string, string>>
   /** The sharp addon's path within `nativeFiles`. */
   sharpNative?: string
+  /** The Typst engine addon's path within `nativeFiles`. */
+  typstNative?: string
 }
 
 export type StandaloneFile =
-  | "pagedBundle" | "playwrightBrowsers" | "ocrLanguageDirectory" | "ocrWorker"
+  | "ocrLanguageDirectory" | "ocrWorker"
   | "editorDirectory"
 
 /** Path of an embedded file inside the standalone executable, or undefined outside it. */
@@ -117,6 +113,13 @@ export async function prepareStandaloneSharp(cacheDirectory: string): Promise<vo
   if (!entry) return
   const native = path.join(await extractedRoot(cacheDirectory), "native", ...safeParts(entry))
   ;(globalThis as Record<symbol, unknown>)[Symbol.for("underleaf.sharp-native")] = native
+}
+
+/** The extracted Typst engine addon, or undefined outside the standalone executable. */
+export async function standaloneTypstAddon(cacheDirectory: string): Promise<string | undefined> {
+  const entry = registered?.typstNative
+  if (!entry) return undefined
+  return path.join(await extractedRoot(cacheDirectory), "native", ...safeParts(entry))
 }
 
 const extractions = new Map<string, Promise<string>>()

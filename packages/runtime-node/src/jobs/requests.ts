@@ -9,7 +9,7 @@ const scope = { root: z.string().min(1).max(4096), directory: z.string().min(1).
 export const JOB_REQUEST_SCHEMA = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("render"), ...scope,
-    fontDirectory: z.string().min(1).max(4096), chromiumExecutablePath: z.string().min(1).max(4096).optional(), cacheDirectory: z.string().min(1).max(4096).optional(),
+    fontDirectory: z.string().min(1).max(4096), cacheDirectory: z.string().min(1).max(4096).optional(),
     target: DOCUMENT_TARGET_SCHEMA, format: z.enum(RENDER_FORMATS),
     options: z.record(z.string(), z.unknown()).optional(), pages: z.array(z.number().int().positive()).max(100).optional(), ppi: z.number().int().min(72).max(600).optional(),
     document: UNDERLEAF_DOCUMENT_SCHEMA, revision: z.string().min(1).max(1000),

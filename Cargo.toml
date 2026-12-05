@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/tauri/src-tauri", "crates/underleaf-typst"]
+members = ["apps/tauri/src-tauri", "crates/underleaf-typst", "crates/underleaf-typst-node"]
 
 [workspace.package]
 edition = "2024"

@@ -9,6 +9,8 @@ on:
       - 'scripts/release-*'
       - 'scripts/node-distribution.mjs'
       - 'public/fonts/**'
+      - 'crates/**'
+      - 'Cargo.lock'
       - 'bun.lock'
       - '.github/workflows/cli.yml'
 
@@ -33,7 +35,6 @@ jobs:
             target: win32-x64
     runs-on: ${{ matrix.runner }}
     env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
       VITEST_MAX_WORKERS: 3
     steps:
       - uses: actions/checkout@v7
@@ -48,16 +49,14 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - uses: actions/cache@v6
-        with:
-          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v6
         with:
           path: .cli-runtime-cache
           key: cli-runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/node-distribution.mjs') }}
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      - run: bun run build:typst
       - run: bun run test:integration
       - run: node --test scripts/cli-installation.test.mjs scripts/cli-artifact.test.mjs
       - run: bun run dist:cli

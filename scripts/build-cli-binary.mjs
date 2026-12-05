@@ -1,10 +1,10 @@
 // Build the Underleaf CLI as one self-contained executable with `bun build --compile`.
 //
-//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64] [--version 1.2.3] [--sourcemap]
+//   bun scripts/build-cli-binary.mjs [--outfile path] [--target bun-darwin-arm64] [--version 1.2.3] [--sourcemap] [--typst-addon file]
 //
 // The executable embeds the Bun runtime, the CLI and MCP server, every worker
 // (it re-executes itself in a worker role), the host's native addons (canvas,
-// keychain, sharp), the Paged.js bundle and the font catalog.
+// keychain, sharp), the Typst engine addon (`bun run build:typst`) and the font catalog.
 // Native addons are taken from the installed `node_modules`, so build on the
 // platform you ship for; a cross-compile `--target` only works when that
 // platform's native packages are installed too.
@@ -26,6 +26,7 @@ const { values } = parseArgs({
     version: { type: "string" },
     // Embed sourcemaps for readable stack traces; they add about 18 MB (15 MB gzipped).
     sourcemap: { type: "boolean", default: false },
+    "typst-addon": { type: "string" },
   },
 })
 const target = values.target ?? `bun-${process.platform}-${process.arch}`
@@ -96,10 +97,7 @@ for (const [index, relative] of fonts.entries()) {
 
 // Files read at runtime by path. Embedded paths keep their directory (see
 // `naming` below), so the OCR language directory stays a directory.
-const playwrightCore = path.dirname(Bun.resolveSync("playwright-core/package.json", path.dirname(Bun.resolveSync("playwright/package.json", root))))
 const files = {
-  pagedBundle: specifierFor(await compressed(path.join(path.dirname(Bun.resolveSync("pagedjs", root)), "..", "dist", "paged.min.js"), path.join(work, "pagedjs", "paged.min.js"))),
-  playwrightBrowsers: path.relative(work, path.join(playwrightCore, "browsers.json")).split(path.sep).join("/"),
   ocrLanguage: path.relative(work, path.join(path.dirname(Bun.resolveSync("@tesseract.js-data/eng", root)), "4.0.0", "eng.traineddata.gz")).split(path.sep).join("/"),
 }
 // sharp's addon links libvips through a relative rpath, so both packages are
@@ -127,6 +125,20 @@ for (const [name, directory] of nativePackages) {
 const sharpAddons = (await listFiles(sharpNativeDirectory)).filter(relative => relative.endsWith(".node"))
 if (sharpAddons.length !== 1) throw new Error(`Expected one sharp addon in ${sharpNativeDirectory}, found ${sharpAddons.length}.`)
 const sharpNative = `${sharpNativePackage}/${sharpAddons[0]}`
+
+// The Typst engine addon, built for this target by `bun run build:typst`
+// (or `--typst-addon <file>` when it was built elsewhere).
+const addonLibrary = nodeOs === "win32" ? "underleaf_typst_node.dll" : nodeOs === "darwin" ? "libunderleaf_typst_node.dylib" : "libunderleaf_typst_node.so"
+const typstAddon = path.resolve(values["typst-addon"] ?? path.join(root, "target", "release", addonLibrary))
+try { await readFile(typstAddon) } catch { throw new Error(`The Typst engine addon is missing at ${typstAddon}. Run \`bun run build:typst\` first.`) }
+const typstNative = "underleaf-typst/underleaf-typst.node"
+{
+  hash.update(typstNative).update("\0").update(await readFile(typstAddon))
+  const index = imports.length
+  const stored = await compressed(typstAddon, path.join(work, "native", "underleaf-typst", "underleaf-typst.node"))
+  imports.push(`import native${index} from ${JSON.stringify(specifierFor(stored))} with { type: "file" }`)
+  nativeEntries.push(`    ${JSON.stringify(typstNative)}: native${index},`)
+}
 const assetVersion = `${version}+${hash.digest("hex").slice(0, 16)}`
 
 // The local editor (`underleaf open`): the Vite build, read and served
@@ -170,12 +182,11 @@ const entry = [
   "",
   "await runStandalone({",
   `  version: ${JSON.stringify(assetVersion)},`,
-  "  pagedBundle,",
-  "  playwrightBrowsers,",
   "  ocrLanguageDirectory: path.dirname(ocrLanguage),",
   '  ocrWorker: fileURLToPath(new URL("./ocr-worker.js", import.meta.url)),',
   ...editorEntries,
   `  sharpNative: ${JSON.stringify(sharpNative)},`,
+  `  typstNative: ${JSON.stringify(typstNative)},`,
   "  nativeFiles: {",
   ...nativeEntries,
   "  },",
@@ -274,37 +285,8 @@ const sharpLoader = {
   },
 }
 
-// Playwright forks a download script from its package directory; re-enter the
-// executable in the download role instead. It also reads its package.json and
-// browsers.json from `__dirname` as it loads, and Bun freezes `__dirname` to the
-// build machine's path: inline both, or Playwright fails to load on every other
-// computer (and every PDF fails with it).
-const playwrightDownload = {
-  name: "playwright-download-role",
-  setup(build) {
-    build.onLoad({ filter: /[\\/]playwright-core[\\/]lib[\\/]coreBundle\.js$/ }, async args => {
-      const source = await readFile(args.path, "utf8")
-      const packageRoot = path.dirname(path.dirname(args.path))
-      const replaceOnce = (text, pattern, replacement, what) => {
-        const uses = text.match(pattern)?.length ?? 0
-        if (uses !== 1) throw new Error(`playwright-core changed: expected 1 ${what} in ${args.path}, found ${uses}.`)
-        return text.replace(pattern, replacement)
-      }
-      const inline = async (file) => JSON.stringify(JSON.parse(await readFile(path.join(packageRoot, file), "utf8")))
-      let contents = replaceOnce(source, /(\w+)\.fork\(libPath\("entry", "oopBrowserDownload\.js"\)\)/g,
-        (_, childProcess) => `${childProcess}.spawn(process.execPath, [], { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, UNDERLEAF_STANDALONE_ROLE: "playwright-download" } })`,
-        "download fork")
-      const packageJson = await inline("package.json")
-      contents = replaceOnce(contents, /require\(\w+\.default\.join\(packageRoot, "package\.json"\)\)/g, () => packageJson, "package.json read")
-      const browsersJson = await inline("browsers.json")
-      contents = replaceOnce(contents, /require\(\w+\.default\.join\(packageRoot, "browsers\.json"\)\)/g, () => browsersJson, "browsers.json read")
-      return { contents, loader: "js" }
-    })
-  },
-}
-
 const result = await Bun.build({
-  plugins: [platformPackages, pdfjsStatic, tesseractCore, sharpLoader, playwrightDownload],
+  plugins: [platformPackages, pdfjsStatic, tesseractCore, sharpLoader],
   entrypoints: [entryFile, path.join(work, "ocr-worker.ts")],
   root,
   naming: { entry: "[name].[ext]", asset: "[dir]/[name].[ext]" },
@@ -316,8 +298,7 @@ const result = await Bun.build({
     "process.env.NODE_ENV": JSON.stringify("production"),
     __UNDERLEAF_BUILD__: JSON.stringify({ version, npmPackage }),
   },
-  // Optional Playwright integrations that Underleaf never loads.
-  external: ["chromium-bidi", "chromium-bidi/*", "electron"],
+  external: ["electron"],
 })
 if (!result.success) {
   for (const log of result.logs) console.error(log)

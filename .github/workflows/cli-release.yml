@@ -77,6 +77,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Build the web editor that the binary embeds
         run: bun run build
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the Typst engine addon that the binary embeds
+        run: bun run build:typst
       - name: Build the executable
         shell: bash
         env:

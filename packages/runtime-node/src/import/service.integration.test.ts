@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas"
-import { launchMermaidBrowser } from "../render/mermaid-browser"
+import { loadTypstEngine } from "../render/typst-engine"
 import { runImportWorker } from "./worker-client"
 import { FileImportReviewStore } from "./review-store"
 import { createNodeImportService } from "./service"
@@ -78,16 +78,17 @@ describe("Node import review lifecycle", () => {
 
     try {
       process.chdir(projectDirectory)
-      // A one-image "scan" printed by Chromium, so OCR is the only way to read its text.
-      const browser = await launchMermaidBrowser(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
-      let pdf: { bytes: Uint8Array }
-      try {
-        const page = await browser.newPage()
-        await page.setContent(`<style>@page{size:420pt 120pt;margin:0}body{margin:0}img{display:block;width:420pt}</style><img src="data:image/png;base64,${Buffer.from(imageBytes).toString("base64")}">`)
-        pdf = { bytes: new Uint8Array(await page.pdf({ preferCSSPageSize: true, printBackground: true })) }
-      } finally {
-        await browser.close()
+      // A one-image "scan" printed by the layout engine, so OCR is the only way to read its text.
+      const engine = await loadTypstEngine()
+      const scan = {
+        document: {
+          title: "Scan", variables: [], publishing: { margin: "compact", pageNumbers: false },
+          content: [{ id: "scan", type: "img", url: `data:image/png;base64,${Buffer.from(imageBytes).toString("base64")}`, children: [{ text: "" }] }],
+        },
+        figures: {},
       }
+      const rendered = await engine.render(JSON.stringify(scan), { fontDir: resolve(import.meta.dirname, "../../../../public/fonts"), format: "pdf" })
+      const pdf = { bytes: new Uint8Array(rendered.pdf!) }
 
       const imported = await runImportWorker("pdf-worker", {
         fileName: "scan.pdf",

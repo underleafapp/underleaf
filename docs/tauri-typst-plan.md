@@ -54,6 +54,11 @@ until the engine move is done. Decide after milestone 4.
    - Look settings become Typst `set`/`show` rules.
    - The PDF comes from `typst-pdf`. Tauri's Save panel writes it.
 3. **CLI and MCP on the Typst engine.**
+   *Done. `render`, `export`, `preview` and `check` go through the
+   `crates/underleaf-typst-node` addon; overflow and page counts come from the
+   frames; Playwright, `print-pdf.ts`, `paginate.ts` and the Chromium download
+   are gone from the CLI. Paged.js stays only for the web editor's print
+   preview until milestone 4.*
    - `render`, `export`, `preview` and `check` go through the addon.
    - `layout-overflow-*` and page counts come from frames.
    - Delete `print-pdf.ts`, `paginate.ts`, Playwright, the Paged.js bundle and

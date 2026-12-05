@@ -6,6 +6,7 @@ import { UNDERLEAF_DOCUMENT_SCHEMA } from "@underleaf/document-core/schema"
 import type { JobStatusResult } from "@underleaf/contracts/agent/jobs"
 import { createNodeRuntime, type NodeRuntime } from "./runtime"
 import { DetachedJobRunner } from "./jobs/detached"
+import { ADDON_ENV } from "./render/typst-engine"
 
 let root: string
 let runtime: NodeRuntime | undefined
@@ -14,10 +15,10 @@ beforeEach(async () => {
   const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Local", content: [{ id: "p", type: "p", children: [{ text: "Preserved" }] }], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
   await writeFile(path.join(root, "document.underleaf"), JSON.stringify(document))
 })
-afterEach(async () => { await runtime?.close(); runtime = undefined; await rm(root, { recursive: true, force: true }); vi.restoreAllMocks() })
+afterEach(async () => { await runtime?.close(); runtime = undefined; await rm(root, { recursive: true, force: true }); vi.restoreAllMocks(); vi.unstubAllEnvs() })
 
-it("keeps local document operations available when the diagram helper is damaged", async () => {
-  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state"), chromiumExecutablePath: path.join(root, "missing-chromium") })
+it("keeps local document operations available without the layout engine", async () => {
+  runtime = await createNodeRuntime({ projectRoot: root, stateDirectory: path.join(root, "state") })
   const capture = await runtime.documents.capture({ kind: "local", path: "document.underleaf" })
   expect(capture.document.title).toBe("Local")
   const edited = await runtime.documents.rename({ target: capture.target, expectedRevision: { fileDigest: capture.fileDigest! }, title: "Renamed", operationId: "rename-without-chromium" }, runtime.actor)
@@ -67,7 +68,8 @@ it("keeps operation-ID renders on the detached worker even when attached", async
   expect(detached.mock.calls[0]?.[2]).toBe("replay-me")
 })
 
-it("resolves Chromium before queueing a PDF render", async () => {
+it("loads the layout engine before queueing a PDF render", async () => {
+  vi.stubEnv(ADDON_ENV, path.join(root, "missing-engine.node"))
   const document = UNDERLEAF_DOCUMENT_SCHEMA.parse({ version: 2, schemaRevision: 2, id: "native", title: "Diagram", content: [
     { id: "diagram", type: "mermaid", source: "flowchart LR\n A --> B", children: [{ text: "" }] },
   ], createdAt: "2026-10-11", updatedAt: "2026-10-11" })
@@ -75,7 +77,6 @@ it("resolves Chromium before queueing a PDF render", async () => {
   runtime = await createNodeRuntime({
     projectRoot: root,
     stateDirectory: path.join(root, "state"),
-    chromiumExecutablePath: path.join(root, "missing-chromium"),
   })
   await expect(runtime.render.start({ target: { kind: "local", path: "document.underleaf" }, format: "pdf" })).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" })
   await expect(readdir(path.join(root, "state", "jobs"))).rejects.toMatchObject({ code: "ENOENT" })

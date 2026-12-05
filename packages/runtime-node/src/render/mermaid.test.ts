@@ -9,7 +9,7 @@ const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 describe("Mermaid rendering in the CLI", () => {
   it("draws a diagram without starting a browser", async () => {
     // Any launch attempt would fail here, so the render must not need one.
-    const renderer = new HeadlessMermaidRenderer({ executablePath: path.join(tmpdir(), "missing-chromium") })
+    const renderer = new HeadlessMermaidRenderer()
     const rendered = await renderer.render("flowchart LR; A[Source] --> B[PDF]", "default", undefined, documentMermaidLook({}))
     expect(rendered.mimeType).toBe("image/svg+xml")
     const svg = decode(rendered.bytes)

@@ -422,11 +422,9 @@ Without --out or --wait a render returns a job ID right away:
   underleaf jobs cancel --job-id <id>
   underleaf jobs artifact --artifact-id <id> --out report.pdf
 
-PDF and PNG renders print through a Chromium-based browser (Mermaid diagrams
-draw without one). Underleaf uses Chrome or Edge if installed, and otherwise downloads a
-headless Chromium (about 200 MB) the first time it renders. The web editor's
-preview prints the same HTML, so every surface makes the same PDF. Only the
-bundled fonts are used ('underleaf fonts list'), so a document renders the same
+PDF and PNG renders are laid out by Underleaf's built-in Typst engine, in
+process: no browser, nothing to download. The desktop app saves PDFs with the
+same engine. Only the bundled fonts are used ('underleaf fonts list'), so a document renders the same
 everywhere.
 More in 'underleaf guide environment'.
 ````
@@ -562,8 +560,8 @@ Every UNDERLEAF_* variable, and where Underleaf keeps settings, caches and histo
 ````text
 RUNNING
 
-  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts, Mermaid cache
-                                      and browser, update-check state, jobs.
+  UNDERLEAF_CACHE_DIR=<dir>           Cache folder: extracted fonts and layout
+                                      engine, update-check state, jobs.
   UNDERLEAF_CONFIG_DIR=<dir>          Settings, jobs and templates (default ~/.config/underleaf).
   UNDERLEAF_NO_UPDATE_CHECK=1         Never check for new versions (also off when CI is set).
   CODEX_HOME=<dir>                    Where Codex, and so the Codex skill, lives (default ~/.codex).

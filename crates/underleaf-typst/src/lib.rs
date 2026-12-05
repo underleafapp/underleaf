@@ -3,6 +3,7 @@
 
 pub mod convert;
 mod entry;
+pub mod inspect;
 pub mod theme;
 pub mod world;
 

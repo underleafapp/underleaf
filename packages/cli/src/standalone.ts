@@ -24,11 +24,6 @@ export async function runStandalone(assets: StandaloneAssets): Promise<void> {
     }
   }
   if (role === "job-worker") { await import("@underleaf/runtime-node/jobs/job-worker"); return }
-  if (role === "playwright-install" || role === "playwright-download") {
-    const { runPlaywrightRole } = await import("@underleaf/runtime-node/render/playwright-roles")
-    await runPlaywrightRole(role)
-    return
-  }
   if (role !== undefined) throw new Error(`The '${role}' worker must run in a worker thread.`)
 
   const { runCli } = await import("./runner")
