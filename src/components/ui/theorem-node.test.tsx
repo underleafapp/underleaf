@@ -31,7 +31,8 @@ describe('TheoremElement', () => {
     const lemma = theorem('b', 'lemma', { title: 'Key' })
     mocks.children = [theorem('a', 'theorem'), lemma, theorem('c', 'definition')]
     renderTheorem(lemma)
-    expect(screen.getByText('Lemma 2')).toBeInTheDocument()
+    // The run-in header print sets: label, title in parentheses, period.
+    expect(screen.getByText('Lemma 2 (Key).')).toBeInTheDocument()
     expect((screen.getByLabelText('Theorem title') as HTMLInputElement).value).toBe('Key')
     expect(screen.getByLabelText('Theorem kind')).toHaveTextContent('Lemma')
     expect(screen.getByText('body')).toBeInTheDocument()

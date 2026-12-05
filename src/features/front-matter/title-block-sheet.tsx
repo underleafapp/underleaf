@@ -130,7 +130,11 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
           {contacts.length > 0 && (
             <div className="ul-front-contact">
               {contacts.map((author, index) => (
-                <div key={index}>{author.corresponding ? '*' : ''}{author.name}: {[author.email, author.orcid && `ORCID ${author.orcid}`].filter(Boolean).join(', ')}</div>
+                <div key={index}>
+                  {author.corresponding ? '*' : ''}{author.name}: {author.email}{author.email && author.orcid ? ', ' : ''}
+                  {/* As print sets it: the ORCID iD links to its record. */}
+                  {author.orcid && <>ORCID <a href={`https://orcid.org/${encodeURIComponent(author.orcid)}`} target="_blank" rel="noreferrer">{author.orcid}</a></>}
+                </div>
               ))}
             </div>
           )}

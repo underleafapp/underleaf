@@ -15,7 +15,6 @@ import {
   useReadOnly,
 } from 'platejs/react';
 
-import { Checkbox } from '@/components/ui/plate/checkbox';
 import { cn } from '@/lib/utils';
 
 const config: Record<
@@ -33,7 +32,7 @@ const config: Record<
 
 export const BlockList: RenderNodeWrapper = (props) => {
   if (!props.element.listStyleType) return;
-  if (!isOrderedList(props.element)) return;
+  if (!isOrderedList(props.element) && props.element.listStyleType !== 'todo') return;
 
   return (props) => <List {...props} />;
 };
@@ -46,7 +45,7 @@ function List(props: PlateElementProps & { lineBreakBadge?: React.ReactNode }) {
   return (
     <List
       className="relative m-0 p-0"
-      style={{ listStyleType }}
+      style={{ listStyleType: listStyleType === 'todo' ? 'none' : listStyleType }}
       start={listStart}
     >
       {Marker && <Marker {...props} />}
@@ -62,36 +61,38 @@ function List(props: PlateElementProps & { lineBreakBadge?: React.ReactNode }) {
   );
 }
 
-function TodoMarker(props: PlateElementProps) {
-  const state = useTodoListElementState({ element: props.element });
-  const { checkboxProps } = useTodoListElement(state);
-  const readOnly = useReadOnly();
-
-  return (
-    <div contentEditable={false}>
-      <Checkbox
-        className={cn(
-          '-left-6 absolute top-1 size-4 rounded cursor-pointer',
-          readOnly && 'pointer-events-none'
-        )}
-        {...checkboxProps}
-        aria-label={NodeApi.string(props.element).trim() || 'Task'}
-      />
-    </div>
-  );
+/** Print draws the box as a glyph in the line ("☐ Task"), so the editor's box sits there too, as text. */
+function TodoMarker() {
+  return null;
 }
 
 function TodoLi(
   props: PlateElementProps & { lineBreakBadge?: React.ReactNode }
 ) {
+  const state = useTodoListElementState({ element: props.element });
+  const { checkboxProps } = useTodoListElement(state);
+  const readOnly = useReadOnly();
+  const checked = checkboxProps.checked === true;
+
   return (
-    <li
-      className={cn(
-        'list-none transition-all duration-150',
-        (props.element.checked as boolean) &&
-          'text-muted-foreground line-through opacity-75'
-      )}
-    >
+    <li className="list-none">
+      <span
+        contentEditable={false}
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={NodeApi.string(props.element).trim() || 'Task'}
+        tabIndex={readOnly ? -1 : 0}
+        className={cn('select-none', !readOnly && 'cursor-pointer')}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => { if (!readOnly) checkboxProps.onCheckedChange?.(!checked); }}
+        onKeyDown={(event) => {
+          if (readOnly || (event.key !== ' ' && event.key !== 'Enter')) return;
+          event.preventDefault();
+          checkboxProps.onCheckedChange?.(!checked);
+        }}
+      >
+        {checked ? '☑ ' : '☐ '}
+      </span>
       {props.children}
       {props.lineBreakBadge}
     </li>

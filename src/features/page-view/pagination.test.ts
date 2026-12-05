@@ -33,9 +33,21 @@ describe("paginate", () => {
     expect(layout.pageCount).toBe(2)
   })
 
-  it("counts the empty page a trailing break opens", () => {
+  it("adds no blank page after a trailing break, as print adds none", () => {
     const layout = paginate([block("a", 100, { gapBefore: 0 }), block("break", 0, { kind: "break" })], metrics)
-    expect(layout.pageCount).toBe(2)
+    expect(layout.pageCount).toBe(1)
+  })
+
+  it("splits a rows block between rows instead of moving it whole", () => {
+    const rows = Array.from({ length: 10 }, (_, index) => (index + 1) * 20)
+    const layout = paginate(
+      [block("a", 950, { gapBefore: 0 }), block("code", 200, { kind: "rows" })],
+      metrics,
+      (id) => (id === "code" ? rows : undefined),
+    )
+    const placement = layout.placements.get("code")!
+    expect(placement.page).toBe(0)
+    expect(placement.splits.length).toBe(1)
   })
 
   it("splits a paragraph between lines, keeping two lines on each side", () => {

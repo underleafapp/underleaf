@@ -11,7 +11,8 @@ import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/compon
 import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
 import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
-import { buildSheetCss, buildSheetFront, sheetGeometry } from '@/features/page-view/sheet-css';
+import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
+import { useRunningSections } from '@/features/page-view/running-sections';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
@@ -110,8 +111,7 @@ export function DocumentEditorCanvas({
   }, [setScrollContainerRef, dropRef]);
 
   const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  // A style being previewed from the gallery shows on the page without being saved.
-  const publishing = useDocumentStore((state) => state.previewPublishing ?? state.publishing);
+  const publishing = useDocumentStore((state) => state.publishing);
   const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
   const coverEditable = !readOnly && !isMutationLocked;
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable }), [publishing, coverEditable]);
@@ -209,6 +209,9 @@ export function DocumentEditorCanvas({
     revision: sheetCss + front.coverHtml + front.frontHtml,
   });
 
+  const sections = useRunningSections(editor, pageCount);
+  const coverBleed = coverBleedColor(publishing, hasCover);
+
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
   const focusEnd = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || isMutationLocked || readOnly) return;
@@ -236,9 +239,10 @@ export function DocumentEditorCanvas({
           style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
-          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} />
+          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} sections={sections} />
           {hasCover && (
-            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: geometry.marginPx }} />
+            // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin.
+            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: coverBleed ? 0 : geometry.marginPx }} />
           )}
           <div className="ul-body relative">
             {front.frontHtml && (

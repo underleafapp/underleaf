@@ -710,6 +710,8 @@ export const TableElement = withHOC(
       [controlColumnWidth, isAutoLayout, resolvedColSizes]
     );
 
+    // A table with hand-set cell borders keeps them instead of the theme's rules, as print does.
+    const styled = React.useMemo(() => JSON.stringify(props.element.children ?? []).includes('"borders"'), [props.element.children]);
     const isSelectingTable = useBlockSelected(props.element.id as string);
     // The caret is somewhere in this table: its cells and "+" bars show.
     const isActive = useSelected() && !readOnly;
@@ -753,6 +755,7 @@ export const TableElement = withHOC(
               )}
               style={tableStyle}
               {...tableProps}
+              {...(styled ? { 'data-styled': '' } : {})}
             >
               <TableCaption readOnly={readOnly} />
               {resolvedColSizes.length > 0 && (

@@ -52,7 +52,8 @@ describe("cover page", () => {
   it("marks every field, empty ones too, only for the editor", () => {
     const editable = renderCoverHtml(cover, undefined, { editable: true })
     expect(editable).toContain('data-cover-field="title"')
-    expect(editable).toContain('data-cover-field="college" data-placeholder="University or organization"></div>')
+    // An empty field is kept for typing into and marked, so the page view can leave it out as print does.
+    expect(editable).toContain('data-cover-field="college" data-placeholder="University or organization" data-empty-part></div>')
     const print = renderCoverHtml(cover)
     expect(print).not.toContain("data-cover-field")
     expect(print).not.toContain("ul-cover-college")

@@ -198,11 +198,11 @@ export function ResumePage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) 
               </span>
             )
           })}
-          {kit.editing ? <span style={{ marginLeft: "0.5em" }}>{kit.add(["links"], { label: "", url: "" }, "Contact")}</span> : null}
+          {kit.editing ? <span data-edit-row="" style={{ marginLeft: "0.5em" }}>{kit.add(["links"], { label: "", url: "" }, "Contact")}</span> : null}
         </div>
       </div>
       {sections.map((section, index) => <ResumeSection key={index} kit={kit} index={index} section={section} />)}
-      {kit.editing ? <div style={{ marginTop: "0.6em" }}>{kit.add(["sections"], { title: "", entries: [{ bullets: [""] }] }, "Section")}</div> : null}
+      {kit.editing ? <div data-edit-row="" style={{ marginTop: "0.6em" }}>{kit.add(["sections"], { title: "", entries: [{ bullets: [""] }] }, "Section")}</div> : null}
     </div>
   )
 }
@@ -251,7 +251,7 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
           <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.2em", fontWeight: 700, color: accent, lineHeight: 1.05 }}>
             {kit.text(["title"], str(entry.title), { placeholder: "Invoice" })}
           </div>
-          {number || kit.editing ? <div style={{ ...muted, marginTop: "0.3em" }}>No. {kit.text(["number"], number, { placeholder: "0001" })}</div> : null}
+          {number || kit.editing ? <div data-empty-part={number ? undefined : ""} style={{ ...muted, marginTop: "0.3em" }}>No. {kit.text(["number"], number, { placeholder: "0001" })}</div> : null}
         </div>
         <div style={{ textAlign: "right", whiteSpace: "pre-line", maxWidth: "50%" }}>
           {kit.text(["from"], str(entry.from), { placeholder: "Your name or business\nAddress\nEmail", multiline: true })}
@@ -260,7 +260,7 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
 
       <div style={{ ...between, alignItems: "flex-start", margin: "2em 0 1.4em" }}>
         {str(entry.billTo) || kit.editing ? (
-          <div style={{ maxWidth: "55%" }}>
+          <div data-empty-part={str(entry.billTo) ? undefined : ""} style={{ maxWidth: "55%" }}>
             <div style={label}>Bill to</div>
             <div style={{ whiteSpace: "pre-line" }}>{kit.text(["billTo"], str(entry.billTo), { placeholder: "Client name\nAddress", multiline: true })}</div>
           </div>
@@ -290,20 +290,23 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
                   {kit.text(["items", index, "description"], str(item.description), { placeholder: "Item or service" })}
                 </td>
                 <td style={{ ...num, width: "4em" }}>{kit.text(["items", index, "quantity"], quantity, { placeholder: "1" })}</td>
-                <td style={{ ...num, width: "7em" }}>{kit.editing ? <>{currency}{kit.text(["items", index, "price"], price, { placeholder: "0.00" })}</> : price ? money(parseAmount(price)) : null}</td>
+                <td style={{ ...num, width: "7em" }}>{kit.editing
+                  // Shown formatted as print sets it ("$1,200.00"); the raw amount while it is edited.
+                  ? kit.text(["items", index, "price"], price, { placeholder: `${currency}0.00`, display: price ? money(parseAmount(price)) : undefined })
+                  : price ? money(parseAmount(price)) : null}</td>
                 <td style={{ ...num, width: "7em" }}>{money(parseAmount(quantity || "1") * parseAmount(price))}</td>
               </tr>
             )
           })}
         </tbody>
       </table>
-      {kit.editing ? <div style={{ marginTop: "0.4em" }}>{kit.add(["items"], {}, "Item")}</div> : null}
+      {kit.editing ? <div data-edit-row="" style={{ marginTop: "0.4em" }}>{kit.add(["items"], {}, "Item")}</div> : null}
 
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "1em" }}>
         <div style={{ minWidth: "45%", fontVariantNumeric: "tabular-nums" }}>
           <div style={{ ...between, padding: "0.2em 0.5em" }}><span style={muted}>Subtotal</span><span>{money(subtotal)}</span></div>
           {rate || kit.editing ? (
-            <div style={{ ...between, padding: "0.2em 0.5em" }}>
+            <div data-empty-part={rate ? undefined : ""} style={{ ...between, padding: "0.2em 0.5em" }}>
               <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0" })}%)</span>
               <span>{money(tax)}</span>
             </div>
@@ -311,12 +314,12 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
           <div style={{ ...between, padding: "0.45em 0.5em 0", marginTop: "0.3em", borderTop: `1.2pt solid ${accent}`, fontWeight: 700, fontSize: "1.2em" }}>
             <span>Total</span><span style={{ color: accent }}>{money(total)}</span>
           </div>
-          {kit.editing ? <div style={{ ...muted, fontSize: "0.8em", textAlign: "right", marginTop: "0.4em" }}>Currency: {kit.text(["currency"], currency, { placeholder: "$" })}</div> : null}
+          {kit.editing ? <div data-edit-row="" style={{ ...muted, fontSize: "0.8em", textAlign: "right", marginTop: "0.4em" }}>Currency: {kit.text(["currency"], currency, { placeholder: "$" })}</div> : null}
         </div>
       </div>
 
       {notes || kit.editing ? (
-        <div style={{ marginTop: "2.4em", whiteSpace: "pre-line" }}>
+        <div data-empty-part={notes ? undefined : ""} style={{ marginTop: "2.4em", whiteSpace: "pre-line" }}>
           <div style={label}>Notes</div>
           {kit.text(["notes"], notes, { placeholder: "Payment terms, bank details, thanks", multiline: true })}
         </div>
