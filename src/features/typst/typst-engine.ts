@@ -127,6 +127,8 @@ export class TypstEngine {
         try {
           // Behind any asset calls already made, so a layout never runs ahead of its images.
           const map = JSON.parse(await this.queue(() => this.native().layout(document))) as PageMap
+          // The engine leaves `lines` out of a block that has none (anything but text).
+          for (const block of map.blocks) block.lines ??= []
           for (const listener of this.listeners) listener({ seq, map, ms: performance.now() - started })
         } catch (error) {
           console.error("Typst layout failed:", error)
