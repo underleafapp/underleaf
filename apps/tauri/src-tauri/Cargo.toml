@@ -9,6 +9,10 @@ license.workspace = true
 name = "underleaf_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Serve the bundled pages from the binary (release builds; `tauri build` sets it too).
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

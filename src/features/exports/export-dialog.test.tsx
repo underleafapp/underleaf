@@ -6,20 +6,17 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { buildPrintView, printDocument, downloadBlob } = vi.hoisted(() => ({
-  buildPrintView: vi.fn(),
-  printDocument: vi.fn(async () => undefined),
+const { previewFirstPage, savePdf, downloadBlob } = vi.hoisted(() => ({
+  previewFirstPage: vi.fn(),
+  savePdf: vi.fn(async () => true),
   downloadBlob: vi.fn(),
 }))
 
-vi.mock('@/editor/export/print/print-view', () => ({
-  buildPrintView,
-  printDocument,
+vi.mock('@/editor/export/print/print-document', () => ({
+  previewFirstPage,
+  savePdf,
 }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
-vi.mock('@/components/print-frame', () => ({
-  PrintFrame: () => <div data-testid="print-frame" />,
-}))
 
 const editor = createPlateEditor({ value: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] })
 
@@ -44,8 +41,8 @@ describe('ExportDialog', () => {
       publishing: { paperSize: 'a4', margin: 'normal', style: { bodyFont: 'inter', headingFont: 'inter' }, pageNumbers: true },
       variables: [],
     })
-    buildPrintView.mockClear().mockResolvedValue({ html: '<p>Report</p>', diagnostics: [], sheetWidthPx: 794 })
-    printDocument.mockClear()
+    previewFirstPage.mockClear().mockResolvedValue({ url: 'blob:page-1', pageCount: 1 })
+    savePdf.mockClear()
     downloadBlob.mockClear()
   })
 
@@ -59,7 +56,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange, onOpenDocumentSettings)
 
     expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Print or save PDF/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save PDF/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'PDF' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('A4 · Normal margins · Inter · Page numbers')).toBeInTheDocument()
     expect(screen.queryByText(/cover/i)).not.toBeInTheDocument()
@@ -69,21 +66,21 @@ describe('ExportDialog', () => {
     expect(onOpenDocumentSettings).toHaveBeenCalledOnce()
   })
 
-  it('opens the print dialog for the default PDF once the preview is ready', async () => {
+  it('saves the PDF once the preview is ready', async () => {
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /Print or save PDF/i })).toBeEnabled(), { timeout: 1000 })
-    await userEvent.setup().click(screen.getByRole('button', { name: /Print or save PDF/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Save PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Save PDF/i }))
 
-    expect(printDocument).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }))
+    expect(savePdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('prints the saved cover page as the document holds it', async () => {
     useDocumentStore.setState((state) => ({ publishing: { ...state.publishing, coverPage: { enabled: true, author: 'Ada' } } }))
     renderDialog()
-    await waitFor(() => expect(buildPrintView).toHaveBeenCalledWith(editor.children,
+    await waitFor(() => expect(previewFirstPage).toHaveBeenCalledWith(editor.children,
       expect.objectContaining({ publishing: expect.objectContaining({ coverPage: { enabled: true, author: 'Ada' } }) }),
       expect.anything(),
     ), { timeout: 1000 })
@@ -100,7 +97,7 @@ describe('ExportDialog', () => {
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {
-    buildPrintView.mockRejectedValueOnce(new Error('print failed'))
+    previewFirstPage.mockRejectedValueOnce(new Error('print failed'))
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 

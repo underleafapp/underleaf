@@ -3,7 +3,7 @@ import { chartFigures } from "@underleaf/document-export/typst-figures"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 import { resolvePlateMedia } from "@/editor/export/media/media"
-import type { PrintViewOptions } from "./print-view"
+import type { PrintOptions } from "./print-document"
 
 /**
  * What the desktop app's Typst engine needs to print a document
@@ -43,7 +43,7 @@ function withImages(value: unknown, urls: ReadonlyMap<string, string>): unknown 
   return { ...node, ...(url ? { url } : {}), ...(Array.isArray(children) ? { children } : {}) }
 }
 
-export async function buildTypstPrintRequest(value: Value, options: PrintViewOptions, signal?: AbortSignal): Promise<TypstPrintRequest> {
+export async function buildTypstPrintRequest(value: Value, options: PrintOptions, signal?: AbortSignal): Promise<TypstPrintRequest> {
   const content = stripTransientEditorNodes(value) as Value
   const publishing = options.publishing ?? {}
   const { assetManifest } = await resolvePlateMedia(content, publishing, signal)

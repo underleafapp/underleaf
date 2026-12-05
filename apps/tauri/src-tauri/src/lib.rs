@@ -1,6 +1,5 @@
 //! The Underleaf desktop app: one window around the engine (the installed
-//! `underleaf` CLI serving the editor on 127.0.0.1). Same behaviour as the
-//! Electron app in apps/desktop, which it replaces.
+//! `underleaf` CLI serving the editor on 127.0.0.1).
 
 mod documents;
 mod engine;

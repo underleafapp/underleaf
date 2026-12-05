@@ -175,7 +175,7 @@ impl<'a> Converter<'a> {
                     let image = match field(s, "image").and_then(data_url) {
                         Some((bytes, ext)) => {
                             let path = format!("/images/signature-{}-{i}.{ext}", self.files.len());
-                            self.files.push((path.clone(), bytes));
+                            self.files.push((path.clone(), typst::foundations::Bytes::new(bytes)));
                             format!("image({}, height: 3em, fit: \"contain\")", lit(&path))
                         }
                         None => "v(3em)".into(),

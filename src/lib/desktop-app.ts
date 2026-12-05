@@ -1,6 +1,6 @@
 /**
- * The Underleaf desktop app (Electron, `apps/desktop`) marks the page with
- * `window.__UNDERLEAF_APP__` (its preload). On macOS the window has no visible
+ * The Underleaf desktop app (Tauri, `apps/tauri`) marks the page with
+ * `window.__UNDERLEAF_APP__` (its page bridge). On macOS the window has no visible
  * title bar: the page gets `html.mac-app`, headers leave room for the traffic
  * lights with the `mac-app:` variant, and empty space marked `data-app-drag`
  * moves the window as a title bar would (`app-region` in `index.css`). Windows
@@ -10,8 +10,6 @@ export interface DesktopApp {
   version: number
   platform?: string
   titlebar?: { height: number, inset: number } | null
-  /** Saves print HTML as a PDF (a Save panel, no print panel), first laying it out in pages with `pagedBundle` (Paged.js) when given. Resolves without saving when the panel is cancelled. */
-  print?(html: string, title?: string, pagedBundle?: string): Promise<void>
   /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
   printDocument?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<boolean>
   restartToUpdate?(): Promise<void>

@@ -16,6 +16,7 @@ import { useRunningSections } from '@/features/page-view/running-sections';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
+import { useEngineLayout } from '@/features/typst/typst-layout';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
@@ -200,6 +201,9 @@ export function DocumentEditorCanvas({
   useEffect(() => {
     setPageLabel(editor, (physical) => pageNumberLabel(physical, publishing ?? {}, hasCover));
   }, [editor, publishing, hasCover]);
+  const variables = useDocumentStore((state) => state.variables);
+  // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
+  useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   const pageCount = usePageLayout({
     editor,
     sheetRef,

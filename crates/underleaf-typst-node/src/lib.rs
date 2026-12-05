@@ -73,7 +73,10 @@ pub struct Rendered {
 fn run(request: &str, options: &RenderOptions) -> Result<Rendered, String> {
     let request: Request = serde_json::from_str(request).map_err(|e| format!("bad render request: {e}"))?;
     let fonts = fonts(&options.font_dir)?;
-    let resources = Resources { figures: request.figures, ..Default::default() };
+    let mut resources = Resources::default();
+    for (id, figure) in &request.figures {
+        resources.add_figure(id.clone(), figure);
+    }
     let rendered = layout(&request.document, &resources, &fonts)?;
     let page_count = rendered.document.pages().len() as u32;
     let mut diagnostics = rendered.diagnostics.clone();

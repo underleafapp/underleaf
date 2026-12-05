@@ -48,6 +48,17 @@ export interface MeasuredBlock {
 /** Bottom edges of a paragraph's lines, from the block's top, in order. */
 export type LineReader = (id: string) => readonly number[] | undefined
 
+/** Where the layout engine (Typst, the PDF's own layout) put a block. */
+export interface PageHint {
+  /** Page the block starts on, from 0. */
+  page: number
+  /** For a text block: how many lines it has, and the lines that start a new page (from 0). */
+  lineCount?: number
+  breaks?: readonly number[]
+}
+
+export type HintReader = (id: string) => PageHint | undefined
+
 export interface BlockSplit {
   /** Where the gap opens, from the block's top (a line boundary). */
   offset: number
@@ -77,7 +88,14 @@ const EPSILON = 0.5
 const ORPHANS = 2
 const WIDOWS = 2
 
-export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics, readLines?: LineReader, startOffset = 0): PageLayout {
+/**
+ * With `hints`, a block the engine has placed starts on the engine's page and
+ * a paragraph breaks between pages where the engine broke it, so the page
+ * view matches the PDF exactly; the rules above only decide for blocks the
+ * engine has not laid out yet (being typed), or when the screen's lines
+ * disagree with the engine's.
+ */
+export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics, readLines?: LineReader, startOffset = 0, hints?: HintReader): PageLayout {
   const { contentHeight, jump } = metrics
   const period = contentHeight + jump
   const placements = new Map<string, BlockPlacement>()
@@ -123,7 +141,16 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       before = top - natural
     }
 
-    if (forced || (block.breakBefore && index > 0 && cursor > pageTop(pageOf(cursor - EPSILON * 2)) + EPSILON)) {
+    const hint = hints?.(block.id)
+    if (hint && hint.page > page) {
+      const start = pageTop(hint.page) + (block.topMargin ?? 0)
+      if (start > natural + EPSILON) {
+        page = hint.page
+        top = start
+        before = top - natural
+      }
+      forced = false
+    } else if (forced || (block.breakBefore && index > 0 && cursor > pageTop(pageOf(cursor - EPSILON * 2)) + EPSILON)) {
       moveToNextPage()
       forced = false
     } else if (natural > pageLimit(page) + EPSILON) {
@@ -131,12 +158,17 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       moveToNextPage()
     }
 
+    const engineSplits = hint && block.kind === "text" ? hintedSplits(hint, readLines?.(block.id), top, page, pageTop) : undefined
     if (block.kind === "break") {
       fill = Math.max(0, pageLimit(page) - top)
       forced = true
+    } else if (engineSplits) {
+      splits.push(...engineSplits)
+      extra = engineSplits.reduce((sum, split) => sum + split.size, 0)
     } else {
       let need = block.height
-      if (block.kind === "heading") {
+      // The engine already kept this heading with what follows it.
+      if (block.kind === "heading" && !hint) {
         const next = blocks[index + 1]
         if (next && next.kind !== "break") need = block.height + next.gapBefore + minimumNeed(next)
       }
@@ -169,6 +201,28 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
   // A page break at the very end opens no page of its own: print leaves no blank sheet after it.
   const pageCount = pageOf(Math.max(0, lastBottom - EPSILON * 2)) + 1
   return { placements, pageCount }
+}
+
+/**
+ * The engine's page breaks inside a paragraph, as gaps after the screen's
+ * lines; undefined when the screen has a different number of lines (its line
+ * breaks have not caught up yet) or a line would end up past a page.
+ */
+function hintedSplits(hint: PageHint, lines: readonly number[] | undefined, top: number, startPage: number, pageTop: (page: number) => number): BlockSplit[] | undefined {
+  if (!lines || hint.lineCount !== lines.length) return undefined
+  const splits: BlockSplit[] = []
+  let shift = 0
+  let page = startPage
+  for (const index of hint.breaks ?? []) {
+    if (index <= 0 || index >= lines.length) return undefined
+    const offset = lines[index - 1]!
+    const size = pageTop(page + 1) - (top + shift + offset)
+    if (!(size > 0)) return undefined
+    splits.push({ offset, size })
+    shift += size
+    page += 1
+  }
+  return splits
 }
 
 /** Where a paragraph breaks across pages, or undefined when it has to move whole. */

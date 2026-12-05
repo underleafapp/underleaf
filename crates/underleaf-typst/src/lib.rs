@@ -20,6 +20,17 @@ pub struct Rendered {
     pub document: PagedDocument,
     pub source: String,
     pub diagnostics: Vec<Diagnostic>,
+    /// Where each top-level text block's literals sit in `source`.
+    pub text: Vec<convert::TextSpan>,
+    /// Maps a glyph's span to its byte range in `source`.
+    world: DocumentWorld,
+}
+
+impl Rendered {
+    /// Byte range in the source of a span from this layout.
+    pub fn span_range(&self, span: typst::syntax::Span) -> Option<std::ops::Range<usize>> {
+        self.world.range(span)
+    }
 }
 
 #[derive(Serialize)]
@@ -38,11 +49,25 @@ const MATH_RETRIES: usize = 4;
 /// Converts and lays out a document. A formula Typst cannot typeset prints as
 /// its LaTeX source (with a diagnostic) instead of failing the document.
 pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<Rendered, String> {
+    layout_in(None, document, resources, fonts)
+}
+
+/// Lays out in `world` when given (a session's, so Typst reparses and relays
+/// out only what changed), else in a new one.
+fn layout_in(world: Option<DocumentWorld>, document: &Value, resources: &Resources, fonts: &Fonts) -> Result<Rendered, String> {
     let converted = convert::convert(document, resources);
     let mut source = converted.source;
     let mut math = converted.math;
     let mut diagnostics = converted.diagnostics;
-    let mut world = DocumentWorld::new(fonts.clone(), source.clone(), converted.files);
+    let mut text = converted.text;
+    let mut world = match world {
+        Some(mut world) => {
+            world.set_source(&source);
+            world.set_files(converted.files);
+            world
+        }
+        None => DocumentWorld::new(fonts.clone(), source.clone(), converted.files),
+    };
     for attempt in 0..=MATH_RETRIES {
         let result = typst::compile::<PagedDocument>(&world);
         for w in result.warnings.iter() {
@@ -55,7 +80,7 @@ pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<
         match result.output {
             Ok(document) => {
                 diagnostics.dedup();
-                return Ok(Rendered { document, source, diagnostics });
+                return Ok(Rendered { document, source, diagnostics, text, world });
             }
             Err(errors) => {
                 // Which formulas did the errors land in?
@@ -82,6 +107,9 @@ pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<
                     for other in math.iter_mut().filter(|o| o.range.start >= m.range.end) {
                         other.range = (other.range.start as isize + delta) as usize..(other.range.end as isize + delta) as usize;
                     }
+                    for span in text.iter_mut().filter(|t| t.range.start >= m.range.end) {
+                        span.range = (span.range.start as isize + delta) as usize..(span.range.end as isize + delta) as usize;
+                    }
                     diagnostics.push(Diagnostic {
                         code: "math-unsupported".into(),
                         severity: "warning".into(),
@@ -94,6 +122,32 @@ pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<
         }
     }
     unreachable!()
+}
+
+/// A document laid out again and again as it is edited (the editor's worker).
+/// Keeps Typst's world between layouts, so a keystroke costs only the changed part.
+pub struct Session {
+    fonts: Fonts,
+    pub resources: Resources,
+    last: Option<Rendered>,
+}
+
+impl Session {
+    pub fn new(fonts: Fonts) -> Self {
+        Session { fonts, resources: Resources::default(), last: None }
+    }
+
+    pub fn update(&mut self, document: &Value) -> Result<&Rendered, String> {
+        let world = self.last.take().map(|rendered| rendered.world);
+        let rendered = layout_in(world, document, &self.resources, &self.fonts)?;
+        // Keep Typst's memo cache from growing without bound across edits.
+        comemo::evict(10);
+        Ok(self.last.insert(rendered))
+    }
+
+    pub fn last(&self) -> Option<&Rendered> {
+        self.last.as_ref()
+    }
 }
 
 /// The document as a PDF.

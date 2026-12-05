@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use serde::Serialize;
+use typst::foundations::Bytes;
 use serde_json::{Map, Value};
 
 use crate::theme::{Theme, is_hex, mix};
@@ -37,20 +38,52 @@ pub struct MathSpan {
     pub node_id: Option<String>,
 }
 
-/// What the caller supplies besides the document.
-#[derive(Default)]
+/// What the caller supplies besides the document. `Bytes` clones share their
+/// data, so a long-lived session hands the same files to every layout.
+#[derive(Default, Clone)]
 pub struct Resources {
-    /// Rendered figures by node id (Mermaid, drawings, charts, plots): SVG text.
-    pub figures: HashMap<String, String>,
+    /// Rendered figures by node id (Mermaid, drawings, charts, plots): SVG, PNG or JPEG bytes.
+    pub figures: HashMap<String, Bytes>,
     /// Image bytes by URL, for anything that is not a data URL.
-    pub images: HashMap<String, Vec<u8>>,
+    pub images: HashMap<String, Bytes>,
+}
+
+impl Resources {
+    /// Adds a figure given as SVG text or as an image data URL.
+    pub fn add_figure(&mut self, id: impl Into<String>, figure: &str) {
+        let bytes = data_url(figure).map(|(bytes, _)| bytes).unwrap_or_else(|| figure.as_bytes().to_vec());
+        self.figures.insert(id.into(), Bytes::new(bytes));
+    }
+
+    pub fn add_image(&mut self, url: impl Into<String>, bytes: Vec<u8>) {
+        self.images.insert(url.into(), Bytes::new(bytes));
+    }
 }
 
 pub struct Converted {
     pub source: String,
-    pub files: Vec<(String, Vec<u8>)>,
+    pub files: Vec<(String, Bytes)>,
     pub diagnostics: Vec<Diagnostic>,
     pub math: Vec<MathSpan>,
+    pub text: Vec<TextSpan>,
+}
+
+/// One text literal in the source that came from a top-level text block: how
+/// the editor maps Typst's glyphs back to its own text offsets.
+#[derive(Debug, Clone)]
+pub struct TextSpan {
+    /// Byte range of the literal in the source, quotes included.
+    pub range: std::ops::Range<usize>,
+    /// The top-level block it belongs to.
+    pub block: String,
+    /// Offset of its first character in the block's text, in UTF-16 units (Slate's offsets).
+    pub offset: usize,
+    /// The literal's value.
+    pub value: String,
+}
+
+pub(crate) fn utf16_len(s: &str) -> usize {
+    s.chars().map(char::len_utf16).sum()
 }
 
 /// A Typst string literal.
@@ -267,7 +300,7 @@ pub(crate) struct Converter<'a> {
     publishing: &'a Value,
     resources: &'a Resources,
     pub(crate) out: String,
-    pub(crate) files: Vec<(String, Vec<u8>)>,
+    pub(crate) files: Vec<(String, Bytes)>,
     diagnostics: Vec<Diagnostic>,
     pub(crate) math: Vec<MathSpan>,
     footnotes: HashMap<String, &'a Value>,
@@ -280,6 +313,11 @@ pub(crate) struct Converter<'a> {
     bibliography_done: bool,
     image_count: usize,
     equation_numbering: bool,
+    /// How many blocks deep the converter is (1 inside a top-level block).
+    depth: usize,
+    /// The top-level text block whose text is being written, and the offset reached in it.
+    current_text: Option<(String, usize)>,
+    text: Vec<TextSpan>,
 }
 
 impl<'a> Converter<'a> {
@@ -294,11 +332,34 @@ impl<'a> Converter<'a> {
 
     // ---- inline ----------------------------------------------------------
 
-    fn text_leaf(&self, node: &Value) -> String {
+    /// Writes a text leaf, recording its literals when it belongs to a top-level text block.
+    fn text_leaf(&mut self, node: &Value) {
         let text = node.get("text").and_then(Value::as_str).unwrap_or("");
         if text.is_empty() {
-            return String::new();
+            return;
         }
+        let expr = self.text_expr(node, text);
+        if let Some((block, offset)) = self.current_text.clone() {
+            let base = self.out.len();
+            let mut search = 0;
+            let mut piece_offset = offset;
+            for piece in text.split('\n') {
+                if !piece.is_empty() {
+                    let literal = lit(piece);
+                    if let Some(at) = expr[search..].find(&literal) {
+                        let start = base + search + at;
+                        self.text.push(TextSpan { range: start..start + literal.len(), block: block.clone(), offset: piece_offset, value: piece.to_string() });
+                        search += at + literal.len();
+                    }
+                }
+                piece_offset += utf16_len(piece) + 1;
+            }
+            self.current_text = Some((block, offset + utf16_len(text)));
+        }
+        self.out.push_str(&expr);
+    }
+
+    fn text_expr(&self, node: &Value, text: &str) -> String {
         let flag = |k: &str| node.get(k).and_then(Value::as_bool).unwrap_or(false);
         let mut parts = vec![];
         for (i, piece) in text.split('\n').enumerate() {
@@ -309,7 +370,12 @@ impl<'a> Converter<'a> {
                 parts.push(if flag("code") { format!("raw({})", lit(piece)) } else { lit(piece) });
             }
         }
-        let mut expr = if parts.len() == 1 { parts.remove(0) } else { format!("[{}]", parts.iter().map(|p| format!("#{p}")).collect::<String>()) };
+        // A literal handed to a function loses its source span; one embedded in markup keeps it, which
+        // is how the editor maps glyphs back to its text. So marked text goes in as `[#"…"]`.
+        let marked = ["subscript", "superscript", "kbd", "bold", "italic", "underline", "strikethrough", "highlight"].iter().any(|k| flag(k))
+            || node.get("color").is_some()
+            || node.get("backgroundColor").is_some();
+        let mut expr = if parts.len() == 1 && !marked { parts.remove(0) } else { format!("[{}]", parts.iter().map(|p| format!("#{p}")).collect::<String>()) };
         if flag("subscript") {
             expr = format!("sub({expr})");
         }
@@ -365,8 +431,7 @@ impl<'a> Converter<'a> {
 
     fn inline(&mut self, node: &'a Value) {
         if is_text(node) {
-            let t = self.text_leaf(node);
-            self.out.push_str(&t);
+            self.text_leaf(node);
             return;
         }
         match node_type(node) {
@@ -389,6 +454,8 @@ impl<'a> Converter<'a> {
             "footnoteReference" => {
                 let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
                 if let Some(def) = self.footnotes.get(&id).copied() {
+                    // The note prints at the page foot, not in this paragraph's lines.
+                    let paused = self.current_text.take();
                     self.out.push_str("#footnote[");
                     let blocks = children(def);
                     for (i, b) in blocks.iter().enumerate() {
@@ -398,6 +465,7 @@ impl<'a> Converter<'a> {
                         if is_inline(b) { self.inline(b) } else { self.inlines(children(b)) }
                     }
                     self.out.push(']');
+                    self.current_text = paused;
                 } else {
                     self.diag("footnote-missing", format!("Footnote [^{id}] has no text."), Some(node));
                 }
@@ -554,6 +622,10 @@ impl<'a> Converter<'a> {
             for (idx, end) in entries {
                 let item = &items[idx];
                 self.out.push_str(", [");
+                let tracked = self.depth == 0;
+                if tracked {
+                    self.current_text = str_of(item, "id").map(|id| (id.to_string(), 0));
+                }
                 if kind.0 == "todo" {
                     let checked = item.get("checked").and_then(Value::as_bool).unwrap_or(false);
                     write!(
@@ -565,6 +637,9 @@ impl<'a> Converter<'a> {
                     .ok();
                 }
                 self.block_inlines(item);
+                if tracked {
+                    self.current_text = None;
+                }
                 if end > idx + 1 {
                     self.out.push('\n');
                     self.list(&items[idx + 1..end]);
@@ -619,6 +694,19 @@ impl<'a> Converter<'a> {
     }
 
     fn block(&mut self, node: &'a Value) {
+        self.depth += 1;
+        let tracked = self.depth == 1 && matches!(node_type(node), "p" | "lic" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote");
+        if tracked {
+            self.current_text = str_of(node, "id").map(|id| (id.to_string(), 0));
+        }
+        self.block_inner(node);
+        if tracked {
+            self.current_text = None;
+        }
+        self.depth -= 1;
+    }
+
+    fn block_inner(&mut self, node: &'a Value) {
         if is_inline(node) {
             self.inline(node);
             self.out.push_str("\n\n");
@@ -898,9 +986,9 @@ impl<'a> Converter<'a> {
 
     fn image(&mut self, node: &'a Value) {
         let url = str_of(node, "url").unwrap_or("");
-        let loaded = data_url(url).or_else(|| {
+        let loaded = data_url(url).map(|(bytes, ext)| (Bytes::new(bytes), ext)).or_else(|| {
             let bytes = self.resources.images.get(url)?.clone();
-            let ext = sniff(&bytes)?;
+            let ext = sniff(bytes.as_slice())?;
             Some((bytes, ext))
         });
         let Some((bytes, ext)) = loaded else {
@@ -917,29 +1005,23 @@ impl<'a> Converter<'a> {
 
     fn figure_svg(&mut self, node: &'a Value) {
         let id = str_of(node, "id").unwrap_or("");
-        // A figure may also come as an image data URL (a rasterized diagram).
-        if let Some((bytes, ext)) = self.resources.figures.get(id).and_then(|f| data_url(f)) {
+        // SVG text, or an image (a rasterized diagram).
+        if let Some(bytes) = self.resources.figures.get(id).cloned() {
+            let ext = sniff(bytes.as_slice()).unwrap_or("svg");
             let path = format!("/figures/{}.{ext}", label_name(id));
             self.files.push((path.clone(), bytes));
             let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
             self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
             return;
         }
-        let Some(svg) = self.resources.figures.get(id) else {
-            let what = match node_type(node) {
-                "mermaid" => "diagram",
-                "drawing" => "drawing",
-                "plot" => "graph",
-                _ => "chart",
-            };
-            self.diag("figure-not-rendered", format!("This {what} was not rendered."), Some(node));
-            self.figure(node, &format!("block(width: 60%, height: 4em, stroke: (paint: {}, dash: \"dashed\"), align(center + horizon, text(fill: {}, size: 0.85em, {})))", color(self.theme.surface.rule), color(self.theme.surface.muted), lit(&format!("{} not rendered", what))));
-            return;
+        let what = match node_type(node) {
+            "mermaid" => "diagram",
+            "drawing" => "drawing",
+            "plot" => "graph",
+            _ => "chart",
         };
-        let path = format!("/figures/{}.svg", label_name(id));
-        self.files.push((path.clone(), svg.clone().into_bytes()));
-        let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
-        self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
+        self.diag("figure-not-rendered", format!("This {what} was not rendered."), Some(node));
+        self.figure(node, &format!("block(width: 60%, height: 4em, stroke: (paint: {}, dash: \"dashed\"), align(center + horizon, text(fill: {}, size: 0.85em, {})))", color(self.theme.surface.rule), color(self.theme.surface.muted), lit(&format!("{} not rendered", what))));
     }
 
     fn columns(&mut self, node: &'a Value) {
@@ -1024,7 +1106,7 @@ impl<'a> Converter<'a> {
         if entries.is_empty() {
             return;
         }
-        self.files.push(("/references.bib".into(), bibtex(entries).into_bytes()));
+        self.files.push(("/references.bib".into(), Bytes::new(bibtex(entries).into_bytes())));
         let style = str_of(node, "style").unwrap_or("ieee");
         let title = str_of(node, "title").unwrap_or("References");
         write!(self.out, "#bibliography(\"/references.bib\", style: {}, title: {}, full: true)\n\n", lit(style), lit(title)).ok();
@@ -1376,7 +1458,7 @@ fn cover(c: &mut Converter, cover: &Value, title: &str) {
     let ink = if full_bleed { if crate::theme::contrast("#ffffff", bg) >= crate::theme::contrast("#111111", bg) { "#ffffff" } else { "#111111" } } else { c.theme.surface.ink };
     let mut body = String::new();
     if let Some((bytes, ext)) = get("logo").and_then(data_url) {
-        c.files.push((format!("/images/cover-logo.{ext}"), bytes));
+        c.files.push((format!("/images/cover-logo.{ext}"), Bytes::new(bytes)));
         write!(body, "#image(\"/images/cover-logo.{ext}\", width: auto, height: 30mm, fit: \"contain\")\n#v(8mm)\n").ok();
     }
     let title = get("title").unwrap_or(title);
@@ -1434,6 +1516,9 @@ pub fn convert(document: &Value, resources: &Resources) -> Converted {
         bibliography_done: false,
         image_count: 0,
         equation_numbering: publishing_ref.get("equationNumbering").and_then(Value::as_bool) != Some(false),
+        depth: 0,
+        current_text: None,
+        text: vec![],
     };
     c.out.push_str(&preamble(&theme, publishing_ref, &title, cover_value.is_some()));
     if c.equation_numbering {
@@ -1450,7 +1535,7 @@ pub fn convert(document: &Value, resources: &Resources) -> Converted {
         front_matter(&mut c, fm, two);
     }
     c.blocks(content);
-    Converted { source: c.out, files: c.files, diagnostics: c.diagnostics, math: c.math }
+    Converted { source: c.out, files: c.files, diagnostics: c.diagnostics, math: c.math, text: c.text }
 }
 
 #[cfg(test)]
@@ -1472,7 +1557,7 @@ mod tests {
             {"id": "l3", "type": "p", "listStyleType": "decimal", "indent": 1, "children": [{"text": "first"}]},
         ]});
         let out = convert(&doc, &Resources::default());
-        assert!(out.source.contains("#emph(strong(\"bold\"))"), "{}", out.source);
+        assert!(out.source.contains("#emph(strong([#\"bold\"]))"), "{}", out.source);
         assert!(out.source.contains("#list(marker: [#\"•\"]"), "{}", out.source);
         assert!(out.source.contains("#enum(numbering: \"1.\", start: 1"), "{}", out.source);
         assert!(out.source.contains("<b-p1>"));

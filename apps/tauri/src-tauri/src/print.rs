@@ -36,7 +36,10 @@ fn file_name(title: &str) -> String {
 
 /// Lays the document out and asks where to save it. `Ok(false)` when the panel is cancelled.
 pub fn save_pdf(app: &AppHandle, request: PrintRequest) -> Result<bool, String> {
-    let resources = Resources { figures: request.figures, images: HashMap::new() };
+    let mut resources = Resources::default();
+    for (id, figure) in &request.figures {
+        resources.add_figure(id.clone(), figure);
+    }
     let rendered = underleaf_typst::layout(&request.document, &resources, fonts())?;
     let bytes = underleaf_typst::pdf(&rendered)?;
     let Some(path) = app

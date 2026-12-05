@@ -5,7 +5,7 @@ name: CLI release
 # `underleaf` plus one `underleaf-<os>-<cpu>` package per platform. The
 # install scripts (public/install.sh, public/install.ps1) and `underleaf update`
 # download from those npm packages. Each runner also builds the desktop app
-# (scripts/build-desktop-app.ts, Electron), which goes out as a GitHub release
+# (scripts/build-desktop-app.ts, Tauri), which goes out as a GitHub release
 # `cli-v<version>` with SHA256SUMS before npm publishes: the install scripts
 # and the app's own updater download it from there.
 #
@@ -75,9 +75,19 @@ jobs:
         with:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: WebKitGTK and a display for the desktop app (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
+      - name: Build the editor's Typst engine (WebAssembly)
+        shell: bash
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked && bun run build:typst-wasm
       - name: Build the web editor that the binary embeds
         run: bun run build
-      - uses: dtolnay/rust-toolchain@stable
+        env:
+          UNDERLEAF_REQUIRE_TYPST_WASM: '1'
       - name: Build the Typst engine addon that the binary embeds
         run: bun run build:typst
       - name: Build the executable
@@ -105,9 +115,6 @@ jobs:
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
-      - name: Libraries and a display for Electron (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64
       - name: Launch the desktop app against the engine just built
         shell: bash
         run: |

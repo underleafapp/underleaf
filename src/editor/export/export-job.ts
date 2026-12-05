@@ -20,7 +20,7 @@ export interface ExportJobResult {
   filename: string
 }
 
-function exportStem(title: string): string {
+export function exportStem(title: string): string {
   return title.trim()
     .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "_")
     .replace(/\s+/g, "_")

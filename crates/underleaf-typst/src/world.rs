@@ -75,13 +75,18 @@ pub struct DocumentWorld {
 }
 
 impl DocumentWorld {
-    pub fn new(fonts: Fonts, source: String, files: Vec<(String, Vec<u8>)>) -> Self {
+    pub fn new(fonts: Fonts, source: String, files: Vec<(String, Bytes)>) -> Self {
         DocumentWorld {
             library: LazyHash::new(Library::default()),
             fonts,
             main: Source::new(file_id("/main.typ"), source),
-            files: files.into_iter().map(|(path, bytes)| (file_id(&path), Bytes::new(bytes))).collect(),
+            files: files.into_iter().map(|(path, bytes)| (file_id(&path), bytes)).collect(),
         }
+    }
+
+    /// Replaces the in-memory files (cheap: `Bytes` share their data).
+    pub fn set_files(&mut self, files: Vec<(String, Bytes)>) {
+        self.files = files.into_iter().map(|(path, bytes)| (file_id(&path), bytes)).collect();
     }
 
     pub fn source(&self) -> &Source {

@@ -23,7 +23,7 @@ fn collect_images(node: &serde_json::Value, base: &Path, resources: &mut Resourc
         && !url.contains("://")
         && let Ok(bytes) = std::fs::read(base.join(url))
     {
-        resources.images.insert(url.to_string(), bytes);
+        resources.add_image(url, bytes);
     }
     for key in ["content", "children"] {
         if let Some(items) = node.get(key).and_then(|c| c.as_array()) {
@@ -62,7 +62,7 @@ fn run() -> Result<(), String> {
             if path.extension().is_some_and(|e| e == "svg")
                 && let (Some(stem), Ok(svg)) = (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path))
             {
-                resources.figures.insert(stem.to_string(), svg);
+                resources.add_figure(stem, &svg);
             }
         }
     }

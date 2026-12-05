@@ -1,7 +1,8 @@
 import { useEffect, useState, type RefObject } from "react"
 import type { PlateEditor } from "platejs/react"
 import { setBlockPages } from "./block-pages-store"
-import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock } from "./pagination"
+import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
+import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
 import type { SheetGeometry } from "./sheet-css"
 
 /**
@@ -243,6 +244,86 @@ function splitShape(splits: readonly BlockSplit[]): { height: number; shape: str
   return { height: bottom, shape: `polygon(${points.join(", ")})` }
 }
 
+/**
+ * The engine's page for each block, for the blocks before the first one that
+ * changed since the engine laid them out: past an edit the engine's pages are
+ * a keystroke old, so the page view decides there until the next answer.
+ */
+export function engineHints(children: readonly object[], layout: EngineLayout): Map<string, PageHint> {
+  const hints = new Map<string, PageHint>()
+  if (!layout.map) return hints
+  for (let index = 0; index < children.length; index += 1) {
+    const node = children[index]!
+    const id = (node as { id?: unknown }).id
+    if (typeof id !== "string" || layout.order[index] !== id || layout.nodes.get(id) !== node) break
+    const block = layout.byId.get(id)
+    if (!block) break
+    const breaks: number[] = []
+    block.lines.forEach((line, lineIndex) => {
+      if (lineIndex > 0 && line.page !== block.lines[lineIndex - 1]!.page) breaks.push(lineIndex)
+    })
+    hints.set(id, { page: block.page - 1, ...(block.lines.length > 0 ? { lineCount: block.lines.length, breaks } : {}) })
+  }
+  return hints
+}
+
+/**
+ * Justified lines that the engine broke (typst-lines-kit.tsx) end at the
+ * right edge as they do in the PDF: each line gets the word spacing that
+ * stretches it there. A line before a forced break is not stretched by the
+ * browser, so this does what `text-align: justify` would.
+ */
+function applyWordSpacing(inner: HTMLElement, zoom: number): void {
+  const leaves = Array.from(inner.querySelectorAll<HTMLElement>("[data-ul-line]"))
+  if (leaves.length === 0 || getComputedStyle(inner).textAlign !== "justify") {
+    for (const name of Array.from(inner.style)) if (name.startsWith("--ul-ws-")) inner.style.removeProperty(name)
+    return
+  }
+  const lines = new Map<number, HTMLElement[]>()
+  for (const leaf of leaves) {
+    // A leaf inside another line leaf (marks nest) belongs to the outer one.
+    if (leaf.parentElement?.closest("[data-ul-line]") && inner.contains(leaf.parentElement.closest("[data-ul-line]"))) continue
+    const line = Number(leaf.dataset.ulLine)
+    lines.set(line, [...(lines.get(line) ?? []), leaf])
+  }
+  const last = Math.max(...lines.keys())
+  const box = inner.getBoundingClientRect()
+  const style = getComputedStyle(inner)
+  const right = box.right - ((Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0)) * zoom
+  for (const [line, parts] of lines) {
+    if (line === last) continue
+    const texts: Text[] = []
+    for (const part of parts) {
+      const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.parentElement?.closest("[data-slate-zero-width]"))) texts.push(node as Text)
+      }
+    }
+    const text = texts.map((node) => node.data).join("")
+    if (text.endsWith("\n")) continue
+    const trimmed = text.replace(/\s+$/, "")
+    const spaces = trimmed.split(" ").length - 1
+    if (spaces === 0 || texts.length === 0) continue
+    let remaining = trimmed.length
+    let endNode = texts[0]!
+    let endOffset = 0
+    for (const node of texts) {
+      endNode = node
+      if (remaining <= node.data.length) { endOffset = remaining; break }
+      remaining -= node.data.length
+      endOffset = node.data.length
+    }
+    const range = document.createRange()
+    range.setStart(texts[0]!, 0)
+    range.setEnd(endNode, endOffset)
+    const lineRight = range.getBoundingClientRect().right
+    const name = `--ul-ws-${line}`
+    const current = Number.parseFloat(inner.style.getPropertyValue(name)) || 0
+    const next = current + (right - lineRight) / zoom / spaces
+    if (Math.abs(next - current) > 0.05) inner.style.setProperty(name, `${next.toFixed(3)}px`)
+  }
+}
+
 export interface PageLayoutOptions {
   editor: PlateEditor
   /** The `.ul-sheet` element: its top edge is the top of the first page. */
@@ -290,6 +371,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
         const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
+        applyWordSpacing(inner, zoom)
         const rect = inner.getBoundingClientRect()
         const top = rect.top / zoom
         const bottom = rect.bottom / zoom
@@ -313,6 +395,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         previousBottom = bottom
       })
 
+      const hints = engineHints(editor.children, engineLayoutStore(editor).getState())
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
       const layout = paginate(blocks, { contentHeight: geometry.contentHeightPx, jump: geometry.jumpPx }, (id) => {
@@ -323,7 +406,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           lineCache.set(id, inner && outer ? read(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
         }
         return lineCache.get(id)
-      })
+      }, 0, (id) => hints.get(id))
 
       let changed = false
       let cursor = 0
@@ -400,11 +483,13 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     }
     const resizes = new ResizeObserver(schedule)
     const mutations = new MutationObserver(schedule)
+    const stopEngine = engineLayoutStore(editor).subscribe(schedule)
     schedule()
     void document.fonts?.ready.then(schedule)
 
     return () => {
       disposed = true
+      stopEngine()
       if (frame) cancelAnimationFrame(frame)
       resizes.disconnect()
       mutations.disconnect()

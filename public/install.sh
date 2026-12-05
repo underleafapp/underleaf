@@ -141,17 +141,16 @@ install_linux_app() {
   mv "$app_home/.Underleaf.new" "$app_home/Underleaf"
   rm -rf "$app_home/.Underleaf.old"
   cp "$app_home/Underleaf/resources/icon.png" "$data/icons/hicolor/512x512/apps/underleaf.png"
-  # Distributions that restrict unprivileged user namespaces (Ubuntu 24.04 and
-  # later) stop Chromium's sandbox from starting without a setuid helper, which
-  # a per-user install cannot have; the app only shows its own local editor.
-  flags=""
-  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then flags=" --no-sandbox"; fi
+  # The app draws its window with the system's WebKitGTK.
+  if ! ldconfig -p 2>/dev/null | grep -q libwebkit2gtk-4.1; then
+    say "The Underleaf app needs WebKitGTK 4.1 (Debian and Ubuntu: sudo apt install libwebkit2gtk-4.1-0)."
+  fi
   cat > "$data/applications/underleaf.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Underleaf
 Comment=Write beautiful documents
-Exec="$app_home/Underleaf/underleaf-desktop"$flags %F
+Exec="$app_home/Underleaf/underleaf-desktop" %F
 Icon=underleaf
 Terminal=false
 Categories=Office;WordProcessor;
