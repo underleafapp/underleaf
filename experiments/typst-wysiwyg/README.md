@@ -9,10 +9,13 @@ lines and breaks as the PDF, and fast enough while typing?
 - Browser and Typst line widths agree to within 0.47pt.
 - Justified right edges land within 0.007pt of the margin.
 - A keystroke takes 7–11ms of layout plus about 4ms to read every line's
-  position from the frames, for a 28-page document on a slow server core.
+  position from the frames natively, for a 28-page document on a slow server core.
+- In the browser, with the same reader built to WASM and running in a Web
+  Worker (`demo/`), a keystroke reaches an updated page in 35–43ms (median).
+  Every block still matches Typst after typing, splitting and joining
+  paragraphs, and switching between ragged and justified text.
 
-There are two conditions: the browser must use the same optical size as Typst
-(Finding 2), and the WASM build of the frame reader still has to be timed.
+One condition: the browser must use the same optical size as Typst (Finding 2).
 
 ## Setup
 
@@ -102,6 +105,43 @@ There are two conditions: the browser must use the same optical size as Typst
    the frame reader (layout plus reading lines, no PDF, SVG or HTML) should be
    smaller, but it's still several MB. Load it after the editor's first paint.
 
+7. **The demo (`demo/`): an editable page view of the 28-page corpus,
+   laid out only by Typst.**
+   - **How it works.** `frames/` is built to WASM and runs in a Web Worker. The
+     text is plain `contentEditable`. After each edit, the model goes to the
+     worker; Typst lays the document out and returns every block's page,
+     baseline and line starts. The page then forces those breaks and puts each
+     block on its baseline. Until the result arrives, the edited block wraps on
+     its own. Requests that arrive during a layout are merged, so only the
+     newest is laid out.
+   - **Timings** (Chromium 1248 / V8, typing 39 characters 120ms apart, `demo/bench.ts`):
+
+     | | Typst layout (median / p95) | Reading lines | Keystroke → page updated (median / p95) |
+     |---|---|---|---|
+     | Ragged, page 1 | 20.1 / 28.6ms | 7.9ms | 37 / 63ms |
+     | Ragged, middle | 18.3 / 23.9ms | 7.9ms | 35 / 44ms |
+     | Justified, page 1 | 19.2 / 27.2ms | 7.6ms | 43 / 57ms |
+
+     Typed characters appear at once, because the browser inserts them itself.
+     What follows 35–45ms later is only Typst's line arrangement, about two
+     frames at 60Hz. WASM runs at about 2.7× native for layout and 2× native
+     for reading.
+   - **Start-up.** The WASM module starts in about 240ms, and the page shows
+     its first Typst layout 1.3s after load. The module is 33.5MB (10.6MB
+     gzipped) and includes PDF export. It hasn't been trimmed: no `wasm-opt`,
+     and Typst's embedded assets are all still in.
+   - **Checks.** After loading, after typing in ragged and justified text, and
+     after Enter and Backspace, the browser's line starts equal Typst's in
+     every block (532 of 532, and 533 of 533 after Enter). The worker writes
+     Typst's PDF in 260–360ms.
+   - **Overlay with the PDF** (`demo/compare-pdf.ts`, page 1 at 192 PPI). The
+     same lines and hyphenation land on the same baselines. The browser's text
+     sits about 1px (under 0.4pt) down and left of the PDF's, which is within
+     rasterizer differences. Inside a justified line, words can be up to about
+     1pt from the PDF, because Typst spreads the extra space a little
+     differently than evenly per gap. Line ends agree. Typst right-aligns the
+     list bullet inside its 1em box, and the CSS now does the same.
+
 ## What this means for the design
 
 - Plate and `contentEditable` stay. The caret, selection, IME, spellcheck and
@@ -120,7 +160,12 @@ There are two conditions: the browser must use the same optical size as Typst
 
 ## Not covered yet
 
-- **The frame reader in WASM**, timed in V8 inside a real Web Worker.
+- **Making reading incremental.** Reading lines takes about 8ms in WASM
+  because it re-aligns every block after each layout. Reading only the pages
+  that changed, and mapping text with glyph spans, should take most of that
+  away.
+- **Trimming the WASM build** (`wasm-opt`, dropping unused Typst assets), and
+  timing on a laptop.
 - **Marks** (bold, italic, code, links, inline math) inside paragraphs. Each
   mark splits the text into separately shaped runs. Bold headings already
   matched, so the risk is low.
@@ -152,6 +197,17 @@ bun run.ts --frames             # compare its lines with Chromium
 bun run.ts --frames --justify
 bun frames.ts                   # keystroke relayout plus frame reading
 bun frames.ts --justify
+```
+
+The demo, with the reader built to WASM. It needs `rustup target add
+wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli --version 0.2.130`:
+
+```bash
+(cd frames && cargo build --release --target wasm32-unknown-unknown --lib \
+  && wasm-bindgen --target web --out-dir ../demo/pkg target/wasm32-unknown-unknown/release/frames.wasm)
+bun demo/serve.ts               # http://127.0.0.1:5178/
+bun demo/bench.ts               # typing timings and line-break checks in Chromium
+bun demo/compare-pdf.ts --justify   # overlay page 1 with Typst's PDF
 ```
 
 Reports go to `out/<mode>/`, alongside the generated `doc.typ` or
