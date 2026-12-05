@@ -23,6 +23,7 @@ Local-first AI document editor, launched from the CLI and running on the person'
 | `bun run build` | Vite production build (Node heap capped at 4 GB) |
 | `bun run build:budget` | Production build, then enforce bundle-size budget |
 | `bun run perf:documents` | Run document performance benchmark |
+| `bun scripts/perf/typing-profile.mjs <editor url> [keys] [--profile]` | Types into a running `underleaf open` editor in headless Chromium; prints keydown→frame latency, idle main-thread load and (with `--profile`) the hottest functions |
 | `bun run preview` | `vite preview` |
 | `bun run typecheck` | `tsc --noEmit` (`src/`) and every workspace package |
 | `bun run test` | Vitest (watch) |
