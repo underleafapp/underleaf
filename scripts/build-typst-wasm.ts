@@ -19,8 +19,8 @@ function run(command: string, args: string[]): boolean {
   return true
 }
 
-run("cargo", ["build", "--release", "-p", "underleaf-typst-wasm", "--target", "wasm32-unknown-unknown"])
-const built = path.join(root, "target/wasm32-unknown-unknown/release/underleaf_typst_wasm.wasm")
+run("cargo", ["build", "--profile", "wasm-release", "-p", "underleaf-typst-wasm", "--target", "wasm32-unknown-unknown"])
+const built = path.join(root, "target/wasm32-unknown-unknown/wasm-release/underleaf_typst_wasm.wasm")
 if (!run("wasm-bindgen", ["--target", "web", "--out-dir", pkg, built])) {
   console.error("wasm-bindgen is missing: cargo install wasm-bindgen-cli --version 0.2.130")
   process.exit(1)

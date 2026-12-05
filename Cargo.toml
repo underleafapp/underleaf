@@ -11,6 +11,12 @@ lto = true
 codegen-units = 1
 strip = true
 
+# The editor's WebAssembly engine: smaller code matters more than speed here (Cloudflare Pages rejects files over 25 MiB).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+
 # Small debug builds: the dev machines are short on disk.
 [profile.dev]
 debug = "line-tables-only"
