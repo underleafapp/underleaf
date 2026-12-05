@@ -14,6 +14,7 @@ import { NewDocumentButton } from "./new-document-button"
 import { LocalLauncher } from "./local-launcher"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
+import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
@@ -38,6 +39,7 @@ export function LocalHome() {
   const app = inDesktopApp()
   // The desktop app shows the home screen as a small fixed launcher window, like an IDE's welcome window.
   const launcher = typeof desktopApp()?.setWindowMode === "function"
+  const welcomed = useWelcomeStore((state) => state.done)
   useEffect(() => {
     if (!launcher) return
     const bridge = desktopApp()
@@ -129,6 +131,15 @@ export function LocalHome() {
   }
   const picked = <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
 
+  if (launcher && !welcomed) {
+    return (
+      <WelcomeFlow onDone={(next) => {
+        useWelcomeStore.getState().finish()
+        if (next === "blank") void create()
+        else if (next === "tour") void startTour()
+      }} />
+    )
+  }
   if (launcher) {
     return (
       <LocalLauncher

@@ -23,6 +23,8 @@ export interface DesktopApp {
   }
   /** Sizes the window: a small fixed launcher for the home screen, the resizable editor window otherwise (the Tauri app). */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
+  /** Sets the window's material ("translucent" or "opaque", macOS) and its theme ("light", "dark" or "system"), at once (the Tauri app). */
+  setWindowLook?(material: "translucent" | "opaque", theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

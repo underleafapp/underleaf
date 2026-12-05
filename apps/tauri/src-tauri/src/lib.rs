@@ -42,6 +42,9 @@ struct App {
     editor_size: Option<tauri::LogicalSize<f64>>,
     /// None until the page has chosen; the window starts as a launcher.
     launcher: Option<bool>,
+    /// The person's choice of window material (the onboarding's "Window" step):
+    /// true is a translucent macOS material, false a solid window. Translucent until chosen.
+    opaque: bool,
 }
 
 type State = Mutex<App>;
@@ -81,6 +84,7 @@ fn bridge_script() -> String {
     platform: "{platform}",
     titlebar: {titlebar},
     setWindowMode: (mode) => invoke("set_window_mode", {{ mode }}),
+    setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
     typst: {{
@@ -149,26 +153,44 @@ fn apply_window_mode(app: &AppHandle, launcher: bool) {
         let _ = w.set_size(size);
         let _ = w.center();
     }
-    paint_window(app, launcher);
+    paint_window(app);
 }
 
-/// The launcher is a translucent sidebar material on macOS (the page leaves its
-/// left pane clear); the editor is opaque. Needs the window to be transparent.
-fn paint_window(app: &AppHandle, launcher: bool) {
+/// A translucent macOS material (the sidebar's) behind a page that leaves its
+/// background clear, or a solid window. The launcher and the editor follow the
+/// person's choice (`set_window_look`); it needs the window to be transparent.
+fn paint_window(app: &AppHandle) {
     let Some(w) = window(app) else { return };
+    let opaque = state(app).opaque;
     #[cfg(target_os = "macos")]
     {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
-        if launcher {
+        if !opaque {
             let _ = w.set_effects(EffectsBuilder::new().effect(Effect::Sidebar).state(EffectState::Active).build());
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             return;
         }
         let _ = w.set_effects(None::<tauri::utils::config::WindowEffectsConfig>);
     }
-    let _ = launcher;
+    let _ = opaque;
     let theme = w.theme().unwrap_or(Theme::Light);
     let _ = w.set_background_color(Some(background(theme)));
+}
+
+/// The window's look: material "translucent" or "opaque" (see `paint_window`) and
+/// theme "light", "dark" or "system", which also sets the material's appearance.
+/// Takes effect at once.
+#[tauri::command]
+fn set_window_look(app: AppHandle, material: String, theme: String) {
+    if let Some(w) = window(&app) {
+        let _ = w.set_theme(match theme.as_str() {
+            "light" => Some(Theme::Light),
+            "dark" => Some(Theme::Dark),
+            _ => None,
+        });
+    }
+    state(&app).opaque = material == "opaque";
+    paint_window(&app);
 }
 
 #[tauri::command]
@@ -483,7 +505,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let theme = app.get_webview_window(MAIN).and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
     builder = builder.background_color(background(theme));
     let window = builder.build()?;
-    paint_window(app, true);
+    paint_window(app);
     window.show()?;
     Ok(window)
 }
@@ -520,7 +542,7 @@ pub fn run() {
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -554,8 +576,8 @@ pub fn run() {
         }
         RunEvent::WindowEvent { event: WindowEvent::ThemeChanged(theme), label, .. } if label == MAIN => {
             if let Some(w) = window(app) {
-                let launcher = state(app).launcher == Some(true);
-                if !(cfg!(target_os = "macos") && launcher) {
+                let translucent = cfg!(target_os = "macos") && !state(app).opaque;
+                if !translucent {
                     let _ = w.set_background_color(Some(background(theme)));
                 }
             }
