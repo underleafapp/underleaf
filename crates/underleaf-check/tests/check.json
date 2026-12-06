@@ -1,0 +1,497 @@
+[
+ {
+  "name": "clean",
+  "content": [
+   {
+    "id": "a",
+    "type": "h1",
+    "children": [
+     {
+      "text": "Intro"
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "type": "p",
+    "children": [
+     {
+      "text": "Some text here."
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": []
+ },
+ {
+  "name": "file and retired",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "id": "f",
+    "type": "file",
+    "url": "x",
+    "name": "n",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "v",
+    "type": "video",
+    "url": "https://x.org/v",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "t",
+    "type": "toggle",
+    "children": [
+     {
+      "id": "i",
+      "type": "p",
+      "children": [
+       {
+        "text": "in"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": [
+   {
+    "code": "block-avoid",
+    "severity": "info",
+    "message": "file blocks print only the file's name. Use paragraphs, lists, figures and tables.",
+    "path": [
+     "f"
+    ]
+   },
+   {
+    "code": "block-retired",
+    "severity": "warning",
+    "message": "video blocks are no longer part of Underleaf and don't print. Replace this one with text, a link or a figure.",
+    "path": [
+     "v"
+    ]
+   },
+   {
+    "code": "block-retired",
+    "severity": "warning",
+    "message": "toggle blocks are no longer part of Underleaf and don't print. Replace this one with text, a link or a figure.",
+    "path": [
+     "t"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "broken ref and cite",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "ref",
+      "id": "r",
+      "target": "nope",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "type": "cite",
+      "id": "c",
+      "keys": [
+       "zzz"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": [
+   {
+    "code": "reference-unresolved",
+    "severity": "error",
+    "message": "Reference points at node nope, which does not exist.",
+    "path": [
+     "a"
+    ]
+   },
+   {
+    "code": "citation-without-bibliography",
+    "severity": "error",
+    "message": "Citation has no bibliography to resolve against; add a bibliography block with these entries.",
+    "path": [
+     "a"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "valid equation",
+  "content": [
+   {
+    "id": "e",
+    "type": "equation",
+    "texExpression": "x^2 + y^2 = z^2",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "q",
+    "type": "p",
+    "children": [
+     {
+      "text": "a "
+     },
+     {
+      "type": "inline_equation",
+      "texExpression": "\\alpha",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": []
+ },
+ {
+  "name": "tagged equation",
+  "content": [
+   {
+    "id": "e",
+    "type": "equation",
+    "texExpression": "a = b \\tag{7}",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": []
+ },
+ {
+  "name": "front matter bad",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "x"
+     }
+    ]
+   }
+  ],
+  "publishing": {
+   "frontMatter": {
+    "title": "T",
+    "authors": [
+     {
+      "name": "A",
+      "affiliations": [
+       0,
+       3
+      ]
+     },
+     {
+      "name": "B",
+      "affiliations": [
+       3
+      ]
+     }
+    ],
+    "keywords": [
+     "k"
+    ]
+   }
+  },
+  "result": [
+   {
+    "code": "front-matter-affiliation-range",
+    "severity": "error",
+    "message": "Author A points at affiliation 0, but frontMatter.affiliations has 0 entries (indexes are zero-based)."
+   },
+   {
+    "code": "front-matter-affiliation-range",
+    "severity": "error",
+    "message": "Author A, B points at affiliation 3, but frontMatter.affiliations has 0 entries (indexes are zero-based)."
+   },
+   {
+    "code": "front-matter-abstract-empty",
+    "severity": "info",
+    "message": "Front matter lists keywords but has no abstract."
+   }
+  ]
+ },
+ {
+  "name": "front matter invalid",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "x"
+     }
+    ]
+   }
+  ],
+  "publishing": {
+   "frontMatter": {
+    "title": "T",
+    "authors": [
+     {
+      "name": "A",
+      "orcid": "no"
+     }
+    ]
+   }
+  },
+  "result": [
+   {
+    "code": "front-matter-invalid",
+    "severity": "error",
+    "message": "publishing.frontMatter is invalid (authors.0.orcid: Use an ORCID iD such as 0000-0002-1825-0097); it is not rendered."
+   }
+  ]
+ },
+ {
+  "name": "front matter wrong key",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "x"
+     }
+    ]
+   }
+  ],
+  "publishing": {
+   "frontMatter": {
+    "bogus": 1
+   }
+  },
+  "result": [
+   {
+    "code": "front-matter-invalid",
+    "severity": "error",
+    "message": "publishing.frontMatter is invalid (frontMatter: Unrecognized key: \"bogus\"); it is not rendered."
+   }
+  ]
+ },
+ {
+  "name": "design",
+  "content": [
+   {
+    "id": "a",
+    "type": "h1",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "type": "h3",
+    "children": [
+     {
+      "text": "Skipped"
+     }
+    ]
+   },
+   {
+    "id": "c",
+    "type": "p",
+    "children": [
+     {
+      "text": "xxxxxxxxxx"
+     }
+    ]
+   },
+   {
+    "id": "d",
+    "type": "p",
+    "children": [
+     {
+      "text": "colored",
+      "color": "red"
+     }
+    ]
+   }
+  ],
+  "publishing": {
+   "fontSize": 20
+  },
+  "result": [
+   {
+    "code": "design-empty-heading",
+    "severity": "warning",
+    "message": "Empty heading. Give it text or remove it.",
+    "path": [
+     "a"
+    ]
+   },
+   {
+    "code": "design-heading-skip",
+    "severity": "warning",
+    "message": "h3 follows h1; use h2 so the outline stays even.",
+    "path": [
+     "b"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "schema invalid",
+  "content": [
+   {
+    "id": "a",
+    "type": "nonsense",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "b",
+    "type": "p",
+    "children": [
+     {
+      "text": "ok"
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": [
+   {
+    "code": "schema-invalid",
+    "severity": "error",
+    "message": "Invalid option: expected one of \"p\"|\"h1\"|\"h2\"|\"h3\"|\"h4\"|\"h5\"|\"h6\"|\"blockquote\"|\"hr\"|\"pagebreak\"|\"code_block\"|\"code_line\"|\"code_syntax\"|\"table\"|\"tr\"|\"td\"|\"th\"|\"table_row\"|\"table_cell\"|\"table_header_cell\"|\"equation\"|\"inline_equation\"|\"callout\"|\"toc\"|\"img\"|\"video\"|\"audio\"|\"file\"|\"media_embed\"|\"placeholder\"|\"mermaid\"|\"drawing\"|\"barchart\"|\"plot\"|\"toggle\"|\"column_group\"|\"column\"|\"footnoteDefinition\"|\"footnoteReference\"|\"footnoteInput\"|\"footnote\"|\"li\"|\"lic\"|\"a\"|\"date\"|\"ref\"|\"cite\"|\"bibliography\"|\"theorem\"|\"entry\" (at 0.type)",
+    "path": [
+     "a"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "schema bad chart",
+  "content": [
+   {
+    "id": "a",
+    "type": "barchart",
+    "labels": [
+     1
+    ],
+    "datasets": [],
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": [
+   {
+    "code": "schema-invalid",
+    "severity": "error",
+    "message": "Invalid input: expected string, received number (at 0.labels.0)",
+    "path": [
+     "a"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "duplicate ids",
+  "content": [
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "id": "a",
+    "type": "p",
+    "children": [
+     {
+      "text": "y"
+     }
+    ]
+   }
+  ],
+  "publishing": null,
+  "result": [
+   {
+    "code": "schema-invalid",
+    "severity": "error",
+    "message": "Duplicate node id (at 1.id)",
+    "path": [
+     "a"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "not an array",
+  "content": {
+   "nope": true
+  },
+  "publishing": null,
+  "result": [
+   {
+    "code": "schema-invalid",
+    "severity": "error",
+    "message": "Invalid input: expected array, received object"
+   }
+  ]
+ }
+]

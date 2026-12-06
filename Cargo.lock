@@ -6323,6 +6323,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "underleaf-check"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tex2typst-rs",
+ "underleaf-document",
+]
+
+[[package]]
 name = "underleaf-document"
 version = "0.0.0"
 dependencies = [

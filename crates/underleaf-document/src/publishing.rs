@@ -82,3 +82,64 @@ pub fn publishing_issue(publishing: &Map<String, Value>) -> Option<Issue> {
     }
     None
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrontMatterIssue {
+    pub code: &'static str,
+    pub severity: &'static str,
+    pub message: String,
+}
+
+fn js_slice(text: &str, max: usize) -> String {
+    // JS slices by UTF-16 units; for the ASCII-dominated messages here that is the same as characters.
+    let mut out = String::new();
+    let mut units = 0;
+    for c in text.chars() {
+        units += c.len_utf16();
+        if units > max {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Static problems in `publishing.frontMatter`, reported by checks and renders.
+pub fn front_matter_issues(value: Option<&Value>) -> Vec<FrontMatterIssue> {
+    let Some(value) = value.filter(|v| !v.is_null()) else { return vec![] };
+    if let Some(issue) = check(&front_matter_schema(), value) {
+        let location = if issue.path.is_empty() { "frontMatter".to_string() } else { issue.path.join(".") };
+        return vec![FrontMatterIssue {
+            code: "front-matter-invalid",
+            severity: "error",
+            message: js_slice(&format!("publishing.frontMatter is invalid ({location}: {}); it is not rendered.", issue.message), 400),
+        }];
+    }
+    let mut issues = Vec::new();
+    let count = value.get("affiliations").and_then(Value::as_array).map_or(0, Vec::len);
+    let mut bad: Vec<(i64, Vec<String>)> = Vec::new();
+    for author in value.get("authors").and_then(Value::as_array).into_iter().flatten() {
+        let name = author.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        for index in author.get("affiliations").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64) {
+            if index >= count as i64 {
+                match bad.iter_mut().find(|(i, _)| *i == index) {
+                    Some((_, names)) => names.push(name.clone()),
+                    None => bad.push((index, vec![name.clone()])),
+                }
+            }
+        }
+    }
+    for (index, names) in bad {
+        issues.push(FrontMatterIssue {
+            code: "front-matter-affiliation-range",
+            severity: "error",
+            message: format!("Author {} points at affiliation {index}, but frontMatter.affiliations has {count} entr{} (indexes are zero-based).", names.join(", "), if count == 1 { "y" } else { "ies" }),
+        });
+    }
+    let has_keywords = value.get("keywords").and_then(Value::as_array).is_some_and(|k| !k.is_empty());
+    let abstract_blank = value.get("abstract").and_then(Value::as_str).is_none_or(|a| a.trim().is_empty());
+    if has_keywords && abstract_blank {
+        issues.push(FrontMatterIssue { code: "front-matter-abstract-empty", severity: "info", message: "Front matter lists keywords but has no abstract.".into() });
+    }
+    issues
+}
