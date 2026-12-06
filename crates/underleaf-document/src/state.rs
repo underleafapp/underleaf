@@ -131,3 +131,18 @@ impl UnderleafDocument {
         text.into_bytes()
     }
 }
+
+/// A new empty document (`createBlankDocument`): one empty paragraph.
+pub fn create_blank_document(title: &str, id: &str, created_at: &str) -> UnderleafDocument {
+    UnderleafDocument {
+        version: CURRENT_DOCUMENT_VERSION,
+        schema_revision: CURRENT_SCHEMA_REVISION,
+        id: id.to_string(),
+        title: title.to_string(),
+        content: vec![serde_json::json!({ "id": format!("{id}:paragraph"), "type": "p", "children": [{ "text": "" }] })],
+        variables: vec![],
+        publishing: Map::new(),
+        created_at: created_at.to_string(),
+        updated_at: created_at.to_string(),
+    }
+}

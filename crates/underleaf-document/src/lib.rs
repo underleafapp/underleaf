@@ -13,5 +13,5 @@ pub mod validate;
 
 pub use canonical::{canonical_json, digest};
 pub use operations::{Operation, apply, apply_all};
-pub use state::{DocumentState, UnderleafDocument, Variable};
+pub use state::{DocumentState, UnderleafDocument, Variable, create_blank_document};
 pub use validate::validate_state;
