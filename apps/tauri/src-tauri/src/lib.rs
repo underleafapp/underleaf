@@ -3,6 +3,7 @@
 //! fixed launcher window; each document opens in its own editor window.
 
 mod documents;
+mod editor;
 mod engine;
 mod mcp;
 mod menu;
@@ -685,8 +686,9 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         
         .manage(typst::Engine::default())
+        .manage(editor::Sessions::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

@@ -30,3 +30,6 @@ dirs = "6"
 underleaf-typst = { path = "../../../crates/underleaf-typst", features = ["embedded-fonts"] }
 ureq = { version = "3", features = ["json"] }
 sha2 = "0.10"
+notify = "8"
+underleaf-editor = { path = "../../../crates/underleaf-editor" }
+underleaf-service = { path = "../../../crates/underleaf-service" }
