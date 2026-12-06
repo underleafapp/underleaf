@@ -104,10 +104,10 @@ jobs:
           name: ${{ matrix.package }}
           path: binaries/${{ matrix.package }}/${{ matrix.exe }}
           if-no-files-found: error
-      # The desktop app runs the installed CLI as its engine (macOS: ad-hoc signed).
+      # The desktop app carries this engine inside it (macOS: ad-hoc signed).
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+        run: bun scripts/build-desktop-app.ts --engine "binaries/${{ matrix.package }}/${{ matrix.exe }}" --version ${{ needs.version.outputs.version }} --out desktop
       - name: Launch the desktop app against the engine just built
         shell: bash
         run: |

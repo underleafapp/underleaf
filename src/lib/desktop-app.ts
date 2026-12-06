@@ -23,6 +23,11 @@ export interface DesktopApp {
     png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
     pageCount(): Promise<number>
   }
+  /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
+  mcp?: {
+    status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
+    connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+  }
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */
