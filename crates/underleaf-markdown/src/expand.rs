@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use underleaf_document::DocumentState;
+use underleaf_document::theme::{self, StyleChange, ThemeChange};
 use underleaf_document::title::is_placeholder_title;
 
 use crate::agent_habits::{affiliations_by_name, drop_manual_heading_numbers, drop_manual_qed};
@@ -416,10 +417,31 @@ fn update_publishing(working: &DocumentState, raw: &Map<String, Value>) -> Resul
         None | Some(Value::Null) => {}
         Some(_) => return Err(COVER_PAGE_HINT.into()),
     }
-    if patch.contains_key("theme") || patch.contains_key("style") {
-        return Err("Changing theme or style through updatePublishing is not available in this engine yet.".into());
+    // Theme and style tokens go through the theme rules: a theme switch starts from the preset, style merges token by token.
+    let theme = patch.get("theme");
+    let style = patch.get("style");
+    if theme.is_some() || style.is_some() {
+        let issues = theme::style_issues(theme.or_else(|| current.get("theme")), style);
+        if !issues.is_empty() {
+            return Err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
+        }
     }
-    let mut publishing = current.clone();
+    let mut themed = current.clone();
+    if let Some(theme) = theme {
+        let id = theme.as_str().unwrap_or(theme::DEFAULT_THEME_ID);
+        themed = match theme::apply_builtin_style(&themed, id) {
+            Some(applied) => applied,
+            None => theme::apply_style_patch(&themed, ThemeChange::Switch(theme.as_str()), StyleChange::Keep),
+        };
+    }
+    if let Some(style) = style {
+        let change = match style {
+            Value::Object(tokens) => StyleChange::Merge(tokens),
+            _ => StyleChange::Clear,
+        };
+        themed = theme::apply_style_patch(&themed, ThemeChange::Keep, change);
+    }
+    let mut publishing = themed;
     for (k, v) in patch {
         if k != "theme" && k != "style" {
             publishing.insert(k.clone(), v.clone());

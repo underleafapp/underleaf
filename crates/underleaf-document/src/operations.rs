@@ -192,17 +192,44 @@ pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) ->
             _ => err("Title must be a string of at most 500 characters"),
         },
         "setPublishing" => {
-            let Some(requested) = args.get("publishing").and_then(Value::as_object) else {
+            let Some(publishing) = args.get("publishing") else {
                 return err("setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}");
             };
+            let Some(requested) = publishing.as_object() else {
+                return err(format!("Invalid input: expected object, received {}", crate::schema::received_name(Some(publishing))));
+            };
+            // Theme and style get their own messages: they list what is allowed instead of a schema path.
+            let issues = crate::theme::style_issues(requested.get("theme"), requested.get("style"));
+            if !issues.is_empty() {
+                return err(issues.iter().map(|i| i.message.as_str()).collect::<Vec<_>>().join(" "));
+            }
+            // null removes a setting (JSON cannot carry undefined); headingNumbering has its own handling.
+            let cleared: Vec<&String> = requested.iter().filter(|(k, v)| v.is_null() && *k != "headingNumbering").map(|(k, _)| k).collect();
+            let mut kept = requested.clone();
+            for key in &cleared {
+                kept.shift_remove(key.as_str());
+            }
+            let numbering_off = matches!(kept.get("headingNumbering"), Some(Value::Null | Value::Bool(false))) || kept.get("headingNumbering").and_then(Value::as_str) == Some("none");
+            let mut checked = kept.clone();
+            if numbering_off {
+                checked.shift_remove("headingNumbering");
+            }
+            if let Some(issue) = crate::publishing::publishing_issue(&checked) {
+                let path = if issue.path.is_empty() { String::new() } else { format!("publishing.{}: ", issue.path.join(".")) };
+                return err(format!("{path}{}", issue.message));
+            }
+            if let Some(extra) = args.keys().find(|k| *k != "publishing") {
+                return err(format!("Unrecognized key: \"{extra}\""));
+            }
             let mut merged = state.publishing.clone();
-            for (key, value) in requested {
-                let off = key == "headingNumbering" && matches!(value, Value::Null | Value::Bool(false)) || value.as_str() == Some("none") && key == "headingNumbering";
-                if off || (value.is_null() && key != "headingNumbering") {
-                    merged.remove(key);
-                } else {
-                    merged.insert(key.clone(), value.clone());
-                }
+            for (key, value) in &kept {
+                merged.insert(key.clone(), value.clone());
+            }
+            if numbering_off {
+                merged.shift_remove("headingNumbering");
+            }
+            for key in cleared {
+                merged.shift_remove(key.as_str());
             }
             Ok(Operation::SetPublishing(merged))
         }

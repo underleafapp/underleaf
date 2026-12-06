@@ -20,6 +20,10 @@ pub enum S {
     Bool,
     Enum(&'static [&'static str]),
     Literal(&'static str),
+    /// `z.literal(<number>)`.
+    LitNum(f64),
+    /// `z.record(z.string(), z.unknown())`: any plain object.
+    Record,
     Arr { item: Box<S>, min: Option<usize>, max: Option<usize> },
     Tuple2Num,
     Union(Vec<S>),
@@ -91,6 +95,10 @@ pub fn strict_object(fields: Vec<(&'static str, S, bool)>) -> S {
     S::Obj { fields, strict: true }
 }
 
+pub fn received_name(v: Option<&Value>) -> &'static str {
+    received(v)
+}
+
 fn received(v: Option<&Value>) -> &'static str {
     match v {
         None => "undefined",
@@ -106,7 +114,8 @@ fn received(v: Option<&Value>) -> &'static str {
 fn expected(s: &S) -> &'static str {
     match s {
         S::Str { .. } | S::Trimmed { .. } | S::HttpUrl { .. } | S::Enum(_) | S::Literal(_) => "string",
-        S::Num { .. } | S::Int | S::IntRange { .. } => "number",
+        S::Num { .. } | S::Int | S::IntRange { .. } | S::LitNum(_) => "number",
+        S::Record => "record",
         S::Bool => "boolean",
         S::Arr { .. } => "array",
         S::Tuple2Num | S::Tuple(_) => "tuple",
@@ -210,6 +219,11 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
             Some(_) => None,
         },
         S::Bool => matches!(value, Some(Value::Bool(_))).then_some(()).map_or_else(|| type_error(path), |_| None),
+        S::LitNum(expected) => match value.and_then(Value::as_f64) {
+            Some(n) if n == *expected => None,
+            _ => fail(path, format!("Invalid input: expected {}", fmt_num(*expected))),
+        },
+        S::Record => matches!(value, Some(Value::Object(_))).then_some(()).map_or_else(|| type_error(path), |_| None),
         S::Literal(expected) => match value {
             Some(Value::String(s)) if s == expected => None,
             _ => fail(path, format!("Invalid input: expected \"{expected}\"")),

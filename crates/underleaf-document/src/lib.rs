@@ -11,9 +11,11 @@ pub mod extended;
 pub mod function_expression;
 pub mod node_schemas;
 pub mod operations;
+pub mod publishing;
 pub mod references;
 pub mod schema;
 pub mod state;
+pub mod theme;
 pub mod title;
 pub mod validate;
 

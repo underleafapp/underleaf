@@ -4532,6 +4532,826 @@
   }
  },
  {
+  "name": "updatePublishing theme",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "report"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "theme": "report",
+       "fontSize": 11,
+       "lineSpacing": 0.65,
+       "styleRef": {
+        "id": "builtin:report",
+        "name": "Report"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme default",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": null,
+     "pageNumbers": true
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "fontSize": 11,
+       "lineSpacing": 0.65,
+       "styleRef": {
+        "id": "builtin:classic",
+        "name": "Classic"
+       },
+       "pageNumbers": true
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme unknown",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "scholarly"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unknown theme \"scholarly\". Use one of: classic, humanities, report, memo, spec, editorial.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unknown theme \"scholarly\". Use one of: classic, humanities, report, memo, spec, editorial."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": {
+      "accent": "#ff0000",
+      "corners": "round"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "style": {
+        "accent": "#ff0000",
+        "corners": "round"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style bad",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": {
+      "accent": "#fefefe",
+      "bogus": 1
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unknown style token \"bogus\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unknown style token \"bogus\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme and style",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "editorial",
+     "style": {
+      "surface": "slate",
+      "accent": "#a5b4fc"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "theme": "editorial",
+       "fontSize": 11,
+       "lineSpacing": 0.8,
+       "styleRef": {
+        "id": "builtin:editorial",
+        "name": "Editorial"
+       },
+       "style": {
+        "surface": "slate",
+        "accent": "#a5b4fc"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style cleared",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": null
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {}
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
   "name": "native passes through",
   "state": {
    "title": "Notes",

@@ -114,6 +114,9 @@ pub fn validate_state(state: &DocumentState) -> Result<(), String> {
     if state.title.chars().count() > MAX_TITLE_CHARACTERS {
         return Err(format!("Title must be at most {MAX_TITLE_CHARACTERS} characters"));
     }
+    if let Some(issue) = crate::publishing::publishing_issue(&state.publishing) {
+        return Err(issue.message);
+    }
     let mut keys = HashSet::new();
     for variable in &state.variables {
         if !keys.insert(variable.key.as_str()) {
