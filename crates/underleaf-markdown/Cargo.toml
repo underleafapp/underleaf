@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+ryu-js = "1"
 regex = "1"
 fancy-regex = "0.14"
 comrak = { version = "1", default-features = false }

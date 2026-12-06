@@ -64,3 +64,8 @@ impl Diagnostic {
         Diagnostic { code: code.into(), severity: severity.into(), message: message.into(), path: None }
     }
 }
+
+/// A number as JavaScript prints it.
+pub fn js_number(n: f64) -> String {
+    ryu_js::Buffer::new().format(n).to_string()
+}

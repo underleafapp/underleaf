@@ -489,3 +489,137 @@ pub fn split_front_matter(markdown: &str) -> Split {
 
 #[allow(dead_code)]
 fn unused(_: Map<String, Value>) {}
+
+// --- Writing front matter back as YAML (`frontMatterYaml`) ------------------------------------
+
+static PLAIN_SCALAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^[^\s"'\[\]{}#&*!|>%@`?:,-][^\n]*$"#).unwrap());
+static YAML_WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:true|false|yes|no|on|off|null|~|[-+]?\d[\d._]*(?:e[-+]?\d+)?)$").unwrap());
+static PLAIN_REJECT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\s#|:$|\s$)|:\s").unwrap());
+
+fn quoted_json(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+/// Plain when that reads back as the same string, JSON-quoted otherwise; `in_list` also quotes commas.
+pub fn plain_or_quoted(value: &str, in_list: bool) -> String {
+    let plain = PLAIN_SCALAR.is_match(value) && !PLAIN_REJECT.is_match(value) && !YAML_WORDS.is_match(value) && !(in_list && value.contains(','));
+    if plain { value.to_string() } else { quoted_json(value) }
+}
+
+const COVER_YAML_FIELDS: [(&str, &str); 7] = [("title", "title"), ("subject", "subject"), ("author", "author"), ("date", "date"), ("college", "organization"), ("registrationNumber", "registration-number"), ("variant", "variant")];
+
+/// Cover-page fields the compact read's `cover:` YAML already shows; the rest stay in its JSON header.
+pub fn cover_field_in_yaml(key: &str) -> bool {
+    key == "enabled" || key == "lines" || COVER_YAML_FIELDS.iter().any(|(k, _)| *k == key)
+}
+
+/// Parses untrusted front matter (trimming strings as the schema does); `None` when absent or malformed.
+pub fn parse_front_matter(value: Option<&Value>) -> Option<Map<String, Value>> {
+    let value = value.filter(|v| !v.is_null())?;
+    if underleaf_document::schema::check(&underleaf_document::publishing::front_matter_schema(), value).is_some() {
+        return None;
+    }
+    let trim = |v: &Value| v.as_str().map(|s| Value::String(js_trim(s).to_string())).unwrap_or_else(|| v.clone());
+    let mut out = Map::new();
+    for (key, entry) in value.as_object()? {
+        let normalized = match key.as_str() {
+            "title" | "subtitle" | "date" => trim(entry),
+            "affiliations" | "keywords" => Value::Array(entry.as_array()?.iter().map(trim).collect()),
+            "authors" => Value::Array(
+                entry
+                    .as_array()?
+                    .iter()
+                    .map(|author| {
+                        let mut a = Map::new();
+                        for (k, v) in author.as_object().into_iter().flatten() {
+                            a.insert(k.clone(), if matches!(k.as_str(), "name" | "email" | "orcid") { trim(v) } else { v.clone() });
+                        }
+                        Value::Object(a)
+                    })
+                    .collect(),
+            ),
+            _ => entry.clone(),
+        };
+        out.insert(key.clone(), normalized);
+    }
+    Some(out)
+}
+
+/// The title block as the YAML front matter agents write, so a compact read shows it in the form a write accepts.
+pub fn front_matter_yaml(front_matter: Option<&Map<String, Value>>, number_sections: Option<bool>, cover_page: Option<&Value>, max_pages: Option<&Value>, quoted: bool) -> String {
+    let mut lines: Vec<String> = vec![];
+    let quote = |value: &str| if quoted { quoted_json(value) } else { plain_or_quoted(value, false) };
+    let scalar = |value: &str, in_list: bool| if quoted { quoted_json(value) } else { plain_or_quoted(value, in_list) };
+    let text = |map: &Map<String, Value>, key: &str| map.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+    if let Some(front) = front_matter {
+        if let Some(title) = text(front, "title") {
+            lines.push(format!("title: {}", quote(&title)));
+        }
+        if let Some(subtitle) = text(front, "subtitle") {
+            lines.push(format!("subtitle: {}", quote(&subtitle)));
+        }
+        if let Some(authors) = front.get("authors").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+            lines.push("author:".into());
+            let affiliations = front.get("affiliations").and_then(Value::as_array);
+            for author in authors.iter().filter_map(Value::as_object) {
+                lines.push(format!("  - name: {}", quote(author.get("name").and_then(Value::as_str).unwrap_or_default())));
+                let names: Vec<String> = author
+                    .get("affiliations")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|index| index.as_u64().and_then(|i| affiliations?.get(i as usize)?.as_str().filter(|s| !s.is_empty()).map(String::from)))
+                    .collect();
+                match names.len() {
+                    0 => {}
+                    1 => lines.push(format!("    affiliation: {}", scalar(&names[0], true))),
+                    _ => lines.push(format!("    affiliations: [{}]", names.iter().map(|n| scalar(n, true)).collect::<Vec<_>>().join(", "))),
+                }
+                if let Some(email) = text(author, "email") {
+                    lines.push(format!("    email: {}", quote(&email)));
+                }
+                if let Some(orcid) = text(author, "orcid") {
+                    lines.push(format!("    orcid: {}", quote(&orcid)));
+                }
+                if author.get("corresponding").and_then(Value::as_bool) == Some(true) {
+                    lines.push("    corresponding: true".into());
+                }
+            }
+        }
+        if let Some(date) = text(front, "date") {
+            lines.push(format!("date: {}", quote(&date)));
+        }
+        if let Some(abstract_) = text(front, "abstract") {
+            lines.push(format!("abstract: {}", quote(&abstract_)));
+        }
+        if let Some(keywords) = front.get("keywords").and_then(Value::as_array).filter(|k| !k.is_empty()) {
+            lines.push(format!("keywords: [{}]", keywords.iter().filter_map(Value::as_str).map(|k| scalar(k, true)).collect::<Vec<_>>().join(", ")));
+        }
+    }
+    if let (Some(numbered), false) = (number_sections, lines.is_empty()) {
+        lines.push(format!("number-sections: {numbered}"));
+    }
+    if let Some(pages) = max_pages.and_then(Value::as_f64) {
+        lines.push(format!("max-pages: {}", crate::shared::js_number(pages)));
+    }
+    if let Some(cover) = cover_page.and_then(Value::as_object).filter(|c| c.get("enabled") != Some(&Value::Bool(false))) {
+        let mut fields: Vec<String> = COVER_YAML_FIELDS
+            .iter()
+            .filter_map(|(key, name)| cover.get(*key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(|s| format!("  {name}: {}", quote(s))))
+            .collect();
+        let cover_lines: Vec<(&str, &str)> = cover
+            .get("lines")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|line| Some((line.get("label")?.as_str()?, line.get("value")?.as_str()?)))
+            .collect();
+        if !cover_lines.is_empty() {
+            fields.push("  lines:".into());
+            fields.extend(cover_lines.iter().map(|(label, value)| format!("    - {}", quoted_json(&if label.is_empty() { value.to_string() } else { format!("{label}: {value}") }))));
+        }
+        lines.push(if fields.is_empty() { "cover: true".into() } else { "cover:".into() });
+        lines.extend(fields);
+    }
+    if lines.is_empty() { String::new() } else { format!("---\n{}\n---", lines.join("\n")) }
+}

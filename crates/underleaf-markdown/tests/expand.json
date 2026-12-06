@@ -2725,6 +2725,639 @@
   }
  },
  {
+  "name": "yaml replace value",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: Paper",
+     "replace": "title: Better Paper"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Better Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml replace author",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "name: Ada",
+     "replace": "name: Ada Lovelace"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada Lovelace"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml ambiguous",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title:",
+     "replace": "heading:"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"title:\" matches 2 times in the front matter. Add surrounding text so it matches once, or set all: true.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"title:\" matches 2 times in the front matter. Add surrounding text so it matches once, or set all: true."
+    }
+   ]
+  }
+ },
+ {
+  "name": "yaml ambiguous all",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title:",
+     "replace": "title:",
+     "all": true
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml remove cover",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "cover:\n  title: Cover",
+     "replace": ""
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": false,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml add subtitle",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "author:\n  - name: Ada",
+     "replace": "subtitle: Notes\nauthor:\n  - name: Ada"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "subtitle": "Notes",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml numbering off",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    },
+    "headingNumbering": "1"
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "number-sections: true",
+     "replace": "number-sections: false"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "headingNumbering": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml bad edit",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: Paper",
+     "replace": "title: [unclosed"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "[unclosed",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml quoted form",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: \"Paper\"",
+     "replace": "title: \"Quoted\""
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Quoted",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
   "name": "replaceText one",
   "state": {
    "title": "Notes",

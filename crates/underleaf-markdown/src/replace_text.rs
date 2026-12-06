@@ -15,6 +15,7 @@ use underleaf_document::DocumentState;
 
 use crate::codec::{SerializeOptions, serialize_blocks};
 use crate::expand::OpRequest;
+use crate::front_matter::{Split, cover_field_in_yaml, front_matter_yaml, parse_front_matter, split_front_matter};
 use crate::preprocess::PANDOC_INFO_ATTRIBUTES;
 use crate::shared::{js_trim, utf16_len};
 
@@ -451,6 +452,9 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
         }
     }
     if total == 0 {
+        if let Some(via_yaml) = front_matter_replacement(state, args) {
+            return via_yaml;
+        }
         let blocks: Vec<String> = scope.iter().filter(|n| plain_text(n).contains(find.as_str())).filter_map(|n| n.get("id").and_then(Value::as_str).map(str::to_string)).collect();
         return Err(if blocks.is_empty() {
             not_found(find, &scope)
@@ -482,4 +486,81 @@ pub fn expand_replace_text(state: &DocumentState, args: &ReplaceTextArgs) -> Res
         operations.push(OpRequest::new("setPublishing", json!({ "publishing": publishing })));
     }
     Ok(operations)
+}
+
+/// Text in the YAML front matter that a compact read shows (`subtitle: Q3 2026`, `number-sections: true`,
+/// a `cover:` field): edit that YAML and read it back, as a write would. The edited YAML replaces the
+/// title block, so removing a line removes that field.
+fn front_matter_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Option<Result<Vec<OpRequest>, String>> {
+    if args.node_id.is_some() {
+        return None;
+    }
+    let publishing = &state.publishing;
+    let numbered = publishing.get("headingNumbering").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+    let stored = parse_front_matter(publishing.get("frontMatter"));
+    // The read shows plain YAML; agents that quote every value (as older reads did) match the quoted form.
+    let forms: Vec<String> = [false, true].iter().map(|quoted| front_matter_yaml(stored.as_ref(), numbered.then_some(true), publishing.get("coverPage"), publishing.get("maxPages"), *quoted)).collect();
+    if forms[0].is_empty() {
+        return None;
+    }
+    let (yaml, matches) = forms.iter().map(|yaml| (yaml.clone(), find_in_markdown(yaml, &args.find))).find(|(_, m)| !m.is_empty())?;
+    // Only edit through YAML that reads back to exactly the stored title block; anything else could lose a field.
+    let echo = split_front_matter(&format!("{yaml}\n"));
+    let stored_map = stored.unwrap_or_default();
+    let reads_back = matches!(&echo, Split::Ok { front_matter, .. } if underleaf_document::canonical::canonical_json(&Value::Object(front_matter.clone())) == underleaf_document::canonical::canonical_json(&Value::Object(stored_map.clone())));
+    if !reads_back {
+        return Some(Err("This title block has details the front-matter YAML cannot show exactly (such as an affiliation no author uses), so it was not edited as text. Change it with updatePublishing {frontMatter: {...}}, which merges field by field.".into()));
+    }
+    let (find, replace) = (&args.find, &args.replace);
+    if matches.len() > 1 && !args.all {
+        return Some(Err(format!("\"{}\" matches {} times in the front matter. Add surrounding text so it matches once, or set all: true.", clip_text(find, 120), matches.len())));
+    }
+    // Matches start after the find's leading indentation; take the same indentation off the replacement.
+    let lead: String = find.trim_start_matches('\n').chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    let body = replace.trim_start_matches('\n');
+    let replacement = if !lead.is_empty() && body.starts_with(&lead) { body[lead.len()..].to_string() } else { body.trim_start().to_string() };
+    let mut edited = yaml.clone();
+    for m in matches.iter().rev() {
+        edited = format!("{}{}{}", &edited[..m.start], replacement, &edited[m.end..]);
+    }
+    let set_publishing = |next: Map<String, Value>| Some(Ok(vec![OpRequest::new("setPublishing", json!({ "publishing": next }))]));
+    match split_front_matter(&format!("{edited}\n")) {
+        Split::None => {
+            static FENCES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^---\s*|\s*---$").unwrap());
+            if js_trim(&FENCES.replace_all(&edited, "")).is_empty() {
+                let mut next = Map::new();
+                next.insert("frontMatter".into(), Value::Null);
+                next.insert("headingNumbering".into(), Value::Null);
+                next.insert("maxPages".into(), Value::Null);
+                return set_publishing(next);
+            }
+            Some(Err("That edit leaves the front matter unreadable (it must stay `---` / key: value lines / `---`). Replace a value, not the fences.".into()))
+        }
+        Split::Invalid { message, .. } => Some(Err(message)),
+        Split::Ok { front_matter, number_sections, cover, max_pages, .. } => {
+            let mut next = Map::new();
+            next.insert("frontMatter".into(), if front_matter.is_empty() { Value::Null } else { Value::Object(front_matter) });
+            next.insert("maxPages".into(), match max_pages { Some(Some(n)) => json!(n), _ => Value::Null });
+            if number_sections == Some(true) && !numbered {
+                next.insert("headingNumbering".into(), json!("1"));
+            }
+            if number_sections != Some(true) && numbered {
+                next.insert("headingNumbering".into(), Value::Null);
+            }
+            let current = publishing.get("coverPage").and_then(Value::as_object);
+            if let Some(cover) = cover {
+                // Fields YAML cannot show (a logo, a font) are kept; the ones it shows are replaced as edited.
+                let mut merged: Map<String, Value> = current.map(|c| c.iter().filter(|(k, _)| !cover_field_in_yaml(k)).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+                for (k, v) in cover {
+                    merged.insert(k, v);
+                }
+                next.insert("coverPage".into(), Value::Object(merged));
+            } else if let Some(current) = current.filter(|c| c.get("enabled") != Some(&Value::Bool(false))) {
+                let mut disabled = current.clone();
+                disabled.insert("enabled".into(), Value::Bool(false));
+                next.insert("coverPage".into(), Value::Object(disabled));
+            }
+            set_publishing(next)
+        }
+    }
 }

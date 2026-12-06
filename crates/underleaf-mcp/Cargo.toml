@@ -1,0 +1,12 @@
+[package]
+name = "underleaf-mcp"
+version = "0.0.0"
+description = "The Underleaf MCP server (stdio) over the Rust services, built on rmcp"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rmcp = { version = "3", features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+underleaf-service = { path = "../underleaf-service" }
