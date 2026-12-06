@@ -1,4 +1,4 @@
-.story-chapter { padding: clamp(6rem, 16vw, 13rem) 0 0; }
+.story-chapter { padding: clamp(1rem, 4vw, 3rem) 0 0; }
 .story-last { padding-bottom: 4rem; }
 .story-glow {
   background-image: linear-gradient(100deg, oklch(0.72 0.17 60), oklch(0.66 0.2 30) 45%, oklch(0.6 0.18 340));

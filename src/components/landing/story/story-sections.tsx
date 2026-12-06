@@ -1,7 +1,6 @@
-import { useRef, type CSSProperties, type ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { CheckIcon, SpinnerGapIcon } from "@phosphor-icons/react"
 import { Reveal, useLoop } from "@/components/landing/motion"
-import { HeroDemo } from "@/components/landing/hero-demo/hero-demo"
 import { StartCta } from "@/components/landing/start-cta"
 import { cn } from "@/lib/utils"
 import { ResultsPage, TensorPage, TheoryPage } from "./paper"
@@ -11,7 +10,7 @@ import "./story.css"
 function Chapter({ id, label, title, children, picture, className }: { id?: string; label: string; title: ReactNode; children: ReactNode; picture?: ReactNode; className?: string }) {
   return (
     <section id={id} className={cn("story-chapter w-full flex flex-col items-center text-center", className)}>
-      <Reveal as="p" className="text-sm md:text-base font-medium uppercase tracking-[0.22em] text-[#d96a2b]">{label}</Reveal>
+      <Reveal as="p" className="text-lg md:text-xl font-medium text-[#d96a2b]">{label}</Reveal>
       <Reveal as="h2" delay={120} className="mt-6 md:mt-8 font-display font-normal text-balance text-foreground text-[clamp(2.75rem,8vw,7rem)] leading-[1.02] tracking-[-0.02em]">
         {title}
       </Reveal>
@@ -125,90 +124,63 @@ function TerminalPicture() {
   )
 }
 
-/** A strip of saved versions; the one you want is lit. */
-function HistoryPicture() {
-  const bars = [30, 52, 40, 74, 60, 88, 46, 70, 95, 64, 80, 58]
+export function ChapterPrint() {
   return (
-    <div className="story-card mx-auto w-full max-w-xl text-left">
-      <div className="flex h-32 items-end gap-2" aria-hidden>
-        {bars.map((height, index) => (
-          <div
-            key={index}
-            className={cn("landing-bar flex-1 rounded-md", index === 8 ? "bg-[#d96a2b]" : "bg-foreground/12")}
-            style={{ height: `${height}%`, "--bar-delay": `${200 + index * 90}ms` } as CSSProperties}
-          />
-        ))}
-      </div>
-      <div className="mt-6 flex items-center justify-between text-base">
-        <span className="text-muted-foreground">Tuesday, 2:14 pm</span>
-        <span className="rounded-full bg-foreground px-4 py-1.5 font-medium text-background">Restore</span>
-      </div>
-    </div>
+    <Chapter
+      label="One page"
+      title={<>What you see is what <Glow>you print</Glow>.</>}
+      picture={<MatchPicture />}
+    >
+      The page in front of you is laid out as it is typed, the way it will print. There is no compile button and no surprise in the PDF.
+    </Chapter>
   )
 }
 
-/** The whole tour, in order. */
-export function LandingStory() {
+export function ChapterMade() {
   return (
-    <div className="w-full">
-      <Chapter
-        label="One page"
-        title={<>What you see is what <Glow>you print</Glow>.</>}
-        picture={<MatchPicture />}
-      >
-        The page in front of you is laid out as it is typed, the way it will print. There is no compile button and no surprise in the PDF.
-      </Chapter>
+    <Chapter
+      label="Made for it"
+      title={<>Everything you’d draw, <Glow>drawn</Glow>.</>}
+      picture={<GalleryPicture />}
+    >
+      Diagrams, equations, charts, tables, callouts, resumes and invoices. Write them, or ask for them, and they arrive typeset.
+    </Chapter>
+  )
+}
 
-      <Chapter
-        label="Made for it"
-        title={<>Everything you’d draw, <Glow>drawn</Glow>.</>}
-        picture={<GalleryPicture />}
-      >
-        Diagrams, equations, charts, tables, callouts. Write them, or ask for them, and they arrive typeset.
-      </Chapter>
+export function ChapterAi() {
+  return (
+    <Chapter
+      label="Your AI"
+      title={<>Bring the AI <Glow>you already use</Glow>.</>}
+      picture={<OnboardingPicture />}
+    >
+      Underleaf works with Claude, Codex and Antigravity. The first time you open it, it installs them and signs you in.
+    </Chapter>
+  )
+}
 
-      <Chapter
-        label="Your AI"
-        title={<>Bring the AI <Glow>you already use</Glow>.</>}
-        picture={
-          <div className="space-y-24 md:space-y-40">
-            <OnboardingPicture />
-            <div className="mx-auto w-full max-w-[1000px]">
-              <Reveal role="region" aria-label="Underleaf editor demo: watch your agent add a section, or click to try the tabs, the page and the agent yourself">
-                <HeroDemo />
-              </Reveal>
-              <Caption>Ask for a section. Watch it land on the page.</Caption>
-            </div>
-          </div>
-        }
-      >
-        Underleaf works with Claude, Codex and Antigravity. The first time you open it, it installs them and signs you in.
-      </Chapter>
+export function ChapterClosed() {
+  return (
+    <Chapter
+      label="Even when it’s closed"
+      title={<>It doesn’t even need <Glow>the app</Glow>.</>}
+      picture={<TerminalPicture />}
+    >
+      Claude and Codex can use Underleaf on their own, from your terminal. The document is waiting for you when you open it.
+    </Chapter>
+  )
+}
 
-      <Chapter
-        label="Even when it’s closed"
-        title={<>It doesn’t even need <Glow>the app</Glow>.</>}
-        picture={<TerminalPicture />}
-      >
-        Claude and Codex can use Underleaf on their own, from your terminal. The document is waiting for you when you open it.
-      </Chapter>
-
-      <Chapter
-        label="Peace of mind"
-        title={<>Nothing is ever <Glow>lost</Glow>.</>}
-        picture={<HistoryPicture />}
-      >
-        Every change, yours or your agent’s, is kept. Go back to any version in a click.
-      </Chapter>
-
-      <Chapter
-        label="Yours"
-        title={<>Free. Private. <Glow>Yours</Glow>.</>}
-        className="story-last"
-      >
-        Your documents are files on your Mac. No account, nothing uploaded.
-        <span className="mt-12 block"><StartCta fullWidth /></span>
-      </Chapter>
-    </div>
+export function ChapterYours() {
+  return (
+    <Chapter
+      label="Yours"
+      title={<>Free. Private. <Glow>Yours</Glow>.</>}
+      className="story-last"
+    >
+      Your documents are files on your computer. No account, nothing uploaded.
+      <span className="mt-12 block"><StartCta fullWidth /></span>
+    </Chapter>
   )
 }

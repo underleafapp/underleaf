@@ -1,0 +1,104 @@
+/* Typeface feature card. Scoped under .usd. */
+
+.usd .ss-stage {
+  --ss-font: "Geist Variable", system-ui, sans-serif;
+  overflow: hidden;
+  background: #f4f4f5;
+  border-radius: 12px;
+}
+
+/* The page: inset at the top-left, off the bottom */
+.usd .usd-page {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 262px;
+  height: 300px;
+  padding: 20px 20px 0;
+  border-radius: 3px;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.06), 0 8px 20px -10px rgb(15 15 25 / 0.25);
+  transition: background-color 0.45s ease, color 0.45s ease;
+}
+
+.usd .usd-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.15;
+  transition: color 0.45s ease;
+}
+
+.usd .usd-sub { margin-top: 4px; color: #777; font-size: 9.5px; }
+
+.usd .usd-h {
+  margin: 14px 0 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: color 0.45s ease;
+}
+
+.usd .usd-lines { display: grid; gap: 7px; }
+
+.usd .usd-h { color: #b5562a; }
+
+.usd .usd-page[data-face="inter"] { font-family: "Inter Variable", "Inter", system-ui, sans-serif; }
+
+.usd .usd-page[data-face="source-serif"] { font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; }
+.usd .usd-page[data-face="source-serif"] .usd-title { font-size: 19px; font-weight: 500; }
+
+.usd .usd-page[data-face="garamond"] { font-family: "EB Garamond Variable", "EB Garamond", Georgia, serif; }
+.usd .usd-page[data-face="garamond"] .usd-title { font-size: 19px; font-weight: 500; }
+
+.usd .usd-page[data-face="lora"] { font-family: "Lora", Georgia, serif; }
+.usd .usd-page[data-face="lora"] .usd-title { font-size: 18px; font-weight: 500; }
+
+/* The Document tab's typeface grid, the payoff's cause, kept whole on the right */
+.usd .usd-panel {
+  position: absolute;
+  top: 60px;
+  right: 20px;
+  z-index: 2;
+  width: 128px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.08), 0 8px 20px -12px rgb(15 15 25 / 0.25);
+}
+
+.usd .usd-label {
+  margin-bottom: 8px;
+  color: #6b6b6b;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.usd .usd-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 6px;
+}
+
+.usd .usd-tile { display: grid; justify-items: center; gap: 3px; }
+
+.usd .usd-swatch {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 38px;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a1a1a;
+  font-size: 13px;
+  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.1);
+  transition: box-shadow 0.25s ease;
+}
+
+.usd .usd-tile[data-on] .usd-swatch { box-shadow: 0 0 0 1.5px #1a1a1a, 0 0 0 3.5px rgb(15 15 25 / 0.08); }
+
+.usd .usd-swatch[data-face="inter"] { font-family: "Inter Variable", "Inter", system-ui, sans-serif; font-weight: 600; }
+.usd .usd-swatch[data-face="source-serif"] { font-family: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif; }
+.usd .usd-swatch[data-face="garamond"] { font-family: "EB Garamond Variable", "EB Garamond", Georgia, serif; }
+.usd .usd-swatch[data-face="lora"] { font-family: "Lora", Georgia, serif; }
+
+.usd .usd-name { color: #555; font-size: 9.5px; }
