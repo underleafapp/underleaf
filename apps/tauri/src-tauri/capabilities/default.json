@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "The editor pages the engine serves on this computer may set the window title, switch between launcher and editor size, restart to update save a PDF and use the Typst layout engine. Nothing else.",
-  "windows": ["launcher", "editor", "editor-*"],
+  "windows": ["launcher", "editor", "editor-*", "settings"],
   "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*"] },
-  "permissions": ["core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "allow-set-title", "allow-set-window-mode", "allow-set-window-look", "allow-open-editor", "allow-restart-to-update", "allow-print-document", "allow-typst-set-image", "allow-typst-set-figures", "allow-typst-layout", "allow-typst-pdf", "allow-typst-png", "allow-typst-page-count"]
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "allow-set-title", "allow-set-window-mode", "allow-set-window-look", "allow-open-editor", "allow-open-settings", "allow-restart-to-update", "allow-print-document", "allow-typst-set-image", "allow-typst-set-figures", "allow-typst-layout", "allow-typst-pdf", "allow-typst-png", "allow-typst-page-count"]
 }

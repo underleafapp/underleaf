@@ -25,6 +25,8 @@ use crate::updater::{UpdateResult, Updater};
 
 /// The Open browser's window; the editor windows are `editor`, `editor-2`, ...
 const LAUNCHER: &str = "launcher";
+const SETTINGS_WINDOW: &str = "settings";
+const SETTINGS_SIZE: (f64, f64) = (560.0, 440.0);
 const EDITOR: &str = "editor";
 /// The Open browser's window: small and fixed, like an IDE's welcome window.
 const LAUNCHER_SIZE: (f64, f64) = (880.0, 540.0);
@@ -105,6 +107,7 @@ fn bridge_script() -> String {
     titlebar: {titlebar},
     setWindowMode: (mode) => invoke("set_window_mode", {{ mode }}),
     openEditor: (url) => invoke("open_editor", {{ url }}),
+    openSettings: (section) => invoke("open_settings", {{ section }}),
     setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
@@ -197,6 +200,44 @@ async fn open_editor(app: AppHandle, url: String) -> Result<(), String> {
     }
     open_editor_window(&app, &url);
     Ok(())
+}
+
+/// Settings: a small fixed window of its own, made once and brought forward after.
+#[tauri::command]
+fn open_settings(app: AppHandle, section: Option<String>) {
+    show_settings(&app, section);
+}
+
+fn show_settings(app: &AppHandle, section: Option<String>) {
+    let Some(base) = engine_url(app) else { return };
+    let section = section.filter(|s| matches!(s.as_str(), "general" | "agents" | "help" | "about"));
+    let address = format!("{}/settings{}", base.trim_end_matches('/'), section.map(|s| format!("?section={s}")).unwrap_or_default());
+    if let Some(w) = app.get_webview_window(SETTINGS_WINDOW) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        if address.contains("section=") {
+            let target = serde_json::to_string(&address).unwrap_or_default();
+            let _ = w.eval(format!("location.href = {target}"));
+        }
+        return;
+    }
+    let Ok(url) = address.parse() else { return };
+    let app = app.clone();
+    // Windows are made off the menu's thread so the event loop is never waited on.
+    std::thread::spawn(move || {
+        let built = window_builder(&app, SETTINGS_WINDOW, WebviewUrl::External(url))
+            .title("Settings")
+            .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+            .resizable(false)
+            .maximizable(false)
+            .center()
+            .build();
+        if let Ok(w) = built {
+            paint_window(&app, &w);
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    });
 }
 
 #[tauri::command]
@@ -603,7 +644,7 @@ pub fn run() {
         .plugin({
             use tauri_plugin_window_state::StateFlags;
             // Each editor window remembers its size and place; the launcher is always the same.
-            tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).with_denylist(&[LAUNCHER]).build()
+            tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).with_denylist(&[LAUNCHER, SETTINGS_WINDOW]).build()
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -611,7 +652,7 @@ pub fn run() {
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -620,7 +661,7 @@ pub fn run() {
                 menu::IMPORT => choose_document(app),
                 menu::OPEN_BROWSER | menu::HOME => show_launcher(app),
                 menu::RELOAD => eval(app, "location.reload()"),
-                menu::SETTINGS => eval(app, "window.underleafSettings && window.underleafSettings.open()"),
+                menu::SETTINGS => show_settings(app, None),
                 menu::SAVE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.save')"),
                 menu::EXPORT_PDF => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
                 menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),

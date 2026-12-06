@@ -1,5 +1,7 @@
 import { create } from "zustand"
 
+import { desktopApp } from "@/lib/desktop-app"
+
 export type SettingsSection = "general" | "agents" | "help" | "about"
 
 interface SettingsState {
@@ -13,7 +15,15 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set) => ({
   open: false,
   section: "general",
-  openSettings: (section) => set((state) => ({ open: true, section: section ?? (state.open ? state.section : "general") })),
+  openSettings: (section) => {
+    // In the desktop app Settings is a window of its own.
+    const bridge = desktopApp()
+    if (bridge?.openSettings) {
+      void bridge.openSettings(section)
+      return
+    }
+    set((state) => ({ open: true, section: section ?? (state.open ? state.section : "general") }))
+  },
   close: () => set({ open: false }),
 }))
 
