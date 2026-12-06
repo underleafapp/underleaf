@@ -273,9 +273,23 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
         "cite" => ["keys", "locator", "form"].contains(&field).then_some(Field::Pending),
         "theorem" => ["kind", "title"].contains(&field).then_some(Field::Pending),
         "bibliography" => ["entries", "style", "title"].contains(&field).then_some(Field::Pending),
-        "entry" => Some(Field::Pending),
+        "entry" => crate::schema::entry_field(field).map(|_| Field::Pending),
         _ => None,
     }
+}
+
+/// Block data with a schema of its own (charts, plots, entries).
+fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
+    use crate::schema as s;
+    Some(match (node_type, field) {
+        ("barchart", "chartType") => s::chart_type(),
+        ("barchart", "labels") => s::chart_labels(),
+        ("barchart", "datasets") => s::chart_datasets(),
+        ("barchart", "barRadius") => s::S::Num { min: Some(0.0), exclusive_min: None, max: Some(20.0) },
+        ("plot", "functions") => s::plot_functions(),
+        ("entry", key) => s::entry_field(key)?,
+        _ => return None,
+    })
 }
 
 fn is_iso_date(s: &str) -> bool {
@@ -467,7 +481,13 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
                     _ => false,
                 };
                 if matches!(field_kind(kind, field), Some(Field::Pending)) {
-                    return Some(format!("Editing {field} on {kind} is not available in this engine yet"));
+                    let Some(schema) = pending_schema(kind, field) else {
+                        return Some(format!("Editing {field} on {kind} is not available in this engine yet"));
+                    };
+                    if crate::schema::check(&schema, value).is_some() {
+                        return Some("A property value is invalid for the native editor".into());
+                    }
+                    continue;
                 }
                 if !valid {
                     return Some("A property value is invalid for the native editor".into());

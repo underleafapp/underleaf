@@ -7,7 +7,9 @@
 
 pub mod canonical;
 pub mod extended;
+pub mod function_expression;
 pub mod operations;
+pub mod schema;
 pub mod state;
 pub mod title;
 pub mod validate;

@@ -6316,6 +6316,7 @@ name = "underleaf-document"
 version = "0.0.0"
 dependencies = [
  "hex",
+ "regex",
  "ryu-js",
  "serde",
  "serde_json",

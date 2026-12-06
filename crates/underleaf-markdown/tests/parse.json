@@ -1752,6 +1752,833 @@
     }
   },
   {
+    "name": "chart fence",
+    "source": "```chart {#c1 caption=\"Sales\"}\n{\"chartType\":\"bar\",\"labels\":[\"a\",\"b\"],\"datasets\":[{\"label\":\"s\",\"data\":[1,2]}]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "barchart",
+          "labels": [
+            "a",
+            "b"
+          ],
+          "datasets": [
+            {
+              "label": "s",
+              "data": [
+                1,
+                2
+              ]
+            }
+          ],
+          "caption": "Sales",
+          "chartType": "bar",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "c1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart chartjs habits",
+    "source": "```chart\n{\"type\":\"line\",\"categories\":[\"a\"],\"series\":[{\"name\":\"s\",\"values\":[3]}],\"xLabel\":\"X\",\"yAxis\":{\"title\":\"Y\"},\"legend\":true}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "barchart",
+          "labels": [
+            "a"
+          ],
+          "datasets": [
+            {
+              "label": "s",
+              "data": [
+                3
+              ]
+            }
+          ],
+          "chartType": "line",
+          "xAxisLabel": "X",
+          "showLegend": true,
+          "yAxisLabel": "Y",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-fields-renamed",
+          "severity": "info",
+          "message": "The chart fence's categories, series, xLabel, yAxis, legend, name, values were read as chartType, xAxisLabel, labels, datasets, showLegend, yAxisLabel, label, data. Write chart fields with these names.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart node shape",
+    "source": "```chart\n{\"id\":\"cc\",\"type\":\"barchart\",\"labels\":[],\"datasets\":[],\"children\":[{\"text\":\"\"}]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "barchart",
+          "labels": [],
+          "datasets": [],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "cc"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart bad json",
+    "source": "```chart\n{oops\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{oops"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The chart fence is not valid JSON (JSON Parse error: Expected '}'); it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart not object",
+    "source": "```chart\n[1]\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "[1]"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The chart fence must hold one JSON object of chart fields; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart invalid",
+    "source": "```chart\n{\"labels\":[1]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"labels\":[1]}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The chart fence is invalid: labels.0 Invalid input: expected string, received number; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart unknown field",
+    "source": "```chart\n{\"labels\":[],\"datasets\":[],\"range\":[0,1],\"bogus\":1}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "barchart",
+          "labels": [],
+          "datasets": [],
+          "range": [
+            0,
+            1
+          ],
+          "bogus": 1,
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-field-unknown",
+          "severity": "warning",
+          "message": "The chart fence has fields range (use xMin and xMax), bogus that charts do not use, so they do nothing. Chart fields: chartType, title, labels, datasets, caption, xAxisLabel, yAxisLabel, showValues, showLegend, showGrid, beginAtZero, barRadius, width, align, colors.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart ignored attribute",
+    "source": "```chart {#c2 colour=red width=60%}\n{\"labels\":[],\"datasets\":[]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "barchart",
+          "labels": [],
+          "datasets": [],
+          "width": "60%",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "c2"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-attribute-ignored",
+          "severity": "warning",
+          "message": "The chart fence ignored colour= in its info string (it takes caption= and width=); put other fields in the JSON body.",
+          "path": [
+            "c2"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "chart structural",
+    "source": "```chart\n{\"id\":\"bad id\",\"labels\":[],\"datasets\":[]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"id\":\"bad id\",\"labels\":[],\"datasets\":[]}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The chart fence holds chart fields only (no id, type or children); put the ID in the fence info as {#id}.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot fence",
+    "source": "```plot {#p1}\n{\"functions\":[\"sin(x)\",{\"expression\":\"x^2\",\"label\":\"sq\"}],\"xMin\":-3,\"xMax\":3}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "plot",
+          "functions": [
+            {
+              "expression": "sin(x)"
+            },
+            {
+              "expression": "x^2",
+              "label": "sq"
+            }
+          ],
+          "xMin": -3,
+          "xMax": 3,
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "p1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot aliases",
+    "source": "```plot\n{\"series\":[{\"fn\":\"y = x\",\"name\":\"line\"}],\"x\":{\"min\":0,\"max\":4},\"yRange\":[0,1],\"range\":[-1,1]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "plot",
+          "functions": [
+            {
+              "expression": "y = x",
+              "label": "line"
+            }
+          ],
+          "xMin": 0,
+          "xMax": 4,
+          "yMin": 0,
+          "yMax": 1,
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-fields-renamed",
+          "severity": "info",
+          "message": "The plot fence's series, x, yRange, range, fn, name were read as functions, xMin, xMax, yMin, yMax, expression, label. Write plot fields with these names.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot bad expression",
+    "source": "```plot\n{\"functions\":[\"sin(\"]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"functions\":[\"sin(\"]}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The plot function \"sin(\" does not read: The expression ends too early. It was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot invalid",
+    "source": "```plot\n{\"functions\":[],\"xMin\":\"a\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"functions\":[],\"xMin\":\"a\"}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The plot fence is invalid: xMin Invalid input: expected number, received string; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot missing functions",
+    "source": "```plot\n{}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The plot fence is invalid: functions Invalid input: expected array, received undefined; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "plot not object",
+    "source": "```plot\n\"sin(x)\"\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "\"sin(x)\""
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The plot fence must hold one JSON object with \"functions\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry fence",
+    "source": "```entry {#q1}\n{\"kind\":\"problem\",\"question\":\"Show $x$.\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "entry",
+          "kind": "problem",
+          "question": "Show $x$.",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "q1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry node shape",
+    "source": "```entry\n{\"type\":\"entry\",\"id\":\"m1\",\"kind\":\"memo\",\"subject\":\"Move\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "entry",
+          "kind": "memo",
+          "subject": "Move",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "m1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry unknown row field",
+    "source": "```entry {#kpi}\n{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: figures.0 Unrecognized key: \"colour\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry removed kind",
+    "source": "```entry {#job}\n{\"kind\":\"experience\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{\"kind\":\"experience\"}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence is invalid: kind Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry caption attribute",
+    "source": "```entry {#e3 caption=\"x\"}\n{\"kind\":\"problem\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "entry",
+          "kind": "problem",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "e3"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-attribute-ignored",
+          "severity": "info",
+          "message": "The entry fence ignored caption= in its info string; put other fields in the JSON body.",
+          "path": [
+            "e3"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry other attribute",
+    "source": "```entry {#e4 theme=dark}\n{\"kind\":\"problem\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "entry",
+          "kind": "problem",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "e4"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-attribute-ignored",
+          "severity": "warning",
+          "message": "The entry fence ignored theme= in its info string; put other fields in the JSON body.",
+          "path": [
+            "e4"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "entry not object",
+    "source": "```entry\n3\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "3"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The entry fence must hold one JSON object of fields with a \"kind\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
     "name": "bibtex with existing bibliography",
     "source": "```bibtex\n@book{a, title={T}}\n```",
     "context": {

@@ -14,6 +14,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 fn sorted(v: Value) -> Value {
     match v {
         Value::String(s) if s.starts_with("The underleaf fence is not valid JSON (") => Value::String("The underleaf fence is not valid JSON".into()),
+        Value::String(s) if s.contains(" fence is not valid JSON (") => Value::String(s.split(" (").next().unwrap().to_string()),
         Value::Array(a) => Value::Array(a.into_iter().map(sorted).collect()),
         Value::Object(m) => {
             let mut e: Vec<_> = m.into_iter().collect();

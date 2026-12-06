@@ -1,0 +1,614 @@
+{
+ "xs": [
+  -2,
+  -0.5,
+  0,
+  0.5,
+  1,
+  2,
+  3.7
+ ],
+ "cases": [
+  {
+   "source": "sin(x)",
+   "ok": true,
+   "values": [
+    -0.9092974268256817,
+    -0.479425538604203,
+    0,
+    0.479425538604203,
+    0.8414709848078965,
+    0.9092974268256817,
+    -0.5298361409084934
+   ]
+  },
+  {
+   "source": "x^2 - 3x + 2",
+   "ok": true,
+   "values": [
+    12,
+    3.75,
+    2,
+    0.75,
+    0,
+    0,
+    4.59
+   ]
+  },
+  {
+   "source": "2e^(-x/4)cos(3x)",
+   "ok": true,
+   "values": [
+    3.1661063501893953,
+    0.16031150128806734,
+    2,
+    0.12485072273849938,
+    -1.542013863174484,
+    1.1647454347970296,
+    0.08266571930358912
+   ]
+  },
+  {
+   "source": "|x|",
+   "ok": true,
+   "values": [
+    2,
+    0.5,
+    0,
+    0.5,
+    1,
+    2,
+    3.7
+   ]
+  },
+  {
+   "source": "y = ln(x)",
+   "ok": true,
+   "values": [
+    "NaN",
+    "NaN",
+    "-Inf",
+    -0.6931471805599453,
+    0,
+    0.6931471805599453,
+    1.308332819650179
+   ]
+  },
+  {
+   "source": "f(x) = x**2",
+   "ok": true,
+   "values": [
+    4,
+    0.25,
+    0,
+    0.25,
+    1,
+    4,
+    13.690000000000001
+   ]
+  },
+  {
+   "source": "xsin(x)",
+   "ok": true,
+   "values": [
+    1.8185948536513634,
+    0.2397127693021015,
+    0,
+    0.2397127693021015,
+    0.8414709848078965,
+    1.8185948536513634,
+    -1.9603937213614258
+   ]
+  },
+  {
+   "source": "(x+1)(x-1)",
+   "ok": true,
+   "values": [
+    3,
+    -0.75,
+    -1,
+    -0.75,
+    0,
+    3,
+    12.690000000000001
+   ]
+  },
+  {
+   "source": "sin x",
+   "ok": true,
+   "values": [
+    -0.9092974268256817,
+    -0.479425538604203,
+    0,
+    0.479425538604203,
+    0.8414709848078965,
+    0.9092974268256817,
+    -0.5298361409084934
+   ]
+  },
+  {
+   "source": "sin 2x",
+   "ok": true,
+   "values": [
+    -1.8185948536513634,
+    -0.45464871341284085,
+    0,
+    0.45464871341284085,
+    0.9092974268256817,
+    1.8185948536513634,
+    3.3644004792550226
+   ]
+  },
+  {
+   "source": "2^3^2",
+   "ok": true,
+   "values": [
+    512,
+    512,
+    512,
+    512,
+    512,
+    512,
+    512
+   ]
+  },
+  {
+   "source": "-x^2",
+   "ok": true,
+   "values": [
+    -4,
+    -0.25,
+    0,
+    -0.25,
+    -1,
+    -4,
+    -13.690000000000001
+   ]
+  },
+  {
+   "source": "pow(2, x)",
+   "ok": true,
+   "values": [
+    0.25,
+    0.7071067811865475,
+    1,
+    1.4142135623730951,
+    2,
+    4,
+    12.99603834169977
+   ]
+  },
+  {
+   "source": "pow x",
+   "ok": false,
+   "error": "pow needs parentheses: pow(a, b)."
+  },
+  {
+   "source": "mod(x, 3)",
+   "ok": true,
+   "values": [
+    1,
+    2.5,
+    0,
+    0.5,
+    1,
+    2,
+    0.7000000000000002
+   ]
+  },
+  {
+   "source": "max(x, 1, 2)",
+   "ok": true,
+   "values": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    3.7
+   ]
+  },
+  {
+   "source": "min()",
+   "ok": false,
+   "error": "Empty parentheses."
+  },
+  {
+   "source": "abs(x, 2)",
+   "ok": false,
+   "error": "abs takes 1 argument."
+  },
+  {
+   "source": "",
+   "ok": false,
+   "error": "Enter a function of x, such as sin(x)."
+  },
+  {
+   "source": "   ",
+   "ok": false,
+   "error": "Enter a function of x, such as sin(x)."
+  },
+  {
+   "source": "foo(x)",
+   "ok": false,
+   "error": "Unknown name “foo”. Use x as the variable."
+  },
+  {
+   "source": "x +",
+   "ok": false,
+   "error": "The expression ends too early."
+  },
+  {
+   "source": "(x",
+   "ok": false,
+   "error": "Missing “)”."
+  },
+  {
+   "source": "x)",
+   "ok": false,
+   "error": "Unmatched “)”."
+  },
+  {
+   "source": "()",
+   "ok": false,
+   "error": "Empty parentheses."
+  },
+  {
+   "source": "x $ 2",
+   "ok": false,
+   "error": "Unexpected “$”."
+  },
+  {
+   "source": "3·x",
+   "ok": true,
+   "values": [
+    -6,
+    -1.5,
+    0,
+    1.5,
+    3,
+    6,
+    11.100000000000001
+   ]
+  },
+  {
+   "source": "x÷2",
+   "ok": true,
+   "values": [
+    -1,
+    -0.25,
+    0,
+    0.25,
+    0.5,
+    1,
+    1.85
+   ]
+  },
+  {
+   "source": "x−1",
+   "ok": true,
+   "values": [
+    -3,
+    -1.5,
+    -1,
+    -0.5,
+    0,
+    1,
+    2.7
+   ]
+  },
+  {
+   "source": "πx",
+   "ok": true,
+   "values": [
+    -6.283185307179586,
+    -1.5707963267948966,
+    0,
+    1.5707963267948966,
+    3.141592653589793,
+    6.283185307179586,
+    11.623892818282235
+   ]
+  },
+  {
+   "source": "tau",
+   "ok": true,
+   "values": [
+    6.283185307179586,
+    6.283185307179586,
+    6.283185307179586,
+    6.283185307179586,
+    6.283185307179586,
+    6.283185307179586,
+    6.283185307179586
+   ]
+  },
+  {
+   "source": "2e",
+   "ok": true,
+   "values": [
+    5.43656365691809,
+    5.43656365691809,
+    5.43656365691809,
+    5.43656365691809,
+    5.43656365691809,
+    5.43656365691809,
+    5.43656365691809
+   ]
+  },
+  {
+   "source": "1e3x",
+   "ok": true,
+   "values": [
+    -2000,
+    -500,
+    0,
+    500,
+    1000,
+    2000,
+    3700
+   ]
+  },
+  {
+   "source": ".5x",
+   "ok": true,
+   "values": [
+    -1,
+    -0.25,
+    0,
+    0.25,
+    0.5,
+    1,
+    1.85
+   ]
+  },
+  {
+   "source": "5.x",
+   "ok": true,
+   "values": [
+    -10,
+    -2.5,
+    0,
+    2.5,
+    5,
+    10,
+    18.5
+   ]
+  },
+  {
+   "source": "log(100)",
+   "ok": true,
+   "values": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "source": "sqrt(x)",
+   "ok": true,
+   "values": [
+    "NaN",
+    "NaN",
+    0,
+    0.7071067811865476,
+    1,
+    1.4142135623730951,
+    1.9235384061671346
+   ]
+  },
+  {
+   "source": "round(x)",
+   "ok": true,
+   "values": [
+    -2,
+    0,
+    0,
+    1,
+    1,
+    2,
+    4
+   ]
+  },
+  {
+   "source": "sign(x)",
+   "ok": true,
+   "values": [
+    -1,
+    -1,
+    0,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "source": "tan(x)/x",
+   "ok": true,
+   "values": [
+    -1.0925199316307594,
+    1.092604979687581,
+    "NaN",
+    1.092604979687581,
+    1.5574077246549023,
+    -1.0925199316307594,
+    0.16884677708771997
+   ]
+  },
+  {
+   "source": "|x|x|x||",
+   "ok": false,
+   "error": "The expression ends too early."
+  },
+  {
+   "source": "1/x",
+   "ok": true,
+   "values": [
+    -0.5,
+    -2,
+    "Inf",
+    2,
+    1,
+    0.5,
+    0.27027027027027023
+   ]
+  },
+  {
+   "source": "e^x",
+   "ok": true,
+   "values": [
+    0.1353352832366127,
+    0.6065306597126334,
+    1,
+    1.6487212707001282,
+    2.718281828459045,
+    7.3890560989306495,
+    40.44730436006739
+   ]
+  },
+  {
+   "source": "exp(x)",
+   "ok": true,
+   "values": [
+    0.1353352832366127,
+    0.6065306597126334,
+    1,
+    1.6487212707001282,
+    2.718281828459045,
+    7.38905609893065,
+    40.4473043600674
+   ]
+  },
+  {
+   "source": "((((x))))",
+   "ok": true,
+   "values": [
+    -2,
+    -0.5,
+    0,
+    0.5,
+    1,
+    2,
+    3.7
+   ]
+  },
+  {
+   "source": "x^",
+   "ok": false,
+   "error": "The expression ends too early."
+  },
+  {
+   "source": "^x",
+   "ok": false,
+   "error": "Unexpected “^”."
+  },
+  {
+   "source": "a",
+   "ok": false,
+   "error": "Unknown name “a”. Use x as the variable."
+  },
+  {
+   "source": "ln",
+   "ok": false,
+   "error": "The expression ends too early."
+  },
+  {
+   "source": "sin",
+   "ok": false,
+   "error": "The expression ends too early."
+  },
+  {
+   "source": "x y",
+   "ok": false,
+   "error": "Unknown name “y”. Use x as the variable."
+  },
+  {
+   "source": "2 x",
+   "ok": true,
+   "values": [
+    -4,
+    -1,
+    0,
+    1,
+    2,
+    4,
+    7.4
+   ]
+  },
+  {
+   "source": "x(2)",
+   "ok": true,
+   "values": [
+    -4,
+    -1,
+    0,
+    1,
+    2,
+    4,
+    7.4
+   ]
+  },
+  {
+   "source": "G(x)=x",
+   "ok": true,
+   "values": [
+    -2,
+    -0.5,
+    0,
+    0.5,
+    1,
+    2,
+    3.7
+   ]
+  },
+  {
+   "source": "Y = x",
+   "ok": true,
+   "values": [
+    -2,
+    -0.5,
+    0,
+    0.5,
+    1,
+    2,
+    3.7
+   ]
+  },
+  {
+   "source": "y=",
+   "ok": false,
+   "error": "Enter a function of x, such as sin(x)."
+  },
+  {
+   "source": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "ok": false,
+   "error": "Keep the function under 500 characters."
+  },
+  {
+   "source": "----------------------------------------------------------------------x",
+   "ok": false,
+   "error": "The expression is nested too deeply."
+  },
+  {
+   "source": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((x))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "ok": false,
+   "error": "The expression is nested too deeply."
+  },
+  {
+   "source": "|x",
+   "ok": false,
+   "error": "Expected “|”."
+  },
+  {
+   "source": "x|",
+   "ok": false,
+   "error": "The expression ends too early."
+  }
+ ]
+}
