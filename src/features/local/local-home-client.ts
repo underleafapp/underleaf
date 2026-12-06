@@ -22,6 +22,8 @@ export interface LocalPreviewBlock {
 
 /** The first blocks of a document as plain text, for its card. */
 export async function loadLocalPreview(path: string, signal?: AbortSignal): Promise<LocalPreviewBlock[]> {
+  const library = desktopApp()?.library
+  if (library) return (await library.preview(path)).blocks
   const result = await apiRequest<{ blocks: LocalPreviewBlock[] }>(`/api/local/preview?path=${encodeURIComponent(path)}`, { relative: true, ...(signal ? { signal } : {}) })
   return result.blocks
 }
@@ -31,34 +33,58 @@ const postJson = <T,>(path: string, body: unknown): Promise<T> =>
 
 /** The library's documents, or its trash. */
 export function listLocalDocuments(options: { trashed?: boolean; signal?: AbortSignal } = {}): Promise<LocalDocumentList> {
+  const library = desktopApp()?.library
+  if (library) return library.list(options.trashed)
   return apiRequest(`/api/local/files${options.trashed ? "?trashed=1" : ""}`, { relative: true, ...(options.signal ? { signal: options.signal } : {}) })
 }
 
 /** Creates a blank document (in a style, else the person's default) and opens it; resolves its editor path. */
-export const createLocalDocument = (title: string, template?: string) => postJson<{ path: string; url: string }>("/api/local/files", { title, ...(template ? { template } : {}) })
+export const createLocalDocument = (title: string, template?: string): Promise<{ path: string; url: string }> => {
+  const library = desktopApp()?.library
+  return library ? library.create(title, template) : postJson("/api/local/files", { title, ...(template ? { template } : {}) })
+}
 
 export interface LocalTemplate { id: string; name: string; description: string; blocks: LocalPreviewBlock[] }
 
 /** The starter templates the Open screen offers, each with the first blocks of what it makes. */
 export async function listLocalTemplates(signal?: AbortSignal): Promise<LocalTemplate[]> {
+  const library = desktopApp()?.library
+  if (library) return (await library.templates()).templates
   const result = await apiRequest<{ templates: LocalTemplate[] }>("/api/local/templates", { relative: true, ...(signal ? { signal } : {}) })
   return result.templates
 }
-export const openLocalDocument = (path: string) => postJson<{ url: string }>("/api/local/open", { path })
-export const renameLocalDocument = (path: string, title: string) => postJson<{ title: string }>("/api/local/rename", { path, title })
-export const duplicateLocalDocument = (path: string) => postJson<{ path: string }>("/api/local/duplicate", { path })
-export const trashLocalDocument = (path: string) => postJson<{ trashed: boolean }>("/api/local/trash", { path })
-export const restoreLocalDocument = (path: string) => postJson<{ restored: boolean }>("/api/local/restore", { path })
-export const deleteLocalDocument = (path: string) => postJson<{ deleted: boolean }>("/api/local/delete", { path })
+export const openLocalDocument = (path: string): Promise<{ url: string }> => desktopApp()?.library?.open(path) ?? postJson("/api/local/open", { path })
+export const renameLocalDocument = (path: string, title: string): Promise<{ title: string }> => desktopApp()?.library?.rename(path, title) ?? postJson("/api/local/rename", { path, title })
+export const duplicateLocalDocument = (path: string): Promise<{ path: string }> => desktopApp()?.library?.duplicate(path) ?? postJson("/api/local/duplicate", { path })
+export const trashLocalDocument = (path: string): Promise<{ trashed: boolean }> => desktopApp()?.library?.trash(path) ?? postJson("/api/local/trash", { path })
+export const restoreLocalDocument = (path: string): Promise<{ restored: boolean }> => desktopApp()?.library?.restore(path) ?? postJson("/api/local/restore", { path })
+export const deleteLocalDocument = (path: string): Promise<{ deleted: boolean }> => desktopApp()?.library?.delete(path) ?? postJson("/api/local/delete", { path })
 
 /** Adds a copy of a `.uleaf` file to the library and opens it. */
-export function importLocalDocument(file: Blob): Promise<{ path: string; url: string }> {
+export async function importLocalDocument(file: Blob): Promise<{ path: string; url: string }> {
+  const library = desktopApp()?.library
+  if (library) return library.import(new Uint8Array(await file.arrayBuffer()))
   return apiRequest("/api/local/import", { relative: true, method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file })
 }
 
 /** Where to download a document as `.uleaf`, by library path or by the open editor's session. */
 export function exportUrl(target: { path: string } | { session: string }): string {
   return "path" in target ? `/api/local/export?path=${encodeURIComponent(target.path)}` : `/api/local/export?session=${encodeURIComponent(target.session)}`
+}
+
+/**
+ * Saves a document as `.uleaf`: by library path, or by the open editor's session. In the app this opens
+ * a Save panel; in a browser it downloads. Resolves false when the person cancels.
+ */
+export async function exportLocalDocument(target: { path: string } | { session: string }): Promise<boolean> {
+  const library = desktopApp()?.library
+  if (library) {
+    const session = "session" in target ? decodeURIComponent(target.session) : undefined
+    const path = session?.startsWith("file:") ? session.slice("file:".length) : "path" in target ? target.path : undefined
+    if (path) return library.export(path)
+  }
+  downloadFrom(exportUrl(target))
+  return true
 }
 
 /** Starts a download of `url` (in the desktop app this opens a Save dialog). */

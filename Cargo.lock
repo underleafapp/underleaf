@@ -6518,6 +6518,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "underleaf-editor",
  "underleaf-service",
+ "underleaf-store",
  "underleaf-typst",
  "ureq",
  "url",
@@ -6558,8 +6559,10 @@ dependencies = [
  "tempfile",
  "time",
  "underleaf-document",
+ "underleaf-markdown",
  "underleaf-service",
  "underleaf-store",
+ "uuid",
 ]
 
 [[package]]

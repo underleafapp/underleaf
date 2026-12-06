@@ -159,7 +159,7 @@ pub fn file_name_for_title(title: &str) -> String {
 }
 
 /// Writes a new document named after `title` in `directory`; never overwrites, adds " 2", " 3", … instead.
-fn write_unique(root: &Path, directory: &str, title: &str, write: impl Fn(&Path) -> Result<()>) -> Result<PathBuf> {
+pub fn write_unique(root: &Path, directory: &str, title: &str, write: impl Fn(&Path) -> Result<()>) -> Result<PathBuf> {
     let base = file_name_for_title(title);
     for attempt in 1..=100 {
         let name = if attempt == 1 { format!("{base}.underleaf") } else { format!("{base} {attempt}.underleaf") };
@@ -370,7 +370,7 @@ fn clip(text: &str) -> String {
     if flat.chars().count() > MAX_PREVIEW_TEXT { format!("{}…", flat.chars().take(MAX_PREVIEW_TEXT - 1).collect::<String>()) } else { flat }
 }
 
-fn preview_block(node: &Value) -> Option<PreviewBlock> {
+pub fn preview_block(node: &Value) -> Option<PreviewBlock> {
     node.as_object()?;
     let kind = node.get("type").and_then(Value::as_str).unwrap_or("p");
     if matches!(kind, "hr" | "pagebreak") {

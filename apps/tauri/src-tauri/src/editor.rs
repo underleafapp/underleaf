@@ -31,6 +31,26 @@ pub struct Sessions {
     watches: Mutex<HashMap<String, Watch>>,
 }
 
+impl Sessions {
+    /// The files open in an editor right now.
+    pub fn open_paths(&self) -> Vec<PathBuf> {
+        self.watches.lock().map(|w| w.keys().map(PathBuf::from).collect()).unwrap_or_default()
+    }
+
+    pub fn is_open(&self, file: &Path) -> bool {
+        self.watches.lock().map(|w| w.contains_key(&file.to_string_lossy().into_owned())).unwrap_or(false)
+    }
+
+    /// Stops watching a file (it is being deleted).
+    pub fn close_path(&self, file: &Path) {
+        if let Ok(mut watches) = self.watches.lock() {
+            if let Some(watch) = watches.remove(&file.to_string_lossy().into_owned()) {
+                let _ = watch.stop.send(());
+            }
+        }
+    }
+}
+
 fn split(path: &str) -> Result<(PathBuf, String), String> {
     let file = Path::new(path);
     let name = file.file_name().and_then(|n| n.to_str()).ok_or("The document path has no file name.")?.to_string();

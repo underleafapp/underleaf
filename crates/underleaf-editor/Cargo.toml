@@ -9,6 +9,8 @@ license.workspace = true
 serde_json = { version = "1", features = ["preserve_order"] }
 time = { version = "0.3", features = ["formatting"] }
 underleaf-document = { path = "../underleaf-document" }
+underleaf-markdown = { path = "../underleaf-markdown" }
+uuid = { version = "1", features = ["v4"] }
 underleaf-service = { path = "../underleaf-service" }
 underleaf-store = { path = "../underleaf-store" }
 

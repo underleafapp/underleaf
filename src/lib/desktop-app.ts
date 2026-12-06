@@ -49,6 +49,22 @@ export interface DesktopApp {
     /** Called when the file changes outside the editor; returns the unsubscribe. */
     onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
   }
+  /** The library of documents: the app reads and writes the folder itself (the Tauri app). */
+  library?: {
+    list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
+    preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
+    templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+    create(title: string, template?: string): Promise<{ path: string; url: string }>
+    open(path: string): Promise<{ url: string }>
+    rename(path: string, title: string): Promise<{ title: string; path?: string }>
+    duplicate(path: string): Promise<{ path: string }>
+    trash(path: string): Promise<{ trashed: boolean }>
+    restore(path: string): Promise<{ restored: boolean }>
+    delete(path: string): Promise<{ deleted: boolean }>
+    import(bytes: Uint8Array): Promise<{ path: string; url: string }>
+    /** Saves the document as .uleaf where the person chooses; false when they cancel. */
+    export(path: string): Promise<boolean>
+  }
   /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
   mcp?: {
     status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>

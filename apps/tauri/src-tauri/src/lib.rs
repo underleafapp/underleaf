@@ -5,6 +5,7 @@
 mod documents;
 mod editor;
 mod engine;
+mod library;
 mod mcp;
 mod menu;
 mod print;
@@ -131,6 +132,20 @@ fn bridge_script() -> String {
         const registered = invoke("plugin:event|listen", {{ event: "editor-changed", target: {{ kind: "Any" }}, handler }})
         return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-changed", eventId }})).catch(() => {{}}) }}
       }},
+    }},
+    library: {{
+      list: (trashed) => invoke("library_list", {{ trashed }}),
+      preview: (path) => invoke("library_preview", {{ path }}),
+      templates: () => invoke("library_templates"),
+      create: (title, template) => invoke("library_create", {{ title, template }}),
+      open: (path) => invoke("library_open", {{ path }}),
+      rename: (path, title) => invoke("library_rename", {{ path, title }}),
+      duplicate: (path) => invoke("library_duplicate", {{ path }}),
+      trash: (path) => invoke("library_trash", {{ path }}),
+      restore: (path) => invoke("library_restore", {{ path }}),
+      delete: (path) => invoke("library_delete", {{ path }}),
+      import: (bytes) => invoke("library_import", bytes),
+      export: (path) => invoke("library_export", {{ path }}),
     }},
     mcp: {{
       status: (agent) => invoke("mcp_status", {{ agent }}),
@@ -698,7 +713,7 @@ pub fn run() {
         .manage(typst::Engine::default())
         .manage(editor::Sessions::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
