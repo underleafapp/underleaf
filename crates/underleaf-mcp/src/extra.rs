@@ -8,7 +8,7 @@ use underleaf_service::contracts::AgentError;
 use underleaf_store::io::{write_atomic, WriteOptions};
 
 use crate::actions::{def, operation_id, write, ActionDef};
-use crate::asset_ops;
+use crate::{asset_ops, template_ops};
 use underleaf_service::history::History;
 use crate::input::{opt, req, with_default, Ty, TARGET};
 use crate::jobs::{state_directory, Artifact, Jobs};
@@ -22,6 +22,7 @@ const JOB: &str = "underleaf_job";
 const ARTIFACT: &str = "underleaf_artifact";
 const HISTORY: &str = "underleaf_history";
 const ASSET: &str = "underleaf_asset";
+const TEMPLATE: &str = "underleaf_template";
 
 fn path_of(input: &Input) -> String {
     input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -209,6 +210,28 @@ pub fn actions() -> Vec<ActionDef> {
             "remove",
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), req("assetId", Ty::Str { min: 1, max: 512 })],
             |rt, i| asset_ops::remove(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId")),
+        ),
+        def(READ, "template_list", vec![opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |_, i| {
+            template_ops::list(i.get("query").and_then(Value::as_str).filter(|q| !q.is_empty()), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20) as usize)
+        }),
+        def(READ, "template_read", vec![req("templateId", Ty::Str { min: 1, max: 256 })], |_, i| template_ops::read(&string(&i, "templateId"))),
+        def(
+            TEMPLATE,
+            "save",
+            vec![opt("templateId", Ty::Str { min: 1, max: 256 }), opt("expectedRevision", Ty::Str { min: 1, max: 1000 }), opt("operationId", Ty::Str { min: 1, max: 128 }), req("definition", Ty::Obj)],
+            |_, i| template_ops::save(i.get("templateId").and_then(Value::as_str), i.get("expectedRevision").and_then(Value::as_str), &operation_id(&i), &i["definition"]),
+        ),
+        write(
+            TEMPLATE,
+            "apply",
+            vec![req("templateId", Ty::Str { min: 1, max: 256 }), req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 })],
+            |rt, i| template_ops::apply(rt, &string(&i, "templateId"), &path_of(&i), &i["expectedRevision"], &operation_id(&i)),
+        ),
+        def(
+            TEMPLATE,
+            "delete",
+            vec![req("templateId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Str { min: 1, max: 1000 }), opt("operationId", Ty::Str { min: 1, max: 128 })],
+            |_, i| template_ops::delete(&string(&i, "templateId"), &string(&i, "expectedRevision"), &operation_id(&i)),
         ),
     ]
 }

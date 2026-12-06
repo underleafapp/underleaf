@@ -12,6 +12,7 @@ pub mod result;
 pub mod runtime;
 pub mod server;
 pub mod shape;
+pub mod template_ops;
 
 pub use runtime::Runtime;
 pub use server::serve_stdio;
