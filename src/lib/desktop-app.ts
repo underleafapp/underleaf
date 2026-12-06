@@ -21,6 +21,11 @@ export interface DesktopApp {
     png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
     pageCount(): Promise<number>
   }
+  /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
+  mcp?: {
+    status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
+    connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+  }
   /** Sizes the window: a small fixed launcher for the home screen, the resizable editor window otherwise (the Tauri app). */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Sets the window's material ("translucent" or "opaque", macOS) and its theme ("light", "dark" or "system"), at once (the Tauri app). */

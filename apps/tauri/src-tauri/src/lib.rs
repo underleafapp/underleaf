@@ -3,6 +3,7 @@
 
 mod documents;
 mod engine;
+mod mcp;
 mod menu;
 mod print;
 mod typst;
@@ -94,6 +95,10 @@ fn bridge_script() -> String {
       pdf: (document) => invoke("typst_pdf", {{ document }}),
       png: (document, page, ppi) => invoke("typst_png", {{ document, page, ppi }}),
       pageCount: () => invoke("typst_page_count"),
+    }},
+    mcp: {{
+      status: (agent) => invoke("mcp_status", {{ agent }}),
+      connect: (agent, enable) => invoke("mcp_connect", {{ agent, enable }}),
     }},
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
@@ -210,6 +215,28 @@ fn set_window_mode(app: AppHandle, mode: String) {
 #[tauri::command]
 async fn print_document(app: AppHandle, request: print::PrintRequest) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || print::save_pdf(&app, request)).await.map_err(|e| e.to_string())?
+}
+
+/// The engine and the PATH it was started with (agents live on the login shell's).
+fn engine_and_path(app: &AppHandle) -> Result<(engine::EngineLocation, Option<String>), String> {
+    let s = state(app);
+    let engine = s.engine.as_ref().ok_or("Underleaf is still starting.")?;
+    let location = engine.location.clone().ok_or("Underleaf is still starting.")?;
+    Ok((location, engine.path.clone()))
+}
+
+/// Is Underleaf registered with this agent ("claude" or "codex")?
+#[tauri::command]
+async fn mcp_status(app: AppHandle, agent: String) -> Result<serde_json::Value, String> {
+    let (location, path) = engine_and_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || mcp::status(&location, path.as_deref(), &agent)).await.map_err(|e| e.to_string())?
+}
+
+/// Registers or removes the Underleaf MCP server for this agent.
+#[tauri::command]
+async fn mcp_connect(app: AppHandle, agent: String, enable: bool) -> Result<serde_json::Value, String> {
+    let (location, path) = engine_and_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || mcp::set_connected(&location, path.as_deref(), &agent, enable)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -551,7 +578,7 @@ pub fn run() {
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, restart_to_update, print_document, mcp_status, mcp_connect, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

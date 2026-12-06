@@ -48,3 +48,4 @@ __pycache__/
 # Rust
 /target/
 
+apps/tauri/src-tauri/binaries/

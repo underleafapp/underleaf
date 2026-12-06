@@ -38,7 +38,8 @@
     "dist:cli": "bun run build && node scripts/package-cli.mjs",
     "build:cli-binary": "bun run build && bun run build:typst && UNDERLEAF_REQUIRE_EDITOR=1 bun scripts/build-cli-binary.mjs",
     "smoke:cli-binary": "node scripts/smoke-cli-binary.mjs",
-    "build:desktop": "bun scripts/build-desktop-app.ts"
+    "build:desktop": "bun scripts/build-desktop-app.ts",
+    "build:tauri": "bun scripts/build-tauri-app.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

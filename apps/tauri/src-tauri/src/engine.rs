@@ -1,7 +1,9 @@
 //! The engine is the underleaf CLI (a Bun executable) running
 //! `open --root <library> --no-launch`. The app finds the installed CLI so the
 //! app and `underleaf update` stay on one version; a development build can
-//! point at its own with UNDERLEAF_ENGINE.
+//! point at its own with UNDERLEAF_ENGINE. Release builds carry the engine
+//! inside the app (a sidecar beside the app's executable), so one install is
+//! all there is and the app never meets a stale engine.
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -80,15 +82,26 @@ fn executable(file: &Path) -> bool {
 #[derive(Clone, Debug)]
 pub struct EngineLocation {
     pub file: PathBuf,
-    /// A development engine (UNDERLEAF_ENGINE): never updated by the app.
+    /// The engine inside the app, or a development engine (UNDERLEAF_ENGINE): never updated on its own.
     pub bundled: bool,
 }
 
-/// UNDERLEAF_ENGINE, else ~/.underleaf/bin, else the first `underleaf` on PATH.
+/// The engine shipped inside the app: `underleaf` beside the app's executable.
+fn sidecar() -> Option<PathBuf> {
+    let file = std::env::current_exe().ok()?.parent()?.join(EXE);
+    executable(&file).then_some(file)
+}
+
+/// UNDERLEAF_ENGINE, else the engine inside the app, else ~/.underleaf/bin,
+/// else the first `underleaf` on PATH.
 pub fn find_engine(search_path: Option<&str>) -> Option<EngineLocation> {
     if let Some(file) = std::env::var_os("UNDERLEAF_ENGINE").map(PathBuf::from)
         && executable(&file)
     {
+        return Some(EngineLocation { file, bundled: true });
+    }
+    // Updated with the app, never by `underleaf update`.
+    if let Some(file) = sidecar() {
         return Some(EngineLocation { file, bundled: true });
     }
     let mut candidates = vec![];
@@ -124,7 +137,7 @@ impl Engine {
         self.stop();
         self.path = login_shell_path().or_else(|| std::env::var("PATH").ok());
         let location = find_engine(self.path.as_deref()).ok_or_else(|| {
-            format!("Underleaf needs its command-line tool, which this computer does not have. Install it with:\n\n{INSTALL_HINT}")
+            format!("Underleaf could not find its engine, which ships inside the app. Reinstall the app, or install the command-line tool with:\n\n{INSTALL_HINT}")
         })?;
         let mut command = Command::new(&location.file);
         command

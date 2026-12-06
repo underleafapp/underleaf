@@ -2,7 +2,9 @@
 
 The desktop app in Rust (Tauri 2). It replaces the Electron app in
 `apps/desktop` and behaves the same way: one window around the engine, which
-is the installed `underleaf` CLI running `open --root <library> --no-launch`.
+is the `underleaf` executable that ships inside the app (found beside the app's own
+executable; a development build uses `UNDERLEAF_ENGINE`, then `~/.underleaf/bin`, then PATH),
+running `open --root <library> --no-launch`.
 The plan it belongs to is `docs/tauri-typst-plan.md`.
 
 | File | What it does |
@@ -23,6 +25,14 @@ and `localhost`). Export calls `printDocument` with the document and its
 figures (Mermaid, drawings, charts and graphs as SVG, built by the page's own
 renderers in `src/editor/export/print/typst-request.ts`); the app lays it out
 with Typst and asks where to save the PDF. No Chromium print is involved.
+
+## Claude and Codex
+
+The same bundled executable is the MCP server (`underleaf mcp serve`, stdio). Agents start it
+themselves, so they read, edit and render documents with the app closed; an open app picks up
+the changes through its file watcher. The page registers it with `window.__UNDERLEAF_APP__.mcp`
+(`status(agent)`, `connect(agent, enable)`, agent `"claude"` or `"codex"`), which runs
+`underleaf connect <agent>` with `UNDERLEAF_EXECUTABLE` set to the bundled file, rooted at the library.
 
 ## Build and run
 
@@ -48,8 +58,7 @@ printf '#!/bin/sh\nexec bun %s/packages/cli/src/bin.ts "$@"\n' "$PWD" > /tmp/und
 UNDERLEAF_ENGINE=/tmp/underleaf-engine UNDERLEAF_USER_DATA=/tmp/underleaf-app ./target/debug/underleaf-app
 ```
 
-`cargo test -p underleaf-app` runs the Rust tests. Installers come from
-`bunx @tauri-apps/cli@2.13.0 build` in `apps/tauri/src-tauri` (not yet in the
+`cargo test -p underleaf-app` runs the Rust tests. Installers with the engine inside come from `bun run build:tauri` (not yet in the
 release workflow).
 
 ## Checked on Linux (Xvfb)
