@@ -3,6 +3,7 @@
 pub mod blocks;
 pub mod chat;
 pub mod div;
+pub mod front_matter;
 pub mod inline;
 pub mod mdast;
 pub mod preprocess;
