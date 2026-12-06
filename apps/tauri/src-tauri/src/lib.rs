@@ -2,6 +2,7 @@
 //! `underleaf` CLI serving the editor on 127.0.0.1). The Open browser is a small
 //! fixed launcher window; each document opens in its own editor window.
 
+mod agents;
 mod documents;
 mod editor;
 mod engine;
@@ -102,6 +103,20 @@ fn bridge_script() -> String {
         r#"(() => {{
   if (window.__UNDERLEAF_APP__ || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return
   const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args)
+  // A command that streams events back over a Tauri channel; resolves when the command returns.
+  const stream = (start, onEvent) => {{
+    const pending = new Map()
+    let next = 0
+    const id = window.__TAURI_INTERNALS__.transformCallback((chunk) => {{
+      pending.set(chunk.index, chunk)
+      while (pending.has(next)) {{
+        const item = pending.get(next)
+        pending.delete(next++)
+        if (!item.end) onEvent(item.message)
+      }}
+    }})
+    return start("__CHANNEL__:" + id)
+  }}
   const listeners = new Set()
   window.__UNDERLEAF_APP__ = {{
     version: 3,
@@ -146,6 +161,14 @@ fn bridge_script() -> String {
       delete: (path) => invoke("library_delete", {{ path }}),
       import: (bytes) => invoke("library_import", bytes),
       export: (path) => invoke("library_export", {{ path }}),
+    }},
+    agents: {{
+      list: () => invoke("agents_list"),
+      run: (request, onEvent) => stream((events) => invoke("agents_run", {{ request, events }}), onEvent),
+      cancel: (sessionId) => invoke("agents_cancel", {{ sessionId }}),
+      setup: (agent, login, onEvent) => stream((events) => invoke("agents_setup", {{ agent, login, events }}), onEvent),
+      cancelSetup: (agent) => invoke("agents_setup_cancel", {{ agent }}),
+      inlineAi: (request) => invoke("inline_ai", {{ request }}),
     }},
     mcp: {{
       status: (agent) => invoke("mcp_status", {{ agent }}),
@@ -712,8 +735,9 @@ pub fn run() {
         
         .manage(typst::Engine::default())
         .manage(editor::Sessions::default())
+        .manage(agents::Agents::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

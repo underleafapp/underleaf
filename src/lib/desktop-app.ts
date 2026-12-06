@@ -65,6 +65,17 @@ export interface DesktopApp {
     /** Saves the document as .uleaf where the person chooses; false when they cancel. */
     export(path: string): Promise<boolean>
   }
+  /** The Agent panel and inline AI: the app runs Claude, Codex or Antigravity itself (the Tauri app). */
+  agents?: {
+    list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
+    /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */
+    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
+    cancel(sessionId: string): Promise<void>
+    setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
+    cancelSetup(agent: string): Promise<void>
+    /** Rejects with a JSON string `{ status, error }`. */
+    inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
+  }
   /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
   mcp?: {
     status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
