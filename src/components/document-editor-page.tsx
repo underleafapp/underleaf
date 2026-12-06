@@ -13,7 +13,7 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
-import { ProgressiveFade } from '@/components/progressive-fade';
+import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
@@ -207,8 +207,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
               />
               <div className="flex flex-1 min-h-0 overflow-clip bg-desk">
-                <div className="relative flex-1 min-w-0">
+                {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
+                <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
                   <ProgressiveFade />
+                  {outlineOpen && <ProgressiveFade edge="left" size={OUTLINE_RAIL_RESERVE_PX} />}
+                  {pagePanelDocked && <ProgressiveFade edge="right" />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}

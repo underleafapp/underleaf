@@ -157,6 +157,7 @@ export async function createNodeRuntime(options: NodeRuntimeOptions): Promise<No
     ...(options.editorPort !== undefined ? { port: options.editorPort, portFallback: true } : {}),
     ...(options.agentLauncher?.length ? { agents: createLocalAgentHost({ root, launcher: options.agentLauncher }) } : {}),
     ...(options.editorTelemetry ? { telemetry: options.editorTelemetry } : {}),
+    telemetryDirectory: directory,
     fontDirectories: async () => [await fontDirectory(options.fontDirectory, cacheDirectory)],
   })
   const repository = new LocalDocumentRepository(root), localLifecycle = new LocalLifecycle(root)

@@ -1,9 +1,11 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
+import { Switch } from "@/components/ui/switch"
 import { AgentSetupList } from "@/features/local-agent/agent-setup"
+import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { useThemeStore } from "@/lib/theme-store"
@@ -11,6 +13,7 @@ import { hasWindowMaterial, useWindowLook } from "@/lib/window-look"
 import { cn } from "@/lib/utils"
 
 import { useSettingsStore, type SettingsSection } from "./settings-store"
+import { readAnalyticsChoice, saveAnalyticsChoice, type AnalyticsChoice } from "./analytics-choice-client"
 import { SUPPORT_LINKS } from "./support-links"
 
 const SECTIONS: readonly { id: SettingsSection; label: string; icon: Icon }[] = [
@@ -37,12 +40,30 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   )
 }
 
+/** The usage-analytics choice, kept by the local server in the same file `underleaf telemetry` writes. */
+function useAnalyticsChoice() {
+  const [state, setState] = useState<AnalyticsChoice | null>(null)
+  useEffect(() => {
+    let current = true
+    readAnalyticsChoice().then((value) => { if (current) setState(value) }).catch(() => undefined)
+    return () => { current = false }
+  }, [])
+  const change = (enabled: boolean) => {
+    const before = state
+    setState((now) => now ? { ...now, enabled } : now)
+    saveAnalyticsChoice(enabled)
+      .then((value) => { setState(value); setAnalyticsCapturing(value.enabled) })
+      .catch(() => setState(before))
+  }
+  return { state, change }
+}
+
 function General() {
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
   const material = useWindowLook((state) => state.material)
   const setMaterial = useWindowLook((state) => state.setMaterial)
-  const analytics = localTelemetry()
+  const analytics = useAnalyticsChoice()
   return (
     <Group>
       <Row title="Appearance" hint="Light, dark, or follow the system.">
@@ -53,9 +74,11 @@ function General() {
           <Segmented label="Window material" value={material} onChange={setMaterial} options={[{ value: "translucent", label: "Translucent" }, { value: "opaque", label: "Opaque" }]} />
         </Row>
       ) : null}
-      <Row title="Usage analytics" hint={analytics ? "Anonymous and without document content. Turn off with `underleaf telemetry off`." : "Off. Nothing is reported."}>
-        <p className="text-right text-xs text-muted-foreground">{analytics ? "On" : "Off"}</p>
-      </Row>
+      {analytics.state ? (
+        <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
+          <div className="flex justify-end"><Switch checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
+        </Row>
+      ) : null}
     </Group>
   )
 }

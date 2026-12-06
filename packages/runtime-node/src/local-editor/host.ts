@@ -30,6 +30,7 @@ export function createLocalEditorHost(options: {
   portFallback?: boolean
   agents?: LocalAgentHost
   telemetry?: EditorTelemetry
+  telemetryDirectory?: string
 }): LiveSessionPort & { server(): Promise<LocalEditorServer>; close(): Promise<void> } {
   let starting: Promise<LocalEditorServer> | undefined
   const server = () => starting ??= (async () => startLocalEditorServer({
@@ -39,6 +40,7 @@ export function createLocalEditorHost(options: {
     ...(options.mount ? { mount: options.mount } : {}),
     ...(options.agents ? { agents: options.agents } : {}),
     ...(options.telemetry ? { telemetry: options.telemetry } : {}),
+    ...(options.telemetryDirectory ? { telemetryDirectory: options.telemetryDirectory } : {}),
     ...(options.port !== undefined ? { port: options.port, portFallback: options.portFallback ?? false } : {}),
     onError: (message) => process.stderr.write(`${message}\n`),
   }))().catch((error: unknown) => { starting = undefined; throw error })

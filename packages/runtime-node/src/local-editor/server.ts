@@ -14,6 +14,7 @@ import { handleLocalHistory } from "./history-routes"
 import { createLocalAgentRoutes } from "./agent-routes"
 import { handleLocalFiles } from "./files-routes"
 import { handleInlineAi } from "./inline-ai-routes"
+import { handleLocalTelemetry } from "./telemetry-routes"
 import type { LocalAgentHost } from "../agent-host/host"
 
 /** Extra routes tried before the editor's own, e.g. the CLI live preview. */
@@ -36,6 +37,8 @@ export interface LocalEditorServerOptions {
   agents?: LocalAgentHost
   /** When set, the editor sends anonymous usage analytics under this install id. */
   telemetry?: EditorTelemetry
+  /** Config directory holding the analytics choice; with it, Settings can read and change it. */
+  telemetryDirectory?: string
 }
 
 export interface LocalEditorServer {
@@ -113,6 +116,7 @@ export async function startLocalEditorServer(options: LocalEditorServerOptions):
     }
     if (await handleLocalHistory(request, response, url, rooms.values(), sameOrigin(request))) return
     if (await agentRoutes.handle(request, response, url, rooms, sameOrigin(request))) return
+    if (await handleLocalTelemetry(request, response, url, options.telemetryDirectory, sameOrigin(request))) return
     if (await handleInlineAi(request, response, url, options.agents, sameOrigin(request))) return
     if (await handleLocalFiles(request, response, url, { root: options.root, sameOrigin: sameOrigin(request), rooms: rooms.values(), openFile: (file) => openFile({ kind: "local", path: file }), closeFile: async (file) => { const room = byPath.get(file); if (room) await endRoom(room) } })) return
     if (url.pathname.startsWith("/api/")) {
