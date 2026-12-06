@@ -2,6 +2,7 @@
 
 pub mod blocks;
 pub mod chat;
+pub mod codec;
 pub mod div;
 pub mod front_matter;
 pub mod inline;

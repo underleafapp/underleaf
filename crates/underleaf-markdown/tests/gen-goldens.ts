@@ -1,6 +1,7 @@
 // Records what the TypeScript serializer writes for a set of nodes:
 //   bun crates/underleaf-markdown/tests/gen-goldens.ts
 import { writeFileSync } from "node:fs"
+import { underleafMarkdown } from "../../../packages/document-export/src/headless-underleaf-markdown"
 import { joinBlocks, serializeBlocks } from "../../../packages/document-export/src/underleaf-md-blocks"
 
 const t = (text: string, marks: Record<string, unknown> = {}) => ({ text, ...marks })
@@ -57,7 +58,8 @@ const cases: { name: string; nodes: unknown[] }[] = [
 ]
 const out = cases.map((c) => {
   const blocks = serializeBlocks(c.nodes)
-  return { ...c, blocks: blocks.map((b) => ({ markdown: b.markdown, joinPrevious: b.joinPrevious, fenced: b.fenced, id: b.id ?? null })), joined: joinBlocks(blocks) }
+  const verified = underleafMarkdown.serializeBlocks(c.nodes)
+  return { ...c, verified: verified.map((b) => ({ markdown: b.markdown, joinPrevious: b.joinPrevious, fenced: b.fenced, id: b.id ?? null })), blocks: blocks.map((b) => ({ markdown: b.markdown, joinPrevious: b.joinPrevious, fenced: b.fenced, id: b.id ?? null })), joined: joinBlocks(blocks) }
 })
 writeFileSync(new URL("goldens.json", import.meta.url), `${JSON.stringify(out, null, 2)}\n`)
 console.log(`${out.length} cases`)

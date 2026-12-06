@@ -345,11 +345,114 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
     }
 }
 
+/// A top-level footnote definition found in the source: where it starts and its text.
+struct Definition {
+    label: String,
+    body: String,
+}
+
+enum Segment {
+    Text(String),
+    Definition(usize),
+}
+
+/// comrak keeps a footnote definition only when something refers to it, and moves it to
+/// the end in reference order. Markdown keeps every definition where it was written, so
+/// definitions are cut out here and read separately; the rest is parsed with the
+/// definitions appended, so that `[^1]` still resolves to a reference.
+fn split_footnote_definitions(markdown: &str) -> (Vec<Definition>, Vec<Segment>) {
+    static START: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$").unwrap());
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    let mut definitions = vec![];
+    let mut segments = vec![];
+    let mut text: Vec<&str> = vec![];
+    let mut fence: Option<(char, usize)> = None;
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        let trimmed = line.trim_start_matches(' ');
+        if line.len() - trimmed.len() <= 3 {
+            let run = trimmed.chars().take_while(|c| *c == '`' || *c == '~').count();
+            let marker = trimmed.chars().next();
+            if run >= 3 && matches!(marker, Some('`' | '~')) {
+                match fence {
+                    Some((ch, len)) if marker == Some(ch) && run >= len && trimmed[run..].trim().is_empty() => fence = None,
+                    None => fence = Some((marker.unwrap(), run)),
+                    _ => {}
+                }
+            }
+        }
+        if fence.is_none() {
+            if let Some(caps) = START.captures(line) {
+                let mut body = vec![caps[2].to_string()];
+                let mut next = index + 1;
+                while next < lines.len() {
+                    let continuation = lines[next];
+                    if continuation.trim().is_empty() {
+                        // A blank line continues the definition only when an indented line follows.
+                        let following = lines[next..].iter().find(|l| !l.trim().is_empty());
+                        if following.is_some_and(|l| l.starts_with("    ") || l.starts_with('\t')) {
+                            body.push(String::new());
+                            next += 1;
+                            continue;
+                        }
+                        break;
+                    }
+                    if continuation.starts_with("    ") || continuation.starts_with('\t') {
+                        body.push(continuation.strip_prefix("    ").or_else(|| continuation.strip_prefix('\t')).unwrap().to_string());
+                        next += 1;
+                        continue;
+                    }
+                    break;
+                }
+                if !text.is_empty() {
+                    segments.push(Segment::Text(text.join("\n")));
+                    text.clear();
+                }
+                definitions.push(Definition { label: caps[1].to_lowercase(), body: body.join("\n") });
+                segments.push(Segment::Definition(definitions.len() - 1));
+                index = next;
+                continue;
+            }
+        }
+        text.push(line);
+        index += 1;
+    }
+    if !text.is_empty() {
+        segments.push(Segment::Text(text.join("\n")));
+    }
+    (definitions, segments)
+}
+
+fn parse_blocks(source: &str) -> Vec<Value> {
+    let arena = Arena::new();
+    let root = parse_document(&arena, source, &options());
+    root.children().filter(|c| !matches!(c.data.borrow().value, NodeValue::FootnoteDefinition(_))).flat_map(block).collect()
+}
+
 /// Markdown to Plate nodes, as `deserializeMarkdown` returns them (before IDs).
 pub fn deserialize(markdown: &str) -> Vec<Value> {
-    let arena = Arena::new();
-    let root = parse_document(&arena, markdown, &options());
-    let mut out: Vec<Value> = blocks(root);
+    let (definitions, segments) = split_footnote_definitions(markdown);
+    let mut out: Vec<Value> = vec![];
+    if definitions.is_empty() {
+        let arena = Arena::new();
+        let root = parse_document(&arena, markdown, &options());
+        out = blocks(root);
+    } else {
+        let appended: String = definitions.iter().map(|d| format!("[^{}]: {}", d.label, d.body.replace('\n', "\n    "))).collect::<Vec<_>>().join("\n\n");
+        for segment in &segments {
+            match segment {
+                Segment::Text(text) if !text.trim().is_empty() => out.extend(parse_blocks(&format!("{text}\n\n{appended}"))),
+                Segment::Text(_) => {}
+                Segment::Definition(i) => {
+                    let d = &definitions[*i];
+                    let kids: Vec<Value> = parse_blocks(&d.body).into_iter().map(|c| if kind_of(&c) == Some("p") { c } else { json!({ "children": [c], "type": "p" }) }).collect();
+                    let kids = if kids.is_empty() { vec![json!({ "children": [{ "text": "" }], "type": "p" })] } else { kids };
+                    out.push(json!({ "children": kids, "identifier": d.label, "type": "footnoteDefinition" }));
+                }
+            }
+        }
+    }
     for item in &mut out {
         if item.get("text").is_some() {
             *item = json!({ "type": "p", "children": [item.clone()] });

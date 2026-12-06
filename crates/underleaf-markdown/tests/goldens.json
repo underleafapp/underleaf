@@ -12,6 +12,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "Hello world {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "Hello world {#a}",
@@ -50,6 +58,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "a **bold** and ***both*** end {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "a **bold** and ***both*** end {#a}",
@@ -81,6 +97,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "~~x~~ `` let a = `1` `` {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "~~x~~ `` let a = `1` `` {#a}",
@@ -102,6 +126,14 @@
             "text": "1*2 [x] <y> {z} $5 ~t~ a_b _c_ @who & &amp; end\\"
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "1\\*2 \\[x] \\<y> \\{z\\} \\$5 \\~t\\~ a_b \\_c\\_ \\@who & \\&amp; end\\\\ {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
       }
     ],
     "blocks": [
@@ -154,6 +186,32 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "\\# not a heading {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      },
+      {
+        "markdown": "\\- not a list {#b}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "b"
+      },
+      {
+        "markdown": "1\\. not a list {#c}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "c"
+      },
+      {
+        "markdown": "Table\\: nope {#d}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "d"
+      }
+    ],
     "blocks": [
       {
         "markdown": "\\# not a heading {#a}",
@@ -199,6 +257,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"word \",\"bold\":true},{\"text\":\"next\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "**word** next {#a}",
@@ -221,6 +287,14 @@
             "underline": true
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"x\",\"underline\":true}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
       }
     ],
     "blocks": [
@@ -253,6 +327,20 @@
             "text": "Small"
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "## Title {#h}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "h"
+      },
+      {
+        "markdown": "###### Small {#i}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "i"
       }
     ],
     "blocks": [
@@ -294,6 +382,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "see [here](<https://e.com/a b> \"T\") {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "see [here](<https://e.com/a b> \"T\") {#a}",
@@ -329,6 +425,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "x $a^2$ y {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "x $a^2$ y {#a}",
@@ -359,6 +463,14 @@
             ]
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"x\"},{\"type\":\"footnoteReference\",\"identifier\":\"1\",\"children\":[{\"text\":\"\"}]}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
       }
     ],
     "blocks": [
@@ -419,6 +531,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"see \"},{\"type\":\"ref\",\"target\":\"sec-a\",\"children\":[{\"text\":\"\"}]},{\"text\":\" and \"},{\"type\":\"ref\",\"target\":\"fig-b\",\"form\":\"number\",\"children\":[{\"text\":\"\"}]},{\"text\":\" p\"},{\"type\":\"ref\",\"target\":\"c\",\"form\":\"page\",\"children\":[{\"text\":\"\"}]}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"see \"},{\"type\":\"ref\",\"target\":\"sec-a\",\"children\":[{\"text\":\"\"}]},{\"text\":\" and \"},{\"type\":\"ref\",\"target\":\"fig-b\",\"form\":\"number\",\"children\":[{\"text\":\"\"}]},{\"text\":\" p\"},{\"type\":\"ref\",\"target\":\"c\",\"form\":\"page\",\"children\":[{\"text\":\"\"}]}]}\n```",
@@ -449,6 +569,14 @@
             "text": "text"
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"type\":\"ref\",\"target\":\"x\",\"children\":[{\"text\":\"\"}]},{\"text\":\"text\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
       }
     ],
     "blocks": [
@@ -500,6 +628,14 @@
             ]
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "as [@smith2020; @doe:21, p. 3] and @k {#a}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "a"
       }
     ],
     "blocks": [
@@ -592,6 +728,50 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "- one {#l1}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "l1"
+      },
+      {
+        "markdown": "    - nested {#l2}",
+        "joinPrevious": "\n",
+        "fenced": false,
+        "id": "l2"
+      },
+      {
+        "markdown": "1. first {#l3}",
+        "joinPrevious": "\n",
+        "fenced": false,
+        "id": "l3"
+      },
+      {
+        "markdown": "2. second {#l4}",
+        "joinPrevious": "\n",
+        "fenced": false,
+        "id": "l4"
+      },
+      {
+        "markdown": "- [x] done {#l5}",
+        "joinPrevious": "\n",
+        "fenced": false,
+        "id": "l5"
+      },
+      {
+        "markdown": "- [ ] open {#l6}",
+        "joinPrevious": "\n",
+        "fenced": false,
+        "id": "l6"
+      },
+      {
+        "markdown": "tail {#after}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "after"
+      }
+    ],
     "blocks": [
       {
         "markdown": "- one {#l1}",
@@ -653,6 +833,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"l1\",\"type\":\"p\",\"indent\":3,\"listStyleType\":\"disc\",\"children\":[{\"text\":\"skip\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "l1"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```underleaf\n{\"id\":\"l1\",\"type\":\"p\",\"indent\":3,\"listStyleType\":\"disc\",\"children\":[{\"text\":\"skip\"}]}\n```",
@@ -691,6 +879,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "> one\\\n> two\n>\n> three {#q}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "q"
+      }
+    ],
     "blocks": [
       {
         "markdown": "> one\\\n> two\n>\n> three {#q}",
@@ -712,6 +908,14 @@
             "text": ""
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "---\n{#r}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "r"
       }
     ],
     "blocks": [
@@ -746,6 +950,20 @@
             "text": ""
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "$$\nE=mc^2\n$$ {#e}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "e"
+      },
+      {
+        "markdown": "```underleaf\n{\"id\":\"e2\",\"type\":\"equation\",\"texExpression\":\"a\\n$$ b\",\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "e2"
       }
     ],
     "blocks": [
@@ -791,6 +1009,20 @@
             "text": ""
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"i\",\"type\":\"img\",\"url\":\"assets/a.png\",\"caption\":[{\"text\":\"A [fig]\"}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "i"
+      },
+      {
+        "markdown": "![](<a (1).png>) {#i2}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "i2"
       }
     ],
     "blocks": [
@@ -894,6 +1126,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "Table: Results {#t}\n\n| A | B\\|C |\n| :-- | --: |\n| 1 | 2 |",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "t"
+      }
+    ],
     "blocks": [
       {
         "markdown": "Table: Results {#t}\n\n| A | B\\|C |\n| :-- | --: |\n| 1 | 2 |",
@@ -954,6 +1194,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"t\",\"type\":\"table\",\"children\":[{\"type\":\"tr\",\"children\":[{\"id\":\"h1\",\"type\":\"th\",\"children\":[{\"type\":\"p\",\"align\":\"left\",\"children\":[{\"text\":\"A\"}]}]}]},{\"type\":\"tr\",\"children\":[{\"id\":\"c1\",\"type\":\"td\",\"children\":[{\"type\":\"p\",\"align\":\"right\",\"children\":[{\"text\":\"1\"}]}]}]}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "t"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```underleaf\n{\"id\":\"t\",\"type\":\"table\",\"children\":[{\"type\":\"tr\",\"children\":[{\"id\":\"h1\",\"type\":\"th\",\"children\":[{\"type\":\"p\",\"align\":\"left\",\"children\":[{\"text\":\"A\"}]}]}]},{\"type\":\"tr\",\"children\":[{\"id\":\"c1\",\"type\":\"td\",\"children\":[{\"type\":\"p\",\"align\":\"right\",\"children\":[{\"text\":\"1\"}]}]}]}]}\n```",
@@ -991,6 +1239,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "````rust {#c}\nfn main() {}\n```x\n````",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "c"
+      }
+    ],
     "blocks": [
       {
         "markdown": "````rust {#c}\nfn main() {}\n```x\n````",
@@ -1018,6 +1274,14 @@
             ]
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "[^1]: Note text {#f}",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "f"
       }
     ],
     "blocks": [
@@ -1051,6 +1315,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "::: {.lemma #th title=\"Main\"}\nBody {#tp}\n:::",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "th"
+      }
+    ],
     "blocks": [
       {
         "markdown": "::: {.lemma #th title=\"Main\"}\nBody {#tp}\n:::",
@@ -1080,6 +1352,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "::: {.proof #th}\n:::",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "th"
+      }
+    ],
     "blocks": [
       {
         "markdown": "::: {.proof #th}\n:::",
@@ -1107,6 +1387,14 @@
             "bold": true
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "::: {.callout #k variant=\"tip\" title=\"Hint\"}\nUse **this**\n:::",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "k"
       }
     ],
     "blocks": [
@@ -1146,6 +1434,14 @@
             ]
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "::: {.callout #k variant=\"warning\"}\nOne {#kp}\n\n### Two {#kh}\n:::",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "k"
       }
     ],
     "blocks": [
@@ -1200,6 +1496,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "::: {.columns #cg}\n::: {.column #c1 width=\"50%\"}\nleft {#a}\n:::\n\n::: {.column #c2 width=\"50%\"}\nright {#b}\n:::\n:::",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "cg"
+      }
+    ],
     "blocks": [
       {
         "markdown": "::: {.columns #cg}\n::: {.column #c1 width=\"50%\"}\nleft {#a}\n:::\n\n::: {.column #c2 width=\"50%\"}\nright {#b}\n:::\n:::",
@@ -1225,6 +1529,14 @@
             "text": ""
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```chart {#ch}\n{\n  \"labels\": [\"a\"],\n  \"datasets\": []\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "ch"
       }
     ],
     "blocks": [
@@ -1271,6 +1583,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```chart {#ch}\n{\n  \"chartType\": \"bar\",\n  \"labels\": [\"a\",\"b\"],\n  \"datasets\": [\n    {\"label\":\"x\",\"data\":[1,2]},\n    {\"label\":\"y\",\"data\":[3,4]}\n  ]\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "ch"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```chart {#ch}\n{\n  \"chartType\": \"bar\",\n  \"labels\": [\"a\",\"b\"],\n  \"datasets\": [\n    {\"label\":\"x\",\"data\":[1,2]},\n    {\"label\":\"y\",\"data\":[3,4]}\n  ]\n}\n```",
@@ -1301,6 +1621,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```plot {#pl}\n{\n  \"functions\": [{\"expression\":\"sin(x)\"}],\n  \"xMin\": 0,\n  \"xMax\": 6.28\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "pl"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```plot {#pl}\n{\n  \"functions\": [{\"expression\":\"sin(x)\"}],\n  \"xMin\": 0,\n  \"xMax\": 6.28\n}\n```",
@@ -1324,6 +1652,14 @@
             "text": ""
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```mermaid {#m} theme=\"dark\"\ngraph TD\nA-->B\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "m"
       }
     ],
     "blocks": [
@@ -1376,6 +1712,20 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"d\",\"type\":\"drawing\",\"shapes\":[{\"id\":\"s\",\"kind\":\"rect\"}],\"strokes\":[{\"shapeId\":\"s\",\"points\":[]}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "d"
+      },
+      {
+        "markdown": "```underleaf\n{\"id\":\"d2\",\"type\":\"drawing\",\"shapes\":[],\"strokes\":[{\"points\":[]}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "d2"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```drawing {#d}\n{\n  \"shapes\": [{\"id\":\"s\",\"kind\":\"rect\"}]\n}\n```",
@@ -1407,6 +1757,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```entry {#en}\n{\n  \"kind\": \"memo\",\n  \"title\": \"T\"\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "en"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```entry {#en}\n{\n  \"kind\": \"memo\",\n  \"title\": \"T\"\n}\n```",
@@ -1427,6 +1785,14 @@
             "text": "x"
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"type\":\"p\",\"children\":[{\"text\":\"x\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": null
       }
     ],
     "blocks": [
@@ -1453,6 +1819,14 @@
         ]
       }
     ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"x\",\"type\":\"date\",\"date\":\"2026-01-01\",\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "x"
+      }
+    ],
     "blocks": [
       {
         "markdown": "```underleaf\n{\"id\":\"x\",\"type\":\"date\",\"date\":\"2026-01-01\",\"children\":[{\"text\":\"\"}]}\n```",
@@ -1474,6 +1848,14 @@
             "text": "ab"
           }
         ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"a\",\"type\":\"p\",\"children\":[{\"text\":\"ab\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "a"
       }
     ],
     "blocks": [
