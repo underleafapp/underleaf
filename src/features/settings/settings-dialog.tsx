@@ -29,8 +29,8 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   return (
     <div className="flex items-center justify-between gap-4 border-b border-line py-2 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-[13px]">{title}</p>
-        {hint ? <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p> : null}
+        <p className="text-ui">{title}</p>
+        {hint ? <p className="text-2xs leading-snug text-muted-foreground">{hint}</p> : null}
       </div>
       <div className="w-44 shrink-0">{children}</div>
     </div>
@@ -67,8 +67,8 @@ function LinkList({ links }: { links: readonly { label: string; hint: string; hr
         <li key={link.href}>
           <a href={link.href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 py-2">
             <span className="min-w-0">
-              <span className="block text-[13px]">{link.label}</span>
-              <span className="block text-[11px] text-muted-foreground">{link.hint}</span>
+              <span className="block text-ui">{link.label}</span>
+              <span className="block text-2xs text-muted-foreground">{link.hint}</span>
             </span>
             <ArrowSquareOutIcon className="size-4 shrink-0 text-muted-foreground" />
           </a>
@@ -102,7 +102,7 @@ function Pane({ section }: { section: SettingsSection }) {
   const head = TITLES[section]
   return (
     <>
-      <p className="mb-3 px-1 text-[11px] text-muted-foreground">{head.line}</p>
+      <p className="mb-3 px-1 text-2xs text-muted-foreground">{head.line}</p>
       {section === "general" ? <General /> : null}
       {section === "agents" ? <AgentSetupList /> : null}
       {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
@@ -122,7 +122,7 @@ function Toolbar({ section, onSection, title }: { section: SettingsSection; onSe
             type="button"
             aria-current={section === id ? "page" : undefined}
             onClick={() => onSection(id)}
-            className={cn("flex w-[76px] cursor-default flex-col items-center gap-0.5 rounded-md px-2 py-1 text-[11px] outline-none transition-colors focus-visible:outline-none", section === id ? "bg-black/[0.07] text-foreground dark:bg-white/10" : "text-muted-foreground hover:text-foreground")}
+            className={cn("flex w-[76px] cursor-default flex-col items-center gap-0.5 rounded-md px-2 py-1 text-2xs outline-none transition-colors focus-visible:outline-none", section === id ? "bg-black/[0.07] text-foreground dark:bg-white/10" : "text-muted-foreground hover:text-foreground")}
           >
             <Glyph className="size-[22px]" />{label}
           </button>
@@ -145,7 +145,7 @@ export function SettingsWindow({ section, onSection }: { section: SettingsSectio
   return (
     <div className="flex h-screen cursor-default select-none flex-col">
       <div data-app-drag className="shrink-0 border-b border-line pb-2 pt-3">
-        <Toolbar section={section} onSection={onSection} title={<h1 className="pt-0.5 text-center font-sans text-[13px] font-semibold">{TITLES[section].title}</h1>} />
+        <Toolbar section={section} onSection={onSection} title={<h1 className="pt-0.5 text-center font-sans text-ui font-semibold">{TITLES[section].title}</h1>} />
       </div>
       <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
     </div>
@@ -163,7 +163,7 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={(next) => { if (!next) close() }}>
       <DialogContent showCloseButton className="flex h-[min(560px,calc(100vh-4rem))] w-[600px] max-w-[calc(100%-2rem)] cursor-default select-none flex-col gap-0 overflow-hidden rounded-xl bg-background/90 p-0 shadow-2xl ring-1 ring-black/10 backdrop-blur-2xl sm:max-w-[600px] dark:ring-white/10">
         <div className="relative shrink-0 border-b border-line bg-desk/70 pb-2 pt-3">
-          <Toolbar section={section} onSection={openSettings} title={<><DialogTitle className="text-center font-sans text-[13px] font-semibold">{head.title}</DialogTitle><DialogDescription className="sr-only">{head.line}</DialogDescription></>} />
+          <Toolbar section={section} onSection={openSettings} title={<><DialogTitle className="text-center font-sans text-ui font-semibold">{head.title}</DialogTitle><DialogDescription className="sr-only">{head.line}</DialogDescription></>} />
         </div>
         <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
       </DialogContent>

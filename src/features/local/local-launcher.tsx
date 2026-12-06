@@ -17,7 +17,7 @@ function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: {
         {busy ? <SpinnerGapIcon className="size-[22px] animate-spin" /> : <Glyph className="size-[22px]" />}
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold leading-tight">{title}</span>
+        <span className="block text-ui font-semibold leading-tight">{title}</span>
         <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
     </button>
@@ -120,7 +120,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         <div className="flex flex-col items-center px-2 text-center">
           {/* A 512 px raster of the icon: an SVG with filters is drawn at 1x by WebKit and looks soft on a Retina display. */}
           <img src="/underleaf-app-icon-512.png" alt="" draggable={false} className="size-[72px]" />
-          <h1 className="mt-1.5 text-[17px] font-semibold leading-tight tracking-tight">Underleaf</h1>
+          <h1 className="mt-1.5 text-lg font-semibold leading-tight tracking-tight">Underleaf</h1>
           {version ? <p className="mt-0.5 text-xs text-muted-foreground">Version {version}</p> : null}
         </div>
         <nav aria-label="Library" className="mt-5 flex flex-col gap-0.5">
@@ -133,7 +133,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
-          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <h2 className="text-sm font-semibold">{title}</h2>
           <label className="relative ml-auto block w-56">
             <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
