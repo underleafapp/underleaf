@@ -1,0 +1,21 @@
+[package]
+name = "underleaf-store"
+version = "0.0.0"
+description = "Underleaf files on disk: atomic writes, locks and version history"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+underleaf-document = { path = "../underleaf-document" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2"
+fs4 = { version = "0.13", features = ["sync"] }
+tempfile = "3"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
