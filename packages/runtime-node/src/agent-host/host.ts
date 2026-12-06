@@ -4,9 +4,11 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { createInterface } from "node:readline"
 import type { Readable, Writable } from "node:stream"
-import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentId, type LocalAgentInfo, type LocalAgentModel, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
+import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentEvent, type LocalAgentSetupEvent, type LocalAgentSetupRequest, type LocalAgentId, type LocalAgentInfo, type LocalAgentModel, type LocalAgentRunRequest } from "@underleaf/contracts/agent/local-agent"
 import { launchCommand, npmShimScript, windowsExtraPath } from "./windows-shim"
 import { agentModels, pickModel } from "./agent-models"
+import { runAcp } from "./acp"
+import { runSetup, unixExtraFolders, withInstallFolders } from "./agent-setup"
 import { agentArguments, agentLineParser, agentPrompt, completionArguments, completionResult } from "./agent-commands"
 
 const STDERR_TAIL = 8 * 1024
@@ -26,6 +28,8 @@ export interface LocalAgentHost {
    * editor's inline AI. Uses `agent` when given, else the first one installed.
    */
   complete(request: { agent?: LocalAgentId; prompt: string }, signal: AbortSignal): Promise<string>
+  /** Install an agent's command-line tool or sign in to it, reporting what the vendor's command prints. The last event is `done`. */
+  setup(request: LocalAgentSetupRequest, emit: (event: LocalAgentSetupEvent) => void, signal: AbortSignal): Promise<void>
 }
 
 export interface LocalAgentHostOptions {
@@ -40,7 +44,9 @@ export interface LocalAgentHostOptions {
   models?: (agent: LocalAgentId) => Promise<LocalAgentModel[]>
 }
 
-const COMMANDS: Readonly<Record<LocalAgentId, string>> = { claude: "claude", codex: "codex" }
+const COMMANDS: Readonly<Record<LocalAgentId, string>> = { claude: "claude", codex: "codex", antigravity: "agy" }
+const STATUS_TTL_MS = 20_000
+const STATUS_TIMEOUT_MS = 10_000
 const COMPLETION_TIMEOUT_MS = 180_000
 
 /**
@@ -56,11 +62,31 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
   if (!launcher) throw new Error("The agent host needs the command that starts this CLI.")
   const commandLine = (executable: string) => launchCommand(executable, () => findOnPath("node", env))
   const models = options.models ?? ((agent: LocalAgentId) => agentModels(agent, env))
+  const signedIn = createSignInCheck(env, resolve, commandLine)
   const mcp = { command: launcher, args: [...entry, "mcp", "serve", "--root", path.resolve(options.root), "--no-editor"] }
 
   return {
     async list() {
-      return Promise.all(LOCAL_AGENT_IDS.map(async (id) => ({ id, name: LOCAL_AGENT_NAMES[id], available: (await resolve(id)) !== undefined, models: await models(id) })))
+      return Promise.all(LOCAL_AGENT_IDS.map(async (id) => {
+        const available = (await resolve(id)) !== undefined
+        const signed = available ? await signedIn.get(id) : undefined
+        return { id, name: LOCAL_AGENT_NAMES[id], available, ...(signed === undefined ? {} : { signedIn: signed }), models: await models(id) }
+      }))
+    },
+    async setup(request, emit, signal) {
+      let finished = false
+      const send = (event: LocalAgentSetupEvent) => { if (finished) return; if (event.type === "done") finished = true; emit(event) }
+      try {
+        await runSetup({
+          agent: request.agent, action: request.action, env,
+          find: (command) => findOnPath(command, env),
+          resolve: () => resolve(request.agent),
+        }, send, signal)
+      } catch (error) {
+        send({ type: "done", ok: false, error: error instanceof Error ? error.message : String(error) })
+      } finally {
+        signedIn.forget()
+      }
     },
     async complete(request, signal) {
       let agent = request.agent
@@ -74,13 +100,19 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
       if (!agent || !executable) {
         throw new AgentUnavailableError(agent
           ? `${LOCAL_AGENT_NAMES[agent]} was not found on this computer. Install it and sign in, then try again.`
-          : "AI needs Claude or Codex on this computer. Install one and sign in, then try again.")
+          : "AI needs Claude, Codex or Antigravity on this computer. Install one and sign in, then try again.")
       }
       // An empty folder, so the agent picks up no project instructions or files.
       const scratch = await mkdtemp(path.join(tmpdir(), "underleaf-ai-"))
       try {
         const command = await commandLine(executable)
         if (!command) throw new AgentUnavailableError(`${LOCAL_AGENT_NAMES[agent]} could not be started: Node.js was not found on PATH.`)
+        if (agent === "antigravity") {
+          const result = await runAcp({ command, cwd: scratch, env: childEnvironment(env), name: LOCAL_AGENT_NAMES[agent], prompt: request.prompt, denyAll: true, signal })
+          if (!result.ok) throw new Error(result.error ?? "Cancelled.")
+          if (!result.text.trim()) throw new Error(`${LOCAL_AGENT_NAMES[agent]} returned no answer.`)
+          return result.text
+        }
         const output = await runToCompletion(command, completionArguments(agent), request.prompt, scratch, childEnvironment(env), signal)
         return completionResult(agent, output, LOCAL_AGENT_NAMES[agent])
       } finally {
@@ -106,6 +138,14 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
         return
       }
       const [program, ...prefix] = command
+      if (request.agent === "antigravity") {
+        const result = await runAcp({
+          command, cwd: path.dirname(request.file), env: childEnvironment(env), name: LOCAL_AGENT_NAMES.antigravity, mcp,
+          ...(request.resume ? { resume: request.resume } : {}), prompt: agentPrompt(request, request.file), emit: send, signal,
+        })
+        send(result.ok ? { type: "done", ok: true } : result.cancelled ? { type: "done", ok: false, cancelled: true } : { type: "done", ok: false, error: result.error ?? "Antigravity stopped with an error." })
+        return
+      }
       const picked = pickModel(await models(request.agent), request.model, request.effort)
 
       let child: ChildProcessByStdio<Writable, Readable, Readable>
@@ -152,6 +192,47 @@ export function createLocalAgentHost(options: LocalAgentHostOptions): LocalAgent
       const detail = stderr.trim().split(/\r?\n/).filter(Boolean).at(-1)
       send(code === 0 ? { type: "done", ok: true } : { type: "done", ok: false, error: detail ?? `${LOCAL_AGENT_NAMES[request.agent]} exited with status ${code ?? "unknown"}.` })
     },
+  }
+}
+
+/** Whether each installed agent is signed in, asked of the agent itself and remembered briefly. */
+function createSignInCheck(env: NodeJS.ProcessEnv, resolve: (agent: LocalAgentId) => Promise<string | undefined>, commandLine: (executable: string) => Promise<[string, ...string[]] | undefined>) {
+  const cache = new Map<LocalAgentId, { at: number; value: Promise<boolean | undefined> }>()
+  const ask = async (agent: LocalAgentId): Promise<boolean | undefined> => {
+    const executable = await resolve(agent)
+    if (!executable) return undefined
+    const command = await commandLine(executable)
+    if (!command) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS)
+    try {
+      const environment = withInstallFolders(childEnvironment(env))
+      if (agent === "antigravity") {
+        const scratch = await mkdtemp(path.join(tmpdir(), "underleaf-agy-"))
+        try {
+          const result = await runAcp({ command, cwd: scratch, env: environment, name: "Antigravity", signal: controller.signal })
+          return result.signedOut ? false : result.ok ? true : undefined
+        } finally { await rm(scratch, { recursive: true, force: true }).catch(() => undefined) }
+      }
+      const [program, ...prefix] = command
+      const output = await runToCompletion([program, ...prefix], agent === "claude" ? ["auth", "status"] : ["login", "status"], "", tmpdir(), environment, controller.signal).then((out) => ({ code: 0, out }), (error: unknown) => ({ code: 1, out: error instanceof Error ? error.message : "" }))
+      if (controller.signal.aborted) return undefined
+      if (agent === "claude") {
+        const match = /"loggedIn"\s*:\s*(true|false)/.exec(output.out)
+        if (match) return match[1] === "true"
+      }
+      return output.code === 0
+    } catch { return undefined } finally { clearTimeout(timer) }
+  }
+  return {
+    get(agent: LocalAgentId): Promise<boolean | undefined> {
+      const hit = cache.get(agent)
+      if (hit && Date.now() - hit.at < STATUS_TTL_MS) return hit.value
+      const value = ask(agent)
+      cache.set(agent, { at: Date.now(), value })
+      return value
+    },
+    forget() { cache.clear() },
   }
 }
 
@@ -220,6 +301,8 @@ export async function findOnPath(
   const windows = platform === "win32"
   const folders = (env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter(Boolean)
   return await searchFolders(command, folders, windows)
+    // The folders the vendors' installers use, which a desktop app's PATH may lack.
+    ?? (!windows ? await searchFolders(command, unixExtraFolders(env).filter((folder) => !folders.includes(folder)), false) : undefined)
     // The PATH above is the one this process started with; see `windowsExtraPath`.
     ?? (windows ? await searchFolders(command, (await extraPath(env)).filter((folder) => !folders.includes(folder)), true) : undefined)
 }

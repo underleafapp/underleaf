@@ -13,6 +13,7 @@ import { LOCAL_AGENT_DEFAULT_MODEL, type LocalAgentChoice, type LocalAgentId, ty
  * agent is set to, when its settings say.
  */
 export async function agentModels(agent: LocalAgentId, env: NodeJS.ProcessEnv = process.env): Promise<LocalAgentModel[]> {
+  if (agent === "antigravity") return [{ id: LOCAL_AGENT_DEFAULT_MODEL, label: "Default", description: "Whatever Antigravity is set to" }]
   return agent === "claude" ? claudeModels(env) : codexModels(env)
 }
 
