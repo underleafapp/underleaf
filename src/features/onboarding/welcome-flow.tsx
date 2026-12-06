@@ -20,7 +20,7 @@ export const useWelcomeStore = create<{ done: boolean; finish: () => void }>()(
 type Step = 'hello' | 'theme' | 'window' | 'ready';
 type Theme = 'light' | 'dark' | 'system';
 
-const ease = [0.22, 1, 0.36, 1] as const;
+const ease = [0.23, 1, 0.32, 1] as const;
 
 /** A small drawn window, so each choice shows what it does. */
 function Preview({ dark, material, split }: { dark?: boolean; material?: WindowMaterial; split?: boolean }) {
@@ -57,7 +57,7 @@ function Choice({ selected, label, hint, onSelect, children }: { selected: boole
       onClick={onSelect}
       className="group flex w-[176px] cursor-default flex-col gap-2 text-left outline-none"
     >
-      <span className={cn('block h-[104px] rounded-[10px] p-[3px] ring-1 transition-all duration-200 group-focus-visible:ring-2', selected ? 'ring-2 ring-brand' : 'ring-black/10 group-hover:ring-black/25 dark:ring-white/15 dark:group-hover:ring-white/30')}>
+      <span className={cn('block h-[104px] rounded-[10px] p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2', selected ? 'ring-2 ring-brand' : 'ring-black/10 group-hover:ring-black/25 dark:ring-white/15 dark:group-hover:ring-white/30')}>
         {children}
       </span>
       <span>
@@ -122,7 +122,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
             initial={still ? false : { opacity: 0, y: 10, filter: 'blur(4px)' }}
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={still ? undefined : { opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.35, ease }}
+            transition={{ duration: 0.25, ease }}
             className="flex w-full flex-col items-center text-center"
           >
             <h1 className="font-title text-[28px] leading-tight tracking-tight">{copy.title}</h1>
@@ -154,7 +154,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
       <div className="flex w-full items-center justify-between">
         <button type="button" onClick={() => onDone('home')} className="w-20 cursor-default text-left text-xs text-muted-foreground transition-colors hover:text-foreground">{last ? '' : 'Skip'}</button>
         <div className="flex items-center gap-1.5" aria-hidden="true">
-          {steps.map((s, i) => <span key={s} className={cn('h-1.5 rounded-full transition-all duration-300', i === index ? 'w-4 bg-brand' : 'w-1.5 bg-foreground/20')} />)}
+          {steps.map((s, i) => <span key={s} className={cn('h-1.5 rounded-full transition-[width,background-color] duration-250', i === index ? 'w-4 bg-brand' : 'w-1.5 bg-foreground/20')} />)}
         </div>
         <div className="flex w-20 justify-end">
           {last ? null : (

@@ -68,7 +68,7 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
           >
             <IdeaIcon className="size-4 shrink-0 text-ink-faint transition-transform duration-200 group-hover/idea:-rotate-6 group-hover/idea:text-foreground/70" />
             <span className="min-w-0 flex-1 truncate">{text}</span>
-            <ArrowRightIcon className="size-3.5 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-200 group-hover/idea:translate-x-0 group-hover/idea:opacity-100 group-focus-visible/idea:translate-x-0 group-focus-visible/idea:opacity-100" />
+            <ArrowRightIcon className="size-3.5 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-[opacity,transform] duration-150 group-hover/idea:translate-x-0 group-hover/idea:opacity-100 group-focus-visible/idea:translate-x-0 group-focus-visible/idea:opacity-100" />
           </button>
         ))}
       </div>

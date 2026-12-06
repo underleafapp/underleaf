@@ -30,11 +30,17 @@
     --font-geist-mono: 'Geist Mono Variable', monospace;
     --font-pixel: 'Geist Pixel Circle', monospace;
     --breakpoint-wide: 75rem;
-    --animate-accordion-down: accordion-down 320ms cubic-bezier(0.16, 1, 0.3, 1);
-    --animate-accordion-up: accordion-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
-    --animate-fade-in-up: fade-in-up 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    --animate-fade-in: fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    --animate-scale-in: scale-in 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    /* Motion curves (docs/design-system.md, Motion): strong ease-out for anything entering or leaving, ease-in-out for things that move on screen. */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --default-transition-duration: 140ms;
+    --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-down: accordion-down 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-up: accordion-up 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-fade-in-up: fade-in-up 260ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-fade-in: fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-scale-in: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     /*
      * Type scale (docs/design-system.md). Seven steps; 13px (text-ui) is the
@@ -193,9 +199,9 @@
  * Elements opt in with data-vt; names exist only while a transition runs.
  */
 :root {
-  --motion-layout: 220ms;
-  --motion-exit: 160ms;
-  --ease-layout: cubic-bezier(0.2, 0, 0, 1);
+  --motion-layout: 200ms;
+  --motion-exit: 120ms;
+  --ease-layout: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html.vt-layout [data-vt="workspace-left"] { view-transition-name: workspace-left; }
@@ -295,7 +301,7 @@ html.vt-anchor-end::view-transition-new(app-main) {
   from { opacity: 0; transform: translateX(-12px); }
 }
 .sidebar-peek-in {
-  animation: sidebar-peek-in 180ms var(--ease-layout) both;
+  animation: sidebar-peek-in 150ms var(--ease-layout) both;
 }
 
 .attachment-upload-shimmer {
@@ -900,3 +906,15 @@ html.mac-app.window-translucent [data-app-root],
 html.mac-app.launcher-window [data-app-root] {
   background-color: transparent;
 }
+
+/*
+ * Native-feel motion defaults (docs/design-system.md, Motion).
+ * Entrances and exits use the strong ease-out and leave faster than they arrive;
+ * menus and popovers grow from their anchor with no slide; controls give a
+ * small press response; hover effects only run where a real pointer hovers.
+ */
+.animate-in { animation-timing-function: var(--ease-out); }
+.animate-out { animation-timing-function: var(--ease-out); animation-duration: 100ms; }
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"],
+[data-slot="popover-content"] { --tw-enter-translate-x: 0; --tw-enter-translate-y: 0; --tw-exit-translate-x: 0; --tw-exit-translate-y: 0; }
