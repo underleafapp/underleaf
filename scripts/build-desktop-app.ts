@@ -8,9 +8,9 @@
 // the app can never meet a stale engine. Claude and Codex run the same file as `mcp serve`.
 //
 // The layouts are what the install scripts and the updater expect:
-//   macOS    Underleaf.app/Contents/MacOS/Underleaf, .../MacOS/underleaf (the engine)
-//   Linux    Underleaf/underleaf-desktop, Underleaf/underleaf (the engine), Underleaf/resources/icon.png
-//   Windows  Underleaf/Underleaf.exe, Underleaf/underleaf.exe (the engine)
+//   macOS    Underleaf.app/Contents/MacOS/Underleaf, .../MacOS/underleaf-engine
+//   Linux    Underleaf/underleaf-desktop, Underleaf/underleaf-engine, Underleaf/resources/icon.png
+//   Windows  Underleaf/Underleaf.exe, Underleaf/underleaf-engine.exe
 //
 // macOS builds are ad-hoc signed, never notarized: install them with --install,
 // the install script or the app's own updater, never as a browser download
@@ -39,7 +39,9 @@ const version = values.version ?? manifest.version
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a semver version: ${version}`)
 
 // 0. The engine that goes inside the app.
+// Built as `underleaf`, installed as `underleaf-engine`: macOS and Windows ignore case, and the app's own executable is `Underleaf`.
 const engineName = process.platform === "win32" ? "underleaf.exe" : "underleaf"
+const engineInApp = process.platform === "win32" ? "underleaf-engine.exe" : "underleaf-engine"
 let engineFile = values.engine ? path.resolve(values.engine) : undefined
 if (!engineFile) {
   const bun = process.execPath
@@ -80,8 +82,8 @@ if (platform === "darwin") {
   await mkdir(path.join(contents, "Resources"), { recursive: true })
   await copyFile(built, path.join(contents, "MacOS", "Underleaf"))
   await chmod(path.join(contents, "MacOS", "Underleaf"), 0o755)
-  await copyFile(engineFile, path.join(contents, "MacOS", engineName))
-  await chmod(path.join(contents, "MacOS", engineName), 0o755)
+  await copyFile(engineFile, path.join(contents, "MacOS", engineInApp))
+  await chmod(path.join(contents, "MacOS", engineInApp), 0o755)
   await copyFile(path.join(icons, "icon.icns"), path.join(contents, "Resources", "AppIcon.icns"))
   await writeFile(path.join(contents, "Info.plist"), infoPlist(version))
   // Ad-hoc signature: required to run on Apple silicon; no Apple account involved.
@@ -92,8 +94,8 @@ if (platform === "darwin") {
   const executable = path.join(bundle, platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
   await copyFile(built, executable)
   await chmod(executable, 0o755)
-  await copyFile(engineFile, path.join(bundle, engineName))
-  await chmod(path.join(bundle, engineName), 0o755)
+  await copyFile(engineFile, path.join(bundle, engineInApp))
+  await chmod(path.join(bundle, engineInApp), 0o755)
   // Linux windows and launchers read a PNG (the Windows icon is compiled into the .exe).
   await copyFile(path.join(icons, "icon.png"), path.join(bundle, "resources", "icon.png"))
 }

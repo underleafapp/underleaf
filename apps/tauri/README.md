@@ -2,7 +2,7 @@
 
 The desktop app in Rust (Tauri 2). It replaces the Electron app in
 `apps/desktop` and behaves the same way: one window around the engine, which
-is the `underleaf` executable that ships inside the app (found beside the app's own
+is the `underleaf-engine` executable that ships inside the app (found beside the app's own
 executable; a development build uses `UNDERLEAF_ENGINE`, then `~/.underleaf/bin`, then PATH),
 running `open --root <library> --no-launch`.
 The plan it belongs to is `docs/tauri-typst-plan.md`.

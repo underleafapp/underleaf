@@ -86,9 +86,16 @@ pub struct EngineLocation {
     pub bundled: bool,
 }
 
-/// The engine shipped inside the app: `underleaf` beside the app's executable.
+/// The engine shipped inside the app: `underleaf-engine` beside the app's executable.
+/// Not `underleaf`: macOS and Windows file systems ignore case, and the app's own
+/// executable is `Underleaf`.
+#[cfg(windows)]
+const SIDECAR: &str = "underleaf-engine.exe";
+#[cfg(not(windows))]
+const SIDECAR: &str = "underleaf-engine";
+
 fn sidecar() -> Option<PathBuf> {
-    let file = std::env::current_exe().ok()?.parent()?.join(EXE);
+    let file = std::env::current_exe().ok()?.parent()?.join(SIDECAR);
     executable(&file).then_some(file)
 }
 
