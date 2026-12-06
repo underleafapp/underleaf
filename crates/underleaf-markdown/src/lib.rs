@@ -5,10 +5,13 @@ pub mod chat;
 pub mod div;
 pub mod front_matter;
 pub mod inline;
+pub mod lint;
 pub mod mdast;
+pub mod parse;
 pub mod preprocess;
 pub mod shared;
 pub mod syntax;
 pub mod visual;
+pub mod visual_parse;
 
 pub use blocks::{CompactBlock, join_blocks, serialize_blocks};

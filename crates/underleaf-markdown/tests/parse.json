@@ -1,0 +1,1773 @@
+[
+  {
+    "name": "paragraphs",
+    "source": "First paragraph.\n\nSecond paragraph with *emphasis* and **bold**.",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "First paragraph."
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Second paragraph with "
+            },
+            {
+              "text": "emphasis",
+              "italic": true
+            },
+            {
+              "text": " and "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": "."
+            }
+          ],
+          "id": "id-2"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "headings with ids",
+    "source": "# Intro {#sec-intro}\n\nText here {#p1}\n\n## Methods",
+    "result": {
+      "content": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Intro"
+            }
+          ],
+          "id": "sec-intro"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Text here"
+            }
+          ],
+          "id": "p1"
+        },
+        {
+          "type": "h2",
+          "children": [
+            {
+              "text": "Methods"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "lists",
+    "source": "- one\n- two\n  - nested\n\n1. a\n2. b",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "listStyleType": "disc",
+          "indent": 1,
+          "children": [
+            {
+              "text": "one"
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "p",
+          "listStyleType": "disc",
+          "indent": 1,
+          "children": [
+            {
+              "text": "two"
+            }
+          ],
+          "id": "id-2"
+        },
+        {
+          "type": "p",
+          "listStyleType": "disc",
+          "indent": 2,
+          "children": [
+            {
+              "text": "nested"
+            }
+          ],
+          "id": "id-3"
+        },
+        {
+          "listStart": 1,
+          "type": "p",
+          "listStyleType": "decimal",
+          "indent": 1,
+          "children": [
+            {
+              "text": "a"
+            }
+          ],
+          "id": "id-4"
+        },
+        {
+          "listStart": 2,
+          "type": "p",
+          "listStyleType": "decimal",
+          "indent": 1,
+          "children": [
+            {
+              "text": "b"
+            }
+          ],
+          "id": "id-5"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "todo list",
+    "source": "- [ ] open\n- [x] done",
+    "result": {
+      "content": [
+        {
+          "checked": false,
+          "type": "p",
+          "listStyleType": "todo",
+          "indent": 1,
+          "children": [
+            {
+              "text": "open"
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "checked": true,
+          "type": "p",
+          "listStyleType": "todo",
+          "indent": 1,
+          "children": [
+            {
+              "text": "done"
+            }
+          ],
+          "id": "id-2"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "code block with id",
+    "source": "```python {#lst-a}\nprint(1)\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "python",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "print(1)"
+                }
+              ],
+              "id": "id-1"
+            }
+          ],
+          "id": "lst-a"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "code block id after",
+    "source": "```rust\nfn main() {}\n``` {#lst-b}",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "rust",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "fn main() {}"
+                }
+              ],
+              "id": "id-1"
+            }
+          ],
+          "id": "lst-b"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "equation",
+    "source": "$$\nE = mc^2\n$$ {#eq-1}\n\nSee @eq-1.",
+    "result": {
+      "content": [
+        {
+          "type": "equation",
+          "texExpression": "E = mc^2",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "eq-1"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "See "
+            },
+            {
+              "type": "ref",
+              "target": "eq-1",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": "."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "inline math and prices",
+    "source": "It costs $5 and $10, but $x^2$ is math.",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "It costs $5 and $10, but "
+            },
+            {
+              "type": "inline_equation",
+              "texExpression": "x^2",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " is math."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "table with caption before",
+    "source": "Table: Results {#tbl-r}\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+    "result": {
+      "content": [
+        {
+          "type": "table",
+          "children": [
+            {
+              "type": "tr",
+              "children": [
+                {
+                  "type": "th",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ],
+                      "id": "id-3"
+                    }
+                  ],
+                  "id": "id-2"
+                },
+                {
+                  "type": "th",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ],
+                      "id": "id-5"
+                    }
+                  ],
+                  "id": "id-4"
+                }
+              ],
+              "id": "id-1"
+            },
+            {
+              "type": "tr",
+              "children": [
+                {
+                  "type": "td",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "1"
+                        }
+                      ],
+                      "id": "id-8"
+                    }
+                  ],
+                  "id": "id-7"
+                },
+                {
+                  "type": "td",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "2"
+                        }
+                      ],
+                      "id": "id-10"
+                    }
+                  ],
+                  "id": "id-9"
+                }
+              ],
+              "id": "id-6"
+            }
+          ],
+          "caption": [
+            {
+              "text": "Results"
+            }
+          ],
+          "id": "tbl-r"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "table with caption after",
+    "source": "| a | b |\n|---|---|\n| 1 | 2 |\n\n: Results {#tbl-s}",
+    "result": {
+      "content": [
+        {
+          "type": "table",
+          "children": [
+            {
+              "type": "tr",
+              "children": [
+                {
+                  "type": "th",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ],
+                      "id": "id-3"
+                    }
+                  ],
+                  "id": "id-2"
+                },
+                {
+                  "type": "th",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ],
+                      "id": "id-5"
+                    }
+                  ],
+                  "id": "id-4"
+                }
+              ],
+              "id": "id-1"
+            },
+            {
+              "type": "tr",
+              "children": [
+                {
+                  "type": "td",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "1"
+                        }
+                      ],
+                      "id": "id-8"
+                    }
+                  ],
+                  "id": "id-7"
+                },
+                {
+                  "type": "td",
+                  "children": [
+                    {
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "2"
+                        }
+                      ],
+                      "id": "id-10"
+                    }
+                  ],
+                  "id": "id-9"
+                }
+              ],
+              "id": "id-6"
+            }
+          ],
+          "caption": [
+            {
+              "text": "Results"
+            }
+          ],
+          "id": "tbl-s"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "image",
+    "source": "![A figure](a.png) {#fig-a}",
+    "result": {
+      "content": [
+        {
+          "type": "img",
+          "url": "a.png",
+          "caption": [
+            {
+              "text": "A figure"
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "fig-a"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "image anchor dropped",
+    "source": "![cap](#fig-x)",
+    "result": {
+      "content": [],
+      "diagnostics": [
+        {
+          "code": "markdown-image-anchor",
+          "severity": "warning",
+          "message": "![…](#fig-x) is not an image file, so it was left out. The block with {#fig-x} is the figure; write @fig-x to refer to it."
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "blockquote",
+    "source": "> quoted text\n>\n> second",
+    "result": {
+      "content": [
+        {
+          "type": "blockquote",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "quoted text"
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "second"
+                }
+              ],
+              "id": "id-3"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "footnote",
+    "source": "Text[^n] here.\n\n[^n]: The note.",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Text"
+            },
+            {
+              "identifier": "n",
+              "type": "footnoteReference",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " here."
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "identifier": "n",
+          "type": "footnoteDefinition",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "The note."
+                }
+              ],
+              "id": "id-4"
+            }
+          ],
+          "id": "id-3"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bare citation prose",
+    "source": "As @smith2020 showed.",
+    "context": {
+      "citationKeys": [
+        "smith2020"
+      ]
+    },
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "As "
+            },
+            {
+              "type": "cite",
+              "keys": [
+                "smith2020"
+              ],
+              "form": "prose",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " showed."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bare citation unknown paste",
+    "source": "email me@example.com and @nobody",
+    "context": {
+      "knownBareCitationsOnly": true
+    },
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "email "
+            },
+            {
+              "url": "mailto:me@example.com",
+              "type": "a",
+              "children": [
+                {
+                  "text": "me@example.com"
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "text": "@nobody"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "group citation",
+    "source": "Shown [@smith2020; @doe21, p. 4] clearly.",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Shown "
+            },
+            {
+              "type": "cite",
+              "keys": [
+                "smith2020",
+                "doe21"
+              ],
+              "locator": "p. 4",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " clearly."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "prose group",
+    "source": "[@a, ch. 2]{.prose} says.",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": ""
+            },
+            {
+              "type": "cite",
+              "keys": [
+                "a"
+              ],
+              "locator": "ch. 2",
+              "form": "prose",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " says."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "number and page ref",
+    "source": "# Sec {#sec-a}\n\nSee -@sec-a and page @sec-a{.page}.",
+    "result": {
+      "content": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Sec"
+            }
+          ],
+          "id": "sec-a"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "See "
+            },
+            {
+              "type": "ref",
+              "target": "sec-a",
+              "form": "number",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " and page "
+            },
+            {
+              "type": "ref",
+              "target": "sec-a",
+              "form": "page",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-3"
+            },
+            {
+              "text": "."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "figure word before ref",
+    "source": "# Sec {#sec-a}\n\nSee Figure @sec-a now.",
+    "result": {
+      "content": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Sec"
+            }
+          ],
+          "id": "sec-a"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "See "
+            },
+            {
+              "type": "ref",
+              "target": "sec-a",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " now."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "citation is reference",
+    "source": "# Sec {#sec-a}\n\nSee [@sec-a].",
+    "result": {
+      "content": [
+        {
+          "type": "h1",
+          "children": [
+            {
+              "text": "Sec"
+            }
+          ],
+          "id": "sec-a"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "See "
+            },
+            {
+              "type": "ref",
+              "target": "sec-a",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": "."
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-citation-is-reference",
+          "severity": "info",
+          "message": "[@sec-a] names a block of this document, not a bibliography entry, so it is a cross-reference; write @sec-a for cross-references."
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "theorem div",
+    "source": "::: {.theorem #thm-a title=\"Main\"}\nBody *text*\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "theorem",
+          "kind": "theorem",
+          "title": "Main",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "Body "
+                },
+                {
+                  "text": "text",
+                  "italic": true
+                }
+              ],
+              "id": "id-1"
+            }
+          ],
+          "id": "thm-a"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "proof div empty",
+    "source": "::: {.proof}\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "theorem",
+          "kind": "proof",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "callout one paragraph",
+    "source": "::: {.callout variant=\"tip\" title=\"Hint\"}\nUse **this**\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "callout",
+          "variant": "tip",
+          "title": "Hint",
+          "children": [
+            {
+              "text": "Use "
+            },
+            {
+              "text": "this",
+              "bold": true
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "callout blocks",
+    "source": "::: {.callout}\nFirst\n\nSecond\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "callout",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "First"
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "Second"
+                }
+              ],
+              "id": "id-3"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "columns",
+    "source": "::: {.columns}\n::: {.column width=\"50%\"}\nleft\n:::\n::: {.column}\nright\n:::\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "column_group",
+          "children": [
+            {
+              "type": "column",
+              "width": "50%",
+              "children": [
+                {
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "left"
+                    }
+                  ],
+                  "id": "id-3"
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "type": "column",
+              "children": [
+                {
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "right"
+                    }
+                  ],
+                  "id": "id-5"
+                }
+              ],
+              "id": "id-4"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "column outside columns",
+    "source": "::: {.column}\ntext\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "column",
+          "children": [
+            {
+              "type": "p",
+              "children": [
+                {
+                  "text": "text"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-div-invalid",
+          "severity": "error",
+          "message": "A ::: {.column} div belongs inside a ::: {.columns} div.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "unknown div",
+    "source": "::: {.nonsense}\ntext\n:::",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "::: {.nonsense}\ntext\n:::"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-div-unknown",
+          "severity": "error",
+          "message": "Line 1: \"::: {.nonsense}\" is not an Underleaf block (.nonsense), so it prints as literal text. Divs are theorem, lemma, proposition, corollary, definition, remark, example, proof, callout, columns, column, figure; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid or ```drawing fences."
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "mermaid",
+    "source": "```mermaid {#fig-m caption=\"Flow\"}\ngraph TD\nA-->B\n```",
+    "result": {
+      "content": [
+        {
+          "type": "mermaid",
+          "caption": "Flow",
+          "source": "graph TD\nA-->B",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "fig-m"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "mermaid bad theme",
+    "source": "```mermaid theme=\"neon\"\ngraph TD\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "mermaid",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "graph TD"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The mermaid fence attributes are invalid: Invalid option: expected one of \"default\"|\"neutral\"|\"forest\"|\"dark\"; it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "underleaf fence",
+    "source": "```underleaf\n{\"id\": \"u1\", \"type\": \"hr\", \"children\": [{\"text\": \"\"}]}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "hr",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "u1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "underleaf fence void",
+    "source": "```underleaf\n{\"id\": \"t1\", \"type\": \"toc\"}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "toc",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "t1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "underleaf fence bad json",
+    "source": "```underleaf\n{nope\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "json",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "{nope"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-fence-invalid",
+          "severity": "error",
+          "message": "The underleaf fence is not valid JSON (JSON Parse error: Expected '}'); it was kept as a code block.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "front matter",
+    "source": "---\ntitle: Paper\nauthor:\n  - name: Ada\n---\n\nBody",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Body"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": {
+        "title": "Paper",
+        "authors": [
+          {
+            "name": "Ada"
+          }
+        ]
+      },
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "front matter unknown key",
+    "source": "---\ntitle: Paper\nlicense: MIT\n---\n\nBody",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Body"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "front-matter-invalid",
+          "severity": "warning",
+          "message": "Front matter keys \"license\" are not used; set other options with set_publishing."
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": {
+        "title": "Paper"
+      },
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "duplicate ids",
+    "source": "One {#same}\n\nTwo {#same}",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "One"
+            }
+          ],
+          "id": "same"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Two"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-duplicate-id",
+          "severity": "error",
+          "message": "{#same} is used by more than one block; later blocks were given new IDs.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "existing id conflict report",
+    "source": "One {#taken}",
+    "context": {
+      "existingIds": [
+        "taken"
+      ]
+    },
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "One"
+            }
+          ],
+          "id": "taken"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [
+        "taken"
+      ],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "existing id conflict regenerate",
+    "source": "One {#taken}",
+    "context": {
+      "existingIds": [
+        "taken"
+      ],
+      "onIdConflict": "regenerate"
+    },
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "One"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "orphan id",
+    "source": "{#nothing}",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-orphan-id",
+          "severity": "warning",
+          "message": "{#nothing} has no block before it to name.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "escaped fence lint",
+    "source": "\\`\\`\\`python\ncode\n\\`\\`\\`",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "```python\ncode\n```"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "markdown-escaped-fence",
+          "severity": "error",
+          "message": "Line 1 starts with escaped backticks (\\`\\`\\`), which print as literal text. Write a fence with plain backticks: ```python"
+        },
+        {
+          "code": "markdown-escaped-fence",
+          "severity": "error",
+          "message": "Line 3 starts with escaped backticks (\\`\\`\\`), which print as literal text. Write a fence with plain backticks: ```"
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "empty",
+    "source": "",
+    "result": {
+      "content": [],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "hr and html",
+    "source": "---\n\n<div>raw</div>",
+    "result": {
+      "content": [
+        {
+          "type": "hr",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "<div>raw</div>"
+            }
+          ],
+          "id": "id-2"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "tex math delimiters",
+    "source": "Inline \\(x^2\\) and\n\n\\[\ny = 1\n\\]",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Inline "
+            },
+            {
+              "type": "inline_equation",
+              "texExpression": "x^2",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": " and"
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "equation",
+          "texExpression": "y = 1",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-3"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex with existing bibliography",
+    "source": "```bibtex\n@book{a, title={T}}\n```",
+    "context": {
+      "hasBibliography": true
+    },
+    "result": {
+      "content": [],
+      "diagnostics": [],
+      "bibtexImports": [
+        "@book{a, title={T}}"
+      ],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  }
+]

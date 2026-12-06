@@ -6330,6 +6330,7 @@ dependencies = [
  "comrak",
  "regex",
  "serde_json",
+ "underleaf-document",
  "uuid",
 ]
 

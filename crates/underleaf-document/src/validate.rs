@@ -19,9 +19,9 @@ pub const ELEMENT_TYPES: &[&str] = &[
     "footnoteInput", "footnote", "li", "lic", "a", "date", "ref", "cite", "bibliography", "theorem", "entry",
 ];
 
-/// The first problem in a list of top-level nodes, if any.
-pub fn content_error(content: &[Value]) -> Option<String> {
-    // Bounds: node count and depth, walking like the TypeScript pending stack.
+/// Node count and depth limits (`findTreeBoundsIssue`).
+pub fn tree_bounds_error(content: &[Value]) -> Option<String> {
+    // Walks like the TypeScript pending stack.
     let mut stack: Vec<(&Value, usize)> = content.iter().rev().map(|n| (n, 0)).collect();
     let mut count = 0;
     while let Some((node, depth)) = stack.pop() {
@@ -37,6 +37,14 @@ pub fn content_error(content: &[Value]) -> Option<String> {
                 stack.push((child, depth + 1));
             }
         }
+    }
+    None
+}
+
+/// The first problem in a list of top-level nodes, if any.
+pub fn content_error(content: &[Value]) -> Option<String> {
+    if let Some(message) = tree_bounds_error(content) {
+        return Some(message);
     }
     for node in content {
         if let Some(message) = element_error(node, true) {

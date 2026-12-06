@@ -49,3 +49,18 @@ pub fn has_only(node: &Json, allowed: &[&str]) -> bool {
 pub fn stringify(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Diagnostic {
+    pub code: String,
+    pub severity: String,
+    pub message: String,
+    /// Top-level block the observation is about.
+    pub path: Option<Vec<String>>,
+}
+
+impl Diagnostic {
+    pub fn new(code: &str, severity: &str, message: impl Into<String>) -> Diagnostic {
+        Diagnostic { code: code.into(), severity: severity.into(), message: message.into(), path: None }
+    }
+}
