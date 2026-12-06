@@ -64,7 +64,7 @@ jobs:
         run: bun scripts/build-cli-binary.mjs --target ${{ matrix.target }} --outfile "engine/${{ matrix.exe }}"
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --out desktop
+        run: bun scripts/build-desktop-app.ts --engine "engine/${{ matrix.exe }}" --out desktop
       - name: Launch the app
         shell: bash
         run: |

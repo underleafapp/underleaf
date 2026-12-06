@@ -27,7 +27,7 @@ let engine = path.resolve(values.engine)
 if (process.platform !== "win32") {
   // The wrapper keeps the engine's output flowing to the app and copies it to a file.
   const wrapper = path.join(scratch, "engine.sh")
-  await writeFile(wrapper, `#!/bin/sh\n"${engine}" "$@" | tee -a "${engineLog}"\n`)
+  await writeFile(wrapper, `#!/bin/sh\n"${engine}" "$@" 2>&1 | tee -a "${engineLog}"\n`)
   await chmod(wrapper, 0o755)
   engine = wrapper
 }

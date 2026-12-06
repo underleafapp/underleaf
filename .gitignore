@@ -49,3 +49,4 @@ __pycache__/
 /target/
 
 apps/tauri/src-tauri/binaries/
+.desktop-engine/
