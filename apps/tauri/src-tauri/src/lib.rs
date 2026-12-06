@@ -509,7 +509,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .transparent(true)
-            .traffic_light_position(tauri::LogicalPosition::new(18.0, 18.0));
+            .traffic_light_position(tauri::LogicalPosition::new(18.0, 28.0));
     }
     let theme = app.get_webview_window(MAIN).and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
     builder = builder.background_color(background(theme));

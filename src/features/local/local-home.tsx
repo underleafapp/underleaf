@@ -147,7 +147,7 @@ export function LocalHome() {
         trashView={trashView} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor}
         onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
-        onToggleTrash={() => setView(trashView ? "documents" : "trash")} onRetry={() => { void refresh() }}
+        onChangeView={(trash) => setView(trash ? "trash" : "documents")} onRetry={() => { void refresh() }}
       />
     )
   }

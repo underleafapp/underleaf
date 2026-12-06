@@ -22,7 +22,7 @@ export function ProgressiveFade({ className }: { className?: string }) {
           style={{ backdropFilter: `blur(${blur}px)`, WebkitBackdropFilter: `blur(${blur}px)`, maskImage: mask, WebkitMaskImage: mask }}
         />
       ))}
-      <div className="absolute inset-0 bg-linear-to-b from-desk via-desk/60 to-transparent" />
+      <div data-desk-fade className="absolute inset-0 bg-linear-to-b from-desk via-desk/60 to-transparent" />
     </div>
   );
 }
