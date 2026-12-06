@@ -61,7 +61,7 @@ fn encode(value: &Value) -> Vec<u8> {
     text.into_bytes()
 }
 
-fn side_file(file: &Path, suffix: &str, operation_id: &str) -> PathBuf {
+pub(crate) fn side_file(file: &Path, suffix: &str, operation_id: &str) -> PathBuf {
     let key = file_digest(operation_id.as_bytes());
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     file.with_file_name(format!(".{name}.{suffix}")).join(format!("{key}.json"))
@@ -71,7 +71,7 @@ fn journal_path(file: &Path, operation_id: &str) -> PathBuf {
     side_file(file, "operations", operation_id)
 }
 
-fn read_json(file: &Path, max: u64) -> Result<Option<Value>, StoreError> {
+pub(crate) fn read_json(file: &Path, max: u64) -> Result<Option<Value>, StoreError> {
     match read_bounded(file, max) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| StoreError::Storage("The stored record is not valid JSON.".into())),
         Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -79,7 +79,7 @@ fn read_json(file: &Path, max: u64) -> Result<Option<Value>, StoreError> {
     }
 }
 
-fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreError> {
+pub(crate) fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreError> {
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -182,14 +182,7 @@ impl LocalRepository {
 
     /// Binds one operation ID to one mutation family and request for a local target.
     fn bind_identity(&self, file: &Path, operation_id: &str, request_hash: &str) -> Result<bool, AgentError> {
-        let identity = side_file(file, "operation-identities", operation_id);
-        let damaged = |_| AgentError::new("STORAGE_UNAVAILABLE", "The local operation identity record is damaged. Preserve it before retrying.");
-        if let Some(current) = read_json(&identity, 4096).map_err(damaged)? {
-            return Ok(current["namespace"] == "document" && current["requestHash"].as_str() == Some(request_hash));
-        }
-        write_replacing(&identity, &json!({ "namespace": "document", "requestHash": request_hash }))
-            .map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The local operation ID could not be recorded safely."))?;
-        Ok(true)
+        bind_identity(file, operation_id, "document", request_hash)
     }
 
     /// History is best effort: the write already committed, so a failure here never fails it.
@@ -288,4 +281,17 @@ impl LocalRepository {
 /// The request hash that binds an operation ID to a request.
 pub fn request_hash(envelope: &Value) -> String {
     digest(envelope)
+}
+
+/// Binds one operation ID to one mutation family and request for a target file.
+/// `false` means the ID is already bound to something else.
+pub(crate) fn bind_identity(file: &Path, operation_id: &str, namespace: &str, request_hash: &str) -> Result<bool, AgentError> {
+    let identity = side_file(file, "operation-identities", operation_id);
+    let damaged = |_| AgentError::new("STORAGE_UNAVAILABLE", "The local operation identity record is damaged. Preserve it before retrying.");
+    if let Some(current) = read_json(&identity, 4096).map_err(damaged)? {
+        return Ok(current["namespace"] == namespace && current["requestHash"].as_str() == Some(request_hash));
+    }
+    write_replacing(&identity, &json!({ "namespace": namespace, "requestHash": request_hash }))
+        .map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The local operation ID could not be recorded safely."))?;
+    Ok(true)
 }

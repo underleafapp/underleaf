@@ -60,7 +60,7 @@ pub fn read_flags(file: &Path) -> Flags {
     read_bounded(&flags_file(file), 1000).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn write_flags(file: &Path, flags: Flags) -> Result<()> {
+pub fn write_flags(file: &Path, flags: Flags) -> Result<()> {
     let mut text = serde_json::to_string_pretty(&flags).map_err(|e| StoreError::Storage(e.to_string()))?;
     text.push('\n');
     write_atomic(&flags_file(file), text.as_bytes(), &WriteOptions { overwrite: true, ..Default::default() })?;

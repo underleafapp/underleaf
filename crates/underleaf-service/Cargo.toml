@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 time = { version = "0.3", features = ["formatting"] }
+base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 underleaf-check = { path = "../underleaf-check" }
 underleaf-document = { path = "../underleaf-document" }
