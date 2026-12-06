@@ -101,7 +101,8 @@ fn layout_in(world: Option<DocumentWorld>, document: &Value, resources: &Resourc
                 bad.sort_unstable_by(|a, b| math[*b].range.start.cmp(&math[*a].range.start));
                 for i in bad {
                     let m = math.remove(i);
-                    let fallback = if m.block { format!("#align(center, raw({}))", convert::lit(&m.tex)) } else { format!("#raw({})", convert::lit(&m.tex)) };
+                    // A block formula stays a block equation, so its number and the `@` references to it survive.
+                    let fallback = if m.block { format!("$ #raw({}) $", convert::lit(&m.tex)) } else { format!("#raw({})", convert::lit(&m.tex)) };
                     let delta = fallback.len() as isize - (m.range.end - m.range.start) as isize;
                     source.replace_range(m.range.clone(), &fallback);
                     for other in math.iter_mut().filter(|o| o.range.start >= m.range.end) {
@@ -158,4 +159,37 @@ pub fn pdf(rendered: &Rendered) -> Result<Vec<u8>, String> {
 /// Typst source only, for debugging the converter.
 pub fn source(document: &Value, resources: &Resources) -> String {
     convert::convert(document, resources).source
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn print(content: Value) -> Result<Rendered, String> {
+        let fonts = Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
+        layout(&json!({"title": "T", "content": content, "publishing": {}, "variables": []}), &Resources::default(), &fonts)
+    }
+
+    fn reference_to_equation(tex: &str) -> Value {
+        json!([
+            {"id": "p1", "type": "p", "children": [{"text": "see "}, {"id": "r1", "type": "ref", "target": "eq1", "children": [{"text": ""}]}]},
+            {"id": "eq1", "type": "equation", "texExpression": tex, "children": [{"text": ""}]},
+        ])
+    }
+
+    /// `\partial` used to come out as `diff`, which Typst 0.15 does not know: the formula fell back to
+    /// a bare `align`, and the reference to its label failed the whole print ("cannot reference align").
+    #[test]
+    fn a_referenced_partial_derivative_prints() {
+        let rendered = print(reference_to_equation(r"\frac{\partial L}{\partial w} = \frac{\partial L}{\partial y}")).unwrap();
+        assert!(rendered.diagnostics.iter().all(|d| d.code != "math-unsupported"), "{:?}", rendered.diagnostics);
+    }
+
+    /// A formula Typst rejects prints as LaTeX but stays a numbered equation that `@` can point to.
+    #[test]
+    fn a_referenced_unprintable_formula_still_prints() {
+        let rendered = print(reference_to_equation(r"\unknownmacro{x} \textcolor{red}{y")).unwrap();
+        assert_eq!(rendered.document.pages().len(), 1);
+    }
 }

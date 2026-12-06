@@ -33,6 +33,13 @@ export interface ExportDialogProps {
   onOpenDocumentSettings?: () => void;
 }
 
+/** The engine's own message (the desktop app's commands reject with a plain string), shortened for a dialog. */
+function errorDetail(err: unknown): string {
+  const text = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length > 240 ? `${clean.slice(0, 237)}…` : clean;
+}
+
 export type ExportFormat = 'pdf' | 'underleaf';
 
 const FORMATS = [
@@ -62,6 +69,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
   const [preview, setPreview] = React.useState<string | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
   React.useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const [previewError, setPreviewError] = React.useState('');
   const [retryNonce, setRetryNonce] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
 
@@ -81,6 +89,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
           setPreview(null);
+          setPreviewError(errorDetail(err));
           setPreviewState('error');
         });
     }, 350);
@@ -99,8 +108,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
       track();
       toast.success(success);
       onOpenChange(false);
-    } catch {
-      toast.error(failure);
+    } catch (err) {
+      const detail = errorDetail(err);
+      toast.error(detail ? `${failure} ${detail}` : failure);
     } finally {
       setBusy(false);
     }
@@ -115,8 +125,9 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
           Analytics.exportPdf();
           onOpenChange(false);
         }
-      } catch {
-        toast.error('Could not save the PDF. Please try again.');
+      } catch (err) {
+        const detail = errorDetail(err);
+        toast.error(detail ? `Could not save the PDF: ${detail}` : 'Could not save the PDF. Please try again.');
       } finally {
         setBusy(false);
       }
@@ -185,7 +196,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
                   )}
                   {previewState === 'error' && (
                     <div role="alert" className="mt-1 flex items-center gap-2 text-destructive">
-                      <span>Preview could not render.</span>
+                      <span className="min-w-0 break-words">Preview could not render{previewError ? `: ${previewError}` : '.'}</span>
                       <Button variant="ghost" size="xs" className="text-destructive" onClick={() => setRetryNonce((n) => n + 1)}>Try again</Button>
                     </div>
                   )}
