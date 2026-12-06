@@ -1,12 +1,12 @@
-import { HeroDemo } from "@/components/landing/hero-demo/hero-demo"
+import { AppWindow } from "@/components/landing/story/app-window"
 import { Reveal } from "@/components/landing/motion"
 
-/** The hero's product demo. */
+/** The hero's picture: the app, with a page being written. */
 export function HeroScene() {
   return (
-    <div className="relative z-10 mx-auto w-full max-w-[1000px]">
-      <Reveal delay={100} role="region" aria-label="Underleaf editor demo: watch your agent add a section, or click to try the tabs, the page and the agent yourself">
-        <HeroDemo />
+    <div className="relative z-10 mx-auto w-full max-w-[1100px]">
+      <Reveal delay={200} role="img" aria-label="The Underleaf app: a page with a diagram and an equation being written, its outline beside it">
+        <AppWindow />
       </Reveal>
     </div>
   )
