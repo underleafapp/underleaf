@@ -97,11 +97,11 @@ describe('ExportDialog', () => {
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {
-    previewFirstPage.mockRejectedValueOnce(new Error('print failed'))
+    previewFirstPage.mockRejectedValueOnce('cannot reference align')
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
-    expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render.')
+    expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render: cannot reference align')
 
     await userEvent.setup().keyboard('{Escape}')
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)
