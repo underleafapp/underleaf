@@ -6,6 +6,7 @@ pub mod acp;
 pub mod commands;
 pub mod events;
 pub mod host;
+pub mod inline_ai;
 pub mod models;
 pub mod process;
 pub mod setup;
