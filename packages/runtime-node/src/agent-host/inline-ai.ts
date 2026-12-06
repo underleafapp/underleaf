@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { LOCAL_AGENT_IDS } from "@underleaf/contracts/agent/local-agent"
 import { MAX_STRUCTURED_ATTEMPTS, STRUCTURED_CHART_SCHEMA, STRUCTURED_TABLE_SCHEMA, parseStructuredOutput, type StructuredContext } from "./inline-ai-structured"
 
 /**
@@ -16,7 +17,7 @@ export const INLINE_AI_REQUEST_SCHEMA = z.object({
   action: z.string().max(40),
   prompt: z.string().max(INLINE_AI_TEXT_MAX).optional(),
   context: z.enum(INLINE_CONTEXTS).optional(),
-  agent: z.enum(["claude", "codex"]).optional(),
+  agent: z.enum(LOCAL_AGENT_IDS).optional(),
 })
 export type InlineAiRequest = z.infer<typeof INLINE_AI_REQUEST_SCHEMA>
 
