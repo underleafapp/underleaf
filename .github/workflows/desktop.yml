@@ -1,7 +1,7 @@
 name: Desktop app
 
 # Builds the desktop app (apps/tauri, Tauri) on every platform it ships for
-# and launches it against a freshly built CLI engine
+# and launches it
 # (scripts/smoke-desktop-app.ts). The release workflow runs the same build and
 # smoke test before it publishes.
 
@@ -55,16 +55,9 @@ jobs:
       - name: WebKitGTK and a display (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
-      - run: bun run build
-      - run: bun run build:typst
-      - name: Build the engine
-        shell: bash
-        env:
-          UNDERLEAF_REQUIRE_EDITOR: '1'
-        run: bun scripts/build-cli-binary.mjs --target ${{ matrix.target }} --outfile "engine/${{ matrix.exe }}"
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --engine "engine/${{ matrix.exe }}" --out desktop
+        run: bun scripts/build-desktop-app.ts --out desktop
       - name: Launch the app
         shell: bash
         run: |
@@ -72,7 +65,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
           launcher=""
           if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
-          $launcher bun scripts/smoke-desktop-app.ts --app "$app" --engine "engine/${{ matrix.exe }}"
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app"
       - uses: actions/upload-artifact@v7
         with:
           name: underleaf-desktop-${{ matrix.target }}

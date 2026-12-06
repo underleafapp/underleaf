@@ -1,6 +1,6 @@
 //! The Open screen's library, in Rust: the page lists, creates, renames and removes documents through
 //! these commands instead of the local server's `/api/local/*` routes. Paths are relative to the
-//! library folder (`engine::library_dir`), as the page already expects.
+//! library folder (`locations::library_dir`), as the page already expects.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 use underleaf_editor::library::Library;
 
 use crate::editor::Sessions;
-use crate::engine::library_dir;
+use crate::locations::library_dir;
 
 fn library() -> Result<Library, String> {
     library_dir().map(Library::new).map_err(|e| e.to_string())

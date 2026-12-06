@@ -208,12 +208,12 @@ fn percent_decode(value: &str) -> String {
 
 /// `<name>.assets/` beside the document holds the images added in the editor, referenced by relative path
 /// (which the renderer resolves too). Nothing is uploaded anywhere. The body is the image; headers `path`
-/// (the document, URL-encoded), `key` and `content-type`.
+/// (the document, URL-encoded), `key` and `x-content-type`.
 #[tauri::command]
 pub async fn editor_upload(request: Request<'_>) -> Result<Value, String> {
     let path = header(&request, "path").ok_or("missing document path")?;
     let key = header(&request, "key").unwrap_or_default();
-    let content_type = header(&request, "content-type").unwrap_or_default().split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let content_type = header(&request, "x-content-type").unwrap_or_default().split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     let InvokeBody::Raw(bytes) = request.body() else { return Err("expected the image's bytes".into()) };
     let bytes = bytes.clone();
     let extension = IMAGE_TYPES.iter().find(|(t, _)| *t == content_type).map(|(_, e)| *e).ok_or("Only image files can be added to a document.")?;

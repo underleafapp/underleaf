@@ -15,7 +15,6 @@ use std::process::Command;
 use sha2::{Digest, Sha256};
 
 use crate::documents::http;
-use crate::engine::EngineLocation;
 
 fn registry() -> String {
     std::env::var("UNDERLEAF_NPM_REGISTRY").unwrap_or_else(|_| "https://registry.npmjs.org".into()).trim_end_matches('/').into()
@@ -143,7 +142,7 @@ pub fn clean_up() {
 }
 
 impl Updater {
-    pub fn check(&mut self, current: &str, engine: Option<&EngineLocation>, path: Option<&str>) -> Result<UpdateResult, String> {
+    pub fn check(&mut self, current: &str) -> Result<UpdateResult, String> {
         if let Some(reason) = unavailable_reason() {
             return Ok(UpdateResult::Unavailable(reason));
         }
@@ -154,7 +153,6 @@ impl Updater {
         if compare_versions(&latest, current) != Ordering::Greater {
             return Ok(UpdateResult::Current(current.into()));
         }
-        update_engine(engine, path);
         let staged = stage_app(&latest)?;
         self.ready = Some((latest.clone(), staged));
         Ok(UpdateResult::Ready(latest))
@@ -219,19 +217,6 @@ fn latest_version() -> Result<String, String> {
             && pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
     };
     if valid { Ok(version.to_string()) } else { Err("The registry gave no version.".into()) }
-}
-
-/// The engine updates itself (Bun, `underleaf update`), the same way it was installed.
-fn update_engine(engine: Option<&EngineLocation>, path: Option<&str>) {
-    let Some(location) = engine.filter(|l| !l.bundled) else { return };
-    let mut command = Command::new(&location.file);
-    command.args(["update", "--json"]);
-    if let Some(path) = path {
-        command.env("PATH", path);
-    }
-    if let Err(e) = command.output() {
-        eprintln!("underleaf update failed: {e}");
-    }
 }
 
 /// Downloads, verifies and unpacks the app for this platform; on macOS and

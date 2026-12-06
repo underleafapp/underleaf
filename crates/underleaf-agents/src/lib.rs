@@ -4,6 +4,7 @@
 
 pub mod acp;
 pub mod commands;
+pub mod connect;
 pub mod events;
 pub mod host;
 pub mod inline_ai;

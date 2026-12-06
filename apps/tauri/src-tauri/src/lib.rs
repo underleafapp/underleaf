@@ -1,11 +1,12 @@
-//! The Underleaf desktop app: windows around the engine (the installed
+//! The Underleaf desktop app: windows around the app's own pages (the installed
 //! `underleaf` CLI serving the editor on 127.0.0.1). The Open browser is a small
 //! fixed launcher window; each document opens in its own editor window.
 
 mod agents;
 mod documents;
 mod editor;
-mod engine;
+mod locations;
+mod pages;
 mod library;
 mod mcp;
 mod menu;
@@ -23,7 +24,6 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::engine::Engine;
 use crate::menu::MenuState;
 use crate::updater::{UpdateResult, Updater};
 
@@ -39,10 +39,7 @@ const EDITOR_MIN: (f64, f64) = (720.0, 480.0);
 
 #[derive(Default)]
 struct App {
-    engine: Option<Engine>,
-    /// The engine's URL once it serves.
-    url: Option<String>,
-    /// Files opened before the engine was ready.
+    /// Files the app was started with, opened once its windows are up.
     pending: Vec<PathBuf>,
     updater: Updater,
     menu: MenuState,
@@ -101,8 +98,8 @@ fn bridge_script() -> String {
     let titlebar = if cfg!(target_os = "macos") { "{ height: 52, inset: 84 }" } else { "null" };
     format!(
         r#"(() => {{
-  if (window.__UNDERLEAF_APP__ || !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return
-  const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args)
+  if (window.__UNDERLEAF_APP__ || !/^(127\.0\.0\.1|localhost|underleaf\.localhost)$/.test(location.hostname)) return
+  const invoke = (cmd, args, options) => window.__TAURI_INTERNALS__.invoke(cmd, args, options)
   // A command that streams events back over a Tauri channel; resolves when the command returns.
   const stream = (start, onEvent) => {{
     const pending = new Map()
@@ -145,7 +142,7 @@ fn bridge_script() -> String {
       versions: (path, before, limit) => invoke("editor_versions", {{ path, before, limit }}),
       version: (path, version) => invoke("editor_version", {{ path, version }}),
       checkpoint: (path, label) => invoke("editor_checkpoint", {{ path, label }}),
-      upload: (path, key, contentType, bytes) => invoke("editor_upload", bytes, {{ headers: {{ path: encodeURIComponent(path), key, "content-type": contentType }} }}),
+      upload: (path, key, contentType, bytes) => invoke("editor_upload", bytes, {{ headers: {{ path: encodeURIComponent(path), key, "x-content-type": contentType }} }}),
       onChanged: (listener) => {{
         const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
         const registered = invoke("plugin:event|listen", {{ event: "editor-changed", target: {{ kind: "Any" }}, handler }})
@@ -253,8 +250,7 @@ fn set_window_look(app: AppHandle, material: String, theme: String) {
 /// closes the Open browser that asked.
 #[tauri::command]
 async fn open_editor(app: AppHandle, url: String) -> Result<(), String> {
-    let Some(base) = engine_url(&app) else { return Err("The engine is not ready.".into()) };
-    if !url.starts_with(&base) {
+    if !url.starts_with(pages::base_url()) {
         return Err("Not a document of this app.".into());
     }
     open_editor_window(&app, &url);
@@ -268,7 +264,7 @@ fn open_settings(app: AppHandle, section: Option<String>) {
 }
 
 fn show_settings(app: &AppHandle, section: Option<String>) {
-    let Some(base) = engine_url(app) else { return };
+    let base = pages::base_url();
     let section = section.filter(|s| matches!(s.as_str(), "general" | "agents" | "help" | "about"));
     let address = format!("{}/settings{}", base.trim_end_matches('/'), section.map(|s| format!("?section={s}")).unwrap_or_default());
     if let Some(w) = app.get_webview_window(SETTINGS_WINDOW) {
@@ -310,26 +306,16 @@ async fn pdf_sizes(request: print::PrintRequest) -> Result<Vec<usize>, String> {
     tauri::async_runtime::spawn_blocking(move || print::pdf_sizes(&request)).await.map_err(|e| e.to_string())?
 }
 
-/// The engine and the PATH it was started with (agents live on the login shell's).
-fn engine_and_path(app: &AppHandle) -> Result<(engine::EngineLocation, Option<String>), String> {
-    let s = state(app);
-    let engine = s.engine.as_ref().ok_or("Underleaf is still starting.")?;
-    let location = engine.location.clone().ok_or("Underleaf is still starting.")?;
-    Ok((location, engine.path.clone()))
-}
-
 /// Is Underleaf registered with this agent ("claude" or "codex")?
 #[tauri::command]
-async fn mcp_status(app: AppHandle, agent: String) -> Result<serde_json::Value, String> {
-    let (location, path) = engine_and_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || mcp::status(&location, path.as_deref(), &agent)).await.map_err(|e| e.to_string())?
+async fn mcp_status(agent: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp::status(&agent)).await.map_err(|e| e.to_string())?
 }
 
 /// Registers or removes the Underleaf MCP server for this agent.
 #[tauri::command]
-async fn mcp_connect(app: AppHandle, agent: String, enable: bool) -> Result<serde_json::Value, String> {
-    let (location, path) = engine_and_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || mcp::set_connected(&location, path.as_deref(), &agent, enable)).await.map_err(|e| e.to_string())?
+async fn mcp_connect(agent: String, enable: bool) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp::set_connected(&agent, enable)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -350,13 +336,6 @@ fn eval_everywhere(app: &AppHandle, script: &str) {
     }
 }
 
-fn show_status(app: &AppHandle, text: &str) {
-    let text = serde_json::to_string(text).unwrap_or_default();
-    if let Some(w) = launcher_window(app) {
-        let _ = w.eval(format!("window.showStatus && window.showStatus({text})"));
-    }
-}
-
 fn navigate_window(app: &AppHandle, label: &str, url: &str) {
     if let (Some(w), Ok(url)) = (app.get_webview_window(label), url.parse()) {
         let _ = w.navigate(url);
@@ -364,7 +343,8 @@ fn navigate_window(app: &AppHandle, label: &str, url: &str) {
 }
 
 fn is_local(url: &url::Url) -> bool {
-    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "tauri.localhost"))
+    pages::is_own(url)
+        || matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "tauri.localhost"))
         || matches!(url.scheme(), "about" | "blob" | "data" | "tauri" | "asset")
 }
 
@@ -378,58 +358,27 @@ fn error_dialog(app: &AppHandle, title: &str, text: &str) {
     app.dialog().message(text).title(title).kind(MessageDialogKind::Error).show(|_| {});
 }
 
-// ---- engine and documents --------------------------------------------------
+// ---- documents ----------------------------------------------------------------
 
-fn start_engine(app: AppHandle) {
-    std::thread::spawn(move || {
-        let root = match engine::library_dir() {
-            Ok(root) => root,
-            Err(e) => return show_status(&app, &format!("Underleaf could not create its library folder: {e}")),
-        };
-        let mut engine = Engine::default();
-        match engine.start(&root) {
-            Ok(url) => {
-                let pending = {
-                    let mut s = state(&app);
-                    s.engine = Some(engine);
-                    s.url = Some(url.clone());
-                    std::mem::take(&mut s.pending)
-                };
-                if pending.is_empty() {
-                    navigate_window(&app, LAUNCHER, &url);
-                }
-                for file in pending {
-                    open_document(&app, file);
-                }
-            }
-            Err(message) => {
-                show_status(&app, &message);
-                error_dialog(&app, "Underleaf could not start", &message);
-            }
-        }
-    });
-}
-
-fn engine_url(app: &AppHandle) -> Option<String> {
-    state(app).url.clone()
+/// Opens the files the app was started with.
+fn open_pending(app: &AppHandle) {
+    let pending = std::mem::take(&mut state(app).pending);
+    for file in pending {
+        open_document(app, file);
+    }
 }
 
 fn open_document(app: &AppHandle, file: PathBuf) {
-    let Some(url) = engine_url(app) else {
-        state(app).pending.push(file);
-        return;
-    };
     let app = app.clone();
-    std::thread::spawn(move || match documents::import_document(&url, &file) {
+    std::thread::spawn(move || match documents::import_document(&file) {
         Ok(editor) => open_editor_window(&app, &editor),
         Err(message) => error_dialog(&app, "Underleaf could not open this file", &message),
     });
 }
 
 fn open_recent(app: &AppHandle, path: String) {
-    let Some(url) = engine_url(app) else { return };
     let app = app.clone();
-    std::thread::spawn(move || match documents::open_library_document(&url, &path) {
+    std::thread::spawn(move || match documents::open_library_document(&path) {
         Ok(editor) => open_editor_window(&app, &editor),
         Err(message) => error_dialog(&app, "Underleaf could not open this document", &message),
     });
@@ -437,10 +386,9 @@ fn open_recent(app: &AppHandle, path: String) {
 
 /// Refreshes File > Open Recent from the library, off the main thread.
 fn refresh_recent(app: &AppHandle) {
-    let Some(url) = engine_url(app) else { return };
     let app = app.clone();
     std::thread::spawn(move || {
-        let recent = documents::recent_documents(&url, 10);
+        let recent = documents::recent_documents(10);
         if state(&app).menu.recent == recent {
             return;
         }
@@ -464,9 +412,8 @@ fn choose_document(app: &AppHandle) {
 
 /// File > New Document: a blank document straight into an editor window, from wherever the person is.
 fn new_document(app: &AppHandle) {
-    let Some(url) = engine_url(app) else { return };
     let app = app.clone();
-    std::thread::spawn(move || match documents::create_library_document(&url, "Untitled") {
+    std::thread::spawn(move || match documents::create_library_document("Untitled") {
         Ok(editor) => open_editor_window(&app, &editor),
         Err(message) => error_dialog(&app, "Underleaf could not make a document", &message),
     });
@@ -520,14 +467,10 @@ fn check_for_updates(app: &AppHandle, interactive: bool) {
     rebuild_menu(app);
     let app = app.clone();
     std::thread::spawn(move || {
-        let (location, path) = {
-            let s = state(&app);
-            (s.engine.as_ref().and_then(|e| e.location.clone()), s.engine.as_ref().and_then(|e| e.path.clone()))
-        };
         // Downloads run without the lock; the updater is moved out and back.
         let mut updater = std::mem::take(&mut state(&app).updater);
         let current = app.package_info().version.to_string();
-        let result = updater.check(&current, location.as_ref(), path.as_deref());
+        let result = updater.check(&current);
         {
             let mut s = state(&app);
             s.updater = updater;
@@ -610,7 +553,7 @@ fn window_builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> Webvi
         })
         .on_new_window(move |url, _features| {
             // Links to the editor stay in this window; the rest open in the browser.
-            if engine_url(&new_window_app).is_some_and(|base| url.as_str().starts_with(&base)) {
+            if url.as_str().starts_with(pages::base_url()) {
                 navigate_window(&new_window_app, &new_window_label, url.as_str());
             } else {
                 open_outside(&new_window_app, &url);
@@ -667,11 +610,8 @@ fn window_builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> Webvi
 
 /// The Open browser: small, fixed, centred, with no zoom.
 fn create_launcher(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let url = match engine_url(app).and_then(|u| u.parse().ok()) {
-        Some(url) => WebviewUrl::External(url),
-        None => WebviewUrl::App("index.html".into()),
-    };
-    let window = window_builder(app, LAUNCHER, url)
+    let url: url::Url = format!("{}/", pages::base_url()).parse().expect("the app's own address");
+    let window = window_builder(app, LAUNCHER, WebviewUrl::External(url))
         .inner_size(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1)
         .resizable(false)
         .maximizable(false)
@@ -738,6 +678,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         
         .manage(typst::Engine::default())
+        .register_asynchronous_uri_scheme_protocol(pages::SCHEME, pages::handle)
         .manage(editor::Sessions::default())
         .manage(agents::Agents::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
@@ -770,10 +711,10 @@ pub fn run() {
                 menu::RESTART_TO_UPDATE => restart(app),
                 _ => {}
             });
-            // The launcher shows the "Opening Underleaf" page until the engine serves; files passed on the
-            // command line open as editors instead (the launcher is closed once the first one is up).
+            // The Open browser comes up first; files passed on the command line open as editors on top
+            // of it (the launcher is closed once the first one is up).
             create_launcher(&handle)?;
-            start_engine(handle.clone());
+            open_pending(&handle);
             // Parse the bundled fonts now, so the first export is quick.
             std::thread::spawn(|| {
                 print::fonts();
@@ -808,7 +749,7 @@ pub fn run() {
         }
         // Closing the last editor brings the Open browser back, made before the editor goes so the app never has no window.
         RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, label, .. } if is_editor(&label) => {
-            if editor_windows(app).len() <= 1 && launcher_window(app).is_none() && engine_url(app).is_some() {
+            if editor_windows(app).len() <= 1 && launcher_window(app).is_none() {
                 if cfg!(target_os = "macos") {
                     let _ = create_launcher(app);
                 } else {
@@ -835,11 +776,7 @@ pub fn run() {
             }
         }
         RunEvent::Exit => {
-            let mut s = state(app);
-            if let Some(mut engine) = s.engine.take() {
-                engine.stop();
-            }
-            s.updater.apply_on_quit(false);
+            state(app).updater.apply_on_quit(false);
         }
         _ => {}
     });

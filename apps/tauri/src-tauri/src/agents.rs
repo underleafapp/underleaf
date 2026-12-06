@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 use tauri::State;
-use underleaf_agents::commands::{McpCommand, Selection};
+use underleaf_agents::commands::Selection;
 use underleaf_agents::host::{Host, RunRequest};
 use underleaf_agents::inline_ai::{run_inline_ai, InlineAiRequest};
 use underleaf_agents::process::Cancel;
@@ -24,18 +24,28 @@ pub struct Agents {
     setups: Mutex<HashMap<String, Cancel>>,
 }
 
-/// The headless MCP server the agents are given: `underleaf-mcp` beside the app, else on PATH.
-fn mcp_command(root: &std::path::Path) -> McpCommand {
-    let name = if cfg!(windows) { "underleaf-mcp.exe" } else { "underleaf-mcp" };
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| p.exists());
-    McpCommand { command: beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string()), args: vec!["--root".into(), root.to_string_lossy().into_owned()] }
-}
-
 impl Agents {
     fn shared(&self) -> Arc<Host> {
         let mut host = self.host.lock().unwrap();
-        host.get_or_insert_with(|| Arc::new(Host::new(mcp_command(&std::env::temp_dir())))).clone()
+        host.get_or_insert_with(|| Arc::new(shared_host())).clone()
     }
+}
+
+/// Apps opened from Finder get a bare PATH; the agents live on the login shell's.
+fn agent_environment() -> underleaf_agents::process::Environment {
+    let mut env = underleaf_agents::process::child_environment();
+    if let Some(path) = crate::locations::login_shell_path() {
+        env.insert("PATH".into(), path);
+    }
+    env
+}
+
+fn host_for(root: &std::path::Path) -> Host {
+    Host::new(crate::mcp::server(root)).with_environment(agent_environment(), underleaf_agents::models::Env::from_process())
+}
+
+fn shared_host() -> Host {
+    host_for(&std::env::temp_dir())
 }
 
 fn agent_named(id: &str) -> Result<Agent, String> {
@@ -88,7 +98,7 @@ pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Cha
         runs.insert(key.clone(), cancel.clone());
     }
     let root = file.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let host = Host::new(mcp_command(&root));
+    let host = host_for(&root);
     let run = RunRequest {
         agent,
         file,

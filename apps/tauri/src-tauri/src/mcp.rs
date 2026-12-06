@@ -1,84 +1,61 @@
-//! Lets people drive Underleaf from Claude or Codex: registers the engine's
-//! `mcp serve` command with the agent (`underleaf connect <agent>`). The
-//! registration points at the engine that ships inside this app, so the agent
-//! and the app always run the same version.
+//! Lets people drive Underleaf from Claude or Codex: registers the app's headless MCP server
+//! (`underleaf-mcp`, shipped beside the app) with the agent, so the agent and the app always run the
+//! same version and the agent can edit documents with the app closed.
 
-use std::path::Path;
-use std::process::{Command, Stdio};
+use underleaf_agents::connect;
+use underleaf_agents::process::child_environment;
+use underleaf_agents::Agent;
+use underleaf_agents::commands::McpCommand;
 
-use serde_json::Value;
+use crate::locations::{library_dir, login_shell_path};
 
-use crate::engine::{EngineLocation, library_dir};
-
-fn agent_name(agent: &str) -> Result<&'static str, String> {
+fn agent_named(agent: &str) -> Result<Agent, String> {
     match agent {
-        "claude" => Ok("claude"),
-        "codex" => Ok("codex"),
+        "claude" => Ok(Agent::Claude),
+        "codex" => Ok(Agent::Codex),
         other => Err(format!("Unknown agent: {other}")),
     }
 }
 
-fn run(location: &EngineLocation, path: Option<&str>, root: &Path, args: &[&str]) -> Result<Value, String> {
-    let mut command = Command::new(&location.file);
-    command
-        .args(args)
-        .arg("--json")
-        .current_dir(root)
-        // The agent starts `<this executable> mcp serve`, never a stale install.
-        .env("UNDERLEAF_EXECUTABLE", &location.file)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(path) = path {
-        command.env("PATH", path);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let output = command.output().map_err(|e| format!("Underleaf could not run {}: {e}", location.file.display()))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let value: Option<Value> = serde_json::from_str(text.trim()).ok();
-    if output.status.success() {
-        return Ok(value.unwrap_or(Value::Null));
-    }
-    let message = value
-        .as_ref()
-        .and_then(|v| v.pointer("/error/message").or_else(|| v.get("message")))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| String::from_utf8_lossy(&output.stderr).trim().to_string());
-    Err(if message.is_empty() { format!("`underleaf {}` failed ({})", args.join(" "), output.status) } else { message })
+/// `underleaf-mcp` beside the app, else on PATH.
+pub fn server(root: &std::path::Path) -> McpCommand {
+    let name = if cfg!(windows) { "underleaf-mcp.exe" } else { "underleaf-mcp" };
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| p.exists());
+    McpCommand { command: beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string()), args: vec!["--root".into(), root.to_string_lossy().into_owned()] }
 }
 
-/// Whether Underleaf is registered with the agent.
-pub fn status(location: &EngineLocation, path: Option<&str>, agent: &str) -> Result<Value, String> {
-    let agent = agent_name(agent)?;
-    run(location, path, &library_dir().map_err(|e| e.to_string())?, &["connect", agent, "--check"])
+/// Apps opened from Finder get a bare PATH; the agents live on the login shell's.
+fn environment() -> underleaf_agents::process::Environment {
+    let mut env = child_environment();
+    if let Some(path) = login_shell_path() {
+        env.insert("PATH".into(), path);
+    }
+    env
 }
 
-/// Registers (or removes) Underleaf with the agent. Agents may read and write
-/// documents in the app's library.
-pub fn set_connected(location: &EngineLocation, path: Option<&str>, agent: &str, enable: bool) -> Result<Value, String> {
-    let agent = agent_name(agent)?;
+fn home() -> std::path::PathBuf {
+    dirs::home_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+/// Whether Underleaf is registered with this agent ("claude" or "codex").
+pub fn status(agent: &str) -> Result<serde_json::Value, String> {
+    connect::status(agent_named(agent)?, &environment(), &home())
+}
+
+/// Registers or removes the Underleaf MCP server for this agent. Agents may read and write documents in the app's library.
+pub fn set_connected(agent: &str, enable: bool) -> Result<serde_json::Value, String> {
     let root = library_dir().map_err(|e| e.to_string())?;
-    if enable {
-        let root_arg = root.to_string_lossy().into_owned();
-        run(location, path, &root, &["connect", agent, "--root", &root_arg])
-    } else {
-        run(location, path, &root, &["connect", agent, "--remove"])
-    }
+    connect::set_connected(agent_named(agent)?, enable, &server(&root), &environment(), &home())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::agent_name;
+    use super::agent_named;
 
     #[test]
     fn only_known_agents() {
-        assert!(agent_name("claude").is_ok());
-        assert!(agent_name("codex").is_ok());
-        assert!(agent_name("rm -rf").is_err());
+        assert!(agent_named("claude").is_ok());
+        assert!(agent_named("codex").is_ok());
+        assert!(agent_named("rm -rf").is_err());
     }
 }
