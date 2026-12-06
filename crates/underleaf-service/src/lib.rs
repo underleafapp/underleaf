@@ -5,5 +5,6 @@
 pub mod apply;
 pub mod changes;
 pub mod contracts;
+pub mod read;
 pub mod rebase;
 pub mod repository;
