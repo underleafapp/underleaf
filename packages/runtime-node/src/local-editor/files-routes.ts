@@ -1,3 +1,4 @@
+import { fileNameForTitle } from "../documents/file-name"
 import path from "node:path"
 import { randomUUID } from "node:crypto"
 import { cp, open, readFile, readdir, rename, rm, stat } from "node:fs/promises"
@@ -153,12 +154,6 @@ export async function listLocalDocuments(root: string, openPaths: ReadonlySet<st
   }))).filter((entry): entry is LocalFileSummary => entry !== undefined)
   files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
   return { files, truncated }
-}
-
-/** A file name from a title: letters, digits, spaces and dashes, never empty. */
-export function fileNameForTitle(title: string): string {
-  const base = title.normalize("NFC").replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 80)
-  return base || "Untitled"
 }
 
 /**

@@ -1,4 +1,7 @@
-import { readFile } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
+import path from "node:path"
+import { isPlaceholderTitle } from "@underleaf/document-core/title-sync"
+import { fileNameForTitle } from "../documents/file-name"
 import type { UnderleafAgentRuntime } from "@underleaf/application-core/runtime"
 import { countPdfPages } from "./pages"
 
@@ -26,13 +29,27 @@ export function previewPathFor(documentPath: string): string {
 }
 
 /**
+ * `report.underleaf` titled "Q3 Report" → `Q3 Report.pdf`: the PDF is named
+ * after the document's title, not after a file that kept its first name
+ * ("Untitled 22") while the editor had it open. A file with no real title
+ * keeps its own name.
+ */
+export async function previewPathForTitle(documentPath: string): Promise<string> {
+  try {
+    const title = (JSON.parse(await readFile(documentPath, "utf8")) as { title?: unknown }).title
+    if (typeof title === "string" && title.trim() && !isPlaceholderTitle(title)) return path.join(path.dirname(documentPath), `${fileNameForTitle(title)}.pdf`)
+  } catch { /* an unreadable file keeps its own name */ }
+  return previewPathFor(documentPath)
+}
+
+/**
  * Keep a PDF beside each local document up to date. Renders are debounced,
  * a newer edit cancels a render in progress, and the PDF is replaced
  * atomically so viewers never read a partial file.
  */
-export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render" | "jobs">, options: { debounceMs?: number; outputPath?: (documentPath: string) => string } = {}) {
+export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render" | "jobs">, options: { debounceMs?: number; outputPath?: (documentPath: string) => string | Promise<string> } = {}) {
   const debounceMs = options.debounceMs ?? 1000
-  const outputFor = options.outputPath ?? previewPathFor
+  const outputFor = options.outputPath ?? previewPathForTitle
   const states = new Map<string, PreviewState>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const running = new Map<string, { controller: AbortController; jobId?: string }>()
@@ -53,8 +70,14 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
     }
     const current: { controller: AbortController; jobId?: string } = { controller: new AbortController() }
     running.set(documentPath, current)
-    const state = states.get(documentPath) ?? { path: outputFor(documentPath) }
+    const state = states.get(documentPath) ?? { path: previewPathFor(documentPath) }
     states.set(documentPath, state)
+    const named = await outputFor(documentPath)
+    if (named !== state.path) {
+      // The document was retitled: the old copy would only linger beside it.
+      if (state.updatedAt) await rm(state.path, { force: true }).catch(() => undefined)
+      state.path = named
+    }
     emit(documentPath, "rendering", state)
     try {
       const started = await runtime.render.start({ target: { kind: "local", path: documentPath }, format: "pdf" }, { signal: current.controller.signal, attached: true })
@@ -88,7 +111,7 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
   return {
     /** Schedule a re-render and return where the preview is written. */
     schedule(documentPath: string): PreviewState {
-      const state = states.get(documentPath) ?? { path: outputFor(documentPath) }
+      const state = states.get(documentPath) ?? { path: previewPathFor(documentPath) }
       states.set(documentPath, state)
       if (closed) return state
       clearTimeout(timers.get(documentPath))
@@ -102,7 +125,7 @@ export function createPreviewWriter(runtime: Pick<UnderleafAgentRuntime, "render
     renderNow: (documentPath: string) => {
       clearTimeout(timers.get(documentPath))
       timers.delete(documentPath)
-      return render(documentPath).then(() => ({ ...(states.get(documentPath) ?? { path: outputFor(documentPath) }) }))
+      return render(documentPath).then(() => ({ ...(states.get(documentPath) ?? { path: previewPathFor(documentPath) }) }))
     },
     state: (documentPath: string) => states.get(documentPath),
     /** Listen to render progress; returns an unsubscribe function. */

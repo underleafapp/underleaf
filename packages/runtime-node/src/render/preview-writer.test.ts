@@ -53,3 +53,23 @@ describe("preview writer", () => {
     await expect(previews.renderNow("/p/report.underleaf")).resolves.not.toHaveProperty("error")
   })
 })
+
+describe("previewPathForTitle", () => {
+  it("names the PDF after the document's title, and keeps the file's name for a placeholder", async () => {
+    const { mkdtemp, writeFile, rm } = await import("node:fs/promises")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const { previewPathForTitle } = await import("./preview-writer")
+    const dir = await mkdtemp(join(tmpdir(), "ul-preview-"))
+    try {
+      const titled = join(dir, "Untitled 22.underleaf")
+      await writeFile(titled, JSON.stringify({ title: "PyTorch: a guide" }))
+      expect(await previewPathForTitle(titled)).toBe(join(dir, "PyTorch a guide.pdf"))
+      await writeFile(titled, JSON.stringify({ title: "Untitled 22" }))
+      expect(await previewPathForTitle(titled)).toBe(join(dir, "Untitled 22.pdf"))
+      expect(await previewPathForTitle(join(dir, "missing.underleaf"))).toBe(join(dir, "missing.pdf"))
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
