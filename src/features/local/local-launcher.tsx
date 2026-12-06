@@ -1,13 +1,18 @@
-import { useEffect, useState, type DragEvent, type ReactNode } from "react"
-import { FileTextIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon } from "@phosphor-icons/react"
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
+import { ClockIcon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { LocalDocument, LocalDocumentList } from "./local-home-client"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
+export type LauncherView = "recents" | "documents" | "trash"
+
+/** How many documents Recents shows. */
+const RECENT_COUNT = 12
+
 interface LauncherProps {
-  trashView: boolean
+  view: LauncherView
   list: LocalDocumentList | null
   error: string | null
   busy: string | null
@@ -19,14 +24,12 @@ interface LauncherProps {
   onCreate(): void
   onImport(): void
   onTour(): void
-  onChangeView(trash: boolean): void
+  onChangeView(view: LauncherView): void
   onRetry(): void
 }
 
-const BLANK = "\0blank"
-
-/** A row of the side list, as in Pages' template chooser. */
-function SideRow({ icon: Glyph, label, selected, onClick }: { icon: typeof FileTextIcon; label: string; selected: boolean; onClick(): void }) {
+/** A row of the side list, as in Pages' document browser. */
+function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label: string; selected: boolean; onClick(): void }) {
   return (
     <button
       type="button"
@@ -40,59 +43,48 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: typeof FileT
   )
 }
 
-/** The first choice: an empty page with a plus, in the same frame as a document's card. */
-function BlankCard({ selected, busy, onSelect, onOpen }: { selected: boolean; busy: boolean; onSelect(): void; onOpen(): void }) {
-  return (
-    <li className="group relative flex min-w-0 flex-col">
-      <button type="button" aria-pressed={selected} disabled={busy} onClick={onSelect} onDoubleClick={onOpen} className="block w-full cursor-default rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-        <span className={cn("relative block h-[124px] overflow-hidden rounded-xl border border-line bg-fill-hover px-3.5 pt-3.5 transition-colors group-hover:border-line-strong dark:bg-black/35", selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
-          <span className="flex h-full items-center justify-center rounded-t-[3px] bg-card shadow-sm dark:bg-foreground/[0.14] dark:shadow-md">
-            <PlusIcon className="size-7 text-brand" />
-          </span>
-        </span>
-      </button>
-      <div className="min-w-0 px-0.5 pt-2.5">
-        <h3 className="truncate text-ui font-medium leading-snug">Blank document</h3>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">Start from an empty page</p>
-      </div>
-    </li>
-  )
-}
-
 /**
- * The desktop app's home screen as a New Document chooser, in the manner of the
- * template choosers in Pages and Keynote: a list on a translucent side, a grid
- * of choices (a blank page, then the documents already made), and a bar with a
- * default button. Click selects, double click or Return does it. The window has
- * no resize and no title; the traffic lights float over the side (`setWindowMode`
- * in `desktop-app.ts`).
+ * The desktop app's home screen as a document browser, in the manner of the one
+ * Pages and Keynote show on launch: a translucent side (Recents, Documents,
+ * Trash), a search field, the documents as cards, and a bar with New Document.
+ * Click selects, double click or Return opens. The window has no resize and no
+ * title; the traffic lights float over the side (`setWindowMode` in `desktop-app.ts`).
  */
-export function LocalLauncher({ trashView, list, error, busy, dragging, dropHandlers, picker, version, actionsFor, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
+export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, actionsFor, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
   const idle = busy === null
-  const [choice, setChoice] = useState<string>(BLANK)
+  const trashView = view === "trash"
+  const [choice, setChoice] = useState<string | null>(null)
+  const [query, setQuery] = useState("")
   useEffect(() => {
     document.documentElement.classList.add("launcher-window")
     return () => document.documentElement.classList.remove("launcher-window")
   }, [])
-  const files = list?.files ?? []
-  const chosen = trashView ? files.find((file) => file.path === choice) : choice === BLANK ? undefined : files.find((file) => file.path === choice)
-  const blank = !trashView && !chosen
-  const primary = trashView ? "Restore" : blank ? "Create" : "Open"
-  const canAct = idle && (blank || chosen !== undefined)
+  const files = useMemo(() => {
+    const all = list?.files ?? []
+    const shown = view === "recents" ? all.slice(0, RECENT_COUNT) : all
+    const needle = query.trim().toLowerCase()
+    return needle ? shown.filter((file) => file.title.toLowerCase().includes(needle)) : shown
+  }, [list, view, query])
+  const chosen = files.find((file) => file.path === choice)
   const act = () => {
-    if (!canAct) return
-    if (blank) onCreate()
-    else if (chosen) {
-      const actions = actionsFor(chosen)
-      if (trashView) actions.onRestore(); else actions.onOpen()
-    }
+    if (!idle || !chosen) return
+    const actions = actionsFor(chosen)
+    if (trashView) actions.onRestore(); else actions.onOpen()
   }
-  const show = (trash: boolean) => { setChoice(BLANK); onChangeView(trash) }
+  const show = (next: LauncherView) => { setChoice(null); onChangeView(next) }
+  const empty = list !== null && files.length === 0
+  const searching = query.trim() !== ""
+  const title = trashView ? "Trash" : view === "recents" ? "Recents" : "Documents"
+  const sideRows: { id: LauncherView; icon: Icon; label: string }[] = [
+    { id: "recents", icon: ClockIcon, label: "Recents" },
+    { id: "documents", icon: FileTextIcon, label: "Documents" },
+    { id: "trash", icon: TrashIcon, label: "Trash" },
+  ]
 
   return (
     <main
       className="flex h-screen cursor-default select-none overflow-hidden text-foreground"
-      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLInputElement)) { event.preventDefault(); act() } }}
+      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
       {...dropHandlers}
     >
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
@@ -105,13 +97,26 @@ export function LocalLauncher({ trashView, list, error, busy, dragging, dropHand
           {version ? <p className="mt-0.5 text-xs text-muted-foreground">Version {version}</p> : null}
         </div>
         <nav aria-label="Library" className="mt-7 flex flex-col gap-0.5">
-          <SideRow icon={FileTextIcon} label="Documents" selected={!trashView} onClick={() => show(false)} />
-          <SideRow icon={TrashIcon} label="Trash" selected={trashView} onClick={() => show(true)} />
+          {sideRows.map((row) => <SideRow key={row.id} icon={row.icon} label={row.label} selected={view === row.id} onClick={() => show(row.id)} />)}
         </nav>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
-        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-12", dragging && "ring-2 ring-inset ring-brand")}>
-          <h2 className="mb-3.5 text-[13px] font-semibold">{trashView ? "Trash" : "New Document"}</h2>
+        <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <label className="relative ml-auto block w-56">
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Escape") setQuery("") }}
+              placeholder="Search"
+              aria-label="Search documents"
+              className="h-7 w-full select-text rounded-md border border-line bg-fill-hover pl-8 pr-2 text-ui outline-none placeholder:text-muted-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30"
+            />
+          </label>
+        </div>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
           {error ? (
             <div className="py-6 text-ui">
               <p className="font-medium">The documents could not be listed.</p>
@@ -120,14 +125,19 @@ export function LocalLauncher({ trashView, list, error, busy, dragging, dropHand
             </div>
           ) : !list ? (
             <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
-          ) : trashView && files.length === 0 ? (
-            <div className="flex flex-col items-center justify-center pt-16 text-center">
-              <TrashIcon className="size-7 text-muted-foreground" />
-              <p className="mt-3 font-medium">The trash is empty</p>
+          ) : empty ? (
+            <div className="flex flex-col items-center justify-center pt-14 text-center">
+              {trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />}
+              <p className="mt-3 font-medium">{trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}</p>
+              {!trashView && !searching ? (
+                <>
+                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a .uleaf file here.</p>
+                  <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
+                </>
+              ) : null}
             </div>
           ) : (
-            <ul aria-label={trashView ? "Trash" : "Documents"} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
-              {trashView ? null : <BlankCard selected={blank} busy={!idle} onSelect={() => setChoice(BLANK)} onOpen={onCreate} />}
+            <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
               {files.map((file) => (
                 <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
               ))}
@@ -141,9 +151,16 @@ export function LocalLauncher({ trashView, list, error, busy, dragging, dropHand
           <Button variant="ghost" size="sm" disabled={!idle} onClick={onTour}>
             {busy === "tour" ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}Take the tour
           </Button>
-          <Button size="sm" className="ml-auto min-w-20" disabled={!canAct} onClick={act}>
-            {busy === "new" || (chosen && busy === chosen.path) ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{primary}
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !chosen} onClick={act}>
+              {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : "Open"}
+            </Button>
+            {trashView ? null : (
+              <Button variant="brand" size="sm" disabled={!idle} onClick={onCreate}>
+                {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}New Document
+              </Button>
+            )}
+          </div>
         </footer>
       </section>
     </main>

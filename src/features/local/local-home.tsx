@@ -11,7 +11,7 @@ import {
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
 import { NewDocumentButton } from "./new-document-button"
-import { LocalLauncher } from "./local-launcher"
+import { LocalLauncher, type LauncherView } from "./local-launcher"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
@@ -26,7 +26,7 @@ const IMPORTABLE = ".uleaf,.underleaf"
  */
 export function LocalHome() {
   const navigate = useNavigate()
-  const [view, setView] = useState<"documents" | "trash">("documents")
+  const [view, setView] = useState<LauncherView>("recents")
   const [list, setList] = useState<LocalDocumentList | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -47,14 +47,15 @@ export function LocalHome() {
     return () => { void bridge?.setWindowMode?.("editor") }
   }, [launcher])
 
+  const trashed = view === "trash"
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      setList(await listLocalDocuments({ trashed: view === "trash", ...(signal ? { signal } : {}) }))
+      setList(await listLocalDocuments({ trashed, ...(signal ? { signal } : {}) }))
       setError(null)
     } catch (caught) {
       if (!signal?.aborted) setError(message(caught))
     }
-  }, [view])
+  }, [trashed])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -144,10 +145,10 @@ export function LocalHome() {
     return (
       <LocalLauncher
         version={localTelemetry()?.version}
-        trashView={trashView} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
+        view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor}
         onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
-        onChangeView={(trash) => setView(trash ? "trash" : "documents")} onRetry={() => { void refresh() }}
+        onChangeView={setView} onRetry={() => { void refresh() }}
       />
     )
   }

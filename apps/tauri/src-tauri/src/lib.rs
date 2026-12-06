@@ -346,6 +346,9 @@ fn choose_document(app: &AppHandle) {
 const CREATE_ON_HOME: &str =
     "(function t(n){ if (window.underleafHome) window.underleafHome.create(); else if (n < 100) setTimeout(function(){ t(n + 1) }, 50) })(0)";
 
+/// From the editor: make the blank document in place and open it, without passing through the launcher's window size.
+const CREATE_IN_PLACE: &str = "fetch('/api/local/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Untitled'})}).then(function(r){return r.json()}).then(function(d){ if (d && d.url) location.assign(d.url) })";
+
 fn go_home(app: &AppHandle) {
     if let Some(url) = engine_url(app) {
         navigate(app, &url);
@@ -357,6 +360,8 @@ fn new_document(app: &AppHandle) {
     let on_home = window(app).and_then(|w| w.url().ok()).is_some_and(|u| u.as_str() == url);
     if on_home {
         eval(app, CREATE_ON_HOME);
+    } else if window(app).and_then(|w| w.url().ok()).is_some_and(|u| is_local(&u) && u.scheme() == "http") {
+        eval(app, CREATE_IN_PLACE);
     } else {
         state(app).after_load = Some(CREATE_ON_HOME.into());
         navigate(app, &url);
