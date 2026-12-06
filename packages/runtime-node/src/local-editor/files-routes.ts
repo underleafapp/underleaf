@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { cp, open, readFile, readdir, rename, rm, stat } from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { createBlankDocument } from "@underleaf/document-core/create"
+import { LOCAL_TEMPLATES, documentFromTemplate, findLocalTemplate } from "./templates"
 import { RuntimeError } from "../errors"
 import { resolveProjectPath } from "../files/paths"
 import { writeAtomicFile } from "../files/io"
@@ -181,9 +182,13 @@ async function writeUnique(root: string, title: string, write: (file: string) =>
 }
 
 /** Create a blank document in `root`. */
-export function createLocalDocument(root: string, title: string): Promise<string> {
-  const document = createBlankDocument(title.trim() || "Untitled", { id: randomUUID(), createdAt: new Date().toISOString() })
-  return writeUnique(root, title, (file) => writeAtomicFile(file, new TextEncoder().encode(`${JSON.stringify(document, null, 2)}\n`), { overwrite: false }).then(() => undefined))
+export async function createLocalDocument(root: string, title: string, templateId?: unknown): Promise<string> {
+  const template = findLocalTemplate(templateId)
+  if (templateId !== undefined && !template) throw new RuntimeError("INVALID_INPUT", "That template does not exist.")
+  const document = template
+    ? await documentFromTemplate(template, title)
+    : createBlankDocument(title.trim() || "Untitled", { id: randomUUID(), createdAt: new Date().toISOString() })
+  return writeUnique(root, title.trim() || document.title, (file) => writeAtomicFile(file, new TextEncoder().encode(`${JSON.stringify(document, null, 2)}\n`), { overwrite: false }).then(() => undefined))
 }
 
 /** Import `.uleaf` (or `.underleaf`) bytes into `root` as a new document. */
@@ -309,7 +314,7 @@ export async function handleLocalFiles(
     closeFile: (file: string) => Promise<void>
   },
 ): Promise<boolean> {
-  const route = /^\/api\/local\/(files|open|trash|restore|delete|import|export|preview|rename|duplicate)$/.exec(url.pathname)?.[1]
+  const route = /^\/api\/local\/(files|open|trash|restore|delete|import|export|preview|rename|duplicate|templates)$/.exec(url.pathname)?.[1]
   if (!route) return false
   const method = request.method ?? "GET"
   const root = await resolveProjectPath(context.root, ".")
@@ -319,6 +324,18 @@ export async function handleLocalFiles(
   try {
     if (route === "files" && method === "GET") {
       json(response, 200, { folder: path.basename(root), ...await listLocalDocuments(root, openPaths, { trashed: url.searchParams.get("trashed") === "1" }) })
+      return true
+    }
+    if (route === "templates") {
+      const { underleafMarkdown } = await import("@underleaf/document-export/headless-underleaf-markdown")
+      json(response, 200, {
+        templates: LOCAL_TEMPLATES.map((template) => {
+          const parsed = underleafMarkdown.parse(template.markdown)
+          const front = parsed.frontMatter?.title ? [{ kind: "heading" as const, text: parsed.frontMatter.title }] : []
+          const blocks = [...front, ...(Array.isArray(parsed.content) ? parsed.content : []).map(previewBlock).filter((block): block is LocalPreviewBlock => block !== null)].slice(0, MAX_PREVIEW_BLOCKS)
+          return { id: template.id, name: template.name, description: template.description, blocks }
+        }),
+      })
       return true
     }
     if (route === "preview") {
@@ -366,7 +383,7 @@ export async function handleLocalFiles(
     if (!body) { json(response, 400, { error: "Send a JSON object." }); return true }
     if (route === "files") {
       const title = typeof body.title === "string" ? body.title.slice(0, 200) : ""
-      const file = await createLocalDocument(root, title)
+      const file = await createLocalDocument(root, title, body.template)
       const session = await context.openFile(file)
       json(response, 201, { path: relative(file), url: `/live/${session.sessionId}` })
       return true
