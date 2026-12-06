@@ -1,6 +1,7 @@
 //! Underleaf's layout engine: a document converted to Typst, laid out, and
 //! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
 
+pub mod compress;
 pub mod convert;
 mod entry;
 pub mod inspect;
