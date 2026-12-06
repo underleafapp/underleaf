@@ -122,6 +122,16 @@ fn bridge_script() -> String {
       png: (document, page, ppi) => invoke("typst_png", {{ document, page, ppi }}),
       pageCount: () => invoke("typst_page_count"),
     }},
+    editor: {{
+      open: (path) => invoke("editor_open", {{ path }}),
+      save: (path, state, baseDigest) => invoke("editor_save", {{ path, state, baseDigest }}),
+      close: (path) => invoke("editor_close", {{ path }}),
+      onChanged: (listener) => {{
+        const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
+        const registered = invoke("plugin:event|listen", {{ event: "editor-changed", target: {{ kind: "Any" }}, handler }})
+        return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-changed", eventId }})).catch(() => {{}}) }}
+      }},
+    }},
     mcp: {{
       status: (agent) => invoke("mcp_status", {{ agent }}),
       connect: (agent, enable) => invoke("mcp_connect", {{ agent, enable }}),

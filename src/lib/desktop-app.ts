@@ -6,6 +6,24 @@
  * moves the window as a title bar would (`app-region` in `index.css`). Windows
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
+/** A document as the app reads it from its file. */
+export interface EditorDocument {
+  id: string
+  createdAt: string
+  title: string
+  content: unknown[]
+  publishing: Record<string, unknown>
+  variables: Array<{ key: string; value: string }>
+}
+
+export interface EditorSaveResult {
+  fileDigest: string
+  /** The file's content with the editor's changes merged in, when the file had changed meanwhile. */
+  merged: EditorDocument | null
+  keptEditorBlocks: string[]
+  written: boolean
+}
+
 export interface DesktopApp {
   version: number
   platform?: string
@@ -22,6 +40,14 @@ export interface DesktopApp {
     pdf(document: string): Promise<ArrayBuffer>
     png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
     pageCount(): Promise<number>
+  }
+  /** The open document: the app reads, saves and watches the file (the Tauri app). */
+  editor?: {
+    open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
+    save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
+    close(path: string): Promise<void>
+    /** Called when the file changes outside the editor; returns the unsubscribe. */
+    onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
   }
   /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
   mcp?: {

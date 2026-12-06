@@ -35,6 +35,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { useLiveRoom } from '@/features/live/use-live-room';
+import { useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -121,6 +122,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
   const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
   useLiveRoom(editor);
+  useDesktopRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
