@@ -8,6 +8,7 @@
 pub mod canonical;
 pub mod extended;
 pub mod function_expression;
+pub mod node_schemas;
 pub mod operations;
 pub mod schema;
 pub mod state;

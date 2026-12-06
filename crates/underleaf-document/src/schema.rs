@@ -9,20 +9,33 @@ use serde_json::Value;
 
 pub enum S {
     Str { min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)> },
+    /// A string trimmed first, then length and pattern checked (`z.string().trim()...`).
+    Trimmed { min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)> },
+    /// `z.string().trim().url().max(..).refine(http(s))`.
+    HttpUrl { max: usize },
+    /// An integer in `[min, max]`.
+    IntRange { min: Option<f64>, max: Option<f64> },
     Num { min: Option<f64>, exclusive_min: Option<f64>, max: Option<f64> },
     Int,
     Bool,
     Enum(&'static [&'static str]),
+    Literal(&'static str),
     Arr { item: Box<S>, min: Option<usize>, max: Option<usize> },
     Tuple2Num,
     Union(Vec<S>),
     Obj { fields: Vec<(&'static str, S, bool)>, strict: bool },
+    /// A fixed-length array whose items each have their own schema.
+    Tuple(Vec<S>),
+    /// An object chosen by the string at `key` (`z.discriminatedUnion`).
+    Tagged { key: &'static str, variants: Vec<(&'static str, S)> },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Issue {
     pub path: Vec<String>,
     pub message: String,
+    /// A failed check (a length or range) that Zod can carry on past; a type or shape failure is not.
+    pub soft: bool,
 }
 
 impl Issue {
@@ -30,6 +43,30 @@ impl Issue {
     pub fn describe(&self) -> String {
         format!("{} {}", self.path.join("."), self.message)
     }
+}
+
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+fn check_string(s: &str, min: Option<usize>, max: Option<usize>, pattern: Option<(&'static LazyLock<Regex>, &'static str)>, path: &[String]) -> Option<Issue> {
+    let len = utf16_len(s);
+    if let Some(max) = max {
+        if len > max {
+            return soft(path, format!("Too big: expected string to have <={max} characters"));
+        }
+    }
+    if let Some(min) = min {
+        if len < min {
+            return soft(path, format!("Too small: expected string to have >={min} characters"));
+        }
+    }
+    if let Some((re, message)) = pattern {
+        if !re.is_match(s) {
+            return fail(path, message);
+        }
+    }
+    None
 }
 
 pub fn string() -> S {
@@ -68,11 +105,12 @@ fn received(v: Option<&Value>) -> &'static str {
 
 fn expected(s: &S) -> &'static str {
     match s {
-        S::Str { .. } | S::Enum(_) => "string",
-        S::Num { .. } | S::Int => "number",
+        S::Str { .. } | S::Trimmed { .. } | S::HttpUrl { .. } | S::Enum(_) | S::Literal(_) => "string",
+        S::Num { .. } | S::Int | S::IntRange { .. } => "number",
         S::Bool => "boolean",
-        S::Arr { .. } | S::Tuple2Num => "array",
-        S::Obj { .. } => "object",
+        S::Arr { .. } => "array",
+        S::Tuple2Num | S::Tuple(_) => "tuple",
+        S::Obj { .. } | S::Tagged { .. } => "object",
         S::Union(_) => "unknown",
     }
 }
@@ -86,7 +124,11 @@ fn fmt_num(n: f64) -> String {
 }
 
 fn fail(path: &[String], message: impl Into<String>) -> Option<Issue> {
-    Some(Issue { path: path.to_vec(), message: message.into() })
+    Some(Issue { path: path.to_vec(), message: message.into(), soft: false })
+}
+
+fn soft(path: &[String], message: impl Into<String>) -> Option<Issue> {
+    Some(Issue { path: path.to_vec(), message: message.into(), soft: true })
 }
 
 /// The first issue Zod would list for `value` against `schema`, if any. `None` as `value` means a missing key.
@@ -94,43 +136,70 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
     let type_error = |path: &[String]| fail(path, format!("Invalid input: expected {}, received {}", expected(schema), received(value)));
     match schema {
         S::Union(options) => {
-            if options.iter().any(|o| first_issue(o, value, &mut path.clone()).is_none()) { None } else { fail(path, "Invalid input") }
+            let mut carried: Vec<Issue> = Vec::new();
+            for option in options {
+                match first_issue(option, value, &mut path.clone()) {
+                    None => return None,
+                    Some(issue) if issue.soft => carried.push(issue),
+                    Some(_) => {}
+                }
+            }
+            if carried.len() == 1 { carried.pop() } else { fail(path, "Invalid input") }
         }
-        S::Str { min, max, pattern } => {
+        S::Trimmed { min, max, pattern } => {
             let Some(Value::String(s)) = value else { return type_error(path) };
-            let len = utf16_len(s);
-            if let Some(max) = max {
-                if len > *max {
-                    return fail(path, format!("Too big: expected string to have <={max} characters"));
-                }
+            check_string(js_trim(s), *min, *max, *pattern, path)
+        }
+        S::HttpUrl { max } => {
+            let Some(Value::String(s)) = value else { return type_error(path) };
+            let t = js_trim(s);
+            if url::Url::parse(t).is_err() {
+                return soft(path, "Invalid URL");
             }
-            if let Some(min) = min {
-                if len < *min {
-                    return fail(path, format!("Too small: expected string to have >={min} characters"));
-                }
+            if utf16_len(t) > *max {
+                return soft(path, format!("Too big: expected string to have <={max} characters"));
             }
-            if let Some((re, message)) = pattern {
-                if !re.is_match(s) {
-                    return fail(path, *message);
-                }
+            if !(t.len() >= 7 && t[..7].eq_ignore_ascii_case("http://") || t.len() >= 8 && t[..8].eq_ignore_ascii_case("https://")) {
+                return soft(path, "Use an http(s) URL");
             }
             None
+        }
+        S::IntRange { min, max } => match value.and_then(Value::as_f64) {
+            None => type_error(path),
+            Some(n) if n.fract() != 0.0 => fail(path, "Invalid input: expected int, received number"),
+            Some(n) => {
+                if let Some(m) = min {
+                    if n < *m {
+                        return soft(path, format!("Too small: expected number to be >={}", fmt_num(*m)));
+                    }
+                }
+                if let Some(m) = max {
+                    if n > *m {
+                        return soft(path, format!("Too big: expected number to be <={}", fmt_num(*m)));
+                    }
+                }
+                None
+            }
+        },
+        S::Str { min, max, pattern } => {
+            let Some(Value::String(s)) = value else { return type_error(path) };
+            check_string(s, *min, *max, *pattern, path)
         }
         S::Num { min, exclusive_min, max } => {
             let Some(n) = value.and_then(Value::as_f64) else { return type_error(path) };
             if let Some(m) = exclusive_min {
                 if n <= *m {
-                    return fail(path, format!("Too small: expected number to be >{}", fmt_num(*m)));
+                    return soft(path, format!("Too small: expected number to be >{}", fmt_num(*m)));
                 }
             }
             if let Some(m) = min {
                 if n < *m {
-                    return fail(path, format!("Too small: expected number to be >={}", fmt_num(*m)));
+                    return soft(path, format!("Too small: expected number to be >={}", fmt_num(*m)));
                 }
             }
             if let Some(m) = max {
                 if n > *m {
-                    return fail(path, format!("Too big: expected number to be <={}", fmt_num(*m)));
+                    return soft(path, format!("Too big: expected number to be <={}", fmt_num(*m)));
                 }
             }
             None
@@ -141,6 +210,10 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
             Some(_) => None,
         },
         S::Bool => matches!(value, Some(Value::Bool(_))).then_some(()).map_or_else(|| type_error(path), |_| None),
+        S::Literal(expected) => match value {
+            Some(Value::String(s)) if s == expected => None,
+            _ => fail(path, format!("Invalid input: expected \"{expected}\"")),
+        },
         S::Enum(options) => match value {
             Some(Value::String(s)) if options.contains(&s.as_str()) => None,
             _ => fail(path, format!("Invalid option: expected one of {}", options.iter().map(|o| format!("\"{o}\"")).collect::<Vec<_>>().join("|"))),
@@ -152,16 +225,47 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
             }
             _ => type_error(path),
         },
+        S::Tuple(items) => {
+            let Some(Value::Array(values)) = value else { return type_error(path) };
+            if values.len() < items.len() {
+                return fail(path, format!("Too small: expected array to have >={} items", items.len()));
+            }
+            if values.len() > items.len() {
+                return fail(path, format!("Too big: expected array to have <={} items", items.len()));
+            }
+            for (i, (schema, v)) in items.iter().zip(values).enumerate() {
+                path.push(i.to_string());
+                let issue = first_issue(schema, Some(v), path);
+                path.pop();
+                if issue.is_some() {
+                    return issue;
+                }
+            }
+            None
+        }
+        S::Tagged { key, variants } => {
+            let Some(Value::Object(map)) = value else { return type_error(path) };
+            let tag = map.get(*key).and_then(Value::as_str);
+            match tag.and_then(|t| variants.iter().find(|(name, _)| *name == t)) {
+                Some((_, schema)) => first_issue(schema, value, path),
+                None => {
+                    path.push((*key).to_string());
+                    let issue = fail(path, format!("Invalid discriminator value. Expected {}", variants.iter().map(|(n, _)| format!("'{n}'")).collect::<Vec<_>>().join(" | ")));
+                    path.pop();
+                    issue
+                }
+            }
+        }
         S::Arr { item, min, max } => {
             let Some(Value::Array(items)) = value else { return type_error(path) };
             if let Some(max) = max {
                 if items.len() > *max {
-                    return fail(path, format!("Too big: expected array to have <={max} items"));
+                    return soft(path, format!("Too big: expected array to have <={max} items"));
                 }
             }
             if let Some(min) = min {
                 if items.len() < *min {
-                    return fail(path, format!("Too small: expected array to have >={min} items"));
+                    return soft(path, format!("Too small: expected array to have >={min} items"));
                 }
             }
             for (i, v) in items.iter().enumerate() {

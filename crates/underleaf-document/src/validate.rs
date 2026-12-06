@@ -63,7 +63,7 @@ pub fn content_error(content: &[Value]) -> Option<String> {
             pending.extend(children.iter().rev());
         }
     }
-    equation_error(content)
+    node_data_error(content)
 }
 
 fn element_error(node: &Value, top_level: bool) -> Option<String> {
@@ -88,14 +88,19 @@ fn element_error(node: &Value, top_level: bool) -> Option<String> {
     children.iter().find_map(|child| element_error(child, false))
 }
 
-fn equation_error(content: &[Value]) -> Option<String> {
-    let mut pending: Vec<&Value> = content.iter().collect();
+/// Equation text and each node type's own data schema, in document order.
+fn node_data_error(content: &[Value]) -> Option<String> {
+    let mut pending: Vec<&Value> = content.iter().rev().collect();
     while let Some(node) = pending.pop() {
-        if matches!(node.get("type").and_then(Value::as_str), Some("equation" | "inline_equation")) && !node.get("texExpression").is_some_and(Value::is_string) {
-            return Some("Equation nodes require a string texExpression".into());
+        if matches!(node.get("type").and_then(Value::as_str), Some("equation" | "inline_equation")) {
+            if !node.get("texExpression").is_some_and(Value::is_string) {
+                return Some("Equation nodes require a string texExpression".into());
+            }
+        } else if let Some(issue) = crate::node_schemas::node_data_issue(node) {
+            return Some(issue.message);
         }
         if let Some(children) = node.get("children").and_then(Value::as_array) {
-            pending.extend(children);
+            pending.extend(children.iter().rev());
         }
     }
     None

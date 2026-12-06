@@ -288,6 +288,18 @@ fn pending_schema(node_type: &str, field: &str) -> Option<crate::schema::S> {
         ("barchart", "barRadius") => s::S::Num { min: Some(0.0), exclusive_min: None, max: Some(20.0) },
         ("plot", "functions") => s::plot_functions(),
         ("entry", key) => s::entry_field(key)?,
+        ("drawing", "strokes") => crate::node_schemas::drawing_strokes(),
+        ("drawing", "shapes") => crate::node_schemas::drawing_shapes(),
+        ("ref", "target") => crate::node_schemas::ref_target(),
+        ("ref", "form") => s::S::Enum(&["full", "number", "page"]),
+        ("cite", "keys") => crate::node_schemas::cite_keys(),
+        ("cite", "locator") => s::S::Trimmed { min: Some(1), max: Some(80), pattern: None },
+        ("cite", "form") => s::S::Enum(&["normal", "prose"]),
+        ("theorem", "kind") => s::S::Enum(crate::node_schemas::THEOREM_KINDS),
+        ("theorem", "title") => s::string_max(300),
+        ("bibliography", "entries") => crate::node_schemas::bibliography_entries(),
+        ("bibliography", "style") => s::S::Enum(crate::node_schemas::CITATION_STYLES),
+        ("bibliography", "title") => s::S::Trimmed { min: None, max: Some(80), pattern: None },
         _ => return None,
     })
 }
