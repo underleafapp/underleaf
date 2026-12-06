@@ -45,6 +45,15 @@ function placeCaretAtEnd(node: HTMLElement) {
   selection.addRange(range);
 }
 
+/** Enter in a field moves on to the next field of the same block; the last one just finishes. */
+export function focusNextField(node: HTMLElement): void {
+  const scope = node.parentElement?.closest<HTMLElement>('[contenteditable="false"], .ul-cover, .ul-front') ?? node.parentElement;
+  const fields = scope ? [...scope.querySelectorAll<HTMLElement>('[data-edit-field]')] : [];
+  const next = fields[fields.indexOf(node) + 1];
+  if (next) placeCaretAtEnd(next);
+  else node.blur();
+}
+
 export interface FieldHandlers {
   value: string;
   multiline?: boolean;
@@ -80,7 +89,7 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
       event.preventDefault();
       commit();
       if (enter) enter();
-      else node.blur();
+      else focusNextField(node);
     } else if (event.key === 'Backspace' && emptyBackspace && read() === '') {
       event.preventDefault();
       emptyBackspace();
