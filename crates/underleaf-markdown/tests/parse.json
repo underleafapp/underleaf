@@ -2579,6 +2579,266 @@
     }
   },
   {
+    "name": "bibtex fence",
+    "source": "```bibtex {#refs} style=apa title=\"Works Cited\"\n@article{k1, title={One}, author={Doe, J.}, year=2020}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "bibliography",
+          "style": "apa",
+          "title": "Works Cited",
+          "entries": [
+            {
+              "key": "k1",
+              "type": "article",
+              "title": "One",
+              "authors": [
+                "Doe, J."
+              ],
+              "year": 2020
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "refs"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex fence default style",
+    "source": "Intro [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Intro "
+            },
+            {
+              "type": "cite",
+              "keys": [
+                "k1"
+              ],
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "id": "id-2"
+            },
+            {
+              "text": "."
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "bibliography",
+          "style": "ieee",
+          "entries": [
+            {
+              "key": "k1",
+              "type": "book",
+              "title": "One"
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-3"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex two fences",
+    "source": "```bibtex\n@book{a, title={A}}\n```\n\nText.\n\n```bibtex\n@book{b, title={B}}\n@book{a, title={Again}}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "bibliography",
+          "style": "ieee",
+          "entries": [
+            {
+              "key": "a",
+              "type": "book",
+              "title": "A"
+            },
+            {
+              "key": "b",
+              "type": "book",
+              "title": "B"
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        },
+        {
+          "type": "p",
+          "children": [
+            {
+              "text": "Text."
+            }
+          ],
+          "id": "id-2"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "bibtex-key-conflict",
+          "severity": "warning",
+          "message": "a: kept the earlier bibliography entry and skipped the later one.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex no entries",
+    "source": "```bibtex\n@article{k1, year=2020}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "code_block",
+          "lang": "bibtex",
+          "children": [
+            {
+              "type": "code_line",
+              "children": [
+                {
+                  "text": "@article{k1, year=2020}"
+                }
+              ],
+              "id": "id-2"
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "bibtex-invalid-entry",
+          "severity": "error",
+          "message": "k1: Entry has no title; it was skipped.",
+          "path": [
+            "id-1"
+          ]
+        },
+        {
+          "code": "bibtex-no-entries",
+          "severity": "error",
+          "message": "The bibtex fence contains no importable entries: Entry has no title; it was skipped.",
+          "path": [
+            "id-1"
+          ]
+        }
+      ],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex bad style",
+    "source": "```bibtex style=nonsense\n@book{a, title={A}}\n```",
+    "result": {
+      "content": [
+        {
+          "type": "bibliography",
+          "style": "ieee",
+          "entries": [
+            {
+              "key": "a",
+              "type": "book",
+              "title": "A"
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
+    "name": "bibtex tilde fence",
+    "source": "~~~~bibtex\n@book{a, title={A ``` B}}\n~~~~",
+    "result": {
+      "content": [
+        {
+          "type": "bibliography",
+          "style": "ieee",
+          "entries": [
+            {
+              "key": "a",
+              "type": "book",
+              "title": "A “` B"
+            }
+          ],
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "id": "id-1"
+        }
+      ],
+      "diagnostics": [],
+      "bibtexImports": [],
+      "idConflicts": [],
+      "frontMatter": null,
+      "numberSections": null,
+      "cover": null,
+      "maxPages": null
+    }
+  },
+  {
     "name": "bibtex with existing bibliography",
     "source": "```bibtex\n@book{a, title={T}}\n```",
     "context": {

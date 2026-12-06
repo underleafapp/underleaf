@@ -70,6 +70,12 @@ const cases: Case[] = [
   { name: "entry caption attribute", source: "```entry {#e3 caption=\"x\"}\n{\"kind\":\"problem\"}\n```" },
   { name: "entry other attribute", source: "```entry {#e4 theme=dark}\n{\"kind\":\"problem\"}\n```" },
   { name: "entry not object", source: "```entry\n3\n```" },
+  { name: "bibtex fence", source: "```bibtex {#refs} style=apa title=\"Works Cited\"\n@article{k1, title={One}, author={Doe, J.}, year=2020}\n```" },
+  { name: "bibtex fence default style", source: "Intro [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```" },
+  { name: "bibtex two fences", source: "```bibtex\n@book{a, title={A}}\n```\n\nText.\n\n```bibtex\n@book{b, title={B}}\n@book{a, title={Again}}\n```" },
+  { name: "bibtex no entries", source: "```bibtex\n@article{k1, year=2020}\n```" },
+  { name: "bibtex bad style", source: "```bibtex style=nonsense\n@book{a, title={A}}\n```" },
+  { name: "bibtex tilde fence", source: "~~~~bibtex\n@book{a, title={A ``` B}}\n~~~~" },
   { name: "bibtex with existing bibliography", source: "```bibtex\n@book{a, title={T}}\n```", context: { hasBibliography: true } },
 ]
 let counter = 0

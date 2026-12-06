@@ -6,9 +6,12 @@
 //! and identity and leaves block-specific data to the converters that read it.
 
 pub mod canonical;
+pub mod bibtex;
+pub mod bibtex_text;
 pub mod design_policy;
 pub mod extended;
 pub mod function_expression;
+pub mod import_bibtex;
 pub mod node_schemas;
 pub mod operations;
 pub mod publishing;

@@ -9,6 +9,11 @@ const p = (id: string, ...children: unknown[]) => ({ id, type: "p", children })
 const void_ = [{ text: "" }]
 const cell = (id: string, text: string, align?: string) => ({ id, type: id.startsWith("h") ? "th" : "td", children: [{ type: "p", ...(align ? { align } : {}), children: [t(text)] }] })
 const cases: { name: string; nodes: unknown[] }[] = [
+  { name: "bibliography fence", nodes: [{ id: "bib", type: "bibliography", style: "apa", title: "Works Cited", entries: [{ key: "k1", type: "article", title: "One", authors: ["Doe, J."], year: 2020, venue: "Nature", pages: "1-9", doi: "10.1000/x" }, { key: "k2", type: "web", title: "Two {braces} & more", url: "https://a.org/x", accessed: "2020-01-02" }], children: [{ text: "" }] }] },
+  { name: "bibliography default", nodes: [{ id: "bib", type: "bibliography", entries: [{ key: "k1", type: "book", title: "One", publisher: "P", editors: ["Roe, R."], month: 3, year: 1999 }], children: [{ text: "" }] }] },
+  { name: "bibliography hyphen title falls back", nodes: [{ id: "bib", type: "bibliography", title: "Self-cited", entries: [{ key: "k1", type: "book", title: "One" }], children: [{ text: "" }] }] },
+  { name: "bibliography empty falls back", nodes: [{ id: "bib", type: "bibliography", entries: [], children: [{ text: "" }] }] },
+  { name: "bibliography backticks", nodes: [{ id: "bib", type: "bibliography", entries: [{ key: "k1", type: "misc", title: "Has ``` fence" }], children: [{ text: "" }] }] },
   { name: "plain paragraph", nodes: [p("a", t("Hello world"))] },
   { name: "marks", nodes: [p("a", t("a "), t("bold", { bold: true }), t(" and "), t("both", { bold: true, italic: true }), t(" end", {}))] },
   { name: "strike and code", nodes: [p("a", t("x", { strikethrough: true }), t(" "), t("let a = `1`", { code: true }))] },

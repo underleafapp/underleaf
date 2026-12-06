@@ -1895,6 +1895,336 @@
   }
  },
  {
+  "name": "bibtex fence new bibliography",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Text [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Text "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "k1"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "bibliography",
+        "style": "ieee",
+        "entries": [
+         {
+          "key": "k1",
+          "type": "book",
+          "title": "One"
+         }
+        ],
+        "children": [
+         {
+          "text": ""
+         }
+        ],
+        "id": "md-62338aaf-3"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "bibtex fence existing bibliography",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "bib",
+     "type": "bibliography",
+     "style": "ieee",
+     "entries": [
+      {
+       "key": "old",
+       "type": "book",
+       "title": "Old"
+      }
+     ],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "See [@old] and [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "See "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "old"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": " and "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "k1"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-3"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    },
+    {
+     "name": "importBibtex",
+     "args": {
+      "bibtex": "@book{k1, title={One}}"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
   "name": "heading numbers dropped",
   "state": {
    "title": "Notes",

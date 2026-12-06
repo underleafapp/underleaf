@@ -33,6 +33,8 @@ const cases: Case[] = [
   { name: "replace non contiguous", state: doc, operations: [{ name: "replaceWithMarkdown", args: { nodeIds: ["a", "t"], markdown: "x" } }] },
   { name: "replace duplicate ids", state: doc, operations: [{ name: "replaceWithMarkdown", args: { nodeIds: ["a", "a"], markdown: "x" } }] },
   { name: "title from heading", state: untitled, operations: [{ name: "insertMarkdown", args: { markdown: "# My Paper\n\nBody", beforeId: "only" } }] },
+  { name: "bibtex fence new bibliography", state: doc, operations: [{ name: "insertMarkdown", args: { markdown: "Text [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```" } }] },
+  { name: "bibtex fence existing bibliography", state: { ...doc, content: [...doc.content, { id: "bib", type: "bibliography", style: "ieee", entries: [{ key: "old", type: "book", title: "Old" }], children: [{ text: "" }] }] }, operations: [{ name: "insertMarkdown", args: { markdown: "See [@old] and [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```" } }] },
   { name: "heading numbers dropped", state: numbered, operations: [{ name: "insertMarkdown", args: { markdown: "## 1 Intro\n\n## 2 Methods" } }] },
   { name: "proof qed", state: doc, operations: [{ name: "insertMarkdown", args: { markdown: "::: {.proof}\nTrivial. ∎\n:::" } }] },
   { name: "front matter write", state: doc, operations: [{ name: "insertMarkdown", args: { markdown: "---\ntitle: Hello\nauthor:\n  - name: Ada\nnumber-sections: true\n---\n\nBody" } }] },

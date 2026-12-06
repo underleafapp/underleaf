@@ -6338,12 +6338,14 @@ version = "0.0.0"
 dependencies = [
  "fancy-regex 0.14.0",
  "hex",
+ "percent-encoding",
  "regex",
  "ryu-js",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "unicode-normalization",
  "url",
 ]
 

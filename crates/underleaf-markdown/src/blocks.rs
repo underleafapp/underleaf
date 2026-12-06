@@ -1,13 +1,12 @@
 //! The block half of the serializer (`underleaf-md-blocks.ts`). One block per
 //! top-level node; anything without a faithful spelling is kept as an
 //! `underleaf` JSON fence, which the parser accepts back unchanged.
-//!
-//! Bibliographies are written as JSON fences until the BibTeX writer is ported.
 
 use serde_json::Value;
+use underleaf_document::bibtex::serialize_bibtex_exact;
 
 use crate::inline::{escape_line_start, escape_text, link_destination, serialize_inline};
-use crate::shared::{Json, WRITABLE_ID, has_only, stringify};
+use crate::shared::{Json, WRITABLE_ID, has_only, js_trim, stringify};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompactBlock {
@@ -54,6 +53,34 @@ fn plain_text(value: &Value) -> Option<String> {
         _ => return None,
     };
     (!text.contains(['\n', '\r'])).then_some(text)
+}
+
+/// A bibliography as a `bibtex` fence, when the BibTeX parses back to exactly the same entries.
+fn bibliography_markdown(node: &Json, id: &str) -> Option<String> {
+    if !has_only(node, &["id", "type", "entries", "style", "title", "children"]) || !is_void(node) {
+        return None;
+    }
+    let value = Value::Object(node.clone());
+    if underleaf_document::node_schemas::node_data_issue(&value).is_some() {
+        return None;
+    }
+    let bibtex = serialize_bibtex_exact(value["entries"].as_array()?)?;
+    let style = match node.get("style").and_then(Value::as_str) {
+        None => String::new(),
+        Some(style) if !style.is_empty() && style.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') => format!(" style={style}"),
+        Some(_) => return None,
+    };
+    // Zod trims the title on the way in.
+    let title = match node.get("title").and_then(Value::as_str) {
+        None => String::new(),
+        Some(title) => format!(" title={}", stringify(&Value::String(js_trim(title).to_string()))),
+    };
+    // The private-use characters are the sentinels the preprocessor reserves.
+    if title.chars().any(|c| matches!(c, '\n' | '\r' | '\u{E000}'..='\u{E00F}')) {
+        return None;
+    }
+    let fence = if bibtex.contains("```") { "~~~~" } else { "```" };
+    Some(format!("{fence}bibtex {{#{id}}}{style}{title}\n{bibtex}\n{fence}"))
 }
 
 fn is_void(node: &Json) -> bool {
@@ -426,6 +453,7 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
         "theorem" => theorem_markdown(node, id).and_then(plain),
         "callout" => callout_markdown(node, id).and_then(plain),
         "column_group" => columns_markdown(node, id).and_then(plain),
+        "bibliography" => bibliography_markdown(node, id?).and_then(plain),
         "barchart" | "plot" | "drawing" | "mermaid" | "entry" => crate::visual::visual_block_markdown(node, id?).and_then(plain),
         _ => None,
     }

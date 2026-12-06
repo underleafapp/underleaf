@@ -14,6 +14,8 @@ use crate::mdast;
 use crate::preprocess::{CapturedFence, CitationToken, Preprocessed, preprocess_markdown};
 use crate::shared::{CITE_CLOSE, CITE_OPEN, Diagnostic, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, Json, js_trim, utf16_len};
 use crate::visual_parse::parse_visual_fence;
+use underleaf_document::bibtex::{merge_bibliography_entries, parse_bibtex};
+use underleaf_document::node_schemas::CITATION_STYLES;
 
 #[derive(Default)]
 pub struct ParseContext {
@@ -470,8 +472,65 @@ fn div_entry(fence: &CapturedFence, resolver: &mut Resolver, context: &ParseCont
     Entry { node, id, diagnostics, drop: false }
 }
 
+#[derive(Default)]
+struct BibliographyState {
+    /// Index (in the block list) of the bibliography block the first fence made.
+    entry: Option<usize>,
+    entries: Vec<Value>,
+    /// Diagnostics of a later fence, waiting to join the block's own.
+    pending: Vec<Diagnostic>,
+}
+
+static FENCE_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#([^\s{}\\]{1,256})\}").unwrap());
+static FENCE_STYLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?-u:\b)style=([a-z-]+)").unwrap());
+static FENCE_TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?-u:\b)title=("(?:[^"\\]|\\.)*")"#).unwrap());
+
+/// A `bibtex` fence: the first makes a bibliography block, later ones add to it.
+/// `None` means no new block (the entries joined the first one, in `state`).
+fn bibtex_fence(fence: &CapturedFence, state: &mut BibliographyState, next_index: usize) -> Option<Entry> {
+    let parsed = parse_bibtex(&fence.body);
+    let mut diagnostics: Vec<Diagnostic> = parsed
+        .diagnostics
+        .iter()
+        .map(|d| Diagnostic::new(d.code, d.severity, format!("{}{}", d.key.as_ref().map_or(String::new(), |k| format!("{k}: ")), d.message)))
+        .collect();
+    let merge = merge_bibliography_entries(&state.entries, &parsed.entries, false);
+    for key in &merge.skipped {
+        diagnostics.push(Diagnostic::new("bibtex-key-conflict", "warning", format!("{key}: kept the earlier bibliography entry and skipped the later one.")));
+    }
+    let incoming: Vec<Value> = parsed.entries.iter().filter(|e| !merge.skipped.iter().any(|k| Some(k.as_str()) == e.get("key").and_then(Value::as_str))).cloned().collect();
+    if state.entry.is_some() {
+        state.entries.extend(incoming);
+        state.pending = diagnostics;
+        return None;
+    }
+    if incoming.is_empty() {
+        let first = parsed.diagnostics.iter().find(|d| d.severity == "error");
+        diagnostics.push(Diagnostic::new("bibtex-no-entries", "error", format!("The bibtex fence contains no importable entries{}", first.map_or(".".to_string(), |d| format!(": {}", d.message)))));
+        let mut entry = Entry::new(code_block_of(&fence.body, "bibtex"));
+        entry.diagnostics = diagnostics;
+        return Some(entry);
+    }
+    state.entries.extend(incoming);
+    let id = FENCE_ID.captures(&fence.info).map(|c| c[1].to_string());
+    let style = FENCE_STYLE.captures(&fence.info).map(|c| c[1].to_string());
+    let title = FENCE_TITLE.captures(&fence.info).and_then(|c| serde_json::from_str::<Value>(&c[1]).ok()).and_then(|v| v.as_str().map(String::from));
+    let mut node = Json::new();
+    node.insert("type".into(), "bibliography".into());
+    let style = style.filter(|s| CITATION_STYLES.contains(&s.as_str())).unwrap_or_else(|| "ieee".into());
+    node.insert("style".into(), style.into());
+    if let Some(title) = title {
+        node.insert("title".into(), title.into());
+    }
+    node.insert("entries".into(), Value::Array(state.entries.clone()));
+    node.insert("children".into(), json!([{ "text": "" }]));
+    state.entry = Some(next_index);
+    Some(Entry { node, id, diagnostics, drop: false })
+}
+
 fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, context: &ParseContext, imports: &mut Vec<String>, parent: Option<&str>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = vec![];
+    let mut bibliography = BibliographyState::default();
     for original in raw {
         let Value::Object(original) = original else { continue };
         let children: Vec<Value> = original.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -483,10 +542,12 @@ fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, contex
                 "bibtex" => {
                     if context.has_bibliography {
                         imports.push(fence.body.clone());
-                    } else {
-                        let mut entry = Entry::new(code_block_of(&fence.body, "bibtex"));
-                        entry.diagnostics.push(Diagnostic::new("bibtex-not-supported", "error", "The bibtex fence is not supported by this engine yet; it was kept as a code block."));
+                    } else if let Some(entry) = bibtex_fence(fence, &mut bibliography, entries.len()) {
                         entries.push(entry);
+                    } else if let Some(index) = bibliography.entry {
+                        // Later fences extend the block the first one made.
+                        entries[index].node.insert("entries".into(), Value::Array(bibliography.entries.clone()));
+                        entries[index].diagnostics.append(&mut bibliography.pending);
                     }
                 }
                 "chart" | "plot" | "drawing" | "mermaid" | "entry" => {
@@ -685,7 +746,10 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
         return result;
     }
     let existing: HashSet<String> = context.existing_ids.iter().cloned().collect();
-    let keys: HashSet<String> = context.citation_keys.iter().cloned().collect();
+    let mut keys: HashSet<String> = context.citation_keys.iter().cloned().collect();
+    for fence in pre.fences.iter().filter(|f| f.kind == "bibtex") {
+        keys.extend(parse_bibtex(&fence.body).entries.iter().filter_map(|e| e.get("key").and_then(Value::as_str).map(String::from)));
+    }
     let mut known_ids: HashSet<String> = existing.clone();
     known_ids.extend(pre.declared_ids.iter().cloned());
     known_ids.extend(context.known_ids.iter().cloned());

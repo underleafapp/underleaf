@@ -1,5 +1,212 @@
 [
   {
+    "name": "bibliography fence",
+    "nodes": [
+      {
+        "id": "bib",
+        "type": "bibliography",
+        "style": "apa",
+        "title": "Works Cited",
+        "entries": [
+          {
+            "key": "k1",
+            "type": "article",
+            "title": "One",
+            "authors": [
+              "Doe, J."
+            ],
+            "year": 2020,
+            "venue": "Nature",
+            "pages": "1-9",
+            "doi": "10.1000/x"
+          },
+          {
+            "key": "k2",
+            "type": "web",
+            "title": "Two {braces} & more",
+            "url": "https://a.org/x",
+            "accessed": "2020-01-02"
+          }
+        ],
+        "children": [
+          {
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```bibtex {#bib} style=apa title=\"Works Cited\"\n@article{k1,\n  author = {Doe, J.},\n  title = {One},\n  journal = {Nature},\n  year = 2020,\n  pages = {1-9},\n  doi = {10.1000/x}\n}\n\n@online{k2,\n  title = {Two \\{braces\\} \\& more},\n  url = {https://a.org/x},\n  urldate = {2020-01-02}\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "bib"
+      }
+    ],
+    "blocks": [
+      {
+        "markdown": "```bibtex {#bib} style=apa title=\"Works Cited\"\n@article{k1,\n  author = {Doe, J.},\n  title = {One},\n  journal = {Nature},\n  year = 2020,\n  pages = {1-9},\n  doi = {10.1000/x}\n}\n\n@online{k2,\n  title = {Two \\{braces\\} \\& more},\n  url = {https://a.org/x},\n  urldate = {2020-01-02}\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "bib"
+      }
+    ],
+    "joined": "```bibtex {#bib} style=apa title=\"Works Cited\"\n@article{k1,\n  author = {Doe, J.},\n  title = {One},\n  journal = {Nature},\n  year = 2020,\n  pages = {1-9},\n  doi = {10.1000/x}\n}\n\n@online{k2,\n  title = {Two \\{braces\\} \\& more},\n  url = {https://a.org/x},\n  urldate = {2020-01-02}\n}\n```"
+  },
+  {
+    "name": "bibliography default",
+    "nodes": [
+      {
+        "id": "bib",
+        "type": "bibliography",
+        "entries": [
+          {
+            "key": "k1",
+            "type": "book",
+            "title": "One",
+            "publisher": "P",
+            "editors": [
+              "Roe, R."
+            ],
+            "month": 3,
+            "year": 1999
+          }
+        ],
+        "children": [
+          {
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[{\"key\":\"k1\",\"type\":\"book\",\"title\":\"One\",\"publisher\":\"P\",\"editors\":[\"Roe, R.\"],\"month\":3,\"year\":1999}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "blocks": [
+      {
+        "markdown": "```bibtex {#bib}\n@book{k1,\n  editor = {Roe, R.},\n  title = {One},\n  year = 1999,\n  month = 3,\n  publisher = {P}\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "bib"
+      }
+    ],
+    "joined": "```bibtex {#bib}\n@book{k1,\n  editor = {Roe, R.},\n  title = {One},\n  year = 1999,\n  month = 3,\n  publisher = {P}\n}\n```"
+  },
+  {
+    "name": "bibliography hyphen title falls back",
+    "nodes": [
+      {
+        "id": "bib",
+        "type": "bibliography",
+        "title": "Self-cited",
+        "entries": [
+          {
+            "key": "k1",
+            "type": "book",
+            "title": "One"
+          }
+        ],
+        "children": [
+          {
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"title\":\"Self-cited\",\"entries\":[{\"key\":\"k1\",\"type\":\"book\",\"title\":\"One\"}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "blocks": [
+      {
+        "markdown": "```bibtex {#bib} title=\"Self-cited\"\n@book{k1,\n  title = {One}\n}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": false,
+        "id": "bib"
+      }
+    ],
+    "joined": "```bibtex {#bib} title=\"Self-cited\"\n@book{k1,\n  title = {One}\n}\n```"
+  },
+  {
+    "name": "bibliography empty falls back",
+    "nodes": [
+      {
+        "id": "bib",
+        "type": "bibliography",
+        "entries": [],
+        "children": [
+          {
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "blocks": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "joined": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[],\"children\":[{\"text\":\"\"}]}\n```"
+  },
+  {
+    "name": "bibliography backticks",
+    "nodes": [
+      {
+        "id": "bib",
+        "type": "bibliography",
+        "entries": [
+          {
+            "key": "k1",
+            "type": "misc",
+            "title": "Has ``` fence"
+          }
+        ],
+        "children": [
+          {
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "verified": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[{\"key\":\"k1\",\"type\":\"misc\",\"title\":\"Has ``` fence\"}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "blocks": [
+      {
+        "markdown": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[{\"key\":\"k1\",\"type\":\"misc\",\"title\":\"Has ``` fence\"}],\"children\":[{\"text\":\"\"}]}\n```",
+        "joinPrevious": "\n\n",
+        "fenced": true,
+        "id": "bib"
+      }
+    ],
+    "joined": "```underleaf\n{\"id\":\"bib\",\"type\":\"bibliography\",\"entries\":[{\"key\":\"k1\",\"type\":\"misc\",\"title\":\"Has ``` fence\"}],\"children\":[{\"text\":\"\"}]}\n```"
+  },
+  {
     "name": "plain paragraph",
     "nodes": [
       {

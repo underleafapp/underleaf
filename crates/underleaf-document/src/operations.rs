@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use serde_json::{Map, Value, json};
 
 use crate::extended::{self, Extended};
+use crate::import_bibtex::{ImportBibtex, OperationDiagnostic, apply_import_bibtex, generate_import_bibtex};
 use crate::state::{DocumentState, Variable, index_elements, is_structural, node_id, remove_nested, replace_nested};
 use crate::title::{Changed, with_synced_title};
 use crate::validate::{MAX_TITLE_CHARACTERS, content_error, validate_state};
@@ -26,6 +27,7 @@ pub enum Operation {
     SetPublishing(Map<String, Value>),
     SetVariables(Vec<Variable>),
     Extended(Extended),
+    ImportBibtex(ImportBibtex),
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -86,6 +88,18 @@ fn normalize_node(mut node: Value) -> Value {
 
 /// Parses one operation against the current state, like `generateNativeDocumentOperation`.
 pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<Operation, String> {
+    generate_with_diagnostics(name, args, state).map(|(operation, _)| operation)
+}
+
+/// Like `generate`, with the observations an operation reports (only `importBibtex` has any).
+pub fn generate_with_diagnostics(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<(Operation, Vec<OperationDiagnostic>), String> {
+    if name == "importBibtex" {
+        return generate_import_bibtex(args, state).map(|(operation, diagnostics)| (Operation::ImportBibtex(operation), diagnostics));
+    }
+    generate_native(name, args, state).map(|operation| (operation, Vec::new()))
+}
+
+fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<Operation, String> {
     if let Some(result) = extended::generate(name, args, state) {
         return result.map(Operation::Extended);
     }
@@ -267,6 +281,7 @@ fn next_state(state: &DocumentState, operation: &Operation) -> Option<DocumentSt
             return Some(with_synced_title(next, Changed::FrontMatter, Some(state)));
         }
         Operation::Extended(operation) => return extended::apply(state, operation),
+        Operation::ImportBibtex(operation) => return apply_import_bibtex(state, operation),
         Operation::SetVariables(variables) => next.variables = variables.clone(),
         Operation::InsertNodes { nodes, before_id, after_id } => {
             let index = insertion_index(&next.content, before_id.as_ref(), after_id.as_ref())?;

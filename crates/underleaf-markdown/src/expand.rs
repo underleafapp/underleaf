@@ -49,15 +49,7 @@ pub enum Expanded {
     Err { error: String, operation_index: usize, failures: Vec<OperationFailure> },
 }
 
-/// 32-bit FNV-1a over UTF-16 code units, as eight hex digits.
-pub fn fingerprint(value: &str) -> String {
-    let mut hash: u32 = 0x811c_9dc5;
-    for unit in value.encode_utf16() {
-        hash ^= u32::from(unit);
-        hash = hash.wrapping_mul(0x0100_0193);
-    }
-    format!("{hash:08x}")
-}
+pub use underleaf_document::import_bibtex::fingerprint;
 
 pub fn collect_element_ids(nodes: &[Value]) -> HashSet<String> {
     let mut ids = HashSet::new();
@@ -594,8 +586,8 @@ fn native_for(working: &DocumentState, operation: &OpRequest, ids: &Ids, batch_i
         chunk_anchor = Map::new();
         chunk_anchor.insert("afterId".into(), chunk.last().unwrap()["id"].clone());
     }
-    if !parsed.bibtex_imports.is_empty() {
-        return Err("Importing BibTeX through Markdown is not available in this engine yet.".into());
+    for bibtex in &parsed.bibtex_imports {
+        operations.push(OpRequest { name: "importBibtex".into(), args: json!({ "bibtex": bibtex }).as_object().cloned().unwrap_or_default() });
     }
     if let Some(front) = &parsed.front_matter {
         let current = working.publishing.get("frontMatter").and_then(Value::as_object).cloned().unwrap_or_default();
