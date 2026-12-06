@@ -329,8 +329,18 @@ const slashFilter = (
   search: string
 ) => scoreSlashItem(itemByValue.get(item.value) ?? item, search) > 0;
 
-function rankSlashItems(search: string): SlashItem[] {
-  return allItems
+/** Blocks that only live at the top level of the page, not inside a table cell. */
+export function isTopLevelOnlyBlock(value: string): boolean {
+  return (
+    value === KEYS.table || value === KEYS.codeBlock || value === KEYS.toc ||
+    value === 'mermaid' || value === 'barchart' || value === 'plot' || value === 'drawing' ||
+    value === 'bibliography' || value === 'action_three_columns' || value === 'pagebreak' ||
+    value.startsWith('entry:')
+  );
+}
+
+function rankSlashItems(search: string, items: SlashItem[] = allItems): SlashItem[] {
+  return items
     .map((item, index) => ({ index, item, score: scoreSlashItem(item, search) }))
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)
@@ -343,6 +353,8 @@ export function SlashInputElement(
   const { editor, element } = props;
   const [search, setSearch] = React.useState('');
   const searching = search.trim().length > 0;
+  const inCell = !!editor.api.above({ at: editor.api.findPath(element) ?? undefined, match: { type: [KEYS.td, KEYS.th] } });
+  const available = inCell ? allItems.filter((item) => !isTopLevelOnlyBlock(item.value)) : allItems;
 
   const renderItem = ({ focusEditor, group, icon, keywords, label, value, onSelect }: SlashItem) => (
     <InlineComboboxItem
@@ -377,11 +389,11 @@ export function SlashInputElement(
 
           {/* A search lists the best match first; browsing keeps the groups. */}
           {searching
-            ? rankSlashItems(search).map(renderItem)
+            ? rankSlashItems(search, available).map(renderItem)
             : itemSets.map(({ group }) => (
-                <InlineComboboxGroup key={group}>
+                available.some((item) => item.group === group) && <InlineComboboxGroup key={group}>
                   <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
-                  {allItems.filter((item) => item.group === group).map(renderItem)}
+                  {available.filter((item) => item.group === group).map(renderItem)}
                 </InlineComboboxGroup>
               ))}
         </InlineComboboxContent>

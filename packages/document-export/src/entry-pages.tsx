@@ -20,6 +20,8 @@ export interface EditTextOptions {
   onEmptyBackspace?: () => void
   /** Shown in place of the text while it is not being edited (typeset math); clicking it edits the text. */
   display?: ReactNode
+  /** The field holds a plain non-negative number; anything else typed is dropped when it is saved. */
+  numeric?: boolean
 }
 
 export interface EntryEditKit {
@@ -221,6 +223,12 @@ export function formatAmount(value: number, currency: string): string {
   return `${value < 0 ? "-" : ""}${currency}${formatted}`
 }
 
+/** Keeps digits and the first decimal point of what was typed into a numeric field. */
+export function cleanNumberText(text: string): string {
+  const [whole = "", ...rest] = text.replace(/[^\d.]/g, "").split(".")
+  return rest.length ? `${whole}.${rest.join("")}` : whole
+}
+
 /** Subtotal, tax and total of an invoice's line items. */
 export function invoiceTotals(entry: Entry): { subtotal: number; tax: number; total: number; rate: number } {
   const subtotal = rows(entry.items).reduce((sum, item) => sum + parseAmount(str(item.quantity) || "1") * parseAmount(str(item.price)), 0)
@@ -307,7 +315,7 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
           <div style={{ ...between, padding: "0.2em 0.5em" }}><span style={muted}>Subtotal</span><span>{money(subtotal)}</span></div>
           {rate || kit.editing ? (
             <div data-empty-part={rate ? undefined : ""} style={{ ...between, padding: "0.2em 0.5em" }}>
-              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0" })}%)</span>
+              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0", numeric: true })}%)</span>
               <span>{money(tax)}</span>
             </div>
           ) : null}

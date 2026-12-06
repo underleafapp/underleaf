@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import type { CSSProperties } from 'react';
-import type { EditPath, EditTextOptions, EntryEditKit } from '@underleaf/document-export/entry-pages';
+import { cleanNumberText, type EditPath, type EditTextOptions, type EntryEditKit } from '@underleaf/document-export/entry-pages';
 import { toast } from 'sonner';
 import { Plus, XIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,9 @@ let pendingFocus: string | null = null;
 
 /** Events the editor listens for on its root; a field keeps them to itself. */
 const ISOLATED_EVENTS = ['beforeinput', 'input', 'keyup', 'keypress', 'paste', 'copy', 'cut', 'drop', 'dragstart', 'compositionstart', 'compositionupdate', 'compositionend', 'mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown'] as const;
+
+/** onMouseDown for a button on the page: a click leaves the caret where it was, so Cmd+Z still reaches the editor. */
+export const keepEditorFocus = (event: React.MouseEvent) => event.preventDefault();
 
 export interface EditableTextProps extends EditTextOptions {
   /** Unique on the page, used to put the caret back in a field that was just added. */
@@ -239,7 +242,7 @@ export function createEditKit({ id, read, readOnly, write, revealed }: { id: str
         value={value}
         readOnly={readOnly}
         {...options}
-        onCommit={(text) => store(path, () => text)}
+        onCommit={(text) => store(path, () => (options?.numeric ? cleanNumberText(text) : text))}
       />
     ),
     image: (path, value, { label, style }) => {
