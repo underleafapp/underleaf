@@ -2,9 +2,12 @@
 //! those tools up from the app. Each request is one process: the prompt goes in on stdin and its output
 //! stream comes back as editor events.
 
+pub mod acp;
 pub mod commands;
 pub mod events;
+pub mod host;
 pub mod models;
+pub mod process;
 pub mod setup;
 
 use serde::Serialize;
