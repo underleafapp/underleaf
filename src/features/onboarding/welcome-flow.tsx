@@ -117,8 +117,8 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
   return (
     <main className="relative flex h-screen cursor-default select-none flex-col items-center overflow-hidden px-10 pb-7 pt-14 text-foreground">
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
-      <Pip pose={last && index > 0 ? 'happy' : pose} look={lookAt} className="h-[132px] w-[132px] shrink-0" />
-      <div className="mt-3 flex min-h-0 w-full flex-1 flex-col items-center">
+      <Pip pose={last && index > 0 ? 'happy' : pose} look={lookAt} className={cn('shrink-0 transition-all', step === 'agents' ? 'h-[84px] w-[84px]' : 'h-[132px] w-[132px]')} />
+      <div className="mt-3 flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto pb-2">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={step}
