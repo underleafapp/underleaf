@@ -2525,5 +2525,4405 @@
       "error": "Equation nodes require a string texExpression",
       "failedIndex": 0
     }
+  },
+  {
+    "name": "setText",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setText",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            0
+          ],
+          "text": "Bye "
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Bye "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "21170d03ef04e586eaba1e9d290711fd67e947502d9ffc094857fe382480105a",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Bye \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "setText missing leaf",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setText",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            9
+          ],
+          "text": "x"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The text leaf was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "setTextMarks sets and clears",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setTextMarks",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            1
+          ],
+          "marks": {
+            "bold": false,
+            "italic": true,
+            "color": "#f00"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "italic": true,
+                "color": "#f00"
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "5dc7c5edc87a819f906d0c77e2d5ac3b7684192008ea55935e5e585e68acba30",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hello \"},{\"color\":\"#f00\",\"italic\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "setTextMarks unsupported",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setTextMarks",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            1
+          ],
+          "marks": {
+            "shiny": true
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A mark name is not supported by the native editor",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "wrap text in link",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            2
+          ],
+          "start": 1,
+          "end": 6,
+          "linkId": "L",
+          "url": "https://example.com",
+          "target": "_blank"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " "
+              },
+              {
+                "id": "L",
+                "type": "a",
+                "children": [
+                  {
+                    "text": "world"
+                  }
+                ],
+                "url": "https://example.com",
+                "target": "_blank"
+              },
+              {
+                "text": " 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "58bf1445dc50587d0d168532b0f464f6073aab6676a2b6fc68e602789ad7335a",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hello \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" \"},{\"children\":[{\"text\":\"world\"}],\"id\":\"L\",\"target\":\"_blank\",\"type\":\"a\",\"url\":\"https://example.com\"},{\"text\":\" 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "wrap text in link after emoji",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            2
+          ],
+          "start": 7,
+          "end": 9,
+          "linkId": "L",
+          "url": "mailto:a@b.c"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world "
+              },
+              {
+                "id": "L",
+                "type": "a",
+                "children": [
+                  {
+                    "text": "😀"
+                  }
+                ],
+                "url": "mailto:a@b.c"
+              },
+              {
+                "text": " end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "ce064667f7d1961371a7f7228736714edecd976880e0c15dd9188975adbe0490",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hello \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world \"},{\"children\":[{\"text\":\"😀\"}],\"id\":\"L\",\"type\":\"a\",\"url\":\"mailto:a@b.c\"},{\"text\":\" end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "wrap whole leaf",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            0
+          ],
+          "start": 0,
+          "end": 6,
+          "linkId": "L",
+          "url": "https://e.com"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "id": "L",
+                "type": "a",
+                "children": [
+                  {
+                    "text": "Hello "
+                  }
+                ],
+                "url": "https://e.com"
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "a4b864203add41c41221b2f337ba0d33815250a5a036e16098fbb196f02286c1",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"text\":\"Hello \"}],\"id\":\"L\",\"type\":\"a\",\"url\":\"https://e.com\"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "wrap unsafe url",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            0
+          ],
+          "start": 0,
+          "end": 2,
+          "linkId": "L",
+          "url": "javascript:alert(1)"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The link URL must use a safe web or mail link",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "wrap bad range",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            0
+          ],
+          "start": 3,
+          "end": 99,
+          "linkId": "L",
+          "url": "https://e.com"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The link selection must be a non-empty range within the text leaf",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "wrap then unwrap",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "wrapTextInLink",
+        "args": {
+          "nodeId": "m",
+          "path": [
+            0
+          ],
+          "start": 0,
+          "end": 3,
+          "linkId": "L",
+          "url": "https://e.com"
+        }
+      },
+      {
+        "name": "unwrapLink",
+        "args": {
+          "linkId": "L"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hel"
+              },
+              {
+                "text": "lo "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "43a0e9ff6a01ab680cc4ab43ba385561e717d7ff4a3fbc2d0b479f7b68ba330c",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hel\"},{\"text\":\"lo \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "unwrap missing",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "unwrapLink",
+        "args": {
+          "linkId": "zz"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The link element was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "set paragraph align",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "m",
+          "properties": {
+            "align": "center",
+            "indent": 2
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ],
+            "align": "center",
+            "indent": 2
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "d6b3e9eb82a3f47638d8d9aec21a0fff9750cebb71bd325996b9ac6f81d8d2b8",
+      "canonical": "{\"content\":[{\"align\":\"center\",\"children\":[{\"text\":\"Hello \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"indent\":2,\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "set bad align",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "m",
+          "properties": {
+            "align": "diagonal"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property value is invalid for the native editor",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "unset and set same",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "m",
+          "properties": {
+            "align": "left"
+          },
+          "unset": [
+            "align"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property cannot be set and unset in the same operation",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "image width and crop",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "i",
+          "properties": {
+            "width": "50%",
+            "alt": "A",
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "width": 0.5,
+              "height": 0.5
+            }
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png",
+            "width": "50%",
+            "alt": "A",
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "width": 0.5,
+              "height": 0.5
+            }
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "info"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "0bb50ed812a0704067c8e7b4cbcbe7a7b628be37530ca98512f958c71dba1de4",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hello \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"alt\":\"A\",\"children\":[{\"text\":\"\"}],\"crop\":{\"height\":0.5,\"width\":0.5,\"x\":0,\"y\":0},\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\",\"width\":\"50%\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"type\":\"callout\",\"variant\":\"info\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "image bad crop",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "i",
+          "properties": {
+            "crop": {
+              "x": 0.8,
+              "y": 0,
+              "width": 0.5,
+              "height": 0.5
+            }
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property value is invalid for the native editor",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "image unsafe url",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "i",
+          "properties": {
+            "url": "data:text/html,x"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property value is invalid for the native editor",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "callout variant",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "k",
+          "properties": {
+            "variant": "warning",
+            "title": "Heads up"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "m",
+            "type": "p",
+            "children": [
+              {
+                "text": "Hello "
+              },
+              {
+                "text": "bold",
+                "bold": true
+              },
+              {
+                "text": " world 😀 end"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "https://x/y.png"
+          },
+          {
+            "id": "k",
+            "type": "callout",
+            "children": [
+              {
+                "id": "kp",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ],
+            "variant": "warning",
+            "title": "Heads up"
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "34fb9dcc724428381594f883506348ae4096707a830984a59bb841ae9c3603b6",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"Hello \"},{\"bold\":true,\"text\":\"bold\"},{\"text\":\" world 😀 end\"}],\"id\":\"m\",\"type\":\"p\"},{\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"https://x/y.png\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"kp\",\"type\":\"p\"}],\"id\":\"k\",\"title\":\"Heads up\",\"type\":\"callout\",\"variant\":\"warning\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "callout bad variant",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "k",
+          "properties": {
+            "variant": "loud"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property value is invalid for the native editor",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "unknown property",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "m",
+          "properties": {
+            "flavour": 1
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A property is not supported for p",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "nothing to set",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "m",
+          "type": "p",
+          "children": [
+            {
+              "text": "Hello "
+            },
+            {
+              "text": "bold",
+              "bold": true
+            },
+            {
+              "text": " world 😀 end"
+            }
+          ]
+        },
+        {
+          "id": "i",
+          "type": "img",
+          "url": "https://x/y.png",
+          "children": [
+            {
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "k",
+          "type": "callout",
+          "variant": "info",
+          "children": [
+            {
+              "id": "kp",
+              "type": "p",
+              "children": [
+                {
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setElementProperties",
+        "args": {
+          "nodeId": "m"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Provide at least one property to set or unset",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "set cell content",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setTableCellContent",
+        "args": {
+          "tableId": "t",
+          "rowIndex": 1,
+          "cellIndex": 0,
+          "content": [
+            {
+              "id": "n",
+              "type": "p",
+              "children": [
+                {
+                  "text": "new"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "t",
+            "type": "table",
+            "children": [
+              {
+                "id": "r1",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c11",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c11p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "a"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c12",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c12p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "r2",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c21",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "n",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "new"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c22",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c22p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "1e9bb4f4b4d63f98cd226cfb84147a1412a582b07aaaa07f83dc973f094a12c9",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"children\":[{\"children\":[{\"text\":\"a\"}],\"id\":\"c11p\",\"type\":\"p\"}],\"id\":\"c11\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"b\"}],\"id\":\"c12p\",\"type\":\"p\"}],\"id\":\"c12\",\"type\":\"td\"}],\"id\":\"r1\",\"type\":\"tr\"},{\"children\":[{\"children\":[{\"children\":[{\"text\":\"new\"}],\"id\":\"n\",\"type\":\"p\"}],\"id\":\"c21\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"d\"}],\"id\":\"c22p\",\"type\":\"p\"}],\"id\":\"c22\",\"type\":\"td\"}],\"id\":\"r2\",\"type\":\"tr\"}],\"id\":\"t\",\"type\":\"table\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "set cell content missing",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setTableCellContent",
+        "args": {
+          "tableId": "t",
+          "rowIndex": 5,
+          "cellIndex": 0,
+          "content": []
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The table cell was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "insert row",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertTableRow",
+        "args": {
+          "tableId": "t",
+          "index": 1,
+          "row": {
+            "id": "r3",
+            "type": "tr",
+            "children": [
+              {
+                "id": "c31",
+                "type": "td",
+                "children": [
+                  {
+                    "id": "c31p",
+                    "type": "p",
+                    "children": [
+                      {
+                        "text": "e"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "c32",
+                "type": "td",
+                "children": [
+                  {
+                    "id": "c32p",
+                    "type": "p",
+                    "children": [
+                      {
+                        "text": "f"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "t",
+            "type": "table",
+            "children": [
+              {
+                "id": "r1",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c11",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c11p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "a"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c12",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c12p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "r3",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c31",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c31p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "e"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c32",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c32p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "f"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "r2",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c21",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c21p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "c"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c22",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c22p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "f18785110bf2f2fa12e6efce2159495f9b47b32972782d3519d02e1e98c44aa3",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"children\":[{\"children\":[{\"text\":\"a\"}],\"id\":\"c11p\",\"type\":\"p\"}],\"id\":\"c11\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"b\"}],\"id\":\"c12p\",\"type\":\"p\"}],\"id\":\"c12\",\"type\":\"td\"}],\"id\":\"r1\",\"type\":\"tr\"},{\"children\":[{\"children\":[{\"children\":[{\"text\":\"e\"}],\"id\":\"c31p\",\"type\":\"p\"}],\"id\":\"c31\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"f\"}],\"id\":\"c32p\",\"type\":\"p\"}],\"id\":\"c32\",\"type\":\"td\"}],\"id\":\"r3\",\"type\":\"tr\"},{\"children\":[{\"children\":[{\"children\":[{\"text\":\"c\"}],\"id\":\"c21p\",\"type\":\"p\"}],\"id\":\"c21\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"d\"}],\"id\":\"c22p\",\"type\":\"p\"}],\"id\":\"c22\",\"type\":\"td\"}],\"id\":\"r2\",\"type\":\"tr\"}],\"id\":\"t\",\"type\":\"table\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "insert row wrong width",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertTableRow",
+        "args": {
+          "tableId": "t",
+          "index": 0,
+          "row": {
+            "id": "r3",
+            "type": "tr",
+            "children": [
+              {
+                "id": "c31",
+                "type": "td",
+                "children": [
+                  {
+                    "id": "c31p",
+                    "type": "p",
+                    "children": [
+                      {
+                        "text": "e"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The inserted row must match the table's current cell count and structure",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "insert row merged cells",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ],
+                  "colSpan": 2
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertTableRow",
+        "args": {
+          "tableId": "t",
+          "index": 0,
+          "row": {
+            "id": "r3",
+            "type": "tr",
+            "children": [
+              {
+                "id": "c31",
+                "type": "td",
+                "children": [
+                  {
+                    "id": "c31p",
+                    "type": "p",
+                    "children": [
+                      {
+                        "text": "e"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "c32",
+                "type": "td",
+                "children": [
+                  {
+                    "id": "c32p",
+                    "type": "p",
+                    "children": [
+                      {
+                        "text": "f"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Row edits for tables with merged cells are not supported",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove row",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeTableRow",
+        "args": {
+          "tableId": "t",
+          "rowId": "r1"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "t",
+            "type": "table",
+            "children": [
+              {
+                "id": "r2",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c21",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c21p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "c"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c22",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c22p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "e91375d1ca8dd05ac478b86d3bd22d766c371cf61192d90ea5f2ff1f6f0a3cf1",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"children\":[{\"children\":[{\"text\":\"c\"}],\"id\":\"c21p\",\"type\":\"p\"}],\"id\":\"c21\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"d\"}],\"id\":\"c22p\",\"type\":\"p\"}],\"id\":\"c22\",\"type\":\"td\"}],\"id\":\"r2\",\"type\":\"tr\"}],\"id\":\"t\",\"type\":\"table\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "remove row missing",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeTableRow",
+        "args": {
+          "tableId": "t",
+          "rowId": "zz"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The table row was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "insert column",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertTableColumn",
+        "args": {
+          "tableId": "t",
+          "index": 1,
+          "cells": [
+            {
+              "id": "n1",
+              "type": "td",
+              "children": [
+                {
+                  "id": "n1p",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "x"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "n2",
+              "type": "td",
+              "children": [
+                {
+                  "id": "n2p",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "y"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "t",
+            "type": "table",
+            "children": [
+              {
+                "id": "r1",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c11",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c11p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "a"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "n1",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "n1p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "x"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c12",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c12p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "r2",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c21",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c21p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "c"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "n2",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "n2p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "y"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "c22",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c22p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "3a03ebf6f4a0006b269fc0731df6c28ce224a0d999611c5594455dd3f26bcad5",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"children\":[{\"children\":[{\"text\":\"a\"}],\"id\":\"c11p\",\"type\":\"p\"}],\"id\":\"c11\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"x\"}],\"id\":\"n1p\",\"type\":\"p\"}],\"id\":\"n1\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"b\"}],\"id\":\"c12p\",\"type\":\"p\"}],\"id\":\"c12\",\"type\":\"td\"}],\"id\":\"r1\",\"type\":\"tr\"},{\"children\":[{\"children\":[{\"children\":[{\"text\":\"c\"}],\"id\":\"c21p\",\"type\":\"p\"}],\"id\":\"c21\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"y\"}],\"id\":\"n2p\",\"type\":\"p\"}],\"id\":\"n2\",\"type\":\"td\"},{\"children\":[{\"children\":[{\"text\":\"d\"}],\"id\":\"c22p\",\"type\":\"p\"}],\"id\":\"c22\",\"type\":\"td\"}],\"id\":\"r2\",\"type\":\"tr\"}],\"id\":\"t\",\"type\":\"table\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "insert column wrong count",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertTableColumn",
+        "args": {
+          "tableId": "t",
+          "index": 1,
+          "cells": [
+            {
+              "id": "n1",
+              "type": "td",
+              "children": [
+                {
+                  "id": "n1p",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "x"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A new column requires one cell for every structurally consistent table row",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove column",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeTableColumn",
+        "args": {
+          "tableId": "t",
+          "index": 0
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "t",
+            "type": "table",
+            "children": [
+              {
+                "id": "r1",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c12",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c12p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "r2",
+                "type": "tr",
+                "children": [
+                  {
+                    "id": "c22",
+                    "type": "td",
+                    "children": [
+                      {
+                        "id": "c22p",
+                        "type": "p",
+                        "children": [
+                          {
+                            "text": "d"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "c8169059765a08aad799e7b1f1b840ec4d13dcd16dd84787565e544170c24658",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"children\":[{\"children\":[{\"text\":\"b\"}],\"id\":\"c12p\",\"type\":\"p\"}],\"id\":\"c12\",\"type\":\"td\"}],\"id\":\"r1\",\"type\":\"tr\"},{\"children\":[{\"children\":[{\"children\":[{\"text\":\"d\"}],\"id\":\"c22p\",\"type\":\"p\"}],\"id\":\"c22\",\"type\":\"td\"}],\"id\":\"r2\",\"type\":\"tr\"}],\"id\":\"t\",\"type\":\"table\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "remove column out of range",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeTableColumn",
+        "args": {
+          "tableId": "t",
+          "index": 2
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "The table column was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove column merged",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r1",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c11",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c11p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ],
+                  "colSpan": 2
+                },
+                {
+                  "id": "c12",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c12p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "b"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "r2",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c21",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c21p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "c"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "c22",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "c22p",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "d"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeTableColumn",
+        "args": {
+          "tableId": "t",
+          "index": 0
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Column edits for tables with merged cells are not supported",
+      "failedIndex": 0
+    }
   }
 ]

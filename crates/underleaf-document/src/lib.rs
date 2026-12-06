@@ -6,6 +6,7 @@
 //! and identity and leaves block-specific data to the converters that read it.
 
 pub mod canonical;
+pub mod extended;
 pub mod operations;
 pub mod state;
 pub mod title;

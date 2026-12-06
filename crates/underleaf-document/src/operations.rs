@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
+use crate::extended::{self, Extended};
 use crate::state::{DocumentState, Variable, index_elements, is_structural, node_id, remove_nested, replace_nested};
 use crate::title::{Changed, with_synced_title};
 use crate::validate::{MAX_TITLE_CHARACTERS, content_error, validate_state};
@@ -24,6 +25,7 @@ pub enum Operation {
     SetTitle(String),
     SetPublishing(Map<String, Value>),
     SetVariables(Vec<Variable>),
+    Extended(Extended),
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -84,6 +86,9 @@ fn normalize_node(mut node: Value) -> Value {
 
 /// Parses one operation against the current state, like `generateNativeDocumentOperation`.
 pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) -> Result<Operation, String> {
+    if let Some(result) = extended::generate(name, args, state) {
+        return result.map(Operation::Extended);
+    }
     match name {
         "replaceDocumentState" => {
             let state: DocumentState = serde_json::from_value(args.get("state").cloned().unwrap_or(Value::Null)).map_err(|e| format!("Invalid V2 document state: {e}"))?;
@@ -234,6 +239,7 @@ fn next_state(state: &DocumentState, operation: &Operation) -> Option<DocumentSt
             next.publishing = publishing.clone();
             return Some(with_synced_title(next, Changed::FrontMatter, Some(state)));
         }
+        Operation::Extended(operation) => return extended::apply(state, operation),
         Operation::SetVariables(variables) => next.variables = variables.clone(),
         Operation::InsertNodes { nodes, before_id, after_id } => {
             let index = insertion_index(&next.content, before_id.as_ref(), after_id.as_ref())?;
