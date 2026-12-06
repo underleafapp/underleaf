@@ -1,7 +1,145 @@
-//! Actions that need more than the document services (history, assets, templates, imports, rendering, jobs).
+//! Actions beyond the document services: rendering, jobs and artifacts.
+
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+use underleaf_render::{engine_version, filename_stem, page_spill_diagnostics, render, zip_pages, Format};
+use underleaf_service::contracts::AgentError;
+use underleaf_store::io::{write_atomic, WriteOptions};
 
 use crate::actions::ActionDef;
+use crate::input::{opt, req, with_default, Ty, TARGET};
+use crate::jobs::{state_directory, Artifact, Jobs};
+use crate::runtime::Runtime;
+
+type Input = Map<String, Value>;
+
+const PRINT_ENGINE_VERSION: &str = "underleaf-typst/v1";
+const READ: &str = "underleaf_read";
+const JOB: &str = "underleaf_job";
+const ARTIFACT: &str = "underleaf_artifact";
+
+fn jobs() -> Jobs {
+    Jobs::new(state_directory())
+}
+
+fn string(input: &Input, key: &str) -> String {
+    input.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn write_to_project(rt: &Runtime, destination: &str, bytes: &[u8], overwrite: bool) -> Result<String, AgentError> {
+    let file = rt.repository.resolve(destination, true)?;
+    if !overwrite && file.exists() {
+        return Err(AgentError::new("ALREADY_EXISTS", "The destination already exists; pass overwrite: true to replace it."));
+    }
+    write_atomic(&file, bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("The artifact could not be saved: {e}")))?;
+    Ok(rt.relative(&file))
+}
+
+fn render_action(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let path = string(&input, "target_path");
+    let snapshot = rt.capture(&path)?;
+    let file = rt.resolve(&path)?;
+    let directory = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let format = string(&input, "format");
+    let pages: Vec<u32> = match input.get("pages").and_then(Value::as_array) {
+        Some(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                match item.as_u64().filter(|n| *n >= 1 && *n <= u32::MAX as u64) {
+                    Some(n) if !out.contains(&(n as u32)) => out.push(n as u32),
+                    Some(_) => return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (pages: Page numbers must be unique).")),
+                    None => return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (pages: expected positive integers).")),
+                }
+            }
+            out
+        }
+        None => vec![],
+    };
+    let ppi = input.get("ppi").and_then(Value::as_f64).unwrap_or(144.0);
+    let wanted = if format == "png" { Format::Png { pages, ppi } } else { Format::Pdf };
+    let rendered = render(&snapshot.document, &directory, &rt.root, &wanted).map_err(|e| AgentError::new(e.code, e.message))?;
+    let mut diagnostics = rendered.diagnostics.clone();
+    diagnostics.extend(page_spill_diagnostics(&snapshot.document, rendered.page_count));
+    let stem = filename_stem(&snapshot.document.title);
+    let artifact = if let Some(pdf) = rendered.pdf {
+        Artifact { file_name: format!("{stem}.pdf"), mime_type: "application/pdf".into(), bytes: pdf }
+    } else if rendered.pages.len() == 1 {
+        let page = &rendered.pages[0];
+        Artifact { file_name: format!("{stem}-page-{:03}.png", page.page_number), mime_type: "image/png".into(), bytes: page.png.clone() }
+    } else {
+        let files: Vec<(String, Vec<u8>)> = rendered.pages.iter().map(|p| (format!("{stem}-page-{:03}.png", p.page_number), p.png.clone())).collect();
+        let bytes = zip_pages(&files).map_err(|e| AgentError::new(e.code, e.message))?;
+        Artifact { file_name: format!("{stem}-pages.zip"), mime_type: "application/zip".into(), bytes }
+    };
+    let provenance = json!({
+        "documentId": snapshot.document.id,
+        "revision": snapshot.revision,
+        "rendererVersion": format!("underleaf-export/v1; {PRINT_ENGINE_VERSION}; {}", engine_version()),
+        "assets": [],
+        "templateVersion": PRINT_ENGINE_VERSION,
+    });
+    let byte_length = artifact.bytes.len();
+    let bytes = artifact.bytes.clone();
+    let job = jobs().finish(artifact, diagnostics, provenance)?;
+    let Some(out) = input.get("out").and_then(Value::as_str) else { return Ok(job) };
+    let first = job["artifacts"][0].clone();
+    let saved = write_to_project(rt, out, &bytes, true)?;
+    let mut result = json!({ "jobId": job["jobId"], "status": job["status"], "diagnostics": job["diagnostics"], "path": saved, "byteLength": byte_length });
+    let _ = first;
+    result["byteLength"] = json!(byte_length);
+    Ok(result)
+}
 
 pub fn actions() -> Vec<ActionDef> {
-    vec![]
+    let job_id = || req("jobId", Ty::Str { min: 1, max: 256 });
+    vec![
+        ActionDef {
+            tool: "underleaf_render",
+            name: "",
+            fields: vec![
+                req("target", TARGET),
+                opt("operationId", Ty::Str { min: 1, max: 128 }),
+                req("format", Ty::Enum(&["pdf", "png"])),
+                opt("out", Ty::Str { min: 1, max: 4096 }),
+                opt("options", Ty::Obj),
+                opt("pages", Ty::Arr { max: 100 }),
+                opt("ppi", Ty::Int { min: 72, max: 600 }),
+            ],
+            resolve_revision: false,
+            run: |rt, mut input| {
+                let path = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string();
+                input.insert("target_path".into(), json!(path));
+                render_action(rt, input)
+            },
+        },
+        ActionDef { tool: READ, name: "job_status", fields: vec![job_id()], resolve_revision: false, run: |_, i| jobs().status(&string(&i, "jobId")) },
+        ActionDef {
+            tool: READ,
+            name: "job_wait",
+            fields: vec![job_id(), with_default("timeoutMs", Ty::Int { min: 1, max: 600_000 }, json!(60_000))],
+            resolve_revision: false,
+            run: |_, i| jobs().wait(&string(&i, "jobId")),
+        },
+        ActionDef { tool: JOB, name: "cancel", fields: vec![job_id()], resolve_revision: false, run: |_, i| jobs().cancel(&string(&i, "jobId")) },
+        ActionDef {
+            tool: READ,
+            name: "artifact_read",
+            fields: vec![req("artifactId", Ty::Str { min: 1, max: 256 })],
+            resolve_revision: false,
+            run: |_, i| jobs().artifact(&string(&i, "artifactId")).map(|(metadata, _)| metadata),
+        },
+        ActionDef {
+            tool: ARTIFACT,
+            name: "export",
+            fields: vec![req("artifactId", Ty::Str { min: 1, max: 256 }), req("destinationPath", Ty::Str { min: 1, max: 4096 }), with_default("overwrite", Ty::Bool, json!(false))],
+            resolve_revision: false,
+            run: |rt, i| {
+                let (metadata, bytes) = jobs().artifact(&string(&i, "artifactId"))?;
+                let overwrite = i.get("overwrite").and_then(Value::as_bool).unwrap_or(false);
+                let path = write_to_project(rt, &string(&i, "destinationPath"), &bytes, overwrite)?;
+                Ok(json!({ "path": path, "byteLength": bytes.len(), "sha256": metadata["sha256"], "artifactId": metadata["id"] }))
+            },
+        },
+    ]
 }
