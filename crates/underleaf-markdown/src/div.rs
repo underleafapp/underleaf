@@ -1,8 +1,10 @@
 //! Pandoc fenced divs (`underleaf-md-div.ts`):
 //!
-//!     ::: {.theorem #thm-main title="Main result"}
-//!     Body blocks…
-//!     :::
+//! ```text
+//! ::: {.theorem #thm-main title="Main result"}
+//! Body blocks…
+//! :::
+//! ```
 //!
 //! The class names the block: a theorem kind, `.callout`, `.columns` or `.column`.
 //! `#id` names it and `key="…"` values are JSON strings. Anything else inside the
