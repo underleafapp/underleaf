@@ -3,8 +3,10 @@
 //! file bridge: the file stays the stored copy, edits are saved through here, and outside writes
 //! (agents, git, other editors) are merged into what the editor shows.
 
+pub mod versions;
 pub mod library;
 pub mod merge;
+pub mod telemetry;
 
 use serde_json::{json, Value};
 use time::OffsetDateTime;

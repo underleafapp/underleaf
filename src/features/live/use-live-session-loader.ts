@@ -5,7 +5,7 @@ import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { logger } from "@/lib/client-logger"
 import { desktopApp } from "@/lib/desktop-app"
-import { baseDigests, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
+import { baseDigests, desktopPaths, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
 /**
  * Hydrate the editor from a local-file session room. The file on disk stays
@@ -30,6 +30,7 @@ export function useLiveSessionLoader(sessionId: string | undefined, initialConte
         initialContentRef.current = document.content as unknown as Value
         const store = useDocumentStore.getState()
         store.setDocumentIdentity(document.id, document.createdAt)
+        if (desktop) desktopPaths.set(document.id, desktopSessionPath(sessionId))
         useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables, cloudVersion: version })
         store.markSaved()
         store.setIsLoaded(true)

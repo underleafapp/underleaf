@@ -20,3 +20,6 @@ export function desktopSessionPath(sessionId: string): string {
 
 /** The file digest the page last saved or opened, per session: the base an outside change is merged against. */
 export const baseDigests = new Map<string, string>()
+
+/** The file each open document id is stored in, for the features that know a document only by its id (version history). */
+export const desktopPaths = new Map<string, string>()

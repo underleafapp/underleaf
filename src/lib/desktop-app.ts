@@ -46,6 +46,12 @@ export interface DesktopApp {
     open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
     save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
     close(path: string): Promise<void>
+    /** The file's version history, newest first: a page older than `before`. */
+    versions(path: string, before?: string, limit?: number): Promise<unknown>
+    version(path: string, version: number): Promise<unknown>
+    checkpoint(path: string, label: string): Promise<void>
+    /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
+    upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */
     onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
   }

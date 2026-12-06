@@ -84,3 +84,26 @@ fn both_sides_changing_one_block_keeps_the_editors() {
     assert_eq!(saved.kept_editor_blocks, vec!["a".to_string()]);
     assert_eq!(saved.merged.unwrap()["content"][0]["children"][0]["text"], "mine 2");
 }
+
+#[test]
+fn versions_list_read_and_checkpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), vec![block("a", "one")]);
+    let editor = Editor::new(dir.path());
+    let opened = editor.open("d.underleaf").unwrap();
+    let state = |text: &str| json!({ "content": [block("a", text)], "title": "T", "publishing": opened.document["publishing"], "variables": opened.document["variables"] });
+    let saved = editor.save("d.underleaf", &state("two"), &opened.file_digest).unwrap();
+    assert!(saved.written);
+    editor.checkpoint("d.underleaf", "Before restore").unwrap();
+    let list = editor.versions("d.underleaf", None, 50).unwrap();
+    let versions = list["versions"].as_array().unwrap();
+    assert!(versions.len() >= 2, "{list}");
+    assert_eq!(versions[0]["summary"], "Before restore");
+    assert_eq!(versions[0]["actor"]["type"], "user");
+    assert_eq!(list["currentVersion"], versions[0]["version"]);
+    let oldest = versions.last().unwrap()["version"].as_u64().unwrap();
+    let read = editor.version("d.underleaf", oldest).unwrap();
+    assert_eq!(read["document"]["content"][0]["children"][0]["text"], "one");
+    let page = editor.versions("d.underleaf", Some(versions[0]["version"].as_u64().unwrap()), 1).unwrap();
+    assert_eq!(page["versions"].as_array().unwrap().len(), 1);
+}
