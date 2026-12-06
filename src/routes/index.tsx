@@ -52,7 +52,7 @@ function Landing() {
       <LandingNav />
       <InstallDialog />
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-[90rem] px-4 sm:px-6 mx-auto pb-24">
+      <main className="relative z-10 flex flex-col items-center w-full max-w-[90rem] px-4 sm:px-6 mx-auto space-y-24 md:space-y-40 pb-24">
         <LandingHero scene={<HeroScene />}>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <StartCta />
