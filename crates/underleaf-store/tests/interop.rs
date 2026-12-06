@@ -43,3 +43,12 @@ fn reads_and_extends_history_written_by_typescript() {
     assert_eq!(record_version(&file, &newer).unwrap().version, 4);
     assert_eq!(list_versions(&file).unwrap().len(), 4);
 }
+
+#[test]
+fn unpacks_a_uleaf_packed_by_typescript() {
+    let bytes = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/paper.uleaf")).unwrap();
+    let imported = underleaf_store::uleaf::unpack_uleaf(&bytes).unwrap();
+    assert!(!imported.document.title.is_empty());
+    assert!(!imported.document.content.is_empty());
+    assert_eq!(imported.assets.get("figure.png").map(Vec::as_slice), Some(&[137u8, 80, 78, 71, 1, 2, 3][..]));
+}

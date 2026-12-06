@@ -5,6 +5,7 @@
 
 pub mod history;
 pub mod io;
+pub mod uleaf;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

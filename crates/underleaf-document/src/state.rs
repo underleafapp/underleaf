@@ -84,3 +84,50 @@ pub fn remove_nested(nodes: &mut Vec<Value>, removed: &std::collections::HashSet
         }
     }
 }
+
+pub const CURRENT_DOCUMENT_VERSION: u64 = 2;
+pub const CURRENT_SCHEMA_REVISION: u64 = 2;
+
+/// The persisted document: what a `.underleaf` file holds (`UNDERLEAF_DOCUMENT_SCHEMA`).
+/// Field order is the schema's, so serialising matches the TypeScript output.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnderleafDocument {
+    pub version: u64,
+    pub schema_revision: u64,
+    pub id: String,
+    pub title: String,
+    pub content: Vec<Value>,
+    #[serde(default)]
+    pub variables: Vec<Variable>,
+    #[serde(default)]
+    pub publishing: Map<String, Value>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl UnderleafDocument {
+    pub fn state(&self) -> DocumentState {
+        DocumentState { content: self.content.clone(), title: self.title.clone(), publishing: self.publishing.clone(), variables: self.variables.clone() }
+    }
+
+    /// Parses and validates untrusted JSON; the error is the first problem, in the TypeScript wording where one exists.
+    pub fn parse(value: Value) -> Result<UnderleafDocument, String> {
+        let document: UnderleafDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        if document.version != CURRENT_DOCUMENT_VERSION || document.schema_revision != CURRENT_SCHEMA_REVISION {
+            return Err("Unsupported document version".into());
+        }
+        if document.id.is_empty() {
+            return Err("Document id is required".into());
+        }
+        crate::validate::validate_state(&document.state())?;
+        Ok(document)
+    }
+
+    /// The bytes written to disk: two-space JSON and a final newline.
+    pub fn to_file_bytes(&self) -> Vec<u8> {
+        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        text.push('\n');
+        text.into_bytes()
+    }
+}
