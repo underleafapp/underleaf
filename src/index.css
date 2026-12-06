@@ -895,6 +895,8 @@ html.mac-app.launcher-window body {
    menus keep their own opaque fills. The launcher's own rules come first. */
 html.mac-app.window-translucent,
 html.mac-app.window-translucent body,
-html.mac-app.window-translucent .bg-desk {
+html.mac-app.window-translucent .bg-desk,
+html.mac-app.window-translucent [data-app-root],
+html.mac-app.launcher-window [data-app-root] {
   background-color: transparent;
 }

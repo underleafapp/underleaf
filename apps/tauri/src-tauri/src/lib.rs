@@ -98,6 +98,15 @@ fn bridge_script() -> String {
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
   Object.defineProperty(window, "__underleafUpdateReady", {{ value: (version) => listeners.forEach((l) => l(version)) }})
+  // Empty space marked data-app-drag moves the window like a title bar (WebKit has no app regions);
+  // a double click zooms the editor window, as a title bar does. Controls and popovers opt out.
+  const interactive = "button, a, input, textarea, select, label, summary, [contenteditable=''], [contenteditable='true'], [role='button'], [role='menuitem'], [role='tab'], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-no-drag]"
+  document.addEventListener("mousedown", (event) => {{
+    if (event.button !== 0 || event.defaultPrevented || !(event.target instanceof Element)) return
+    if (!event.target.closest("[data-app-drag]") || event.target.closest(interactive)) return
+    if (event.detail === 2) {{ if (location.pathname !== "/") invoke("plugin:window|toggle_maximize").catch(() => {{}}) }}
+    else invoke("plugin:window|start_dragging").catch(() => {{}})
+  }}, true)
   // The title is hidden on macOS but names the window in the Dock, taskbar and Window menu.
   let last
   const sync = () => {{

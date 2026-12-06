@@ -38,8 +38,8 @@ function Preview({ dark, material, split }: { dark?: boolean; material?: WindowM
     const translucent = material === 'translucent';
     return (
       <div className="relative h-full overflow-hidden rounded-[7px] bg-gradient-to-br from-sky-300 via-violet-300 to-rose-300">
-        <div className={cn('absolute inset-2 flex overflow-hidden rounded-md shadow-md', translucent ? 'bg-background/55 backdrop-blur-md' : 'bg-desk')}>
-          <div className={cn('w-1/3', translucent ? 'bg-transparent' : 'bg-desk')} />
+        <div className={cn('absolute inset-2 flex overflow-hidden rounded-md shadow-md', translucent ? 'bg-background/55 backdrop-blur-md' : 'bg-[var(--desk)]')}>
+          <div className={cn('w-1/3', translucent ? 'bg-transparent' : 'bg-[var(--desk)]')} />
           <div className="my-2 mr-2 flex-1 rounded-[3px] bg-background shadow-sm" />
         </div>
       </div>
@@ -142,6 +142,12 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                 </>
               ) : null}
             </div>
+            {step === 'ready' ? (
+              <div className="mt-7 flex justify-center gap-2">
+                <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
+                <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-[13px] font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
+              </div>
+            ) : null}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -158,12 +164,6 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
           )}
         </div>
       </div>
-      {last ? (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.4, ease }} className="absolute inset-x-0 bottom-6 flex justify-center gap-2">
-          <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
-          <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-[13px] font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
-        </motion.div>
-      ) : null}
     </main>
   );
 }

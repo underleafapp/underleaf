@@ -102,7 +102,7 @@ function RootLayout() {
   return (
     <ErrorBoundary>
       <DeferredAnalyticsProvider>
-        <div className="min-h-screen bg-background text-foreground antialiased">
+        <div data-app-root className="min-h-screen bg-background text-foreground antialiased">
           <DeferredCommandMenuProvider>
             <Outlet />
           </DeferredCommandMenuProvider>
