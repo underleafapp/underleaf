@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -22,17 +22,17 @@ const SECTIONS: readonly { id: SettingsSection; label: string; icon: Icon }[] = 
 
 /** A group of rows on a faint inset, as a macOS settings pane draws them. */
 function Group({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl bg-secondary/70 px-4 ring-1 ring-line">{children}</div>
+  return <div className="rounded-lg bg-background/60 px-3 ring-1 ring-line">{children}</div>
 }
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-b border-line py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-4 border-b border-line py-2 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-ui font-medium">{title}</p>
-        {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
+        <p className="text-[13px]">{title}</p>
+        {hint ? <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p> : null}
       </div>
-      <div className="w-56 shrink-0">{children}</div>
+      <div className="w-44 shrink-0">{children}</div>
     </div>
   )
 }
@@ -62,13 +62,13 @@ function General() {
 
 function LinkList({ links }: { links: readonly { label: string; hint: string; href: string }[] }) {
   return (
-    <ul className="divide-y divide-line rounded-xl bg-secondary/70 px-4 ring-1 ring-line">
+    <ul className="divide-y divide-line rounded-lg bg-background/60 px-3 ring-1 ring-line">
       {links.map((link) => (
         <li key={link.href}>
-          <a href={link.href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 py-3">
+          <a href={link.href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 py-2">
             <span className="min-w-0">
-              <span className="block text-ui font-medium">{link.label}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{link.hint}</span>
+              <span className="block text-[13px]">{link.label}</span>
+              <span className="block text-[11px] text-muted-foreground">{link.hint}</span>
             </span>
             <ArrowSquareOutIcon className="size-4 shrink-0 text-muted-foreground" />
           </a>
@@ -98,11 +98,61 @@ const TITLES: Record<SettingsSection, { title: string; line: string }> = {
   about: { title: "About", line: "Version and legal." },
 }
 
+function Pane({ section }: { section: SettingsSection }) {
+  const head = TITLES[section]
+  return (
+    <>
+      <p className="mb-3 px-1 text-[11px] text-muted-foreground">{head.line}</p>
+      {section === "general" ? <General /> : null}
+      {section === "agents" ? <AgentSetupList /> : null}
+      {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
+      {section === "about" ? <About /> : null}
+    </>
+  )
+}
+
+function Toolbar({ section, onSection, title }: { section: SettingsSection; onSection: (id: SettingsSection) => void; title: ReactNode }) {
+  return (
+    <>
+      {title}
+      <nav aria-label="Settings sections" className="mt-1.5 flex justify-center gap-0.5 px-4">
+        {SECTIONS.map(({ id, label, icon: Glyph }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={section === id ? "page" : undefined}
+            onClick={() => onSection(id)}
+            className={cn("flex w-[76px] cursor-default flex-col items-center gap-0.5 rounded-md px-2 py-1 text-[11px] outline-none transition-colors focus-visible:outline-none", section === id ? "bg-black/[0.07] text-foreground dark:bg-white/10" : "text-muted-foreground hover:text-foreground")}
+          >
+            <Glyph className="size-[22px]" />{label}
+          </button>
+        ))}
+      </nav>
+    </>
+  )
+}
+
 /**
- * Settings, laid out like a macOS settings window: the section's name as the
- * title, a toolbar of tabs under it (a glyph over a label), then the pane.
- * Opened with Cmd+, or from the menu.
+ * Settings as a window of its own (the desktop app, route `/settings`): a
+ * toolbar of tabs under the title, then the pane, as a macOS settings window.
  */
+export function SettingsWindow({ section, onSection }: { section: SettingsSection; onSection: (id: SettingsSection) => void }) {
+  useEffect(() => {
+    document.documentElement.classList.add("launcher-window")
+    document.title = "Settings"
+    return () => document.documentElement.classList.remove("launcher-window")
+  }, [])
+  return (
+    <div className="flex h-screen cursor-default select-none flex-col">
+      <div data-app-drag className="shrink-0 border-b border-line pb-2 pt-3">
+        <Toolbar section={section} onSection={onSection} title={<h1 className="pt-0.5 text-center font-sans text-[13px] font-semibold">{TITLES[section].title}</h1>} />
+      </div>
+      <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
+    </div>
+  )
+}
+
+/** Settings in a dialog, for the editor in a browser. In the desktop app they are a window (`SettingsWindow`). */
 export function SettingsDialog() {
   const open = useSettingsStore((state) => state.open)
   const section = useSettingsStore((state) => state.section)
@@ -113,29 +163,9 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={(next) => { if (!next) close() }}>
       <DialogContent showCloseButton className="flex h-[min(560px,calc(100vh-4rem))] w-[600px] max-w-[calc(100%-2rem)] cursor-default select-none flex-col gap-0 overflow-hidden rounded-xl bg-background/90 p-0 shadow-2xl ring-1 ring-black/10 backdrop-blur-2xl sm:max-w-[600px] dark:ring-white/10">
         <div className="relative shrink-0 border-b border-line bg-desk/70 pb-2 pt-3">
-          <DialogTitle className="text-center font-sans text-[13px] font-semibold">{head.title}</DialogTitle>
-          <DialogDescription className="sr-only">{head.line}</DialogDescription>
-          <nav aria-label="Settings sections" className="mt-2 flex justify-center gap-1 px-4">
-            {SECTIONS.map(({ id, label, icon: Glyph }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={section === id ? "page" : undefined}
-                onClick={() => openSettings(id)}
-                className={cn("flex w-[84px] cursor-default flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] transition-colors", section === id ? "bg-fill-selected text-brand" : "text-muted-foreground hover:bg-fill-hover hover:text-foreground")}
-              >
-                <Glyph className="size-6" weight={section === id ? "fill" : "regular"} />{label}
-              </button>
-            ))}
-          </nav>
+          <Toolbar section={section} onSection={openSettings} title={<><DialogTitle className="text-center font-sans text-[13px] font-semibold">{head.title}</DialogTitle><DialogDescription className="sr-only">{head.line}</DialogDescription></>} />
         </div>
-        <div className="min-h-0 flex-1 select-text overflow-y-auto px-6 py-5">
-          <p className="mb-4 text-center text-xs text-muted-foreground">{head.line}</p>
-          {section === "general" ? <General /> : null}
-          {section === "agents" ? <AgentSetupList /> : null}
-          {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
-          {section === "about" ? <About /> : null}
-        </div>
+        <div className="min-h-0 flex-1 select-text overflow-y-auto px-5 py-4"><Pane section={section} /></div>
       </DialogContent>
     </Dialog>
   )

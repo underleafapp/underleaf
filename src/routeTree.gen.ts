@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as DesignRouteImport } from './routes/design'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WriteRouteImport } from './routes/write'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -39,6 +40,11 @@ const DesignRoute = DesignRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/blog': typeof BlogRouteWithChildren
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/blog': typeof BlogRouteWithChildren
   '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
+  '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
   '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/blog'
     | '/design'
     | '/privacy'
+    | '/settings'
     | '/terms'
     | '/write'
     | '/blog/$slug'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
     | '/'
     | '/design'
     | '/privacy'
+    | '/settings'
     | '/terms'
     | '/write'
     | '/blog/$slug'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '/blog'
     | '/design'
     | '/privacy'
+    | '/settings'
     | '/terms'
     | '/write'
     | '/blog/$slug'
@@ -162,6 +174,7 @@ export interface RootRouteChildren {
   BlogRoute: typeof BlogRouteWithChildren
   DesignRoute: typeof DesignRoute
   PrivacyRoute: typeof PrivacyRoute
+  SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
   WriteRoute: typeof WriteRoute
   HelpTopicRoute: typeof HelpTopicRoute
@@ -197,6 +210,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -268,6 +288,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogRoute: BlogRouteWithChildren,
   DesignRoute: DesignRoute,
   PrivacyRoute: PrivacyRoute,
+  SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
   WriteRoute: WriteRoute,
   HelpTopicRoute: HelpTopicRoute,

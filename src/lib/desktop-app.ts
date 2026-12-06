@@ -30,6 +30,8 @@ export interface DesktopApp {
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */
   openEditor?(url: string): Promise<void>
+  /** Opens Settings in a window of its own, or brings it forward (the Tauri app). */
+  openSettings?(section?: "general" | "agents" | "help" | "about"): Promise<void>
   /** Sets the window's material ("translucent" or "opaque", macOS) and its theme ("light", "dark" or "system"), at once (the Tauri app). */
   setWindowLook?(material: "translucent" | "opaque", theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>
