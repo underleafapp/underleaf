@@ -1,5 +1,5 @@
 //! The native content and metadata operations (`operations.ts`): `insertNodes`,
-//! `replaceNode`, `removeNodes`, `moveNodes`, `setTitle`, `setPublishing`,
+//! `replaceNode`, `replaceElement`, `removeNodes`, `removeElements`, `moveNodes`, `setTitle`, `setPublishing`,
 //! `setVariables` and `replaceDocumentState`. The rest (nested elements, tables,
 //! links, BibTeX, Markdown) arrive with the modules that need them and are
 //! reported as unsupported until then.
@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
-use crate::state::{DocumentState, Variable, node_id};
+use crate::state::{DocumentState, Variable, index_elements, is_structural, node_id, remove_nested, replace_nested};
 use crate::title::{Changed, with_synced_title};
 use crate::validate::{MAX_TITLE_CHARACTERS, content_error, validate_state};
 
@@ -17,7 +17,9 @@ pub enum Operation {
     ReplaceDocumentState(DocumentState),
     InsertNodes { nodes: Vec<Value>, before_id: Option<String>, after_id: Option<String> },
     ReplaceNode { node_id: String, node: Value },
+    ReplaceElement { node_id: String, node: Value },
     RemoveNodes { node_ids: Vec<String> },
+    RemoveElements { node_ids: Vec<String> },
     MoveNodes { node_ids: Vec<String>, before_id: Option<String>, after_id: Option<String> },
     SetTitle(String),
     SetPublishing(Map<String, Value>),
@@ -124,6 +126,36 @@ pub fn generate(name: &str, args: &Map<String, Value>, state: &DocumentState) ->
             }
             Ok(Operation::ReplaceNode { node_id: node_id_arg.to_string(), node })
         }
+        "replaceElement" => {
+            let id = args.get("nodeId").and_then(Value::as_str).unwrap_or("");
+            let node = args.get("node");
+            let existing = index_elements(&state.content);
+            let existing = existing.get(id);
+            let valid = !id.is_empty()
+                && existing.is_some_and(|e| node.and_then(node_id) == Some(id) && node.and_then(|n| n.get("type")).and_then(Value::as_str) == Some(e.kind.as_str()) && node.and_then(|n| n.get("children")).is_some_and(Value::is_array));
+            if !valid {
+                return err("Replacement element must retain its stable ID and native type");
+            }
+            let node = normalize_node(node.cloned().unwrap_or(Value::Null));
+            if let Some(message) = content_error(std::slice::from_ref(&node)) {
+                return err(message);
+            }
+            Ok(Operation::ReplaceElement { node_id: id.to_string(), node })
+        }
+        "removeElements" => {
+            let Some(node_ids) = string_ids(args.get("nodeIds")).filter(|ids| !ids.is_empty()) else { return err("removeElements requires element IDs") };
+            let elements = index_elements(&state.content);
+            for id in &node_ids {
+                let Some(element) = elements.get(id) else { return err("An element to remove was not found") };
+                if is_structural(&element.kind) {
+                    return err(format!("Structural {} elements must be edited with their dedicated table or layout operations", element.kind));
+                }
+                if element.ancestors.iter().any(|a| node_ids.contains(a)) {
+                    return err("removeElements cannot include both an element and one of its descendants");
+                }
+            }
+            Ok(Operation::RemoveElements { node_ids })
+        }
         "removeNodes" => {
             let Some(node_ids) = string_ids(args.get("nodeIds")).filter(|ids| !ids.is_empty()) else { return err("removeNodes requires nodeIds") };
             if node_ids.iter().collect::<HashSet<_>>().len() != node_ids.len() {
@@ -210,6 +242,18 @@ fn next_state(state: &DocumentState, operation: &Operation) -> Option<DocumentSt
         Operation::ReplaceNode { node_id, node } => {
             let index = next.top_level_index(node_id)?;
             next.content[index] = node.clone();
+        }
+        Operation::ReplaceElement { node_id, node } => {
+            if !replace_nested(&mut next.content, node_id, node) {
+                return None;
+            }
+        }
+        Operation::RemoveElements { node_ids } => {
+            let elements = index_elements(&next.content);
+            if node_ids.iter().any(|id| !elements.contains_key(id)) {
+                return None;
+            }
+            remove_nested(&mut next.content, &node_ids.iter().map(String::as_str).collect());
         }
         Operation::RemoveNodes { node_ids } => {
             if node_ids.iter().any(|id| next.top_level_index(id).is_none()) {

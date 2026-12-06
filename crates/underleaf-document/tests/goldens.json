@@ -1748,6 +1748,448 @@
     }
   },
   {
+    "name": "replace nested element",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "q",
+          "type": "blockquote",
+          "children": [
+            {
+              "id": "in",
+              "type": "p",
+              "children": [
+                {
+                  "text": "inner"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "replaceElement",
+        "args": {
+          "nodeId": "in",
+          "node": {
+            "id": "in",
+            "type": "p",
+            "children": [
+              {
+                "text": "INNER"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "q",
+            "type": "blockquote",
+            "children": [
+              {
+                "id": "in",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "INNER"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "676a0f9078923dd111b6787293dffbabc849c510bb75cf53a8bed87aa281ae76",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"text\":\"INNER\"}],\"id\":\"in\",\"type\":\"p\"}],\"id\":\"q\",\"type\":\"blockquote\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "replace element changing type",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "replaceElement",
+        "args": {
+          "nodeId": "a",
+          "node": {
+            "id": "a",
+            "type": "h1",
+            "children": [
+              {
+                "text": "x"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Replacement element must retain its stable ID and native type",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove nested element",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "q",
+          "type": "blockquote",
+          "children": [
+            {
+              "id": "in",
+              "type": "p",
+              "children": [
+                {
+                  "text": "inner"
+                }
+              ]
+            },
+            {
+              "id": "in2",
+              "type": "p",
+              "children": [
+                {
+                  "text": "two"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeElements",
+        "args": {
+          "nodeIds": [
+            "in"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "q",
+            "type": "blockquote",
+            "children": [
+              {
+                "id": "in2",
+                "type": "p",
+                "children": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "76867d459e71bd345200d8046d84057ee94f6605e391458099d0678089a30669",
+      "canonical": "{\"content\":[{\"children\":[{\"children\":[{\"text\":\"two\"}],\"id\":\"in2\",\"type\":\"p\"}],\"id\":\"q\",\"type\":\"blockquote\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "remove structural element",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "t",
+          "type": "table",
+          "children": [
+            {
+              "id": "r",
+              "type": "tr",
+              "children": [
+                {
+                  "id": "c",
+                  "type": "td",
+                  "children": [
+                    {
+                      "id": "cp",
+                      "type": "p",
+                      "children": [
+                        {
+                          "text": "x"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeElements",
+        "args": {
+          "nodeIds": [
+            "r"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Structural tr elements must be edited with their dedicated table or layout operations",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove element and descendant",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "q",
+          "type": "blockquote",
+          "children": [
+            {
+              "id": "in",
+              "type": "p",
+              "children": [
+                {
+                  "text": "inner"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeElements",
+        "args": {
+          "nodeIds": [
+            "q",
+            "in"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "removeElements cannot include both an element and one of its descendants",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove element missing",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeElements",
+        "args": {
+          "nodeIds": [
+            "zz"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "An element to remove was not found",
+      "failedIndex": 0
+    }
+  },
+  {
     "name": "media caption string",
     "state": {
       "title": "Untitled",
