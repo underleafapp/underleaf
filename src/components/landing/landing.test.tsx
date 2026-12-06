@@ -4,18 +4,12 @@ import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
 import { LandingFooter } from "./landing-footer"
 import { LandingFaq } from "./landing-faq"
-import { LandingFeatures } from "./landing-features"
-import { LandingTestimonials } from "./landing-testimonials"
 import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
 import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
-import { AiAgent } from "./ai-agent"
-import { BlockLibrary } from "./block-library"
-import { TemplatesShowcase } from "./templates-showcase"
-import { ImportExport } from "./import-export"
-import { DoodleAvatar } from "./doodle-avatar"
+import { LandingStory } from "./story/story-sections"
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...props }: { children?: React.ReactNode; to?: string }) => (
@@ -26,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
 describe("landing components", () => {
   it("LandingHero renders the headline and renders children", () => {
     render(<LandingHero><span data-testid="hero-child">CTA</span></LandingHero>)
-    expect(screen.getByText(/let your agent write it/i)).toBeInTheDocument()
+    expect(screen.getByText(/worth keeping/i)).toBeInTheDocument()
     expect(screen.getByTestId("hero-child")).toBeInTheDocument()
   })
 
@@ -44,6 +38,21 @@ describe("landing components", () => {
     expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
   })
 
+  it("LandingStory tells the tour in order and names all three agents", () => {
+    render(<LandingStory />)
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
+    expect(headings).toEqual([
+      "What you see is what you print.",
+      "Everything you’d draw, drawn.",
+      "Bring the AI you already use.",
+      "It doesn’t even need the app.",
+      "Nothing is ever lost.",
+      "Free. Private. Yours.",
+    ])
+    expect(screen.getByText(/claude, codex and antigravity/i)).toBeInTheDocument()
+    expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
+  })
+
   it("LandingFaq renders the section heading and questions", () => {
     render(<LandingFaq />)
     expect(screen.getByText("Is Underleaf free?")).toBeInTheDocument()
@@ -51,26 +60,7 @@ describe("landing components", () => {
   })
 
 
-  it("LandingFeatures renders the section heading", () => {
-    render(<LandingFeatures />)
-    expect(screen.getByText("Edit it yourself, any time")).toBeInTheDocument()
-    expect(screen.getByText("Version history")).toBeInTheDocument()
-    expect(screen.getByText("The page you write on is the page you print")).toBeInTheDocument()
-  })
 
-  it("LandingTestimonials renders testimonials", () => {
-    render(<LandingTestimonials />)
-    expect(screen.getAllByRole("blockquote").length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/write in blocks: text, code, math/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/getting 10\/10 in lab assignments/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Pranav").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Tanmay Aaglave").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Dhruv Jain").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Piyush Aggarwal").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Student").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Shared by early.tools").length).toBeGreaterThan(0)
-    expect(screen.queryAllByText(/^my friend$|^my roommate$/i)).toHaveLength(0)
-  })
 
   it("SectionHeading renders title and description", () => {
     render(<SectionHeading title="My Title" description="My description." />)
@@ -85,54 +75,15 @@ describe("landing components", () => {
   })
 
 
-  it("HeroScene labels the product demo for assistive tech", () => {
+  it("HeroScene describes the product picture for assistive tech", () => {
     render(<HeroScene />)
-    expect(screen.getByRole("region", { name: /underleaf editor demo/i })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: /the underleaf app/i })).toBeInTheDocument()
   })
 
-  it("AiAgent shows the agent catching its own mistake", () => {
-    render(<AiAgent />)
-    expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
-    expect(screen.getByText("Everything checks out")).toBeInTheDocument()
-    expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
-    expect(screen.getByText("Underleaf")).toBeInTheDocument()
-  })
 
-  it("BlockLibrary renders the block grid", () => {
-    const { container } = render(<BlockLibrary />)
-    expect(container.firstChild).toBeInTheDocument()
-    expect(screen.getByText("From papers to invoices")).toBeInTheDocument()
-    expect(screen.getAllByText("Invoices").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Callouts")).toHaveLength(1)
-    expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()
-  })
 
-  it("renders the templates", () => {
-    render(<TemplatesShowcase />)
-    expect(screen.getByText("Start from a template, or the file you have")).toBeInTheDocument()
-    expect(screen.getByText("Conference paper")).toBeInTheDocument()
-    expect(screen.getByText("Thesis")).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: /thesis/i })).toHaveAttribute("aria-selected")
-  })
 
-  it("renders the import and export formats", () => {
-    render(<ImportExport />)
-    expect(screen.getByText("Bring in")).toBeInTheDocument()
-    expect(screen.getByText("Take out")).toBeInTheDocument()
-    expect(screen.getByText(/made on your own computer/i)).toBeInTheDocument()
-    expect(screen.getByText("Underleaf file")).toBeInTheDocument()
-    expect(screen.queryByText("Slides")).not.toBeInTheDocument()
-    expect(screen.queryByText("Web page")).not.toBeInTheDocument()
-    expect(screen.queryByText("LaTeX")).not.toBeInTheDocument()
-  })
 
-  it("DoodleAvatar draws the same face for a name and different faces for different names", () => {
-    const draw = (name: string) => render(<DoodleAvatar name={name} />).container.innerHTML.replace(/aria-label="[^"]*"/, "").replace(/_r_\w+_/g, "id")
-    expect(draw("Maya")).toBe(draw("Maya"))
-    const faces = new Set(["Maya", "Claude", "Iris", "Tomas", "Noor", "Kenji"].map(draw))
-    expect(faces.size).toBeGreaterThan(3)
-    expect(screen.getAllByRole("img", { name: "Maya avatar" }).length).toBeGreaterThan(0)
-  })
 })
 
 describe("InstallPrompt", () => {
