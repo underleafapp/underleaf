@@ -1,0 +1,16 @@
+[package]
+name = "underleaf-editor"
+version = "0.0.0"
+description = "Underleaf editor sessions: open a file, save the editor's state, merge outside changes"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+time = { version = "0.3", features = ["formatting"] }
+underleaf-document = { path = "../underleaf-document" }
+underleaf-service = { path = "../underleaf-service" }
+underleaf-store = { path = "../underleaf-store" }
+
+[dev-dependencies]
+tempfile = "3"
