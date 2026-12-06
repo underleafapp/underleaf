@@ -2,6 +2,7 @@
 
 pub mod blocks;
 pub mod inline;
+pub mod mdast;
 pub mod shared;
 pub mod visual;
 
