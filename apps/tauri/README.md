@@ -15,7 +15,7 @@ The plan it belongs to is `docs/tauri-typst-plan.md`.
 | `src-tauri/src/updater.rs` | `underleaf update`, then the app archive from the GitHub release, checked against `SHA256SUMS` |
 | `static/index.html` | The "Opening Underleaf…" page shown until the engine serves |
 
-The home screen is a small fixed launcher window (`set_window_mode`, called by `src/features/local/local-launcher.tsx`); opening a document restores the resizable editor window.
+The Open browser (`src/features/local/local-launcher.tsx`) is a small fixed `launcher` window; each document opens in its own resizable `editor` window through the page's `openEditor` (`open_editor` in `lib.rs`). Closing the last editor brings the launcher back; New Document (Cmd+N) skips it.
 
 The page may call four commands, `set_title`, `set_window_mode`, `restart_to_update` and
 `print_document` (`capabilities/default.json`, limited to `http://127.0.0.1`

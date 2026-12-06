@@ -1,5 +1,6 @@
-//! The Underleaf desktop app: one window around the engine (the installed
-//! `underleaf` CLI serving the editor on 127.0.0.1).
+//! The Underleaf desktop app: windows around the engine (the installed
+//! `underleaf` CLI serving the editor on 127.0.0.1). The Open browser is a small
+//! fixed launcher window; each document opens in its own editor window.
 
 mod documents;
 mod engine;
@@ -8,6 +9,7 @@ mod print;
 mod typst;
 mod updater;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -21,8 +23,10 @@ use crate::engine::Engine;
 use crate::menu::MenuState;
 use crate::updater::{UpdateResult, Updater};
 
-const MAIN: &str = "main";
-/// The home screen's window: small and fixed, like an IDE's welcome window.
+/// The Open browser's window; the editor windows are `editor`, `editor-2`, ...
+const LAUNCHER: &str = "launcher";
+const EDITOR: &str = "editor";
+/// The Open browser's window: small and fixed, like an IDE's welcome window.
 const LAUNCHER_SIZE: (f64, f64) = (880.0, 540.0);
 const EDITOR_SIZE: (f64, f64) = (1280.0, 860.0);
 const EDITOR_MIN: (f64, f64) = (720.0, 480.0);
@@ -34,20 +38,16 @@ struct App {
     url: Option<String>,
     /// Files opened before the engine was ready.
     pending: Vec<PathBuf>,
-    /// Run once the next page has loaded (New Document from another page).
-    after_load: Option<String>,
     updater: Updater,
     menu: MenuState,
-    /// The editor window's size, kept while the window is a launcher.
-    editor_size: Option<tauri::LogicalSize<f64>>,
-    /// None until the page has chosen; the window starts as a launcher.
-    launcher: Option<bool>,
+    /// The open editor windows: label and document URL.
+    editors: Vec<(String, String)>,
     /// The person's choice of window material (the onboarding's "Window" step):
     /// true is a translucent macOS material, false a solid window. Translucent until chosen.
     opaque: bool,
-    /// In full screen the window is solid whatever the choice: there is no desktop behind it, and a
-    /// see-through window dims and flashes there when the menu bar slides in or focus changes.
-    fullscreen: bool,
+    /// Labels of the windows in full screen. There such a window is solid whatever the choice: there is
+    /// no desktop behind it, and a see-through window dims and flashes when the menu bar slides in.
+    fullscreen: HashSet<String>,
 }
 
 type State = Mutex<App>;
@@ -56,8 +56,25 @@ fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, App> {
     app.state::<State>().inner().lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn window(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window(MAIN)
+fn launcher_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window(LAUNCHER)
+}
+
+fn is_editor(label: &str) -> bool {
+    label == EDITOR || label.starts_with("editor-")
+}
+
+fn editor_windows(app: &AppHandle) -> Vec<WebviewWindow> {
+    app.webview_windows().into_values().filter(|w| is_editor(w.label())).collect()
+}
+
+/// The window the person is in (menu actions go there), else an editor, else the launcher.
+fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false))
+        .or_else(|| editor_windows(app).into_iter().next())
+        .or_else(|| launcher_window(app))
 }
 
 fn background(theme: Theme) -> tauri::window::Color {
@@ -87,6 +104,7 @@ fn bridge_script() -> String {
     platform: "{platform}",
     titlebar: {titlebar},
     setWindowMode: (mode) => invoke("set_window_mode", {{ mode }}),
+    openEditor: (url) => invoke("open_editor", {{ url }}),
     setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
@@ -128,55 +146,16 @@ fn set_title(window: WebviewWindow, title: String) {
     let _ = window.set_title(&title);
 }
 
-/// The home screen is a small fixed launcher; the editor is the resizable window.
-fn apply_window_mode(app: &AppHandle, launcher: bool) {
-    let Some(w) = window(app) else { return };
-    let scale = w.scale_factor().unwrap_or(1.0);
-    {
-        let mut s = state(app);
-        if s.launcher == Some(launcher) {
-            return;
-        }
-        // Leaving the editor for the launcher: keep its size for the way back.
-        if launcher && s.launcher == Some(false) && !w.is_fullscreen().unwrap_or(false)
-            && let Ok(size) = w.inner_size()
-        {
-            s.editor_size = Some(size.to_logical::<f64>(scale));
-        }
-        s.launcher = Some(launcher);
-    }
-    if launcher {
-        if w.is_fullscreen().unwrap_or(false) {
-            let _ = w.set_fullscreen(false);
-        }
-        let _ = w.unmaximize();
-        let _ = w.set_min_size(None::<tauri::LogicalSize<f64>>);
-        let _ = w.set_resizable(false);
-        let _ = w.set_maximizable(false);
-        let _ = w.set_minimizable(false);
-        let _ = w.set_size(tauri::LogicalSize::new(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1));
-        let _ = w.center();
-    } else {
-        let size = state(app).editor_size.unwrap_or_else(|| tauri::LogicalSize::new(EDITOR_SIZE.0, EDITOR_SIZE.1));
-        let _ = w.set_resizable(true);
-        let _ = w.set_maximizable(true);
-        let _ = w.set_minimizable(true);
-        let _ = w.set_min_size(Some(tauri::LogicalSize::new(EDITOR_MIN.0, EDITOR_MIN.1)));
-        let _ = w.set_size(size);
-        let _ = w.center();
-    }
-    paint_window(app);
-}
+/// Older pages sized the one window; windows now have their own sizes, so there is nothing to do.
+#[tauri::command]
+fn set_window_mode(_mode: String) {}
 
 /// A translucent macOS material (the sidebar's) behind a page that leaves its
 /// background clear, or a solid window. The launcher and the editor follow the
 /// person's choice (`set_window_look`); it needs the window to be transparent.
-fn paint_window(app: &AppHandle) {
-    let Some(w) = window(app) else { return };
-    let opaque = {
-        let s = state(app);
-        s.opaque || s.fullscreen
-    };
+/// A window in full screen is always solid.
+fn paint_window(app: &AppHandle, w: &WebviewWindow) {
+    let opaque = state(app).opaque || w.is_fullscreen().unwrap_or(false);
     #[cfg(target_os = "macos")]
     {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
@@ -194,23 +173,30 @@ fn paint_window(app: &AppHandle) {
 
 /// The window's look: material "translucent" or "opaque" (see `paint_window`) and
 /// theme "light", "dark" or "system", which also sets the material's appearance.
-/// Takes effect at once.
+/// Takes effect at once, in every window.
 #[tauri::command]
 fn set_window_look(app: AppHandle, material: String, theme: String) {
-    if let Some(w) = window(&app) {
+    state(&app).opaque = material == "opaque";
+    for w in app.webview_windows().into_values() {
         let _ = w.set_theme(match theme.as_str() {
             "light" => Some(Theme::Light),
             "dark" => Some(Theme::Dark),
             _ => None,
         });
+        paint_window(&app, &w);
     }
-    state(&app).opaque = material == "opaque";
-    paint_window(&app);
 }
 
+/// Opens a document in its own editor window (or brings its window forward) and
+/// closes the Open browser that asked.
 #[tauri::command]
-fn set_window_mode(app: AppHandle, mode: String) {
-    apply_window_mode(&app, mode == "launcher");
+async fn open_editor(app: AppHandle, url: String) -> Result<(), String> {
+    let Some(base) = engine_url(&app) else { return Err("The engine is not ready.".into()) };
+    if !url.starts_with(&base) {
+        return Err("Not a document of this app.".into());
+    }
+    open_editor_window(&app, &url);
+    Ok(())
 }
 
 #[tauri::command]
@@ -223,19 +209,28 @@ fn restart_to_update(app: AppHandle) {
     restart(&app);
 }
 
+/// Runs a script in the window the person is in.
 fn eval(app: &AppHandle, script: &str) {
-    if let Some(w) = window(app) {
+    if let Some(w) = focused_window(app) {
+        let _ = w.eval(script);
+    }
+}
+
+fn eval_everywhere(app: &AppHandle, script: &str) {
+    for w in app.webview_windows().into_values() {
         let _ = w.eval(script);
     }
 }
 
 fn show_status(app: &AppHandle, text: &str) {
     let text = serde_json::to_string(text).unwrap_or_default();
-    eval(app, &format!("window.showStatus && window.showStatus({text})"));
+    if let Some(w) = launcher_window(app) {
+        let _ = w.eval(format!("window.showStatus && window.showStatus({text})"));
+    }
 }
 
-fn navigate(app: &AppHandle, url: &str) {
-    if let (Some(w), Ok(url)) = (window(app), url.parse()) {
+fn navigate_window(app: &AppHandle, label: &str, url: &str) {
+    if let (Some(w), Ok(url)) = (app.get_webview_window(label), url.parse()) {
         let _ = w.navigate(url);
     }
 }
@@ -273,7 +268,7 @@ fn start_engine(app: AppHandle) {
                     std::mem::take(&mut s.pending)
                 };
                 if pending.is_empty() {
-                    navigate(&app, &url);
+                    navigate_window(&app, LAUNCHER, &url);
                 }
                 for file in pending {
                     open_document(&app, file);
@@ -298,14 +293,7 @@ fn open_document(app: &AppHandle, file: PathBuf) {
     };
     let app = app.clone();
     std::thread::spawn(move || match documents::import_document(&url, &file) {
-        Ok(editor) => {
-            apply_window_mode(&app, false);
-            navigate(&app, &editor);
-            if let Some(w) = window(&app) {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
-        }
+        Ok(editor) => open_editor_window(&app, &editor),
         Err(message) => error_dialog(&app, "Underleaf could not open this file", &message),
     });
 }
@@ -314,10 +302,7 @@ fn open_recent(app: &AppHandle, path: String) {
     let Some(url) = engine_url(app) else { return };
     let app = app.clone();
     std::thread::spawn(move || match documents::open_library_document(&url, &path) {
-        Ok(editor) => {
-            apply_window_mode(&app, false);
-            navigate(&app, &editor);
-        }
+        Ok(editor) => open_editor_window(&app, &editor),
         Err(message) => error_dialog(&app, "Underleaf could not open this document", &message),
     });
 }
@@ -349,28 +334,41 @@ fn choose_document(app: &AppHandle) {
         });
 }
 
-const CREATE_ON_HOME: &str =
-    "(function t(n){ if (window.underleafHome) window.underleafHome.create(); else if (n < 100) setTimeout(function(){ t(n + 1) }, 50) })(0)";
+/// File > New Document: a blank document straight into an editor window, from wherever the person is.
+fn new_document(app: &AppHandle) {
+    let Some(url) = engine_url(app) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || match documents::create_library_document(&url, "Untitled") {
+        Ok(editor) => open_editor_window(&app, &editor),
+        Err(message) => error_dialog(&app, "Underleaf could not make a document", &message),
+    });
+}
 
-/// From the editor: make the blank document in place and open it, without passing through the launcher's window size.
-const CREATE_IN_PLACE: &str = "fetch('/api/local/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Untitled'})}).then(function(r){return r.json()}).then(function(d){ if (d && d.url) location.assign(d.url) })";
-
-fn go_home(app: &AppHandle) {
-    if let Some(url) = engine_url(app) {
-        navigate(app, &url);
+/// File > Open and All Documents: the Open browser, made or brought forward.
+fn show_launcher(app: &AppHandle) {
+    if let Some(w) = launcher_window(app) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+    if let Ok(w) = create_launcher(app) {
+        let _ = w.set_focus();
     }
 }
 
-fn new_document(app: &AppHandle) {
-    let Some(url) = engine_url(app) else { return };
-    let on_home = window(app).and_then(|w| w.url().ok()).is_some_and(|u| u.as_str() == url);
-    if on_home {
-        eval(app, CREATE_ON_HOME);
-    } else if window(app).and_then(|w| w.url().ok()).is_some_and(|u| is_local(&u) && u.scheme() == "http") {
-        eval(app, CREATE_IN_PLACE);
-    } else {
-        state(app).after_load = Some(CREATE_ON_HOME.into());
-        navigate(app, &url);
+/// Opens (or brings forward) the editor window of a document, then closes the Open browser.
+fn open_editor_window(app: &AppHandle, url: &str) {
+    let existing = state(app).editors.iter().find(|(_, open)| open == url).map(|(label, _)| label.clone());
+    let editor = match existing.and_then(|label| app.get_webview_window(&label)) {
+        Some(w) => Some(w),
+        None => create_editor(app, url).ok(),
+    };
+    if let Some(w) = editor {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        if let Some(launcher) = launcher_window(app) {
+            let _ = launcher.close();
+        }
     }
 }
 
@@ -414,7 +412,7 @@ fn check_for_updates(app: &AppHandle, interactive: bool) {
         match result {
             Ok(UpdateResult::Ready(version)) => {
                 let arg = serde_json::to_string(&version).unwrap_or_default();
-                eval(&app, &format!("window.__underleafUpdateReady && window.__underleafUpdateReady({arg})"));
+                eval_everywhere(&app, &format!("window.__underleafUpdateReady && window.__underleafUpdateReady({arg})"));
                 let _ = app
                     .notification()
                     .builder()
@@ -464,16 +462,14 @@ fn start_update_timer(app: AppHandle) {
 
 // ---- window ------------------------------------------------------------------
 
-fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+/// What every window has: the page bridge, links, downloads and page-load work.
+fn window_builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let navigation_app = app.clone();
     let new_window_app = app.clone();
+    let new_window_label = label.to_string();
     let download_app = app.clone();
-    let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+    let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title("Underleaf")
-        .inner_size(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1)
-        .resizable(false)
-        .maximizable(false)
-        .center()
         .visible(false)
         .disable_drag_drop_handler()
         .initialization_script(bridge_script())
@@ -487,7 +483,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .on_new_window(move |url, _features| {
             // Links to the editor stay in this window; the rest open in the browser.
             if engine_url(&new_window_app).is_some_and(|base| url.as_str().starts_with(&base)) {
-                navigate(&new_window_app, url.as_str());
+                navigate_window(&new_window_app, &new_window_label, url.as_str());
             } else {
                 open_outside(&new_window_app, &url);
             }
@@ -519,23 +515,10 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 return;
             }
             let app = window.app_handle();
-            // The window's size follows the page, however it was reached (a full load never runs the page's own cleanup).
-            if let Ok(url) = window.url()
-                && is_local(&url)
-                && url.scheme() == "http"
-            {
-                apply_window_mode(app, url.path() == "/");
-            }
             refresh_recent(app);
             let fullscreen = window.is_fullscreen().unwrap_or(false);
             let _ = window.eval(format!("document.documentElement.classList.toggle('mac-fullscreen', {fullscreen})"));
-            let (after, ready) = {
-                let mut s = state(app);
-                (s.after_load.take(), s.menu.update_ready.clone())
-            };
-            if let Some(script) = after {
-                let _ = window.eval(script);
-            }
+            let ready = state(app).menu.update_ready.clone();
             if let Some(version) = ready {
                 let arg = serde_json::to_string(&version).unwrap_or_default();
                 let _ = window.eval(format!("window.__underleafUpdateReady && window.__underleafUpdateReady({arg})"));
@@ -549,11 +532,46 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             .transparent(true)
             .traffic_light_position(tauri::LogicalPosition::new(18.0, 28.0));
     }
-    let theme = app.get_webview_window(MAIN).and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
+    let theme = focused_window(app).and_then(|w| w.theme().ok()).unwrap_or(Theme::Light);
     builder = builder.background_color(background(theme));
-    let window = builder.build()?;
-    paint_window(app);
+    builder
+}
+
+/// The Open browser: small, fixed, centred, with no zoom.
+fn create_launcher(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let url = match engine_url(app).and_then(|u| u.parse().ok()) {
+        Some(url) => WebviewUrl::External(url),
+        None => WebviewUrl::App("index.html".into()),
+    };
+    let window = window_builder(app, LAUNCHER, url)
+        .inner_size(LAUNCHER_SIZE.0, LAUNCHER_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .center()
+        .build()?;
+    paint_window(app, &window);
     window.show()?;
+    Ok(window)
+}
+
+/// A document's own window: resizable, remembering its size and place.
+fn create_editor(app: &AppHandle, url: &str) -> Result<WebviewWindow, String> {
+    let parsed: url::Url = url.parse().map_err(|_| "Not a document address.".to_string())?;
+    let label = {
+        let open = &state(app).editors;
+        (1..).map(|n| if n == 1 { EDITOR.to_string() } else { format!("{EDITOR}-{n}") }).find(|l| !open.iter().any(|(taken, _)| taken == l)).unwrap_or_else(|| EDITOR.into())
+    };
+    let window = window_builder(app, &label, WebviewUrl::External(parsed))
+        .inner_size(EDITOR_SIZE.0, EDITOR_SIZE.1)
+        .min_inner_size(EDITOR_MIN.0, EDITOR_MIN.1)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+    state(app).editors.push((label, url.to_string()));
+    paint_window(app, &window);
+    window.show().map_err(|e| e.to_string())?;
     Ok(window)
 }
 
@@ -577,26 +595,30 @@ pub fn run() {
                 let path = PathBuf::from(&cwd).join(file);
                 open_document(app, path);
             }
-            if let Some(w) = window(app) {
+            if let Some(w) = focused_window(app) {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::SIZE & !tauri_plugin_window_state::StateFlags::POSITION & !tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
+        .plugin({
+            use tauri_plugin_window_state::StateFlags;
+            // Each editor window remembers its size and place; the launcher is always the same.
+            tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED).with_denylist(&[LAUNCHER]).build()
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
             app.on_menu_event(|app, event| match event.id().as_ref() {
                 menu::NEW_DOCUMENT => new_document(app),
                 menu::IMPORT => choose_document(app),
-                menu::HOME => go_home(app),
+                menu::OPEN_BROWSER | menu::HOME => show_launcher(app),
                 menu::RELOAD => eval(app, "location.reload()"),
                 menu::SETTINGS => eval(app, "window.underleafSettings && window.underleafSettings.open()"),
                 menu::SAVE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.save')"),
@@ -618,7 +640,9 @@ pub fn run() {
                 menu::RESTART_TO_UPDATE => restart(app),
                 _ => {}
             });
-            create_window(&handle)?;
+            // The launcher shows the "Opening Underleaf" page until the engine serves; files passed on the
+            // command line open as editors instead (the launcher is closed once the first one is up).
+            create_launcher(&handle)?;
             start_engine(handle.clone());
             // Parse the bundled fonts now, so the first export is quick.
             std::thread::spawn(|| {
@@ -631,29 +655,44 @@ pub fn run() {
         .expect("Underleaf could not start its window");
 
     app.run(|app, event| match event {
-        RunEvent::WindowEvent { event: WindowEvent::Resized(_), label, .. } if label == MAIN => {
-            if let Some(w) = window(app) {
+        RunEvent::WindowEvent { event: WindowEvent::Resized(_), label, .. } => {
+            if let Some(w) = app.get_webview_window(&label) {
                 let fullscreen = w.is_fullscreen().unwrap_or(false);
                 let _ = w.eval(format!("document.documentElement.classList.toggle('mac-fullscreen', {fullscreen})"));
                 let changed = {
                     let mut s = state(app);
-                    std::mem::replace(&mut s.fullscreen, fullscreen) != fullscreen
+                    if fullscreen { s.fullscreen.insert(label.clone()) } else { s.fullscreen.remove(&label) }
                 };
                 if changed {
-                    paint_window(app);
+                    paint_window(app, &w);
                 }
             }
         }
-        RunEvent::WindowEvent { event: WindowEvent::ThemeChanged(theme), label, .. } if label == MAIN => {
-            if let Some(w) = window(app) {
-                let translucent = cfg!(target_os = "macos") && {
-                    let s = state(app);
-                    !s.opaque && !s.fullscreen
-                };
+        RunEvent::WindowEvent { event: WindowEvent::ThemeChanged(theme), label, .. } => {
+            if let Some(w) = app.get_webview_window(&label) {
+                let translucent = cfg!(target_os = "macos") && !state(app).opaque && !w.is_fullscreen().unwrap_or(false);
                 if !translucent {
                     let _ = w.set_background_color(Some(background(theme)));
                 }
             }
+        }
+        // Closing the last editor brings the Open browser back, made before the editor goes so the app never has no window.
+        RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, label, .. } if is_editor(&label) => {
+            if editor_windows(app).len() <= 1 && launcher_window(app).is_none() && engine_url(app).is_some() {
+                if cfg!(target_os = "macos") {
+                    let _ = create_launcher(app);
+                } else {
+                    let handle = app.clone();
+                    std::thread::spawn(move || {
+                        let _ = create_launcher(&handle);
+                    });
+                }
+            }
+        }
+        RunEvent::WindowEvent { event: WindowEvent::Destroyed, label, .. } => {
+            let mut s = state(app);
+            s.editors.retain(|(open, _)| *open != label);
+            s.fullscreen.remove(&label);
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {

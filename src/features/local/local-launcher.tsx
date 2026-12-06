@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
+import { ClockIcon, FileTextIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -7,6 +7,21 @@ import type { LocalDocument, LocalDocumentList } from "./local-home-client"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
 export type LauncherView = "recents" | "documents" | "trash"
+
+/** An action as a welcome window lists it: a tinted glyph, a title and a line under it. */
+function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: { icon: Icon; title: string; hint: string; busy: boolean; disabled: boolean; onClick(): void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="group flex w-full cursor-default items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.11] disabled:opacity-50">
+      <span className="flex size-7 shrink-0 items-center justify-center text-brand">
+        {busy ? <SpinnerGapIcon className="size-[22px] animate-spin" /> : <Glyph className="size-[22px]" />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold leading-tight">{title}</span>
+        <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">{hint}</span>
+      </span>
+    </button>
+  )
+}
 
 /** How many documents Recents shows. */
 const RECENT_COUNT = 12
@@ -92,13 +107,18 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       {/* On macOS this side paints nothing: the window's sidebar material shows through. */}
       <aside className="flex w-[232px] shrink-0 flex-col border-r border-black/[0.08] bg-desk px-3 pb-4 pt-14 dark:border-white/[0.08] mac-app:bg-transparent">
         <div className="flex flex-col items-center px-2 text-center">
-          <img src="/underleaf-app-icon.svg" alt="" draggable={false} className="size-[88px]" />
-          <h1 className="mt-2 text-[17px] font-semibold leading-tight tracking-tight">Underleaf</h1>
+          {/* A 512 px raster of the icon: an SVG with filters is drawn at 1x by WebKit and looks soft on a Retina display. */}
+          <img src="/underleaf-app-icon-512.png" alt="" draggable={false} className="size-[72px]" />
+          <h1 className="mt-1.5 text-[17px] font-semibold leading-tight tracking-tight">Underleaf</h1>
           {version ? <p className="mt-0.5 text-xs text-muted-foreground">Version {version}</p> : null}
         </div>
-        <nav aria-label="Library" className="mt-7 flex flex-col gap-0.5">
+        <nav aria-label="Library" className="mt-5 flex flex-col gap-0.5">
           {sideRows.map((row) => <SideRow key={row.id} icon={row.icon} label={row.label} selected={view === row.id} onClick={() => show(row.id)} />)}
         </nav>
+        <div className="mt-auto flex flex-col gap-0.5">
+          <LauncherAction icon={TrayArrowDownIcon} title="Import a document…" hint="Open a .uleaf file" busy={busy === "import"} disabled={!idle} onClick={onImport} />
+          <LauncherAction icon={LeafIcon} title="Take the tour" hint="Learn Underleaf with Pip" busy={busy === "tour"} disabled={!idle} onClick={onTour} />
+        </div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
@@ -144,23 +164,15 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             </ul>
           )}
         </div>
-        <footer className="flex shrink-0 items-center gap-1 border-t border-line px-4 py-3">
-          <Button variant="ghost" size="sm" disabled={!idle} onClick={onImport}>
-            {busy === "import" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <TrayArrowDownIcon className="size-4" />}Import…
+        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
+          <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !chosen} onClick={act}>
+            {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : "Open"}
           </Button>
-          <Button variant="ghost" size="sm" disabled={!idle} onClick={onTour}>
-            {busy === "tour" ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}Take the tour
-          </Button>
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !chosen} onClick={act}>
-              {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : "Open"}
+          {trashView ? null : (
+            <Button variant="brand" size="sm" disabled={!idle} onClick={onCreate}>
+              {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}New Document
             </Button>
-            {trashView ? null : (
-              <Button variant="brand" size="sm" disabled={!idle} onClick={onCreate}>
-                {busy === "new" ? <SpinnerGapIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}New Document
-              </Button>
-            )}
-          </div>
+          )}
         </footer>
       </section>
     </main>

@@ -37,15 +37,10 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
-  // The desktop app shows the home screen as a small fixed launcher window, like an IDE's welcome window.
-  const launcher = typeof desktopApp()?.setWindowMode === "function"
+  // The desktop app shows the home screen as the Open browser, a small fixed window of its own;
+  // each document opens in an editor window.
+  const launcher = typeof desktopApp()?.openEditor === "function"
   const welcomed = useWelcomeStore((state) => state.done)
-  useEffect(() => {
-    if (!launcher) return
-    const bridge = desktopApp()
-    void bridge?.setWindowMode?.("launcher")
-    return () => { void bridge?.setWindowMode?.("editor") }
-  }, [launcher])
 
   const trashed = view === "trash"
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -67,7 +62,11 @@ export function LocalHome() {
     return () => { controller.abort(); window.removeEventListener("focus", onFocus) }
   }, [refresh])
 
-  const go = (url: string) => { void navigate({ to: url }) }
+  const go = (url: string) => {
+    const bridge = desktopApp()
+    if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : message(caught)))
+    else void navigate({ to: url })
+  }
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key)
     try { await action() }

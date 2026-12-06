@@ -80,6 +80,23 @@ pub fn open_library_document(engine_url: &str, path: &str) -> Result<String, Str
     }
 }
 
+/// Makes a blank document in the library; returns the editor URL to open.
+pub fn create_library_document(engine_url: &str, title: &str) -> Result<String, String> {
+    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
+    let endpoint = base.join("api/local/files").map_err(|e| e.to_string())?;
+    let mut response = http()
+        .post(endpoint.as_str())
+        .header("Origin", engine_url.trim_end_matches('/'))
+        .send_json(serde_json::json!({ "title": title }))
+        .map_err(|e| e.to_string())?;
+    let status = response.status().as_u16();
+    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
+    match (status, body.get("url").and_then(|u| u.as_str())) {
+        (200 | 201, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
+        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not make a document.").to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

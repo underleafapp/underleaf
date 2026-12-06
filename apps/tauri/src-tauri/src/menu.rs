@@ -5,6 +5,7 @@ use tauri::{AppHandle, Runtime};
 
 pub const NEW_DOCUMENT: &str = "new-document";
 pub const IMPORT: &str = "import";
+pub const OPEN_BROWSER: &str = "open-browser";
 pub const HOME: &str = "home";
 pub const SETTINGS: &str = "settings";
 pub const CHECK_UPDATES: &str = "check-updates";
@@ -80,8 +81,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
 
     let mut file_items: Vec<Box<dyn tauri::menu::IsMenuItem<R>>> = vec![
         Box::new(item(app, NEW_DOCUMENT, "New Document", Some("CmdOrCtrl+N"))?),
-        Box::new(item(app, IMPORT, "Open…", Some("CmdOrCtrl+O"))?),
+        Box::new(item(app, OPEN_BROWSER, "Open…", Some("CmdOrCtrl+O"))?),
         Box::new(recent),
+        Box::new(item(app, IMPORT, "Import…", None)?),
         Box::new(sep()?),
         Box::new(PredefinedMenuItem::close_window(app, None)?),
         Box::new(item(app, SAVE, "Save", Some("CmdOrCtrl+S"))?),
