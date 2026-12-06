@@ -1,6 +1,7 @@
 //! The Underleaf MCP server: the tools agents drive documents with, over the Rust services.
 
 pub mod actions;
+pub mod asset_ops;
 pub mod assets;
 pub mod edit_report;
 pub mod extra;

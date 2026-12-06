@@ -8,6 +8,7 @@ use underleaf_service::contracts::AgentError;
 use underleaf_store::io::{write_atomic, WriteOptions};
 
 use crate::actions::{def, operation_id, write, ActionDef};
+use crate::asset_ops;
 use underleaf_service::history::History;
 use crate::input::{opt, req, with_default, Ty, TARGET};
 use crate::jobs::{state_directory, Artifact, Jobs};
@@ -20,6 +21,7 @@ const READ: &str = "underleaf_read";
 const JOB: &str = "underleaf_job";
 const ARTIFACT: &str = "underleaf_artifact";
 const HISTORY: &str = "underleaf_history";
+const ASSET: &str = "underleaf_asset";
 
 fn path_of(input: &Input) -> String {
     input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
@@ -180,6 +182,33 @@ pub fn actions() -> Vec<ActionDef> {
             "restore",
             vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 })],
             |rt, i| History::new(&rt.repository).restore(&path_of(&i), &string(&i, "snapshotId"), &i["expectedRevision"], &operation_id(&i), &rt.actor()),
+        ),
+        def(READ, "asset_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(50))], |rt, i| {
+            asset_ops::list(rt, &path_of(&i), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 50) as usize)
+        }),
+        def(
+            ASSET,
+            "read",
+            vec![req("target", TARGET), req("assetId", Ty::Str { min: 1, max: 512 }), req("destinationPath", Ty::Str { min: 1, max: 4096 }), with_default("overwrite", Ty::Bool, json!(false))],
+            |rt, i| asset_ops::save(rt, &path_of(&i), &string(&i, "assetId"), &string(&i, "destinationPath"), i.get("overwrite").and_then(Value::as_bool).unwrap_or(false)),
+        ),
+        write(
+            ASSET,
+            "add",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), req("nodeId", Ty::Str { min: 1, max: 256 }), req("sourcePath", Ty::Str { min: 1, max: 4096 }), opt("mimeType", Ty::Str { min: 1, max: 256 }), opt("fileName", Ty::Str { min: 1, max: 512 })],
+            |rt, i| asset_ops::add(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "nodeId"), &string(&i, "sourcePath"), i.get("mimeType").and_then(Value::as_str), i.get("fileName").and_then(Value::as_str)),
+        ),
+        write(
+            ASSET,
+            "replace",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), req("assetId", Ty::Str { min: 1, max: 512 }), req("sourcePath", Ty::Str { min: 1, max: 4096 }), opt("mimeType", Ty::Str { min: 1, max: 256 }), opt("fileName", Ty::Str { min: 1, max: 512 })],
+            |rt, i| asset_ops::replace(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId"), &string(&i, "sourcePath"), i.get("mimeType").and_then(Value::as_str)),
+        ),
+        write(
+            ASSET,
+            "remove",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), req("assetId", Ty::Str { min: 1, max: 512 })],
+            |rt, i| asset_ops::remove(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId")),
         ),
     ]
 }

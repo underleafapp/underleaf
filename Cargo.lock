@@ -6485,6 +6485,7 @@ dependencies = [
 name = "underleaf-mcp"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "regex",
  "rmcp",
  "serde",

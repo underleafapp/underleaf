@@ -15,6 +15,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "syn
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
+base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 underleaf-check = { path = "../underleaf-check" }
 underleaf-document = { path = "../underleaf-document" }
