@@ -3,7 +3,6 @@
 import React from 'react';
 
 import { useComposedRef } from '@udecode/cn';
-import debounce from 'lodash.debounce';
 import {
   type PlateEditor,
   useEditorRef,
@@ -352,17 +351,16 @@ function ColorCustom({
     [customColor, fullCustomColors, customColors]
   );
 
-  const updateCustomColorDebounced = React.useMemo(
-    () => debounce((value: string) => updateCustomColor(value), 100),
+  const updateCustomColorTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const updateCustomColorDebounced = React.useCallback(
+    (value: string) => {
+      clearTimeout(updateCustomColorTimer.current);
+      updateCustomColorTimer.current = setTimeout(() => updateCustomColor(value), 100);
+    },
     [updateCustomColor]
   );
 
-  React.useEffect(
-    () => () => {
-      updateCustomColorDebounced.cancel();
-    },
-    [updateCustomColorDebounced]
-  );
+  React.useEffect(() => () => clearTimeout(updateCustomColorTimer.current), []);
 
   return (
     <div className={cn('flex flex-col gap-4', className)} {...props}>

@@ -16,7 +16,7 @@ vi.mock("@platejs/math", async () => {
 })
 
 import { handleMarkdownPaste } from "../markdown-paste"
-import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "../markdown-paste-heuristics"
+import { hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 import { markdownPasteToPlateValue, markdownToPlateValue } from "./markdown"
 import { htmlToPlateValue } from "./html"
 

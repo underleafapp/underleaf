@@ -4,7 +4,7 @@ import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
 import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
-import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "./markdown-paste-heuristics"
+import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
 import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
