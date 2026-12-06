@@ -102,6 +102,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange)
 
     expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render: cannot reference align')
+    expect(screen.getByRole('button', { name: /Save PDF/i })).toBeDisabled()
 
     await userEvent.setup().keyboard('{Escape}')
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)

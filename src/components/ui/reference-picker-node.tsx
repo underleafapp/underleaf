@@ -29,7 +29,7 @@ function refOptions(numbering: ReferenceNumbering): Option[] {
   return numbering.targets.flatMap((target) => target.label === undefined ? [] : [{
     value: target.id,
     primary: target.label,
-    secondary: target.detail,
+    secondary: target.detail || (target.type === 'img' ? 'image' : target.type),
     search: `${target.label} ${target.detail} ${target.type}`.toLowerCase(),
   }]);
 }
