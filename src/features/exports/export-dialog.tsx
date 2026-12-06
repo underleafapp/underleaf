@@ -149,7 +149,7 @@ export function ExportDialog({ open, onOpenChange, editor, onOpenDocumentSetting
 
   const selected = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
   const exportDisabled = busy
-    || (format === 'pdf' && (previewState === 'compiling' || isUploadingImages));
+    || (format === 'pdf' && (previewState === 'compiling' || previewState === 'error' || isUploadingImages));
   const pageSummary = [
     PAPER_LABELS[publishing.paperSize || 'a4'] ?? publishing.paperSize,
     MARGIN_LABELS[publishing.margin || 'normal'] ?? 'Normal margins',

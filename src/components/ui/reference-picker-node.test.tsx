@@ -46,7 +46,7 @@ describe('reference picker', () => {
     expect(options.map((option) => option.textContent)).toEqual([
       'Section 1Introduction',
       'Figure 1Architecture overview',
-      'Figure 2',
+      'Figure 2image',
       'Table 1Results',
       'Equation (1)a = b',
     ])

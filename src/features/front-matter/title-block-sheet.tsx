@@ -3,7 +3,7 @@
 import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { frontMatterHasContent, parseFrontMatter, type FrontMatter } from '@underleaf/document-core/front-matter';
-import { createEditKit } from '@/components/ui/edit-in-place';
+import { createEditKit, keepEditorFocus } from '@/components/ui/edit-in-place';
 import { useDocumentStore } from '@/editor/document/store';
 import { draftFromFrontMatter, frontMatterFromDraft, type FrontMatterDraft } from './front-matter-form';
 
@@ -157,6 +157,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
         <button
           type="button"
           className="menu-row rounded-full px-2.5 py-1 text-xs text-destructive"
+          onMouseDown={keepEditorFocus}
           onClick={() => setPublishing((prev) => {
             const publishing = { ...prev } as Record<string, unknown>;
             delete publishing.frontMatter;
