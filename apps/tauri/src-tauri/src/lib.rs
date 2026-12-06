@@ -45,6 +45,9 @@ struct App {
     /// The person's choice of window material (the onboarding's "Window" step):
     /// true is a translucent macOS material, false a solid window. Translucent until chosen.
     opaque: bool,
+    /// In full screen the window is solid whatever the choice: there is no desktop behind it, and a
+    /// see-through window dims and flashes there when the menu bar slides in or focus changes.
+    fullscreen: bool,
 }
 
 type State = Mutex<App>;
@@ -170,7 +173,10 @@ fn apply_window_mode(app: &AppHandle, launcher: bool) {
 /// person's choice (`set_window_look`); it needs the window to be transparent.
 fn paint_window(app: &AppHandle) {
     let Some(w) = window(app) else { return };
-    let opaque = state(app).opaque;
+    let opaque = {
+        let s = state(app);
+        s.opaque || s.fullscreen
+    };
     #[cfg(target_os = "macos")]
     {
         use tauri::window::{Effect, EffectState, EffectsBuilder};
@@ -629,11 +635,21 @@ pub fn run() {
             if let Some(w) = window(app) {
                 let fullscreen = w.is_fullscreen().unwrap_or(false);
                 let _ = w.eval(format!("document.documentElement.classList.toggle('mac-fullscreen', {fullscreen})"));
+                let changed = {
+                    let mut s = state(app);
+                    std::mem::replace(&mut s.fullscreen, fullscreen) != fullscreen
+                };
+                if changed {
+                    paint_window(app);
+                }
             }
         }
         RunEvent::WindowEvent { event: WindowEvent::ThemeChanged(theme), label, .. } if label == MAIN => {
             if let Some(w) = window(app) {
-                let translucent = cfg!(target_os = "macos") && !state(app).opaque;
+                let translucent = cfg!(target_os = "macos") && {
+                    let s = state(app);
+                    !s.opaque && !s.fullscreen
+                };
                 if !translucent {
                     let _ = w.set_background_color(Some(background(theme)));
                 }
