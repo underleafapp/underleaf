@@ -41,10 +41,10 @@ function asError(value: unknown): { error?: string; detail?: string } {
 }
 
 /** The agent picked in the Agent panel, which also answers inline AI. */
-function chosenAgent(): "claude" | "codex" | undefined {
+function chosenAgent(): "claude" | "codex" | "antigravity" | undefined {
   try {
     const stored = window.localStorage.getItem("underleaf:local-agent")
-    return stored === "claude" || stored === "codex" ? stored : undefined
+    return stored === "claude" || stored === "codex" || stored === "antigravity" ? stored : undefined
   } catch {
     return undefined
   }

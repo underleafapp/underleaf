@@ -90,8 +90,9 @@ describe.skipIf(process.platform === "win32")("local agent host", () => {
     expect(await findOnPath("codex", { PATH: directory })).toBeUndefined()
     const host = createLocalAgentHost({ root: directory, launcher: ["/opt/underleaf"], resolveCommand: async (id) => id === "claude" ? agent : undefined, models: async () => [] })
     expect(await host.list()).toEqual([
-      { id: "claude", name: "Claude", available: true, models: [] },
+      { id: "claude", name: "Claude", available: true, signedIn: true, models: [] },
       { id: "codex", name: "Codex", available: false, models: [] },
+      { id: "antigravity", name: "Antigravity", available: false, models: [] },
     ])
   })
 })

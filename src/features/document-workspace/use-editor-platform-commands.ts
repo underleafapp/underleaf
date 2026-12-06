@@ -13,12 +13,11 @@ interface EditorPlatformCommandsOptions {
   saveNow: UseDocumentAutosaveResult["saveNow"]
   setExportOpen: Dispatch<SetStateAction<boolean>>
   setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
-  setOutlineOpen: Dispatch<SetStateAction<boolean>>
   setPageSettingsOpen?: Dispatch<SetStateAction<boolean>>
 }
 
 /** Register the same editing actions for keyboard shortcuts and desktop menus. */
-export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
+export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
   const commandBus = useMemo(() => createCommandBus(), [])
   useEffect(() => {
     const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
@@ -35,7 +34,6 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setOutlineOpen((current) => !current); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
       commandBus.register({
         id: EDITOR_ACTIONS.duplicateBlocks.id,
@@ -80,7 +78,22 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       }),
     ];
     return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen]);
+  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen]);
+
+  // The desktop app's menus (File > Save, Format > Bold, ...) call these; see apps/tauri/src-tauri/src/menu.rs.
+  useEffect(() => {
+    const target = window as { underleafEditor?: { run(id: string): boolean; mark(key: string): boolean } };
+    target.underleafEditor = {
+      run: (id) => commandBus.execute(id),
+      mark: (key) => {
+        if (isDocumentEditingLocked(useDocumentStore.getState())) return false;
+        editor.tf.toggleMark(key);
+        editor.tf.focus();
+        return true;
+      },
+    };
+    return () => { delete target.underleafEditor; };
+  }, [commandBus, editor]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },

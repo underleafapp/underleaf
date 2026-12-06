@@ -26,8 +26,10 @@ export interface DesktopApp {
     status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
     connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
   }
-  /** Sizes the window: a small fixed launcher for the home screen, the resizable editor window otherwise (the Tauri app). */
+  /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
+  /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */
+  openEditor?(url: string): Promise<void>
   /** Sets the window's material ("translucent" or "opaque", macOS) and its theme ("light", "dark" or "system"), at once (the Tauri app). */
   setWindowLook?(material: "translucent" | "opaque", theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>

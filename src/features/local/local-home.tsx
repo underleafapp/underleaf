@@ -11,7 +11,7 @@ import {
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
 import { NewDocumentButton } from "./new-document-button"
-import { LocalLauncher } from "./local-launcher"
+import { LocalLauncher, type LauncherView } from "./local-launcher"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
@@ -26,7 +26,7 @@ const IMPORTABLE = ".uleaf,.underleaf"
  */
 export function LocalHome() {
   const navigate = useNavigate()
-  const [view, setView] = useState<"documents" | "trash">("documents")
+  const [view, setView] = useState<LauncherView>("recents")
   const [list, setList] = useState<LocalDocumentList | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -37,24 +37,20 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
-  // The desktop app shows the home screen as a small fixed launcher window, like an IDE's welcome window.
-  const launcher = typeof desktopApp()?.setWindowMode === "function"
+  // The desktop app shows the home screen as the Open browser, a small fixed window of its own;
+  // each document opens in an editor window.
+  const launcher = typeof desktopApp()?.openEditor === "function"
   const welcomed = useWelcomeStore((state) => state.done)
-  useEffect(() => {
-    if (!launcher) return
-    const bridge = desktopApp()
-    void bridge?.setWindowMode?.("launcher")
-    return () => { void bridge?.setWindowMode?.("editor") }
-  }, [launcher])
 
+  const trashed = view === "trash"
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      setList(await listLocalDocuments({ trashed: view === "trash", ...(signal ? { signal } : {}) }))
+      setList(await listLocalDocuments({ trashed, ...(signal ? { signal } : {}) }))
       setError(null)
     } catch (caught) {
       if (!signal?.aborted) setError(message(caught))
     }
-  }, [view])
+  }, [trashed])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,7 +62,11 @@ export function LocalHome() {
     return () => { controller.abort(); window.removeEventListener("focus", onFocus) }
   }, [refresh])
 
-  const go = (url: string) => { void navigate({ to: url }) }
+  const go = (url: string) => {
+    const bridge = desktopApp()
+    if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : message(caught)))
+    else void navigate({ to: url })
+  }
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key)
     try { await action() }
@@ -144,10 +144,10 @@ export function LocalHome() {
     return (
       <LocalLauncher
         version={localTelemetry()?.version}
-        trashView={trashView} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
+        view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
         actionsFor={actionsFor}
         onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
-        onToggleTrash={() => setView(trashView ? "documents" : "trash")} onRetry={() => { void refresh() }}
+        onChangeView={setView} onRetry={() => { void refresh() }}
       />
     )
   }

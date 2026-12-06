@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 import { useThemeStore } from '@/lib/theme-store';
 import { hasWindowMaterial, useWindowLook, type WindowMaterial } from '@/lib/window-look';
 
+import { AgentSetupList } from '@/features/local-agent/agent-setup';
+
 import { Pip, type PipPose } from './pip-intro';
 
 /** Whether the first-run welcome has been completed (or skipped). */
@@ -17,7 +19,7 @@ export const useWelcomeStore = create<{ done: boolean; finish: () => void }>()(
   }),
 );
 
-type Step = 'hello' | 'theme' | 'window' | 'ready';
+type Step = 'hello' | 'theme' | 'window' | 'agents' | 'ready';
 type Theme = 'light' | 'dark' | 'system';
 
 const ease = [0.23, 1, 0.32, 1] as const;
@@ -72,6 +74,7 @@ const COPY: Record<Step, { title: string; line: string }> = {
   hello: { title: 'Hi, I’m Pip.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
   theme: { title: 'How should it look?', line: 'Light, dark, or whatever your Mac is doing. You can change it any time.' },
   window: { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' },
+  agents: { title: 'Bring your own AI.', line: 'Underleaf works with Claude, Codex or Antigravity on this computer. Pick the ones you use and I’ll install and connect them.' },
   ready: { title: 'All set.', line: 'Everything is in the menu if you change your mind. Shall we write something?' },
 };
 
@@ -85,7 +88,7 @@ const COPY: Record<Step, { title: string; line: string }> = {
 export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'home') => void }) {
   const still = useReducedMotion();
   const material = hasWindowMaterial();
-  const steps: Step[] = material ? ['hello', 'theme', 'window', 'ready'] : ['hello', 'theme', 'ready'];
+  const steps: Step[] = material ? ['hello', 'theme', 'window', 'agents', 'ready'] : ['hello', 'theme', 'agents', 'ready'];
   const [index, setIndex] = useState(0);
   const [pose, setPose] = useState<PipPose>('seed');
   const step = steps[index] ?? 'hello';
@@ -127,7 +130,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
           >
             <h1 className="font-title text-[28px] leading-tight tracking-tight">{copy.title}</h1>
             <p className="mt-1.5 max-w-[420px] text-ui text-muted-foreground">{copy.line}</p>
-            <div role="radiogroup" className="mt-6 flex gap-4">
+            <div role="radiogroup" className={cn('mt-6 flex gap-4', step !== 'theme' && step !== 'window' && 'hidden')}>
               {step === 'theme' ? (
                 <>
                   <Choice selected={theme === 'light'} label="Light" hint="Bright and paper-like" onSelect={() => setTheme('light')}><Preview /></Choice>
@@ -142,6 +145,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                 </>
               ) : null}
             </div>
+            {step === 'agents' ? <div className="mt-5"><AgentSetupList /></div> : null}
             {step === 'ready' ? (
               <div className="mt-7 flex justify-center gap-2">
                 <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>

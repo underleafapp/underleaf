@@ -1,4 +1,4 @@
-import type { LocalAgentEvent, LocalAgentInfo, LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
+import type { LocalAgentEvent, LocalAgentInfo, LocalAgentRunRequest, LocalAgentSetupEvent, LocalAgentSetupRequest } from '@underleaf/contracts/agent/local-agent';
 
 import { apiRequest } from '@/lib/api-client';
 
@@ -11,8 +11,20 @@ export function listLocalAgents(signal?: AbortSignal): Promise<{ enabled: boolea
  * Run one turn and report its events as they arrive. Resolves when the run
  * ends; aborting the signal stops the agent on the server too.
  */
-export async function runLocalAgent(request: LocalAgentRunRequest, onEvent: (event: LocalAgentEvent) => void, signal: AbortSignal): Promise<void> {
-  const body = await apiRequest<ReadableStream<Uint8Array>>('/api/local-agent/runs', {
+export function runLocalAgent(request: LocalAgentRunRequest, onEvent: (event: LocalAgentEvent) => void, signal: AbortSignal): Promise<void> {
+  return streamEvents('/api/local-agent/runs', request, onEvent, signal);
+}
+
+/**
+ * Install an agent's command-line tool or sign in to it on this computer, and
+ * report what the installer prints. Aborting the signal stops it.
+ */
+export function setupLocalAgent(request: LocalAgentSetupRequest, onEvent: (event: LocalAgentSetupEvent) => void, signal: AbortSignal): Promise<void> {
+  return streamEvents('/api/local-agent/setup', request, onEvent, signal);
+}
+
+async function streamEvents<T extends { type: string }>(path: string, request: unknown, onEvent: (event: T) => void, signal: AbortSignal): Promise<void> {
+  const body = await apiRequest<ReadableStream<Uint8Array>>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
@@ -26,7 +38,7 @@ export async function runLocalAgent(request: LocalAgentRunRequest, onEvent: (eve
   for (;;) {
     const { done, value } = await reader.read();
     for (const line of done ? lines.end() : lines.push(decoder.decode(value, { stream: true }))) {
-      const event = parseEvent(line);
+      const event = parseEvent<T>(line);
       if (event) onEvent(event);
     }
     if (done) return;
@@ -50,10 +62,10 @@ export function createLineSplitter() {
   };
 }
 
-function parseEvent(line: string): LocalAgentEvent | undefined {
+function parseEvent<T extends { type: string }>(line: string): T | undefined {
   try {
     const value = JSON.parse(line) as { type?: unknown };
-    return typeof value?.type === 'string' ? value as LocalAgentEvent : undefined;
+    return typeof value?.type === 'string' ? value as T : undefined;
   } catch {
     return undefined;
   }

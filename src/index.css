@@ -906,6 +906,11 @@ html.mac-app.window-translucent [data-app-root],
 html.mac-app.launcher-window [data-app-root] {
   background-color: transparent;
 }
+/* The fade under the header is a gradient to the desk color, not `.bg-desk`:
+   on glass it would show as a band of solid color, so only its blur stays. */
+html.mac-app.window-translucent [data-desk-fade] {
+  background-image: none;
+}
 
 /*
  * Native-feel motion defaults (docs/design-system.md, Motion).

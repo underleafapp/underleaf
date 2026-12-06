@@ -45,6 +45,58 @@ pub fn import_document(engine_url: &str, file: &Path) -> Result<String, String> 
     }
 }
 
+/// The library's newest documents (path, title), for File > Open Recent.
+pub fn recent_documents(engine_url: &str, limit: usize) -> Vec<(String, String)> {
+    let Ok(base) = url::Url::parse(engine_url) else { return Vec::new() };
+    let Ok(endpoint) = base.join("api/local/files") else { return Vec::new() };
+    let Ok(mut response) = http().get(endpoint.as_str()).header("Origin", engine_url.trim_end_matches('/')).call() else { return Vec::new() };
+    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
+    body.get("files")
+        .and_then(|f| f.as_array())
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(|f| Some((f.get("path")?.as_str()?.to_string(), f.get("title").and_then(|t| t.as_str()).unwrap_or("").to_string())))
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Opens a library document; returns the editor URL.
+pub fn open_library_document(engine_url: &str, path: &str) -> Result<String, String> {
+    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
+    let endpoint = base.join("api/local/open").map_err(|e| e.to_string())?;
+    let mut response = http()
+        .post(endpoint.as_str())
+        .header("Origin", engine_url.trim_end_matches('/'))
+        .send_json(serde_json::json!({ "path": path }))
+        .map_err(|e| e.to_string())?;
+    let status = response.status().as_u16();
+    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
+    match (status, body.get("url").and_then(|u| u.as_str())) {
+        (200, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
+        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not open this document.").to_string()),
+    }
+}
+
+/// Makes a blank document in the library; returns the editor URL to open.
+pub fn create_library_document(engine_url: &str, title: &str) -> Result<String, String> {
+    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
+    let endpoint = base.join("api/local/files").map_err(|e| e.to_string())?;
+    let mut response = http()
+        .post(endpoint.as_str())
+        .header("Origin", engine_url.trim_end_matches('/'))
+        .send_json(serde_json::json!({ "title": title }))
+        .map_err(|e| e.to_string())?;
+    let status = response.status().as_u16();
+    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
+    match (status, body.get("url").and_then(|u| u.as_str())) {
+        (200 | 201, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
+        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not make a document.").to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

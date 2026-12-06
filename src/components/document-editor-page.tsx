@@ -35,7 +35,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { useLiveRoom } from '@/features/live/use-live-room';
-import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineOpen, useOutlineRailFits } from '@/features/document-outline/outline-rail';
+import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
 import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
@@ -142,16 +142,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
-  // Beside the page the outline is a standing preference; in a narrow window
-  // it is a sheet over the page, opened on request and never on load. It and
-  // the page panel can both stay docked: the page moves over to clear them.
-  const [outlineRailOpen, setOutlineRailOpen] = useOutlineOpen();
-  const [outlineSheetOpen, setOutlineSheetOpen] = useState(false);
-  const outlineRailFits = useOutlineRailFits();
-  const outlineOpen = outlineRailFits ? outlineRailOpen : outlineSheetOpen;
-  const setOutlineOpen = useCallback((next: React.SetStateAction<boolean>) => {
-    (outlineRailFits ? setOutlineRailOpen : setOutlineSheetOpen)(next);
-  }, [outlineRailFits, setOutlineRailOpen]);
+  // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
+  // It and the page panel can both stay docked: the page moves over to clear them.
+  const outlineOpen = useOutlineRailFits();
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead.
   const agentSessionId = liveSessionId;
@@ -175,7 +168,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   useEffect(() => {
     markPerformance('underleaf.editor-ready', { nodeCount: editor.children.length });
   }, [editor]);
-  const commandBus = useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen: setPagePanelOpen });
+  const commandBus = useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen: setPagePanelOpen });
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     void captureMarkdownPaste(event, editor, document.id)
@@ -201,14 +194,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               <DocumentEditorCommands
                 editor={editor}
                 commandBus={commandBus}
-                outlineOpen={outlineOpen}
                 pageSettingsOpen={isReadOnly ? undefined : pagePanelOpen}
                 onExport={() => setExportOpen(true)}
                 onAskAgent={!isReadOnly ? askAgent : undefined}
               />
               <DocumentEditorHeader
-                onOpenOutline={() => setOutlineOpen((current) => !current)}
-                outlineOpen={outlineOpen}
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
                 onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
@@ -225,11 +215,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    leftReservePx={outlineOpen && outlineRailFits ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    leftReservePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
                     rightPanelDocked={pagePanelDocked}
                     onPagePlaced={setPagePlacement}
                   />
-                  {outlineOpen && outlineRailFits && (
+                  {outlineOpen && (
                     <OutlineRail>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
@@ -285,21 +275,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
             />
           </Suspense>
         )}
-        {/* A narrow window has no room beside the page: the outline opens over it instead. */}
-        <Sheet open={outlineSheetOpen && !outlineRailFits} onOpenChange={setOutlineSheetOpen}>
-          <SheetContent
-            side="left"
-            className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0"
-          >
-            <SheetHeader className="border-b border-border/70 px-5 py-4">
-              <SheetTitle>Outline</SheetTitle>
-              <SheetDescription>Jump to a heading, table or figure.</SheetDescription>
-            </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <OutlineList scrollContainerRef={scrollContainerRef} onItemClick={() => setOutlineSheetOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
       </div>
       </div>
     </TooltipProvider>
