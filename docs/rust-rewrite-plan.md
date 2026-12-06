@@ -55,3 +55,7 @@ comes back, `yrs` is the library.
 Until step 7 the TypeScript engine stays the one that writes files, so there
 is never a second writer. The Rust crates are exercised by tests and by the
 CLI, then switched in.
+
+## Status
+
+- Step 1, started: `crates/underleaf-document` has canonical JSON and digest (checked against the TypeScript digest), structural validation, title sync, and the operations `insertNodes`, `replaceNode`, `removeNodes`, `moveNodes`, `setTitle`, `setPublishing`, `setVariables`, `replaceDocumentState`. `tests/goldens.json` is recorded from the TypeScript engine (`bun crates/underleaf-document/tests/gen-goldens.ts`) and the Rust test replays it: results, digests, error messages and failed indexes match. Still to do in this crate: nested-element operations (`replaceElement`, `removeElements`, `setText`, `setTextMarks`, `setElementProperties`, links, tables), block-specific data validation (drawing, mermaid, chart, plot, theorem, entry, bibliography, cite, ref), BibTeX, theme and style checks, numbering.

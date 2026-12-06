@@ -1,0 +1,2087 @@
+[
+  {
+    "name": "insert after",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "x",
+              "type": "p",
+              "children": [
+                {
+                  "text": "new"
+                }
+              ]
+            }
+          ],
+          "afterId": "a"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "x",
+            "type": "p",
+            "children": [
+              {
+                "text": "new"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "825cc3cde03d32da85d24839309a107ca8a832338b4156a71fd8498b22ae3dda",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"new\"}],\"id\":\"x\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "insert at end",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "x",
+              "type": "p",
+              "children": [
+                {
+                  "text": "n"
+                }
+              ]
+            },
+            {
+              "id": "y",
+              "type": "p",
+              "children": [
+                {
+                  "text": "m"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          },
+          {
+            "id": "x",
+            "type": "p",
+            "children": [
+              {
+                "text": "n"
+              }
+            ]
+          },
+          {
+            "id": "y",
+            "type": "p",
+            "children": [
+              {
+                "text": "m"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "dc80cee7c7956ee7a2b68e78da9ecad6ea1eb68903cf422db539fd0ef2acbc4a",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"},{\"children\":[{\"text\":\"n\"}],\"id\":\"x\",\"type\":\"p\"},{\"children\":[{\"text\":\"m\"}],\"id\":\"y\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "insert duplicate id",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "a",
+              "type": "p",
+              "children": [
+                {
+                  "text": "dup"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "insertNodes contains duplicate or already-used node IDs",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "insert missing anchor",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "x",
+              "type": "p",
+              "children": [
+                {
+                  "text": "n"
+                }
+              ]
+            }
+          ],
+          "beforeId": "zzz"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Insertion target node was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "insert both anchors",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "x",
+              "type": "p",
+              "children": [
+                {
+                  "text": "n"
+                }
+              ]
+            }
+          ],
+          "beforeId": "a",
+          "afterId": "b"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Choose one valid beforeId or afterId",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "replace",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "replaceNode",
+        "args": {
+          "nodeId": "b",
+          "node": {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "TWO"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "TWO"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "194a779a498b78632d6f44547b943b6d82ea142bdf29c358ff0b687a7eb41b4d",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"TWO\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "replace wrong id",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "replaceNode",
+        "args": {
+          "nodeId": "b",
+          "node": {
+            "id": "q",
+            "type": "p",
+            "children": [
+              {
+                "text": "TWO"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Replacement node must retain nodeId",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeNodes",
+        "args": {
+          "nodeIds": [
+            "a",
+            "c"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "87d2f2123455f1aa077ec57b8942261427e224cfea0292248795fe6b62713d5a",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "remove missing",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeNodes",
+        "args": {
+          "nodeIds": [
+            "nope"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A node to remove was not found",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "remove duplicate",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeNodes",
+        "args": {
+          "nodeIds": [
+            "a",
+            "a"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "removeNodes contains duplicate node IDs",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "move before",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "moveNodes",
+        "args": {
+          "nodeIds": [
+            "c"
+          ],
+          "beforeId": "a"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "b1633f5e281d8263039beb2583949270f821352f288fff838d7f5cfd66a4b1d9",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "move to end",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "moveNodes",
+        "args": {
+          "nodeIds": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          },
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "b1633f5e281d8263039beb2583949270f821352f288fff838d7f5cfd66a4b1d9",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"},{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "move onto itself",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "moveNodes",
+        "args": {
+          "nodeIds": [
+            "a"
+          ],
+          "afterId": "a"
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A move target cannot be moved at the same time",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "set title syncs front matter",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setTitle",
+        "args": {
+          "title": "New name"
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "New name",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "New name"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "cbea522ee9a09c9e441b62845e8d7ede8c017895daeed5c78bf68cc3a797968a",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"New name\"},\"margin\":\"wide\"},\"title\":\"New name\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "set publishing merges",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setPublishing",
+        "args": {
+          "publishing": {
+            "pageNumbers": true,
+            "margin": null,
+            "headingNumbering": "1.1"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "pageNumbers": true,
+          "headingNumbering": "1.1",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "df048f06537a83a0ac3fa1287cff718f6f2a99fdeb06662cc1941d45030891c2",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"headingNumbering\":\"1.1\",\"pageNumbers\":true},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "set publishing heading numbering off",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "headingNumbering": "1"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setPublishing",
+        "args": {
+          "publishing": {
+            "headingNumbering": "none"
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {},
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "2a76f9d3cec0bfc6d581bb26aa95f99e4db2dcc932adcb41e6c8c7943901b948",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "front matter title renames placeholder",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setPublishing",
+        "args": {
+          "publishing": {
+            "frontMatter": {
+              "title": "Fresh"
+            }
+          }
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Fresh",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Fresh"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "25fe294bfae55939c24934f1246bb033b70b9afade45ef744016ecb752968569",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Fresh\"},\"margin\":\"wide\"},\"title\":\"Fresh\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "set variables",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setVariables",
+        "args": {
+          "variables": [
+            {
+              "key": "x",
+              "value": "y"
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "x",
+            "value": "y"
+          }
+        ]
+      },
+      "digest": "33e2690ba11392386c03adccebcf23f238d9f09654091a703e66a910b090b42d",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"x\",\"value\":\"y\"}]}"
+    }
+  },
+  {
+    "name": "set variables duplicate",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "setVariables",
+        "args": {
+          "variables": [
+            {
+              "key": "x",
+              "value": "y"
+            },
+            {
+              "key": "x",
+              "value": "z"
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Variable keys must be unique",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "media caption string",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "i",
+              "type": "img",
+              "url": "u",
+              "caption": " Hello ",
+              "children": [
+                {
+                  "text": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": true,
+      "state": {
+        "content": [
+          {
+            "id": "a",
+            "type": "p",
+            "children": [
+              {
+                "text": "one"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "type": "p",
+            "children": [
+              {
+                "text": "two"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "type": "p",
+            "children": [
+              {
+                "text": "three"
+              }
+            ]
+          },
+          {
+            "id": "i",
+            "type": "img",
+            "children": [
+              {
+                "text": ""
+              }
+            ],
+            "url": "u",
+            "caption": [
+              {
+                "text": "Hello"
+              }
+            ]
+          }
+        ],
+        "title": "Untitled",
+        "publishing": {
+          "margin": "wide",
+          "frontMatter": {
+            "title": "Printed"
+          }
+        },
+        "variables": [
+          {
+            "key": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "digest": "353215cac7c6df9188c93e19a8fcfd5b2d11e8150cc5bb9cd4a7ea0e945b3396",
+      "canonical": "{\"content\":[{\"children\":[{\"text\":\"one\"}],\"id\":\"a\",\"type\":\"p\"},{\"children\":[{\"text\":\"two\"}],\"id\":\"b\",\"type\":\"p\"},{\"children\":[{\"text\":\"three\"}],\"id\":\"c\",\"type\":\"p\"},{\"caption\":[{\"text\":\"Hello\"}],\"children\":[{\"text\":\"\"}],\"id\":\"i\",\"type\":\"img\",\"url\":\"u\"}],\"publishing\":{\"frontMatter\":{\"title\":\"Printed\"},\"margin\":\"wide\"},\"title\":\"Untitled\",\"variables\":[{\"key\":\"a\",\"value\":\"1\"}]}"
+    }
+  },
+  {
+    "name": "batch stops at failure",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "removeNodes",
+        "args": {
+          "nodeIds": [
+            "a"
+          ]
+        }
+      },
+      {
+        "name": "removeNodes",
+        "args": {
+          "nodeIds": [
+            "a"
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "A node to remove was not found",
+      "failedIndex": 1
+    }
+  },
+  {
+    "name": "unknown element type",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "z",
+              "type": "nope",
+              "children": []
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Invalid option: expected one of \"p\"|\"h1\"|\"h2\"|\"h3\"|\"h4\"|\"h5\"|\"h6\"|\"blockquote\"|\"hr\"|\"pagebreak\"|\"code_block\"|\"code_line\"|\"code_syntax\"|\"table\"|\"tr\"|\"td\"|\"th\"|\"table_row\"|\"table_cell\"|\"table_header_cell\"|\"equation\"|\"inline_equation\"|\"callout\"|\"toc\"|\"img\"|\"video\"|\"audio\"|\"file\"|\"media_embed\"|\"placeholder\"|\"mermaid\"|\"drawing\"|\"barchart\"|\"plot\"|\"toggle\"|\"column_group\"|\"column\"|\"footnoteDefinition\"|\"footnoteReference\"|\"footnoteInput\"|\"footnote\"|\"li\"|\"lic\"|\"a\"|\"date\"|\"ref\"|\"cite\"|\"bibliography\"|\"theorem\"|\"entry\"",
+      "failedIndex": 0
+    }
+  },
+  {
+    "name": "equation without tex",
+    "state": {
+      "title": "Untitled",
+      "publishing": {
+        "frontMatter": {
+          "title": "Printed"
+        },
+        "margin": "wide"
+      },
+      "variables": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "content": [
+        {
+          "id": "a",
+          "type": "p",
+          "children": [
+            {
+              "text": "one"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "type": "p",
+          "children": [
+            {
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "type": "p",
+          "children": [
+            {
+              "text": "three"
+            }
+          ]
+        }
+      ]
+    },
+    "operations": [
+      {
+        "name": "insertNodes",
+        "args": {
+          "nodes": [
+            {
+              "id": "e",
+              "type": "equation",
+              "children": [
+                {
+                  "text": ""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "ok": false,
+      "error": "Equation nodes require a string texExpression",
+      "failedIndex": 0
+    }
+  }
+]
