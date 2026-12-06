@@ -6,14 +6,43 @@ use tauri::{AppHandle, Runtime};
 pub const NEW_DOCUMENT: &str = "new-document";
 pub const IMPORT: &str = "import";
 pub const HOME: &str = "home";
+pub const SETTINGS: &str = "settings";
 pub const CHECK_UPDATES: &str = "check-updates";
 pub const RESTART_TO_UPDATE: &str = "restart-to-update";
 pub const RELOAD: &str = "reload";
+pub const SAVE: &str = "save";
+pub const EXPORT_PDF: &str = "export-pdf";
+pub const VERSION_HISTORY: &str = "version-history";
+pub const SEARCH: &str = "search";
+pub const TOGGLE_PANEL: &str = "toggle-panel";
+/// Format items carry the mark they toggle after this prefix.
+pub const MARK_PREFIX: &str = "mark:";
+/// Open Recent items carry the document's library path after this prefix.
+pub const RECENT_PREFIX: &str = "recent:";
+/// Help items carry the page they open after this prefix.
+pub const LINK_PREFIX: &str = "link:";
+
+const SITE: &str = "https://underleaf.xyz";
+
+/// Pages the Help menu opens; Settings lists the same ones (`src/features/settings/support-links.ts`).
+const HELP_LINKS: [(&str, &str); 4] = [
+    ("Underleaf Help", "/help"),
+    ("Release Notes", "/blog"),
+    ("Privacy Policy", "/privacy"),
+    ("Terms of Service", "/terms"),
+];
+
+pub fn link_url(id: &str) -> Option<String> {
+    let target = id.strip_prefix(LINK_PREFIX)?;
+    Some(if target.starts_with('/') { format!("{SITE}{target}") } else { target.to_string() })
+}
 
 #[derive(Clone, Default)]
 pub struct MenuState {
     pub update_ready: Option<String>,
     pub checking: bool,
+    /// Library path and title of the most recent documents, newest first.
+    pub recent: Vec<(String, String)>,
 }
 
 fn update_item<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result<MenuItem<R>> {
@@ -29,22 +58,44 @@ fn update_item<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Resu
     }
 }
 
+fn item<R: Runtime>(app: &AppHandle<R>, id: &str, label: &str, accelerator: Option<&str>) -> tauri::Result<MenuItem<R>> {
+    MenuItem::with_id(app, id, label, true, accelerator)
+}
+
 pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result<Menu<R>> {
     let about = PredefinedMenuItem::about(app, None, Some(AboutMetadata { name: Some("Underleaf".into()), ..Default::default() }))?;
     let sep = || PredefinedMenuItem::separator(app);
 
-    let file = Submenu::with_items(
-        app,
-        "File",
-        true,
-        &[
-            &MenuItem::with_id(app, NEW_DOCUMENT, "New Document", true, Some("CmdOrCtrl+N"))?,
-            &MenuItem::with_id(app, IMPORT, "Import…", true, Some("CmdOrCtrl+O"))?,
-            &MenuItem::with_id(app, HOME, "All Documents", true, Some("CmdOrCtrl+Shift+D"))?,
-            &sep()?,
-            &if cfg!(target_os = "macos") { PredefinedMenuItem::close_window(app, None)? } else { PredefinedMenuItem::quit(app, None)? },
-        ],
-    )?;
+    // Open Recent: the library's newest documents, then All Documents.
+    let recent = Submenu::new(app, "Open Recent", true)?;
+    if state.recent.is_empty() {
+        recent.append(&MenuItem::new(app, "No Recent Documents", false, None::<&str>)?)?;
+    }
+    for (path, title) in &state.recent {
+        let label = if title.trim().is_empty() { "Untitled" } else { title.as_str() };
+        recent.append(&MenuItem::with_id(app, format!("{RECENT_PREFIX}{path}"), label, true, None::<&str>)?)?;
+    }
+    recent.append(&sep()?)?;
+    recent.append(&item(app, HOME, "All Documents", Some("CmdOrCtrl+Shift+D"))?)?;
+
+    let mut file_items: Vec<Box<dyn tauri::menu::IsMenuItem<R>>> = vec![
+        Box::new(item(app, NEW_DOCUMENT, "New Document", Some("CmdOrCtrl+N"))?),
+        Box::new(item(app, IMPORT, "Open…", Some("CmdOrCtrl+O"))?),
+        Box::new(recent),
+        Box::new(sep()?),
+        Box::new(PredefinedMenuItem::close_window(app, None)?),
+        Box::new(item(app, SAVE, "Save", Some("CmdOrCtrl+S"))?),
+        Box::new(item(app, EXPORT_PDF, "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?),
+        Box::new(item(app, VERSION_HISTORY, "Version History…", None)?),
+    ];
+    if !cfg!(target_os = "macos") {
+        file_items.push(Box::new(sep()?));
+        file_items.push(Box::new(item(app, SETTINGS, "Settings…", Some("CmdOrCtrl+,"))?));
+        file_items.push(Box::new(PredefinedMenuItem::quit(app, None)?));
+    }
+    let file_refs: Vec<&dyn tauri::menu::IsMenuItem<R>> = file_items.iter().map(|i| i.as_ref()).collect();
+    let file = Submenu::with_items(app, "File", true, &file_refs)?;
+
     let edit = Submenu::with_items(
         app,
         "Edit",
@@ -57,13 +108,36 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &sep()?,
+            &item(app, SEARCH, "Search…", Some("CmdOrCtrl+F"))?,
+        ],
+    )?;
+    let format = Submenu::with_items(
+        app,
+        "Format",
+        true,
+        &[
+            &item(app, &format!("{MARK_PREFIX}bold"), "Bold", Some("CmdOrCtrl+B"))?,
+            &item(app, &format!("{MARK_PREFIX}italic"), "Italic", Some("CmdOrCtrl+I"))?,
+            &item(app, &format!("{MARK_PREFIX}underline"), "Underline", Some("CmdOrCtrl+U"))?,
+            &item(app, &format!("{MARK_PREFIX}strikethrough"), "Strikethrough", Some("CmdOrCtrl+Shift+X"))?,
+            &item(app, &format!("{MARK_PREFIX}code"), "Code", Some("CmdOrCtrl+E"))?,
+            &sep()?,
+            &item(app, &format!("{MARK_PREFIX}subscript"), "Subscript", None)?,
+            &item(app, &format!("{MARK_PREFIX}superscript"), "Superscript", None)?,
+            &item(app, &format!("{MARK_PREFIX}highlight"), "Highlight", Some("CmdOrCtrl+Shift+H"))?,
         ],
     )?;
     let view = Submenu::with_items(
         app,
         "View",
         true,
-        &[&MenuItem::with_id(app, RELOAD, "Reload", true, Some("CmdOrCtrl+R"))?, &sep()?, &PredefinedMenuItem::fullscreen(app, None)?],
+        &[
+            &item(app, TOGGLE_PANEL, "Show or Hide Side Panel", Some("CmdOrCtrl+Alt+P"))?,
+            &sep()?,
+            &item(app, RELOAD, "Reload", Some("CmdOrCtrl+R"))?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ],
     )?;
     let window = Submenu::with_items(
         app,
@@ -71,6 +145,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?],
     )?;
+    let help = Submenu::new(app, "Help", true)?;
+    for (label, target) in HELP_LINKS {
+        help.append(&item(app, &format!("{LINK_PREFIX}{target}"), label, None)?)?;
+    }
+    help.append(&sep()?)?;
+    help.append(&item(app, &format!("{LINK_PREFIX}mailto:support@underleaf.xyz"), "Contact Support", None)?)?;
+    help.append(&item(app, &format!("{LINK_PREFIX}https://github.com/underleafapp/underleaf/issues"), "Report an Issue", None)?)?;
 
     if cfg!(target_os = "macos") {
         let app_menu = Submenu::with_items(
@@ -81,6 +162,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
                 &about,
                 &update_item(app, state)?,
                 &sep()?,
+                &item(app, SETTINGS, "Settings…", Some("CmdOrCtrl+,"))?,
+                &sep()?,
+                &PredefinedMenuItem::services(app, None)?,
+                &sep()?,
                 &PredefinedMenuItem::hide(app, None)?,
                 &PredefinedMenuItem::hide_others(app, None)?,
                 &PredefinedMenuItem::show_all(app, None)?,
@@ -88,9 +173,29 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
                 &PredefinedMenuItem::quit(app, None)?,
             ],
         )?;
-        Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window])
+        let menu = Menu::with_items(app, &[&app_menu, &file, &edit, &format, &view, &window, &help])?;
+        #[cfg(target_os = "macos")]
+        {
+            let _ = window.set_as_windows_menu_for_nsapp();
+            let _ = help.set_as_help_menu_for_nsapp();
+        }
+        Ok(menu)
     } else {
-        let help = Submenu::with_items(app, "Help", true, &[&update_item(app, state)?, &about])?;
-        Menu::with_items(app, &[&file, &edit, &view, &window, &help])
+        help.append(&sep()?)?;
+        help.append(&update_item(app, state)?)?;
+        help.append(&about)?;
+        Menu::with_items(app, &[&file, &edit, &format, &view, &window, &help])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn help_links_resolve() {
+        assert_eq!(link_url("link:/help").as_deref(), Some("https://underleaf.xyz/help"));
+        assert_eq!(link_url("link:mailto:support@underleaf.xyz").as_deref(), Some("mailto:support@underleaf.xyz"));
+        assert_eq!(link_url("save"), None);
     }
 }

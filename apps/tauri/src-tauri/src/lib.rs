@@ -304,6 +304,32 @@ fn open_document(app: &AppHandle, file: PathBuf) {
     });
 }
 
+fn open_recent(app: &AppHandle, path: String) {
+    let Some(url) = engine_url(app) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || match documents::open_library_document(&url, &path) {
+        Ok(editor) => {
+            apply_window_mode(&app, false);
+            navigate(&app, &editor);
+        }
+        Err(message) => error_dialog(&app, "Underleaf could not open this document", &message),
+    });
+}
+
+/// Refreshes File > Open Recent from the library, off the main thread.
+fn refresh_recent(app: &AppHandle) {
+    let Some(url) = engine_url(app) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let recent = documents::recent_documents(&url, 10);
+        if state(&app).menu.recent == recent {
+            return;
+        }
+        state(&app).menu.recent = recent;
+        rebuild_menu(&app);
+    });
+}
+
 fn choose_document(app: &AppHandle) {
     let handle = app.clone();
     app.dialog()
@@ -489,6 +515,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             {
                 apply_window_mode(app, url.path() == "/");
             }
+            refresh_recent(app);
             let fullscreen = window.is_fullscreen().unwrap_or(false);
             let _ = window.eval(format!("document.documentElement.classList.toggle('mac-fullscreen', {fullscreen})"));
             let (after, ready) = {
@@ -560,6 +587,22 @@ pub fn run() {
                 menu::IMPORT => choose_document(app),
                 menu::HOME => go_home(app),
                 menu::RELOAD => eval(app, "location.reload()"),
+                menu::SETTINGS => eval(app, "window.underleafSettings && window.underleafSettings.open()"),
+                menu::SAVE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.save')"),
+                menu::EXPORT_PDF => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
+                menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),
+                menu::TOGGLE_PANEL => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.toggle-page-settings')"),
+                menu::SEARCH => eval(app, "window.dispatchEvent(new Event('underleaf:command-menu-open'))"),
+                id if id.starts_with(menu::MARK_PREFIX) => {
+                    let mark = serde_json::to_string(&id[menu::MARK_PREFIX.len()..]).unwrap_or_default();
+                    eval(app, &format!("window.underleafEditor && window.underleafEditor.mark({mark})"));
+                }
+                id if id.starts_with(menu::RECENT_PREFIX) => open_recent(app, id[menu::RECENT_PREFIX.len()..].to_string()),
+                id if menu::link_url(id).is_some() => {
+                    if let Some(url) = menu::link_url(id).and_then(|u| u.parse::<url::Url>().ok()) {
+                        open_outside(app, &url);
+                    }
+                }
                 menu::CHECK_UPDATES => check_for_updates(app, true),
                 menu::RESTART_TO_UPDATE => restart(app),
                 _ => {}

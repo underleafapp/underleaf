@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -6,6 +6,22 @@ import { NotFoundPage } from "@/components/not-found"
 import { bind } from "cuelume"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-context"
+
+import { installSettingsShortcut, useSettingsStore } from "@/features/settings/settings-store"
+import { isLocalMode as isLocalApp } from "@/lib/product-mode"
+
+const SettingsDialog = lazy(() => import("@/features/settings/settings-dialog").then((module) => ({ default: module.SettingsDialog })))
+
+/** Settings (Cmd+,) exist in the app served by `underleaf open`, not on the public site. */
+function SettingsHost() {
+  const local = isLocalApp()
+  const opened = useSettingsStore((state) => state.open)
+  const [everOpened, setEverOpened] = useState(false)
+  useEffect(() => { if (opened) setEverOpened(true) }, [opened])
+  useEffect(() => (local ? installSettingsShortcut() : undefined), [local])
+  if (!local || !everOpened) return null
+  return <Suspense fallback={null}><SettingsDialog /></Suspense>
+}
 
 const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
@@ -108,6 +124,7 @@ function RootLayout() {
           </DeferredCommandMenuProvider>
         </div>
       </DeferredAnalyticsProvider>
+      <SettingsHost />
       <Toaster />
     </ErrorBoundary>
   )

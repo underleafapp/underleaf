@@ -7,7 +7,6 @@ import {
   DotsThreeIcon,
   DownloadSimpleIcon,
   LeafIcon,
-  ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
@@ -35,9 +34,6 @@ import { useTourStore } from '@/features/onboarding/tour-store';
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
 
 export interface DocumentEditorHeaderProps {
-  onOpenOutline?: () => void;
-  /** Whether the document outline is showing. */
-  outlineOpen?: boolean;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
@@ -50,8 +46,6 @@ export interface DocumentEditorHeaderProps {
 }
 
 export function DocumentEditorHeader({
-  onOpenOutline,
-  outlineOpen = false,
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
@@ -69,7 +63,7 @@ export function DocumentEditorHeader({
         data-app-drag
         className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
-        {/* Left: back to the folder's documents, then the outline */}
+        {/* Left: back to the folder's documents */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <Button
             variant="ghost"
@@ -82,19 +76,6 @@ export function DocumentEditorHeader({
             <CaretLeftIcon className="size-4" />
             <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
           </Button>
-          {onOpenOutline && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onOpenOutline}
-              title={outlineOpen ? 'Hide outline' : 'Show outline'}
-              aria-label="Document outline"
-              aria-pressed={outlineOpen}
-              className={HEADER_ICON_BUTTON}
-            >
-              <ListBulletsIcon className="size-4" />
-            </Button>
-          )}
         </div>
 
         {/* Center: Document Title */}
