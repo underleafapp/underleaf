@@ -183,10 +183,6 @@ fn marks_key(leaf: &Json) -> Vec<(String, String)> {
     marks
 }
 
-fn is_leaf(value: &Value) -> bool {
-    value.as_object().is_some_and(|m| m.get("text").is_some_and(Value::is_string))
-}
-
 /// Merges adjacent text leaves with identical marks.
 fn merge_leaves(children: Vec<Value>) -> Vec<Value> {
     let mut result: Vec<Value> = vec![];

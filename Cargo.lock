@@ -6362,6 +6362,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "underleaf-service"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "time",
+ "underleaf-check",
+ "underleaf-document",
+ "underleaf-markdown",
+ "underleaf-store",
+ "uuid",
+]
+
+[[package]]
 name = "underleaf-store"
 version = "0.0.0"
 dependencies = [

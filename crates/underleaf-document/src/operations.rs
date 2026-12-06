@@ -326,14 +326,28 @@ pub fn apply(state: &DocumentState, operation: &Operation) -> Result<DocumentSta
     Ok(next)
 }
 
+/// A batch that applied: the final state and what the operations reported.
+#[derive(Debug)]
+pub struct BatchApplied {
+    pub state: DocumentState,
+    pub diagnostics: Vec<OperationDiagnostic>,
+}
+
 /// Validates and applies every operation to a private copy; a failure returns no state.
-pub fn apply_all(state: &DocumentState, operations: &[(String, Map<String, Value>)]) -> Result<DocumentState, BatchError> {
+pub fn apply_batch(state: &DocumentState, operations: &[(String, Map<String, Value>)]) -> Result<BatchApplied, BatchError> {
     validate_state(state).map_err(|error| BatchError { error, failed_index: None })?;
     let mut working = state.clone();
+    let mut diagnostics = Vec::new();
     for (index, (name, args)) in operations.iter().enumerate() {
         let fail = |error: String| BatchError { error, failed_index: Some(index) };
-        let operation = generate(name, args, &working).map_err(fail)?;
+        let (operation, reported) = generate_with_diagnostics(name, args, &working).map_err(fail)?;
         working = apply(&working, &operation).map_err(|error| BatchError { error, failed_index: Some(index) })?;
+        diagnostics.extend(reported);
     }
-    Ok(working)
+    Ok(BatchApplied { state: working, diagnostics })
+}
+
+/// Validates and applies every operation to a private copy; a failure returns no state.
+pub fn apply_all(state: &DocumentState, operations: &[(String, Map<String, Value>)]) -> Result<DocumentState, BatchError> {
+    apply_batch(state, operations).map(|applied| applied.state)
 }

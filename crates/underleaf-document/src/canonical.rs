@@ -81,3 +81,15 @@ mod tests {
         assert_eq!(digest(&json!({})), "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a");
     }
 }
+
+/// `documentRevision`: `sha256:` plus the digest of content, title, publishing and variables.
+/// Ids and timestamps are left out so every runtime derives the same value.
+pub fn document_revision(content: &[Value], title: &str, publishing: &serde_json::Map<String, Value>, variables: &[crate::Variable]) -> String {
+    let value = serde_json::json!({
+        "content": content,
+        "title": title,
+        "publishing": publishing,
+        "variables": variables,
+    });
+    format!("sha256:{}", digest(&value))
+}
