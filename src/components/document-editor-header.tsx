@@ -12,6 +12,7 @@ import {
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
+import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
 import {
@@ -63,20 +64,22 @@ export function DocumentEditorHeader({
         data-app-drag
         className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
-        {/* Left: back to the folder's documents */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            render={<Link to="/" />}
-            nativeButton={false}
-            title={inBrowser ? 'Underleaf home' : 'All documents'}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <CaretLeftIcon className="size-4" />
-            <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
-          </Button>
-        </div>
+        {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
+        {inDesktopApp() ? <div className="shrink-0" /> : (
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              render={<Link to="/" />}
+              nativeButton={false}
+              title={inBrowser ? 'Underleaf home' : 'All documents'}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <CaretLeftIcon className="size-4" />
+              <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
+            </Button>
+          </div>
+        )}
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
