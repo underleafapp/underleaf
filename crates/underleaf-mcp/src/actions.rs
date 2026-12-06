@@ -245,7 +245,7 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    Ok(rt.with_edit_report(&path, || rt.service().apply(&envelope, &rt.actor())))
+    Ok(rt.with_edit_report(&path, || crate::preview::apply_and_print(rt, &envelope)))
 }
 
 fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
@@ -289,7 +289,7 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "operationId": format!("{id}:content"),
         "operations": [operation],
     });
-    let result = rt.service().apply(&envelope, &rt.actor());
+    let result = crate::preview::apply_and_print(rt, &envelope);
     let _ = path;
     Ok(crate::shape::shape_write_result(result))
 }

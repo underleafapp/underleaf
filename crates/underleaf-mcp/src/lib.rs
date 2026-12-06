@@ -5,6 +5,8 @@ pub mod assets;
 pub mod edit_report;
 pub mod extra;
 pub mod input;
+pub mod jobs;
+pub mod preview;
 pub mod result;
 pub mod runtime;
 pub mod server;

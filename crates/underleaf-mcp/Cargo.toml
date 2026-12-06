@@ -19,6 +19,8 @@ uuid = { version = "1", features = ["v4"] }
 underleaf-check = { path = "../underleaf-check" }
 underleaf-document = { path = "../underleaf-document" }
 underleaf-markdown = { path = "../underleaf-markdown" }
+underleaf-render = { path = "../underleaf-render" }
+time = { version = "0.3", features = ["formatting"] }
 underleaf-service = { path = "../underleaf-service" }
 underleaf-store = { path = "../underleaf-store" }
 
