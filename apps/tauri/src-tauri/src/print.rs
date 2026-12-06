@@ -26,6 +26,9 @@ pub struct PrintRequest {
     /// Rendered figures by node id: SVG text or an image data URL.
     #[serde(default)]
     pub figures: HashMap<String, String>,
+    /// 0 keeps images as they are; higher shrinks them (underleaf_typst::compress).
+    #[serde(default)]
+    pub compression: u8,
 }
 
 fn file_name(title: &str) -> String {
@@ -34,14 +37,26 @@ fn file_name(title: &str) -> String {
     format!("{}.pdf", if stem.is_empty() { "Untitled" } else { stem })
 }
 
-/// Lays the document out and asks where to save it. `Ok(false)` when the panel is cancelled.
-pub fn save_pdf(app: &AppHandle, request: PrintRequest) -> Result<bool, String> {
+/// The PDF at one compression level.
+fn render(request: &PrintRequest, level: u8) -> Result<Vec<u8>, String> {
     let mut resources = Resources::default();
     for (id, figure) in &request.figures {
         resources.add_figure(id.clone(), figure);
     }
-    let rendered = underleaf_typst::layout(&request.document, &resources, fonts())?;
-    let bytes = underleaf_typst::pdf(&rendered)?;
+    let mut document = request.document.clone();
+    underleaf_typst::compress::compress_images(&mut document, level);
+    let rendered = underleaf_typst::layout(&document, &resources, fonts())?;
+    underleaf_typst::pdf(&rendered)
+}
+
+/// The size in bytes of the PDF at every compression level, lightest first.
+pub fn pdf_sizes(request: &PrintRequest) -> Result<Vec<usize>, String> {
+    (0..underleaf_typst::compress::LEVELS).map(|level| render(request, level).map(|bytes| bytes.len())).collect()
+}
+
+/// Lays the document out and asks where to save it. `Ok(false)` when the panel is cancelled.
+pub fn save_pdf(app: &AppHandle, request: PrintRequest) -> Result<bool, String> {
+    let bytes = render(&request, request.compression)?;
     let Some(path) = app
         .dialog()
         .file()

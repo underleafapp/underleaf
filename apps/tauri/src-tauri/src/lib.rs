@@ -111,6 +111,7 @@ fn bridge_script() -> String {
     setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
     printDocument: (request) => invoke("print_document", {{ request }}),
+    pdfSizes: (request) => invoke("pdf_sizes", {{ request }}),
     typst: {{
       setImage: (key, bytes) => invoke("typst_set_image", bytes, {{ headers: {{ key: encodeURIComponent(key) }} }}),
       setFigures: (assets) => invoke("typst_set_figures", {{ assets }}),
@@ -243,6 +244,12 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
 #[tauri::command]
 async fn print_document(app: AppHandle, request: print::PrintRequest) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || print::save_pdf(&app, request)).await.map_err(|e| e.to_string())?
+}
+
+/// The PDF's size at each compression level, for the export dialog's slider.
+#[tauri::command]
+async fn pdf_sizes(request: print::PrintRequest) -> Result<Vec<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || print::pdf_sizes(&request)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -652,7 +659,7 @@ pub fn run() {
         
         .manage(typst::Engine::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

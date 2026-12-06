@@ -12,6 +12,8 @@ export interface DesktopApp {
   titlebar?: { height: number, inset: number } | null
   /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
   printDocument?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<boolean>
+  /** The PDF's size in bytes at each compression level, lightest first (the Tauri app). */
+  pdfSizes?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<number[]>
   /** The app's in-process Typst layout engine (the Tauri app). */
   typst?: {
     setImage(key: string, bytes: Uint8Array): Promise<void>

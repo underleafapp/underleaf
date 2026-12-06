@@ -16,6 +16,8 @@ export interface PrintOptions {
   title: string
   publishing?: Partial<PublishingSettings>
   variables?: readonly VariableDefinition[]
+  /** How much to shrink the images in the PDF: 0 keeps them as they are (the desktop app only). */
+  compression?: number
 }
 
 function engineDocument(value: Value, options: PrintOptions) {
@@ -27,7 +29,7 @@ export async function savePdf(value: Value, options: PrintOptions, signal?: Abor
   const app = desktopApp()
   if (app?.printDocument) {
     const { buildTypstPrintRequest } = await import("./typst-request")
-    return app.printDocument(await buildTypstPrintRequest(value, options, signal))
+    return app.printDocument({ ...(await buildTypstPrintRequest(value, options, signal)), compression: options.compression ?? 0 })
   }
   const { bytes } = await typstEngine().pdf(engineDocument(value, options))
   if (signal?.aborted) throw new DOMException("Export aborted", "AbortError")
@@ -40,4 +42,15 @@ export async function previewFirstPage(value: Value, options: PrintOptions, sign
   const { bytes, pageCount } = await typstEngine().pagePng(engineDocument(value, options), 1, 48)
   if (signal?.aborted) throw new DOMException("Preview aborted", "AbortError")
   return { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" })), pageCount }
+}
+
+/** What the PDF weighs at each compression level, lightest first; null where the app cannot say (a browser). */
+export async function pdfSizes(value: Value, options: PrintOptions, signal?: AbortSignal): Promise<number[] | null> {
+  const app = desktopApp()
+  if (!app?.pdfSizes) return null
+  const { buildTypstPrintRequest } = await import("./typst-request")
+  const request = await buildTypstPrintRequest(value, options, signal)
+  const sizes = await app.pdfSizes(request)
+  if (signal?.aborted) throw new DOMException("Estimate aborted", "AbortError")
+  return sizes
 }

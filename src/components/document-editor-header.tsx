@@ -102,14 +102,14 @@ export function DocumentEditorHeader({
           </Button>
 
           <Button
-            variant="ghost"
-            size="icon-sm"
+            size="sm"
             onClick={onOpenExportDialog}
-            title="Export document"
-            aria-label="Export document"
-            className={HEADER_ICON_BUTTON}
+            title="Download a PDF or the Underleaf file"
+            data-tour="export"
+            className="shrink-0"
           >
-            <DownloadSimpleIcon className="size-4" />
+            <DownloadSimpleIcon data-icon="inline-start" />
+            Download
           </Button>
 
           {onTogglePageSettings && (

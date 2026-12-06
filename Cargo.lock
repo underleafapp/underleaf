@@ -6220,6 +6220,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "comemo",
+ "image",
  "serde",
  "serde_json",
  "tex2typst-rs",

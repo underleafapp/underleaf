@@ -6,26 +6,27 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { previewFirstPage, savePdf, downloadBlob } = vi.hoisted(() => ({
+const { previewFirstPage, pdfSizes, savePdf, downloadBlob } = vi.hoisted(() => ({
   previewFirstPage: vi.fn(),
+  pdfSizes: vi.fn(async () => null as number[] | null),
   savePdf: vi.fn(async () => true),
   downloadBlob: vi.fn(),
 }))
 
 vi.mock('@/editor/export/print/print-document', () => ({
   previewFirstPage,
+  pdfSizes,
   savePdf,
 }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
 
 const editor = createPlateEditor({ value: [{ id: 'paragraph-1', type: 'p', children: [{ text: 'Report' }] }] })
 
-function renderDialog(onOpenChange = vi.fn(), onOpenDocumentSettings = vi.fn()) {
+function renderDialog(onOpenChange = vi.fn()) {
   return render(
     <ExportDialog
       open
       onOpenChange={onOpenChange}
-      onOpenDocumentSettings={onOpenDocumentSettings}
       editor={editor}
     />
   )
@@ -43,6 +44,7 @@ describe('ExportDialog', () => {
     })
     previewFirstPage.mockClear().mockResolvedValue({ url: 'blob:page-1', pageCount: 1 })
     savePdf.mockClear()
+    pdfSizes.mockReset().mockResolvedValue(null)
     downloadBlob.mockClear()
   })
 
@@ -50,28 +52,38 @@ describe('ExportDialog', () => {
     vi.restoreAllMocks()
   })
 
-  it('starts on PDF with the saved page settings and a link to change them', () => {
-    const onOpenChange = vi.fn()
-    const onOpenDocumentSettings = vi.fn()
-    renderDialog(onOpenChange, onOpenDocumentSettings)
+  it('starts on PDF, with no page settings in the way', () => {
+    renderDialog()
 
-    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Save PDF/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Download' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Download PDF/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'PDF' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('A4 · Normal margins · Inter · Page numbers')).toBeInTheDocument()
-    expect(screen.queryByText(/cover/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('A PDF that matches the page.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Page settings/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+  })
 
-    screen.getByRole('button', { name: 'Page settings…' }).click()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(onOpenDocumentSettings).toHaveBeenCalledOnce()
+  it('offers a compression slider when images can be made smaller, and saves with the chosen level', async () => {
+    pdfSizes.mockResolvedValue([4_000_000, 2_000_000, 900_000, 400_000])
+    renderDialog()
+
+    const slider = await screen.findByRole('slider', {}, { timeout: 2000 })
+    expect(screen.getByText('about 3.8 MB')).toBeInTheDocument()
+    slider.focus()
+    await userEvent.setup().keyboard('{ArrowRight}{ArrowRight}')
+    expect(await screen.findByText('about 879 KB')).toBeInTheDocument()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Download PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Download PDF/i }))
+    expect(savePdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ compression: 2 }))
   })
 
   it('saves the PDF once the preview is ready', async () => {
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /Save PDF/i })).toBeEnabled(), { timeout: 1000 })
-    await userEvent.setup().click(screen.getByRole('button', { name: /Save PDF/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Download PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Download PDF/i }))
 
     expect(savePdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
@@ -93,7 +105,7 @@ describe('ExportDialog', () => {
 
   it('offers only PDF and the Underleaf file', () => {
     renderDialog()
-    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['PDF', 'Underleaf'])
+    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['PDF', 'Underleaf file'])
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {
@@ -102,7 +114,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange)
 
     expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render: cannot reference align')
-    expect(screen.getByRole('button', { name: /Save PDF/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Download PDF/i })).toBeDisabled()
 
     await userEvent.setup().keyboard('{Escape}')
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)
