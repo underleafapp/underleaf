@@ -6452,10 +6452,18 @@ dependencies = [
 name = "underleaf-mcp"
 version = "0.0.0"
 dependencies = [
+ "regex",
  "rmcp",
+ "serde",
  "serde_json",
+ "tempfile",
  "tokio",
+ "underleaf-check",
+ "underleaf-document",
+ "underleaf-markdown",
  "underleaf-service",
+ "underleaf-store",
+ "uuid",
 ]
 
 [[package]]

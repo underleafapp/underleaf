@@ -1,0 +1,295 @@
+//! The tool actions: what each accepts and what it does.
+
+use serde_json::{json, Map, Value};
+use underleaf_service::contracts::AgentError;
+use uuid::Uuid;
+
+use crate::assets;
+use crate::input::{opt, req, with_default, Field, Ty, OPERATION_ID, TARGET};
+use crate::runtime::Runtime;
+
+type Input = Map<String, Value>;
+type Run = fn(&Runtime, Input) -> Result<Value, AgentError>;
+
+pub struct ActionDef {
+    pub tool: &'static str,
+    pub name: &'static str,
+    pub fields: Vec<Field>,
+    /// The `expectedRevision` may arrive as a digest string and is resolved before validation.
+    pub resolve_revision: bool,
+    pub run: Run,
+}
+
+const READ: &str = "underleaf_read";
+const DOCUMENT: &str = "underleaf_document";
+const APPLY: &str = "underleaf_apply";
+
+fn def(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+    ActionDef { tool, name, fields, resolve_revision: false, run }
+}
+
+fn write(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+    ActionDef { tool, name, fields, resolve_revision: true, run }
+}
+
+fn lifecycle_fields() -> Vec<Field> {
+    vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID)]
+}
+
+fn text<'a>(input: &'a Input, key: &str) -> Option<&'a str> {
+    input.get(key).and_then(Value::as_str)
+}
+
+fn path_of(input: &Input) -> String {
+    input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn operation_id(input: &Input) -> String {
+    text(input, "operationId").map(String::from).unwrap_or_else(|| Uuid::new_v4().to_string())
+}
+
+/// The error a failed service result becomes when a tool must return a value.
+fn page(input: &Input) -> Input {
+    let mut page = Input::new();
+    for key in ["target", "expectedRevision", "offset", "limit", "maxBytes", "format"] {
+        if let Some(v) = input.get(key) {
+            page.insert(key.into(), v.clone());
+        }
+    }
+    page
+}
+
+pub fn all() -> Vec<ActionDef> {
+    let mut actions = vec![
+        // --- discovery ---
+        def(READ, "capabilities", vec![opt("targetKind", Ty::Enum(&["local"]))], |rt, _| Ok(rt.capabilities_summary())),
+        def(READ, "operation", vec![req("operationId", Ty::Str { min: 1, max: 128 })], |_, input| {
+            let id = text(&input, "operationId").unwrap_or_default();
+            let found = assets::CAPABILITIES["operations"].as_array().into_iter().flatten().find(|op| op["id"] == id);
+            Ok(found.cloned().unwrap_or_else(|| json!({ "available": false, "operationId": id })))
+        }),
+        def(READ, "node_schema", vec![req("nodeType", Ty::Str { min: 1, max: 128 })], |_, input| {
+            let node_type = text(&input, "nodeType").unwrap_or_default();
+            Ok(assets::NODE_SCHEMAS.get(node_type).cloned().unwrap_or_else(|| json!({ "available": false, "nodeType": node_type })))
+        }),
+        def(READ, "format_specs", vec![], |_, _| {
+            let list: Vec<Value> = assets::FORMAT_SPECS
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|spec| {
+                    let mut entry = Map::new();
+                    entry.insert("id".into(), spec["id"].clone());
+                    entry.insert("name".into(), spec["name"].clone());
+                    if let Some(description) = spec.get("description").filter(|d| d.as_str().is_some_and(|s| !s.is_empty())) {
+                        entry.insert("description".into(), description.clone());
+                    }
+                    Value::Object(entry)
+                })
+                .collect();
+            Ok(Value::Array(list))
+        }),
+        def(READ, "fonts", vec![], |_, _| Ok(assets::FONTS.clone())),
+        def(READ, "formats", vec![], |_, _| Ok(assets::FORMATS.clone())),
+        // --- documents: reading ---
+        def(
+            READ,
+            "document_list",
+            vec![
+                req("scope", Ty::Scope),
+                opt("query", Ty::Str { min: 0, max: 200 }),
+                opt("cursor", Ty::Str { min: 0, max: 1024 }),
+                with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)),
+                with_default("includeTrashed", Ty::Bool, json!(false)),
+            ],
+            |rt, input| rt.lifecycle().list(&Value::Object(input), &rt.actor()).map_err(Into::into),
+        ),
+        def(
+            READ,
+            "document_read",
+            vec![
+                req("target", TARGET),
+                opt("expectedRevision", Ty::Str { min: 0, max: 1000 }),
+                with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
+                opt("limit", Ty::ClampedInt { min: 1, max: 100_000 }),
+                with_default("maxBytes", Ty::Int { min: 1024, max: 512_000 }, json!(250_000)),
+                with_default("format", Ty::Enum(&["json", "compact"]), json!("json")),
+            ],
+            |rt, input| {
+                let compact = text(&input, "format") == Some("compact");
+                let mut request = page(&input);
+                let limit = input.get("limit").and_then(Value::as_u64).map(|l| l.min(100)).unwrap_or(if compact { 100 } else { 20 });
+                request.insert("limit".into(), json!(limit));
+                let read = rt.read(&Value::Object(request))?;
+                Ok(rt.shape_read(read, compact))
+            },
+        ),
+        def(READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
+        def(READ, "document_link", vec![req("target", TARGET)], |rt, input| {
+            let path = path_of(&input);
+            rt.capture(&path)?;
+            Ok(json!({ "target": { "kind": "local", "path": path }, "path": rt.resolve(&path)?.to_string_lossy() }))
+        }),
+        def(READ, "document_publishing", vec![req("target", TARGET)], |rt, input| {
+            let snapshot = rt.capture(&path_of(&input))?;
+            Ok(json!({ "target": input["target"], "revision": snapshot.revision, "publishing": snapshot.document.publishing }))
+        }),
+        def(READ, "document_variables", vec![req("target", TARGET)], |rt, input| {
+            let snapshot = rt.capture(&path_of(&input))?;
+            Ok(json!({ "target": input["target"], "revision": snapshot.revision, "variables": snapshot.document.variables }))
+        }),
+        def(READ, "receipt", vec![req("target", TARGET), req("operationId", Ty::Str { min: 1, max: 128 })], |rt, input| {
+            let (path, id) = (path_of(&input), text(&input, "operationId").unwrap_or_default().to_string());
+            if let Some(receipt) = rt.repository.find_mutation_receipt(&path, &id)? {
+                return Ok(json!({ "operationId": receipt.operation_id, "requestHash": receipt.request_hash, "result": receipt.result, "recordedAt": receipt.recorded_at }));
+            }
+            Ok(rt.lifecycle().find_mutation_receipt(&path, &id)?.unwrap_or(Value::Null))
+        }),
+        // --- documents: lifecycle ---
+        def(
+            DOCUMENT,
+            "create",
+            vec![
+                req("scope", Ty::Scope),
+                with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
+                opt("operationId", OPERATION_ID),
+                opt("document", Ty::Obj),
+                opt("fileName", Ty::Str { min: 1, max: 200 }),
+                opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
+                opt("expectedRevision", Ty::Obj),
+            ],
+            create_document,
+        ),
+        def(DOCUMENT, "open", vec![req("target", TARGET)], |rt, input| {
+            let path = path_of(&input);
+            rt.capture(&path)?;
+            let resolved = rt.resolve(&path)?;
+            Ok(json!({ "target": input["target"], "path": resolved.to_string_lossy(), "note": "Open this file in the Underleaf app: your writes to it appear there within a second. Do not run `underleaf open` yourself." }))
+        }),
+        def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| Ok(json!({ "sessionId": input["sessionId"], "closed": false }))),
+        write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
+            let mut request = lifecycle_request(&input);
+            request.insert("title".into(), input["title"].clone());
+            Ok(rt.lifecycle().rename(&Value::Object(request), &rt.actor())?)
+        }),
+        write(DOCUMENT, "duplicate", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().duplicate(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(DOCUMENT, "star", { let mut f = lifecycle_fields(); f.push(req("starred", Ty::Bool)); f }, |rt, input| {
+            let mut request = lifecycle_request(&input);
+            request.insert("starred".into(), input["starred"].clone());
+            Ok(rt.lifecycle().set_starred(&Value::Object(request), &rt.actor())?)
+        }),
+        write(DOCUMENT, "trash", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().trash(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(DOCUMENT, "restore", lifecycle_fields(), |rt, input| Ok(rt.lifecycle().restore(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        write(DOCUMENT, "delete", { let mut f = lifecycle_fields(); f.push(req("confirmPermanent", Ty::True)); f }, |rt, input| Ok(rt.lifecycle().delete(&Value::Object(lifecycle_request(&input)), &rt.actor())?)),
+        // --- applying operations ---
+        write(
+            APPLY,
+            "operations",
+            vec![
+                with_default("apiVersion", Ty::Int { min: 1, max: 1 }, json!(1)),
+                opt("operationId", OPERATION_ID),
+                req("target", TARGET),
+                req("expectedRevision", Ty::Revision),
+                req("operations", Ty::Arr { max: 100 }),
+                opt("reason", Ty::Str { min: 1, max: 200 }),
+            ],
+            |rt, input| {
+                let operations = input["operations"].clone();
+                apply(rt, &input, operations)
+            },
+        ),
+        write(
+            APPLY,
+            "set_publishing",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 200 }), req("publishing", Ty::Obj)],
+            |rt, input| {
+                let operations = json!([{ "name": "updatePublishing", "args": input["publishing"] }]);
+                apply(rt, &input, operations)
+            },
+        ),
+        write(
+            APPLY,
+            "set_variables",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 200 }), req("variables", Ty::Arr { max: 200 })],
+            |rt, input| {
+                let valid = input["variables"].as_array().into_iter().flatten().all(|v| v.as_object().is_some_and(|m| m.len() == 2 && m.get("key").is_some_and(Value::is_string) && m.get("value").is_some_and(Value::is_string)));
+                if !valid {
+                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (name? = optional)."));
+                }
+                let operations = json!([{ "name": "setVariables", "args": { "variables": input["variables"] } }]);
+                apply(rt, &input, operations)
+            },
+        ),
+    ];
+    actions.extend(crate::extra::actions());
+    actions
+}
+
+fn lifecycle_request(input: &Input) -> Input {
+    let mut request = Input::new();
+    request.insert("target".into(), input["target"].clone());
+    request.insert("expectedRevision".into(), input["expectedRevision"].clone());
+    request.insert("operationId".into(), operation_id(input).into());
+    request
+}
+
+fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentError> {
+    let path = path_of(input);
+    let mut envelope = json!({
+        "apiVersion": 1,
+        "target": input["target"],
+        "expectedRevision": input["expectedRevision"],
+        "operationId": operation_id(input),
+        "operations": operations,
+    });
+    if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
+        envelope["reason"] = reason.into();
+    }
+    Ok(rt.with_edit_report(&path, || rt.service().apply(&envelope, &rt.actor())))
+}
+
+fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let id = operation_id(&input);
+    let mut request = Input::new();
+    request.insert("scope".into(), input["scope"].clone());
+    request.insert("operationId".into(), id.clone().into());
+    if let Some(name) = input.get("fileName") {
+        request.insert("fileName".into(), name.clone());
+    }
+    match input.get("document") {
+        Some(document) => request.insert("document".into(), document.clone()),
+        None => request.insert("title".into(), input["title"].clone()),
+    };
+    let created = rt.lifecycle().create(&Value::Object(request), &rt.actor())?;
+    let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
+    let read = rt.read(&json!({ "target": created["target"], "offset": 0, "limit": 2, "maxBytes": 250_000, "format": "json" }))?;
+    let markdown = text(&input, "markdown").filter(|m| !m.trim().is_empty());
+    let Some(markdown) = markdown else {
+        let mut result = created.as_object().cloned().unwrap_or_default();
+        if let Some(digest) = read.get("fileDigest") {
+            result.insert("fileDigest".into(), digest.clone());
+        }
+        return Ok(crate::shape::shape_write_result(Value::Object(result)));
+    };
+    // A blank document holds one empty paragraph: replace it, so the paper starts at the top.
+    let content = read["content"].as_array().cloned().unwrap_or_default();
+    let blank = (content.len() == 1 && content[0]["children"] == json!([{ "text": "" }])).then(|| content[0]["id"].clone());
+    let operation = match blank {
+        Some(blank) => json!({ "name": "replaceWithMarkdown", "args": { "nodeIds": [blank], "markdown": markdown } }),
+        None => json!({ "name": "insertMarkdown", "args": { "markdown": markdown } }),
+    };
+    let expected = match read.get("fileDigest") {
+        Some(digest) => json!({ "fileDigest": digest }),
+        None => json!({ "revision": created["revision"] }),
+    };
+    let envelope = json!({
+        "apiVersion": 1,
+        "target": created["target"],
+        "expectedRevision": expected,
+        "operationId": format!("{id}:content"),
+        "operations": [operation],
+    });
+    let result = rt.service().apply(&envelope, &rt.actor());
+    let _ = path;
+    Ok(crate::shape::shape_write_result(result))
+}
