@@ -24,11 +24,11 @@ const READ: &str = "underleaf_read";
 const DOCUMENT: &str = "underleaf_document";
 const APPLY: &str = "underleaf_apply";
 
-fn def(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+pub(crate) fn def(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
     ActionDef { tool, name, fields, resolve_revision: false, run }
 }
 
-fn write(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
+pub(crate) fn write(tool: &'static str, name: &'static str, fields: Vec<Field>, run: Run) -> ActionDef {
     ActionDef { tool, name, fields, resolve_revision: true, run }
 }
 
@@ -44,7 +44,7 @@ fn path_of(input: &Input) -> String {
     input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-fn operation_id(input: &Input) -> String {
+pub(crate) fn operation_id(input: &Input) -> String {
     text(input, "operationId").map(String::from).unwrap_or_else(|| Uuid::new_v4().to_string())
 }
 

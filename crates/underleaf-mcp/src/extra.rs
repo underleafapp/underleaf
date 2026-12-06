@@ -7,7 +7,8 @@ use underleaf_render::{engine_version, filename_stem, page_spill_diagnostics, re
 use underleaf_service::contracts::AgentError;
 use underleaf_store::io::{write_atomic, WriteOptions};
 
-use crate::actions::ActionDef;
+use crate::actions::{def, operation_id, write, ActionDef};
+use underleaf_service::history::History;
 use crate::input::{opt, req, with_default, Ty, TARGET};
 use crate::jobs::{state_directory, Artifact, Jobs};
 use crate::runtime::Runtime;
@@ -18,6 +19,15 @@ const PRINT_ENGINE_VERSION: &str = "underleaf-typst/v1";
 const READ: &str = "underleaf_read";
 const JOB: &str = "underleaf_job";
 const ARTIFACT: &str = "underleaf_artifact";
+const HISTORY: &str = "underleaf_history";
+
+fn path_of(input: &Input) -> String {
+    input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn number(input: &Input, key: &str, default: u64) -> u64 {
+    input.get(key).and_then(Value::as_u64).unwrap_or(default)
+}
 
 fn jobs() -> Jobs {
     Jobs::new(state_directory())
@@ -141,5 +151,35 @@ pub fn actions() -> Vec<ActionDef> {
                 Ok(json!({ "path": path, "byteLength": bytes.len(), "sha256": metadata["sha256"], "artifactId": metadata["id"] }))
             },
         },
+        def(READ, "history_list", vec![req("target", TARGET), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |rt, i| {
+            History::new(&rt.repository).list(&path_of(&i), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20))
+        }),
+        def(
+            READ,
+            "history_read",
+            vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)), with_default("maxBytes", Ty::Int { min: 1024, max: 512_000 }, json!(250_000))],
+            |rt, i| History::new(&rt.repository).read(&path_of(&i), &string(&i, "snapshotId"), number(&i, "offset", 0), number(&i, "limit", 20), number(&i, "maxBytes", 250_000)),
+        ),
+        def(READ, "history_diff", vec![req("target", TARGET), req("fromSnapshotId", Ty::Str { min: 1, max: 256 }), opt("toSnapshotId", Ty::Str { min: 1, max: 256 })], |rt, i| {
+            History::new(&rt.repository).diff(&path_of(&i), &string(&i, "fromSnapshotId"), i.get("toSnapshotId").and_then(Value::as_str))
+        }),
+        write(
+            HISTORY,
+            "snapshot",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), opt("reason", Ty::Str { min: 0, max: 500 })],
+            |rt, i| History::new(&rt.repository).create(&path_of(&i), &i["expectedRevision"], &operation_id(&i), i.get("reason").and_then(Value::as_str), &rt.actor()),
+        ),
+        write(
+            HISTORY,
+            "undo",
+            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), with_default("steps", Ty::Int { min: 1, max: 50 }, json!(1)), opt("operationId", Ty::Str { min: 1, max: 128 })],
+            |rt, i| History::new(&rt.repository).undo(&path_of(&i), &i["expectedRevision"], number(&i, "steps", 1), &operation_id(&i), &rt.actor()),
+        ),
+        write(
+            HISTORY,
+            "restore",
+            vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 })],
+            |rt, i| History::new(&rt.repository).restore(&path_of(&i), &string(&i, "snapshotId"), &i["expectedRevision"], &operation_id(&i), &rt.actor()),
+        ),
     ]
 }
