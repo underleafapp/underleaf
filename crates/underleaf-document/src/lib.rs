@@ -6,6 +6,7 @@
 //! and identity and leaves block-specific data to the converters that read it.
 
 pub mod canonical;
+pub mod design_policy;
 pub mod extended;
 pub mod function_expression;
 pub mod node_schemas;

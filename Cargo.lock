@@ -6326,6 +6326,7 @@ dependencies = [
 name = "underleaf-document"
 version = "0.0.0"
 dependencies = [
+ "fancy-regex 0.14.0",
  "hex",
  "regex",
  "ryu-js",
