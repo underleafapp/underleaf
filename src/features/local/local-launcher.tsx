@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
+import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { LocalDocument, LocalDocumentList } from "./local-home-client"
+import type { LocalDocument, LocalDocumentList, LocalTemplate } from "./local-home-client"
+import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
-export type LauncherView = "recents" | "documents" | "trash"
+export type LauncherView = "recents" | "templates" | "trash"
 
 /** An action as a welcome window lists it: a tinted glyph, a title and a line under it. */
 function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: { icon: Icon; title: string; hint: string; busy: boolean; disabled: boolean; onClick(): void }) {
@@ -16,7 +17,7 @@ function LauncherAction({ icon: Glyph, title, hint, busy, disabled, onClick }: {
         {busy ? <SpinnerGapIcon className="size-[22px] animate-spin" /> : <Glyph className="size-[22px]" />}
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold leading-tight">{title}</span>
+        <span className="block text-ui font-semibold leading-tight">{title}</span>
         <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
     </button>
@@ -35,7 +36,9 @@ interface LauncherProps {
   dropHandlers: { onDragOver(event: DragEvent): void; onDragLeave(event: DragEvent): void; onDrop(event: DragEvent): void }
   picker: ReactNode
   version?: string | undefined
+  templates: LocalTemplate[] | null
   actionsFor(document: LocalDocument): DocumentActions
+  onUseTemplate(template: LocalTemplate): void
   onCreate(): void
   onImport(): void
   onTour(): void
@@ -60,14 +63,15 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label:
 
 /**
  * The desktop app's home screen as a document browser, in the manner of the one
- * Pages and Keynote show on launch: a translucent side (Recents, Documents,
+ * Pages and Keynote show on launch: a translucent side (Recents, Templates,
  * Trash), a search field, the documents as cards, and a bar with New Document.
  * Click selects, double click or Return opens. The window has no resize and no
  * title; the traffic lights float over the side (`setWindowMode` in `desktop-app.ts`).
  */
-export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, actionsFor, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
+export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, templates, actionsFor, onUseTemplate, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
   const idle = busy === null
   const trashView = view === "trash"
+  const templatesView = view === "templates"
   const [choice, setChoice] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   useEffect(() => {
@@ -76,23 +80,30 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   }, [])
   const files = useMemo(() => {
     const all = list?.files ?? []
-    const shown = view === "recents" ? all.slice(0, RECENT_COUNT) : all
     const needle = query.trim().toLowerCase()
-    return needle ? shown.filter((file) => file.title.toLowerCase().includes(needle)) : shown
+    // Recents is the latest few; a search looks through every document.
+    if (needle) return all.filter((file) => file.title.toLowerCase().includes(needle))
+    return view === "recents" ? all.slice(0, RECENT_COUNT) : all
   }, [list, view, query])
+  const shownTemplates = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return (templates ?? []).filter((template) => !needle || `${template.name} ${template.description}`.toLowerCase().includes(needle))
+  }, [templates, query])
   const chosen = files.find((file) => file.path === choice)
+  const chosenTemplate = shownTemplates.find((template) => template.id === choice)
   const act = () => {
+    if (templatesView) { if (idle && chosenTemplate) onUseTemplate(chosenTemplate); return }
     if (!idle || !chosen) return
     const actions = actionsFor(chosen)
     if (trashView) actions.onRestore(); else actions.onOpen()
   }
   const show = (next: LauncherView) => { setChoice(null); onChangeView(next) }
-  const empty = list !== null && files.length === 0
+  const empty = !templatesView && list !== null && files.length === 0
   const searching = query.trim() !== ""
-  const title = trashView ? "Trash" : view === "recents" ? "Recents" : "Documents"
+  const title = trashView ? "Trash" : templatesView ? "Templates" : "Recents"
   const sideRows: { id: LauncherView; icon: Icon; label: string }[] = [
     { id: "recents", icon: ClockIcon, label: "Recents" },
-    { id: "documents", icon: FileTextIcon, label: "Documents" },
+    { id: "templates", icon: SquaresFourIcon, label: "Templates" },
     { id: "trash", icon: TrashIcon, label: "Trash" },
   ]
 
@@ -109,7 +120,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         <div className="flex flex-col items-center px-2 text-center">
           {/* A 512 px raster of the icon: an SVG with filters is drawn at 1x by WebKit and looks soft on a Retina display. */}
           <img src="/underleaf-app-icon-512.png" alt="" draggable={false} className="size-[72px]" />
-          <h1 className="mt-1.5 text-[17px] font-semibold leading-tight tracking-tight">Underleaf</h1>
+          <h1 className="mt-1.5 text-lg font-semibold leading-tight tracking-tight">Underleaf</h1>
           {version ? <p className="mt-0.5 text-xs text-muted-foreground">Version {version}</p> : null}
         </div>
         <nav aria-label="Library" className="mt-5 flex flex-col gap-0.5">
@@ -122,7 +133,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
-          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <h2 className="text-sm font-semibold">{title}</h2>
           <label className="relative ml-auto block w-56">
             <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -131,13 +142,25 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Escape") setQuery("") }}
               placeholder="Search"
-              aria-label="Search documents"
+              aria-label={templatesView ? "Search templates" : "Search documents"}
               className="h-7 w-full select-text rounded-md border border-line bg-fill-hover pl-8 pr-2 text-ui outline-none placeholder:text-muted-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/30"
             />
           </label>
         </div>
         <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
-          {error ? (
+          {templatesView ? (
+            !templates ? (
+              <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading templates" /></div>
+            ) : shownTemplates.length === 0 ? (
+              <p className="pt-14 text-center font-medium">No templates match</p>
+            ) : (
+              <ul aria-label="Templates" className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
+                {shownTemplates.map((template) => (
+                  <TemplateCard key={template.id} template={template} selected={template.id === choice} loading={busy === `template:${template.id}`} disabled={!idle} onSelect={() => setChoice(template.id)} onUse={() => onUseTemplate(template)} />
+                ))}
+              </ul>
+            )
+          ) : error ? (
             <div className="py-6 text-ui">
               <p className="font-medium">The documents could not be listed.</p>
               <p className="mt-1 text-muted-foreground">{error}</p>
@@ -165,8 +188,8 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           )}
         </div>
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
-          <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !chosen} onClick={act}>
-            {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : "Open"}
+          <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !(templatesView ? chosenTemplate : chosen)} onClick={act}>
+            {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
           </Button>
           {trashView ? null : (
             <Button variant="brand" size="sm" disabled={!idle} onClick={onCreate}>

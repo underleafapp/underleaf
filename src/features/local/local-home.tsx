@@ -6,8 +6,8 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  createLocalDocument, deleteLocalDocument, downloadFrom, exportUrl, importLocalDocument, inDesktopApp, listLocalDocuments,
-  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
+  createLocalDocument, deleteLocalDocument, listLocalTemplates, downloadFrom, exportUrl, importLocalDocument, inDesktopApp, listLocalDocuments,
+  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
 import { NewDocumentButton } from "./new-document-button"
@@ -28,6 +28,7 @@ export function LocalHome() {
   const navigate = useNavigate()
   const [view, setView] = useState<LauncherView>("recents")
   const [list, setList] = useState<LocalDocumentList | null>(null)
+  const [templates, setTemplates] = useState<LocalTemplate[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -62,6 +63,13 @@ export function LocalHome() {
     return () => { controller.abort(); window.removeEventListener("focus", onFocus) }
   }, [refresh])
 
+  useEffect(() => {
+    if (view !== "templates" || templates) return
+    const controller = new AbortController()
+    listLocalTemplates(controller.signal).then(setTemplates, (caught: unknown) => { if (!controller.signal.aborted) toast.error(message(caught)) })
+    return () => controller.abort()
+  }, [view, templates])
+
   const go = (url: string) => {
     const bridge = desktopApp()
     if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : message(caught)))
@@ -75,6 +83,7 @@ export function LocalHome() {
   }
 
   const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
+  const useTemplate = (template: LocalTemplate) => run(`template:${template.id}`, async () => go((await createLocalDocument("", template.id)).url))
   const startTour = () => run("tour", async () => {
     const created = await createLocalDocument(TOUR_DOCUMENT_TITLE)
     beginTour()
@@ -145,7 +154,7 @@ export function LocalHome() {
       <LocalLauncher
         version={localTelemetry()?.version}
         view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
-        actionsFor={actionsFor}
+        actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
         onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
         onChangeView={setView} onRetry={() => { void refresh() }}
       />
@@ -165,7 +174,7 @@ export function LocalHome() {
             {!app && list && !trashView ? <p className="mt-1 truncate text-ui text-muted-foreground">{list.folder}</p> : null}
           </div>
           {trashView ? (
-            <Button variant="secondary" onClick={() => setView("documents")}><XIcon className="size-4" />Close trash</Button>
+            <Button variant="secondary" onClick={() => setView("recents")}><XIcon className="size-4" />Close trash</Button>
           ) : (
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-0.5 rounded-md bg-fill-hover p-0.5">

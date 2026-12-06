@@ -24,7 +24,7 @@ export interface DocumentActions {
   onDestroy(): void
 }
 
-function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
+export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
   if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
   // The preview is a miniature page, so its type is deliberately below the UI scale.

@@ -5,6 +5,7 @@ import { blockKind } from "./block-kind"
 import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
 import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
 import type { SheetGeometry } from "./sheet-css"
+import { gapMask, maskCodeBox, unmaskCodeBox } from "./code-box-mask"
 
 /**
  * Lays the editor's blocks out on pages: measures the top-level blocks,
@@ -188,23 +189,6 @@ function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], zoom: n
       target.setAttribute(ROW_GAP, "")
     }
   }
-}
-
-/**
- * A mask for the block's drag wrapper that hides the gaps opened inside it, so
- * what is drawn over the whole block (the selection tint) stays on the paper
- * and leaves the space between pages, with its footer and header, alone.
- */
-function gapMask(splits: readonly BlockSplit[], innerTop: number): string {
-  const stops: string[] = []
-  let shift = 0
-  for (const split of splits) {
-    const top = innerTop + split.offset + shift
-    const bottom = top + split.size
-    stops.push(`#000 ${top}px`, `transparent ${top}px`, `transparent ${bottom}px`, `#000 ${bottom}px`)
-    shift += split.size
-  }
-  return `linear-gradient(to bottom, #000 0, ${stops.join(", ")})`
 }
 
 /** The drag wrapper between the block's outer element and its own element, while editing. */
@@ -440,8 +424,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
           const rowSplit = isRowKind(block.kind)
           if (placement.splits.length > 0) {
-            if (rowSplit) applyRowGaps(inner, placement.splits, zoom)
-            else {
+            if (rowSplit) {
+              applyRowGaps(inner, placement.splits, zoom)
+              maskCodeBox(inner, placement.splits, zoom)
+            } else {
               const { height, shape } = splitShape(placement.splits)
               inner.setAttribute("data-pv-split", "")
               inner.style.setProperty("--pv-float-height", `${height}px`)
@@ -450,7 +436,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
             const wrapper = wrapperOf(inner)
             if (wrapper) wrapper.style.setProperty("--pv-gap-mask", gapMask(placement.splits, (inner.getBoundingClientRect().top - wrapper.getBoundingClientRect().top) / zoom))
           } else {
-            if (rowSplit) clearRowGaps(inner)
+            if (rowSplit) {
+              clearRowGaps(inner)
+              unmaskCodeBox(inner)
+            }
             inner.removeAttribute("data-pv-split")
             inner.style.removeProperty("--pv-float-height")
             inner.style.removeProperty("--pv-float-shape")
@@ -530,6 +519,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         outer.style.marginTop = ""
         const inner = innerElement(outer)
         clearRowGaps(inner)
+        unmaskCodeBox(inner)
         if (inner.hasAttribute("data-pv-split")) {
           inner.removeAttribute("data-pv-split")
           inner.style.removeProperty("--pv-float-height")

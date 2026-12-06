@@ -8,6 +8,7 @@ import type { RoomStatus } from "@underleaf/live-room/protocol"
 import { canonicalJson } from "@underleaf/document-core/digest"
 import { useDocumentStore } from "@/editor/document/store"
 import { logger } from "@/lib/client-logger"
+import { withSafeHistory } from "@/features/live/safe-history"
 import type { CursorData } from "@/features/live/remote-cursors"
 
 /** Live editing is on unless explicitly disabled; tests never open sockets. */
@@ -104,7 +105,7 @@ export function useLiveRoom(editor: PlateEditor): void {
           return
         }
         boundEditors.add(editor)
-        withCursors(withYHistory(withYjs(editor as never, contentRoot(ydoc), { autoConnect: false })), connection.awareness, { data: cursorData })
+        withCursors(withSafeHistory(withYHistory(withYjs(editor as never, contentRoot(ydoc), { autoConnect: false }))), connection.awareness, { data: cursorData })
         YjsEditor.connect(editor as never)
         // Publish where this person already is; later moves are sent on change.
         CursorEditor.sendCursorPosition(editor as never)

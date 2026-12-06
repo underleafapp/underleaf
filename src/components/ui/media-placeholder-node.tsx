@@ -11,10 +11,9 @@ import {
   updateUploadHistory,
 } from '@platejs/media/react';
 import { ImageIcon, Loader2Icon } from "@/components/ui/icons";
-import prettyBytes from 'pretty-bytes';
 import { KEYS } from 'platejs';
 import { PlateElement, useEditorPlugin, useReadOnly, withHOC } from 'platejs/react';
-import { useFilePicker } from 'use-file-picker';
+import { formatBytes, openFilePicker as pickFiles } from '@/lib/open-file-picker';
 
 import { cn } from '@/lib/utils';
 import { useUploadFile } from '@/lib/plate/use-upload-file';
@@ -56,18 +55,15 @@ export const PlaceholderElement = withHOC(
 
     const imageRef = React.useRef<HTMLImageElement>(null);
 
-    const { openFilePicker } = useFilePicker({
-      accept: currentContent.accept,
-      multiple: true,
-      onFilesSelected: (data: { plainFiles?: File[] }) => {
-        const updatedFiles = data.plainFiles ?? [];
+    const openFilePicker = () => {
+      void pickFiles({ accept: currentContent.accept, multiple: true }).then(updatedFiles => {
         const firstFile = updatedFiles[0];
         if (!firstFile || readOnly) return;
         if (!firstFile.type.startsWith('image/')) { replaceCurrentPlaceholder(firstFile); return; }
         const uploads = replaceUploadPlaceholders(editor, element, updatedFiles.filter(file => file.type.startsWith('image/')));
         for (const upload of uploads) api.placeholder.addUploadingFile(upload.id, upload.file);
-      },
-    });
+      });
+    };
 
     const replaceCurrentPlaceholder = React.useCallback(
       (file: File) => {
@@ -152,7 +148,7 @@ export const PlaceholderElement = withHOC(
 
               {loading && !isImage && (
                 <div className="mt-1 flex items-center gap-1.5">
-                  <div>{prettyBytes(uploadingFile?.size ?? 0, { binary: true })}</div>
+                  <div>{formatBytes(uploadingFile?.size ?? 0)}</div>
                   <div>–</div>
                   <div className="flex items-center">
                     <Loader2Icon className="mr-1 size-3.5 animate-spin text-muted-foreground" />

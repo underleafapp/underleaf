@@ -43,7 +43,7 @@ export function TemplatePage({ variant }: { variant: TemplateVariant }) {
       <div key={variant} className="landing-swap">
         {thesis ? (
           <>
-            <p className="text-[8px] uppercase tracking-[0.25em] text-neutral-500">Chapter 2</p>
+            <p className="text-[8px] text-neutral-500">Chapter 2</p>
             <p className="mt-1.5 font-display text-[22px] leading-tight">Sorting under noise</p>
             <div className="mt-2 h-px w-12 bg-[#d96a2b]" />
           </>
@@ -52,7 +52,7 @@ export function TemplatePage({ variant }: { variant: TemplateVariant }) {
             <p className={cn("font-display leading-tight", conference ? "text-[17px]" : "text-[19px]")}>Sorting under noise</p>
             <p className="mt-1 text-[8px] text-neutral-500">M. Okafor · J. Lindqvist</p>
             <div className={cn("mx-auto mt-3 text-left", conference ? "w-full" : "w-[86%]")}>
-              <p className="mb-1 text-[7px] font-semibold uppercase tracking-wider text-neutral-600">Abstract</p>
+              <p className="mb-1 text-[7px] font-semibold text-neutral-600">Abstract</p>
               <Para widths={[100, 96, 98, 72]} />
             </div>
           </div>

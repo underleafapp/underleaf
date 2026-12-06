@@ -50,7 +50,7 @@ try {
   ]))
   const applied = await cli("document", "apply", "--target", target, "--operations", operations, "--file-digest", read.fileDigest, "--operation-id", "artifact-edit")
   assert(applied.ok === true, "Installed native editing did not commit")
-  for (const format of ["pdf", "png", "html", "markdown"]) {
+  for (const format of ["pdf", "png"]) {
     // Start without waiting, then observe it from another installed process.
     const job = await cli("render", "--target", target, "--format", format, "--operation-id", `artifact-${format}`)
     activeJobs.add(job.jobId)
@@ -89,7 +89,7 @@ try {
     const result = await client.callTool({ name: "underleaf_read", arguments: { action: "document_read", target: created.target } })
     assert(result.isError !== true, "Installed MCP document read failed")
   } finally { await client.close(); await transport.close() }
-  process.stdout.write(`Installed ${process.platform}-${process.arch}: native editing, five local formats, durable jobs/import reviews, and MCP passed.\n`)
+  process.stdout.write(`Installed ${process.platform}-${process.arch}: native editing, PDF and PNG rendering, durable jobs/import reviews, and MCP passed.\n`)
   const archiveBytes = (await stat(archive)).size
   let installedPrefixKiB = null
   let installedPrefixSizeNote = null

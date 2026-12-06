@@ -62,7 +62,7 @@ export function DocumentEditorHeader({
       <header
         data-translucent="true"
         data-app-drag
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
         {inDesktopApp() ? <div className="shrink-0" /> : (
@@ -102,14 +102,14 @@ export function DocumentEditorHeader({
           </Button>
 
           <Button
-            variant="ghost"
-            size="icon-sm"
+            size="sm"
             onClick={onOpenExportDialog}
-            title="Export document"
-            aria-label="Export document"
-            className={HEADER_ICON_BUTTON}
+            title="Download a PDF or the Underleaf file"
+            data-tour="export"
+            className="shrink-0"
           >
-            <DownloadSimpleIcon className="size-4" />
+            <DownloadSimpleIcon data-icon="inline-start" />
+            Download
           </Button>
 
           {onTogglePageSettings && (

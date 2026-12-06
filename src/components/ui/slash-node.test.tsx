@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { scoreSlashItem } from './slash-node';
+import { isTopLevelOnlyBlock, scoreSlashItem } from './slash-node';
 
 describe('slash menu ranking', () => {
   const table = { label: 'Table', keywords: ['table', 'grid', 'rows', 'columns'] };
@@ -19,5 +19,15 @@ describe('slash menu ranking', () => {
   it('keeps everything while nothing is typed and drops what does not match', () => {
     expect(scoreSlashItem(table, '  ')).toBeGreaterThan(0);
     expect(scoreSlashItem(table, 'zzz')).toBe(0);
+  });
+});
+
+describe('slash menu inside a table cell', () => {
+  it('hides blocks that only live at the top level', () => {
+    for (const value of ['table', 'code_block', 'toc', 'mermaid', 'barchart', 'plot', 'drawing', 'pagebreak', 'entry:invoice']) {
+      expect(isTopLevelOnlyBlock(value)).toBe(true);
+    }
+    expect(isTopLevelOnlyBlock('p')).toBe(false);
+    expect(isTopLevelOnlyBlock('ul')).toBe(false);
   });
 });

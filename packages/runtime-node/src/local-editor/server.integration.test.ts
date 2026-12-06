@@ -85,6 +85,19 @@ describe("local editor server", () => {
     expect(shell).not.toContain("1.0.0</script>")
   })
 
+  it("reads and changes the analytics choice for pages it served only", async () => {
+    const config = path.join(root, ".config")
+    server = await startLocalEditorServer({ root, editorDirectories: [editor], telemetryDirectory: config })
+    const status = async () => (await fetch(`${server!.url}/api/local/telemetry`)).json()
+    const put = (enabled: unknown, headers: Record<string, string> = { Origin: server!.url }) =>
+      fetch(`${server!.url}/api/local/telemetry`, { method: "PUT", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ enabled }) })
+    expect(await status()).toMatchObject({ enabled: expect.any(Boolean) })
+    expect((await put(false, {})).status).toBe(403)
+    expect((await put("off")).status).toBe(400)
+    expect((await put(true)).status).toBe(200)
+    expect(JSON.parse(await readFile(path.join(config, "telemetry.json"), "utf8")).enabled).toBe(true)
+  })
+
   it("lists, creates, opens and trashes the folder's documents for pages it served", async () => {
     await mkdir(path.join(root, "drafts"))
     await writeFile(path.join(root, "drafts", "notes.underleaf"), `${JSON.stringify({ ...document, id: "notes", title: "Notes" }, null, 2)}\n`)

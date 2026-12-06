@@ -1,3 +1,4 @@
+import { HEADER_PX } from '@/components/progressive-fade';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useEditorRef, useEditorSelector, type PlateEditor } from 'platejs/react';
 
@@ -81,7 +82,8 @@ export function OutlineRail({ children }: { children: ReactNode }) {
   return (
     <aside
       aria-label="Document outline"
-      className="absolute top-16 left-5 z-30 flex max-h-[calc(100%-10rem)] w-56 flex-col print:hidden"
+      className="absolute left-5 z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden"
+      style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">{children}</div>
     </aside>

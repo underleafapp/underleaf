@@ -282,7 +282,11 @@ pub fn tex_to_typst(tex: &str) -> Option<String> {
             while i < chars.len() && (chars[i].is_ascii_alphabetic() || (chars[i] == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_alphabetic())) {
                 i += 1;
             }
-            let word: String = chars[start..i].iter().collect();
+            let mut word: String = chars[start..i].iter().collect();
+            // tex2typst-rs still writes the partial derivative symbol as `diff`; Typst 0.15 calls it `partial`.
+            if word == "diff" {
+                word = "partial".to_string();
+            }
             out.push_str(&word);
             if i < chars.len() && chars[i] == '(' && (word.contains('.') || MATH_SYMBOLS.contains(&word.as_str())) {
                 out.push(' ');
@@ -764,7 +768,9 @@ impl<'a> Converter<'a> {
                     }
                     _ => {
                         self.diag("math-unsupported", format!("This formula could not be converted and prints as LaTeX: {tex}"), Some(node));
-                        write!(self.out, "#align(center, raw({}))\n\n", lit(&tex)).ok();
+                        // Still a block equation, so numbering and `@` references to it keep working.
+                        write!(self.out, "$ #raw({}) $", lit(&tex)).ok();
+                        write!(self.out, "{}\n\n", self.label(node)).ok();
                     }
                 }
             }
@@ -1567,6 +1573,7 @@ mod tests {
     fn spaces_symbols_before_brackets() {
         assert_eq!(tex_to_typst(r"a \cdot \left( b \right)").unwrap(), "a dot.op (b)");
         assert_eq!(tex_to_typst(r"\sqrt{x}").unwrap(), "sqrt(x)");
+        assert_eq!(tex_to_typst(r"\frac{\partial L}{\partial w}").unwrap(), "(partial L)/(partial w)");
     }
 
     #[test]

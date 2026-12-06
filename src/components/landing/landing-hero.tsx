@@ -24,7 +24,7 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
         </Reveal>
 
         <Reveal as="p" delay={340} className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed text-balance">
-          Your agent writes faster in Underleaf, and uses less of your plan, than it does in LaTeX or Word.
+          A desktop app for Mac, Windows and Linux, made for Claude, Codex and Antigravity.
           <br />
           Free, private, no account.
         </Reveal>

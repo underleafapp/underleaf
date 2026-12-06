@@ -45,7 +45,7 @@ export function BlockLibrary() {
       </div>
 
       <Reveal as="p" className="mx-auto mt-14 max-w-3xl text-center text-[15px] leading-[2.1] text-muted-foreground text-balance">
-        <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.2em] text-foreground/70">Every block</span>
+        <span className="mb-2 block text-xs font-semibold text-foreground/70">Every block</span>
         {BLOCK_TYPES_SHOWCASE.map((block, index) => (
           <span key={block.id} title={block.description}>
             <span className="whitespace-nowrap text-foreground/80">{block.title}</span>

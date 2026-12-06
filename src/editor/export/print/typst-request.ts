@@ -15,6 +15,8 @@ export interface TypstPrintRequest {
   title: string
   document: { title: string; content: unknown[]; publishing: Partial<PublishingSettings>; variables: unknown[] }
   figures: Record<string, string>
+  /** 0 keeps images as they are; higher shrinks them. */
+  compression?: number
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {

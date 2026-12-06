@@ -17,6 +17,7 @@ serde_json = "1"
 tex2typst-rs = "0.4.1"
 base64 = "0.22"
 comemo = "0.5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [features]
 # The bundled font catalog compiled in (the desktop app and the CLI addon).

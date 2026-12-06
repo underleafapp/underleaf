@@ -11,10 +11,10 @@ import { StartCta } from "./start-cta"
 import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
-import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
+import { LandingSections } from "./landing-sections"
 import { DoodleAvatar } from "./doodle-avatar"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -42,6 +42,16 @@ describe("landing components", () => {
     render(<LandingFooter />)
     expect(screen.getAllByText(/underleaf/i).length).toBeGreaterThan(0)
     expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
+  })
+
+  it("the page tells its chapters in order and names all three agents", () => {
+    render(<LandingSections />)
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
+    const chapters = ["What you see is what you print.", "Everything you’d draw, drawn.", "Bring the AI you already use.", "It doesn’t even need the app.", "Free. Private. Yours."]
+    expect(headings.filter((text) => chapters.includes(text ?? ""))).toEqual(chapters)
+    expect(screen.getByText(/claude, codex and antigravity/i)).toBeInTheDocument()
+    expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toMatch(/uppercase/)
   })
 
   it("LandingFaq renders the section heading and questions", () => {
@@ -90,13 +100,6 @@ describe("landing components", () => {
     expect(screen.getByRole("region", { name: /underleaf editor demo/i })).toBeInTheDocument()
   })
 
-  it("AiAgent shows the agent catching its own mistake", () => {
-    render(<AiAgent />)
-    expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
-    expect(screen.getByText("Everything checks out")).toBeInTheDocument()
-    expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
-    expect(screen.getByText("Underleaf")).toBeInTheDocument()
-  })
 
   it("BlockLibrary renders the block grid", () => {
     const { container } = render(<BlockLibrary />)

@@ -246,9 +246,26 @@ export function permissionOutcome(params: Record<string, unknown>, denyAll: bool
   return { outcome: "cancelled" }
 }
 
+/**
+ * Normalize an ACP tool call to the names the other agents report. The
+ * title is free text ("Run mcp_underleaf_underleaf_read", "File Untitled
+ * 22.pdf"), so the Underleaf tool is picked out of it and everything else is
+ * named by its kind, never by the title.
+ */
 function toolName(update: Record<string, unknown>): string {
-  const title = typeof update.title === "string" && update.title.trim() ? update.title : typeof update.kind === "string" ? update.kind : "tool"
-  return clip(title.replace(/^(mcp[_:.-]+)?underleaf[_:.-]+/i, ""), 80)
+  const title = typeof update.title === "string" ? update.title : ""
+  const underleaf = /underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job)\b/i.exec(title)
+  if (underleaf) return `underleaf_${underleaf[1]!.toLowerCase()}`
+  switch (update.kind) {
+    case "execute": return "shell"
+    case "edit":
+    case "delete":
+    case "move": return "file_change"
+    case "read": return "file_read"
+    case "search":
+    case "fetch": return "web_search"
+    default: return "step"
+  }
 }
 
 function toolResult(id: string, update: Record<string, unknown>): LocalAgentEvent {

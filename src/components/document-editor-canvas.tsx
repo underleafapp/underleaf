@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
 import { useDrop } from 'react-dnd';
 import { resolveTheme } from '@underleaf/document-core/theme';
+import { HEADER_PX } from '@/components/progressive-fade';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
@@ -231,8 +232,8 @@ export function DocumentEditorCanvas({
       className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
-      {/* Top room keeps the page (and its shadow) clear of the 40px progressive fade at the top; bottom room clears the floating toolbar. */}
-      <main className="pt-16 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
+      <main className="pb-28" style={{ paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"

@@ -93,6 +93,8 @@ const EDITOR_RULES = `
 a { font-weight: inherit; }
 kbd { background: none; box-shadow: none; }
 h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
+/* A section number always stands inline before the title, on the title's own line (never a line of its own, as WebKit can leave a non-editable inline). */
+.ul-heading-number { display: inline-block; white-space: nowrap; vertical-align: baseline; }
 /* Block wrappers must let margins collapse as they do on the printed page. */
 .slate-blockWrapper { display: block; }
 

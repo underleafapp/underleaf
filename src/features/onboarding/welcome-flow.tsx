@@ -39,7 +39,7 @@ function Preview({ dark, material, split }: { dark?: boolean; material?: WindowM
   if (material) {
     const translucent = material === 'translucent';
     return (
-      <div className="relative h-full overflow-hidden rounded-[7px] bg-gradient-to-br from-sky-300 via-violet-300 to-rose-300">
+      <div className="relative h-full overflow-hidden rounded-[7px]" style={{ backgroundImage: 'linear-gradient(to bottom right, #7dd3fc, #c4b5fd, #fda4af)' }}>
         <div className={cn('absolute inset-2 flex overflow-hidden rounded-md shadow-md', translucent ? 'bg-background/55 backdrop-blur-md' : 'bg-[var(--desk)]')}>
           <div className={cn('w-1/3', translucent ? 'bg-transparent' : 'bg-[var(--desk)]')} />
           <div className="my-2 mr-2 flex-1 rounded-[3px] bg-background shadow-sm" />
@@ -63,7 +63,7 @@ function Choice({ selected, label, hint, onSelect, children }: { selected: boole
         {children}
       </span>
       <span>
-        <span className="block text-[13px] font-semibold leading-tight">{label}</span>
+        <span className="block text-ui font-semibold leading-tight">{label}</span>
         <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
     </button>
@@ -128,7 +128,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
             transition={{ duration: 0.25, ease }}
             className="flex w-full flex-col items-center text-center"
           >
-            <h1 className="font-title text-[28px] leading-tight tracking-tight">{copy.title}</h1>
+            <h1 className="font-title text-3xl leading-tight tracking-tight">{copy.title}</h1>
             <p className="mt-1.5 max-w-[420px] text-ui text-muted-foreground">{copy.line}</p>
             <div role="radiogroup" className={cn('mt-6 flex gap-4', step !== 'theme' && step !== 'window' && 'hidden')}>
               {step === 'theme' ? (
@@ -148,8 +148,8 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
             {step === 'agents' ? <div className="mt-5"><AgentSetupList /></div> : null}
             {step === 'ready' ? (
               <div className="mt-7 flex justify-center gap-2">
-                <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
-                <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-[13px] font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
+                <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-ui font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
+                <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-ui font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
               </div>
             ) : null}
           </motion.div>
@@ -162,7 +162,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
         </div>
         <div className="flex w-20 justify-end">
           {last ? null : (
-            <button type="button" onClick={advance} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground transition-transform active:scale-95">
+            <button type="button" onClick={advance} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-ui font-medium text-brand-foreground transition-transform active:scale-95">
               {index === 0 ? 'Begin' : 'Continue'}
             </button>
           )}
