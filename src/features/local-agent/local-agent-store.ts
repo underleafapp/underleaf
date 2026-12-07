@@ -4,6 +4,8 @@ import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCA
 import { chatFilePath, chatTitle, newestFirst, parseChatFile, replayContext, toChatFile, type SavedChat } from './chat-history';
 import { desktopApp } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
+import { getDocumentBridge, settledDocument } from './document-bridge';
+import { diffBlocks, keepable, planUndo, reviewAfterUndo, type BlockChange, type BlockNode, type TurnReview } from './turn-changes';
 
 const AGENT_KEY = 'underleaf:local-agent';
 const MODELS_KEY = 'underleaf:local-agent-models';
@@ -34,6 +36,11 @@ export interface AgentTurn {
   /** When the request was sent and when it settled (ms since the epoch). */
   startedAt?: number;
   endedAt?: number;
+  /** The blocks this turn changed, for Accept and Undo. Absent when it changed nothing (or too much to keep). */
+  changes?: BlockChange[];
+  review?: TurnReview;
+  /** Why the turn cannot be undone here, or what an undo left alone. */
+  reviewNote?: string;
 }
 
 /** A message sent while the agent was busy, waiting its turn. */
@@ -104,6 +111,10 @@ interface LocalAgentState {
   editQueued(id: string, prompt: string): void;
   removeQueued(id: string): void;
   resumeQueue(): void;
+  /** Keeps what the turn changed and puts its buttons away. */
+  acceptTurn(id: string): void;
+  /** Rolls the turn's changes back on the page as it is now. */
+  undoTurn(id: string): void;
   /** Loads the document's saved conversations when the panel opens on a file. */
   openSession(sessionId: string): Promise<void>;
   /** Reopens a saved conversation to read or carry on. */
@@ -204,6 +215,7 @@ async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: 
   const replay = restored ? replayContext(get().turns) : '';
   const controller = new AbortController();
   const id = crypto.randomUUID();
+  const documentBefore = getDocumentBridge()?.read();
   const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
   set((state) => ({ turns: [...state.turns, turn], controller, restored: false }));
   persist(get());
@@ -238,6 +250,23 @@ async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: 
       ? { type: 'done', ok: false, cancelled: true }
       : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
   }
+  await recordChanges(id, documentBefore, set, get);
+}
+
+/** Notes what the turn changed on the page, once the agent's last write has arrived. */
+async function recordChanges(id: string, before: BlockNode[] | undefined, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (!before) return;
+  const after = await settledDocument();
+  if (!after) return;
+  const changes = diffBlocks(before, after);
+  if (changes.length === 0) return;
+  const kept = keepable(changes);
+  set((state) => ({
+    turns: state.turns.map((turn) => turn.id !== id ? turn : kept
+      ? { ...turn, changes, review: 'pending' }
+      : { ...turn, reviewNote: 'This turn changed too much to undo here. Restore an earlier version from History.' }),
+  }));
+  persist(get());
 }
 
 /**
@@ -303,6 +332,22 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   resumeQueue() {
     set({ queuePaused: false });
     void drain(set, get);
+  },
+  acceptTurn(id) {
+    set((state) => ({ turns: state.turns.map((turn) => turn.id === id && turn.review === 'pending' ? { ...turn, review: 'accepted' } : turn) }));
+    persist(get());
+  },
+  undoTurn(id) {
+    const turn = get().turns.find((candidate) => candidate.id === id);
+    const bridge = getDocumentBridge();
+    if (!turn?.changes || turn.review !== 'pending' || !bridge) return;
+    const plan = planUndo(bridge.read(), turn.changes);
+    if (plan.ops.length > 0) bridge.apply(plan.ops);
+    const note = plan.kept > 0
+      ? `${plan.kept === 1 ? '1 block was' : `${plan.kept} blocks were`} edited since, so ${plan.kept === 1 ? 'it was' : 'they were'} left as is.`
+      : undefined;
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id ? { ...candidate, review: reviewAfterUndo(plan), ...(note ? { reviewNote: note } : {}) } : candidate) }));
+    persist(get());
   },
   async openSession(sessionId) {
     if (get().liveSessionId === sessionId || get().running) return;

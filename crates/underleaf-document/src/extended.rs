@@ -235,7 +235,12 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
             "width" => Some(Field::Known(|v| enum_of(v, &["full", "short"]))),
             _ => None,
         },
-        "code_block" | "code_syntax" => (field == "lang").then_some(Field::Known(short)),
+        "code_block" => match field {
+            "lang" => Some(Field::Known(short)),
+            "highlight" => Some(Field::Known(|v| v.is_boolean())),
+            _ => None,
+        },
+        "code_syntax" => (field == "lang").then_some(Field::Known(short)),
         "equation" => media_field(field, &["texExpression", "caption"]),
         "inline_equation" => media_field(field, &["texExpression"]),
         "callout" => match field {

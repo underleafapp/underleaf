@@ -1786,6 +1786,9 @@
    "lang": {
     "type": "string",
     "maxLength": 4096
+   },
+   "highlight": {
+    "type": "boolean"
    }
   },
   "metadata": {

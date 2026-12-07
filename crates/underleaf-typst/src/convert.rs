@@ -319,6 +319,11 @@ pub(crate) struct Converter<'a> {
     equation_numbering: bool,
     /// How many blocks deep the converter is (1 inside a top-level block).
     depth: usize,
+    /// Inside a table or callout, whose headings label that block and are not sections.
+    in_box: usize,
+    /// The shallowest heading level in the document (a contents entry at that level is not indented).
+    top_level: usize,
+    collecting_box: usize,
     /// The top-level text block whose text is being written, and the offset reached in it.
     current_text: Option<(String, usize)>,
     text: Vec<TextSpan>,
@@ -495,7 +500,7 @@ impl<'a> Converter<'a> {
         let form = str_of(node, "form").unwrap_or("full");
         match self.targets.get(target) {
             Some(_) if form == "page" => {
-                write!(self.out, "#context counter(page).at(<{}>).first()", label_name(target)).ok();
+                write!(self.out, "#context ul-label(counter(page).at(<{}>).first())", label_name(target)).ok();
             }
             Some(_) if form == "number" => {
                 write!(self.out, "#ref(<{}>, supplement: none)", label_name(target)).ok();
@@ -721,7 +726,11 @@ impl<'a> Converter<'a> {
             "p" | "lic" | "li" => self.paragraph(node),
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 let level = t[1..].parse::<u8>().unwrap_or(1);
-                write!(self.out, "#heading(level: {level})[").ok();
+                if self.in_box > 0 {
+                    write!(self.out, "#heading(level: {level}, numbering: none, outlined: false)[").ok();
+                } else {
+                    write!(self.out, "#heading(level: {level})[").ok();
+                }
                 self.block_inlines(node);
                 write!(self.out, "]{}\n\n", self.label(node)).ok();
             }
@@ -740,7 +749,8 @@ impl<'a> Converter<'a> {
             "pagebreak" => self.out.push_str("#pagebreak(weak: true)\n\n"),
             "code_block" => {
                 let code: Vec<String> = children(node).iter().map(plain_text).collect();
-                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text");
+                // `highlight: false` prints the code in one color.
+                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text" && node.get("highlight") != Some(&Value::Bool(false)));
                 write!(
                     self.out,
                     "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[#raw(block: true{}, {})]{}\n\n",
@@ -774,11 +784,12 @@ impl<'a> Converter<'a> {
                     }
                 }
             }
-            "callout" => self.callout(node),
-            "toc" => {
-                let title = str_of(node, "title").unwrap_or("Contents");
-                write!(self.out, "#outline(title: {}, depth: 3)\n\n", lit(title)).ok();
+            "callout" => {
+                self.in_box += 1;
+                self.callout(node);
+                self.in_box -= 1;
             }
+            "toc" => self.toc(node),
             "img" => self.image(node),
             "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => self.figure_svg(node),
             "video" | "audio" | "file" | "media_embed" => {
@@ -860,6 +871,12 @@ impl<'a> Converter<'a> {
     }
 
     fn table(&mut self, node: &'a Value) {
+        self.in_box += 1;
+        self.table_inner(node);
+        self.in_box -= 1;
+    }
+
+    fn table_inner(&mut self, node: &'a Value) {
         let rows: Vec<&Value> = children(node).iter().filter(|r| matches!(node_type(r), "tr" | "table_row")).collect();
         if rows.is_empty() {
             return;
@@ -941,6 +958,46 @@ impl<'a> Converter<'a> {
             self.out.push(')');
         }
         write!(self.out, "{}\n\n", self.label(node)).ok();
+    }
+
+    /// The table of contents: Typst's outline with entries drawn as `style` says (classic, minimal, compact or
+    /// plain; see TOC_STYLES in packages/document-export/src/print/toc.ts, which the editor draws from).
+    fn toc(&mut self, node: &Value) {
+        let title = str_of(node, "title").unwrap_or("Contents");
+        let style = match str_of(node, "style") {
+            Some(s @ ("minimal" | "compact" | "plain")) => s,
+            _ => "classic",
+        };
+        let depth = node.get("depth").and_then(Value::as_u64).filter(|d| (1..=6).contains(d)).unwrap_or(if style == "compact" { 2 } else { 3 });
+        let top = self.top_level.min(6);
+        let muted = color(self.theme.surface.muted);
+        let (size, gap, lead_gap) = match style {
+            "compact" => ("0.92em", "0.2em", "0.45em"),
+            "minimal" => ("1em", "0.5em", "1.1em"),
+            _ => ("1em", "0.3em", "0.6em"),
+        };
+        let pages = style != "plain";
+        let dots = matches!(style, "classic" | "compact");
+        write!(
+            self.out,
+            "#[\n#show outline.entry: it => {{\n  let n = ul-label(counter(page).at(it.element.location()).first())\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
+        )
+        .ok();
+        if pages {
+            if dots {
+                self.out.push_str("    [ ]; box(width: 1fr, it.fill); [ ]\n");
+            } else {
+                self.out.push_str("    h(1fr); [ ]\n");
+            }
+            write!(self.out, "    text(fill: {muted}, [#n])\n").ok();
+        }
+        write!(
+            self.out,
+            "  }}))\n}}\n#set outline.entry(fill: {})\n#outline(title: {}, depth: {depth}, indent: 0pt)\n]\n\n",
+            if dots { "repeat(gap: 0.3em)[.]" } else { "none" },
+            lit(title)
+        )
+        .ok();
     }
 
     fn callout(&mut self, node: &'a Value) {
@@ -1152,11 +1209,14 @@ impl<'a> Converter<'a> {
             }
             if let Some(id) = str_of(node, "id") {
                 let kind = match t {
-                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
+                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if self.collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                     "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                     "equation" if self.equation_numbering => Some("equation"),
                     _ => None,
                 };
+                if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && self.collecting_box == 0) {
+                    self.top_level = self.top_level.min(t[1..].parse().unwrap_or(6));
+                }
                 if let Some(k) = kind {
                     self.targets.insert(id.to_string(), k);
                 } else if t.len() == 2 && t.starts_with('h') {
@@ -1164,7 +1224,10 @@ impl<'a> Converter<'a> {
                 }
             }
             if t != "bibliography" {
+                let boxed = matches!(t, "table" | "callout");
+                self.collecting_box += boxed as usize;
                 self.collect(children(node), numbered_depth);
+                self.collecting_box -= boxed as usize;
             }
         }
     }
@@ -1287,6 +1350,8 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let margin_text = format!("set text(font: {}, size: {}pt, fill: {muted})", lit(theme.body_family), (size - 2.0).max(7.0));
 
     writeln!(s, "#set document(title: {})", lit(title)).ok();
+    // The number a physical page shows (none before numbering starts): one rule for the footer, the contents and `@` page references.
+    writeln!(s, "#let ul-label(n) = if n < {start} {{ none }} else {{ n - {start} + 1 + {offset} }}").ok();
     let header = if publishing.get("header").and_then(Value::as_bool) == Some(true) {
         let text = publishing.get("headerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).unwrap_or("{title}");
         let mut parts = vec![];
@@ -1314,9 +1379,9 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let footer_text = publishing.get("footerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty() && publishing.get("footer").and_then(Value::as_bool) != Some(false));
     let footer = if page_numbers || footer_text.is_some() {
         format!(
-            "context {{ let n = counter(page).get().first(); if n < {start} {{ return none }}; {margin_text}; grid(columns: (1fr, auto, 1fr), {}, {}, []) }}",
+            "context {{ let n = ul-label(counter(page).get().first()); if n == none {{ return none }}; {margin_text}; grid(columns: (1fr, auto, 1fr), {}, {}, []) }}",
             footer_text.map(lit).unwrap_or("[]".into()),
-            if page_numbers { format!("str(n - {start} + 1 + {offset})") } else { "[]".into() }
+            if page_numbers { "str(n)".to_string() } else { "[]".into() }
         )
     } else {
         "none".into()
@@ -1398,7 +1463,8 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
         _ => {}
     }
     if let Some((pattern, depth)) = publishing.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering) {
-        writeln!(s, "#set heading(numbering: (..n) => if n.pos().len() <= {depth} {{ numbering({}, ..n.pos()) }}, supplement: [Section])", lit(pattern)).ok();
+        // Levels above the first heading (an h2 before any h1) count as zero and are dropped, so that h2 is "1", not "0.1".
+        writeln!(s, "#set heading(numbering: (..n) => {{ let p = n.pos(); if p.len() <= {depth} {{ let k = 0; while k < p.len() - 1 and p.at(k) == 0 {{ k += 1 }}; numbering({}, ..p.slice(k)) }} }}, supplement: [Section])", lit(pattern)).ok();
         // Deeper headings get no number, and so no gap where the number would be.
         for level in depth + 1..=6 {
             writeln!(s, "#show heading.where(level: {level}): set heading(numbering: none)").ok();
@@ -1538,6 +1604,9 @@ pub fn convert(document: &Value, resources: &Resources) -> Converted {
         image_count: 0,
         equation_numbering: publishing_ref.get("equationNumbering").and_then(Value::as_bool) != Some(false),
         depth: 0,
+        in_box: 0,
+        top_level: 6,
+        collecting_box: 0,
         current_text: None,
         text: vec![],
     };
@@ -1582,6 +1651,18 @@ mod tests {
         assert!(out.source.contains("#list(marker: [#\"•\"]"), "{}", out.source);
         assert!(out.source.contains("#enum(numbering: \"1.\", start: 1"), "{}", out.source);
         assert!(out.source.contains("<b-p1>"));
+    }
+
+    #[test]
+    fn code_highlighting_can_be_turned_off() {
+        let block = |extra: Value| {
+            let mut node = json!({"id": "c1", "type": "code_block", "lang": "rust", "children": [{"type": "code_line", "children": [{"text": "let x = 1;"}]}]});
+            node.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            convert(&json!({"title": "T", "content": [node]}), &Resources::default()).source
+        };
+        assert!(block(json!({})).contains("lang: \"rust\""));
+        assert!(block(json!({"highlight": true})).contains("lang: \"rust\""));
+        assert!(!block(json!({"highlight": false})).contains("lang: \"rust\""));
     }
 
     #[test]
