@@ -72,7 +72,7 @@ function Choice({ selected, label, hint, onSelect, children }: { selected: boole
 
 const COPY: Record<Step, { title: string; line: string }> = {
   hello: { title: 'Hi, I’m Pip.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
-  theme: { title: 'How should it look?', line: 'Light, dark, or whatever your Mac is doing. You can change it any time.' },
+  theme: { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. You can change it any time.' },
   window: { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' },
   agents: { title: 'Bring your own AI.', line: 'Underleaf works with Claude, Codex or Antigravity on this computer. Pick the ones you use and I’ll install and connect them.' },
   ready: { title: 'All set.', line: 'Everything is in the menu if you change your mind. Shall we write something?' },
@@ -135,7 +135,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                 <>
                   <Choice selected={theme === 'light'} label="Light" hint="Bright and paper-like" onSelect={() => setTheme('light')}><Preview /></Choice>
                   <Choice selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onSelect={() => setTheme('dark')}><Preview dark /></Choice>
-                  <Choice selected={theme === 'system'} label="Automatic" hint="Follows your Mac" onSelect={() => setTheme('system')}><Preview split /></Choice>
+                  <Choice selected={theme === 'system'} label="Automatic" hint="Follows your system" onSelect={() => setTheme('system')}><Preview split /></Choice>
                 </>
               ) : null}
               {step === 'window' ? (
