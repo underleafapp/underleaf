@@ -52,11 +52,6 @@ See `apps/tauri/README.md`. The page reaches the engine through `window.__UNDERL
 
 Converts a V2 document (Plate value plus publishing settings) to Typst source and lays it out in-process with Typst 0.15 (`layout`, then `pdf`). `convert.rs` holds the converter (text goes in as string literals, so typed text is never read as markup; every block gets a `<b-{id}>` label), `entry.rs` the record blocks, `theme.rs` the look presets and tokens, `world.rs` the Typst `World` (no disk or network while compiling). LaTeX math goes through tex2typst-rs. Figures that need a drawing (Mermaid, drawings, charts, graphs) are passed in as SVG in `Resources.figures`, built by `underleaf-render`. Try it: `cargo run -p underleaf-typst --bin underleaf-typst -- crates/underleaf-typst/samples/paper.underleaf -o out.pdf --typ out.typ` (prints diagnostics as JSON). Tests: `cargo test -p underleaf-typst`. `inspect.rs` reads overflow and page images from the laid-out pages. `cargo` lives in `~/.cargo/bin`; the dev machine is short on disk, so the workspace dev profile keeps debug info small.
 
-## Known failures already on the branch
-
-Before treating these as regressions from your change, check whether they were failing already:
-- `bun run check:architecture` flags module sizes in `block-draggable.tsx`, `block-menu.tsx`, `inline-combobox.tsx` and `table-node.tsx`.
-
 ## Running the app from source
 
 `bun run build`, then `cargo build -p underleaf-app --features custom-protocol` with `TAURI_CONFIG='{"build":{"frontendDist":"<repo>/dist"}}'` (see `apps/tauri/README.md`). `bun run dev` serves only the public website. Drive the headless engine without the app: `cargo run -p underleaf-mcp --bin underleaf -- check paper.uleaf`.

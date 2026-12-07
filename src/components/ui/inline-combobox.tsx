@@ -337,9 +337,6 @@ const InlineComboboxInput = ({
 InlineComboboxInput.displayName = 'InlineComboboxInput';
 
 const MENU_MAX_HEIGHT = 340;
-/** The bottom toolbar floats over the page; a menu opening downward must clear it. */
-const DOCK_CLEARANCE = 88;
-
 const InlineComboboxContent = ({
   align = 'center',
   className,
@@ -354,7 +351,7 @@ const InlineComboboxContent = ({
   React.useLayoutEffect(() => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const below = window.innerHeight - rect.bottom - DOCK_CLEARANCE;
+    const below = window.innerHeight - rect.bottom - 88; // the bottom toolbar floats over the page: clear it
     if (below < MENU_MAX_HEIGHT + 16 && rect.top > below) setSide('top');
   }, [anchorRef]);
 
