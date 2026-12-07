@@ -63,6 +63,16 @@ jobs:
       - name: WebKitGTK and a display for the desktop app (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
+      # The release link (fat LTO, one codegen unit) needs more memory than the Linux runners have:
+      # the arm64 runner was shut down mid-link (exit 143). Swap gives it room.
+      - name: Add swap (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
       # The desktop app is one Rust program with the pages embedded (macOS: ad-hoc signed).
       # The same build produces the `underleaf` command line in target/release.
       - name: Build the desktop app
