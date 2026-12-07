@@ -202,6 +202,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
                 onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                versionHistoryOpen={versionHistoryOpen}
                 inBrowser={inBrowser}
                 pageSettingsOpen={pagePanelOpen && !isReadOnly}
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}

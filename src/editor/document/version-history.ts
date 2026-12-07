@@ -11,6 +11,7 @@ const VERSION_SCHEMA = z.object({
   createdAt: z.number(),
   actor: ACTOR_SCHEMA,
   summary: z.string(),
+  label: z.string().optional(),
   fromVersion: z.number().int().positive(),
   versionCount: z.number().int().positive(),
 }).passthrough()
@@ -31,6 +32,8 @@ export interface VersionHistoryItem {
   name: string
   author?: string
   detail?: string
+  /** A checkpoint someone named, such as one made before a restore. */
+  named?: boolean
   current?: boolean
   load(): Promise<DocumentVersionSnapshot>
 }
@@ -68,6 +71,7 @@ function versionItem(documentId: string, entry: z.infer<typeof VERSION_SCHEMA>, 
     timestamp: entry.createdAt,
     name: entry.summary,
     author: authorOf(entry.actor),
+    ...(entry.label ? { named: true } : {}),
     detail: entry.versionCount > 1 ? `Versions ${entry.fromVersion}–${entry.version}` : `Version ${entry.version}`,
     ...(entry.version === currentVersion ? { current: true } : {}),
     load: () => loaded ??= historyRequest(documentId, `versions/${entry.version}`).then((body) => {

@@ -14,6 +14,7 @@ pub const RELOAD: &str = "reload";
 pub const SAVE: &str = "save";
 pub const EXPORT_PDF: &str = "export-pdf";
 pub const VERSION_HISTORY: &str = "version-history";
+pub const TOUR: &str = "tour";
 pub const SEARCH: &str = "search";
 pub const TOGGLE_PANEL: &str = "toggle-panel";
 /// Format items carry the mark they toggle after this prefix.
@@ -88,7 +89,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         Box::new(PredefinedMenuItem::close_window(app, None)?),
         Box::new(item(app, SAVE, "Save", Some("CmdOrCtrl+S"))?),
         Box::new(item(app, EXPORT_PDF, "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?),
-        Box::new(item(app, VERSION_HISTORY, "Version History…", None)?),
+        Box::new(item(app, VERSION_HISTORY, "Version History…", Some("CmdOrCtrl+Alt+Y"))?),
     ];
     if !cfg!(target_os = "macos") {
         file_items.push(Box::new(sep()?));
@@ -148,6 +149,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?],
     )?;
     let help = Submenu::new(app, "Help", true)?;
+    help.append(&item(app, TOUR, "Take the Tour", None)?)?;
+    help.append(&sep()?)?;
     for (label, target) in HELP_LINKS {
         help.append(&item(app, &format!("{LINK_PREFIX}{target}"), label, None)?)?;
     }

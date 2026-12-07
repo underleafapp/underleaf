@@ -696,6 +696,7 @@ pub fn run() {
                 menu::EXPORT_PDF => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
                 menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),
                 menu::TOGGLE_PANEL => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.toggle-page-settings')"),
+                menu::TOUR => eval(app, "window.dispatchEvent(new Event('underleaf:take-tour'))"),
                 menu::SEARCH => eval(app, "window.dispatchEvent(new Event('underleaf:command-menu-open'))"),
                 id if id.starts_with(menu::MARK_PREFIX) => {
                     let mark = serde_json::to_string(&id[menu::MARK_PREFIX.len()..]).unwrap_or_default();
