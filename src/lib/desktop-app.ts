@@ -24,6 +24,34 @@ export interface EditorSaveResult {
   written: boolean
 }
 
+export interface BlockPatch {
+  index: number
+  node: unknown
+}
+
+export interface DocumentDeltaRequest {
+  reset?: boolean
+  documentPath?: string
+  order?: string[]
+  updated: BlockPatch[]
+  title?: string
+  publishing?: Record<string, unknown>
+  variables?: unknown[]
+}
+
+export interface VersionChanges {
+  edited: number
+  broughtBack: number
+  removed: number
+}
+
+export interface MarkdownPasteRequest {
+  markdown: string
+  existingIds?: string[]
+  citationKeys?: string[]
+  hasBibliography?: boolean
+}
+
 export interface DesktopApp {
   version: number
   /** The app's release number, e.g. "0.4.0" (the Tauri app). */
@@ -41,18 +69,21 @@ export interface DesktopApp {
     setImage(key: string, bytes: Uint8Array): Promise<void>
     setFigures(assets: { figures: Record<string, string>; removedFigures: string[] }): Promise<void>
     layout(document: string): Promise<string>
-    pdf(document: string): Promise<ArrayBuffer>
-    png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
+    layoutDelta?(delta: DocumentDeltaRequest): Promise<string>
+    pdf(document: string, documentPath?: string): Promise<ArrayBuffer>
+    png(document: string, page: number, ppi: number, documentPath?: string): Promise<ArrayBuffer>
     pageCount(): Promise<number>
   }
   /** The open document: the app reads, saves and watches the file (the Tauri app). */
   editor?: {
     open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
     save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
+    saveDelta?(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
     close(path: string): Promise<void>
     /** The file's version history, newest first: a page older than `before`. */
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
+    compareVersion?(path: string, version: number, currentContent?: unknown[]): Promise<VersionChanges>
     checkpoint(path: string, label: string): Promise<void>
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>
@@ -97,6 +128,10 @@ export interface DesktopApp {
   mcp?: {
     status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
     connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+  }
+  /** Parses Underleaf Markdown clipboard text off the UI thread (the Tauri app). */
+  markdown?: {
+    parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
   }
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>

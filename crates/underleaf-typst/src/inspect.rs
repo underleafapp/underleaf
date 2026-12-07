@@ -1,15 +1,19 @@
 //! Reading the laid-out pages: blocks wider than the text column, and page
 //! images. This is what the Chromium print path measured in the DOM.
 
-use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
+use rayon::prelude::*;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
-use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::foundations::Repr;
-use typst::introspection::Tag;
+use typst::introspection::{Location, Tag};
+use typst::layout::{Abs, Frame, FrameItem, Point, Ratio, Transform};
+use typst::syntax::{FileId, Span};
 
 use crate::Rendered;
-use crate::convert::{Diagnostic, page_margin_mm};
+use crate::convert::{Diagnostic, TextSpan, page_margin_mm};
 
 /// How far past the text column something may reach before it counts (a
 /// rounding allowance, about a third of a millimetre).
@@ -20,7 +24,7 @@ struct Walk {
     current: Option<(String, &'static str)>,
     limit: Abs,
     /// Block id → (kind, widest overflow).
-    found: HashMap<String, (&'static str, Abs)>,
+    found: FxHashMap<String, (&'static str, Abs)>,
     order: Vec<String>,
 }
 
@@ -58,10 +62,14 @@ impl Walk {
         for (pos, item) in frame.items() {
             let at = |p: Point| (p + *pos).transform(ts);
             match item {
+                FrameItem::Group(group) => {
+                    let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
+                    self.frame(&group.frame, inner);
+                }
                 FrameItem::Tag(Tag::Start(content, _)) => {
                     if let Some(label) = content.label() {
-                        let name = label.resolve().to_string();
-                        if let Some(id) = name.strip_prefix("b-") {
+                        let resolved = label.resolve();
+                        if let Some(id) = resolved.strip_prefix("b-") {
                             let element = content.elem().name();
                             // A figure's kind says what it holds.
                             let kind = if element == "figure" {
@@ -78,10 +86,6 @@ impl Walk {
                     }
                 }
                 FrameItem::Tag(Tag::End(..)) | FrameItem::Link(..) => {}
-                FrameItem::Group(group) => {
-                    let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
-                    self.frame(&group.frame, inner);
-                }
                 FrameItem::Text(text) => {
                     let right = at(Point::with_x(text.width()));
                     self.note(right.x);
@@ -101,7 +105,7 @@ impl Walk {
 /// `layout-overflow-*` warnings for blocks that reach into the right margin.
 pub fn overflow(rendered: &Rendered, publishing: &Value) -> Vec<Diagnostic> {
     let margin = Abs::mm(page_margin_mm(publishing));
-    let mut walk = Walk { current: None, limit: Abs::zero(), found: HashMap::new(), order: vec![] };
+    let mut walk = Walk { current: None, limit: Abs::zero(), found: FxHashMap::default(), order: vec![] };
     for page in rendered.document.pages() {
         // A page starts with its background (the watermark), which no block owns.
         walk.current = None;
@@ -134,6 +138,769 @@ pub fn png(rendered: &Rendered, page: usize, ppi: f64) -> Result<(Vec<u8>, u32, 
     let pixmap = typst_render::render(page, &typst_render::RenderOptions { pixel_per_pt: typst_utils::Scalar::new(ppi / 72.0), ..Default::default() });
     let (w, h) = (pixmap.width(), pixmap.height());
     pixmap.encode_png().map(|bytes| (bytes, w, h)).map_err(|e| e.to_string())
+}
+
+// ---- Page map: where every block and line sits, for the editor's page view ----
+
+/// A line of a top-level text block, in points from the page's top-left corner.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinePos {
+    /// Offset of the line's first character in the block's text (UTF-16 units).
+    pub start: usize,
+    /// 1-based page.
+    pub page: usize,
+    pub top: f64,
+    pub baseline: f64,
+    pub bottom: f64,
+    /// Typst hyphenated the word at the end of this line.
+    pub hyphen: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockPos {
+    pub id: String,
+    pub page: usize,
+    pub top: f64,
+    pub end_page: usize,
+    pub bottom: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<LinePos>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageMap {
+    pub page_count: usize,
+    pub page_width: f64,
+    pub page_height: f64,
+    /// Blocks in the order Typst placed them.
+    pub blocks: Vec<BlockPos>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageMapDelta {
+    pub reset: bool,
+    pub page_count: usize,
+    pub page_width: f64,
+    pub page_height: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
+    pub updated: Vec<BlockPos>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<String>,
+}
+
+/// Per-session cache for `page_map`: reuses unchanged pages, subframes, and block lines.
+#[derive(Default)]
+pub struct InspectCache {
+    pages: FxHashMap<u128, Arc<CachedFrameWalk>>,
+    frames: FxHashMap<u128, Arc<CachedFrameWalk>>,
+    block_lines: FxHashMap<String, (u64, Arc<Vec<LinePos>>)>,
+    last_map: Option<PageMap>,
+}
+
+impl InspectCache {
+    pub fn reset_diff(&mut self) {
+        self.last_map = None;
+    }
+}
+
+/// UTF-16 offset of a byte offset into a literal's value (glyph spans count bytes of the string).
+/// Plain ASCII text (the common case) needs no counting.
+#[inline]
+fn value_offset(value: &str, byte: usize) -> usize {
+    let mut byte = byte.min(value.len());
+    if value.is_ascii() {
+        return byte;
+    }
+    while !value.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    crate::convert::utf16_len(&value[..byte])
+}
+
+#[derive(Clone, Copy)]
+struct LineFrag {
+    page: usize,
+    x: f64,
+    baseline: f64,
+    top: f64,
+    bottom: f64,
+    offset: usize,
+    added_hyphen: bool,
+}
+
+#[derive(Clone)]
+struct CachedFrag {
+    block_id: Arc<str>,
+    x: Abs,
+    baseline: Abs,
+    top: Abs,
+    bottom: Abs,
+    offset: usize,
+    added_hyphen: bool,
+}
+
+#[derive(Clone)]
+struct CachedFrameWalk {
+    starts: Vec<(String, Abs)>,
+    tag_starts: Vec<(Location, String)>,
+    tag_ends: Vec<(Location, Abs)>,
+    frags: Vec<CachedFrag>,
+    file_deps: Vec<(FileId, u64)>,
+}
+
+struct LitRun {
+    lit_idx: usize,
+    block_idx: usize,
+    min_byte: usize,
+}
+
+struct BlockRun {
+    block_idx: usize,
+    max_x: f64,
+    max_glyph_idx: usize,
+    max_lit_idx: usize,
+    max_byte: usize,
+}
+
+struct PageWalkOut {
+    starts: Vec<(String, f64)>,
+    tag_starts: Vec<(Location, String)>,
+    tag_ends: Vec<(Location, f64)>,
+    frags: Vec<(usize, LineFrag)>,
+    used_page: Option<(u128, Arc<CachedFrameWalk>)>,
+    new_frames: Vec<(u128, Arc<CachedFrameWalk>)>,
+}
+
+struct SpanIndex<'r> {
+    rendered: &'r Rendered,
+    spans: Vec<&'r TextSpan>,
+    by_file: FxHashMap<FileId, FxHashMap<usize, usize>>,
+    span_block: Vec<usize>,
+    block_ids: Vec<&'r str>,
+    block_arcs: Vec<Arc<str>>,
+    block_to_idx: FxHashMap<&'r str, usize>,
+}
+
+impl<'r> SpanIndex<'r> {
+    fn build(rendered: &'r Rendered) -> Self {
+        let total = if rendered.chunks.is_empty() {
+            rendered.text.len()
+        } else {
+            rendered.chunks.iter().map(|c| c.text.len()).sum()
+        };
+        let mut spans: Vec<&'r TextSpan> = Vec::with_capacity(total);
+        if rendered.chunks.is_empty() {
+            spans.extend(rendered.text.iter());
+        } else {
+            for chunk in &rendered.chunks {
+                spans.extend(chunk.text.iter());
+            }
+        }
+        let mut by_file: FxHashMap<FileId, FxHashMap<usize, usize>> = FxHashMap::default();
+        let mut block_ids: Vec<&'r str> = Vec::new();
+        let mut block_arcs: Vec<Arc<str>> = Vec::new();
+        let mut block_to_idx: FxHashMap<&'r str, usize> = FxHashMap::default();
+        let mut span_block = Vec::with_capacity(spans.len());
+        for (i, t) in spans.iter().enumerate() {
+            by_file.entry(t.file_id).or_default().insert(t.range.start, i);
+            let idx = *block_to_idx.entry(t.block.as_str()).or_insert_with(|| {
+                let idx = block_ids.len();
+                block_ids.push(t.block.as_str());
+                block_arcs.push(Arc::from(t.block.as_str()));
+                idx
+            });
+            span_block.push(idx);
+        }
+        Self {
+            rendered,
+            spans,
+            by_file,
+            span_block,
+            block_ids,
+            block_arcs,
+            block_to_idx,
+        }
+    }
+}
+
+struct FrameWalker<'r, 'c> {
+    index: &'r SpanIndex<'r>,
+    spans: FxHashMap<Span, Option<usize>>,
+    seen_files: FxHashSet<FileId>,
+    prev_frames: Option<&'c FxHashMap<u128, Arc<CachedFrameWalk>>>,
+    new_frames: &'c mut Vec<(u128, Arc<CachedFrameWalk>)>,
+    starts: Vec<(String, Abs)>,
+    seen_starts: FxHashSet<String>,
+    tag_starts: Vec<(Location, String)>,
+    tag_ends: Vec<(Location, Abs)>,
+    frags: Vec<CachedFrag>,
+    lit_runs: Vec<LitRun>,
+    block_runs: Vec<BlockRun>,
+}
+
+#[inline]
+fn resolve_span_with<'r>(
+    index: &'r SpanIndex<'r>,
+    spans: &mut FxHashMap<Span, Option<usize>>,
+    seen_files: &mut FxHashSet<FileId>,
+    span: Span,
+    prev: &mut (Span, Option<usize>),
+) -> Option<usize> {
+    if span.is_detached() {
+        return None;
+    }
+    if span == prev.0 {
+        return prev.1;
+    }
+    let found = *spans.entry(span).or_insert_with(|| {
+        let fid = span.id()?;
+        seen_files.insert(fid);
+        let file_lits = index.by_file.get(&fid)?;
+        let (_, range) = index.rendered.span_file_and_range(span)?;
+        file_lits.get(&range.start).copied()
+    });
+    *prev = (span, found);
+    found
+}
+
+fn deps_current(rendered: &Rendered, deps: &[(FileId, u64)]) -> bool {
+    deps.iter().all(|(fid, generation)| rendered.source_generation(*fid) == *generation)
+}
+
+#[inline]
+fn is_pure_translation(ts: Transform) -> bool {
+    ts.kx == Ratio::zero() && ts.ky == Ratio::zero() && ts.sx == Ratio::one() && ts.sy == Ratio::one()
+}
+
+impl<'r, 'c> FrameWalker<'r, 'c> {
+    fn new(
+        index: &'r SpanIndex<'r>,
+        prev_frames: Option<&'c FxHashMap<u128, Arc<CachedFrameWalk>>>,
+        new_frames: &'c mut Vec<(u128, Arc<CachedFrameWalk>)>,
+    ) -> Self {
+        Self {
+            index,
+            spans: FxHashMap::default(),
+            seen_files: FxHashSet::default(),
+            prev_frames,
+            new_frames,
+            starts: Vec::new(),
+            seen_starts: FxHashSet::default(),
+            tag_starts: Vec::new(),
+            tag_ends: Vec::new(),
+            frags: Vec::new(),
+            lit_runs: Vec::with_capacity(4),
+            block_runs: Vec::with_capacity(4),
+        }
+    }
+
+    fn replay_cached(&mut self, cached: &CachedFrameWalk, tx: Abs, ty: Abs) {
+        for (id, y) in &cached.starts {
+            if self.seen_starts.insert(id.clone()) {
+                self.starts.push((id.clone(), *y + ty));
+            }
+        }
+        self.tag_starts.extend(cached.tag_starts.iter().cloned());
+        for (loc, y) in &cached.tag_ends {
+            self.tag_ends.push((*loc, *y + ty));
+        }
+        for f in &cached.frags {
+            self.frags.push(CachedFrag {
+                block_id: Arc::clone(&f.block_id),
+                x: f.x + tx,
+                baseline: f.baseline + ty,
+                top: f.top + ty,
+                bottom: f.bottom + ty,
+                offset: f.offset,
+                added_hyphen: f.added_hyphen,
+            });
+        }
+        for (fid, _) in &cached.file_deps {
+            self.seen_files.insert(*fid);
+        }
+    }
+
+    fn frame(&mut self, frame: &Frame, ts: Transform) {
+        for (pos, item) in frame.items() {
+            let at = |p: Point| (p + *pos).transform(ts);
+            match item {
+                FrameItem::Group(group) => {
+                    let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
+                    if let Some(prev_frames) = self.prev_frames
+                        && is_pure_translation(inner)
+                        && group.frame.items().len() >= 2
+                    {
+                        let frame_hash = typst_utils::hash128(&group.frame);
+                        let origin = Point::zero().transform(inner);
+                        if let Some(cached) = prev_frames.get(&frame_hash).filter(|c| deps_current(self.index.rendered, &c.file_deps)) {
+                            self.replay_cached(cached, origin.x, origin.y);
+                            self.new_frames.push((frame_hash, Arc::clone(cached)));
+                            continue;
+                        }
+                        let mut child = FrameWalker::new(self.index, self.prev_frames, self.new_frames);
+                        child.frame(&group.frame, Transform::identity());
+                        let cached = Arc::new(child.into_cached(self.index.rendered));
+                        self.replay_cached(&cached, origin.x, origin.y);
+                        self.new_frames.push((frame_hash, cached));
+                        continue;
+                    }
+                    self.frame(&group.frame, inner);
+                }
+                FrameItem::Tag(Tag::Start(content, _)) => {
+                    let Some(label) = content.label() else { continue };
+                    let resolved = label.resolve();
+                    let Some(id) = resolved.strip_prefix("b-") else { continue };
+                    let y = at(Point::zero()).y;
+                    if self.seen_starts.insert(id.to_string()) {
+                        self.starts.push((id.to_string(), y));
+                    }
+                    if let Some(location) = content.location() {
+                        self.tag_starts.push((location, id.to_string()));
+                    }
+                }
+                FrameItem::Tag(Tag::End(location, ..)) => {
+                    self.tag_ends.push((*location, at(Point::zero()).y));
+                }
+                FrameItem::Text(text) => {
+                    if text.glyphs.is_empty() {
+                        continue;
+                    }
+                    let metrics = text.font.metrics();
+                    let ascent = metrics.ascender.at(text.size);
+                    let descent = metrics.descender.at(text.size);
+                    let mut x = Abs::zero();
+                    let mut prev_span = (Span::detached(), None);
+
+                    if ts.ky == Ratio::zero() {
+                        // Horizontal run: every glyph shares one baseline, top and bottom.
+                        let baseline = at(Point::zero()).y;
+                        let top = baseline - ascent;
+                        let bottom = baseline - descent;
+                        self.lit_runs.clear();
+                        self.block_runs.clear();
+
+                        for (gi, glyph) in text.glyphs.iter().enumerate() {
+                            let advance = glyph.x_advance.at(text.size);
+                            let (span, offset) = glyph.span;
+                            if let Some(lit_idx) = resolve_span_with(self.index, &mut self.spans, &mut self.seen_files, span, &mut prev_span) {
+                                let block_idx = self.index.span_block[lit_idx];
+                                let byte = offset as usize;
+                                if let Some(lr) = self.lit_runs.iter_mut().find(|r| r.lit_idx == lit_idx) {
+                                    lr.min_byte = lr.min_byte.min(byte);
+                                } else {
+                                    self.lit_runs.push(LitRun { lit_idx, block_idx, min_byte: byte });
+                                }
+                                let point_x = at(Point::with_x(x)).x;
+                                let point_x_pt = point_x.to_pt();
+                                if let Some(br) = self.block_runs.iter_mut().find(|r| r.block_idx == block_idx) {
+                                    if point_x_pt >= br.max_x {
+                                        br.max_x = point_x_pt;
+                                        br.max_glyph_idx = gi;
+                                        br.max_lit_idx = lit_idx;
+                                        br.max_byte = byte;
+                                    }
+                                } else {
+                                    self.block_runs.push(BlockRun {
+                                        block_idx,
+                                        max_x: point_x_pt,
+                                        max_glyph_idx: gi,
+                                        max_lit_idx: lit_idx,
+                                        max_byte: byte,
+                                    });
+                                }
+                            }
+                            x += advance;
+                        }
+
+                        for br in &self.block_runs {
+                            let mut min_start = usize::MAX;
+                            for lr in &self.lit_runs {
+                                if lr.block_idx == br.block_idx {
+                                    let literal = self.index.spans[lr.lit_idx];
+                                    let utf16 = literal.offset + value_offset(&literal.value, lr.min_byte);
+                                    min_start = min_start.min(utf16);
+                                }
+                            }
+                            let max_glyph = &text.glyphs[br.max_glyph_idx];
+                            let shown = &text.text[max_glyph.range()];
+                            let added_hyphen = if matches!(shown, "-" | "\u{ad}" | "\u{2010}") {
+                                let literal = self.index.spans[br.max_lit_idx];
+                                let source_char = literal.value.get(br.max_byte..).and_then(|rest| rest.chars().next());
+                                source_char != Some('-')
+                            } else {
+                                false
+                            };
+                            self.frags.push(CachedFrag {
+                                block_id: Arc::clone(&self.index.block_arcs[br.block_idx]),
+                                x: Abs::pt(br.max_x),
+                                baseline,
+                                top,
+                                bottom,
+                                offset: min_start,
+                                added_hyphen,
+                            });
+                        }
+                    } else {
+                        for glyph in &text.glyphs {
+                            let advance = glyph.x_advance.at(text.size);
+                            let (span, offset) = glyph.span;
+                            if let Some(lit_idx) = resolve_span_with(self.index, &mut self.spans, &mut self.seen_files, span, &mut prev_span) {
+                                let literal = self.index.spans[lit_idx];
+                                let block_idx = self.index.span_block[lit_idx];
+                                let within = value_offset(&literal.value, offset as usize);
+                                let source_char = literal.value.get(offset as usize..).and_then(|rest| rest.chars().next());
+                                let shown = &text.text[glyph.range()];
+                                let added_hyphen = matches!(shown, "-" | "\u{ad}" | "\u{2010}") && source_char != Some('-');
+                                let point = at(Point::with_x(x));
+                                let baseline = point.y;
+                                self.frags.push(CachedFrag {
+                                    block_id: Arc::clone(&self.index.block_arcs[block_idx]),
+                                    x: point.x,
+                                    baseline,
+                                    top: baseline - ascent,
+                                    bottom: baseline - descent,
+                                    offset: literal.offset + within,
+                                    added_hyphen,
+                                });
+                            }
+                            x += advance;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn into_cached(self, rendered: &Rendered) -> CachedFrameWalk {
+        let file_deps = self
+            .seen_files
+            .into_iter()
+            .map(|fid| (fid, rendered.source_generation(fid)))
+            .collect();
+        CachedFrameWalk {
+            starts: self.starts,
+            tag_starts: self.tag_starts,
+            tag_ends: self.tag_ends,
+            frags: self.frags,
+            file_deps,
+        }
+    }
+}
+
+fn cached_to_page_out(cached: &CachedFrameWalk, index: &SpanIndex<'_>, page_num: usize) -> (Vec<(String, f64)>, Vec<(Location, String)>, Vec<(Location, f64)>, Vec<(usize, LineFrag)>) {
+    let starts = cached.starts.iter().map(|(id, y)| (id.clone(), y.to_pt())).collect();
+    let tag_starts = cached.tag_starts.clone();
+    let tag_ends = cached.tag_ends.iter().map(|(loc, y)| (*loc, y.to_pt())).collect();
+    let mut frags = Vec::with_capacity(cached.frags.len());
+    for f in &cached.frags {
+        if let Some(&block_idx) = index.block_to_idx.get(f.block_id.as_ref()) {
+            frags.push((
+                block_idx,
+                LineFrag {
+                    page: page_num,
+                    x: f.x.to_pt(),
+                    baseline: f.baseline.to_pt(),
+                    top: f.top.to_pt(),
+                    bottom: f.bottom.to_pt(),
+                    offset: f.offset,
+                    added_hyphen: f.added_hyphen,
+                },
+            ));
+        }
+    }
+    (starts, tag_starts, tag_ends, frags)
+}
+
+fn hash_frags(frags: &[LineFrag]) -> u64 {
+    let mut h = rustc_hash::FxHasher::default();
+    frags.len().hash(&mut h);
+    for f in frags {
+        f.page.hash(&mut h);
+        f.x.to_bits().hash(&mut h);
+        f.baseline.to_bits().hash(&mut h);
+        f.top.to_bits().hash(&mut h);
+        f.bottom.to_bits().hash(&mut h);
+        f.offset.hash(&mut h);
+        f.added_hyphen.hash(&mut h);
+    }
+    h.finish()
+}
+
+fn lines_of(mut frags: Vec<LineFrag>) -> Vec<LinePos> {
+    frags.sort_by(|a, b| (a.page, (a.baseline * 4.0).round() as i64).cmp(&(b.page, (b.baseline * 4.0).round() as i64)).then(a.x.total_cmp(&b.x)));
+    let mut lines: Vec<(LinePos, f64)> = Vec::new();
+    for g in frags {
+        match lines.last_mut() {
+            Some((line, right)) if line.page == g.page && (line.baseline - g.baseline).abs() < 0.75 * (g.bottom - g.top).max(1.0) => {
+                line.start = line.start.min(g.offset);
+                line.top = line.top.min(g.top);
+                line.bottom = line.bottom.max(g.bottom);
+                if g.x >= *right {
+                    *right = g.x;
+                    line.hyphen = g.added_hyphen;
+                }
+            }
+            _ => {
+                let right = g.x;
+                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen }, right));
+            }
+        }
+    }
+    lines.into_iter().map(|(line, _)| line).collect()
+}
+
+/// Where every block and every line of a top-level text block was placed.
+pub fn page_map(rendered: &Rendered) -> PageMap {
+    page_map_inner(rendered, None)
+}
+
+/// Incremental version of `page_map`: skips glyph walking for unchanged pages, unchanged subframes, and unchanged block lines.
+pub fn page_map_cached(rendered: &Rendered, cache: &mut InspectCache) -> PageMap {
+    page_map_inner(rendered, Some(cache))
+}
+
+/// Incremental `PageMapDelta` relative to the previous layout in `cache`.
+pub fn page_map_delta(rendered: &Rendered, cache: &mut InspectCache) -> PageMapDelta {
+    let map = page_map_cached(rendered, cache);
+    let Some(prev) = cache.last_map.as_ref() else {
+        let order = map.blocks.iter().map(|b| b.id.clone()).collect();
+        cache.last_map = Some(map.clone());
+        return PageMapDelta {
+            reset: true,
+            page_count: map.page_count,
+            page_width: map.page_width,
+            page_height: map.page_height,
+            order: Some(order),
+            updated: map.blocks,
+            removed: Vec::new(),
+        };
+    };
+
+    let prev_by_id: FxHashMap<&str, &BlockPos> = prev.blocks.iter().map(|b| (b.id.as_str(), b)).collect();
+    let same_order = prev.blocks.len() == map.blocks.len()
+        && prev.blocks.iter().zip(map.blocks.iter()).all(|(a, b)| a.id == b.id);
+    let order = if same_order {
+        None
+    } else {
+        Some(map.blocks.iter().map(|b| b.id.clone()).collect())
+    };
+    let mut next_ids: FxHashSet<&str> = FxHashSet::with_capacity_and_hasher(map.blocks.len(), Default::default());
+    let mut updated = Vec::new();
+    for block in &map.blocks {
+        next_ids.insert(block.id.as_str());
+        if prev_by_id.get(block.id.as_str()).copied() != Some(block) {
+            updated.push(block.clone());
+        }
+    }
+    let removed = prev
+        .blocks
+        .iter()
+        .filter(|b| !next_ids.contains(b.id.as_str()))
+        .map(|b| b.id.clone())
+        .collect();
+    let delta = PageMapDelta {
+        reset: false,
+        page_count: map.page_count,
+        page_width: map.page_width,
+        page_height: map.page_height,
+        order,
+        updated,
+        removed,
+    };
+    cache.last_map = Some(map);
+    delta
+}
+
+fn page_map_inner(rendered: &Rendered, mut cache: Option<&mut InspectCache>) -> PageMap {
+    let index = SpanIndex::build(rendered);
+    let pages = rendered.document.pages();
+    let (prev_pages, prev_frames) = match cache.as_deref_mut() {
+        Some(c) => (Some(std::mem::take(&mut c.pages)), Some(std::mem::take(&mut c.frames))),
+        None => (None, None),
+    };
+
+    let walk_page = |(i, page): (usize, &typst_layout::Page)| -> PageWalkOut {
+        let page_num = i + 1;
+        if let Some(prev_pages) = prev_pages.as_ref() {
+            let page_hash = typst_utils::hash128(&page.frame);
+            if let Some(cached) = prev_pages.get(&page_hash).filter(|c| deps_current(rendered, &c.file_deps)) {
+                let (starts, tag_starts, tag_ends, frags) = cached_to_page_out(cached, &index, page_num);
+                return PageWalkOut {
+                    starts,
+                    tag_starts,
+                    tag_ends,
+                    frags,
+                    used_page: Some((page_hash, Arc::clone(cached))),
+                    new_frames: Vec::new(),
+                };
+            }
+            let mut new_frames = Vec::new();
+            let mut walker = FrameWalker::new(&index, prev_frames.as_ref(), &mut new_frames);
+            walker.frame(&page.frame, Transform::identity());
+            let cached_page = Arc::new(walker.into_cached(rendered));
+            let (starts, tag_starts, tag_ends, frags) = cached_to_page_out(&cached_page, &index, page_num);
+            return PageWalkOut {
+                starts,
+                tag_starts,
+                tag_ends,
+                frags,
+                used_page: Some((page_hash, cached_page)),
+                new_frames,
+            };
+        }
+
+        let mut new_frames = Vec::new();
+        let mut walker = FrameWalker::new(&index, None, &mut new_frames);
+        walker.frame(&page.frame, Transform::identity());
+        let cached_page = walker.into_cached(rendered);
+        let (starts, tag_starts, tag_ends, frags) = cached_to_page_out(&cached_page, &index, page_num);
+        PageWalkOut {
+            starts,
+            tag_starts,
+            tag_ends,
+            frags,
+            used_page: None,
+            new_frames: Vec::new(),
+        }
+    };
+
+    let page_outs: Vec<PageWalkOut> = if pages.len() >= 4 {
+        pages.par_iter().enumerate().map(walk_page).collect()
+    } else {
+        pages.iter().enumerate().map(walk_page).collect()
+    };
+
+    let mut starts: FxHashMap<String, (usize, f64)> = FxHashMap::default();
+    let mut ends: FxHashMap<String, (usize, f64)> = FxHashMap::default();
+    let mut locations: FxHashMap<Location, String> = FxHashMap::default();
+    let mut order: Vec<String> = Vec::new();
+    let mut per_block: Vec<Vec<LineFrag>> = vec![Vec::new(); index.block_ids.len()];
+    let mut next_pages = FxHashMap::default();
+    let mut next_frames = FxHashMap::default();
+
+    for (i, out) in page_outs.into_iter().enumerate() {
+        let page_num = i + 1;
+        if let Some((h, p)) = out.used_page {
+            next_pages.insert(h, p);
+        }
+        for (h, f) in out.new_frames {
+            next_frames.insert(h, f);
+        }
+        for (id, y) in out.starts {
+            if !starts.contains_key(&id) {
+                starts.insert(id.clone(), (page_num, y));
+                order.push(id);
+            }
+        }
+        for (loc, id) in out.tag_starts {
+            locations.insert(loc, id);
+        }
+        for (loc, y) in out.tag_ends {
+            if let Some(id) = locations.get(&loc) {
+                ends.insert(id.clone(), (page_num, y));
+            }
+        }
+        for (block_idx, frag) in out.frags {
+            per_block[block_idx].push(frag);
+        }
+    }
+
+    let prev_block_lines = cache.as_deref_mut().map(|c| std::mem::take(&mut c.block_lines));
+    let mut next_block_lines: FxHashMap<String, (u64, Arc<Vec<LinePos>>)> = FxHashMap::default();
+
+    let mut block_lines: Vec<Option<Arc<Vec<LinePos>>>> = if let Some(prev_lines) = prev_block_lines.as_ref() {
+        let items: Vec<(usize, u64, Option<Arc<Vec<LinePos>>>)> = per_block
+            .into_iter()
+            .enumerate()
+            .map(|(idx, frags)| {
+                if frags.is_empty() {
+                    return (idx, 0, None);
+                }
+                let fh = hash_frags(&frags);
+                let id = index.block_ids[idx];
+                if let Some((prev_h, prev_v)) = prev_lines.get(id)
+                    && *prev_h == fh
+                {
+                    return (idx, fh, Some(Arc::clone(prev_v)));
+                }
+                (idx, fh, Some(Arc::new(lines_of(frags))))
+            })
+            .collect();
+        let mut out = vec![None; index.block_ids.len()];
+        for (idx, fh, lines) in items {
+            if let Some(lines) = lines {
+                next_block_lines.insert(index.block_ids[idx].to_string(), (fh, Arc::clone(&lines)));
+                out[idx] = Some(lines);
+            }
+        }
+        out
+    } else if per_block.len() >= 32 {
+        per_block
+            .into_par_iter()
+            .map(|frags| if frags.is_empty() { None } else { Some(Arc::new(lines_of(frags))) })
+            .collect()
+    } else {
+        per_block
+            .into_iter()
+            .map(|frags| if frags.is_empty() { None } else { Some(Arc::new(lines_of(frags))) })
+            .collect()
+    };
+
+    if let Some(c) = cache {
+        c.pages = next_pages;
+        c.frames = next_frames;
+        c.block_lines = next_block_lines;
+    }
+
+    let mut blocks: Vec<BlockPos> = Vec::with_capacity(order.len() + index.block_ids.len());
+    let mut seen: FxHashSet<String> = FxHashSet::default();
+    for id in order {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let lines = index
+            .block_to_idx
+            .get(id.as_str())
+            .and_then(|&idx| block_lines[idx].take())
+            .map(|arc| (*arc).clone())
+            .unwrap_or_default();
+        let (page, top) = match lines.first() {
+            Some(first) => (first.page, first.top),
+            None => starts.get(&id).copied().unwrap_or((1, 0.0)),
+        };
+        let (end_page, bottom) = match lines.last() {
+            Some(last) => (last.page, last.bottom),
+            None => ends.get(&id).copied().unwrap_or((page, top)),
+        };
+        blocks.push(BlockPos { id, page, top, end_page, bottom, lines });
+    }
+    for (idx, id) in index.block_ids.iter().enumerate() {
+        let Some(lines) = block_lines[idx].take() else { continue };
+        let id = (*id).to_string();
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let lines = (*lines).clone();
+        let (page, top) = match lines.first() {
+            Some(first) => (first.page, first.top),
+            None => starts.get(&id).copied().unwrap_or((1, 0.0)),
+        };
+        let (end_page, bottom) = match lines.last() {
+            Some(last) => (last.page, last.bottom),
+            None => ends.get(&id).copied().unwrap_or((page, top)),
+        };
+        blocks.push(BlockPos { id, page, top, end_page, bottom, lines });
+    }
+
+    blocks.sort_by(|a, b| (a.page, a.top).partial_cmp(&(b.page, b.top)).unwrap_or(std::cmp::Ordering::Equal));
+    let (page_width, page_height) = pages.first().map(|p| (p.frame.width().to_pt(), p.frame.height().to_pt())).unwrap_or((595.0, 842.0));
+    PageMap { page_count: pages.len(), page_width, page_height, blocks }
 }
 
 #[cfg(test)]
@@ -177,221 +944,6 @@ mod tests {
         // A4 at 72 ppi.
         assert_eq!((w, h), (595, 842));
     }
-}
-
-// ---- Page map: where every block and line sits, for the editor's page view ----
-
-/// A line of a top-level text block, in points from the page's top-left corner.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LinePos {
-    /// Offset of the line's first character in the block's text (UTF-16 units).
-    pub start: usize,
-    /// 1-based page.
-    pub page: usize,
-    pub top: f64,
-    pub baseline: f64,
-    pub bottom: f64,
-    /// Typst hyphenated the word at the end of this line.
-    pub hyphen: bool,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BlockPos {
-    pub id: String,
-    pub page: usize,
-    pub top: f64,
-    pub end_page: usize,
-    pub bottom: f64,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub lines: Vec<LinePos>,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PageMap {
-    pub page_count: usize,
-    pub page_width: f64,
-    pub page_height: f64,
-    /// Blocks in the order Typst placed them.
-    pub blocks: Vec<BlockPos>,
-}
-
-/// UTF-16 offset of a byte offset into a literal's value (glyph spans count bytes of the string).
-/// Plain ASCII text (the common case) needs no counting.
-fn value_offset(value: &str, byte: usize) -> usize {
-    let mut byte = byte.min(value.len());
-    if value.is_ascii() {
-        return byte;
-    }
-    while !value.is_char_boundary(byte) {
-        byte -= 1;
-    }
-    crate::convert::utf16_len(&value[..byte])
-}
-
-struct Glyphed {
-    page: usize,
-    x: f64,
-    baseline: f64,
-    top: f64,
-    bottom: f64,
-    offset: usize,
-    /// The glyph's text is a hyphen while its source character is not.
-    added_hyphen: bool,
-}
-
-struct MapWalk<'r> {
-    rendered: &'r Rendered,
-    /// Literal start → index into `rendered.text`.
-    literals: HashMap<usize, usize>,
-    /// A span's literal, found once: every glyph of a string shares its span, and looking one up walks the syntax tree.
-    spans: HashMap<typst::syntax::Span, Option<usize>>,
-    page: usize,
-    starts: HashMap<String, (usize, f64)>,
-    ends: HashMap<String, (usize, f64)>,
-    locations: HashMap<typst::introspection::Location, String>,
-    order: Vec<String>,
-    glyphs: HashMap<String, Vec<Glyphed>>,
-}
-
-impl MapWalk<'_> {
-    fn frame(&mut self, frame: &Frame, ts: Transform) {
-        for (pos, item) in frame.items() {
-            let at = |p: Point| (p + *pos).transform(ts);
-            match item {
-                FrameItem::Group(group) => {
-                    let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
-                    self.frame(&group.frame, inner);
-                }
-                FrameItem::Tag(Tag::Start(content, _)) => {
-                    let Some(label) = content.label() else { continue };
-                    let name = label.resolve().to_string();
-                    let Some(id) = name.strip_prefix("b-") else { continue };
-                    let y = at(Point::zero()).y.to_pt();
-                    if !self.starts.contains_key(id) {
-                        self.starts.insert(id.to_string(), (self.page, y));
-                        self.order.push(id.to_string());
-                    }
-                    if let Some(location) = content.location() {
-                        self.locations.insert(location, id.to_string());
-                    }
-                }
-                FrameItem::Tag(Tag::End(location, ..)) => {
-                    if let Some(id) = self.locations.get(location) {
-                        self.ends.insert(id.clone(), (self.page, at(Point::zero()).y.to_pt()));
-                    }
-                }
-                FrameItem::Text(text) => {
-                    let metrics = text.font.metrics();
-                    let ascent = metrics.ascender.at(text.size).to_pt();
-                    let descent = metrics.descender.at(text.size).to_pt();
-                    let mut x = Abs::zero();
-                    for glyph in &text.glyphs {
-                        let advance = glyph.x_advance.at(text.size);
-                        let (span, offset) = glyph.span;
-                        let found = if span.is_detached() {
-                            None
-                        } else {
-                            let (rendered, literals) = (self.rendered, &self.literals);
-                            *self.spans.entry(span).or_insert_with(|| rendered.span_range(span).and_then(|range| literals.get(&range.start).copied()))
-                        };
-                        let mapped = found.map(|i| &self.rendered.text[i]);
-                        if let Some(literal) = mapped {
-                            let within = value_offset(&literal.value, offset as usize);
-                            let source_char = literal.value.get(offset as usize..).and_then(|rest| rest.chars().next());
-                            let shown = &text.text[glyph.range()];
-                            let added_hyphen = matches!(shown, "-" | "\u{ad}" | "\u{2010}") && source_char != Some('-');
-                            let point = at(Point::with_x(x));
-                            self.glyphs.entry(literal.block.clone()).or_default().push(Glyphed {
-                                page: self.page,
-                                x: point.x.to_pt(),
-                                baseline: point.y.to_pt(),
-                                top: point.y.to_pt() - ascent,
-                                bottom: point.y.to_pt() - descent,
-                                offset: literal.offset + within,
-                                added_hyphen,
-                            });
-                        }
-                        x += advance;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-fn lines_of(mut glyphs: Vec<Glyphed>) -> Vec<LinePos> {
-    glyphs.sort_by(|a, b| (a.page, (a.baseline * 4.0).round() as i64).cmp(&(b.page, (b.baseline * 4.0).round() as i64)).then(a.x.total_cmp(&b.x)));
-    let mut lines: Vec<(LinePos, f64)> = vec![];
-    for g in glyphs {
-        match lines.last_mut() {
-            Some((line, right)) if line.page == g.page && (line.baseline - g.baseline).abs() < 0.75 * (g.bottom - g.top).max(1.0) => {
-                line.start = line.start.min(g.offset);
-                line.top = line.top.min(g.top);
-                line.bottom = line.bottom.max(g.bottom);
-                if g.x >= *right {
-                    *right = g.x;
-                    line.hyphen = g.added_hyphen;
-                }
-            }
-            _ => {
-                let right = g.x;
-                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen }, right));
-            }
-        }
-    }
-    lines.into_iter().map(|(line, _)| line).collect()
-}
-
-/// Where every block and every line of a top-level text block was placed.
-pub fn page_map(rendered: &Rendered) -> PageMap {
-    let literals = rendered.text.iter().enumerate().map(|(i, t)| (t.range.start, i)).collect();
-    let mut walk = MapWalk {
-        rendered,
-        literals,
-        spans: HashMap::new(),
-        page: 0,
-        starts: HashMap::new(),
-        ends: HashMap::new(),
-        locations: HashMap::new(),
-        order: vec![],
-        glyphs: HashMap::new(),
-    };
-    let pages = rendered.document.pages();
-    for (i, page) in pages.iter().enumerate() {
-        walk.page = i + 1;
-        walk.frame(&page.frame, Transform::identity());
-    }
-    // Text blocks whose label sits on their last run: their lines say where they start.
-    let mut blocks: Vec<BlockPos> = vec![];
-    let mut seen = std::collections::HashSet::new();
-    let mut ids: Vec<String> = walk.order.clone();
-    for id in walk.glyphs.keys() {
-        if !walk.starts.contains_key(id) {
-            ids.push(id.clone());
-        }
-    }
-    for id in ids {
-        if !seen.insert(id.clone()) {
-            continue;
-        }
-        let lines = walk.glyphs.remove(&id).map(lines_of).unwrap_or_default();
-        let (page, top) = match lines.first() {
-            Some(first) => (first.page, first.top),
-            None => walk.starts.get(&id).copied().unwrap_or((1, 0.0)),
-        };
-        let (end_page, bottom) = match lines.last() {
-            Some(last) => (last.page, last.bottom),
-            None => walk.ends.get(&id).copied().unwrap_or((page, top)),
-        };
-        blocks.push(BlockPos { id, page, top, end_page, bottom, lines });
-    }
-    blocks.sort_by(|a, b| (a.page, a.top).partial_cmp(&(b.page, b.top)).unwrap_or(std::cmp::Ordering::Equal));
-    let (page_width, page_height) = pages.first().map(|p| (p.frame.width().to_pt(), p.frame.height().to_pt())).unwrap_or((595.0, 842.0));
-    PageMap { page_count: pages.len(), page_width, page_height, blocks }
 }
 
 #[cfg(test)]
@@ -469,5 +1021,90 @@ mod map_tests {
                 }
             }
         }
+    }
+
+    fn apply_delta(prev: &PageMap, delta: &PageMapDelta) -> PageMap {
+        if delta.reset {
+            return PageMap {
+                page_count: delta.page_count,
+                page_width: delta.page_width,
+                page_height: delta.page_height,
+                blocks: delta.updated.clone(),
+            };
+        }
+        let mut by_id: FxHashMap<String, BlockPos> =
+            prev.blocks.iter().map(|b| (b.id.clone(), b.clone())).collect();
+        for id in &delta.removed {
+            by_id.remove(id);
+        }
+        for block in &delta.updated {
+            by_id.insert(block.id.clone(), block.clone());
+        }
+        let order: Vec<String> = match &delta.order {
+            Some(order) => order.clone(),
+            None => prev.blocks.iter().map(|b| b.id.clone()).collect(),
+        };
+        PageMap {
+            page_count: delta.page_count,
+            page_width: delta.page_width,
+            page_height: delta.page_height,
+            blocks: order.into_iter().filter_map(|id| by_id.remove(&id)).collect(),
+        }
+    }
+
+    #[test]
+    fn cached_page_map_and_delta_match_full_page_map() {
+        let long = "Incremental layout keeps untouched Typst chunks and PDF page frames cached across edits. ".repeat(4);
+        let content: Vec<Value> = (0..60)
+            .map(|i| json!({"id": format!("b{i}"), "type": "p", "children": [{"text": format!("Block {i}: {long}")}]}))
+            .collect();
+        let mut doc = json!({"title": "Multi", "variables": [], "publishing": {}, "content": content});
+
+        let mut session = crate::Session::new(fonts());
+        session.update(&doc).unwrap();
+        let first_delta = session.page_map_delta().unwrap();
+        assert!(first_delta.reset);
+        let mut current = apply_delta(
+            &PageMap { page_count: 0, page_width: 0.0, page_height: 0.0, blocks: vec![] },
+            &first_delta,
+        );
+        let full = page_map(session.last().unwrap());
+        assert_eq!(current, full);
+        assert!(full.page_count >= 3, "expected >=3 pages, got {}", full.page_count);
+
+        // Edit block 20 cleanly without refilling earlier blocks.
+        doc["content"][20]["children"][0]["text"] = json!(format!("Block 20: EDITED {long}"));
+        let mut dirty = FxHashSet::default();
+        dirty.insert("b20".to_string());
+        session.update_delta(&doc, Some(&dirty)).unwrap();
+        let delta = session.page_map_delta().unwrap();
+        assert!(!delta.reset);
+        assert!(delta.order.is_none());
+        assert!(delta.removed.is_empty());
+        assert!(
+            delta.updated.len() < 60,
+            "expected incremental delta < 60 blocks, got {}",
+            delta.updated.len()
+        );
+        current = apply_delta(&current, &delta);
+        let full_after_edit = page_map(session.last().unwrap());
+        assert_eq!(session.page_map().unwrap(), full_after_edit);
+        assert_eq!(current, full_after_edit);
+
+        // Remove block 5 and insert a new block at position 10.
+        doc["content"].as_array_mut().unwrap().remove(5);
+        doc["content"].as_array_mut().unwrap().insert(
+            10,
+            json!({"id": "b_new", "type": "p", "children": [{"text": "Newly inserted paragraph."}]}),
+        );
+        session.update(&doc).unwrap();
+        let structural_delta = session.page_map_delta().unwrap();
+        assert!(!structural_delta.reset);
+        assert!(structural_delta.order.is_some());
+        assert_eq!(structural_delta.removed, vec!["b5".to_string()]);
+        current = apply_delta(&current, &structural_delta);
+        let full_after_struct = page_map(session.last().unwrap());
+        assert_eq!(session.page_map().unwrap(), full_after_struct);
+        assert_eq!(current, full_after_struct);
     }
 }

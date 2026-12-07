@@ -2,7 +2,7 @@
 //! `base` is what the editor last synced, `theirs` what the file holds now and `mine` what the editor
 //! holds. A block only one side changed takes that side's version; one both changed keeps the editor's.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use serde_json::Value;
 use underleaf_document::canonical::canonical_json;
@@ -22,7 +22,7 @@ fn key(block: &Value) -> String {
     canonical_json(block)
 }
 
-fn table(blocks: &[Value]) -> HashMap<&str, &Value> {
+fn table(blocks: &[Value]) -> FxHashMap<&str, &Value> {
     blocks.iter().filter_map(|b| id(b).map(|i| (i, b))).collect()
 }
 
@@ -35,7 +35,7 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
     let mut kept = Vec::new();
     // Start from the file's order, with the editor's edits laid over it.
     let mut result: Vec<Value> = Vec::new();
-    let mut placed: HashSet<String> = HashSet::new();
+    let mut placed: FxHashSet<String> = FxHashSet::default();
     for block in &theirs.content {
         let Some(block_id) = id(block) else { result.push(block.clone()); continue };
         let before = base_blocks.get(block_id).map(|b| key(b));

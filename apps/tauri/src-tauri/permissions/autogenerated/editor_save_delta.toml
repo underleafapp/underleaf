@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-editor-save-delta"
+description = "Enables the editor_save_delta command without any pre-configured scope."
+commands.allow = ["editor_save_delta"]
+
+[[permission]]
+identifier = "deny-editor-save-delta"
+description = "Denies the editor_save_delta command without any pre-configured scope."
+commands.deny = ["editor_save_delta"]

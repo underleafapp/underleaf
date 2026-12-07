@@ -2,8 +2,9 @@
 //! fonts, and in-memory files (images, the bibliography). Nothing is read from
 //! disk or the network while compiling.
 
-use std::collections::HashMap;
 use std::sync::Arc;
+
+use rustc_hash::FxHashMap;
 
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
@@ -67,11 +68,19 @@ pub fn file_id(path: &str) -> FileId {
     RootedPath::new(VirtualRoot::Project, VirtualPath::new(path).expect("valid virtual path")).intern()
 }
 
+struct ChunkSource {
+    source: Source,
+    generation: u64,
+}
+
 pub struct DocumentWorld {
     library: LazyHash<Library>,
     fonts: Fonts,
     main: Source,
-    files: HashMap<FileId, Bytes>,
+    main_generation: u64,
+    chunks: FxHashMap<FileId, ChunkSource>,
+    files: FxHashMap<FileId, Bytes>,
+    next_generation: u64,
 }
 
 impl DocumentWorld {
@@ -80,12 +89,26 @@ impl DocumentWorld {
             library: LazyHash::new(Library::default()),
             fonts,
             main: Source::new(file_id("/main.typ"), source),
+            main_generation: 1,
+            chunks: FxHashMap::default(),
             files: files.into_iter().map(|(path, bytes)| (file_id(&path), bytes)).collect(),
+            next_generation: 2,
         }
     }
 
-    /// Replaces the in-memory files (cheap: `Bytes` share their data).
+    fn bump_generation(&mut self) -> u64 {
+        let g = self.next_generation;
+        self.next_generation += 1;
+        g
+    }
+
+    /// Replaces the in-memory files (cheap: `Bytes` share their data), skipping rebuild when unchanged.
     pub fn set_files(&mut self, files: Vec<(String, Bytes)>) {
+        if files.len() == self.files.len()
+            && files.iter().all(|(path, bytes)| self.files.get(&file_id(path)) == Some(bytes))
+        {
+            return;
+        }
         self.files = files.into_iter().map(|(path, bytes)| (file_id(&path), bytes)).collect();
     }
 
@@ -93,8 +116,48 @@ impl DocumentWorld {
         &self.main
     }
 
+    pub fn source_ref(&self, id: FileId) -> Option<&Source> {
+        if id == self.main.id() {
+            Some(&self.main)
+        } else {
+            self.chunks.get(&id).map(|c| &c.source)
+        }
+    }
+
+    pub fn source_generation(&self, id: FileId) -> u64 {
+        if id == self.main.id() {
+            self.main_generation
+        } else {
+            self.chunks.get(&id).map_or(0, |c| c.generation)
+        }
+    }
+
     pub fn set_source(&mut self, text: &str) {
-        self.main.replace(text);
+        if self.main.text() != text {
+            self.main.replace(text);
+            self.main_generation = self.bump_generation();
+        }
+    }
+
+    pub fn set_chunk(&mut self, id: FileId, text: &str) {
+        if id == self.main.id() {
+            self.set_source(text);
+            return;
+        }
+        if let Some(existing) = self.chunks.get_mut(&id) {
+            if existing.source.text() != text {
+                existing.source.replace(text);
+                existing.generation = self.next_generation;
+                self.next_generation += 1;
+            }
+            return;
+        }
+        let generation = self.bump_generation();
+        self.chunks.insert(id, ChunkSource { source: Source::new(id, text.to_string()), generation });
+    }
+
+    pub fn retain_chunks(&mut self, active: &rustc_hash::FxHashSet<FileId>) {
+        self.chunks.retain(|id, _| active.contains(id));
     }
 }
 
@@ -109,7 +172,13 @@ impl World for DocumentWorld {
         self.main.id()
     }
     fn source(&self, id: FileId) -> FileResult<Source> {
-        if id == self.main.id() { Ok(self.main.clone()) } else { Err(FileError::AccessDenied) }
+        if id == self.main.id() {
+            Ok(self.main.clone())
+        } else if let Some(chunk) = self.chunks.get(&id) {
+            Ok(chunk.source.clone())
+        } else {
+            Err(FileError::AccessDenied)
+        }
     }
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         self.files.get(&id).cloned().ok_or_else(|| FileError::NotFound(id.vpath().get_without_slash().into()))

@@ -65,6 +65,19 @@ impl Editor {
         Ok(out)
     }
 
+    /// Compares a stored historical version against `current_content` using BLAKE3 node hashes.
+    pub fn compare_version(
+        &self,
+        path: &str,
+        version: u64,
+        current_content: &[Value],
+    ) -> Result<underleaf_document::diff::VersionChanges, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        let (entry, _) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
+        let document = self.repository().read_revision(path, &entry.object).ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("Version {version} could not be read.")))?;
+        Ok(underleaf_document::diff::compare_version_blocks(&document.content, current_content))
+    }
+
     /// Records the file as it is now as a labelled version.
     pub fn checkpoint(&self, path: &str, label: &str) -> Result<(), AgentError> {
         let file = self.repository().resolve(path, false)?;
