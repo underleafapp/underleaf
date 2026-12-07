@@ -21,13 +21,12 @@ import { ease, press } from '@/components/detent/lib/motion';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
 
-import { QueueList, SlashMenu, TrayThinkingStatus, type SlashAction } from './agent-composer-tray';
+import { QueueList, TrayThinkingStatus } from './agent-composer-tray';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
 import { CommandApprovals, CommandModeToggle } from './command-approvals';
 import { desktopApp } from '@/lib/desktop-app';
 import { agentStepLabel } from './agent-step-label';
-import { DOCUMENT_IDEAS, SELECTION_IDEAS } from './agent-welcome';
 import type { SavedChat } from './chat-history';
 import type { AgentTurn, QueuedMessage } from './local-agent-store';
 
@@ -37,8 +36,8 @@ const LINE_PX = 20;
 /**
  * Detent-crafted Prompt Tray composer for Underleaf's Agent panel:
  * a recessed tray holding attached selection & queued request pills above,
- * a crisp elevated writing sheet in the middle (with Tab suggestion, `/`
- * quick prompts, and morphing Send/Stop key), and a sliding live thinking
+ * a crisp elevated writing sheet in the middle (with Tab suggestion
+ * and morphing Send/Stop key), and a sliding live thinking
  * status strip underneath while the assistant runs.
  */
 export function AgentComposer({
@@ -106,8 +105,6 @@ export function AgentComposer({
 }) {
   const reduce = useReducedMotion();
   const [focused, setFocused] = useState(false);
-  const [slashOpen, setSlashOpen] = useState(false);
-  const [slashIndex, setSlashIndex] = useState(0);
   const [clip, setClip] = useState(false);
   const name = LOCAL_AGENT_NAMES[agent];
   const hasSelectionPill = Boolean(selectionPreview && includeSelection);
@@ -147,69 +144,12 @@ export function AgentComposer({
     return () => ro.disconnect();
   }, [composerRef, fit]);
 
-  const slashActions = useMemo<SlashAction[]>(() => {
-    const ideas = selectionPreview ? SELECTION_IDEAS : DOCUMENT_IDEAS;
-    const list: SlashAction[] = ideas.map((idea) => ({ kind: 'idea', id: idea.text, idea }));
-    if (selectionPreview && !includeSelection) list.push({ kind: 'attach-selection', id: 'attach-selection' });
-    if (turns.length > 0 && !running) list.push({ kind: 'new-chat', id: 'new-chat' });
-    return list;
-  }, [selectionPreview, includeSelection, turns.length, running]);
-
-  const runSlashAction = (action: SlashAction | undefined) => {
-    setSlashOpen(false);
-    if (!action) return;
-    if (action.kind === 'idea') {
-      onDraftChange(action.idea.text);
-      requestAnimationFrame(() => {
-        const el = composerRef.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(action.idea.text.length, action.idea.text.length);
-      });
-    } else if (action.kind === 'attach-selection') {
-      onIncludeSelectionChange(true);
-      composerRef.current?.focus();
-    } else {
-      onNewChat();
-      composerRef.current?.focus();
-    }
-  };
-
   const onFormSubmit = (event: FormEvent) => {
     event.preventDefault();
-    setSlashOpen(false);
     onSubmit();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (slashOpen) {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        setSlashIndex((i) => (i + 1) % slashActions.length);
-        return;
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        setSlashIndex((i) => (i - 1 + slashActions.length) % slashActions.length);
-        return;
-      }
-      if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        runSlashAction(slashActions[slashIndex]);
-        return;
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setSlashOpen(false);
-        return;
-      }
-    }
-    if (event.key === '/' && !draft && available) {
-      event.preventDefault();
-      setSlashIndex(0);
-      setSlashOpen((open) => !open);
-      return;
-    }
     if (event.key === 'Tab' && !event.shiftKey && offerTabSuggestion) {
       event.preventDefault();
       onDraftChange(suggestion);
@@ -222,7 +162,6 @@ export function AgentComposer({
     }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    setSlashOpen(false);
     onSubmit();
   };
 
@@ -239,18 +178,6 @@ export function AgentComposer({
   return (
     <form className="relative shrink-0 px-2.5 pt-1 pb-2.5" onSubmit={onFormSubmit}>
       <CommandApprovals session={sessionId} />
-      <AnimatePresence>
-        {slashOpen && (
-          <SlashMenu
-            actions={slashActions}
-            activeIndex={slashIndex}
-            reduce={!!reduce}
-            onHover={setSlashIndex}
-            onSelect={runSlashAction}
-          />
-        )}
-      </AnimatePresence>
-
       <div
         className={cn(
           'rounded-2xl bg-secondary/80 p-1 ring-1 ring-line transition-[background-color,box-shadow] duration-150 dark:bg-secondary/65',
@@ -317,15 +244,9 @@ export function AgentComposer({
               onChange={(event) => {
                 const value = event.target.value;
                 onDraftChange(value);
-                if (slashOpen && value) setSlashOpen(false);
               }}
               onFocus={() => setFocused(true)}
-              onBlur={(event) => {
-                setFocused(false);
-                if (!event.currentTarget.form?.contains(event.relatedTarget as Node | null)) {
-                  setSlashOpen(false);
-                }
-              }}
+              onBlur={() => setFocused(false)}
               onKeyDown={onKeyDown}
               placeholder={offerTabSuggestion ? '' : placeholderText}
               aria-label={`Message ${name}`}
