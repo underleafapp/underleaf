@@ -141,12 +141,16 @@ fn smooth_path(points: &[(f64, f64)]) -> String {
     d
 }
 
-fn hash_id(value: &str) -> String {
+pub(crate) fn hash_i32(value: &str) -> i32 {
     let mut h: i32 = 5381;
     for u in value.encode_utf16() {
         h = h.wrapping_shl(5).wrapping_add(h).wrapping_add(i32::from(u));
     }
-    to_base36(h as u32)
+    h
+}
+
+fn hash_id(value: &str) -> String {
+    to_base36(hash_i32(value) as u32)
 }
 
 fn to_base36(mut v: u32) -> String {
@@ -162,19 +166,19 @@ fn to_base36(mut v: u32) -> String {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Text<'a> {
-    size: Option<f64>,
-    anchor: Option<&'a str>,
-    fill: Option<&'a str>,
-    weight: Option<&'a str>,
-    rotate: Option<f64>,
+pub(crate) struct Text<'a> {
+    pub size: Option<f64>,
+    pub anchor: Option<&'a str>,
+    pub fill: Option<&'a str>,
+    pub weight: Option<&'a str>,
+    pub rotate: Option<f64>,
 }
 
-struct Svg<'a> {
-    parts: Vec<String>,
-    defs: Vec<String>,
-    font: String,
-    t: &'a ChartTheme,
+pub(crate) struct Svg<'a> {
+    pub parts: Vec<String>,
+    pub defs: Vec<String>,
+    pub font: String,
+    pub t: &'a ChartTheme,
 }
 
 impl Svg<'_> {
@@ -185,7 +189,7 @@ impl Svg<'_> {
         self.parts.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{fill}\"/>", n(x), n(y), n(w), n(h), n(radius)));
     }
 
-    fn line(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, stroke: &str, width: f64) {
+    pub(crate) fn line(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, stroke: &str, width: f64) {
         self.parts.push(format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{stroke}\" stroke-width=\"{}\"/>", n(x1), n(y1), n(x2), n(y2), n(width)));
     }
 
@@ -220,7 +224,7 @@ impl Svg<'_> {
         self.circle(cx, cy, r, fill, "none", 1.5);
     }
 
-    fn text(&mut self, x: f64, y: f64, value: &str, o: Text) {
+    pub(crate) fn text(&mut self, x: f64, y: f64, value: &str, o: Text) {
         let size = o.size.unwrap_or(11.0);
         let transform = match o.rotate {
             Some(r) if r != 0.0 => format!(" transform=\"rotate({} {} {})\"", js_num(r), n(x), n(y)),
@@ -240,7 +244,7 @@ impl Svg<'_> {
     }
 }
 
-fn truncate(label: &str, max: f64) -> String {
+pub(crate) fn truncate(label: &str, max: f64) -> String {
     let len = utf16_len(label);
     if len as f64 > max { format!("{}…", slice_units(label, 1f64.max(max - 1.0) as usize)) } else { label.to_string() }
 }
@@ -369,7 +373,7 @@ fn normalize(element: &Map<String, Value>) -> Model {
     }
 }
 
-fn chart_color(color: Option<&str>, index: usize, palette: &[String]) -> String {
+pub(crate) fn chart_color(color: Option<&str>, index: usize, palette: &[String]) -> String {
     normalize_color(color).unwrap_or_else(|| palette[index % palette.len()].clone())
 }
 

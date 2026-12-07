@@ -3,7 +3,9 @@
 
 pub mod charts;
 pub mod color;
+pub mod expression;
 pub mod figures;
+pub mod plot;
 pub mod jsnum;
 pub mod media;
 
