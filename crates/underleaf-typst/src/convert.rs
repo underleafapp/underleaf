@@ -749,7 +749,8 @@ impl<'a> Converter<'a> {
             "pagebreak" => self.out.push_str("#pagebreak(weak: true)\n\n"),
             "code_block" => {
                 let code: Vec<String> = children(node).iter().map(plain_text).collect();
-                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text");
+                // `highlight: false` prints the code in one color.
+                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text" && node.get("highlight") != Some(&Value::Bool(false)));
                 write!(
                     self.out,
                     "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[#raw(block: true{}, {})]{}\n\n",
@@ -1650,6 +1651,18 @@ mod tests {
         assert!(out.source.contains("#list(marker: [#\"•\"]"), "{}", out.source);
         assert!(out.source.contains("#enum(numbering: \"1.\", start: 1"), "{}", out.source);
         assert!(out.source.contains("<b-p1>"));
+    }
+
+    #[test]
+    fn code_highlighting_can_be_turned_off() {
+        let block = |extra: Value| {
+            let mut node = json!({"id": "c1", "type": "code_block", "lang": "rust", "children": [{"type": "code_line", "children": [{"text": "let x = 1;"}]}]});
+            node.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            convert(&json!({"title": "T", "content": [node]}), &Resources::default()).source
+        };
+        assert!(block(json!({})).contains("lang: \"rust\""));
+        assert!(block(json!({"highlight": true})).contains("lang: \"rust\""));
+        assert!(!block(json!({"highlight": false})).contains("lang: \"rust\""));
     }
 
     #[test]
