@@ -47,7 +47,7 @@ describe("landing components", () => {
   it("the page tells its chapters in order and names all three agents", () => {
     render(<LandingSections />)
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
-    const chapters = ["It looks finished from the first line.", "Equations, figures and citations, handled.", "Use the AI you already pay for.", "Or ask from your terminal.", "Free. Private. Yours."]
+    const chapters = ["It looks finished from the first line.", "Small, fast, and written in Rust.", "Equations, figures and citations, handled.", "Use the AI you already pay for.", "Or ask from your terminal.", "Free. Private. Yours."]
     expect(headings.filter((text) => chapters.includes(text ?? ""))).toEqual(chapters)
     expect(screen.getByText(/claude, codex or antigravity/i)).toBeInTheDocument()
     expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
