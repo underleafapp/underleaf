@@ -323,7 +323,8 @@ const InlineComboboxInput = ({
         <Combobox.Input
           ref={ref}
           className={cn(
-            'absolute top-0 left-0 size-full bg-transparent p-0 outline-none',
+            // Same face as the sizing span (inputs do not inherit it), and a little wider than the text so nothing scrolls out of view.
+            'absolute top-0 left-0 h-full w-[calc(100%+6px)] bg-transparent p-0 outline-none [font:inherit] [font-kerning:inherit] [letter-spacing:inherit] [word-spacing:inherit]',
             className
           )}
           {...inputProps}

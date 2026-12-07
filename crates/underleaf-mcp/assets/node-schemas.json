@@ -9506,7 +9506,8 @@
       "memo",
       "signature",
       "resume",
-      "invoice"
+      "invoice",
+      "cover"
      ]
     },
     "variant": {
@@ -9585,6 +9586,23 @@
       },
       "additionalProperties": false
      }
+    },
+    "author": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "college": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "registrationNumber": {
+     "type": "string",
+     "maxLength": 500
+    },
+    "logo": {
+     "type": "string",
+     "maxLength": 4000000,
+     "pattern": "^data:image\\/(?:png|jpeg|webp|gif|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$"
     },
     "to": {
      "type": "string",
@@ -9877,7 +9895,8 @@
      "memo",
      "signature",
      "resume",
-     "invoice"
+     "invoice",
+     "cover"
     ]
    },
    "variant": {
@@ -9956,6 +9975,23 @@
      },
      "additionalProperties": false
     }
+   },
+   "author": {
+    "type": "string",
+    "maxLength": 500
+   },
+   "college": {
+    "type": "string",
+    "maxLength": 500
+   },
+   "registrationNumber": {
+    "type": "string",
+    "maxLength": 500
+   },
+   "logo": {
+    "type": "string",
+    "maxLength": 4000000,
+    "pattern": "^data:image\\/(?:png|jpeg|webp|gif|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$"
    },
    "to": {
     "type": "string",

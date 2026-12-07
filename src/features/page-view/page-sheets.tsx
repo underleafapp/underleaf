@@ -8,6 +8,8 @@ interface PageSheetsProps {
   publishing: Partial<PublishingSettings> | undefined
   title: string
   hasCover: boolean
+  /** Sheets that hold a cover block (no margin boxes). */
+  coverPages?: ReadonlySet<number>
   /** The running section each sheet shows, by sheet index. */
   sections?: ReadonlyArray<string | undefined>
 }
@@ -17,7 +19,7 @@ interface PageSheetsProps {
  * showing between them. Each sheet draws what print puts in its margins
  * (running header, footer text, page number).
  */
-export function PageSheets({ count, geometry, publishing, title, hasCover, sections }: PageSheetsProps) {
+export function PageSheets({ count, geometry, publishing, title, hasCover, coverPages, sections }: PageSheetsProps) {
   // 4mm between the text area and a margin box, as in the `@page` rules.
   const offset = (4 * 96) / 25.4
   // Print draws the watermark as each page's background (print-css); a sheet shows the same image.
@@ -27,7 +29,7 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, secti
   return (
     <div aria-hidden="true" contentEditable={false} className="pointer-events-none absolute inset-0 select-none">
       {Array.from({ length: count }, (_, index) => {
-        const boxes = marginBoxesFor(index, publishing, { title, hasCover, section: sections?.[index] })
+        const boxes = marginBoxesFor(index, publishing, { title, hasCover, section: sections?.[index], blank: coverPages?.has(index) })
         // A full-bleed cover paints the whole first sheet in its own color, as print's `@page cover` does.
         const paper = hasCover && index === 0 && coverBleed ? coverBleed : watermarkImage ? `${watermarkImage}, var(--ul-bg)` : "var(--ul-bg)"
         const text = { fontFamily: "var(--ul-font)", fontSize: `${boxes.fontSizePt}pt`, color: "var(--ul-muted)", lineHeight: 1.2 }
