@@ -212,7 +212,6 @@ pub fn delete_document(file: &Path) -> Result<()> {
     let _ = fs::remove_dir_all(crate::history::history_directory(file));
     let _ = fs::remove_file(flags_file(file));
     crate::chats::remove_chats(file);
-    crate::comments::remove_comments(file);
     Ok(())
 }
 
@@ -257,7 +256,6 @@ fn move_document_files(file: &Path, target: &Path) -> Result<()> {
         (file.with_file_name(format!(".{from}.history")), target.with_file_name(format!(".{to}.history"))),
         (flags_file(file), flags_file(target)),
         (crate::chats::chats_file(file), crate::chats::chats_file(target)),
-        (crate::comments::comments_file(file), crate::comments::comments_file(target)),
     ];
     fs::rename(file, target)?;
     for (source, destination) in companions {
@@ -333,10 +331,6 @@ pub fn duplicate_document(root: &Path, file: &Path) -> Result<PathBuf> {
     }
     if let Some(chats) = crate::chats::read_chats(file) {
         crate::chats::write_chats(&created, &chats)?;
-    }
-    let comments = crate::comments::read_comments(file);
-    if !comments.comments.is_empty() {
-        crate::comments::write_comments(&created, &comments)?;
     }
     Ok(created)
 }
