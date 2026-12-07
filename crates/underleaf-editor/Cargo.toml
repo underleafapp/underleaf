@@ -17,3 +17,4 @@ underleaf-store = { path = "../underleaf-store" }
 
 [dev-dependencies]
 tempfile = "3"
+underleaf-typst = { path = "../underleaf-typst" }
