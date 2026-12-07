@@ -95,9 +95,10 @@ pub async fn editor_open(app: AppHandle, sessions: State<'_, Sessions>, path: St
     let (directory, name) = split(&path)?;
     let mut watcher = notify::recommended_watcher({
         let name = name.clone();
+        let comments_name = format!(".{name}.comments.json");
         move |event: notify::Result<notify::Event>| {
             if let Ok(event) = event {
-                if event.paths.iter().any(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name)) {
+                if event.paths.iter().any(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name || n.to_string_lossy() == comments_name)) {
                     let _ = events.send(());
                 }
             }
@@ -112,6 +113,7 @@ pub async fn editor_open(app: AppHandle, sessions: State<'_, Sessions>, path: St
     let thread_path = path.clone();
     std::thread::spawn(move || {
         let editor = Editor::new(directory);
+        let mut known_comments = editor.comments(&name).ok();
         loop {
             // Wait for an event, or poll when none comes; stop when the session closes.
             let triggered = match changes.recv_timeout(POLL) {
@@ -126,6 +128,13 @@ pub async fn editor_open(app: AppHandle, sessions: State<'_, Sessions>, path: St
                 return;
             }
             let _ = triggered;
+            // Comments an agent added, answered or resolved show up beside the page.
+            if let Ok(comments) = editor.comments(&name) {
+                if known_comments.as_ref() != Some(&comments) {
+                    known_comments = Some(comments.clone());
+                    let _ = app.emit("editor-comments-changed", json!({ "path": thread_path, "comments": comments }));
+                }
+            }
             let digest = thread_known.lock().map(|d| d.clone()).unwrap_or_default();
             if let Ok(Some(changed)) = editor.changed_since(&name, &digest) {
                 if let Ok(mut known) = thread_known.lock() {
@@ -355,6 +364,20 @@ pub async fn editor_checkpoint(path: String, label: String) -> Result<(), String
 pub async fn editor_chats(path: String) -> Result<Option<Value>, String> {
     let (editor, name) = editor_for(&path)?;
     tauri::async_runtime::spawn_blocking(move || editor.chats(&name).map_err(error)).await.map_err(|e| e.to_string())?
+}
+
+/// The document's comments (`{version, comments}`).
+#[tauri::command]
+pub async fn editor_comments(path: String) -> Result<Value, String> {
+    let (editor, name) = editor_for(&path)?;
+    tauri::async_runtime::spawn_blocking(move || editor.comments(&name).map_err(error)).await.map_err(|e| e.to_string())?
+}
+
+/// Applies comment changes to the file and answers with the comments as they are then.
+#[tauri::command]
+pub async fn editor_change_comments(path: String, changes: Vec<Value>) -> Result<Value, String> {
+    let (editor, name) = editor_for(&path)?;
+    tauri::async_runtime::spawn_blocking(move || editor.change_comments(&name, &changes).map_err(error)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

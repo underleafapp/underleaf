@@ -142,6 +142,9 @@ pub fn completion_result(agent: Agent, output: &str, name: &str) -> Result<Strin
     answer.ok_or_else(|| format!("{name} returned no answer."))
 }
 
+/// What the agent does with a selection: edit that passage only, in the passage's own style.
+const SELECTION_RULE: &str = "Change only the selected text: leave every other block exactly as it is and keep the formatting of what you change (replace the passage in place rather than rewriting whole blocks). If the request is a question, or is about something else, ignore this.";
+
 pub struct Selection {
     pub text: String,
     pub block_ids: Vec<String>,
@@ -158,7 +161,7 @@ pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, f
                 json!({ "kind": "local", "path": file }).to_string(),
                 "Read and change it only with the Underleaf MCP tools (read it with document_read, format \"compact\", before changing it). Work on this document unless the person names another one, and do not create other files.".to_string(),
                 "Each write shows up in the person's editor straight away, so do not hand out editor or preview links and do not run `underleaf open` or `underleaf preview`.".to_string(),
-                "Reply in two to five short sentences of plain language, as you would to a colleague: say what you changed, section by section, or answer the question. Name sections by their headings and the document by its title. Never mention block or figure ids (#fig-…), file names or paths, tool names, diagnostics or other internal fields, raw LaTeX or Markdown syntax, or JSON.".to_string(),
+                "Reply in two to five short sentences of plain language, as you would to a colleague: say what you changed, section by section, or answer the question. Name sections by their headings and the document by its title. Never write block or figure ids (#fig-…) in your words, nor file names or paths, tool names, diagnostics or other internal fields, raw LaTeX or Markdown syntax, or JSON. When you answer a question about the document, cite where the answer is: link a heading or short phrase to its block id, as [Liability cap](#block-b12), with the ids from document_read. Only a link target may hold an id.".to_string(),
             ]
             .join("\n"),
         );
@@ -166,7 +169,7 @@ pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, f
     if let Some(selection) = selection.filter(|s| !s.text.trim().is_empty() || !s.block_ids.is_empty()) {
         let blocks = if selection.block_ids.is_empty() { String::new() } else { format!(" (in {})", selection.block_ids.iter().map(|id| format!("{{#{id}}}")).collect::<Vec<_>>().join(", ")) };
         let quoted = if selection.text.trim().is_empty() { String::new() } else { format!("\n{}", selection.text.trim().split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")) };
-        parts.push(format!("The person has selected this{blocks}:{quoted}"));
+        parts.push(format!("The person has selected this{blocks}:{quoted}\n{SELECTION_RULE}"));
     }
     parts.push(prompt.to_string());
     parts.join("\n\n")
