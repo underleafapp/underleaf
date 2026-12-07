@@ -22,6 +22,7 @@ const JOB: &str = "underleaf_job";
 const ARTIFACT: &str = "underleaf_artifact";
 const HISTORY: &str = "underleaf_history";
 const ASSET: &str = "underleaf_asset";
+const APPLY: &str = "underleaf_apply";
 const TEMPLATE: &str = "underleaf_template";
 
 fn path_of(input: &Input) -> String {
@@ -248,6 +249,8 @@ pub fn actions() -> Vec<ActionDef> {
             vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", Ty::Str { min: 1, max: 128 }), req("assetId", Ty::Str { min: 1, max: 512 })],
             |rt, i| asset_ops::remove(rt, &path_of(&i), &i["expectedRevision"], &operation_id(&i), &string(&i, "assetId")),
         ),
+        def(READ, "comments", vec![req("target", TARGET)], crate::comment_ops::list),
+        def(APPLY, "resolve_comment", vec![req("target", TARGET), req("commentId", Ty::Str { min: 1, max: 64 })], crate::comment_ops::resolve),
         def(READ, "template_list", vec![opt("query", Ty::Str { min: 0, max: 200 }), opt("cursor", Ty::Str { min: 0, max: 1024 }), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20))], |_, i| {
             template_ops::list(i.get("query").and_then(Value::as_str).filter(|q| !q.is_empty()), i.get("cursor").and_then(Value::as_str), number(&i, "limit", 20) as usize)
         }),

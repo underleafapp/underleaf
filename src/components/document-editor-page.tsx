@@ -14,6 +14,8 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
 import { FindBar } from '@/features/find/find-bar';
+import { useCommentsStore } from '@/features/comments/comments-store';
+import { desktopSessionPath, isDesktopSession } from '@/features/desktop-editor/desktop-session';
 import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
@@ -162,6 +164,18 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead.
   const agentSessionId = liveSessionId;
+  // Comments are kept beside the file; a new one opens the panel on them.
+  const commentsPath = liveSessionId && isDesktopSession(liveSessionId) ? desktopSessionPath(liveSessionId) : undefined;
+  useEffect(() => {
+    useCommentsStore.getState().connect(commentsPath);
+    return () => useCommentsStore.getState().connect(undefined);
+  }, [commentsPath]);
+  const commentRequest = useCommentsStore((state) => state.openRequest);
+  useEffect(() => {
+    if (commentRequest === 0) return;
+    setPanelTab('comments');
+    setPagePanelOpen(true);
+  }, [commentRequest, setPanelTab, setPagePanelOpen]);
   const askAgent = useCallback(() => {
     setPanelTab('agent');
     setPagePanelOpen(true);

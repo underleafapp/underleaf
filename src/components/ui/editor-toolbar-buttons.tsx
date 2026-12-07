@@ -16,6 +16,7 @@ import { useEditorReadOnly } from 'platejs/react';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { modDisplay } from '@/lib/platform';
 
+import { CommentToolbarButton } from '@/features/comments/comment-toolbar-button';
 import { AiToolbarButton } from './ai-toolbar-button';
 import { AlignToolbarButton } from './align-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
@@ -67,6 +68,7 @@ export function EditorToolbarButtons() {
 
         <ToolbarGroup>
           <AiToolbarButton />
+          <CommentToolbarButton />
           <ToolbarButton
             pressed={expanded}
             tooltip={expanded ? 'Fewer options' : 'More formatting'}
