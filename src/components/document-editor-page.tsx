@@ -34,7 +34,6 @@ import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
-import { useLiveRoom } from '@/features/live/use-live-room';
 import { useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
@@ -121,7 +120,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const { onValueChange, saveNow: saveRoomNow } = useDocumentAutosave();
   const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
   const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
-  useLiveRoom(editor);
   useDesktopRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);

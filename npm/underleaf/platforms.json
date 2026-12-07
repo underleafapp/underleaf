@@ -1,9 +1,0 @@
-{
-  "PLATFORMS": [
-    { "package": "underleaf-darwin-arm64", "os": "darwin", "cpu": "arm64", "bunTarget": "bun-darwin-arm64", "runner": "macos-15" },
-    { "package": "underleaf-darwin-x64", "os": "darwin", "cpu": "x64", "bunTarget": "bun-darwin-x64", "runner": "macos-15-intel" },
-    { "package": "underleaf-linux-x64", "os": "linux", "cpu": "x64", "libc": "glibc", "bunTarget": "bun-linux-x64", "runner": "ubuntu-24.04" },
-    { "package": "underleaf-linux-arm64", "os": "linux", "cpu": "arm64", "libc": "glibc", "bunTarget": "bun-linux-arm64", "runner": "ubuntu-24.04-arm" },
-    { "package": "underleaf-windows-x64", "os": "win32", "cpu": "x64", "bunTarget": "bun-windows-x64", "runner": "windows-2025" }
-  ]
-}

@@ -9,8 +9,6 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
-import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
-import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
@@ -271,8 +269,6 @@ export function DocumentEditorCanvas({
                 // The margins are part of the editable, so a click in one lands on the nearest line.
                 style={{ padding: `${front.frontHtml ? 0 : geometry.marginPx}px ${geometry.marginPx}px ${geometry.marginPx}px` }}
               />
-              <RemoteChangeMarks editor={editor} />
-              <RemoteCursorOverlay editor={editor} />
             </EditorContainer>
           </div>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">

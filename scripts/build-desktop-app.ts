@@ -43,13 +43,13 @@ const bun = process.execPath
   if ((await child.exited) !== 0) throw new Error("bun run build failed")
 }
 
-// 1. The executables. TAURI_CONFIG sets the version the app reports (and compares with npm to update) and the pages it embeds.
+// 1. The executables. TAURI_CONFIG sets the version the app reports and the pages it embeds.
 const cargo = process.env.CARGO ?? "cargo"
 const mcpName = process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp"
 await new Promise<void>((resolve, reject) => {
   const child = Bun.spawn([cargo, "build", "--release", "-p", "underleaf-app", "-p", "underleaf-mcp", "--features", "underleaf-app/custom-protocol"], {
     cwd: root,
-    env: { ...process.env, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
+    env: { ...process.env, UNDERLEAF_VERSION: version, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
     stdout: "inherit",
     stderr: "inherit",
   })

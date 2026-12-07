@@ -35,7 +35,7 @@ fn from_json<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, McpError
 impl ServerHandler for UnderleafServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
-            .with_server_info(Implementation::new("underleaf", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("underleaf", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))))
             .with_instructions(assets::server_instructions(&self.runtime.root.to_string_lossy()))
     }
 
