@@ -1,7 +1,7 @@
 import type { LocalAgentInfo, LocalAgentModel } from '@underleaf/contracts/agent/local-agent';
 
 import { agentPickerLabel } from './agent-picker';
-import { usableAgents } from './enabled-agents';
+import { usableAgents, usableModels } from './enabled-agents';
 
 const levels = [
   { id: 'default', label: 'Default', description: 'Your Claude setting: High' },
@@ -33,5 +33,13 @@ describe('usableAgents', () => {
   it('leaves out what is not installed or is switched off', () => {
     const agents = [info('claude', true), info('codex', true), info('opencode', false)];
     expect(usableAgents(agents, ['codex']).map((a) => a.id)).toEqual(['claude']);
+  });
+});
+
+describe('usableModels', () => {
+  it('hides a model the person turned off, never the default', () => {
+    const shown = usableModels('claude', claude, ['claude/sonnet', 'claude/default']);
+    expect(shown.map((m) => m.id)).toEqual(['default']);
+    expect(usableModels('codex', claude, ['claude/sonnet']).map((m) => m.id)).toEqual(['default', 'sonnet']);
   });
 });

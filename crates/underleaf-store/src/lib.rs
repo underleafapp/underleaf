@@ -4,7 +4,6 @@
 //! history written by the TypeScript engine reads here and the other way round.
 
 pub mod chats;
-pub mod comments;
 pub mod history;
 pub mod io;
 pub mod library;

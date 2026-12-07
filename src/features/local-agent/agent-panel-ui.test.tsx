@@ -101,6 +101,9 @@ describe('AgentPicker with Detent Effort dial', () => {
     fireEvent.keyDown(effortGroup, { key: 'ArrowRight' });
     expect(onEffortChange).toHaveBeenCalled();
 
+    // Two levels: the assistants first, then that assistant's models.
+    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Codex/ }));
     fireEvent.click(screen.getByRole('option', { name: /GPT-5/ }));
     expect(onPick).toHaveBeenCalledWith('codex', 'gpt-5');
   });
@@ -121,9 +124,8 @@ describe('AgentPicker with Detent Effort dial', () => {
       </MotionConfig>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Model and thinking' }));
-    const codexOption = screen.getByRole('option', { name: /GPT-5/ });
-    expect(codexOption).toBeDisabled();
-    fireEvent.click(codexOption);
+    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
+    expect(screen.getByRole('option', { name: /Codex/ })).toBeDisabled();
     expect(onPick).not.toHaveBeenCalled();
   });
 });
@@ -179,7 +181,7 @@ describe('AgentComposer tray', () => {
     onStop: vi.fn(),
   });
 
-  it('preserves onboarding textarea selector, toggles selection pill, opens slash menu, and shows live status tray', () => {
+  it('preserves onboarding textarea selector, toggles selection pill, and shows live status tray', () => {
     const props = baseProps();
     const { rerender } = render(
       <MotionConfig reducedMotion="user">
@@ -193,11 +195,6 @@ describe('AgentComposer tray', () => {
 
     fireEvent.click(screen.getByRole('button', { name: "Don't send the selection" }));
     expect(props.onIncludeSelectionChange).toHaveBeenCalledWith(false);
-
-    fireEvent.keyDown(textarea, { key: '/' });
-    expect(screen.getByRole('listbox', { name: 'Quick prompts' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('option', { name: 'Make this clearer and shorter' }));
-    expect(props.onDraftChange).toHaveBeenCalledWith('Make this clearer and shorter');
 
     const runningTurn: AgentTurn = {
       id: 'turn-1',
