@@ -113,6 +113,6 @@ export const VISUAL_BLOCKS_GUIDE = Object.freeze({
     "Resize charts, drawings, Mermaid diagrams and images with setElementProperties `{ nodeId, properties: { width: \"60%\", align: \"center\" } }`. Percentages are of the text column; a number is pixels.",
   ],
   mermaid: [
-    "For flowcharts, sequence diagrams, state machines, Gantt charts and ER diagrams, prefer ```mermaid {#fig-id} caption=\"…\": layout is automatic. Use a drawing when you need free placement.",
+    "For flowcharts, sequence diagrams, state machines, Gantt charts and ER diagrams, prefer ```mermaid {#fig-id} caption=\"…\": layout is automatic. Use a drawing only when you need free placement. When asked to make a document visual, choose the block that fits the content: a chart for numbers, a plot for a function, mermaid for a process, hierarchy, tree or graph, an entry block for key figures or milestones, a table for structured facts. Drawing is the last resort. Keep node labels short (a few words, no arrows, comparisons or code like lo=0 inside a label) and put detail in the caption or the text; a diagram should stay well under a page tall.",
   ],
 })
