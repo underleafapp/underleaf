@@ -71,6 +71,10 @@ pub fn pack_uleaf(file: &Path) -> Result<(Vec<u8>, String, UnderleafDocument)> {
     zip.write_all(br#"{"format":"uleaf","version":1}"#)?;
     zip.start_file("document.json", options).map_err(zip_error)?;
     zip.write_all(serde_json::to_string_pretty(&portable).map_err(zip_error)?.as_bytes())?;
+    if let Some(chats) = crate::chats::read_chats(file) {
+        zip.start_file("chats.json", options).map_err(zip_error)?;
+        zip.write_all(serde_json::to_string(&chats).map_err(zip_error)?.as_bytes())?;
+    }
     let assets = file.with_file_name(asset_directory(file));
     if let Ok(entries) = std::fs::read_dir(&assets) {
         let mut names: Vec<_> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| valid_asset_name(n)).collect();
@@ -88,6 +92,8 @@ pub fn pack_uleaf(file: &Path) -> Result<(Vec<u8>, String, UnderleafDocument)> {
 pub struct Imported {
     pub document: UnderleafDocument,
     pub assets: BTreeMap<String, Vec<u8>>,
+    /// The Agent panel's saved conversations, when the file carried them.
+    pub chats: Option<Value>,
 }
 
 /// Reads `.uleaf` bytes (or a plain `.underleaf` JSON document) into a new
@@ -99,6 +105,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
     }
     let not_underleaf = || invalid("This is not an Underleaf document.");
     let mut assets = BTreeMap::new();
+    let mut chats = None;
     let raw: Value = if bytes.first() == Some(&b'{') {
         serde_json::from_slice(bytes).map_err(|_| not_underleaf())?
     } else {
@@ -117,6 +124,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
         if marker.get("version").and_then(Value::as_u64).is_some_and(|v| v > 1) {
             return Err(invalid("This document was made by a newer Underleaf. Update Underleaf to open it."));
         }
+        chats = read("chats.json").and_then(|bytes| crate::chats::parse_packed(&bytes));
         let body: Value = serde_json::from_slice(&body).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged.".into()))?;
         let mut total = 0usize;
         for index in 0..zip.len() {
@@ -139,7 +147,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
     let mut document = UnderleafDocument::parse(raw).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged or from an unsupported version.".into()))?;
     // An imported document is a copy: it gets its own id so it never collides with the original.
     document.id = uuid::Uuid::new_v4().to_string();
-    Ok(Imported { document, assets })
+    Ok(Imported { document, assets, chats })
 }
 
 /// Writes an unpacked document as `file` with its images beside it, pointing its image paths there.
@@ -157,6 +165,9 @@ pub fn write_imported_document(file: &Path, imported: &Imported) -> Result<()> {
     let mut text = serde_json::to_string_pretty(&value).map_err(zip_error)?;
     text.push('\n');
     write_atomic(file, text.as_bytes(), &WriteOptions::default())?;
+    if let Some(chats) = &imported.chats {
+        crate::chats::write_chats(file, chats)?;
+    }
     Ok(())
 }
 
@@ -182,6 +193,7 @@ mod tests {
         std::fs::create_dir(dir.path().join("Guide.assets")).unwrap();
         std::fs::write(dir.path().join("Guide.assets/pic.png"), b"png").unwrap();
         std::fs::write(dir.path().join("Guide.assets/.hidden"), b"x").unwrap();
+        crate::chats::write_chats(&file, &json!({"version": 1, "chats": [{"id": "c"}]})).unwrap();
 
         let (bytes, name, _) = pack_uleaf(&file).unwrap();
         assert_eq!(name, "A Guide.uleaf");
@@ -195,6 +207,7 @@ mod tests {
         let written: Value = serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
         assert_eq!(written["content"][0]["url"], "Copy.assets/pic.png");
         assert_eq!(std::fs::read(dir.path().join("Copy.assets/pic.png")).unwrap(), b"png");
+        assert_eq!(crate::chats::read_chats(&target).unwrap()["chats"][0]["id"], "c");
         assert!(matches!(write_imported_document(&target, &imported), Err(StoreError::Conflict(_))));
     }
 

@@ -169,6 +169,19 @@ pub async fn editor_checkpoint(path: String, label: String) -> Result<(), String
     tauri::async_runtime::spawn_blocking(move || editor.checkpoint(&name, &label).map_err(error)).await.map_err(|e| e.to_string())?
 }
 
+/// The Agent panel's saved conversations for the document (null when there are none).
+#[tauri::command]
+pub async fn editor_chats(path: String) -> Result<Option<Value>, String> {
+    let (editor, name) = editor_for(&path)?;
+    tauri::async_runtime::spawn_blocking(move || editor.chats(&name).map_err(error)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn editor_save_chats(path: String, chats: Value) -> Result<(), String> {
+    let (editor, name) = editor_for(&path)?;
+    tauri::async_runtime::spawn_blocking(move || editor.save_chats(&name, &chats).map_err(error)).await.map_err(|e| e.to_string())?
+}
+
 const IMAGE_TYPES: [(&str, &str); 10] = [
     ("image/png", "png"),
     ("image/jpeg", "jpg"),
