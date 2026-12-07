@@ -396,6 +396,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --fill-pressed: oklch(0 0 0 / 8%);
     --fill-selected: color-mix(in oklch, var(--brand) 12%, transparent);
     --destructive: oklch(0.577 0.245 27.325);
+    --dt-ok: oklch(0.55 0.14 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 12%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 11%, transparent);
     --line: oklch(0 0 0 / 7%);
     --line-strong: oklch(0 0 0 / 12%);
     --border: var(--line);
@@ -451,6 +454,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --fill-pressed: oklch(1 0 0 / 10%);
     --fill-selected: color-mix(in oklch, var(--brand) 16%, transparent);
     --destructive: oklch(0.704 0.191 22.216);
+    --dt-ok: oklch(0.72 0.13 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 18%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 16%, transparent);
     --line: oklch(1 0 0 / 8%);
     --line-strong: oklch(1 0 0 / 13%);
     --border: var(--line);
@@ -952,4 +958,50 @@ html.mac-app.window-translucent .desk-fade {
 .agent-editing-pulse { animation: agent-editing-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .agent-editing-pulse { animation: none; }
+}
+
+/* Detent Agent Panel primitives (detentui.com): 5x5 dot matrix thinking glyph & diff tokens. */
+.dt-ok { color: var(--dt-ok); }
+.dt-ok-chip {
+  color: var(--dt-ok);
+  background: var(--dt-ok-surface);
+}
+.dt-diff-add {
+  background: var(--dt-ok-surface);
+  color: var(--foreground);
+}
+.dt-diff-del {
+  background: var(--dt-danger-surface);
+  color: var(--destructive);
+}
+.dt-tnum { font-variant-numeric: tabular-nums; }
+
+@keyframes dt-dot-wave {
+  0%, 100% { opacity: 0.16; }
+  22% { opacity: 0.9; }
+  48% { opacity: 0.16; }
+}
+.dt-dot-matrix {
+  display: grid;
+  grid-template-columns: repeat(5, 1.5px);
+  grid-auto-rows: 1.5px;
+  gap: 1.5px;
+  width: 13.5px;
+  flex: none;
+}
+.dt-dot-matrix i {
+  border-radius: 0.4px;
+  background: currentColor;
+  opacity: 0;
+}
+.dt-dot-matrix i.on {
+  opacity: 0.16;
+  animation: dt-dot-wave 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation-delay: var(--dt-d, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-dot-matrix i.on {
+    animation: none;
+    opacity: var(--dt-still, 0.5);
+  }
 }
