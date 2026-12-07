@@ -102,8 +102,8 @@ function LinkList({ links }: { links: readonly { label: string; hint: string; hr
 }
 
 function About() {
-  const version = localTelemetry()?.version
   const app = desktopApp()
+  const version = app?.appVersion ?? localTelemetry()?.version
   return (
     <div className="flex flex-col gap-4">
       <Group>
@@ -163,7 +163,15 @@ export function SettingsWindow({ section, onSection }: { section: SettingsSectio
   useEffect(() => {
     document.documentElement.classList.add("launcher-window")
     document.title = "Settings"
-    return () => document.documentElement.classList.remove("launcher-window")
+    // Escape closes the Settings window, as it closes the dialog in the browser.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) void desktopApp()?.closeWindow?.()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      document.documentElement.classList.remove("launcher-window")
+    }
   }, [])
   return (
     <div className="flex h-screen cursor-default select-none flex-col">

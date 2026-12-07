@@ -26,6 +26,10 @@ export interface EditorSaveResult {
 
 export interface DesktopApp {
   version: number
+  /** The app's release number, e.g. "0.4.0" (the Tauri app). */
+  appVersion?: string
+  /** Closes the window the page is in (the Tauri app). */
+  closeWindow?(): Promise<void>
   platform?: string
   titlebar?: { height: number, inset: number } | null
   /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
