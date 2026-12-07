@@ -57,6 +57,12 @@ export interface DesktopApp {
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>
     saveChats(path: string, chats: unknown): Promise<void>
+    /** The document's comments (`{version, comments}`): notes left on blocks. */
+    comments(path: string): Promise<unknown>
+    /** Applies comment changes (add, edit, done, reopen, delete) and answers with the comments as they are then. */
+    changeComments(path: string, changes: unknown[]): Promise<unknown>
+    /** Called when the comments change outside the page (an agent marked one done); returns the unsubscribe. */
+    onCommentsChanged(listener: (change: { path: string; comments: unknown }) => void): () => void
     /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
     upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */
