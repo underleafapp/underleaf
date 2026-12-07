@@ -186,7 +186,8 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
 [data-pv-split] { display: flow-root; }
-[data-pv-split]::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
+[data-pv-split="top"]::before { content: ""; display: block; float: none; width: auto; height: var(--pv-float-height); shape-outside: none; }
+[data-pv-split]:not([data-pv-split="top"])::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
 /* The PDF's line breaks (typst-lines-kit.tsx): a block Typst has laid out breaks only where Typst did. */
 [data-slate-node="element"]:has(.ul-line-break) { white-space: pre; text-wrap-mode: nowrap; hyphens: manual; }
 .ul-line-break::before { content: "\\A"; white-space: pre; }
