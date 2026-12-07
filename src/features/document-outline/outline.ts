@@ -151,7 +151,11 @@ export interface StructuredOutlineItem {
   /** Headings nest by level (0 for h1); an object sits one step inside the heading above it. */
   level: number
   kind: "heading" | "object"
+  /** Set for blocks that are drawn (image, diagram, chart, graph, drawing, equation): hovering shows them. */
+  preview?: true
 }
+
+const PREVIEW_TYPES = new Set(["img", "image", "mermaid", "chart", "barchart", "plot", "drawing", "equation", "math"])
 
 const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
 const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "drawing", "img", "image", "theorem", "bibliography", "toc"])
@@ -178,6 +182,7 @@ export function extractStructuredOutline(nodes: unknown): StructuredOutlineItem[
       url: `#${getOutlineNodeId(node, index)}`,
       level: isHeading ? headingLevel : headingLevel + 1,
       kind: isHeading ? "heading" : "object",
+      ...(PREVIEW_TYPES.has(type) ? { preview: true as const } : {}),
     })
   })
   return items
