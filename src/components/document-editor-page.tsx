@@ -262,7 +262,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               )}
               {/* A narrow window has no room beside the page: the panel opens as a sheet, still inside Plate for the editor tabs. */}
               <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
-                <SheetContent side="right" className="w-[min(22rem,calc(100vw-2rem))] gap-0 p-0">
+                <SheetContent side="right" className="w-[min(24rem,calc(100vw-2rem))] gap-0 p-0">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Document panel</SheetTitle>
                     <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
 import { AgentSetupList } from "@/features/local-agent/agent-setup"
+import { ModelToggles } from "@/features/local-agent/model-toggles"
 import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
@@ -127,7 +128,7 @@ function Pane({ section }: { section: SettingsSection }) {
     <>
       <p className="mb-3 px-1 text-2xs text-muted-foreground">{head.line}</p>
       {section === "general" ? <General /> : null}
-      {section === "agents" ? <AgentSetupList /> : null}
+      {section === "agents" ? <><AgentSetupList /><ModelToggles /></> : null}
       {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
       {section === "about" ? <About /> : null}
     </>

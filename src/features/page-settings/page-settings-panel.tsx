@@ -15,7 +15,7 @@ const PANEL_TAB_KEY = 'underleaf:panel-tab';
 /** Below this the panel would squeeze the page too far: it opens as a sheet instead. */
 export const PAGE_SETTINGS_DOCK_QUERY = '(min-width: 1024px)';
 /** Width the docked panel takes from the desk, for anything laid out beside it. */
-export const PAGE_SETTINGS_PANEL_PX = 340;
+export const PAGE_SETTINGS_PANEL_PX = 380;
 
 export const PANEL_TABS = [
   { id: 'agent', label: 'Agent' },
