@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Minus, Plus } from '@/components/ui/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
@@ -13,6 +13,14 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
  */
 export function usePageZoomShortcuts(shownZoom: number) {
   const setZoom = usePageZoom((state) => state.setZoom);
+  const shown = useRef(shownZoom);
+  shown.current = shownZoom;
+  // The desktop app's View menu (Zoom In, Zoom Out, Actual Size) calls these; see apps/tauri/src-tauri/src/menu.rs.
+  useEffect(() => {
+    const target = window as { underleafZoom?: { step(direction: 1 | -1): void; fit(): void } };
+    target.underleafZoom = { step: (direction) => setZoom(stepZoom(shown.current, direction)), fit: () => setZoom(null) };
+    return () => { delete target.underleafZoom; };
+  }, [setZoom]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;

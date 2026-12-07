@@ -89,7 +89,7 @@ fn background(theme: Theme) -> tauri::window::Color {
 
 /// What the page sees of the app (src/lib/desktop-app.ts reads it).
 /// `printDocument` saves a PDF made by the Typst engine (print.rs).
-fn bridge_script() -> String {
+fn bridge_script(app_version: &str) -> String {
     let platform = match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",
@@ -117,6 +117,7 @@ fn bridge_script() -> String {
   const listeners = new Set()
   window.__UNDERLEAF_APP__ = {{
     version: 3,
+    appVersion: "{app_version}",
     shell: "tauri",
     platform: "{platform}",
     titlebar: {titlebar},
@@ -125,6 +126,7 @@ fn bridge_script() -> String {
     openSettings: (section) => invoke("open_settings", {{ section }}),
     setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
+    closeWindow: () => invoke("close_window"),
     printDocument: (request) => invoke("print_document", {{ request }}),
     pdfSizes: (request) => invoke("pdf_sizes", {{ request }}),
     typst: {{
@@ -293,6 +295,12 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
             let _ = w.set_focus();
         }
     });
+}
+
+/// Closes the window that asked (Escape in Settings).
+#[tauri::command]
+fn close_window(window: tauri::WebviewWindow) {
+    let _ = window.close();
 }
 
 #[tauri::command]
@@ -543,7 +551,7 @@ fn window_builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> Webvi
         .title("Underleaf")
         .visible(false)
         .disable_drag_drop_handler()
-        .initialization_script(bridge_script())
+        .initialization_script(bridge_script(&app.package_info().version.to_string()))
         .on_navigation(move |url| {
             if is_local(url) {
                 return true;
@@ -682,7 +690,7 @@ pub fn run() {
         .manage(editor::Sessions::default())
         .manage(agents::Agents::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -693,7 +701,16 @@ pub fn run() {
                 menu::RELOAD => eval(app, "location.reload()"),
                 menu::SETTINGS => show_settings(app, None),
                 menu::SAVE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.save')"),
-                menu::EXPORT_PDF => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
+                menu::CLOSE_WINDOW => {
+                    if let Some(w) = focused_window(app) {
+                        let _ = w.close();
+                    }
+                }
+                menu::QUIT => app.exit(0),
+                menu::ZOOM_IN => eval(app, "window.underleafZoom && window.underleafZoom.step(1)"),
+                menu::ZOOM_OUT => eval(app, "window.underleafZoom && window.underleafZoom.step(-1)"),
+                menu::ZOOM_FIT => eval(app, "window.underleafZoom && window.underleafZoom.fit()"),
+                menu::EXPORT_PDF | menu::PRINT => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
                 menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),
                 menu::TOGGLE_PANEL => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.toggle-page-settings')"),
                 menu::TOUR => eval(app, "window.dispatchEvent(new Event('underleaf:take-tour'))"),

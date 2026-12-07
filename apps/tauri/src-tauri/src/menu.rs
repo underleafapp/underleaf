@@ -12,6 +12,12 @@ pub const CHECK_UPDATES: &str = "check-updates";
 pub const RESTART_TO_UPDATE: &str = "restart-to-update";
 pub const RELOAD: &str = "reload";
 pub const SAVE: &str = "save";
+pub const PRINT: &str = "print";
+pub const CLOSE_WINDOW: &str = "close-window";
+pub const QUIT: &str = "quit";
+pub const ZOOM_IN: &str = "zoom-in";
+pub const ZOOM_OUT: &str = "zoom-out";
+pub const ZOOM_FIT: &str = "zoom-fit";
 pub const EXPORT_PDF: &str = "export-pdf";
 pub const VERSION_HISTORY: &str = "version-history";
 pub const TOUR: &str = "tour";
@@ -60,6 +66,15 @@ fn update_item<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Resu
     }
 }
 
+/// Close Window: the system's own item on macOS (Cmd+W); Ctrl+W elsewhere.
+fn close_window_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Box<dyn tauri::menu::IsMenuItem<R>>> {
+    if cfg!(target_os = "macos") {
+        Ok(Box::new(PredefinedMenuItem::close_window(app, None)?))
+    } else {
+        Ok(Box::new(item(app, CLOSE_WINDOW, "Close Window", Some("CmdOrCtrl+W"))?))
+    }
+}
+
 fn item<R: Runtime>(app: &AppHandle<R>, id: &str, label: &str, accelerator: Option<&str>) -> tauri::Result<MenuItem<R>> {
     MenuItem::with_id(app, id, label, true, accelerator)
 }
@@ -86,15 +101,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         Box::new(recent),
         Box::new(item(app, IMPORT, "Import…", None)?),
         Box::new(sep()?),
-        Box::new(PredefinedMenuItem::close_window(app, None)?),
+        close_window_item(app)?,
         Box::new(item(app, SAVE, "Save", Some("CmdOrCtrl+S"))?),
         Box::new(item(app, EXPORT_PDF, "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?),
+        Box::new(item(app, PRINT, "Print…", Some("CmdOrCtrl+P"))?),
         Box::new(item(app, VERSION_HISTORY, "Version History…", Some("CmdOrCtrl+Alt+Y"))?),
     ];
     if !cfg!(target_os = "macos") {
         file_items.push(Box::new(sep()?));
         file_items.push(Box::new(item(app, SETTINGS, "Settings…", Some("CmdOrCtrl+,"))?));
-        file_items.push(Box::new(PredefinedMenuItem::quit(app, None)?));
+        file_items.push(Box::new(item(app, QUIT, "Quit", Some("CmdOrCtrl+Q"))?));
     }
     let file_refs: Vec<&dyn tauri::menu::IsMenuItem<R>> = file_items.iter().map(|i| i.as_ref()).collect();
     let file = Submenu::with_items(app, "File", true, &file_refs)?;
@@ -137,6 +153,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         true,
         &[
             &item(app, TOGGLE_PANEL, "Show or Hide Side Panel", Some("CmdOrCtrl+Alt+P"))?,
+            &item(app, ZOOM_IN, "Zoom In", Some("CmdOrCtrl+="))?,
+            &item(app, ZOOM_OUT, "Zoom Out", Some("CmdOrCtrl+-"))?,
+            &item(app, ZOOM_FIT, "Fit to Window", Some("CmdOrCtrl+0"))?,
             &sep()?,
             &item(app, RELOAD, "Reload", Some("CmdOrCtrl+R"))?,
             &PredefinedMenuItem::fullscreen(app, None)?,
