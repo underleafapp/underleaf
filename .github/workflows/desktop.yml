@@ -7,6 +7,22 @@ name: Desktop app
 
 on:
   workflow_dispatch:
+  # Pushes to integration build every platform and refill the Rust cache that
+  # pull requests restore (a cache is only readable from its own branch and the
+  # PR's base branch).
+  push:
+    branches: [integration]
+    paths:
+      - 'apps/tauri/**'
+      - 'crates/**'
+      - 'Cargo.lock'
+      - 'scripts/build-desktop-app.ts'
+      - 'scripts/smoke-desktop-app.ts'
+      - 'src/lib/desktop-app.ts'
+      - 'public/install.sh'
+      - 'public/install.ps1'
+      - 'bun.lock'
+      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'apps/tauri/**'
@@ -25,17 +41,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+
   app:
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, target: bun-darwin-arm64, exe: underleaf }
-          - { runner: macos-15-intel, target: bun-darwin-x64, exe: underleaf }
-          - { runner: ubuntu-24.04, target: bun-linux-x64, exe: underleaf }
-          - { runner: ubuntu-24.04-arm, target: bun-linux-arm64, exe: underleaf }
-          - { runner: windows-2025, target: bun-windows-x64, exe: underleaf.exe }
+      # Pull requests build the three platforms that cover the three code paths
+      # (macOS, Linux, Windows); integration and manual runs build all five.
+      matrix: ${{ fromJSON(github.event_name == 'pull_request' && '{"include":[{"runner":"macos-15","target":"bun-darwin-arm64"},{"runner":"ubuntu-24.04","target":"bun-linux-x64"},{"runner":"windows-2025","target":"bun-windows-x64"}]}' || '{"include":[{"runner":"macos-15","target":"bun-darwin-arm64"},{"runner":"macos-15-intel","target":"bun-darwin-x64"},{"runner":"ubuntu-24.04","target":"bun-linux-x64"},{"runner":"ubuntu-24.04-arm","target":"bun-linux-arm64"},{"runner":"windows-2025","target":"bun-windows-x64"}]}') }}
     runs-on: ${{ matrix.runner }}
+    env:
+      # Checks do not need the release profile's whole-program optimisation, which
+      # is most of a cold build. Tagged releases (release.yml) keep it.
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -50,8 +78,11 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/integration' }}
       - name: WebKitGTK and a display (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev

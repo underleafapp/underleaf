@@ -114,7 +114,7 @@ fn main() -> ExitCode {
             run(&Runtime::new(args.root.clone()), "underleaf_render", json!({ "target": target(file), "format": format, "out": out }))
         }
         ["version"] | ["--version"] => {
-            println!("underleaf {}", env!("CARGO_PKG_VERSION"));
+            println!("underleaf {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
         }
         _ => {

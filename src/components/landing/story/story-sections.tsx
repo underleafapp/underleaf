@@ -6,25 +6,19 @@ import { cn } from "@/lib/utils"
 import { ResultsPage, TensorPage, TheoryPage } from "./paper"
 import "./story.css"
 
-/** One chapter of the tour: a small label, a very large line, a quiet sentence, then the picture. */
-function Chapter({ id, label, title, children, picture, className }: { id?: string; label: string; title: ReactNode; children: ReactNode; picture?: ReactNode; className?: string }) {
+/** One chapter of the tour: a very large line, a quiet sentence, then the picture. */
+function Chapter({ title, children, picture, className }: { title: ReactNode; children: ReactNode; picture?: ReactNode; className?: string }) {
   return (
-    <section id={id} className={cn("story-chapter w-full flex flex-col items-center text-center", className)}>
-      <Reveal as="p" className="text-lg md:text-xl font-medium text-[#d96a2b]">{label}</Reveal>
-      <Reveal as="h2" delay={120} className="mt-6 md:mt-8 font-display font-normal text-balance text-foreground text-[clamp(2.75rem,8vw,7rem)] leading-[1.02] tracking-[-0.02em]">
+    <section className={cn("story-chapter w-full flex flex-col items-center text-center", className)}>
+      <Reveal as="h2" className="font-display font-normal text-balance text-foreground text-[clamp(2.75rem,7vw,6.5rem)] leading-[1.02] tracking-[-0.02em]">
         {title}
       </Reveal>
-      <Reveal as="div" delay={260} className="mt-8 md:mt-10 max-w-3xl text-xl md:text-3xl leading-snug text-muted-foreground text-balance">
+      <Reveal as="div" delay={160} className="mt-6 md:mt-8 max-w-2xl text-xl md:text-2xl leading-snug text-muted-foreground text-balance">
         {children}
       </Reveal>
-      {picture && <div className="w-full mt-20 md:mt-32">{picture}</div>}
+      {picture && <div className="w-full mt-16 md:mt-24">{picture}</div>}
     </section>
   )
-}
-
-/** The accent a headline leans on: the sunrise, through the words. */
-function Glow({ children }: { children: ReactNode }) {
-  return <span className="story-glow">{children}</span>
 }
 
 function Caption({ children }: { children: ReactNode }) {
@@ -126,60 +120,40 @@ function TerminalPicture() {
 
 export function ChapterPrint() {
   return (
-    <Chapter
-      label="One page"
-      title={<>What you see is what <Glow>you print</Glow>.</>}
-      picture={<MatchPicture />}
-    >
-      The page in front of you is laid out as it is typed, the way it will print. There is no compile button and no surprise in the PDF.
+    <Chapter title="It looks finished from the first line." picture={<MatchPicture />}>
+      Every page is laid out as it’s typed, exactly as it will print. No compile step, no surprises in the PDF.
     </Chapter>
   )
 }
 
 export function ChapterMade() {
   return (
-    <Chapter
-      label="Made for it"
-      title={<>Everything you’d draw, <Glow>drawn</Glow>.</>}
-      picture={<GalleryPicture />}
-    >
-      Diagrams, equations, charts, tables, callouts, resumes and invoices. Write them, or ask for them, and they arrive typeset.
+    <Chapter title="Equations, figures and citations, handled." picture={<GalleryPicture />}>
+      Numbered, cross-referenced and set like a journal page, whether you write them or your AI does.
     </Chapter>
   )
 }
 
 export function ChapterAi() {
   return (
-    <Chapter
-      label="Your AI"
-      title={<>Bring the AI <Glow>you already use</Glow>.</>}
-      picture={<OnboardingPicture />}
-    >
-      Underleaf works with Claude, Codex and Antigravity. The first time you open it, it installs them and signs you in.
+    <Chapter title="Use the AI you already pay for." picture={<OnboardingPicture />}>
+      Claude, Codex or Antigravity. Underleaf installs and signs in the ones you pick when you first open it.
     </Chapter>
   )
 }
 
 export function ChapterClosed() {
   return (
-    <Chapter
-      label="Even when it’s closed"
-      title={<>It doesn’t even need <Glow>the app</Glow>.</>}
-      picture={<TerminalPicture />}
-    >
-      Claude and Codex can use Underleaf on their own, from your terminal. The document is waiting for you when you open it.
+    <Chapter title="Or ask from your terminal." picture={<TerminalPicture />}>
+      Claude and Codex can write Underleaf documents without the app open. The document is waiting when you are.
     </Chapter>
   )
 }
 
 export function ChapterYours() {
   return (
-    <Chapter
-      label="Yours"
-      title={<>Free. Private. <Glow>Yours</Glow>.</>}
-      className="story-last"
-    >
-      Your documents are files on your computer. No account, nothing uploaded.
+    <Chapter title="Free. Private. Yours." className="story-last">
+      Your documents are files on your computer. No account, and nothing is uploaded.
       <span className="mt-12 block"><StartCta fullWidth /></span>
     </Chapter>
   )

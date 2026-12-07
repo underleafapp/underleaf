@@ -1,14 +1,10 @@
 .story-chapter { padding: clamp(1rem, 4vw, 3rem) 0 0; }
 .story-last { padding-bottom: 4rem; }
-.story-glow {
-  background-image: linear-gradient(100deg, oklch(0.72 0.17 60), oklch(0.66 0.2 30) 45%, oklch(0.6 0.18 340));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
 .story-card {
   background: #fff; border-radius: 28px; padding: 2rem 2.25rem;
-  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.07), 0 40px 70px -35px rgb(15 15 25 / 0.35);
+  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.08), 0 1px 2px rgb(15 15 25 / 0.04);
 }
 .story-terminal {
   background: #1a1a1f; border-radius: 22px; color: #fff;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 40px 80px -30px rgb(15 15 25 / 0.55);
+  box-shadow: 0 0 0 1px rgb(15 15 25 / 0.1);
 }
