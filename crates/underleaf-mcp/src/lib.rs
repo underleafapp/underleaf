@@ -5,6 +5,7 @@ pub mod asset_ops;
 pub mod assets;
 pub mod edit_report;
 pub mod extra;
+pub mod format_spec;
 pub mod input;
 pub mod jobs;
 pub mod preview;

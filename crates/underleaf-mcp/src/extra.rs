@@ -104,6 +104,37 @@ fn render_action(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     Ok(result)
 }
 
+fn check_against(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let path = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).unwrap_or_default().to_string();
+    let spec = crate::format_spec::resolve_spec(&input["spec"])?;
+    let snapshot = rt.capture(&path)?;
+    let needs_render = spec["length"].get("maxPages").is_some() || spec["integrity"]["noLayoutOverflow"] == true;
+    let measure = input.get("measure").and_then(Value::as_bool) != Some(false);
+    let mut options = crate::format_spec::Options { measured: None, skip_reason: Some("rendering was turned off".into()) };
+    if needs_render && measure {
+        let file = rt.resolve(&path)?;
+        let directory = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        match render(&snapshot.document, &directory, &rt.root, &Format::Pdf) {
+            Ok(rendered) => {
+                let mut diagnostics = rendered.diagnostics.clone();
+                diagnostics.extend(page_spill_diagnostics(&snapshot.document, rendered.page_count));
+                options = crate::format_spec::Options { measured: Some(crate::format_spec::Measured { page_count: rendered.page_count, diagnostics }), skip_reason: None };
+            }
+            Err(error) => options.skip_reason = Some(format!("the render failed ({})", error.message)),
+        }
+    }
+    let mut report = crate::format_spec::evaluate(&snapshot.document.content, &snapshot.document.publishing, &spec, &options);
+    if let Some(map) = report.as_object_mut() {
+        map.insert("target".into(), json!({ "kind": "local", "path": path }));
+        map.insert("revision".into(), json!(snapshot.revision));
+        map.insert("spec".into(), json!({ "id": spec["id"], "name": spec["name"] }));
+        if let Some(m) = &options.measured {
+            map.insert("pageCount".into(), json!(m.page_count));
+        }
+    }
+    Ok(report)
+}
+
 pub fn actions() -> Vec<ActionDef> {
     let job_id = || req("jobId", Ty::Str { min: 1, max: 256 });
     vec![
@@ -126,6 +157,12 @@ pub fn actions() -> Vec<ActionDef> {
                 render_action(rt, input)
             },
         },
+        def(
+            READ,
+            "document_check_against",
+            vec![req("target", TARGET), req("spec", Ty::StrOrObj { max: 64 }), with_default("measure", Ty::Bool, json!(true))],
+            check_against,
+        ),
         ActionDef { tool: READ, name: "job_status", fields: vec![job_id()], resolve_revision: false, run: |_, i| jobs().status(&string(&i, "jobId")) },
         ActionDef {
             tool: READ,

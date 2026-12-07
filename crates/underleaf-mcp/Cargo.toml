@@ -23,6 +23,7 @@ underleaf-markdown = { path = "../underleaf-markdown" }
 underleaf-render = { path = "../underleaf-render" }
 time = { version = "0.3", features = ["formatting"] }
 underleaf-service = { path = "../underleaf-service" }
+underleaf-typst = { path = "../underleaf-typst" }
 underleaf-store = { path = "../underleaf-store" }
 
 [dev-dependencies]
