@@ -8,7 +8,7 @@ use underleaf_markdown::codec::{serialize_blocks, SerializeOptions};
 use crate::contracts::AgentError;
 use crate::repository::LocalRepository;
 
-const MAX_ITEMS: u64 = 100;
+const MAX_ITEMS: u64 = 1000;
 const MAX_BYTES: u64 = 2_000_000;
 const MIN_ELIDED_LENGTH: usize = 1024;
 
