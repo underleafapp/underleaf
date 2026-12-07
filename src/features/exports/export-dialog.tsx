@@ -21,7 +21,7 @@ import { pdfSizes, previewFirstPage, savePdf } from '@/editor/export/print/print
 import { createExportJob } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/file-download';
-import { downloadFrom, exportUrl } from '@/features/local/local-home-client';
+import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { Slider } from '@/components/ui/slider';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
@@ -163,8 +163,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
     if (session) {
       // The engine packs the saved file and its images into one .uleaf.
-      downloadFrom(exportUrl({ session }));
-      trackEvent('export_uleaf');
+      if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
       onOpenChange(false);
       return;
     }

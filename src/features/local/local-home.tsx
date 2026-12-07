@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  createLocalDocument, deleteLocalDocument, listLocalTemplates, downloadFrom, exportUrl, importLocalDocument, inDesktopApp, listLocalDocuments,
+  createLocalDocument, deleteLocalDocument, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
   duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
@@ -128,7 +128,7 @@ export function LocalHome() {
     onRename: (title) => { void rename(document, title) },
     onCancelRename: () => setRenaming(null),
     onDuplicate: () => { void duplicate(document) },
-    onExport: () => downloadFrom(exportUrl({ path: document.path })),
+    onExport: () => { void exportLocalDocument({ path: document.path }) },
     onTrash: () => { void trash(document) },
     onRestore: () => { void restore(document) },
     onDestroy: () => { void destroy(document) },

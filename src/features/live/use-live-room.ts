@@ -10,6 +10,7 @@ import { useDocumentStore } from "@/editor/document/store"
 import { logger } from "@/lib/client-logger"
 import { withSafeHistory } from "@/features/live/safe-history"
 import type { CursorData } from "@/features/live/remote-cursors"
+import { isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
 /** Live editing is on unless explicitly disabled; tests never open sockets. */
 export function liveEditingEnabled(): boolean {
@@ -86,7 +87,7 @@ export function useLiveRoom(editor: PlateEditor): void {
   const sessionId = useDocumentStore((state) => state.live.sessionId)
 
   useEffect(() => {
-    if (!liveEditingEnabled() || !loaded || failed || !documentId || !sessionId) return
+    if (!liveEditingEnabled() || !loaded || failed || !documentId || !sessionId || isDesktopSession(sessionId)) return
     const path = `/api/live/sessions/${encodeURIComponent(sessionId)}/connect`
     const ydoc = new Y.Doc()
     const store = useDocumentStore.getState()

@@ -9,6 +9,7 @@ pub struct Surface {
     pub bg: &'static str,
     pub ink: &'static str,
     pub muted: &'static str,
+    pub faint: &'static str,
     pub rule: &'static str,
     pub fill: &'static str,
     pub mark: &'static str,
@@ -16,14 +17,14 @@ pub struct Surface {
 }
 
 fn surface(id: &str) -> Surface {
-    let s = |bg, ink, muted, rule, fill, mark, dark| Surface { bg, ink, muted, rule, fill, mark, dark };
+    let s = |bg, ink, muted, faint, rule, fill, mark, dark| Surface { bg, ink, muted, faint, rule, fill, mark, dark };
     match id {
-        "ivory" => s("#fbf8f1", "#24211c", "#6b6457", "#e2dacb", "#f2ece0", "#f8e7a1", false),
-        "mist" => s("#f6f8fa", "#1c2128", "#57606a", "#d0d7de", "#e9edf1", "#fdf0a6", false),
-        "slate" => s("#1f2530", "#e7eaf0", "#a5aebd", "#3a4253", "#283041", "#5a4d1c", true),
-        "midnight" => s("#0f172a", "#e2e8f0", "#94a3b8", "#2c3a52", "#1a2540", "#4f461a", true),
-        "charcoal" => s("#18181b", "#ececee", "#a1a1aa", "#3a3a40", "#232327", "#4d4419", true),
-        _ => s("#ffffff", "#1b1b1b", "#5c5f66", "#d7d8db", "#f4f4f5", "#fff3a3", false),
+        "ivory" => s("#fbf8f1", "#24211c", "#6b6457", "#9a9284", "#e2dacb", "#f2ece0", "#f8e7a1", false),
+        "mist" => s("#f6f8fa", "#1c2128", "#57606a", "#8c959f", "#d0d7de", "#e9edf1", "#fdf0a6", false),
+        "slate" => s("#1f2530", "#e7eaf0", "#a5aebd", "#7b8596", "#3a4253", "#283041", "#5a4d1c", true),
+        "midnight" => s("#0f172a", "#e2e8f0", "#94a3b8", "#64748b", "#2c3a52", "#1a2540", "#4f461a", true),
+        "charcoal" => s("#18181b", "#ececee", "#a1a1aa", "#71717a", "#3a3a40", "#232327", "#4d4419", true),
+        _ => s("#ffffff", "#1b1b1b", "#5c5f66", "#8a8d93", "#d7d8db", "#f4f4f5", "#fff3a3", false),
     }
 }
 
@@ -207,8 +208,16 @@ impl Theme {
         if contrast(&accent, surface.bg) < MIN_ACCENT_CONTRAST {
             accent = if contrast(preset.tokens[1], surface.bg) >= MIN_ACCENT_CONTRAST { preset.tokens[1].into() } else { surface.ink.into() };
         }
+        const DARK_SURFACE_CHART: [&str; 6] = ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#94a3b8"];
+        let preset_chart: [&str; 6] = if preset.chart.iter().all(|c| contrast(c, surface.bg) >= 1.8) {
+            preset.chart
+        } else if surface.dark {
+            DARK_SURFACE_CHART
+        } else {
+            PRESETS[0].chart
+        };
         let mut chart = vec![accent.clone()];
-        chart.extend(preset.chart[1..].iter().chain(preset.chart[..1].iter()).filter(|c| c.to_lowercase() != accent).map(|c| c.to_string()));
+        chart.extend(preset_chart[1..].iter().chain(preset_chart[..1].iter()).filter(|c| c.to_lowercase() != accent).map(|c| c.to_string()));
         chart.truncate(6);
         let scale = match t.type_scale.as_str() {
             "compact" => [1.4, 1.2, 1.08, 1.0, 1.0, 0.92],

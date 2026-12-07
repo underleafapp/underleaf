@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import { apiRequest } from "@/lib/api-client"
+import { desktopApp } from "@/lib/desktop-app"
+import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { UNDERLEAF_DOCUMENT_SCHEMA } from "./schema"
 
 const ACTOR_SCHEMA = z.object({ type: z.enum(["user", "agent", "unknown"]), name: z.string().optional() }).passthrough()
@@ -37,6 +39,22 @@ function historyPath(documentId: string, rest: string): string {
   return `/api/drafts/${encodeURIComponent(documentId)}/${rest}`
 }
 
+/** In the desktop app the file's history is read by the app itself; elsewhere by the local server. */
+function historyRequest(documentId: string, rest: string): Promise<unknown> {
+  const editor = desktopApp()?.editor
+  const path = desktopPaths.get(documentId)
+  if (editor && path) {
+    const version = /^versions\/(\d+)$/.exec(rest)
+    if (version) return editor.version(path, Number(version[1]))
+    const list = /^versions\?(.*)$/.exec(rest)
+    if (list) {
+      const query = new URLSearchParams(list[1])
+      return editor.versions(path, query.get("before") ?? undefined, Number(query.get("limit") ?? 50))
+    }
+  }
+  return apiRequest<unknown>(historyPath(documentId, rest))
+}
+
 function authorOf(actor: z.infer<typeof ACTOR_SCHEMA>): string | undefined {
   if (actor.type === "agent") return actor.name ? `${actor.name} (agent)` : "Agent"
   if (actor.type === "user") return actor.name ?? "You"
@@ -52,7 +70,7 @@ function versionItem(documentId: string, entry: z.infer<typeof VERSION_SCHEMA>, 
     author: authorOf(entry.actor),
     detail: entry.versionCount > 1 ? `Versions ${entry.fromVersion}–${entry.version}` : `Version ${entry.version}`,
     ...(entry.version === currentVersion ? { current: true } : {}),
-    load: () => loaded ??= apiRequest<unknown>(historyPath(documentId, `versions/${entry.version}`)).then((body) => {
+    load: () => loaded ??= historyRequest(documentId, `versions/${entry.version}`).then((body) => {
       const { document } = VERSION_READ_SCHEMA.parse(body)
       return {
         id: `v${entry.version}`,
@@ -75,7 +93,7 @@ export interface VersionHistoryPage {
  */
 export async function loadVersionHistory(documentId: string, cursor?: string): Promise<VersionHistoryPage> {
   const query = new URLSearchParams({ limit: "50", ...(cursor ? { before: cursor } : {}) })
-  const page = VERSION_LIST_SCHEMA.parse(await apiRequest<unknown>(historyPath(documentId, `versions?${query}`)))
+  const page = VERSION_LIST_SCHEMA.parse(await historyRequest(documentId, `versions?${query}`))
   const items = page.versions.map((entry) => versionItem(documentId, entry, page.currentVersion))
   return { items, ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
 }
@@ -83,6 +101,12 @@ export async function loadVersionHistory(documentId: string, cursor?: string): P
 /** Record the file as it is now as a labelled version. Resolves false when it could not be written. */
 export async function saveCheckpoint(documentId: string, label: string): Promise<boolean> {
   try {
+    const editor = desktopApp()?.editor
+    const path = desktopPaths.get(documentId)
+    if (editor && path) {
+      await editor.checkpoint(path, label)
+      return true
+    }
     await apiRequest<unknown>(historyPath(documentId, "snapshots"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },

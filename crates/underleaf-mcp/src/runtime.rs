@@ -1,0 +1,217 @@
+//! The agent runtime over local files: every tool action, validated and run against the Rust
+//! services, answering in the shapes `packages/mcp-server` established.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Map, Value};
+use underleaf_check::check_document;
+use underleaf_service::apply::OperationService;
+use underleaf_service::contracts::{Actor, AgentError, Source};
+use underleaf_service::lifecycle::Lifecycle;
+use underleaf_service::read::read_document;
+use underleaf_service::repository::LocalRepository;
+use underleaf_store::history::stored_digests;
+
+use crate::actions::{self, ActionDef};
+use crate::assets;
+use crate::edit_report::edit_report;
+use crate::input::{self, validate};
+use crate::result::{self, ToolOutput};
+use crate::shape::{shape_compact_read, shape_write_result};
+
+pub struct Runtime {
+    pub root: PathBuf,
+    pub repository: LocalRepository,
+    actions: Vec<ActionDef>,
+}
+
+fn is_hex(text: &str) -> bool {
+    (8..=64).contains(&text.len()) && text.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+impl Runtime {
+    pub fn new(root: impl Into<PathBuf>) -> Runtime {
+        let root = root.into();
+        let root = root.canonicalize().unwrap_or(root);
+        Runtime { repository: LocalRepository::new(root.clone()), root, actions: actions::all() }
+    }
+
+    pub fn actor(&self) -> Actor {
+        Actor::new(Source::Mcp)
+    }
+
+    pub fn lifecycle(&self) -> Lifecycle<'_> {
+        Lifecycle::new(&self.repository)
+    }
+
+    pub fn service(&self) -> OperationService<'_> {
+        OperationService::new(&self.repository)
+    }
+
+    pub fn resolve(&self, path: &str) -> Result<PathBuf, AgentError> {
+        self.repository.resolve(path, false)
+    }
+
+    /// Calls one tool: validates its input against the action's fields, runs it, shapes the answer.
+    pub fn call(&self, tool: &str, arguments: &Value) -> ToolOutput {
+        match self.run(tool, arguments) {
+            Ok(value) => result::success(value),
+            Err(error) => result::failure(&error),
+        }
+    }
+
+    fn run(&self, tool: &str, arguments: &Value) -> Result<Value, AgentError> {
+        let empty = Map::new();
+        let args = match arguments {
+            Value::Object(map) => map,
+            Value::Null => &empty,
+            _ => return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema ((input): Invalid input: expected object).")),
+        };
+        let definitions: Vec<&ActionDef> = self.actions.iter().filter(|a| a.tool == tool).collect();
+        if definitions.is_empty() && tool != "underleaf_render" {
+            return Err(AgentError::new("INVALID_INPUT", format!("Unknown tool {tool}.")));
+        }
+        let (definition, mut input) = if tool == "underleaf_render" {
+            let definition = self.actions.iter().find(|a| a.tool == tool).ok_or_else(|| AgentError::new("CAPABILITY_UNAVAILABLE", "Rendering is not available in this build."))?;
+            (definition, args.clone())
+        } else {
+            let names: Vec<&str> = definitions.iter().map(|a| a.name).collect();
+            let selected = args.get("action").and_then(Value::as_str);
+            let Some(definition) = definitions.iter().find(|a| Some(a.name) == selected) else {
+                return Err(self.input_error(vec![format!("action: action must be one of: {}", names.join(", "))], &format!("Valid actions: {}.", names.join(", "))));
+            };
+            let mut rest = args.clone();
+            rest.shift_remove("action");
+            (*definition, rest)
+        };
+        if definition.resolve_revision {
+            self.resolve_revision_input(&mut input)?;
+        }
+        let validated = validate(&definition.fields, &input).map_err(|issues| {
+            let hint = if tool == "underleaf_render" { format!("Fields: {}.", input::signature("", &definition.fields)) } else { format!("Fields for action {}: {} (name? = optional).", definition.name, input::signature(definition.name, &definition.fields)) };
+            self.input_error(issues, &hint)
+        })?;
+        (definition.run)(self, validated)
+    }
+
+    fn input_error(&self, issues: Vec<String>, hint: &str) -> AgentError {
+        let detail: String = issues.iter().take(6).cloned().collect::<Vec<_>>().join("; ").chars().take(800).collect();
+        let hint: String = hint.chars().take(600).collect();
+        AgentError::new("INVALID_INPUT", format!("The tool input does not match its schema{}. {hint}", if detail.is_empty() { String::new() } else { format!(" ({detail})") }))
+    }
+
+    /// Revisions as agents copy them: a 16-character digest, a bare digest string, or the document revision
+    /// "sha256:…". A short digest is resolved exactly, to the file's current digest or one version history keeps;
+    /// one that matches none passes through (the write is then refused as stale) and one that matches several
+    /// is refused. Never a near match.
+    fn resolve_revision_input(&self, input: &mut Map<String, Value>) -> Result<(), AgentError> {
+        let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str).map(String::from) else { return Ok(()) };
+        let Some(expected) = input.get("expectedRevision").cloned() else { return Ok(()) };
+        let expected = match &expected {
+            Value::String(text) => {
+                let text = text.trim();
+                if text.starts_with("sha256:") {
+                    json!({ "revision": text })
+                } else if is_hex(&text.to_lowercase()) {
+                    json!({ "fileDigest": text.to_lowercase() })
+                } else {
+                    expected.clone()
+                }
+            }
+            other => other.clone(),
+        };
+        let prefix = expected.get("fileDigest").and_then(Value::as_str).map(str::to_lowercase);
+        let Some(prefix) = prefix.filter(|p| is_hex(p) && p.len() != 64) else {
+            input.insert("expectedRevision".into(), expected);
+            return Ok(());
+        };
+        let mut resolved = expected.as_object().cloned().unwrap_or_default();
+        if let Ok(Some(snapshot)) = self.repository.read(&path) {
+            if snapshot.file_digest.starts_with(&prefix) {
+                resolved.insert("fileDigest".into(), snapshot.file_digest.into());
+                input.insert("expectedRevision".into(), Value::Object(resolved));
+                return Ok(());
+            }
+        }
+        let stored: Vec<String> = self.resolve(&path).ok().map(|file| stored_digests(&file).into_iter().filter(|d| d.starts_with(&prefix)).collect()).unwrap_or_default();
+        if stored.len() > 1 {
+            return Err(AgentError::new("INVALID_INPUT", format!("The tool input does not match its schema (expectedRevision: fileDigest {prefix} matches {} versions; pass the expectedRevision your last write or read returned.).", stored.len())));
+        }
+        resolved.insert("fileDigest".into(), stored.first().cloned().unwrap_or(prefix).into());
+        input.insert("expectedRevision".into(), Value::Object(resolved));
+        Ok(())
+    }
+
+    // --- shared document operations ---------------------------------------------------------
+
+    pub fn capture(&self, path: &str) -> Result<underleaf_service::repository::Snapshot, AgentError> {
+        self.repository.read(path)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", "The selected document does not exist."))
+    }
+
+    pub fn read(&self, request: &Value) -> Result<Value, AgentError> {
+        read_document(&self.repository, request)
+    }
+
+    pub fn check(&self, path: &str) -> Result<Value, AgentError> {
+        let snapshot = self.capture(path)?;
+        let content = Value::Array(snapshot.document.content.clone());
+        let publishing = Value::Object(snapshot.document.publishing.clone());
+        let diagnostics: Vec<Value> = check_document(&content, Some(&publishing)).iter().take(500).map(|d| d.to_json()).collect();
+        Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision, "diagnostics": diagnostics }))
+    }
+
+    /// Runs a write and adds `edited`: every block it changed, before and after, as compact Markdown,
+    /// and every setting it changed.
+    pub fn with_edit_report(&self, path: &str, write: impl FnOnce() -> Value) -> Value {
+        let before = self.capture(path).ok();
+        let result = write();
+        let succeeded = result.get("ok") == Some(&Value::Bool(true)) && result.get("applied") != Some(&Value::Bool(false));
+        let Some(before) = before.filter(|_| succeeded) else { return shape_write_result(result) };
+        let edited = self.capture(path).ok().and_then(|after| edit_report(&before.document, &after.document));
+        let mut shaped = shape_write_result(result);
+        if let (Some(edited), Some(map)) = (edited, shaped.as_object_mut()) {
+            map.insert("edited".into(), edited);
+        }
+        shaped
+    }
+
+    pub fn shape_read(&self, value: Value, compact: bool) -> Value {
+        if compact { shape_compact_read(value) } else { shape_write_result(value) }
+    }
+
+    pub fn capabilities_summary(&self) -> Value {
+        let manifest = assets::CAPABILITIES.as_object().cloned().unwrap_or_default();
+        let mut summary = Map::new();
+        for (key, value) in &manifest {
+            match key.as_str() {
+                "authoring" => {}
+                "operations" => {
+                    let operations: Vec<Value> = value
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|op| {
+                            let mut entry = Map::new();
+                            entry.insert("id".into(), op["id"].clone());
+                            entry.insert("description".into(), op["description"].clone());
+                            if op["destructive"] == true {
+                                entry.insert("destructive".into(), true.into());
+                            }
+                            Value::Object(entry)
+                        })
+                        .collect();
+                    summary.insert("operations".into(), Value::Array(operations));
+                }
+                _ => {
+                    summary.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        summary.insert("next".into(), "Write with insertMarkdown / replaceWithMarkdown / replaceText (underleaf://guide/academic lists every block). For one operation's exact input schema and example: underleaf_read action operation {operationId}.".into());
+        Value::Object(summary)
+    }
+
+    pub fn relative(&self, path: &Path) -> String {
+        path.strip_prefix(&self.root).unwrap_or(path).to_string_lossy().into_owned()
+    }
+}

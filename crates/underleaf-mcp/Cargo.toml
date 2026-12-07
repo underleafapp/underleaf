@@ -1,0 +1,34 @@
+[package]
+name = "underleaf-mcp"
+version = "0.0.0"
+description = "The Underleaf MCP server (stdio) over the Rust services, built on rmcp"
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "underleaf-mcp"
+path = "src/bin/underleaf-mcp.rs"
+
+[[bin]]
+name = "underleaf"
+path = "src/bin/underleaf.rs"
+
+[dependencies]
+rmcp = { version = "3", features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+underleaf-check = { path = "../underleaf-check" }
+underleaf-document = { path = "../underleaf-document" }
+underleaf-markdown = { path = "../underleaf-markdown" }
+underleaf-render = { path = "../underleaf-render" }
+time = { version = "0.3", features = ["formatting"] }
+underleaf-service = { path = "../underleaf-service" }
+underleaf-typst = { path = "../underleaf-typst" }
+underleaf-store = { path = "../underleaf-store" }
+
+[dev-dependencies]
+tempfile = "3"

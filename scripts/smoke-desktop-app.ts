@@ -1,42 +1,30 @@
 #!/usr/bin/env bun
-// Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches
-// it with a scratch library and the given engine (an `underleaf` executable),
-// and checks that the app starts the engine on its library and that the
-// engine serves the editor's home screen while the app keeps running. On
-// macOS and Linux the engine is started through a small wrapper that writes
-// down the address it serves. Linux needs a display (CI runs it under
-// xvfb-run) and WebKitGTK.
+// Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches it with a scratch
+// library, checks that it starts, makes its library and keeps running, then starts the
+// `underleaf-mcp` that ships beside it and checks it answers an MCP `initialize` over stdio.
+// Linux needs a display (CI runs it under xvfb-run) and WebKitGTK.
 //
-//   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app --engine ~/.underleaf/bin/underleaf
+//   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app
 import { spawn } from "node:child_process"
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
-const { values } = parseArgs({ options: { app: { type: "string" }, engine: { type: "string" }, timeout: { type: "string" } } })
-if (!values.app || !values.engine) throw new Error("Pass --app <Underleaf.app or Underleaf folder> and --engine <underleaf executable>.")
+const { values } = parseArgs({ options: { app: { type: "string" }, timeout: { type: "string" } } })
+if (!values.app) throw new Error("Pass --app <Underleaf.app or Underleaf folder>.")
 const bundle = path.resolve(values.app)
-const executable = process.platform === "darwin" ? path.join(bundle, "Contents", "MacOS", "Underleaf")
-  : path.join(bundle, process.platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
+const folder = process.platform === "darwin" ? path.join(bundle, "Contents", "MacOS") : bundle
+const executable = path.join(folder, process.platform === "darwin" ? "Underleaf" : process.platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
+const mcp = path.join(folder, process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp")
 const deadline = Date.now() + Number(values.timeout ?? 120_000)
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "underleaf-desktop-smoke-"))
-const engineLog = path.join(scratch, "engine.log")
-let engine = path.resolve(values.engine)
-if (process.platform !== "win32") {
-  // The wrapper keeps the engine's output flowing to the app and copies it to a file.
-  const wrapper = path.join(scratch, "engine.sh")
-  await writeFile(wrapper, `#!/bin/sh\n"${engine}" "$@" 2>&1 | tee -a "${engineLog}"\n`)
-  await chmod(wrapper, 0o755)
-  engine = wrapper
-}
 const userData = path.join(scratch, "user-data")
 let output = ""
 const child = spawn(executable, [], {
   env: {
     ...process.env,
-    UNDERLEAF_ENGINE: engine,
     UNDERLEAF_USER_DATA: userData,
     UNDERLEAF_CONFIG_DIR: path.join(scratch, "config"),
     UNDERLEAF_NO_AUTO_UPDATE: "1",
@@ -51,31 +39,35 @@ child.once("exit", (code) => { exited = code })
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 function check(): void {
-  if (exited !== undefined) throw new Error(`The app exited (${exited}) before the engine served.`)
-  if (Date.now() > deadline) throw new Error("Timed out waiting for the engine.")
+  if (exited !== undefined) throw new Error(`The app exited (${exited}) before it was up.`)
+  if (Date.now() > deadline) throw new Error("Timed out waiting for the app.")
+}
+
+/** Starts the MCP server and resolves its answer to `initialize`. */
+function initializeMcp(root: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const server = spawn(mcp, ["--root", root], { stdio: ["pipe", "pipe", "inherit"] })
+    let text = ""
+    const timer = setTimeout(() => { server.kill(); reject(new Error(`underleaf-mcp did not answer initialize: ${text}`)) }, 20_000)
+    server.stdout.on("data", (chunk: Buffer) => {
+      text += chunk.toString()
+      if (text.includes("\n")) { clearTimeout(timer); server.kill(); resolve(text) }
+    })
+    server.once("error", (error) => { clearTimeout(timer); reject(error) })
+    server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } })}\n`)
+  })
 }
 
 try {
-  // 1. The app makes its library and starts the engine on it.
+  // 1. The app makes its library.
   while (!(await stat(path.join(userData, "Documents")).catch(() => undefined))) { check(); await pause(500) }
-  if (process.platform === "win32") {
-    await pause(15_000)
-    check()
-    process.stdout.write("Desktop app OK: running with its library (win32)\n")
-  } else {
-    // 2. The engine serves the home screen.
-    let address: string | undefined
-    while (!address) {
-      check()
-      address = /http:\/\/(?:127\.0\.0\.1|localhost):\d+\/?\S*/.exec(await readFile(engineLog, "utf8").catch(() => ""))?.[0]
-      if (!address) await pause(500)
-    }
-    const page = await fetch(address).then((response) => response.text())
-    if (!page.includes("__UNDERLEAF_LOCAL__")) throw new Error(`${address} is not the editor's home screen.`)
-    await pause(3000)
-    check()
-    process.stdout.write(`Desktop app OK: engine at ${address} (${process.platform})\n`)
-  }
+  // 2. It keeps running with its window up.
+  await pause(process.platform === "win32" ? 15_000 : 5_000)
+  check()
+  // 3. The headless MCP server beside it answers.
+  const answer = await initializeMcp(path.join(userData, "Documents"))
+  if (!answer.includes('"serverInfo"')) throw new Error(`Unexpected MCP answer: ${answer}`)
+  process.stdout.write(`Desktop app OK: running, with its library and MCP server (${process.platform})\n`)
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n--- app output ---\n${output}\n`)
   process.exitCode = 1

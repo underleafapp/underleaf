@@ -1,0 +1,86 @@
+//! The MCP protocol side, on rmcp: tools, guide resources and instructions over stdio.
+
+use std::sync::Arc;
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
+    ServerCapabilities, ServerConfig,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
+use serde_json::{json, Value};
+
+use crate::assets;
+use crate::runtime::Runtime;
+
+#[derive(Clone)]
+pub struct UnderleafServer {
+    runtime: Arc<Runtime>,
+}
+
+impl UnderleafServer {
+    pub fn new(runtime: Arc<Runtime>) -> UnderleafServer {
+        UnderleafServer { runtime }
+    }
+}
+
+fn internal(message: impl Into<String>) -> McpError {
+    McpError::internal_error(message.into(), None)
+}
+
+fn from_json<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, McpError> {
+    serde_json::from_value(value).map_err(|e| internal(e.to_string()))
+}
+
+impl ServerHandler for UnderleafServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
+            .with_server_info(Implementation::new("underleaf", env!("CARGO_PKG_VERSION")))
+            .with_instructions(assets::server_instructions(&self.runtime.root.to_string_lossy()))
+    }
+
+    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
+        from_json(json!({ "tools": assets::TOOLS.clone() }))
+    }
+
+    async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
+        let runtime = self.runtime.clone();
+        let name = request.name.to_string();
+        let arguments = request.arguments.map(Value::Object).unwrap_or(Value::Null);
+        let output = tokio::task::spawn_blocking(move || runtime.call(&name, &arguments)).await.map_err(|e| internal(e.to_string()))?;
+        let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
+        if let Some(structured) = output.structured {
+            result["structuredContent"] = structured;
+        }
+        if output.is_error {
+            result["isError"] = true.into();
+        }
+        let result: CallToolResult = from_json(result)?;
+        Ok(result.into())
+    }
+
+    async fn list_resources(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
+        let resources: Vec<Value> = assets::RESOURCES
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|r| json!({ "uri": r["uri"], "name": r["name"], "title": r.get("title"), "description": r.get("description"), "mimeType": r.get("mimeType") }))
+            .collect();
+        from_json(json!({ "resources": resources }))
+    }
+
+    async fn read_resource(&self, request: ReadResourceRequestParams, _context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
+        let found = assets::RESOURCES.as_array().into_iter().flatten().find(|r| r["uri"] == request.uri.as_str());
+        let Some(resource) = found else { return Err(McpError::resource_not_found(format!("Unknown resource {}", request.uri), None)) };
+        let result: ReadResourceResult = from_json(json!({ "contents": resource["contents"] }))?;
+        Ok(result.into())
+    }
+}
+
+/// Runs the MCP server on stdin and stdout until the client disconnects.
+pub async fn serve_stdio(root: impl Into<std::path::PathBuf>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let runtime = Arc::new(Runtime::new(root));
+    let service = UnderleafServer::new(runtime).serve(rmcp::transport::stdio()).await?;
+    service.waiting().await?;
+    Ok(())
+}

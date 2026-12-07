@@ -1,4 +1,6 @@
 import { getApiUrl } from "@/lib/api-url"
+import { desktopApp } from "@/lib/desktop-app"
+import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { isBrowserEditor, isLocalMode } from "@/lib/product-mode"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
@@ -282,6 +284,18 @@ export async function uploadBlob(
   if (isBrowserEditor()) return inlineUpload(key, file, options)
 
   const processed = await compressBeforeUpload(file, options)
+  // In the desktop app the image is stored beside the document by the app itself.
+  const desktop = desktopApp()?.editor
+  const documentPath = options.draftId ? desktopPaths.get(options.draftId) : undefined
+  if (desktop && documentPath) {
+    try {
+      const result = await desktop.upload(documentPath, key, processed.type || "application/octet-stream", await processed.arrayBuffer())
+      options.onProgress?.(100)
+      return result
+    } catch (err) {
+      throw new UploadError(typeof err === "string" ? err : err instanceof Error ? err.message : "The image could not be added", undefined, err)
+    }
+  }
   const headers = buildHeaders(options.type, processed, options.draftId)
   const url = getApiUrl(`/api/uploads/${key}`)
 

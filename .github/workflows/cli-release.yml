@@ -104,18 +104,18 @@ jobs:
           name: ${{ matrix.package }}
           path: binaries/${{ matrix.package }}/${{ matrix.exe }}
           if-no-files-found: error
-      # The desktop app carries this engine inside it (macOS: ad-hoc signed).
+      # The desktop app is one Rust program with the pages embedded (macOS: ad-hoc signed).
       - name: Build the desktop app
         shell: bash
-        run: bun scripts/build-desktop-app.ts --engine "binaries/${{ matrix.package }}/${{ matrix.exe }}" --version ${{ needs.version.outputs.version }} --out desktop
-      - name: Launch the desktop app against the engine just built
+        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+      - name: Launch the desktop app
         shell: bash
         run: |
           app=desktop/Underleaf
           if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
           launcher=""
           if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
-          $launcher bun scripts/smoke-desktop-app.ts --app "$app" --engine "binaries/${{ matrix.package }}/${{ matrix.exe }}"
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app"
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.package }}

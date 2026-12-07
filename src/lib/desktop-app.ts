@@ -6,6 +6,24 @@
  * moves the window as a title bar would (`app-region` in `index.css`). Windows
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
+/** A document as the app reads it from its file. */
+export interface EditorDocument {
+  id: string
+  createdAt: string
+  title: string
+  content: unknown[]
+  publishing: Record<string, unknown>
+  variables: Array<{ key: string; value: string }>
+}
+
+export interface EditorSaveResult {
+  fileDigest: string
+  /** The file's content with the editor's changes merged in, when the file had changed meanwhile. */
+  merged: EditorDocument | null
+  keptEditorBlocks: string[]
+  written: boolean
+}
+
 export interface DesktopApp {
   version: number
   platform?: string
@@ -22,6 +40,47 @@ export interface DesktopApp {
     pdf(document: string): Promise<ArrayBuffer>
     png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
     pageCount(): Promise<number>
+  }
+  /** The open document: the app reads, saves and watches the file (the Tauri app). */
+  editor?: {
+    open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
+    save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
+    close(path: string): Promise<void>
+    /** The file's version history, newest first: a page older than `before`. */
+    versions(path: string, before?: string, limit?: number): Promise<unknown>
+    version(path: string, version: number): Promise<unknown>
+    checkpoint(path: string, label: string): Promise<void>
+    /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
+    upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
+    /** Called when the file changes outside the editor; returns the unsubscribe. */
+    onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
+  }
+  /** The library of documents: the app reads and writes the folder itself (the Tauri app). */
+  library?: {
+    list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
+    preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
+    templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+    create(title: string, template?: string): Promise<{ path: string; url: string }>
+    open(path: string): Promise<{ url: string }>
+    rename(path: string, title: string): Promise<{ title: string; path?: string }>
+    duplicate(path: string): Promise<{ path: string }>
+    trash(path: string): Promise<{ trashed: boolean }>
+    restore(path: string): Promise<{ restored: boolean }>
+    delete(path: string): Promise<{ deleted: boolean }>
+    import(bytes: Uint8Array): Promise<{ path: string; url: string }>
+    /** Saves the document as .uleaf where the person chooses; false when they cancel. */
+    export(path: string): Promise<boolean>
+  }
+  /** The Agent panel and inline AI: the app runs Claude, Codex or Antigravity itself (the Tauri app). */
+  agents?: {
+    list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
+    /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */
+    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
+    cancel(sessionId: string): Promise<void>
+    setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
+    cancelSetup(agent: string): Promise<void>
+    /** Rejects with a JSON string `{ status, error }`. */
+    inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
   }
   /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
   mcp?: {

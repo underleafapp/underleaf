@@ -55,3 +55,34 @@ comes back, `yrs` is the library.
 Until step 7 the TypeScript engine stays the one that writes files, so there
 is never a second writer. The Rust crates are exercised by tests and by the
 CLI, then switched in.
+
+## Status
+
+- Step 1, started: `crates/underleaf-document` has canonical JSON and digest (checked against the TypeScript digest), structural validation, title sync, and the operations `insertNodes`, `replaceNode`, `removeNodes`, `moveNodes`, `setTitle`, `setPublishing`, `setVariables`, `replaceDocumentState`. `tests/goldens.json` is recorded from the TypeScript engine (`bun crates/underleaf-document/tests/gen-goldens.ts`) and the Rust test replays it: results, digests, error messages and failed indexes match. Still to do in this crate: nested-element operations (`replaceElement`, `removeElements`, `setText`, `setTextMarks`, `setElementProperties`, links, tables), block-specific data validation (drawing, mermaid, chart, plot, theorem, entry, bibliography, cite, ref), BibTeX, theme and style checks, numbering.
+
+
+### Status (2026-12-07)
+
+Steps 1 to 6 are done and checked against fixtures recorded from the TypeScript
+engine (`crates/*/tests/gen-*.ts` write JSON, the Rust tests replay it byte for
+byte; the generators import `packages/*`, so regenerate them from a checkout
+that still has those packages). The desktop app is self-contained: pages are
+embedded and served from the `underleaf` URI scheme, every engine call is a
+Tauri command, and no CLI or server process is started. It was run in a real
+window (launcher, onboarding, create, type and autosave with history, outside
+edits shown live, images, versions, agents, inline AI, MCP status).
+
+Also ported since the first slices: chart, function-plot and freehand-drawing
+SVGs (`underleaf-render`: `charts`, `plot`, `expression`, `drawing`, drawn into
+every print), the format-spec check (`document_check_against`,
+`underleaf-mcp/src/format_spec.rs`), and a command line (`underleaf mcp serve |
+tool | read | check | render`, binary `underleaf` from the `underleaf-mcp`
+crate; it is not bundled inside the app because the app executable is `Underleaf`
+and macOS and Windows ignore case).
+
+Not ported, on purpose or still open:
+
+- Import of Word, HTML and PDF files (`underleaf_import`, the MCP `import_*` reads). They rely on Mammoth, a DOM and PDF.js; the tool is no longer offered. Agents create a document and write Markdown with `underleaf_document create {markdown}` or `insertMarkdown`.
+- Mermaid theming (diagrams take the renderer's own look), downloading `http` images, HEIC conversion off macOS.
+- Step 7, removal of the Bun engine: `packages/{cli,runtime-node,mcp-server,application-core,live-room}`, `src/features/live` and the npm release path stay until the release channel is settled. The app does not use them. The npm `underleaf` package, the install scripts and the app's updater (which reads the version from npm) all assume the TypeScript CLI.
+- Verification on a Mac.

@@ -1,7 +1,12 @@
 //! Documents come in as .uleaf files (Finder, the Dock icon, a file manager,
-//! File > Import) and are copied into the app's library by the engine.
+//! File > Import) and are copied into the app's library.
 
 use std::path::Path;
+
+use underleaf_editor::library::Library;
+
+use crate::locations::library_dir;
+use crate::pages;
 
 pub const DOCUMENT_EXTENSIONS: [&str; 2] = ["uleaf", "underleaf"];
 
@@ -24,34 +29,25 @@ pub fn http() -> ureq::Agent {
         .into()
 }
 
+fn library() -> Result<Library, String> {
+    library_dir().map(Library::new).map_err(|e| e.to_string())
+}
+
 /// Adds a copy of a .uleaf file to the library; returns the editor URL to open.
-pub fn import_document(engine_url: &str, file: &Path) -> Result<String, String> {
+pub fn import_document(file: &Path) -> Result<String, String> {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let data = std::fs::read(file).map_err(|_| format!("{name} could not be read."))?;
-    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
-    let endpoint = base.join("api/local/import").map_err(|e| e.to_string())?;
-    let mut response = http()
-        .post(endpoint.as_str())
-        .header("Content-Type", "application/octet-stream")
-        // The engine only accepts writes from its own pages; the app speaks for them.
-        .header("Origin", engine_url.trim_end_matches('/'))
-        .send(&data[..])
-        .map_err(|e| e.to_string())?;
-    let status = response.status().as_u16();
-    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
-    match (status, body.get("url").and_then(|u| u.as_str())) {
-        (201, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
-        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not read this file.").to_string()),
-    }
+    let library = library()?;
+    let path = library.import(&data)?;
+    Ok(pages::document_url(&library.absolute(&path)?))
 }
 
 /// The library's newest documents (path, title), for File > Open Recent.
-pub fn recent_documents(engine_url: &str, limit: usize) -> Vec<(String, String)> {
-    let Ok(base) = url::Url::parse(engine_url) else { return Vec::new() };
-    let Ok(endpoint) = base.join("api/local/files") else { return Vec::new() };
-    let Ok(mut response) = http().get(endpoint.as_str()).header("Origin", engine_url.trim_end_matches('/')).call() else { return Vec::new() };
-    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
-    body.get("files")
+pub fn recent_documents(limit: usize) -> Vec<(String, String)> {
+    let Ok(library) = library() else { return Vec::new() };
+    library
+        .list(&[], false)
+        .get("files")
         .and_then(|f| f.as_array())
         .map(|files| {
             files
@@ -64,37 +60,16 @@ pub fn recent_documents(engine_url: &str, limit: usize) -> Vec<(String, String)>
 }
 
 /// Opens a library document; returns the editor URL.
-pub fn open_library_document(engine_url: &str, path: &str) -> Result<String, String> {
-    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
-    let endpoint = base.join("api/local/open").map_err(|e| e.to_string())?;
-    let mut response = http()
-        .post(endpoint.as_str())
-        .header("Origin", engine_url.trim_end_matches('/'))
-        .send_json(serde_json::json!({ "path": path }))
-        .map_err(|e| e.to_string())?;
-    let status = response.status().as_u16();
-    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
-    match (status, body.get("url").and_then(|u| u.as_str())) {
-        (200, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
-        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not open this document.").to_string()),
-    }
+pub fn open_library_document(path: &str) -> Result<String, String> {
+    let library = library()?;
+    Ok(pages::document_url(&library.absolute(path)?))
 }
 
 /// Makes a blank document in the library; returns the editor URL to open.
-pub fn create_library_document(engine_url: &str, title: &str) -> Result<String, String> {
-    let base = url::Url::parse(engine_url).map_err(|e| e.to_string())?;
-    let endpoint = base.join("api/local/files").map_err(|e| e.to_string())?;
-    let mut response = http()
-        .post(endpoint.as_str())
-        .header("Origin", engine_url.trim_end_matches('/'))
-        .send_json(serde_json::json!({ "title": title }))
-        .map_err(|e| e.to_string())?;
-    let status = response.status().as_u16();
-    let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
-    match (status, body.get("url").and_then(|u| u.as_str())) {
-        (200 | 201, Some(url)) => base.join(url).map(|u| u.to_string()).map_err(|e| e.to_string()),
-        _ => Err(body.get("error").and_then(|e| e.as_str()).unwrap_or("Underleaf could not make a document.").to_string()),
-    }
+pub fn create_library_document(title: &str) -> Result<String, String> {
+    let library = library()?;
+    let path = library.create(title, None)?;
+    Ok(pages::document_url(&library.absolute(&path)?))
 }
 
 #[cfg(test)]
