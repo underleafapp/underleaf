@@ -9,6 +9,10 @@ license.workspace = true
 name = "underleaf-mcp"
 path = "src/bin/underleaf-mcp.rs"
 
+[[bin]]
+name = "underleaf"
+path = "src/bin/underleaf.rs"
+
 [dependencies]
 rmcp = { version = "3", features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
