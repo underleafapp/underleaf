@@ -454,7 +454,7 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
         "callout" => callout_markdown(node, id).and_then(plain),
         "column_group" => columns_markdown(node, id).and_then(plain),
         "bibliography" => bibliography_markdown(node, id?).and_then(plain),
-        "barchart" | "plot" | "drawing" | "mermaid" | "entry" => crate::visual::visual_block_markdown(node, id?).and_then(plain),
+        "barchart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry" => crate::visual::visual_block_markdown(node, id?).and_then(plain),
         _ => None,
     }
 }

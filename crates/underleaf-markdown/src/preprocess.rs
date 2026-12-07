@@ -49,7 +49,7 @@ static MATH_FENCE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^ {{0,3}}\$\$
 static MATH_ONE_LINE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^ {{0,3}}\$\$([^$]+)\$\$[ \t]*(?:\{{#({ID})\}}[ \t]*)?$")));
 static SOLE_IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}!\[.*\]\(.*\)$").unwrap());
 static FENCE_OPENER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$").unwrap());
-static CAPTURED_LANGUAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(underleaf|bibtex|chart|plot|drawing|mermaid|entry)").unwrap());
+static CAPTURED_LANGUAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(underleaf|bibtex|chart|plot|drawing|mermaid|terminal|entry)").unwrap());
 pub static FENCE_INFO_ID: LazyLock<Regex> = LazyLock::new(|| re(format!(r"\{{#({ID})\}}")));
 /// Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`.
 pub static PANDOC_INFO_ATTRIBUTES: LazyLock<Regex> = LazyLock::new(|| re(format!(r"\{{#({ID})[ \t]+([^{{}}]*)\}}")));
@@ -61,7 +61,7 @@ static JSON_ID_FIELD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""id"\s*:"
 
 /// A chart or drawing fence may name itself with an "id" field in its JSON.
 fn json_body_id(kind: &str, body: &str) -> Option<String> {
-    if kind == "mermaid" || !JSON_ID_FIELD.is_match(body) {
+    if kind == "mermaid" || kind == "terminal" || !JSON_ID_FIELD.is_match(body) {
         return None;
     }
     let value: Value = serde_json::from_str(body).ok()?;
@@ -240,7 +240,7 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
                     end += 1;
                 }
                 if let Some((kind, rest)) = captured {
-                    let visual = matches!(kind.as_str(), "chart" | "plot" | "drawing" | "mermaid" | "entry");
+                    let visual = matches!(kind.as_str(), "chart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry");
                     let written = match &closing_id {
                         Some(id) if !FENCE_INFO_ID.is_match(&rest) => format!("{{#{id}}} {rest}"),
                         _ => rest.clone(),

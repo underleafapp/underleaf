@@ -6,6 +6,7 @@ mod agents;
 mod documents;
 mod editor;
 mod locations;
+mod marketplace;
 mod pages;
 mod library;
 mod mcp;

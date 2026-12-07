@@ -44,14 +44,14 @@ pub async fn library_preview(path: String) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn library_templates() -> Result<Value, String> {
-    blocking(|| Ok(library()?.templates())).await
+    blocking(|| Ok(library()?.templates_with(&crate::marketplace::catalog()))).await
 }
 
 #[tauri::command]
 pub async fn library_create(title: String, template: Option<String>) -> Result<Value, String> {
     blocking(move || {
         let library = library()?;
-        let path = library.create(&title.chars().take(200).collect::<String>(), template.as_deref())?;
+        let path = library.create_with(&title.chars().take(200).collect::<String>(), template.as_deref(), &crate::marketplace::known_catalog())?;
         Ok(json!({ "path": path, "url": editor_url(&library.absolute(&path)?) }))
     })
     .await

@@ -34,7 +34,7 @@ export interface LayoutResult {
 type LayoutListener = (result: LayoutResult) => void
 
 const MEDIA_TYPES = new Set(["img", "mermaid", "drawing"])
-const CHART_TYPES = new Set(["barchart", "plot"])
+const CHART_TYPES = new Set(["barchart", "plot", "terminal"])
 
 /** The key an image node's bytes are sent under. */
 const imageKey = (id: string) => `ul-img:${id}`

@@ -38,6 +38,7 @@
     "./chart-svg": "./src/chart-svg.ts",
     "./typst-figures": "./src/typst-figures.ts",
     "./function-plot-svg": "./src/function-plot-svg.ts",
+    "./terminal-svg": "./src/terminal-svg.ts",
     "./mermaid-svg": "./src/mermaid-svg.ts",
     "./drawing": "./src/drawing.ts",
     "./image-settings": "./src/image-settings.ts",

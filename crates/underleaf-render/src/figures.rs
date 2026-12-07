@@ -40,6 +40,9 @@ pub fn collect(content: &[Value], publishing: &Map<String, Value>) -> HashMap<St
         if kind == "plot" {
             figures.insert(id.to_string(), crate::plot::render_plot_svg(map, &chart_theme, resolved.body_family).svg);
         }
+        if kind == "terminal" {
+            figures.insert(id.to_string(), crate::terminal::render_terminal_svg(map).svg);
+        }
         if kind == "mermaid" {
             if let Some(source) = map.get("source").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
                 if let Ok(svg) = mermaid_rs_renderer::render_strict(source, mermaid_rs_renderer::RenderOptions::modern()) {

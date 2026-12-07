@@ -1258,7 +1258,7 @@
         {
           "code": "markdown-div-unknown",
           "severity": "error",
-          "message": "Line 1: \"::: {.nonsense}\" is not an Underleaf block (.nonsense), so it prints as literal text. Divs are theorem, lemma, proposition, corollary, definition, remark, example, proof, callout, columns, column, figure; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid or ```drawing fences."
+          "message": "Line 1: \"::: {.nonsense}\" is not an Underleaf block (.nonsense), so it prints as literal text. Divs are theorem, lemma, proposition, corollary, definition, remark, example, proof, callout, columns, column, figure; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences."
         }
       ],
       "bibtexImports": [],

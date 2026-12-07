@@ -249,6 +249,13 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
             "theme" => Some(Field::Known(|v| enum_of(v, &["default", "neutral", "forest", "dark"]))),
             _ => media_field(field, &["source", "caption", "width", "align"]),
         },
+        "terminal" => match field {
+            "source" => Some(Field::Known(|v| v.as_str().is_some_and(|s| utf16_len(s) <= 100_000))),
+            "title" => Some(Field::Known(|v| v.as_str().is_some_and(|s| utf16_len(s) <= 200))),
+            "theme" => Some(Field::Known(|v| enum_of(v, &["dark", "light"]))),
+            "chrome" => Some(Field::Known(|v| enum_of(v, &["mac", "plain", "none"]))),
+            _ => media_field(field, &["caption", "width", "align"]),
+        },
         "column" => (field == "width").then_some(Field::Known(width)),
         "date" => (field == "date").then_some(Field::Known(|v| v.as_str().is_some_and(is_iso_date))),
         "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" => (field == "identifier").then_some(Field::Known(short)),
@@ -310,7 +317,7 @@ fn is_iso_date(s: &str) -> bool {
 }
 
 fn editable(node_type: &str) -> bool {
-    matches!(node_type, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "li" | "lic" | "a" | "table" | "tr" | "table_row" | "td" | "th" | "table_cell" | "table_header_cell" | "hr" | "code_block" | "code_syntax" | "equation" | "inline_equation" | "callout" | "img" | "file" | "mermaid" | "drawing" | "barchart" | "plot" | "column" | "date" | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "ref" | "cite" | "theorem" | "entry" | "bibliography")
+    matches!(node_type, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "li" | "lic" | "a" | "table" | "tr" | "table_row" | "td" | "th" | "table_cell" | "table_header_cell" | "hr" | "code_block" | "code_syntax" | "equation" | "inline_equation" | "callout" | "img" | "file" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "column" | "date" | "footnoteDefinition" | "footnoteReference" | "footnoteInput" | "footnote" | "ref" | "cite" | "theorem" | "entry" | "bibliography")
 }
 
 fn rows(table: &Value) -> Option<Vec<&Value>> {
