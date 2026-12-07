@@ -71,6 +71,7 @@
             "drawing",
             "barchart",
             "plot",
+            "terminal",
             "toggle",
             "column_group",
             "column",
@@ -548,6 +549,7 @@
            "drawing",
            "barchart",
            "plot",
+           "terminal",
            "toggle",
            "column_group",
            "column",
@@ -2078,6 +2080,10 @@
     "use": "Diagrams with automatic layout (flowchart, sequence, state, ER, Gantt) in a ```mermaid fence."
    },
    {
+    "type": "terminal",
+    "use": "Program and command output as a terminal screenshot, in a ```terminal fence holding the raw text (ANSI colors kept). Use it for what a command printed; never a made-up image. Lines starting \"$ \" are commands. Attributes: title=\"…\" theme=\"dark|light\" chrome=\"mac|plain|none\" caption=\"…\". A numbered figure when captioned or referenced."
+   },
+   {
     "type": "code_block",
     "use": "Source listings."
    },
@@ -2145,7 +2151,7 @@
    "The cover `logo` is a PNG, JPEG, WebP, GIF or SVG base64 data URL, drawn above the title. Checks report an affiliation index out of range (error) and keywords without an abstract (info).",
    "Write sections as Underleaf Markdown with insertMarkdown / replaceWithMarkdown (read them back with document_read format compact); the grammar is in underleaf://guide/academic.",
    "Never write numbers for figures, tables, equations, sections or citations by hand; use ref and cite so numbering stays correct.",
-   "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart, plot), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+   "Ref targets are node IDs. Only headings, equations, figures (img, mermaid, drawing, barchart, plot, terminal), tables and numbered theorem-like blocks (not proofs) can be referenced.",
    "Every operation result lists broken refs, unknown citation keys, equations that will not convert and avoided blocks in diagnostics; `document_check` (MCP) / `underleaf check` (CLI) returns the same list without writing. Fix those before rendering.",
    "After rendering, diagnostics with a layout-overflow-* code or severity error identify the block to fix; info diagnostics (such as block-avoid) are guidance, and a list with no errors or warnings means the layout is sound.",
    "Design: you write structure, the theme sets the look. Hand styling (colors, fonts, sizes, line spacing, chart hex colors, Mermaid themes) and blank-paragraph spacers are dropped from agent writes; change the look with updatePublishing `style`. Fix design-* warnings on blocks you wrote. Full rules: underleaf://guide/academic, Design."

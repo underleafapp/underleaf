@@ -91,6 +91,18 @@ pub fn mermaid_node() -> S {
     ])
 }
 
+pub fn terminal_node() -> S {
+    object(vec![
+        ("source", S::Str { min: None, max: Some(100_000), pattern: None }, false),
+        ("title", string_max(200), true),
+        ("theme", S::Enum(&["dark", "light"]), true),
+        ("chrome", S::Enum(&["mac", "plain", "none"]), true),
+        ("caption", string(), true),
+        ("width", S::Union(vec![S::Num { min: None, exclusive_min: Some(0.0), max: None }, trimmed(1, 128)]), true),
+        ("align", S::Enum(&["center", "left", "right", "justify", "start", "end"]), true),
+    ])
+}
+
 fn coord() -> S {
     S::Num { min: Some(-50.0), exclusive_min: None, max: Some(200.0) }
 }
@@ -167,6 +179,7 @@ pub fn node_data_issue(node: &Value) -> Option<Issue> {
     let kind = node.get("type")?.as_str()?;
     let schema = match kind {
         "mermaid" => mermaid_node(),
+        "terminal" => terminal_node(),
         "drawing" => drawing_node(),
         "barchart" => barchart_node(),
         "plot" => plot_node(),

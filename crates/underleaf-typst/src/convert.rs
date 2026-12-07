@@ -780,7 +780,7 @@ impl<'a> Converter<'a> {
                 write!(self.out, "#outline(title: {}, depth: 3)\n\n", lit(title)).ok();
             }
             "img" => self.image(node),
-            "mermaid" | "drawing" | "barchart" | "plot" => self.figure_svg(node),
+            "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => self.figure_svg(node),
             "video" | "audio" | "file" | "media_embed" => {
                 let url = str_of(node, "url").unwrap_or("");
                 let name = str_of(node, "name").or_else(|| str_of(node, "caption")).unwrap_or(url);
@@ -1019,12 +1019,13 @@ impl<'a> Converter<'a> {
             let sized = width(node.get("width"));
             // An unsized diagram keeps its natural size (a 16 px diagram font reads near body size) and
             // is capped to the text width and to a share of the page, so a tall one never fills a page.
-            let natural = if sized.is_none() && ext == "svg" && node_type(node) == "mermaid" { svg_natural_size(&self.resources.figures[id]) } else { None };
+            let natural = if sized.is_none() && ext == "svg" && matches!(node_type(node), "mermaid" | "terminal") { svg_natural_size(&self.resources.figures[id]) } else { None };
             if let Some((nw, nh)) = natural {
+                // A terminal prints at its own size (13.3 px text is 10 pt) and may run taller.
+                let (shrink, max_h) = if node_type(node) == "terminal" { ("1", "20cm") } else { ("0.9", "10.5cm") };
                 let body = format!(
-                    "layout(size => {{ let w = calc.min(size.width, {nw:.1}pt * 0.75 * 0.9, {max_h} * {nw:.1} / {nh:.1}); image({}, width: w, fit: \"contain\") }})",
+                    "layout(size => {{ let w = calc.min(size.width, {nw:.1}pt * 0.75 * {shrink}, {max_h} * {nw:.1} / {nh:.1}); image({}, width: w, fit: \"contain\") }})",
                     lit(&path),
-                    max_h = "10.5cm",
                 );
                 self.figure(node, &body);
                 return;
@@ -1037,6 +1038,7 @@ impl<'a> Converter<'a> {
             "mermaid" => "diagram",
             "drawing" => "drawing",
             "plot" => "graph",
+            "terminal" => "terminal",
             _ => "chart",
         };
         self.diag("figure-not-rendered", format!("This {what} was not rendered."), Some(node));
@@ -1151,7 +1153,7 @@ impl<'a> Converter<'a> {
             if let Some(id) = str_of(node, "id") {
                 let kind = match t {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
-                    "img" | "mermaid" | "drawing" | "barchart" | "plot" | "table" => Some("figure"),
+                    "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                     "equation" if self.equation_numbering => Some("equation"),
                     _ => None,
                 };

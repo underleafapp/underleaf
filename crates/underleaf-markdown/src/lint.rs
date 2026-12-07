@@ -120,7 +120,7 @@ pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
                 let written = format!("\"::: {{{}}}\"", div[2].trim().chars().take(60).collect::<String>());
                 diagnostics.push(match name.as_deref().filter(|n| classes.contains(n)) {
                     Some(name) => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has attributes .{name} does not take (theorems take #id and title=\"…\"; callouts variant, icon and title; columns nothing; a column width=\"50%\"), so it prints as literal text.", index + 1)),
-                    None => Diagnostic::new("markdown-div-unknown", "error", format!("Line {}: {written} is not an Underleaf block{}, so it prints as literal text. Divs are {}; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid or ```drawing fences.", index + 1, name.map(|n| format!(" (.{n})")).unwrap_or_default(), classes.join(", "))),
+                    None => Diagnostic::new("markdown-div-unknown", "error", format!("Line {}: {written} is not an Underleaf block{}, so it prints as literal text. Divs are {}; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences.", index + 1, name.map(|n| format!(" (.{n})")).unwrap_or_default(), classes.join(", "))),
                 });
             }
         }

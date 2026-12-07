@@ -36,6 +36,7 @@ export {
   CaretRightIcon as ChevronRight,
   CaretRightIcon as ChevronRightIcon,
   CircleIcon,
+  TerminalWindow as TerminalSquare,
   CodeIcon as Code2,
   CodeIcon as Code2Icon,
   ColumnsIcon as Columns3Icon,

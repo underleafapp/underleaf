@@ -2,6 +2,7 @@ import { resolveTheme } from "@underleaf/document-core/theme"
 import { normalizeChartData } from "./chart-model"
 import { chartHasData, chartThemeOf, renderChartSvg } from "./chart-svg"
 import { renderPlotSvg } from "./function-plot-svg"
+import { renderTerminalSvg } from "./terminal-svg"
 import { DEFAULT_FONT_FAMILY, resolveFontFamily } from "./fonts"
 
 /**
@@ -20,6 +21,7 @@ export function chartFigures(content: readonly unknown[], publishing: Parameters
     const node = value as Record<string, unknown>
     if (typeof node.id === "string") {
       if (node.type === "barchart" && chartHasData(normalizeChartData(node))) figures[node.id] = renderChartSvg(node, look).svg
+      if (node.type === "terminal") figures[node.id] = renderTerminalSvg(node).svg
       if (node.type === "plot") figures[node.id] = renderPlotSvg(node, look).svg
     }
     if (Array.isArray(node.children)) visit(node.children)

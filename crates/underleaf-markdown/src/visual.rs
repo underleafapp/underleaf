@@ -69,13 +69,14 @@ pub fn visual_block_markdown(node: &Json, id: &str) -> Option<String> {
             ordered.extend(rest);
             Some(fence("entry", id, &pretty_fields(&ordered), ""))
         }
-        "mermaid" => {
+        "mermaid" | "terminal" => {
+            let kind = node.get("type")?.as_str()?;
             let source = node.get("source")?.as_str()?;
             let attributes: String = fields_of(node, &["source"]).iter().map(|(k, v)| format!(" {k}={}", stringify(v))).collect();
             if attributes.contains(['\n', '\r']) {
                 return None;
             }
-            Some(fence("mermaid", id, source, &attributes))
+            Some(fence(kind, id, source, &attributes))
         }
         _ => None,
     }

@@ -15,7 +15,7 @@ use crate::assets;
 const DEFAULT_BODY_FONT_ID: &str = "latin-modern-roman";
 const LINE_HEIGHT_BASE: f64 = 0.8;
 const DEFAULT_LINE_SPACING: f64 = 0.65;
-const FIGURE_TYPES: [&str; 5] = ["img", "mermaid", "drawing", "barchart", "plot"];
+const FIGURE_TYPES: [&str; 6] = ["img", "mermaid", "drawing", "barchart", "plot", "terminal"];
 
 // --- the spec contract -------------------------------------------------------------------
 

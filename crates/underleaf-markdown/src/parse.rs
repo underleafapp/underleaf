@@ -79,7 +79,7 @@ const MAX_ID_LENGTH: usize = 256;
 const OPAQUE_TYPES: [&str; 4] = ["code_block", "code_line", "inline_equation", "equation"];
 const KNOWN_TYPES: &[&str] = &[
     "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "code_block", "code_line", "table", "tr", "td", "th", "img", "hr", "equation", "inline_equation", "a", "callout", "theorem", "column_group", "column", "toc", "pagebreak", "barchart",
-    "plot", "drawing", "mermaid", "entry", "bibliography", "cite", "ref", "footnoteDefinition", "footnoteReference", "date", "mention", "li", "lic", "file", "audio", "video", "media_embed", "toggle", "code_syntax", "footnote", "footnoteInput",
+    "plot", "drawing", "mermaid", "terminal", "entry", "bibliography", "cite", "ref", "footnoteDefinition", "footnoteReference", "date", "mention", "li", "lic", "file", "audio", "video", "media_embed", "toggle", "code_syntax", "footnote", "footnoteInput",
 ];
 
 fn has_sentinel(text: &str) -> bool {
@@ -546,7 +546,7 @@ fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, contex
                         entries[index].diagnostics.append(&mut bibliography.pending);
                     }
                 }
-                "chart" | "plot" | "drawing" | "mermaid" | "entry" => {
+                "chart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry" => {
                     let parsed = parse_visual_fence(&fence.kind, fence);
                     entries.push(Entry { node: parsed.node, id: parsed.id, diagnostics: parsed.diagnostics, drop: false });
                 }

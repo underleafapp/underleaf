@@ -21,6 +21,7 @@ import {
   ListOrdered,
   Minus,
   PenTool,
+  TerminalSquare,
   PilcrowIcon,
   Quote,
   RadicalIcon,
@@ -166,6 +167,12 @@ const itemSets: SlashItemSet[] = [
         keywords: ['graph', 'plot', 'function', 'curve', 'math'],
         label: 'Graph',
         value: 'plot',
+      },
+      {
+        icon: <TerminalSquare className="size-4" />,
+        keywords: ['terminal', 'console', 'shell', 'command', 'output', 'cli', 'screenshot'],
+        label: 'Terminal output',
+        value: 'terminal',
       },
       {
         icon: <PenTool className="size-4" />,
@@ -333,7 +340,7 @@ const slashFilter = (
 export function isTopLevelOnlyBlock(value: string): boolean {
   return (
     value === KEYS.table || value === KEYS.codeBlock || value === KEYS.toc ||
-    value === 'mermaid' || value === 'barchart' || value === 'plot' || value === 'drawing' ||
+    value === 'mermaid' || value === 'barchart' || value === 'plot' || value === 'drawing' || value === 'terminal' ||
     value === 'bibliography' || value === 'action_three_columns' || value === 'pagebreak' ||
     value.startsWith('entry:')
   );

@@ -33,6 +33,7 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "custom:drawing" },
   { id: "custom:barchart" },
   { id: "custom:plot" },
+  { id: "custom:terminal" },
   { id: "basic-marks" },
   { id: "font" },
   { id: "list" },

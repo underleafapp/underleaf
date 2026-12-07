@@ -1,4 +1,4 @@
-import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA, NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS, PLOT_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
+import { BARCHART_NODE_DATA_SCHEMA, MERMAID_NODE_DATA_SCHEMA, NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS, PLOT_NODE_DATA_SCHEMA, TERMINAL_NODE_DATA_SCHEMA } from "@underleaf/document-core/schema"
 import { ENTRY_NODE_DATA_SCHEMA } from "@underleaf/document-core/entry"
 import { compileExpression } from "@underleaf/document-core/function-expression"
 import { DRAWING_SHAPES_SCHEMA, drawingShapeIssues, isShapeStroke, withCompiledShapes } from "@underleaf/document-core/drawing-shapes"
@@ -15,7 +15,7 @@ import { fitShapesToGrid, graphAsFlowchart } from "./drawing-leniency"
  * with hand-drawn ink, say) falls back to an `underleaf` fence.
  */
 
-export type VisualFenceKind = "chart" | "plot" | "drawing" | "mermaid" | "entry"
+export type VisualFenceKind = "chart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry"
 
 interface Diagnostic { code: string; severity: "error" | "warning" | "info"; message: string }
 
@@ -65,12 +65,13 @@ export function visualBlockMarkdown(node: Json, id: string): string | null {
       const { kind, ...rest } = fieldsOf(node)
       return fence("entry", id, prettyFields({ kind, ...rest }))
     }
-    case "mermaid": {
+    case "mermaid":
+    case "terminal": {
       if (typeof node.source !== "string") return null
       const extras = fieldsOf(node, ["source"])
       const attributes = Object.entries(extras).map(([key, value]) => ` ${key}=${JSON.stringify(value)}`).join("")
       if (/[\n\r]/.test(attributes)) return null
-      return fence("mermaid", id, node.source, attributes)
+      return fence(node.type, id, node.source, attributes)
     }
     default:
       return null
@@ -166,9 +167,9 @@ function unknownFieldNote(kind: "chart" | "plot" | "drawing", node: Json): Diagn
 
 export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence): { node: Json; id?: string; diagnostics: Diagnostic[] } {
   let id = ID_IN_INFO.exec(captured.info)?.[1]
-  const defaults = kind === "mermaid" || kind === "entry" ? {} : infoDefaults(captured.info)
+  const defaults = kind === "mermaid" || kind === "terminal" || kind === "entry" ? {} : infoDefaults(captured.info)
   // Say so when an info attribute does nothing, rather than drop it quietly.
-  const ignored = kind === "mermaid" ? [] : Object.keys(parseAttributes(captured.info)).filter((key) => !(key in defaults))
+  const ignored = kind === "mermaid" || kind === "terminal" ? [] : Object.keys(parseAttributes(captured.info)).filter((key) => !(key in defaults))
   // An entry (stats, timeline) prints no caption; ignoring one needs no second write.
   const harmless = kind === "entry" && ignored.every((key) => key === "caption" || key === "width")
   const notes: Diagnostic[] = ignored.length ? [{
@@ -179,12 +180,12 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     const unknown = kind === "chart" || kind === "plot" || kind === "drawing" ? unknownFieldNote(kind, node) : undefined
     return { node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: unknown ? [...notes, unknown] : notes }
   }
-  const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" ? "mermaid" : "json"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
+  const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" || kind === "terminal" ? kind : "json"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
 
-  if (kind === "mermaid") {
-    const node: Json = { type: "mermaid", ...parseAttributes(captured.info), source: captured.body }
-    const parsed = MERMAID_NODE_DATA_SCHEMA.safeParse(node)
-    return parsed.success ? withId(node) : reject(`The mermaid fence attributes are invalid: ${parsed.error.issues[0]?.message ?? "invalid"}; it was kept as a code block.`)
+  if (kind === "mermaid" || kind === "terminal") {
+    const node: Json = { type: kind, ...parseAttributes(captured.info), source: captured.body }
+    const parsed = (kind === "terminal" ? TERMINAL_NODE_DATA_SCHEMA : MERMAID_NODE_DATA_SCHEMA).safeParse(node)
+    return parsed.success ? withId(node) : reject(`The ${kind} fence attributes are invalid: ${parsed.error.issues[0]?.message ?? "invalid"}; it was kept as a code block.`)
   }
 
   let body: unknown
