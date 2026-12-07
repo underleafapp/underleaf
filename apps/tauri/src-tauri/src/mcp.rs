@@ -24,6 +24,17 @@ pub fn server(root: &std::path::Path) -> McpCommand {
     McpCommand { command: beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string()), args: vec!["--root".into(), root.to_string_lossy().into_owned()] }
 }
 
+/// The same, offering the agent a tool that runs commands: `mode` is "ask" (the app asks the person at
+/// `approval` first) or "turbo" (no asking); `session` names the run to the app.
+pub fn server_with_commands(root: &std::path::Path, mode: &str, approval: Option<String>, session: &str) -> McpCommand {
+    let mut command = server(root);
+    command.args.extend(["--commands".to_string(), mode.to_string(), "--session".to_string(), session.to_string()]);
+    if let Some(address) = approval {
+        command.args.extend(["--approval".to_string(), address]);
+    }
+    command
+}
+
 /// Apps opened from Finder get a bare PATH; the agents live on the login shell's.
 fn environment() -> underleaf_agents::process::Environment {
     let mut env = child_environment();

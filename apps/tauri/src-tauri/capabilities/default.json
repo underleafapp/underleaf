@@ -60,6 +60,7 @@
     "allow-agents-list",
     "allow-agents-run",
     "allow-agents-cancel",
+    "allow-agents-approve",
     "allow-agents-setup",
     "allow-agents-setup-cancel",
     "allow-inline-ai",

@@ -16,8 +16,10 @@ import {
 } from '@/components/ui/message-scroller';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
+import { CommandApprovals, CommandModeToggle } from './command-approvals';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
+import { desktopApp } from '@/lib/desktop-app';
 import { listLocalAgents } from './local-agent-client';
 import { useLocalAgentStore, type QueuedMessage } from './local-agent-store';
 import { currentChat } from './local-agent-store';
@@ -168,6 +170,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
       </div>
 
       <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
+        <CommandApprovals session={liveSessionId} />
         {queue.length > 0 && <QueueList queue={queue} paused={queuePaused && !running} onEdit={editQueued} onRemove={removeQueued} onResume={resumeQueue} />}
         <InputGroup className="has-disabled:opacity-100 has-[textarea:disabled]:opacity-40 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
           {selectionPreview && includeSelection && (
@@ -199,6 +202,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             {!noneInstalled && (
               <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
             )}
+            {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
             <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
             {turns.length > 0 && !running && (
               <InputGroupButton size="icon-sm" className={'text-muted-foreground hover:text-foreground'} aria-label="New chat" title="New chat" onClick={reset}>

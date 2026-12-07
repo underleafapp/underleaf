@@ -82,8 +82,12 @@ export interface DesktopApp {
   agents?: {
     list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
     /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */
-    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
+    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string, /** Whether the assistant may run commands: the person approves each one ("ask", the default) or not ("turbo"). */ commands?: "ask" | "turbo" }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
     cancel(sessionId: string): Promise<void>
+    /** Answers a command the assistant asked to run. */
+    approve?(id: string, allow: boolean): Promise<void>
+    /** Called when the assistant asks to run a command (`ask`) and when that question closes (`closed`); returns the unsubscribe. */
+    onApproval?(listener: (event: { type: "ask"; id: string; session: string; command: string; cwd?: string } | { type: "closed"; id: string }) => void): () => void
     setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
     cancelSetup(agent: string): Promise<void>
     /** Rejects with a JSON string `{ status, error }`. */

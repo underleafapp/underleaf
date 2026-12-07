@@ -11,16 +11,24 @@ use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
 use serde_json::{json, Value};
 
 use crate::assets;
+use crate::run_command::{self, CommandConfig};
 use crate::runtime::Runtime;
 
 #[derive(Clone)]
 pub struct UnderleafServer {
     runtime: Arc<Runtime>,
+    /// Set when the app offers `underleaf_run` (`--commands ask|turbo`).
+    commands: Option<CommandConfig>,
 }
 
 impl UnderleafServer {
     pub fn new(runtime: Arc<Runtime>) -> UnderleafServer {
-        UnderleafServer { runtime }
+        UnderleafServer { runtime, commands: None }
+    }
+
+    pub fn with_commands(mut self, commands: Option<CommandConfig>) -> UnderleafServer {
+        self.commands = commands;
+        self
     }
 }
 
@@ -40,14 +48,24 @@ impl ServerHandler for UnderleafServer {
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
-        from_json(json!({ "tools": assets::TOOLS.clone() }))
+        let mut tools = assets::TOOLS.clone();
+        if self.commands.is_some() {
+            if let Some(list) = tools.as_array_mut() {
+                list.push(run_command::definition());
+            }
+        }
+        from_json(json!({ "tools": tools }))
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
         let runtime = self.runtime.clone();
         let name = request.name.to_string();
         let arguments = request.arguments.map(Value::Object).unwrap_or(Value::Null);
-        let output = tokio::task::spawn_blocking(move || runtime.call(&name, &arguments)).await.map_err(|e| internal(e.to_string()))?;
+        let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
+        let output = tokio::task::spawn_blocking(move || match commands {
+            Some(config) => run_command::run(&config, &runtime.root, &arguments),
+            None => runtime.call(&name, &arguments),
+        }).await.map_err(|e| internal(e.to_string()))?;
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
         if let Some(structured) = output.structured {
             result["structuredContent"] = structured;
@@ -79,8 +97,13 @@ impl ServerHandler for UnderleafServer {
 
 /// Runs the MCP server on stdin and stdout until the client disconnects.
 pub async fn serve_stdio(root: impl Into<std::path::PathBuf>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    serve_stdio_with(root, None).await
+}
+
+/// The same, offering `underleaf_run` when `commands` is set.
+pub async fn serve_stdio_with(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let runtime = Arc::new(Runtime::new(root));
-    let service = UnderleafServer::new(runtime).serve(rmcp::transport::stdio()).await?;
+    let service = UnderleafServer::new(runtime).with_commands(commands).serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }
