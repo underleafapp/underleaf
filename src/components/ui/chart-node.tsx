@@ -6,6 +6,8 @@ import { ResizableProvider } from '@platejs/resizable';
 import { Plus, Trash2, Table as TableIcon } from "@/components/ui/icons";
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
+import { AgentEditingVeil } from './agent-editing-veil';
+import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartNumberInput } from './chart-number-input';
@@ -40,6 +42,7 @@ function ChartElementBase({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
+  const agentEditing = useAgentEditing(JSON.stringify(element));
 
   const { labels, datasets } = readChartData(element);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
@@ -117,6 +120,7 @@ function ChartElementBase({
       {...props}
     >
       <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
+        <AgentEditingVeil active={agentEditing} />
         <Resizable
           align={align}
           className="group"

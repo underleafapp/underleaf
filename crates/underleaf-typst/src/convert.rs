@@ -1016,7 +1016,20 @@ impl<'a> Converter<'a> {
             let ext = sniff(bytes.as_slice()).unwrap_or("svg");
             let path = format!("/figures/{}.{ext}", label_name(id));
             self.files.push((path.clone(), bytes));
-            let w = width(node.get("width")).unwrap_or_else(|| "100%".into());
+            let sized = width(node.get("width"));
+            // An unsized diagram keeps its natural size (a 16 px diagram font reads near body size) and
+            // is capped to the text width and to a share of the page, so a tall one never fills a page.
+            let natural = if sized.is_none() && ext == "svg" && node_type(node) == "mermaid" { svg_natural_size(&self.resources.figures[id]) } else { None };
+            if let Some((nw, nh)) = natural {
+                let body = format!(
+                    "layout(size => {{ let w = calc.min(size.width, {nw:.1}pt * 0.75 * 0.9, {max_h} * {nw:.1} / {nh:.1}); image({}, width: w, fit: \"contain\") }})",
+                    lit(&path),
+                    max_h = "10.5cm",
+                );
+                self.figure(node, &body);
+                return;
+            }
+            let w = sized.unwrap_or_else(|| "100%".into());
             self.figure(node, &format!("image({}, width: {w}, fit: \"contain\")", lit(&path)));
             return;
         }
@@ -1584,4 +1597,21 @@ mod tests {
         assert!(bib.contains("journal = {J}"));
         assert!(bib.contains("title = {{A study}}"));
     }
+}
+
+/// The width and height of an SVG's `viewBox` (or `width`/`height`), in its own units.
+fn svg_natural_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let head = std::str::from_utf8(&bytes[..bytes.len().min(2048)]).ok()?;
+    let attr = |name: &str| -> Option<String> {
+        let at = head.find(&format!("{name}=\""))? + name.len() + 2;
+        Some(head[at..].split('"').next()?.to_string())
+    };
+    if let Some(vb) = attr("viewBox") {
+        let n: Vec<f64> = vb.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()).filter_map(|t| t.parse().ok()).collect();
+        if n.len() == 4 && n[2] > 0.0 && n[3] > 0.0 {
+            return Some((n[2], n[3]));
+        }
+    }
+    let num = |v: String| v.trim_end_matches("px").parse::<f64>().ok().filter(|x| *x > 0.0);
+    Some((num(attr("width")?)?, num(attr("height")?)?))
 }
