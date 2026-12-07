@@ -143,5 +143,44 @@ describe("paginate", () => {
       const layout = paginate(blocks, metrics, () => lines(20), 0, () => ({ page: 0, lineCount: 19, breaks: [12] }))
       expect(layout.placements.get("p")!.splits[0]!.offset).toBe(280)
     })
+
+    it("skips readLines for non-overflowing paragraphs when the engine has no page break", () => {
+      const blocks = [
+        block("p1", 120, { gapBefore: 0, kind: "text" }),
+        block("p2", 140, { gapBefore: 10, kind: "text" }),
+        block("h1", 40, { gapBefore: 20, kind: "heading" }),
+        block("p3", 100, { gapBefore: 10, kind: "text" }),
+      ]
+      let readCount = 0
+      const layout = paginate(
+        blocks,
+        metrics,
+        () => {
+          readCount += 1
+          return lines(5)
+        },
+        0,
+        () => ({ page: 0, lineCount: 5, breaks: [] }),
+      )
+      expect(readCount).toBe(0)
+      expect(layout.pageCount).toBe(1)
+    })
+
+    it("reads lines when the engine reports a break even if DOM heights seem to fit", () => {
+      const blocks = [block("p1", 700, { gapBefore: 0 }), block("p2", 250, { kind: "text" })]
+      let readCount = 0
+      const layout = paginate(
+        blocks,
+        metrics,
+        () => {
+          readCount += 1
+          return lines(10)
+        },
+        0,
+        (id) => (id === "p2" ? { page: 0, lineCount: 10, breaks: [6] } : { page: 0, lineCount: 20, breaks: [] }),
+      )
+      expect(readCount).toBe(1)
+      expect(layout.placements.get("p2")!.splits).toHaveLength(1)
+    })
   })
 })

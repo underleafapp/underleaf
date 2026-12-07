@@ -1,6 +1,7 @@
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId } from '@underleaf/contracts/agent/local-agent';
 
 import type { AgentTurn, AgentTurnItem } from './local-agent-store';
+import type { BlockChange, BlockNode, TurnReview } from './turn-changes';
 
 /** One saved conversation with an agent about a document. */
 export interface SavedChat {
@@ -54,6 +55,26 @@ function parseItem(raw: unknown): AgentTurnItem | undefined {
   return { kind: 'step', step: { id, name, ...(action ? { action } : {}), status, ...(error ? { error } : {}) } };
 }
 
+const isNode = (value: unknown): value is BlockNode => isRecord(value);
+
+function parseChanges(raw: unknown): BlockChange[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw.flatMap((entry): BlockChange[] => {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.index !== 'number') return [];
+    if (entry.kind !== 'added' && entry.kind !== 'removed' && entry.kind !== 'changed') return [];
+    if ((entry.kind !== 'added' && !isNode(entry.before)) || (entry.kind !== 'removed' && !isNode(entry.after))) return [];
+    return [{
+      id: entry.id, kind: entry.kind, index: entry.index,
+      ...(isNode(entry.before) ? { before: entry.before } : {}),
+      ...(isNode(entry.after) ? { after: entry.after } : {}),
+      ...(typeof entry.prev === 'string' ? { prev: entry.prev } : {}),
+    }];
+  });
+  return out.length > 0 ? out : undefined;
+}
+
+const REVIEWS: readonly TurnReview[] = ['pending', 'accepted', 'undone', 'partly-undone'];
+
 function parseTurn(raw: unknown): AgentTurn | undefined {
   if (!isRecord(raw)) return undefined;
   const id = text(raw.id, 200);
@@ -65,8 +86,13 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
   const error = text(raw.error, 2000);
   const startedAt = time(raw.startedAt);
   const endedAt = time(raw.endedAt);
+  const changes = parseChanges(raw.changes);
+  const review = REVIEWS.find((candidate) => candidate === raw.review);
+  const reviewNote = text(raw.reviewNote, 500);
   return {
     id, agent, prompt, status,
+    ...(changes ? { changes, review: review ?? 'pending' } : {}),
+    ...(reviewNote ? { reviewNote } : {}),
     items: raw.items.flatMap((item) => parseItem(item) ?? []),
     ...(selection ? { selection } : {}),
     ...(error ? { error } : {}),

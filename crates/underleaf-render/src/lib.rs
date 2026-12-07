@@ -7,14 +7,15 @@ pub mod drawing;
 pub mod expression;
 pub mod figures;
 pub mod plot;
+pub mod terminal;
 pub mod jsnum;
 pub mod media;
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
 use serde_json::{json, Map, Value};
+pub use typst::foundations::Bytes;
 use underleaf_document::UnderleafDocument;
 use underleaf_typst::{inspect, layout, pdf, Fonts, Resources};
 
@@ -85,20 +86,21 @@ fn agent_diagnostic(d: &underleaf_typst::Diagnostic) -> Value {
 /// Renders `document`. `directory` is where relative image paths start (the document's folder);
 /// `root` is the project root they may not leave.
 pub fn render(document: &UnderleafDocument, directory: &Path, root: &Path, format: &Format) -> Result<Rendered, RenderError> {
-    let prepared = media::prepare(document, directory, root)?;
-    let mut figures: HashMap<String, String> = prepared.figures;
-    figures.extend(figures::collect(&document.content, &document.publishing));
-    let content = media::with_images(&document.content, &prepared.images);
-    let request = json!({
-        "title": document.title,
-        "content": content,
-        "publishing": document.publishing,
-        "variables": document.variables,
-    });
+    let prepared = media::prepare_raw(document, directory, root)?;
+    let figures = figures::collect(&document.content, &document.publishing);
     let mut resources = Resources::default();
+    for (id, bytes) in prepared.images {
+        resources.add_image(format!("ul-img:{id}"), bytes);
+    }
     for (id, figure) in &figures {
         resources.add_figure(id.clone(), figure);
     }
+    let request = json!({
+        "title": document.title,
+        "content": document.content,
+        "publishing": document.publishing,
+        "variables": document.variables,
+    });
     let rendered = layout(&request, &resources, fonts()).map_err(|e| RenderError::new("RENDER_FAILED", format!("Typst could not lay out this document: {e}")))?;
     let page_count = rendered.document.pages().len() as u32;
     let mut diagnostics: Vec<Value> = rendered.diagnostics.iter().map(agent_diagnostic).collect();

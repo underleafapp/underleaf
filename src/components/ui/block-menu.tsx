@@ -152,8 +152,7 @@ export function BlockMenu() {
   }, [editor])
 
   const selectedIds = React.useMemo(() => {
-    // A closed menu needs no ids; walking every block here ran on each keystroke.
-    if (!isOpen) return []
+    if (!isOpen) return [] // a closed menu needs no ids; walking every block ran on each keystroke
     const ids = editor
       .getApi(BlockSelectionPlugin)
       .blockSelection.getNodes({ sort: true })

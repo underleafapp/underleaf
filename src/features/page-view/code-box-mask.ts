@@ -22,10 +22,11 @@ export function gapMask(splits: readonly BlockSplit[], innerTop: number): string
  * would be drawn as one tall box. Hide the gaps in the box itself, so each page holds its own piece
  * of it, as print splits the code block's box.
  */
-export function maskCodeBox(inner: HTMLElement, splits: readonly BlockSplit[], zoom: number): void {
+export function maskCodeBox(inner: HTMLElement, splits: readonly BlockSplit[], zoom: number, precomputedOffset?: number): void {
   const box = inner.querySelector<HTMLElement>("pre")
   if (!box || !inner.querySelector(".slate-code_line")) return
-  const mask = gapMask(splits, (inner.getBoundingClientRect().top - box.getBoundingClientRect().top) / zoom)
+  const offset = precomputedOffset ?? (inner.getBoundingClientRect().top - box.getBoundingClientRect().top) / zoom
+  const mask = gapMask(splits, offset)
   box.style.maskImage = mask
   box.style.setProperty("-webkit-mask-image", mask)
 }

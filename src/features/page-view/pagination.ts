@@ -158,7 +158,12 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       moveToNextPage()
     }
 
-    const engineSplits = hint && block.kind === "text" ? hintedSplits(hint, readLines?.(block.id), top, page, pageTop) : undefined
+    const hasEngineBreaks = Boolean(hint?.breaks && hint.breaks.length > 0)
+    const engineSplits = hint && block.kind === "text"
+      ? (hasEngineBreaks || top + block.height > pageLimit(page) + EPSILON
+          ? hintedSplits(hint, readLines?.(block.id), top, page, pageTop)
+          : [])
+      : undefined
     if (block.kind === "break") {
       fill = Math.max(0, pageLimit(page) - top)
       forced = true
@@ -170,7 +175,9 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       // The engine already kept this heading with what follows it.
       if (block.kind === "heading" && !hint) {
         const next = blocks[index + 1]
-        if (next && next.kind !== "break") need = block.height + next.gapBefore + minimumNeed(next)
+        if (next && next.kind !== "break" && top + block.height + next.gapBefore + next.height > pageLimit(page) + EPSILON) {
+          need = block.height + next.gapBefore + minimumNeed(next)
+        }
       }
       const fits = top + need <= pageLimit(page) + EPSILON
       const atPageTop = top <= pageTop(page) + (block.topMargin ?? 0) + EPSILON

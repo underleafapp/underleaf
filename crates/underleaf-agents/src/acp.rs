@@ -1,5 +1,5 @@
 //! An Agent Client Protocol client (https://agentclientprotocol.com) on the `agent-client-protocol`
-//! crate, for agents that run as `<command> acp`; Antigravity's CLI (`agy acp`) speaks it. One run is
+//! crate, for agents that run as `<command> acp`; Antigravity's CLI (`agy acp`) and OpenCode (`opencode acp`) speak it. One run is
 //! one process: initialize, open or resume a session, send the prompt, report what the agent does as
 //! editor events, and exit (`agent-host/acp.ts`).
 //!
@@ -14,7 +14,8 @@ use std::time::Duration;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     CancelNotification, ContentBlock, InitializeRequest, LoadSessionRequest, McpServer, McpServerStdio, NewSessionRequest, PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionId, SessionNotification, SessionUpdate, StopReason, TextContent, ToolCallStatus, ToolKind,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCallStatus, ToolKind,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{AcpAgent, AcpAgentConfig, Agent};
@@ -46,7 +47,73 @@ pub struct AcpOptions {
     pub prompt: Option<String>,
     /// Answer permission requests with "reject" (a one-shot answer has no tools to allow).
     pub deny_all: bool,
+    /// A model the agent lists (its `model` option); left out, the agent keeps its own.
+    pub model: Option<String>,
+    /// A thinking level the agent lists for that model; left out, the agent keeps its own.
+    pub effort: Option<String>,
     pub cancel: Cancel,
+}
+
+/// One value a session option takes (a model, a thinking level).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConfigValue {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// The header the agent lists it under (OpenCode: the provider).
+    pub group: Option<String>,
+}
+
+/// A session option the agent lets the client pick: which model, how hard it thinks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConfigSelect {
+    pub id: String,
+    pub kind: ConfigKind,
+    pub current: String,
+    pub values: Vec<ConfigValue>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigKind {
+    Model,
+    Effort,
+}
+
+/// The model and thinking-level options in what a session reports (by category, else by the usual ids).
+pub fn config_selects(options: &[SessionConfigOption]) -> Vec<ConfigSelect> {
+    let mut found: Vec<ConfigSelect> = Vec::new();
+    for option in options {
+        let id = option.id.0.to_string();
+        let kind = match &option.category {
+            Some(SessionConfigOptionCategory::Model) => ConfigKind::Model,
+            Some(SessionConfigOptionCategory::ThoughtLevel) => ConfigKind::Effort,
+            _ if id == "model" => ConfigKind::Model,
+            _ if matches!(id.as_str(), "effort" | "thought_level" | "reasoning_effort" | "thinking") => ConfigKind::Effort,
+            _ => continue,
+        };
+        if found.iter().any(|f| f.kind == kind) {
+            continue;
+        }
+        let SessionConfigKind::Select(select) = &option.kind else { continue };
+        let value = |o: &agent_client_protocol::v1::schema::SessionConfigSelectOption, group: Option<&str>| ConfigValue {
+            id: o.value.0.to_string(),
+            name: o.name.clone(),
+            description: o.description.clone().unwrap_or_default(),
+            group: group.map(String::from),
+        };
+        let values: Vec<ConfigValue> = match &select.options {
+            SessionConfigSelectOptions::Ungrouped(list) => list.iter().map(|o| value(o, None)).collect(),
+            SessionConfigSelectOptions::Grouped(groups) => groups.iter().flat_map(|g| g.options.iter().map(move |o| value(o, Some(&g.name)))).collect(),
+            _ => continue,
+        };
+        found.push(ConfigSelect { id, kind, current: select.current_value.0.to_string(), values });
+    }
+    found
+}
+
+struct AcpPick {
+    model: Option<String>,
+    effort: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -58,6 +125,8 @@ pub struct AcpResult {
     pub signed_out: bool,
     /// The full text the agent answered with (for one-shot completions).
     pub text: String,
+    /// The model and thinking-level options the session offered (after any pick was applied).
+    pub selects: Vec<ConfigSelect>,
 }
 
 type Emit = Box<dyn FnMut(AgentEvent) + Send>;
@@ -179,7 +248,7 @@ pub fn permission_choice(request: &RequestPermissionRequest, deny_all: bool) -> 
 
 fn failure(name: &str, error: &agent_client_protocol::Error, text: String) -> AcpResult {
     if i32::from(error.code) == AUTH_REQUIRED {
-        return AcpResult { ok: false, signed_out: true, error: Some(format!("{name} is not signed in. Sign in from Underleaf's setup, or run `agy acp --login`, then try again.")), text, ..Default::default() };
+        return AcpResult { ok: false, signed_out: true, error: Some(format!("{name} is not signed in. Sign in from Underleaf's setup, then try again.")), text, ..Default::default() };
     }
     AcpResult { ok: false, error: Some(clip(&error.message, ERROR_TEXT_MAX)), text, ..Default::default() }
 }
@@ -222,7 +291,8 @@ async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
             let resume = options.resume.clone();
             let prompt = options.prompt.clone();
             let name = name.clone();
-            move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, cancel, cwd, mcp, resume, prompt, name).await }
+            let pick = AcpPick { model: options.model.clone(), effort: options.effort.clone() };
+            move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, cancel, cwd, mcp, resume, prompt, name, pick).await }
         })
         .await;
     reporter.flush();
@@ -238,16 +308,21 @@ async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, cancel: Cancel, cwd: PathBuf, mcp: Option<McpCommand>, resume: Option<String>, prompt: Option<String>, name: String) -> Result<AcpResult, agent_client_protocol::Error> {
+async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, cancel: Cancel, cwd: PathBuf, mcp: Option<McpCommand>, resume: Option<String>, prompt: Option<String>, name: String, pick: AcpPick) -> Result<AcpResult, agent_client_protocol::Error> {
+    let AcpPick { model, effort } = pick;
     let servers: Vec<McpServer> = mcp.map(|m| vec![McpServer::Stdio(McpServerStdio::new("underleaf", m.command).args(m.args))]).unwrap_or_default();
     let initialized = connection.send_request(InitializeRequest::new(ProtocolVersion::V1)).block_task().await?;
     let mut session: Option<SessionId> = None;
+    let mut reported: Vec<SessionConfigOption> = Vec::new();
     if let (Some(id), true) = (resume, initialized.agent_capabilities.load_session) {
         reporter.set_replaying(true);
         let loaded = connection.send_request(LoadSessionRequest::new(SessionId::new(id.clone()), cwd.clone()).mcp_servers(servers.clone())).block_task().await;
         reporter.set_replaying(false);
         match loaded {
-            Ok(_) => session = Some(SessionId::new(id)),
+            Ok(loaded) => {
+                reported = loaded.config_options.unwrap_or_default();
+                session = Some(SessionId::new(id));
+            }
             // The conversation is gone (a new install, a cleared history): start a fresh one.
             Err(error) if i32::from(error.code) == AUTH_REQUIRED => return Err(error),
             Err(_) => {}
@@ -255,10 +330,28 @@ async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, 
     }
     let session = match session {
         Some(session) => session,
-        None => connection.send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(servers)).block_task().await?.session_id,
+        None => {
+            let created = connection.send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(servers)).block_task().await?;
+            reported = created.config_options.unwrap_or_default();
+            created.session_id
+        }
     };
+    // Apply the pick only when the agent lists it; each answer is the full, updated set of options.
+    let mut selects = config_selects(&reported);
+    for (kind, wanted) in [(ConfigKind::Model, model), (ConfigKind::Effort, effort)] {
+        let Some(wanted) = wanted else { continue };
+        let Some(select) = selects.iter().find(|s| s.kind == kind) else { continue };
+        if select.current == wanted || !select.values.iter().any(|v| v.id == wanted) {
+            continue;
+        }
+        let request = SetSessionConfigOptionRequest::new(session.clone(), select.id.clone(), wanted.as_str());
+        // A refusal leaves the agent on its own setting: the run still goes ahead.
+        if let Ok(updated) = connection.send_request(request).block_task().await {
+            selects = config_selects(&updated.config_options);
+        }
+    }
     reporter.send(AgentEvent::Session { id: session.to_string() });
-    let Some(prompt) = prompt else { return Ok(AcpResult { ok: true, ..Default::default() }) };
+    let Some(prompt) = prompt else { return Ok(AcpResult { ok: true, selects, ..Default::default() }) };
     let request = connection.send_request(PromptRequest::new(session.clone(), vec![ContentBlock::Text(TextContent::new(prompt))])).block_task();
     futures::pin_mut!(request);
     let finished = loop {

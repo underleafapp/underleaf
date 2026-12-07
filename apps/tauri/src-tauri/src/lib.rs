@@ -3,6 +3,7 @@
 //! fixed launcher window; each document opens in its own editor window.
 
 mod agents;
+mod approvals;
 mod documents;
 mod editor;
 mod locations;
@@ -134,24 +135,34 @@ fn bridge_script(app_version: &str) -> String {
       setImage: (key, bytes) => invoke("typst_set_image", bytes, {{ headers: {{ key: encodeURIComponent(key) }} }}),
       setFigures: (assets) => invoke("typst_set_figures", {{ assets }}),
       layout: (document) => invoke("typst_layout", {{ document }}),
-      pdf: (document) => invoke("typst_pdf", {{ document }}),
-      png: (document, page, ppi) => invoke("typst_png", {{ document, page, ppi }}),
+      layoutDelta: (delta) => invoke("typst_layout_delta", {{ delta }}),
+      pdf: (document, documentPath) => invoke("typst_pdf", {{ document, documentPath }}),
+      png: (document, page, ppi, documentPath) => invoke("typst_png", {{ document, page, ppi, documentPath }}),
       pageCount: () => invoke("typst_page_count"),
     }},
     editor: {{
       open: (path) => invoke("editor_open", {{ path }}),
       save: (path, state, baseDigest) => invoke("editor_save", {{ path, state, baseDigest }}),
+      saveDelta: (path, delta, baseDigest) => invoke("editor_save_delta", {{ path, delta, baseDigest }}),
+      compareVersion: (path, version, currentContent) => invoke("editor_compare_version", {{ path, version, currentContent }}),
       close: (path) => invoke("editor_close", {{ path }}),
       versions: (path, before, limit) => invoke("editor_versions", {{ path, before, limit }}),
       version: (path, version) => invoke("editor_version", {{ path, version }}),
       checkpoint: (path, label) => invoke("editor_checkpoint", {{ path, label }}),
       chats: (path) => invoke("editor_chats", {{ path }}),
       saveChats: (path, chats) => invoke("editor_save_chats", {{ path, chats }}),
+      comments: (path) => invoke("editor_comments", {{ path }}),
+      changeComments: (path, changes) => invoke("editor_change_comments", {{ path, changes }}),
       upload: (path, key, contentType, bytes) => invoke("editor_upload", bytes, {{ headers: {{ path: encodeURIComponent(path), key, "x-content-type": contentType }} }}),
       onChanged: (listener) => {{
         const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
         const registered = invoke("plugin:event|listen", {{ event: "editor-changed", target: {{ kind: "Any" }}, handler }})
         return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-changed", eventId }})).catch(() => {{}}) }}
+      }},
+      onCommentsChanged: (listener) => {{
+        const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
+        const registered = invoke("plugin:event|listen", {{ event: "editor-comments-changed", target: {{ kind: "Any" }}, handler }})
+        return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-comments-changed", eventId }})).catch(() => {{}}) }}
       }},
     }},
     library: {{
@@ -172,6 +183,17 @@ fn bridge_script(app_version: &str) -> String {
       list: () => invoke("agents_list"),
       run: (request, onEvent) => stream((events) => invoke("agents_run", {{ request, events }}), onEvent),
       cancel: (sessionId) => invoke("agents_cancel", {{ sessionId }}),
+      approve: (id, allow) => invoke("agents_approve", {{ id, allow }}),
+      onApproval: (listener) => {{
+        const listen = (event, pick) => {{
+          const handler = window.__TAURI_INTERNALS__.transformCallback((e) => listener(pick(e.payload)))
+          const registered = invoke("plugin:event|listen", {{ event, target: {{ kind: "Any" }}, handler }})
+          return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event, eventId }})).catch(() => {{}}) }}
+        }}
+        const stopOpen = listen("agents-approval", (payload) => ({{ type: "ask", ...payload }}))
+        const stopClosed = listen("agents-approval-closed", (payload) => ({{ type: "closed", ...payload }}))
+        return () => {{ stopOpen(); stopClosed() }}
+      }},
       setup: (agent, login, onEvent) => stream((events) => invoke("agents_setup", {{ agent, login, events }}), onEvent),
       cancelSetup: (agent) => invoke("agents_setup_cancel", {{ agent }}),
       inlineAi: (request) => invoke("inline_ai", {{ request }}),
@@ -179,6 +201,9 @@ fn bridge_script(app_version: &str) -> String {
     mcp: {{
       status: (agent) => invoke("mcp_status", {{ agent }}),
       connect: (agent, enable) => invoke("mcp_connect", {{ agent, enable }}),
+    }},
+    markdown: {{
+      parsePaste: (request) => invoke("markdown_parse_paste", {{ request }}),
     }},
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
@@ -713,8 +738,9 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, pages::handle)
         .manage(editor::Sessions::default())
         .manage(agents::Agents::default())
+        .manage(approvals::Approvals::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_comments, editor::editor_change_comments, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -816,6 +842,7 @@ pub fn run() {
             }
         }
         RunEvent::WindowEvent { event: WindowEvent::Destroyed, label, .. } => {
+            app.state::<typst::Engine>().close_window(&label);
             {
                 let mut s = state(app);
                 s.editors.retain(|(open, _)| *open != label);

@@ -60,8 +60,18 @@ describe("computeReferenceNumbering", () => {
       { id: "h", type: "h3", children: [text("H")] },
     ]
     const numbering = computeReferenceNumbering(doc, { headingNumbering: "1.1" })
-    expect(doc.map((node) => numbering.headingNumbers.get(node))).toEqual(["1", "1.1", "2", "1", "1.1", "1.1.1", "2", "2.0.1"])
+    expect(doc.map((node) => numbering.headingNumbers.get(node))).toEqual(["1", undefined, "2", "1", "1.1", undefined, "2", undefined])
     expect(numbering.byId.get("a")?.label).toBe("Section 1")
+  })
+
+  it("numbers only as many levels as the pattern has parts, and still counts the deeper ones", () => {
+    const doc = [
+      { id: "a", type: "h1", children: [text("A")] },
+      { id: "b", type: "h2", children: [text("B")] },
+      { id: "c", type: "h1", children: [text("C")] },
+    ]
+    expect(doc.map((node) => computeReferenceNumbering(doc, { headingNumbering: "1" }).headingNumbers.get(node))).toEqual(["1", undefined, "2"])
+    expect(computeReferenceNumbering(doc, { headingNumbering: "1" }).byId.get("b")?.label).toBe("Section “B”")
   })
 
   it("records no heading numbers when numbering is off", () => {

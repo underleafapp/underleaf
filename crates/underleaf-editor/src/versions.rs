@@ -65,6 +65,19 @@ impl Editor {
         Ok(out)
     }
 
+    /// Compares a stored historical version against `current_content` using BLAKE3 node hashes.
+    pub fn compare_version(
+        &self,
+        path: &str,
+        version: u64,
+        current_content: &[Value],
+    ) -> Result<underleaf_document::diff::VersionChanges, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        let (entry, _) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
+        let document = self.repository().read_revision(path, &entry.object).ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("Version {version} could not be read.")))?;
+        Ok(underleaf_document::diff::compare_version_blocks(&document.content, current_content))
+    }
+
     /// Records the file as it is now as a labelled version.
     pub fn checkpoint(&self, path: &str, label: &str) -> Result<(), AgentError> {
         let file = self.repository().resolve(path, false)?;
@@ -83,6 +96,27 @@ impl Editor {
     pub fn chats(&self, path: &str) -> Result<Option<Value>, AgentError> {
         let file = self.repository().resolve(path, false)?;
         Ok(underleaf_store::chats::read_chats(&file))
+    }
+
+    /// The document's comments as the page reads them.
+    pub fn comments(&self, path: &str) -> Result<Value, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        Ok(underleaf_store::comments::to_json(&underleaf_store::comments::read_comments(&file)))
+    }
+
+    /// Applies the page's comment changes (see `comments::apply_change`) to what is on disk and returns the result.
+    pub fn change_comments(&self, path: &str, changes: &[Value]) -> Result<Value, AgentError> {
+        use underleaf_store::comments::{apply_change, now_iso, update_comments};
+        let file = self.repository().resolve(path, false)?;
+        let now = now_iso();
+        let (_, comments) = update_comments(&file, |comments| {
+            for change in changes {
+                apply_change(comments, change, &now)?;
+            }
+            Ok(())
+        })
+        .map_err(storage)?;
+        Ok(underleaf_store::comments::to_json(&comments))
     }
 
     pub fn save_chats(&self, path: &str, chats: &Value) -> Result<(), AgentError> {

@@ -17,6 +17,8 @@ export interface TypstPrintRequest {
   figures: Record<string, string>
   /** 0 keeps images as they are; higher shrinks them. */
   compression?: number
+  /** Active `.underleaf` path so desktop Rust resolves media and figures directly. */
+  documentPath?: string
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {

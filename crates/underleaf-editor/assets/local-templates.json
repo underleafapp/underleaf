@@ -40,12 +40,12 @@
   {
     "id": "resume",
     "name": "Résumé",
-    "description": "One page: summary, experience, education, skills.",
+    "description": "One page in the classic LaTeX layout: education, experience, projects, skills.",
     "publishing": {
-      "theme": "memo",
+      "theme": "classic",
       "margin": "compact"
     },
-    "markdown": "# Your Name\n\nemail@example.com · City · yourwebsite.com\n\n## Summary\n\nTwo lines on who you are and what you do best.\n\n## Experience\n\n**Job Title**, Company — 2023 to now\n\n- Led a change, with the number that shows it worked\n- Built or shipped something people use\n\n**Earlier Title**, Earlier Company — 2020 to 2023\n\n- A result, not a duty\n- Another result\n\n## Education\n\n**Degree**, University — 2020\n\n## Skills\n\nWriting, analysis, a language, a tool\n"
+    "markdown": "```underleaf\n{\"type\":\"entry\",\"kind\":\"resume\",\"name\":\"Your Name\",\"links\":[{\"label\":\"555-123-4567\",\"url\":\"\"},{\"label\":\"email@example.com\",\"url\":\"mailto:email@example.com\"},{\"label\":\"yourwebsite.com\",\"url\":\"https://yourwebsite.com\"}],\"sections\":[{\"title\":\"Education\",\"entries\":[{\"title\":\"University\",\"titleRight\":\"City, Country\",\"subtitle\":\"Degree, Field of study\",\"subtitleRight\":\"Aug. 2016 – May 2020\"}]},{\"title\":\"Experience\",\"entries\":[{\"title\":\"Job Title\",\"titleRight\":\"2023 – Present\",\"subtitle\":\"Company\",\"subtitleRight\":\"City\",\"bullets\":[\"Led a change, with the number that shows it worked\",\"Built or shipped something people use\"]},{\"title\":\"Earlier Title\",\"titleRight\":\"2020 – 2023\",\"subtitle\":\"Earlier Company\",\"subtitleRight\":\"City\",\"bullets\":[\"A result, not a duty\",\"Another result\"]}]},{\"title\":\"Projects\",\"entries\":[{\"title\":\"Project Name\",\"tags\":\"Tools, Used\",\"titleRight\":\"2024\",\"bullets\":[\"What it does and why it matters\"]}]},{\"title\":\"Technical Skills\",\"lines\":[{\"label\":\"Languages\",\"value\":\"A language, another language\"},{\"label\":\"Tools\",\"value\":\"A tool, another tool\"}]}],\"children\":[{\"text\":\"\"}]}\n```\n"
   },
   {
     "id": "notes",

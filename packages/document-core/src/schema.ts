@@ -67,7 +67,7 @@ export const CANONICAL_ELEMENT_TYPES = [
   "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
   "table_row", "table_cell", "table_header_cell", "equation", "inline_equation",
   "callout", "toc", "img", "video", "audio", "file", "media_embed", "placeholder",
-  "mermaid", "drawing", "barchart", "plot", "toggle", "column_group", "column",
+  "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column",
   "footnoteDefinition", "footnoteReference", "footnoteInput", "footnote", "li", "lic", "a", "date",
   "ref", "cite", "bibliography", "theorem", "entry",
 ] as const
@@ -93,6 +93,18 @@ export const DRAWING_NODE_DATA_SCHEMA = z.object({
 export const MERMAID_NODE_DATA_SCHEMA = z.object({
   source: z.string(),
   theme: z.enum(["default", "neutral", "forest", "dark"]).optional(),
+  caption: z.string().optional(),
+  /** Pixels, or a share of the text column such as "60%". */
+  width: z.union([z.number().finite().positive(), z.string().trim().min(1).max(128)]).optional(),
+  align: z.enum(["center", "left", "right", "justify", "start", "end"]).optional(),
+}).passthrough()
+
+/** A terminal screenshot drawn from text: commands, output and ANSI colors (`terminal-svg.ts`). */
+export const TERMINAL_NODE_DATA_SCHEMA = z.object({
+  source: z.string().max(100_000),
+  title: z.string().max(200).optional(),
+  theme: z.enum(["dark", "light"]).optional(),
+  chrome: z.enum(["mac", "plain", "none"]).optional(),
   caption: z.string().optional(),
   /** Pixels, or a share of the text column such as "60%". */
   width: z.union([z.number().finite().positive(), z.string().trim().min(1).max(128)]).optional(),
@@ -148,6 +160,7 @@ export const CUSTOM_NODE_DATA_SCHEMAS: Record<string, z.ZodType<unknown>> = {
   mermaid: MERMAID_NODE_DATA_SCHEMA,
   barchart: BARCHART_NODE_DATA_SCHEMA,
   plot: PLOT_NODE_DATA_SCHEMA,
+  terminal: TERMINAL_NODE_DATA_SCHEMA,
 }
 
 export const NODE_SPECIFIC_SCHEMAS: Record<string, z.ZodType<unknown>> = {
@@ -300,7 +313,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
     color: z.enum(["rule", "ink", "accent"]),
     width: z.enum(["full", "short"]),
   },
-  code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA },
+  code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA, highlight: z.boolean() },
   code_syntax: { lang: PROPERTY_SHORT_STRING_SCHEMA },
   equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA },
   inline_equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA },
@@ -308,6 +321,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
   img: { url: PROPERTY_SHORT_STRING_SCHEMA, imageUrl: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, crop: PROPERTY_CROP_SCHEMA, alt: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
   barchart: {
     chartType: CHART_TYPE_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA,

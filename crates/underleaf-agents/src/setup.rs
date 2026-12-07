@@ -18,7 +18,7 @@ fn line(parts: &[&str]) -> CommandLine {
 
 /// Folders the vendors' installers put commands in, which a desktop app's PATH often lacks.
 pub fn unix_extra_folders(home: Option<&str>) -> Vec<PathBuf> {
-    let mut folders: Vec<PathBuf> = home.map(|h| [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".cargo/bin"].iter().map(|f| PathBuf::from(h).join(f)).collect()).unwrap_or_default();
+    let mut folders: Vec<PathBuf> = home.map(|h| [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".cargo/bin", ".opencode/bin"].iter().map(|f| PathBuf::from(h).join(f)).collect()).unwrap_or_default();
     folders.push("/opt/homebrew/bin".into());
     folders.push("/usr/local/bin".into());
     folders
@@ -36,6 +36,28 @@ pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &
         // The vendor's two documented addresses; the first that answers wins.
         Agent::Antigravity if windows => vec![shell(true, "irm https://antigravity.google/install.ps1 | iex"), shell(true, "irm https://antigravity.google/cli/install.ps1 | iex")],
         Agent::Antigravity => vec![shell(false, "curl -fsSL https://antigravity.google/cli/install.sh | bash"), shell(false, "curl -fsSL https://antigravity.google/install.sh | bash")],
+        // The documented script first, then the npm package `opencode-ai`.
+        Agent::OpenCode => {
+            let mut commands = Vec::new();
+            if windows {
+                if find("npm").is_some() {
+                    commands.push(line(&["cmd.exe", "/d", "/c", "npm", "install", "-g", "opencode-ai"]));
+                }
+            } else {
+                commands.push(shell(false, "curl -fsSL https://opencode.ai/v2/install | bash"));
+                commands.push(shell(false, "curl -fsSL https://opencode.ai/install | bash"));
+                if let Some(npm) = find("npm") {
+                    let mut command = vec![npm, "install".to_string(), "-g".to_string()];
+                    if let Some(home) = home {
+                        command.push("--prefix".into());
+                        command.push(PathBuf::from(home).join(".local").to_string_lossy().into_owned());
+                    }
+                    command.push("opencode-ai".into());
+                    commands.push(command);
+                }
+            }
+            commands
+        }
         Agent::Codex => {
             let mut commands = Vec::new();
             if let Some(npm) = find("npm") {
@@ -68,6 +90,7 @@ pub fn login_command(agent: Agent, executable: &str) -> CommandLine {
         Agent::Claude => line(&[executable, "auth", "login"]),
         Agent::Codex => line(&[executable, "login"]),
         Agent::Antigravity => line(&[executable, "acp", "--login"]),
+        Agent::OpenCode => line(&[executable, "auth", "login"]),
     }
 }
 

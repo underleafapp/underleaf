@@ -24,7 +24,7 @@ fn target_kind(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading",
         "equation" => "equation",
-        "img" | "mermaid" | "drawing" | "barchart" | "plot" => "figure",
+        "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => "figure",
         "table" => "table",
         "theorem" => "theorem",
         _ => return None,

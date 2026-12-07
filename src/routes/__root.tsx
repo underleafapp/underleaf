@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
+import { MotionConfig } from "motion/react"
 import { Toaster } from "@/components/ui/sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { NotFoundPage } from "@/components/not-found"
@@ -118,17 +119,19 @@ function RootLayout() {
   }, [])
 
   return (
-    <ErrorBoundary>
-      <DeferredAnalyticsProvider>
-        <div data-app-root className="min-h-screen bg-background text-foreground antialiased">
-          <DeferredCommandMenuProvider>
-            <Outlet />
-          </DeferredCommandMenuProvider>
-        </div>
-      </DeferredAnalyticsProvider>
-      <SettingsHost />
-      <Toaster />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <DeferredAnalyticsProvider>
+          <div data-app-root className="min-h-screen bg-background text-foreground antialiased">
+            <DeferredCommandMenuProvider>
+              <Outlet />
+            </DeferredCommandMenuProvider>
+          </div>
+        </DeferredAnalyticsProvider>
+        <SettingsHost />
+        <Toaster />
+      </ErrorBoundary>
+    </MotionConfig>
   )
 }
 

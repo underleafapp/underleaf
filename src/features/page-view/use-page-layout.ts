@@ -4,8 +4,22 @@ import { setBlockPages } from "./block-pages-store"
 import { blockKind } from "./block-kind"
 import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
 import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
+import type { EngineBlock } from "@/features/typst/protocol"
 import type { SheetGeometry } from "./sheet-css"
+import { collectWordSpacing, commitWordSpacing, resetWordSpacing, type WordSpacingWrite } from "./word-spacing"
 import { gapMask, maskCodeBox, unmaskCodeBox } from "./code-box-mask"
+import {
+  applyRowGaps,
+  clearRowGaps,
+  collectRowGapSnapshot,
+  innerElement,
+  ownMarginTop,
+  readLineBottoms,
+  readRowBottoms,
+  splitShape,
+  wrapperOf,
+  type RowGapSnapshot,
+} from "./block-geometry"
 
 /**
  * Lays the editor's blocks out on pages: measures the top-level blocks,
@@ -22,6 +36,8 @@ interface Applied {
   before: number
   splits: BlockSplit[]
   fill: number
+  /** Cached unsplit border-box height (in unzoomed CSS px). */
+  height: number
   /** The block's own gap to the previous one, measured while nothing was opened above it. */
   naturalGap: number
   /** The block's own top margin, read before this pass set one on it. */
@@ -30,6 +46,8 @@ interface Applied {
   node: unknown
   /** The node before it: sibling selectors can change a block's margin. */
   prev: unknown
+  /** Engine entry applied when these measurements were taken (TypstLines can affect wrapping). */
+  engineBlock?: EngineBlock
   /** Line (or row) bottoms read for the block at this width and height. */
   lines?: { width: number; height: number; bottoms: readonly number[] | undefined }
 }
@@ -42,173 +60,14 @@ function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean
   return a.length === b.length && a.every((split, index) => Math.abs(split.offset - b[index]!.offset) < 0.5 && Math.abs(split.size - b[index]!.size) < 0.5)
 }
 
-/**
- * The block's own top margin. Space is opened as a top margin on the outer
- * element, so when a block has no drag wrapper (a page break) the outer
- * element is the block itself and its computed margin is the opened space:
- * reading it back would feed each pass's space into the next.
- */
-function ownMarginTop(outer: HTMLElement, inner: HTMLElement, state: Applied | undefined): number {
-  if (outer === inner && outer.style.marginTop) return state?.ownMarginTop ?? 0
-  return collapsedMarginTop(inner)
-}
-
-/**
- * The top margin a block shows, with the margins of its first descendants that
- * collapse through it (a figure inside its block element), as CSS combines them:
- * the largest positive plus the most negative.
- */
-function collapsedMarginTop(element: HTMLElement): number {
-  let largest = 0
-  let smallest = 0
-  let node: Element | null = element
-  while (node instanceof HTMLElement) {
-    const style = getComputedStyle(node)
-    const margin = Number.parseFloat(style.marginTop) || 0
-    largest = Math.max(largest, margin)
-    smallest = Math.min(smallest, margin)
-    // Padding, a border or a new formatting context keeps the children's margins inside.
-    if (style.display !== "block" || style.overflow !== "visible" || (Number.parseFloat(style.paddingTop) || 0) > 0 || (Number.parseFloat(style.borderTopWidth) || 0) > 0) break
-    node = firstInFlowChild(node)
-  }
-  return largest + smallest
-}
-
-function firstInFlowChild(element: HTMLElement): Element | null {
-  for (const child of Array.from(element.children)) {
-    const style = getComputedStyle(child)
-    if (style.display === "none" || style.position === "absolute" || style.position === "fixed") continue
-    return child
-  }
-  return null
-}
-
-/** The element that carries the block's own box and margins (inside the drag wrapper while editing). */
-function innerElement(outer: HTMLElement): HTMLElement {
-  if (outer.matches('[data-slate-node="element"]')) return outer
-  return outer.querySelector<HTMLElement>('[data-slate-node="element"]') ?? outer
-}
-
-/** Bottom edges of the block's lines, from its top, with any opened gaps taken back out. */
-function readLineBottoms(inner: HTMLElement, zoom: number, height: number, applied: readonly BlockSplit[]): number[] | undefined {
-  const range = document.createRange()
-  range.selectNodeContents(inner)
-  const blockTop = inner.getBoundingClientRect().top
-  const rects = Array.from(range.getClientRects())
-    .filter((rect) => rect.width > 0 && rect.height > 0)
-    .map((rect) => ({ top: (rect.top - blockTop) / zoom, bottom: (rect.bottom - blockTop) / zoom }))
-    .sort((a, b) => a.top - b.top)
-  if (rects.length === 0) return undefined
-  const lines: Array<{ top: number; bottom: number }> = []
-  for (const rect of rects) {
-    const last = lines[lines.length - 1]
-    const overlap = last ? Math.min(last.bottom, rect.bottom) - Math.max(last.top, rect.top) : 0
-    if (last && overlap > 0.5 * Math.min(last.bottom - last.top, rect.bottom - rect.top)) {
-      last.top = Math.min(last.top, rect.top)
-      last.bottom = Math.max(last.bottom, rect.bottom)
-    } else lines.push({ ...rect })
-  }
-  // Take out the gaps a previous pass opened, so the lines read as one unbroken paragraph.
-  let shift = 0
-  let next = 0
-  for (const line of lines) {
-    while (next < applied.length && (line.top + line.bottom) / 2 - shift > applied[next]!.offset) {
-      shift += applied[next]!.size
-      next += 1
-    }
-    line.top -= shift
-    line.bottom -= shift
-  }
-  // A line box ends halfway between its glyphs and the next line's.
-  return lines.map((line, index) => (index === lines.length - 1 ? height : (line.bottom + lines[index + 1]!.top) / 2))
-}
-
-/** The rows a tall table, code block or table of contents may split between: table rows, code lines, or entries. */
-function rowsOf(inner: HTMLElement): HTMLElement[] {
-  const table = inner.querySelector("table")
-  if (table) return Array.from(table.rows)
-  const lines = inner.querySelectorAll<HTMLElement>(".slate-code_line")
-  if (lines.length > 0) return Array.from(lines)
-  const entries = inner.querySelectorAll<HTMLElement>(".ul-toc-entry")
-  if (entries.length > 0) return Array.from(entries)
-  // Record blocks: the innermost parts print keeps whole (a resume entry, a timeline milestone, an invoice line).
-  const kept = Array.from(inner.querySelectorAll<HTMLElement>('[style*="break-inside: avoid"]'))
-  return kept.filter((element) => !kept.some((other) => other !== element && element.contains(other)))
-}
-
-/** Row boundaries of a table or code block, from its top, with any opened gaps taken back out. */
-function readRowBottoms(inner: HTMLElement, zoom: number, height: number, applied: readonly BlockSplit[]): number[] | undefined {
-  const rows = rowsOf(inner)
-  if (rows.length === 0) return undefined
-  const blockTop = inner.getBoundingClientRect().top
-  let shift = 0
-  let next = 0
-  const tops = rows.map((row) => {
-    const top = (row.getBoundingClientRect().top - blockTop) / zoom
-    // A row that carries an opened gap starts that much lower.
-    while (next < applied.length && top - shift - applied[next]!.size >= applied[next]!.offset - 0.5) {
-      shift += applied[next]!.size
-      next += 1
-    }
-    return top - shift
-  })
-  return tops.map((_, index) => (index === tops.length - 1 ? height : tops[index + 1]!))
-}
-
-const ROW_GAP = "data-pv-row-gap"
-
-/** Remove the space opened between rows (row gaps are a margin on a code line, or padding on a table row's cells). */
-function clearRowGaps(inner: HTMLElement): void {
-  for (const element of Array.from(inner.querySelectorAll<HTMLElement>(`[${ROW_GAP}]`))) {
-    if (element.dataset.pvBase !== undefined) element.style.paddingTop = element.dataset.pvBase
-    else element.style.marginTop = element.dataset.pvBaseMargin ?? ""
-    delete element.dataset.pvBaseMargin
-    element.removeAttribute(ROW_GAP)
-    delete element.dataset.pvBase
-  }
-}
-
-/** Open each split's space above the first row that starts at or below it. */
-function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], zoom: number): void {
-  clearRowGaps(inner)
-  const blockTop = inner.getBoundingClientRect().top
-  const rows = rowsOf(inner).map((row) => ({ row, top: (row.getBoundingClientRect().top - blockTop) / zoom }))
-  for (const split of splits) {
-    const target = rows.find((candidate) => candidate.top >= split.offset - 0.5)?.row
-    if (!target) continue
-    if (target instanceof HTMLTableRowElement) {
-      for (const cell of Array.from(target.cells)) {
-        cell.dataset.pvBase = cell.style.paddingTop
-        cell.style.paddingTop = `calc(${getComputedStyle(cell).paddingTop} + ${split.size}px)`
-        cell.setAttribute(ROW_GAP, "")
-      }
-    } else {
-      // Keep the row's own margin (a record block's entries carry one inline) under the gap.
-      target.dataset.pvBaseMargin = target.style.marginTop
-      target.style.marginTop = `calc(${getComputedStyle(target).marginTop} + ${split.size}px)`
-      target.setAttribute(ROW_GAP, "")
-    }
-  }
-}
-
-/** The drag wrapper between the block's outer element and its own element, while editing. */
-function wrapperOf(inner: HTMLElement): HTMLElement | null {
-  const wrapper = inner.parentElement?.closest<HTMLElement>(".slate-blockWrapper")
-  return wrapper && wrapper.contains(inner) ? wrapper : null
-}
-
-function splitShape(splits: readonly BlockSplit[]): { height: number; shape: string } {
-  const points: string[] = []
-  let shift = 0
-  let bottom = 0
-  for (const split of splits) {
-    // One pixel in, so the line that ends at the boundary is left alone.
-    const top = split.offset + shift + 1
-    bottom = split.offset + shift + split.size
-    points.push(`0 ${top}px`, `100% ${top}px`, `100% ${bottom}px`, `0 ${bottom}px`)
-    shift += split.size
-  }
-  return { height: bottom, shape: `polygon(${points.join(", ")})` }
+function sameEngineLineBreaks(a: EngineBlock | undefined, b: EngineBlock | undefined): boolean {
+  if (a === b) return true
+  const la = a?.lines ?? []
+  const lb = b?.lines ?? []
+  if (la.length !== lb.length) return false
+  // TypstLinesPlugin only injects breaks/hyphens from `start` and `hyphen`; shifted page numbers don't change DOM wrapping.
+  if (la.length < 2 && lb.length < 2) return true
+  return la.every((line, index) => line.start === lb[index]!.start && line.hyphen === lb[index]!.hyphen)
 }
 
 /**
@@ -234,72 +93,6 @@ export function engineHints(children: readonly object[], layout: EngineLayout): 
   return hints
 }
 
-/**
- * Justified lines that the engine broke (typst-lines-kit.tsx) end at the
- * right edge as they do in the PDF: each line gets the word spacing that
- * stretches it there. A line before a forced break is not stretched by the
- * browser, so this does what `text-align: justify` would.
- */
-/** Bumped whenever the stylesheet, zoom or geometry restarts the page pass: spacing worked out under the old look is stale. */
-let spacingGeneration = 0
-const spacingState = new WeakMap<HTMLElement, { node: unknown; signature: string }>()
-
-function applyWordSpacing(inner: HTMLElement, zoom: number, node: unknown): void {
-  const leaves = Array.from(inner.querySelectorAll<HTMLElement>("[data-ul-line]"))
-  // The spacing depends on the block, its width and the lines the engine broke: when none changed, the values set last time still hold.
-  const signature = `${spacingGeneration}|${inner.offsetWidth}|${zoom}|${leaves.map((leaf) => `${leaf.dataset.ulLine}:${leaf.textContent}`).join("\u0001")}`
-  const known = spacingState.get(inner)
-  if (known && known.node === node && known.signature === signature) return
-  spacingState.set(inner, { node, signature })
-  if (leaves.length === 0 || getComputedStyle(inner).textAlign !== "justify") {
-    for (const name of Array.from(inner.style)) if (name.startsWith("--ul-ws-")) inner.style.removeProperty(name)
-    return
-  }
-  const lines = new Map<number, HTMLElement[]>()
-  for (const leaf of leaves) {
-    // A leaf inside another line leaf (marks nest) belongs to the outer one.
-    if (leaf.parentElement?.closest("[data-ul-line]") && inner.contains(leaf.parentElement.closest("[data-ul-line]"))) continue
-    const line = Number(leaf.dataset.ulLine)
-    lines.set(line, [...(lines.get(line) ?? []), leaf])
-  }
-  const last = Math.max(...lines.keys())
-  const box = inner.getBoundingClientRect()
-  const style = getComputedStyle(inner)
-  const right = box.right - ((Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0)) * zoom
-  for (const [line, parts] of lines) {
-    if (line === last) continue
-    const texts: Text[] = []
-    for (const part of parts) {
-      const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!(node.parentElement?.closest("[data-slate-zero-width]"))) texts.push(node as Text)
-      }
-    }
-    const text = texts.map((node) => node.data).join("")
-    if (text.endsWith("\n")) continue
-    const trimmed = text.replace(/\s+$/, "")
-    const spaces = trimmed.split(" ").length - 1
-    if (spaces === 0 || texts.length === 0) continue
-    let remaining = trimmed.length
-    let endNode = texts[0]!
-    let endOffset = 0
-    for (const node of texts) {
-      endNode = node
-      if (remaining <= node.data.length) { endOffset = remaining; break }
-      remaining -= node.data.length
-      endOffset = node.data.length
-    }
-    const range = document.createRange()
-    range.setStart(texts[0]!, 0)
-    range.setEnd(endNode, endOffset)
-    const lineRight = range.getBoundingClientRect().right
-    const name = `--ul-ws-${line}`
-    const current = Number.parseFloat(inner.style.getPropertyValue(name)) || 0
-    const next = current + (right - lineRight) / zoom / spaces
-    if (Math.abs(next - current) > 0.05) inner.style.setProperty(name, `${next.toFixed(3)}px`)
-  }
-}
-
 export interface PageLayoutOptions {
   editor: PlateEditor
   /** The `.ul-sheet` element: its top edge is the top of the first page. */
@@ -320,16 +113,25 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const sheet = sheetRef.current
     if (!sheet || typeof ResizeObserver === "undefined") return
     const applied = new WeakMap<HTMLElement, Applied>()
-    spacingGeneration += 1
+    resetWordSpacing()
     let frame = 0
     let disposed = false
     let observedRoot: HTMLElement | null = null
+    let lastSheetWidth = -1
+    let forceMeasureAll = true
     const observed = new Set<Element>()
+    const dirtyElements = new Set<Element>()
+    const ignoreNextResize = new Set<Element>()
 
     const pass = (): boolean => {
       const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
       if (!root) return false
-      const origin = sheet.getBoundingClientRect().top / zoom + geometry.marginPx
+      const sheetWidth = sheet.clientWidth
+      const widthChanged = lastSheetWidth < 0 || Math.abs(sheetWidth - lastSheetWidth) >= 0.5
+      if (widthChanged) forceMeasureAll = true
+      lastSheetWidth = sheetWidth
+
+      const engineLayout = engineLayoutStore(editor).getState()
       const types = new Map<string, unknown>()
       const kinds = new Map<string, BlockKind>()
       const nodes = new Map<string, unknown>()
@@ -341,64 +143,118 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       }
 
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
-      const inners = new Map<string, HTMLElement>()
+      const inners: HTMLElement[] = outers.map((outer) => innerElement(outer))
+      const innersById = new Map<string, HTMLElement>()
       const outerOf = new Map<string, HTMLElement>()
       const ownMargins = new Map<string, number>()
       const prevOf = new Map<string, unknown>()
+      const engineBlocks = new Map<string, EngineBlock | undefined>()
       const blocks: MeasuredBlock[] = []
-      let previousBottom = origin
+
+      // Phase 1: Pure DOM reads (skipping unchanged blocks when geometry and neighbor nodes match).
+      let origin: number | undefined
+      let previousBottom = 0
       let previousId: string | undefined
-      outers.forEach((outer, index) => {
-        const inner = innerElement(outer)
+      let prevHeightWasZero = false
+      const spacingWrites: WordSpacingWrite[] = []
+
+      for (let index = 0; index < outers.length; index += 1) {
+        const outer = outers[index]!
+        const inner = inners[index]!
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
         const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
-        applyWordSpacing(inner, zoom, nodes.get(id))
-        const rect = inner.getBoundingClientRect()
-        const top = rect.top / zoom
-        const bottom = rect.bottom / zoom
-        const opened = (state?.splits.reduce((sum, split) => sum + split.size, 0) ?? 0) + (state?.fill ?? 0)
-        const breakBefore = chapterBreaks && types.get(id) === "h1"
-        const measuredGap = top - previousBottom
-        const gapBefore = state && state.before > 0 ? state.naturalGap : measuredGap
-        // Computed styles are read once per node: an unchanged block keeps its margin until the stylesheet changes (which restarts this effect).
         const node = nodes.get(id)
         const prev = previousId === undefined ? undefined : nodes.get(previousId)
         previousId = id
-        const cached = state && node !== undefined && state.node === node && state.prev === prev
-        const marginTop = cached ? state.ownMarginTop : ownMarginTop(outer, inner, state)
+        const engineBlock = node !== undefined && typeof id === "string" && engineLayout.nodes.get(id) === node
+          ? engineLayout.byId.get(id)
+          : undefined
+        engineBlocks.set(id, engineBlock)
+
+        const isDirty = forceMeasureAll
+          || !state
+          || node === undefined
+          || state.node !== node
+          || state.prev !== prev
+          || !sameEngineLineBreaks(state.engineBlock, engineBlock)
+          || dirtyElements.has(outer)
+          || prevHeightWasZero
+
+        let height: number
+        let naturalGap: number
+        let marginTop: number
+
+        if (!isDirty) {
+          height = state.height
+          naturalGap = state.naturalGap
+          marginTop = state.ownMarginTop
+          previousBottom = Number.NaN
+        } else {
+          if (state?.node !== node || !sameEngineLineBreaks(state?.engineBlock, engineBlock) || widthChanged || dirtyElements.has(outer)) {
+            const write = collectWordSpacing(inner, zoom, node)
+            if (write) spacingWrites.push(write)
+          }
+          if (Number.isNaN(previousBottom)) {
+            previousBottom = index > 0
+              ? inners[index - 1]!.getBoundingClientRect().bottom / zoom
+              : (origin ?? (origin = sheet.getBoundingClientRect().top / zoom + geometry.marginPx))
+          } else if (index === 0) {
+            origin ??= sheet.getBoundingClientRect().top / zoom + geometry.marginPx
+            previousBottom = origin
+          }
+          const rect = inner.getBoundingClientRect()
+          const top = rect.top / zoom
+          const bottom = rect.bottom / zoom
+          const opened = (state?.splits.reduce((sum, split) => sum + split.size, 0) ?? 0) + (state?.fill ?? 0)
+          height = Math.max(0, bottom - top - opened)
+          const measuredGap = top - previousBottom
+          naturalGap = state && state.before > 0 ? state.naturalGap : measuredGap
+          marginTop = state && node !== undefined && state.node === node && state.prev === prev && !widthChanged
+            ? state.ownMarginTop
+            : ownMarginTop(outer, inner, state?.ownMarginTop)
+          previousBottom = bottom
+        }
+
+        prevHeightWasZero = height === 0
         ownMargins.set(id, marginTop)
         prevOf.set(id, prev)
+        innersById.set(id, inner)
+        outerOf.set(id, outer)
         blocks.push({
           id,
           kind,
-          height: Math.max(0, bottom - top - opened),
-          gapBefore,
-          breakBefore,
+          height,
+          gapBefore: naturalGap,
+          breakBefore: chapterBreaks && types.get(id) === "h1",
           // A block that starts a page keeps its top margin there, as it does in print.
           topMargin: marginTop,
         })
-        inners.set(id, inner)
-        outerOf.set(id, outer)
-        previousBottom = bottom
-      })
+      }
 
-      const hints = engineHints(editor.children, engineLayoutStore(editor).getState())
+      forceMeasureAll = false
+      dirtyElements.clear()
+
+      // Phase 2: Pure pagination (line/row bottoms are still read before any Phase 3 DOM writes).
+      const hints = engineHints(editor.children, engineLayout)
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
       const freshLines = new Map<string, NonNullable<Applied["lines"]>>()
       const layout = paginate(blocks, { contentHeight: geometry.contentHeightPx, jump: geometry.jumpPx }, (id) => {
         if (!lineCache.has(id)) {
-          const inner = inners.get(id)
+          const inner = innersById.get(id)
           const outer = outerOf.get(id)
           const read = isRowKind(kinds.get(id) ?? "keep") ? readRowBottoms : readLineBottoms
           const height = heights.get(id) ?? 0
           const state = outer ? applied.get(outer) : undefined
-          const width = inner?.offsetWidth ?? 0
+          const width = state && !widthChanged && state.node === nodes.get(id) && sameEngineLineBreaks(state.engineBlock, engineBlocks.get(id))
+            ? state.lines?.width ?? (inner?.offsetWidth ?? 0)
+            : (inner?.offsetWidth ?? 0)
           const node = nodes.get(id)
-          // Lines only move when the block's text, width or height does.
-          if (state?.lines && state.node === node && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) lineCache.set(id, state.lines.bottoms)
-          else {
+          // Lines only move when the block's text, engine breaks, width, or height does.
+          if (state?.lines && state.node === node && sameEngineLineBreaks(state.engineBlock, engineBlocks.get(id)) && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) {
+            lineCache.set(id, state.lines.bottoms)
+          } else {
             const bottoms = inner && outer ? read(inner, zoom, height, state?.splits ?? []) : undefined
             lineCache.set(id, bottoms)
             freshLines.set(id, { width, height, bottoms })
@@ -407,26 +263,50 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         return lineCache.get(id)
       }, 0, (id) => hints.get(id))
 
-      let changed = false
+      // Pre-write reads for blocks whose splits changed (avoids read-after-write inside the write loop).
+      const preReadRows = new Map<string, RowGapSnapshot>()
+      const preReadWrapperDeltas = new Map<string, number>()
+      for (const block of blocks) {
+        const placement = layout.placements.get(block.id)
+        const outer = outerOf.get(block.id)
+        const inner = innersById.get(block.id)
+        if (!placement || !outer || !inner) continue
+        const previous = applied.get(outer)
+        if (!sameSplits(previous?.splits ?? [], placement.splits) && placement.splits.length > 0) {
+          if (isRowKind(block.kind)) {
+            preReadRows.set(block.id, collectRowGapSnapshot(inner, zoom, previous?.splits ?? []))
+          }
+          const wrapper = wrapperOf(inner)
+          if (wrapper) {
+            preReadWrapperDeltas.set(block.id, (inner.getBoundingClientRect().top - wrapper.getBoundingClientRect().top) / zoom)
+          }
+        }
+      }
+
+      // Phase 3: Pure DOM writes (zero layout reads from here on).
+      for (const write of spacingWrites) commitWordSpacing(write)
+
+      let shouldRepass = false
       let cursor = 0
       for (const block of blocks) {
         const placement = layout.placements.get(block.id)
         const outer = outerOf.get(block.id)
-        const inner = inners.get(block.id)
+        const inner = innersById.get(block.id)
         if (!placement || !outer || !inner) continue
         const previous = applied.get(outer)
         // The margin collapses with the block's own, so it is the whole distance from the previous block.
         const marginTop = placement.before > 0 ? placement.top - cursor : 0
         if (Math.abs((previous?.before ?? 0) - marginTop) >= 0.5) {
           outer.style.marginTop = marginTop > 0 ? `${marginTop}px` : ""
-          changed = true
+          if (outer === inner) shouldRepass = true
         }
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
           const rowSplit = isRowKind(block.kind)
           if (placement.splits.length > 0) {
             if (rowSplit) {
-              applyRowGaps(inner, placement.splits, zoom)
-              maskCodeBox(inner, placement.splits, zoom)
+              const snapshot = preReadRows.get(block.id)!
+              applyRowGaps(inner, placement.splits, snapshot)
+              maskCodeBox(inner, placement.splits, zoom, snapshot.codeBoxDelta)
             } else {
               const { height, shape } = splitShape(placement.splits)
               inner.setAttribute("data-pv-split", "")
@@ -434,7 +314,9 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
               inner.style.setProperty("--pv-float-shape", shape)
             }
             const wrapper = wrapperOf(inner)
-            if (wrapper) wrapper.style.setProperty("--pv-gap-mask", gapMask(placement.splits, (inner.getBoundingClientRect().top - wrapper.getBoundingClientRect().top) / zoom))
+            if (wrapper) {
+              wrapper.style.setProperty("--pv-gap-mask", gapMask(placement.splits, preReadWrapperDeltas.get(block.id) ?? 0))
+            }
           } else {
             if (rowSplit) {
               clearRowGaps(inner)
@@ -445,21 +327,24 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
             inner.style.removeProperty("--pv-float-shape")
             wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
           }
-          changed = true
+          ignoreNextResize.add(outer)
+          shouldRepass = true
         }
         if (Math.abs((previous?.fill ?? 0) - placement.fill) >= 0.5) {
           inner.style.height = placement.fill > 0 ? `${placement.fill}px` : ""
-          changed = true
+          ignoreNextResize.add(outer)
         }
         applied.set(outer, {
           before: marginTop,
           splits: placement.splits,
           fill: placement.fill,
-          naturalGap: previous && previous.before > 0 ? previous.naturalGap : block.gapBefore,
+          height: block.height,
+          naturalGap: block.gapBefore,
           ownMarginTop: ownMargins.get(block.id) ?? 0,
           node: nodes.get(block.id),
           prev: prevOf.get(block.id),
-          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) ? previous?.lines : undefined),
+          engineBlock: engineBlocks.get(block.id),
+          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) && sameEngineLineBreaks(previous?.engineBlock, engineBlocks.get(block.id)) ? previous?.lines : undefined),
         })
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
@@ -479,32 +364,52 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!present.has(element)) {
           resizes.unobserve(element)
           observed.delete(element)
+          ignoreNextResize.delete(element)
         }
       }
       for (const outer of outers) {
         if (!observed.has(outer)) {
+          ignoreNextResize.add(outer)
           resizes.observe(outer)
           observed.add(outer)
         }
       }
-      return changed
+      return shouldRepass
     }
 
     const run = () => {
       frame = 0
       if (disposed) return
-      // Opening space moves later blocks; a few passes settle it.
+      // Opening splits can reflow lines within a block; a few passes settle it.
       for (let count = 0; count < MAX_PASSES && pass(); count += 1);
     }
     const schedule = () => {
       if (!frame && !disposed) frame = requestAnimationFrame(run)
     }
-    const resizes = new ResizeObserver(schedule)
+    const resizes = new ResizeObserver((entries) => {
+      let relevant = false
+      for (const entry of entries) {
+        if (entry.target === sheet) {
+          if (lastSheetWidth < 0 || Math.abs(entry.contentRect.width - lastSheetWidth) >= 0.5) {
+            forceMeasureAll = true
+            relevant = true
+          }
+          continue
+        }
+        if (ignoreNextResize.delete(entry.target)) continue
+        dirtyElements.add(entry.target)
+        relevant = true
+      }
+      if (relevant) schedule()
+    })
     resizes.observe(sheet)
-    const mutations = new MutationObserver(schedule)
-    const stopEngine = engineLayoutStore(editor).subscribe(schedule)
+    const mutations = new MutationObserver(() => schedule())
+    const stopEngine = engineLayoutStore(editor).subscribe(() => schedule())
     schedule()
-    void document.fonts?.ready.then(schedule)
+    void document.fonts?.ready.then(() => {
+      forceMeasureAll = true
+      schedule()
+    })
 
     return () => {
       disposed = true

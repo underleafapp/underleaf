@@ -24,6 +24,34 @@ export interface EditorSaveResult {
   written: boolean
 }
 
+export interface BlockPatch {
+  index: number
+  node: unknown
+}
+
+export interface DocumentDeltaRequest {
+  reset?: boolean
+  documentPath?: string
+  order?: string[]
+  updated: BlockPatch[]
+  title?: string
+  publishing?: Record<string, unknown>
+  variables?: unknown[]
+}
+
+export interface VersionChanges {
+  edited: number
+  broughtBack: number
+  removed: number
+}
+
+export interface MarkdownPasteRequest {
+  markdown: string
+  existingIds?: string[]
+  citationKeys?: string[]
+  hasBibliography?: boolean
+}
+
 export interface DesktopApp {
   version: number
   /** The app's release number, e.g. "0.4.0" (the Tauri app). */
@@ -41,22 +69,31 @@ export interface DesktopApp {
     setImage(key: string, bytes: Uint8Array): Promise<void>
     setFigures(assets: { figures: Record<string, string>; removedFigures: string[] }): Promise<void>
     layout(document: string): Promise<string>
-    pdf(document: string): Promise<ArrayBuffer>
-    png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
+    layoutDelta?(delta: DocumentDeltaRequest): Promise<string>
+    pdf(document: string, documentPath?: string): Promise<ArrayBuffer>
+    png(document: string, page: number, ppi: number, documentPath?: string): Promise<ArrayBuffer>
     pageCount(): Promise<number>
   }
   /** The open document: the app reads, saves and watches the file (the Tauri app). */
   editor?: {
     open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
     save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
+    saveDelta?(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
     close(path: string): Promise<void>
     /** The file's version history, newest first: a page older than `before`. */
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
+    compareVersion?(path: string, version: number, currentContent?: unknown[]): Promise<VersionChanges>
     checkpoint(path: string, label: string): Promise<void>
     /** The Agent panel's saved conversations for the file (null when there are none). */
     chats(path: string): Promise<unknown | null>
     saveChats(path: string, chats: unknown): Promise<void>
+    /** The document's comments (`{version, comments}`): notes left on blocks. */
+    comments(path: string): Promise<unknown>
+    /** Applies comment changes (add, edit, done, reopen, delete) and answers with the comments as they are then. */
+    changeComments(path: string, changes: unknown[]): Promise<unknown>
+    /** Called when the comments change outside the page (an agent marked one done); returns the unsubscribe. */
+    onCommentsChanged(listener: (change: { path: string; comments: unknown }) => void): () => void
     /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
     upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */
@@ -78,12 +115,16 @@ export interface DesktopApp {
     /** Saves the document as .uleaf where the person chooses; false when they cancel. */
     export(path: string): Promise<boolean>
   }
-  /** The Agent panel and inline AI: the app runs Claude, Codex or Antigravity itself (the Tauri app). */
+  /** The Agent panel and inline AI: the app runs Claude, Codex, Antigravity or OpenCode itself (the Tauri app). */
   agents?: {
     list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
     /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */
-    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
+    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string, /** Whether the assistant may run commands: the person approves each one ("ask", the default) or not ("turbo"). */ commands?: "ask" | "turbo" }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
     cancel(sessionId: string): Promise<void>
+    /** Answers a command the assistant asked to run. */
+    approve?(id: string, allow: boolean): Promise<void>
+    /** Called when the assistant asks to run a command (`ask`) and when that question closes (`closed`); returns the unsubscribe. */
+    onApproval?(listener: (event: { type: "ask"; id: string; session: string; command: string; cwd?: string } | { type: "closed"; id: string }) => void): () => void
     setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
     cancelSetup(agent: string): Promise<void>
     /** Rejects with a JSON string `{ status, error }`. */
@@ -93,6 +134,10 @@ export interface DesktopApp {
   mcp?: {
     status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
     connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+  }
+  /** Parses Underleaf Markdown clipboard text off the UI thread (the Tauri app). */
+  markdown?: {
+    parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
   }
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>

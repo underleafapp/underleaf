@@ -13,6 +13,9 @@ import { useUnderleafEditor } from '@/editor/create-editor'
 import { loadVersionHistory, type DocumentVersionSnapshot, type VersionHistoryItem } from '@/editor/document/version-history'
 import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'
 import { compareVersion, describeChanges } from '@/editor/document/version-diff'
+import { useDocumentStore } from '@/editor/document/store'
+import { desktopPaths } from '@/features/desktop-editor/desktop-session'
+import { desktopApp, type VersionChanges } from '@/lib/desktop-app'
 import { cn } from '@/lib/utils'
 
 interface VersionHistoryDialogProps {
@@ -31,7 +34,7 @@ type PreviewState =
   | { status: 'idle' }
   | { status: 'loading'; id: string }
   | { status: 'error'; id: string }
-  | { status: 'ready'; id: string; snapshot: DocumentVersionSnapshot }
+  | { status: 'ready'; id: string; snapshot: DocumentVersionSnapshot; rustChanges?: VersionChanges | null }
 
 const DAY = 86_400_000
 
@@ -95,10 +98,23 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
     setSelectedId(item.id)
     setRestoreError(null)
     setPreview({ status: 'loading', id: item.id })
-    item.load()
-      .then((snapshot) => setPreview((current) => current.status === 'loading' && current.id === item.id ? { status: 'ready', id: item.id, snapshot } : current))
+    const editorApp = desktopApp()?.editor
+    const filePath = desktopPaths.get(documentId)
+    const versionMatch = !item.current ? /^v?(\d+)$/.exec(item.id) : null
+    const docState = useDocumentStore.getState()
+    const dirty = docState.globalRevision !== docState.savedRevision
+    const rustChangesPromise =
+      editorApp?.compareVersion && filePath && versionMatch
+        ? editorApp.compareVersion(filePath, Number(versionMatch[1]), dirty ? editor.children : undefined).catch(() => null)
+        : Promise.resolve(null)
+    Promise.all([item.load(), rustChangesPromise])
+      .then(([snapshot, rustChanges]) =>
+        setPreview((current) =>
+          current.status === 'loading' && current.id === item.id ? { status: 'ready', id: item.id, snapshot, rustChanges } : current,
+        ),
+      )
       .catch(() => setPreview((current) => current.status === 'loading' && current.id === item.id ? { status: 'error', id: item.id } : current))
-  }, [])
+  }, [documentId, editor])
 
   React.useEffect(() => {
     if (!open) return
@@ -120,10 +136,16 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
   const groups = React.useMemo(() => groupByDay(items), [items])
   const selected = items.find((item) => item.id === selectedId) ?? null
   const previewSnapshot = preview.status === 'ready' && preview.id === selectedId ? preview.snapshot : null
+  const previewRustChanges = preview.status === 'ready' && preview.id === selectedId ? preview.rustChanges : undefined
   const previewData = React.useMemo(() => (previewSnapshot ? parseSnapshotData(previewSnapshot.data) : null), [previewSnapshot])
   const changes = React.useMemo(
-    () => (previewData && !selected?.current ? describeChanges(compareVersion(previewData.content as unknown as unknown[], editor.children)) : null),
-    [previewData, selected?.current, editor],
+    () =>
+      !previewData || selected?.current
+        ? null
+        : previewRustChanges != null
+          ? describeChanges(previewRustChanges)
+          : describeChanges(compareVersion(previewData.content as unknown as unknown[], editor.children)),
+    [previewData, previewRustChanges, selected?.current, editor],
   )
 
   const loadOlder = () => {

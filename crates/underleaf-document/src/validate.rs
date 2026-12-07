@@ -2,7 +2,7 @@
 //! check before any block-specific data. Messages match the TypeScript ones so
 //! agents see the same errors from either engine.
 
-use std::collections::HashSet;
+use rustc_hash::FxHashSet;
 
 use serde_json::Value;
 
@@ -15,7 +15,7 @@ pub const MAX_TITLE_CHARACTERS: usize = 500;
 pub const ELEMENT_TYPES: &[&str] = &[
     "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr", "pagebreak", "code_block", "code_line", "code_syntax", "table", "tr", "td", "th",
     "table_row", "table_cell", "table_header_cell", "equation", "inline_equation", "callout", "toc", "img", "video", "audio", "file", "media_embed",
-    "placeholder", "mermaid", "drawing", "barchart", "plot", "toggle", "column_group", "column", "footnoteDefinition", "footnoteReference",
+    "placeholder", "mermaid", "drawing", "barchart", "plot", "terminal", "toggle", "column_group", "column", "footnoteDefinition", "footnoteReference",
     "footnoteInput", "footnote", "li", "lic", "a", "date", "ref", "cite", "bibliography", "theorem", "entry",
 ];
 
@@ -51,7 +51,7 @@ pub fn content_error(content: &[Value]) -> Option<String> {
             return Some(message);
         }
     }
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     let mut pending: Vec<&Value> = content.iter().rev().collect();
     while let Some(node) = pending.pop() {
         if let Some(id) = node.get("id").and_then(Value::as_str)
@@ -117,7 +117,7 @@ pub fn validate_state(state: &DocumentState) -> Result<(), String> {
     if let Some(issue) = crate::publishing::publishing_issue(&state.publishing) {
         return Err(issue.message);
     }
-    let mut keys = HashSet::new();
+    let mut keys = FxHashSet::default();
     for variable in &state.variables {
         if !keys.insert(variable.key.as_str()) {
             return Err(format!("Duplicate variable key: {}", variable.key));

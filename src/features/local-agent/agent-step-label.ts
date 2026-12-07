@@ -12,6 +12,7 @@ const TOOL_LABELS: Readonly<Record<string, Label>> = {
   underleaf_template: ['Applying a template', 'Applied a template'],
   underleaf_history: ['Working with versions', 'Worked with versions'],
   underleaf_job: ['Checking a render', 'Checked a render'],
+  underleaf_run: ['Running a command', 'Ran a command'],
   web_search: ['Searching the web', 'Searched the web'],
   file_change: ['Changing files', 'Changed files'],
   file_read: ['Reading a file', 'Read a file'],

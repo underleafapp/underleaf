@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::acp::{self, AcpOptions};
+use crate::acp::{self, AcpOptions, ConfigSelect};
 use crate::commands::*;
 use crate::events::{AgentEvent, SetupEvent};
-use crate::models::{agent_models, pick_model, Env, Model};
+use crate::models::{agent_models, pick_model, Env, Model, DEFAULT_MODEL};
 use crate::process::*;
 use crate::setup::{install_commands, links_in, login_command};
 use crate::Agent;
@@ -52,7 +52,14 @@ pub struct Host {
     mcp: McpCommand,
     env: Environment,
     models_env: Env,
-    status: Mutex<HashMap<Agent, (Instant, Option<bool>)>>,
+    status: Mutex<HashMap<Agent, (Instant, Probe)>>,
+}
+
+/// What opening a session on an ACP agent showed: whether it is signed in, and what it lets you pick.
+#[derive(Clone, Default)]
+struct Probe {
+    signed_in: Option<bool>,
+    selects: Vec<ConfigSelect>,
 }
 
 fn process_name(agent: Agent) -> &'static str {
@@ -75,8 +82,8 @@ impl Host {
         find_on_path(agent.command(), &self.env)
     }
 
-    fn models(&self, agent: Agent) -> Vec<Model> {
-        agent_models(agent, &self.models_env)
+    fn models(&self, agent: Agent, selects: &[ConfigSelect]) -> Vec<Model> {
+        agent_models(agent, &self.models_env, selects)
     }
 
     /// Every agent, each checked on its own thread: asking one if it is signed in can take seconds.
@@ -87,7 +94,8 @@ impl Host {
                 .map(|&agent| {
                     scope.spawn(move || {
                         let available = self.resolve(agent).is_some();
-                        AgentInfo { id: agent.id(), name: agent.name(), available, signed_in: if available { self.signed_in(agent) } else { None }, models: self.models(agent) }
+                        let probe = if available { self.probe(agent) } else { Probe::default() };
+                        AgentInfo { id: agent.id(), name: agent.name(), available, signed_in: probe.signed_in, models: self.models(agent, &probe.selects) }
                     })
                 })
                 .collect();
@@ -95,18 +103,19 @@ impl Host {
         })
     }
 
-    /// Whether an installed agent is signed in, asked of the agent itself and remembered briefly.
-    fn signed_in(&self, agent: Agent) -> Option<bool> {
+    /// Whether an installed agent is signed in (and for an ACP agent, what models it offers), asked of the
+    /// agent itself and remembered briefly.
+    fn probe(&self, agent: Agent) -> Probe {
         if let Ok(cache) = self.status.lock() {
             if let Some((at, value)) = cache.get(&agent) {
                 if at.elapsed() < STATUS_TTL {
-                    return *value;
+                    return value.clone();
                 }
             }
         }
-        let value = self.ask_signed_in(agent);
+        let value = self.ask(agent);
         if let Ok(mut cache) = self.status.lock() {
-            cache.insert(agent, (Instant::now(), value));
+            cache.insert(agent, (Instant::now(), value.clone()));
         }
         value
     }
@@ -117,20 +126,26 @@ impl Host {
         }
     }
 
-    fn ask_signed_in(&self, agent: Agent) -> Option<bool> {
-        let executable = self.resolve(agent)?;
+    fn ask(&self, agent: Agent) -> Probe {
+        let Some(executable) = self.resolve(agent) else { return Probe::default() };
         let env = with_install_folders(self.env.clone());
-        let scratch = tempfile::tempdir().ok()?;
+        let Ok(scratch) = tempfile::tempdir() else { return Probe::default() };
         let cancel = Cancel::new();
-        if agent == Agent::Antigravity {
+        if agent.uses_acp() {
             let result = acp::run(
-                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: process_name(agent).into(), mcp: None, resume: None, prompt: None, deny_all: true, cancel: cancel.clone() },
+                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: process_name(agent).into(), mcp: None, resume: None, prompt: None, deny_all: true, model: None, effort: None, cancel: cancel.clone() },
                 |_| {},
             );
-            return if result.signed_out { Some(false) } else if result.ok { Some(true) } else { None };
+            // OpenCode answers without a sign-in (it ships free models), so it is never "signed out".
+            let signed_in = if agent == Agent::OpenCode { None } else if result.signed_out { Some(false) } else if result.ok { Some(true) } else { None };
+            return Probe { signed_in, selects: result.selects };
         }
+        Probe { signed_in: self.ask_cli(agent, &executable, &env, scratch.path(), &cancel), selects: vec![] }
+    }
+
+    fn ask_cli(&self, agent: Agent, executable: &Path, env: &Environment, scratch: &Path, cancel: &Cancel) -> Option<bool> {
         let args: Vec<String> = if agent == Agent::Claude { vec!["auth".into(), "status".into()] } else { vec!["login".into(), "status".into()] };
-        let outcome = run_to_completion(&executable, &args, "", scratch.path(), &env, &cancel, STATUS_TIMEOUT);
+        let outcome = run_to_completion(executable, &args, "", scratch, env, cancel, STATUS_TIMEOUT);
         let (code_ok, out) = match &outcome {
             Ok(out) => (true, out.clone()),
             Err(message) => (false, message.clone()),
@@ -166,10 +181,12 @@ impl Host {
         }
         let folder = request.file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
         let prompt = agent_prompt(&request.prompt, request.selection.as_ref(), request.resume.is_some(), &request.file.to_string_lossy());
-        if request.agent == Agent::Antigravity {
+        if request.agent.uses_acp() {
+            let selects = self.probe(request.agent).selects;
+            let (model, effort) = acp_pick(&self.models(request.agent, &selects), request.model.as_deref(), request.effort.as_deref());
             // The ACP client reports through a `Send` closure; events are collected over a channel.
             let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
-            let options = AcpOptions { command: executable, args: vec![], cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, cancel: cancel.clone() };
+            let options = AcpOptions { command: executable, args: vec![], cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, model, effort, cancel: cancel.clone() };
             let result = std::thread::scope(|scope| {
                 let worker = scope.spawn(move || acp::run(options, move |event| {
                     let _ = tx.send(event);
@@ -182,7 +199,7 @@ impl Host {
             send(if result.ok { AgentEvent::done_ok() } else if result.cancelled { AgentEvent::cancelled() } else { AgentEvent::failed(result.error.unwrap_or_else(|| format!("{name} stopped with an error."))) });
             return;
         }
-        let (model, effort) = pick_model(&self.models(request.agent), request.model.as_deref(), request.effort.as_deref());
+        let (model, effort) = pick_model(&self.models(request.agent, &[]), request.model.as_deref(), request.effort.as_deref());
         let arguments = agent_arguments(request.agent, &self.mcp, &ArgumentOptions { resume: request.resume.as_deref(), model: model.as_deref(), effort: effort.as_deref() });
         let exit = run_streaming(&executable, &arguments, &prompt, &folder, &self.env, cancel, None, &mut |line| {
             for event in parse_line(request.agent, line) {
@@ -207,14 +224,14 @@ impl Host {
         let Some((agent, executable)) = found else {
             return Err(match agent {
                 Some(agent) => format!("{} was not found on this computer. Install it and sign in, then try again.", agent.name()),
-                None => "AI needs Claude, Codex or Antigravity on this computer. Install one and sign in, then try again.".into(),
+                None => "AI needs Claude, Codex, Antigravity or OpenCode on this computer. Install one and sign in, then try again.".into(),
             });
         };
         // An empty folder, so the agent picks up no project instructions or files.
         let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-        if agent == Agent::Antigravity {
+        if agent.uses_acp() {
             let result = acp::run(
-                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, cancel: cancel.clone() },
+                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, model: None, effort: None, cancel: cancel.clone() },
                 |_| {},
             );
             if !result.ok {
@@ -235,6 +252,10 @@ impl Host {
         let name = agent.name();
         let env = with_install_folders(self.env.clone());
         let fail = |emit: &mut dyn FnMut(SetupEvent), error: String| emit(SetupEvent::Done { ok: false, error: Some(error) });
+        if login && agent == Agent::OpenCode {
+            // `opencode auth login` asks which provider in a terminal, which a background run has none of.
+            return fail(emit, "Run `opencode auth login` in a terminal to add a provider. OpenCode's free models work without one.".into());
+        }
         if login {
             let Some(executable) = self.resolve(agent) else { return fail(emit, format!("{name} is not installed yet.")) };
             let command = login_command(agent, &executable.to_string_lossy());
@@ -276,6 +297,14 @@ impl Host {
         fail(emit, error.unwrap_or_else(|| format!("{name} could not be installed.")));
         self.forget_status();
     }
+}
+
+/// The model and level to set on an ACP agent: a model it lists, and a level the page asked for (the
+/// agent drops one the model does not take).
+fn acp_pick(models: &[Model], model: Option<&str>, effort: Option<&str>) -> (Option<String>, Option<String>) {
+    let model = model.filter(|m| *m != DEFAULT_MODEL).filter(|m| models.iter().any(|c| c.choice.id == *m)).map(String::from);
+    let effort = effort.filter(|e| *e != DEFAULT_MODEL).map(String::from);
+    (model, effort)
 }
 
 enum StepResult {

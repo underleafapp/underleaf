@@ -28,6 +28,7 @@ import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
+import { CommentKit } from "@/components/editor/plugins/comment-kit"
 import { FindKit } from "@/components/editor/plugins/find-kit"
 import { TypstLinesKit } from "@/components/editor/plugins/typst-lines-kit"
 
@@ -76,6 +77,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "floating-toolbar": FloatingToolbarKit,
   "typst-lines": TypstLinesKit,
   find: FindKit,
+  comment: CommentKit,
 }
 
 /** Interactive feature registrations in descriptor-defined order. */
