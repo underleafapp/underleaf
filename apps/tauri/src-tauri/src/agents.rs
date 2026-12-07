@@ -16,6 +16,12 @@ use underleaf_agents::inline_ai::{run_inline_ai, InlineAiRequest};
 use underleaf_agents::process::Cancel;
 use underleaf_agents::Agent;
 
+/// Locks `mutex`, ignoring poisoning: the maps behind these locks stay valid if a run panicked, and
+/// a poisoned lock must not leave the Agent panel unusable until the app restarts.
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 #[derive(Default)]
 pub struct Agents {
     host: Mutex<Option<Arc<Host>>>,
@@ -28,7 +34,7 @@ pub struct Agents {
 
 impl Agents {
     fn shared(&self) -> Arc<Host> {
-        let mut host = self.host.lock().unwrap();
+        let mut host = locked(&self.host);
         host.get_or_insert_with(|| Arc::new(shared_host())).clone()
     }
 }
@@ -64,7 +70,7 @@ const LIST_FRESH: std::time::Duration = std::time::Duration::from_secs(20);
 impl Agents {
     fn refresh_list(&self) -> Value {
         let list = json!({ "enabled": true, "agents": self.shared().list() });
-        *self.listed.lock().unwrap() = Some((std::time::Instant::now(), list.clone()));
+        *locked(&self.listed) = Some((std::time::Instant::now(), list.clone()));
         list
     }
 
@@ -84,7 +90,7 @@ impl Agents {
 /// seconds, looks again behind the answer so the next one is current.
 #[tauri::command]
 pub async fn agents_list(agents: State<'_, Agents>, app: tauri::AppHandle) -> Result<Value, String> {
-    let cached = agents.listed.lock().unwrap().clone();
+    let cached = locked(&agents.listed).clone();
     if let Some((at, list)) = cached {
         if at.elapsed() > LIST_FRESH {
             std::thread::spawn(move || {
@@ -129,7 +135,7 @@ pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Cha
     let key = file.to_string_lossy().into_owned();
     let cancel = Cancel::new();
     {
-        let mut runs = agents.runs.lock().unwrap();
+        let mut runs = locked(&agents.runs);
         if runs.contains_key(&key) {
             return Err("An agent is already working on this document.".into());
         }
@@ -152,14 +158,14 @@ pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Cha
         }, &cancel);
     })
     .await;
-    agents.runs.lock().unwrap().remove(&key);
+    locked(&agents.runs).remove(&key);
     outcome.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn agents_cancel(agents: State<'_, Agents>, session_id: String) {
     if let Ok(file) = file_of(&session_id) {
-        if let Some(cancel) = agents.runs.lock().unwrap().get(&*file.to_string_lossy()) {
+        if let Some(cancel) = locked(&agents.runs).get(&*file.to_string_lossy()) {
             cancel.cancel();
         }
     }
@@ -170,7 +176,7 @@ pub fn agents_cancel(agents: State<'_, Agents>, session_id: String) {
 pub async fn agents_setup(agents: State<'_, Agents>, agent: String, login: bool, events: Channel<Value>) -> Result<(), String> {
     let id = agent_named(&agent)?;
     let cancel = Cancel::new();
-    agents.setups.lock().unwrap().insert(agent.clone(), cancel.clone());
+    locked(&agents.setups).insert(agent.clone(), cancel.clone());
     let host = agents.shared();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         host.setup(id, login, &mut |event| {
@@ -178,14 +184,14 @@ pub async fn agents_setup(agents: State<'_, Agents>, agent: String, login: bool,
         }, &cancel);
     })
     .await;
-    agents.setups.lock().unwrap().remove(&agent);
-    *agents.listed.lock().unwrap() = None;
+    locked(&agents.setups).remove(&agent);
+    *locked(&agents.listed) = None;
     outcome.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn agents_setup_cancel(agents: State<'_, Agents>, agent: String) {
-    if let Some(cancel) = agents.setups.lock().unwrap().get(&agent) {
+    if let Some(cancel) = locked(&agents.setups).get(&agent) {
         cancel.cancel();
     }
 }
@@ -217,5 +223,24 @@ pub async fn inline_ai(agents: State<'_, Agents>, request: InlineArgs) -> Result
             None => json!({ "result": out.result }),
         }),
         Err(e) => Err(json!({ "status": e.status, "error": e.message }).to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_poisoned_lock_is_still_usable() {
+        let agents = Arc::new(Agents::default());
+        let a = agents.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = a.runs.lock().unwrap();
+            panic!("a run panicked");
+        })
+        .join();
+        assert!(agents.runs.is_poisoned());
+        locked(&agents.runs).insert("file".into(), Cancel::new());
+        assert!(locked(&agents.runs).contains_key("file"));
     }
 }
