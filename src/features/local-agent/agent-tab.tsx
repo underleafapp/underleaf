@@ -23,6 +23,8 @@ import { Reply, Request } from './agent-turn';
 import { desktopApp } from '@/lib/desktop-app';
 import { listLocalAgents } from './local-agent-client';
 import { useLocalAgentStore, type QueuedMessage } from './local-agent-store';
+import { editorBridge, setDocumentBridge } from './document-bridge';
+import { PendingHighlights } from './turn-review';
 import { currentChat } from './local-agent-store';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
@@ -93,6 +95,10 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   }, []);
 
   useEffect(() => { void openSession(liveSessionId); }, [liveSessionId, openSession]);
+  useEffect(() => {
+    setDocumentBridge(editorBridge(editor));
+    return () => setDocumentBridge(undefined);
+  }, [editor]);
   useEffect(() => { if (focusRequest > 0) composerRef.current?.focus(); }, [focusRequest]);
   useEffect(() => { setIncludeSelection(true); }, [selectionPreview]);
 
@@ -144,6 +150,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <PendingHighlights turns={turns} />
       <div className="relative min-h-0 flex-1">
         {turns.length === 0 ? (
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">

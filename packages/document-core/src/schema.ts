@@ -313,7 +313,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
     color: z.enum(["rule", "ink", "accent"]),
     width: z.enum(["full", "short"]),
   },
-  code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA },
+  code_block: { lang: PROPERTY_SHORT_STRING_SCHEMA, highlight: z.boolean() },
   code_syntax: { lang: PROPERTY_SHORT_STRING_SCHEMA },
   equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA },
   inline_equation: { texExpression: PROPERTY_SHORT_STRING_SCHEMA },
