@@ -120,7 +120,12 @@ fn answer<R: Runtime>(app: &AppHandle<R>, request: &http::Request<Vec<u8>>) -> R
     let asset = if wanted.is_empty() { None } else { resolver.get(decode(wanted)) };
     let has_extension = segments.last().is_some_and(|s| s.contains('.'));
     if let Some(asset) = asset {
-        return respond(StatusCode::OK, &asset.mime_type, asset.bytes);
+        let mut response = respond(StatusCode::OK, &asset.mime_type, asset.bytes);
+        // Built files carry a hash of their content in the name, so the webview may keep them.
+        if wanted.starts_with("assets/") {
+            response.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("public, max-age=31536000, immutable"));
+        }
+        return response;
     }
     if has_extension {
         return respond(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", b"Not found".to_vec());

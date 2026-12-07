@@ -273,6 +273,7 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
     let address = format!("{}/settings{}", base.trim_end_matches('/'), section.map(|s| format!("?section={s}")).unwrap_or_default());
     if let Some(w) = app.get_webview_window(SETTINGS_WINDOW) {
         let _ = w.unminimize();
+        let _ = w.show();
         let _ = w.set_focus();
         if address.contains("section=") {
             let target = serde_json::to_string(&address).unwrap_or_default();
@@ -284,17 +285,37 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
     let app = app.clone();
     // Windows are made off the menu's thread so the event loop is never waited on.
     std::thread::spawn(move || {
-        let built = window_builder(&app, SETTINGS_WINDOW, WebviewUrl::External(url))
-            .title("Settings")
-            .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
-            .resizable(false)
-            .maximizable(false)
-            .center()
-            .build();
-        if let Ok(w) = built {
-            paint_window(&app, &w);
+        if let Some(w) = build_settings(&app, url) {
             let _ = w.show();
             let _ = w.set_focus();
+        }
+    });
+}
+
+fn build_settings(app: &AppHandle, url: url::Url) -> Option<WebviewWindow> {
+    let built = window_builder(app, SETTINGS_WINDOW, WebviewUrl::External(url))
+        .title("Settings")
+        .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .center()
+        .build()
+        .ok()?;
+    paint_window(app, &built);
+    Some(built)
+}
+
+/// Makes the Settings window, hidden, once the first window is up, so that opening it later is only a
+/// `show`. Closing it hides it again (see `RunEvent`), keeping its page loaded.
+fn prewarm_settings(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if app.get_webview_window(SETTINGS_WINDOW).is_some() {
+            return;
+        }
+        if let Ok(url) = format!("{}/settings", pages::base_url()).parse() {
+            let _ = build_settings(&app, url);
         }
     });
 }
@@ -743,6 +764,8 @@ pub fn run() {
             std::thread::spawn(|| {
                 print::fonts();
             });
+            agents::Agents::warm_up(&handle);
+            prewarm_settings(&handle);
             start_update_timer(handle);
             Ok(())
         })
@@ -784,10 +807,23 @@ pub fn run() {
                 }
             }
         }
+        // Settings is kept loaded and hidden, so opening it again is instant.
+        RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, label, .. } if label == SETTINGS_WINDOW => {
+            api.prevent_close();
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.hide();
+            }
+        }
         RunEvent::WindowEvent { event: WindowEvent::Destroyed, label, .. } => {
-            let mut s = state(app);
-            s.editors.retain(|(open, _)| *open != label);
-            s.fullscreen.remove(&label);
+            {
+                let mut s = state(app);
+                s.editors.retain(|(open, _)| *open != label);
+                s.fullscreen.remove(&label);
+            }
+            // Where closing the last window quits, the hidden Settings window must not keep the app alive.
+            if !cfg!(target_os = "macos") && label != SETTINGS_WINDOW && app.webview_windows().keys().all(|l| l == SETTINGS_WINDOW) {
+                app.exit(0);
+            }
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {
