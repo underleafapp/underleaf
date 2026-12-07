@@ -1,32 +1,27 @@
 #!/bin/sh
-# Install the Underleaf CLI (macOS, Linux):
+# Install Underleaf (macOS, Linux):
 #
 #   curl -fsSL https://underleaf.xyz/install.sh | sh
 #
-# Downloads the self-contained executable for this machine from the npm
-# registry, checks it against the registry's sha512 checksum, installs it to
-# ~/.underleaf/bin, and connects Claude / Codex (`underleaf setup`). It
-# also installs the desktop app (a GitHub release asset, checked against the
-# release's SHA256SUMS): Underleaf.app in ~/Applications on macOS, so it is in
-# Launchpad and Spotlight; on a Linux desktop the app in
-# ~/.local/share/underleaf with a launcher entry. The app runs the installed
-# CLI as its engine and keeps itself and the CLI up to date.
+# Downloads the desktop app and the `underleaf` command line from the latest
+# GitHub release, checks both against the release's SHA256SUMS, and installs
+# them: Underleaf.app in ~/Applications on macOS (so it is in Launchpad and
+# Spotlight), the app in ~/.local/share/underleaf with a launcher entry on a
+# Linux desktop, and the command line in ~/.underleaf/bin. The app is one
+# program with everything built in; it keeps itself up to date.
 #
 # Environment:
 #   UNDERLEAF_VERSION=1.2.3        install this version instead of the latest
-#   UNDERLEAF_INSTALL_DIR=<dir>    install here instead of ~/.underleaf/bin
+#   UNDERLEAF_INSTALL_DIR=<dir>    install the command line here instead of ~/.underleaf/bin
 #   UNDERLEAF_NO_MODIFY_PATH=1     do not add the install directory to shell startup files
-#   UNDERLEAF_NO_SETUP=1           do not run `underleaf setup` afterwards
 #   UNDERLEAF_NO_APP=1             do not install the desktop app
+#   UNDERLEAF_NO_CLI=1             do not install the command line
 #   UNDERLEAF_APP_DIR=<dir>        install the app here instead of ~/Applications (macOS)
 #                                  or ~/.local/share/underleaf (Linux)
-#   UNDERLEAF_RELEASES_URL=<url>   download the app from a mirror of the GitHub releases
-#   UNDERLEAF_NPM_REGISTRY=<url>   use an npm registry mirror
+#   UNDERLEAF_RELEASES_URL=<url>   download from a mirror of the GitHub releases
 set -eu
 
-registry="${UNDERLEAF_NPM_REGISTRY:-https://registry.npmjs.org}"
-registry="${registry%/}"
-releases="${UNDERLEAF_RELEASES_URL:-https://github.com/underleafapp/underleaf/releases/download}"
+releases="${UNDERLEAF_RELEASES_URL:-https://github.com/underleafapp/underleaf/releases}"
 releases="${releases%/}"
 install_dir="${UNDERLEAF_INSTALL_DIR:-$HOME/.underleaf/bin}"
 
@@ -58,57 +53,20 @@ fi
 if [ "$os" = linux ] && { ldd --version 2>&1 || true; } | grep -qi musl; then
   fail "Underleaf needs glibc; musl-based distributions such as Alpine are not supported yet."
 fi
-package="underleaf-$os-$arch"
-
-json_field() {
-  # Registry documents are single-line JSON; pull out one top-level string field.
-  sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p" | head -n 1
-}
 
 if [ -n "${UNDERLEAF_VERSION:-}" ]; then
   version="$UNDERLEAF_VERSION"
 else
-  # This platform's own latest: it can be downloaded even while npm is still processing a newer release.
-  version=$(curl -fsSL "$registry/$package/latest" | json_field version) || true
-  [ -n "$version" ] || fail "Could not read the latest Underleaf version from $registry."
+  # /releases/latest redirects to /releases/tag/v<version>.
+  version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$releases/latest" | sed -n 's|.*/tag/v\{0,1\}||p') || true
+  [ -n "$version" ] || fail "Could not read the latest Underleaf version from $releases."
 fi
-
-manifest=$(curl -fsSL "$registry/$package/$version") || fail "$package@$version is not on $registry."
-tarball=$(printf '%s' "$manifest" | json_field tarball)
-integrity=$(printf '%s' "$manifest" | json_field integrity)
-shasum1=$(printf '%s' "$manifest" | json_field shasum)
-[ -n "$tarball" ] || fail "The registry has no download for $package@$version."
+base="$releases/download/v$version"
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t underleaf)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-say "Downloading Underleaf $version ($os-$arch)…"
-# A fresh release can sit behind a cached 404 for a few minutes; the checksum below still applies to the retry.
-curl -fL --progress-bar "$tarball" -o "$tmp/package.tgz" \
-  || curl -fL --progress-bar "$tarball?t=$(date +%s)" -o "$tmp/package.tgz" \
-  || fail "The download failed."
-
-if [ -n "$integrity" ] && command -v openssl >/dev/null 2>&1; then
-  actual="sha512-$(openssl dgst -sha512 -binary "$tmp/package.tgz" | openssl base64 -A)"
-  [ "$actual" = "$integrity" ] || fail "The download does not match the registry's sha512 checksum."
-elif [ -n "$shasum1" ] && command -v shasum >/dev/null 2>&1; then
-  actual=$(shasum -a 1 "$tmp/package.tgz" | cut -d' ' -f1)
-  [ "$actual" = "$shasum1" ] || fail "The download does not match the registry's checksum."
-elif [ -n "$shasum1" ] && command -v sha1sum >/dev/null 2>&1; then
-  actual=$(sha1sum "$tmp/package.tgz" | cut -d' ' -f1)
-  [ "$actual" = "$shasum1" ] || fail "The download does not match the registry's checksum."
-else
-  fail "Install openssl or shasum so the download can be verified."
-fi
-
-tar -xzf "$tmp/package.tgz" -C "$tmp" package/bin/underleaf || fail "The package does not contain the Underleaf executable."
-mkdir -p "$install_dir"
-# Replace by rename so a running copy keeps working.
-cp "$tmp/package/bin/underleaf" "$install_dir/.underleaf.new"
-chmod 755 "$install_dir/.underleaf.new"
-mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
-installed=$("$install_dir/underleaf" --version 2>/dev/null) || fail "The installed executable does not run on this machine."
-say "Installed Underleaf $installed to $install_dir/underleaf"
+curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" || fail "Underleaf $version has no release at $releases."
 
 sha256() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
@@ -171,39 +129,53 @@ MIME
   say "Installed the Underleaf app to $app_home/Underleaf"
 }
 
+# Downloads one release asset and checks it against SHA256SUMS; prints nothing, returns 1 on any problem.
+fetch() {
+  name="$1"; out="$2"
+  expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1; exit }' "$tmp/SHA256SUMS")
+  [ -n "$expected" ] || return 1
+  curl -fL --progress-bar "$base/$name" -o "$out" || return 1
+  [ "$(sha256 "$out")" = "$expected" ]
+}
+
 app_installed=0
 want_app=1
 [ "${UNDERLEAF_NO_APP:-0}" = 1 ] && want_app=0
-# A Linux machine without a desktop session (a server over SSH) gets the CLI only.
+# A Linux machine without a desktop session (a server over SSH) gets the command line only.
 if [ "$os" = linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then want_app=0; fi
 if [ "$want_app" = 1 ]; then
-  asset="underleaf-desktop-$os-$arch.tar.gz"
-  expected=""
-  if curl -fsSL "$releases/cli-v$version/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
-    expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1; exit }' "$tmp/SHA256SUMS")
-  fi
-  if [ -z "$expected" ]; then
-    say "Underleaf $version has no desktop app for $os-$arch; installed the CLI only."
+  say "Downloading the Underleaf app $version ($os-$arch)…"
+  if fetch "underleaf-desktop-$os-$arch.tar.gz" "$tmp/app.tgz"; then
+    mkdir -p "$tmp/app"
+    tar -xzf "$tmp/app.tgz" -C "$tmp/app"
+    if [ "$os" = darwin ]; then install_mac_app; else install_linux_app; fi
+    app_installed=1
   else
-    say "Downloading the Underleaf app…"
-    if ! curl -fL --progress-bar "$releases/cli-v$version/$asset" -o "$tmp/app.tgz"; then
-      say "The app download failed; installed the CLI only."
-    elif [ "$(sha256 "$tmp/app.tgz")" != "$expected" ]; then
-      say "The app download does not match its checksum; installed the CLI only."
-    else
-      mkdir -p "$tmp/app"
-      tar -xzf "$tmp/app.tgz" -C "$tmp/app"
-      if [ "$os" = darwin ]; then install_mac_app; else install_linux_app; fi
-      app_installed=1
-    fi
+    say "The app download for $os-$arch failed or does not match its checksum."
   fi
 fi
+
+cli_installed=0
+if [ "${UNDERLEAF_NO_CLI:-0}" != 1 ]; then
+  if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf"; then
+    mkdir -p "$install_dir"
+    # Replace by rename so a running copy keeps working.
+    cp "$tmp/underleaf" "$install_dir/.underleaf.new"
+    chmod 755 "$install_dir/.underleaf.new"
+    mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
+    say "Installed the underleaf command line to $install_dir/underleaf"
+    cli_installed=1
+  else
+    say "The command line download for $os-$arch failed or does not match its checksum."
+  fi
+fi
+[ "$app_installed" = 1 ] || [ "$cli_installed" = 1 ] || fail "Nothing was installed."
 
 case ":$PATH:" in
   *":$install_dir:"*) on_path=1 ;;
   *) on_path=0 ;;
 esac
-if [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PATH:-0}" != 1 ]; then
+if [ "$cli_installed" = 1 ] && [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PATH:-0}" != 1 ]; then
   line="export PATH=\"$install_dir:\$PATH\""
   for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
     case "$rc" in
@@ -219,16 +191,12 @@ if [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PATH:-0}" != 1 ]; then
   say "Added $install_dir to PATH in your shell startup files; open a new terminal to use 'underleaf'."
 fi
 
-if [ "${UNDERLEAF_NO_SETUP:-0}" != 1 ]; then
-  say "Connecting your AI agents…"
-  set --
-  "$install_dir/underleaf" setup "$@" || say "'underleaf setup' did not finish; run it again later."
-fi
 
 say ""
 if [ "$app_installed" = 1 ]; then
-  if [ "$os" = darwin ]; then say "Done. Open Underleaf from Launchpad or Spotlight, or try: underleaf --help"
-  else say "Done. Open Underleaf from your applications menu, or try: underleaf --help"; fi
+  if [ "$os" = darwin ]; then say "Done. Open Underleaf from Launchpad or Spotlight."
+  else say "Done. Open Underleaf from your applications menu."; fi
+  say "Connect Claude or Codex from the app's welcome screen, or run: underleaf mcp serve"
 else
   say "Done. Try: underleaf --help"
 fi

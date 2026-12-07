@@ -1,8 +1,6 @@
-//! Auto update. The release is `underleaf@<version>` on npm (what the install
-//! scripts and `underleaf update` read); the app for each platform is a GitHub
-//! release asset of the same tag, checked against the release's SHA256SUMS.
-//! An update first runs the installed CLI's own `underleaf update` (the
-//! engine), then downloads the app beside the installed one and swaps it in:
+//! Auto update. The release is the latest GitHub release `v<version>`; the app for
+//! each platform is one of its assets, checked against the release's SHA256SUMS.
+//! An update downloads the app beside the installed one and swaps it in:
 //! at once on macOS and Linux (a running app can be renamed), on quit on
 //! Windows (a helper waits for the app to exit). Downloads made here carry no
 //! quarantine flag, so macOS opens the ad-hoc signed app without a warning.
@@ -16,8 +14,8 @@ use sha2::{Digest, Sha256};
 
 use crate::documents::http;
 
-fn registry() -> String {
-    std::env::var("UNDERLEAF_NPM_REGISTRY").unwrap_or_else(|_| "https://registry.npmjs.org".into()).trim_end_matches('/').into()
+fn latest_release_api() -> String {
+    std::env::var("UNDERLEAF_LATEST_RELEASE_URL").unwrap_or_else(|_| "https://api.github.com/repos/underleafapp/underleaf/releases/latest".into())
 }
 fn releases() -> String {
     std::env::var("UNDERLEAF_RELEASES_URL")
@@ -200,15 +198,17 @@ impl Updater {
 
 fn latest_version() -> Result<String, String> {
     let mut response = http()
-        .get(format!("{}/underleaf/latest", registry()))
-        .header("Accept", "application/json")
+        .get(latest_release_api())
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "underleaf-updater")
         .call()
         .map_err(|e| e.to_string())?;
     if !response.status().is_success() {
-        return Err(format!("The registry answered {}.", response.status()));
+        return Err(format!("GitHub answered {}.", response.status()));
     }
     let body: serde_json::Value = response.body_mut().read_json().map_err(|e| e.to_string())?;
-    let version = body.get("version").and_then(|v| v.as_str()).unwrap_or_default();
+    let tag = body.get("tag_name").and_then(|v| v.as_str()).unwrap_or_default();
+    let version = tag.strip_prefix('v').unwrap_or(tag);
     let valid = {
         let (core, pre) = version.split_once('-').unwrap_or((version, ""));
         let parts: Vec<&str> = core.split('.').collect();
@@ -216,7 +216,7 @@ fn latest_version() -> Result<String, String> {
             && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
             && pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
     };
-    if valid { Ok(version.to_string()) } else { Err("The registry gave no version.".into()) }
+    if valid { Ok(version.to_string()) } else { Err("The latest release has no version.".into()) }
 }
 
 /// Downloads, verifies and unpacks the app for this platform; on macOS and
@@ -228,7 +228,7 @@ fn stage_app(version: &str) -> Result<Option<PathBuf>, String> {
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let result = (|| -> Result<Option<PathBuf>, String> {
-        let base = format!("{}/cli-v{version}", releases());
+        let base = format!("{}/v{version}", releases());
         let mut sums = http().get(format!("{base}/SHA256SUMS")).call().map_err(|e| e.to_string())?;
         if !sums.status().is_success() {
             return Err(format!("No checksums for {version} ({}).", sums.status()));
