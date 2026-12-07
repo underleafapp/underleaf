@@ -116,7 +116,7 @@ function About() {
 
 const TITLES: Record<SettingsSection, { title: string; line: string }> = {
   general: { title: "General", line: "How Underleaf looks." },
-  agents: { title: "AI agents", line: "Claude, Codex and Antigravity run on this computer. Underleaf never sees your sign-in." },
+  agents: { title: "AI agents", line: "Claude, Codex, Antigravity and OpenCode run on this computer. Turn off the ones you do not use. Underleaf never sees your sign-in." },
   help: { title: "Help & support", line: "Guides, answers and a way to reach us." },
   about: { title: "About", line: "Version and legal." },
 }

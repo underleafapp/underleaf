@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUpIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/message-scroller';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
+import { usableAgents, useEnabledAgents } from './enabled-agents';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
 import { listLocalAgents } from './local-agent-client';
@@ -95,15 +96,17 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   const current = agents?.find((candidate) => candidate.id === agent);
   const available = current?.available ?? false;
-  const noneInstalled = agents !== undefined && !agents.some((candidate) => candidate.available);
+  const off = useEnabledAgents((state) => state.off);
+  const usable = useMemo(() => usableAgents(agents, off), [agents, off]);
+  const noneInstalled = agents !== undefined && usable.length === 0;
   const name = LOCAL_AGENT_NAMES[agent];
 
-  // Start on whichever assistant is installed, without asking.
+  // Start on whichever assistant is installed and switched on, without asking.
+  const offered = usable.some((candidate) => candidate.id === agent);
   useEffect(() => {
-    if (!agents || available || running || turns.length > 0) return;
-    const installed = agents.find((candidate) => candidate.available);
-    if (installed) setAgent(installed.id);
-  }, [agents, available, running, turns.length, setAgent]);
+    if (!agents || (available && offered) || running || turns.length > 0) return;
+    if (usable[0]) setAgent(usable[0].id);
+  }, [agents, available, offered, usable, running, turns.length, setAgent]);
 
   const pickIdea = (idea: string) => {
     setDraft(idea);
@@ -197,7 +200,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           />
           <InputGroupAddon align="block-end" className="gap-1 pt-0">
             {!noneInstalled && (
-              <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
+              <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onPick={(next, nextModel) => { setAgent(next); setModel(nextModel); }} onEffortChange={setEffort} />
             )}
             <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
             {turns.length > 0 && !running && (

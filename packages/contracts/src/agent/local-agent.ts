@@ -2,17 +2,18 @@ import { z } from "zod"
 
 /**
  * The local editor can hand a request to a coding agent installed on this
- * computer (Claude or Codex). The agent edits the open file through the
+ * computer (Claude, Codex, Antigravity or OpenCode). The agent edits the open file through the
  * Underleaf MCP server, and the editor shows its writes as they land. This is
  * the wire format between the editor page and the local editor server.
  */
-export const LOCAL_AGENT_IDS = ["claude", "codex", "antigravity"] as const
+export const LOCAL_AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const
 export type LocalAgentId = (typeof LOCAL_AGENT_IDS)[number]
 
 export const LOCAL_AGENT_NAMES: Readonly<Record<LocalAgentId, string>> = {
   claude: "Claude",
   codex: "Codex",
   antigravity: "Antigravity",
+  opencode: "OpenCode",
 }
 
 /** One entry in the Agent panel's model or thinking menu. */
@@ -20,11 +21,13 @@ export interface LocalAgentChoice {
   id: string
   label: string
   description: string
+  /** The header it is listed under when the agent has several providers (OpenCode). */
+  group?: string
 }
 
 /** A model the agent offers, read from the agent's own setup on this computer. */
 export interface LocalAgentModel extends LocalAgentChoice {
-  /** Codex: the thinking levels this model takes. Claude has none to pick. */
+  /** The thinking levels this model takes (Claude, Codex, and the agents that report them). */
   efforts?: readonly LocalAgentChoice[]
 }
 
@@ -32,8 +35,8 @@ export interface LocalAgentModel extends LocalAgentChoice {
 export const LOCAL_AGENT_DEFAULT_MODEL = "default"
 
 /** The shape of a model or effort id; the server only passes on one the agent lists. */
-export const LOCAL_AGENT_MODEL_ID = /^[A-Za-z0-9._:[\]-]{1,64}$/
-export const LOCAL_AGENT_EFFORT_ID = /^[a-z]{1,16}$/
+export const LOCAL_AGENT_MODEL_ID = /^[A-Za-z0-9._:/#@+[\]-]{1,128}$/
+export const LOCAL_AGENT_EFFORT_ID = /^[A-Za-z0-9._-]{1,32}$/
 
 export const LOCAL_AGENT_PROMPT_MAX = 20_000
 export const LOCAL_AGENT_SELECTION_MAX = 8_000

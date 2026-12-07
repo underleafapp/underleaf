@@ -74,7 +74,7 @@ const COPY: Record<Step, { title: string; line: string }> = {
   hello: { title: 'Hi, I’m Pip.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
   theme: { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. You can change it any time.' },
   window: { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' },
-  agents: { title: 'Bring your own AI.', line: 'Underleaf works with Claude, Codex or Antigravity on this computer. Pick the ones you use and I’ll install and connect them.' },
+  agents: { title: 'Bring your own AI.', line: 'Underleaf works with Claude, Codex, Antigravity or OpenCode on this computer. Install and connect the ones you use, and switch off any you don’t want.' },
   ready: { title: 'All set.', line: 'Everything is in the menu if you change your mind. Shall we write something?' },
 };
 
