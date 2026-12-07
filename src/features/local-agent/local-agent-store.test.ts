@@ -115,3 +115,31 @@ describe('message queue', () => {
     vi.doUnmock('./local-agent-client');
   });
 });
+
+describe('accept and undo', () => {
+  it('records what a turn changed and rolls it back', async () => {
+    vi.resetModules();
+    const p = (id: string, text: string) => ({ id, type: 'p', children: [{ text }] });
+    let doc: ReturnType<typeof p>[] = [p('a', 'one'), p('b', 'two')];
+    vi.doMock('./local-agent-client', () => ({
+      runLocalAgent: async (_request: unknown, onEvent: (event: unknown) => void) => {
+        doc = [p('a', 'one!'), p('b', 'two'), p('c', 'new')];
+        onEvent({ type: 'done', ok: true });
+      },
+    }));
+    const { setDocumentBridge } = await import('./document-bridge');
+    const { runUndoOps } = await import('./turn-changes');
+    setDocumentBridge({ read: () => doc, apply: (ops) => { doc = runUndoOps(doc, ops) as typeof doc; } });
+    const { useLocalAgentStore } = await import('./local-agent-store');
+    const store = useLocalAgentStore;
+    await store.getState().send({ sessionId: 's', prompt: 'edit' });
+    const [turn] = store.getState().turns;
+    expect(turn!.review).toBe('pending');
+    expect(turn!.changes).toHaveLength(2);
+    store.getState().undoTurn(turn!.id);
+    expect(doc).toEqual([p('a', 'one'), p('b', 'two')]);
+    expect(store.getState().turns[0]!.review).toBe('undone');
+    setDocumentBridge(undefined);
+    vi.doUnmock('./local-agent-client');
+  });
+});

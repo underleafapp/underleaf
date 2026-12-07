@@ -155,6 +155,17 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* A block the Agent's answer points at: a soft accent wash that fades out. */
+@keyframes block-flash {
+  0%, 35% { background-color: color-mix(in oklab, var(--color-brand) 22%, transparent); }
+  100% { background-color: transparent; }
+}
+
+.ul-block-flash {
+  animation: block-flash 1.6s cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 4px;
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

@@ -2,7 +2,10 @@ import type { Value } from "platejs"
 import type { PublishingSettings, VariableDefinition } from "@underleaf/document-core/schema"
 import { desktopApp } from "@/lib/desktop-app"
 import { downloadBlob } from "@/lib/file-download"
+import { stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
+import { useDocumentStore } from "@/editor/document/store"
 import { exportStem } from "@/editor/export/export-job"
+import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { typstEngine } from "@/features/typst/typst-engine"
 
 /**
@@ -24,12 +27,48 @@ function engineDocument(value: Value, options: PrintOptions) {
   return { title: options.title, content: value, publishing: options.publishing ?? {}, variables: options.variables ?? [] }
 }
 
+function hasBrowserOnlyImage(value: Value): boolean {
+  const stack: unknown[] = Array.isArray(value) ? [...value] : []
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (!node || typeof node !== "object") continue
+    const rec = node as Record<string, unknown>
+    if (rec.type === "img") {
+      const url = typeof rec.url === "string" ? rec.url : typeof rec.imageUrl === "string" ? rec.imageUrl : ""
+      if (url.startsWith("blob:") || url.startsWith("/api/")) return true
+    }
+    if (Array.isArray(rec.children)) stack.push(...rec.children)
+  }
+  return false
+}
+
+async function resolveDesktopOrFallbackRequest(value: Value, options: PrintOptions, signal?: AbortSignal) {
+  const docId = useDocumentStore.getState().id
+  const documentPath = docId ? desktopPaths.get(docId) : undefined
+  if (documentPath && !hasBrowserOnlyImage(value)) {
+    return {
+      title: options.title,
+      document: {
+        title: options.title,
+        content: stripTransientEditorNodes(value) as unknown[],
+        publishing: options.publishing ?? {},
+        variables: [...(options.variables ?? [])],
+      },
+      figures: {},
+      documentPath,
+    }
+  }
+  const { buildTypstPrintRequest } = await import("./typst-request")
+  const request = await buildTypstPrintRequest(value, options, signal)
+  return documentPath ? { ...request, documentPath } : request
+}
+
 /** Saves the document as a PDF; false when the person cancelled the Save panel. */
 export async function savePdf(value: Value, options: PrintOptions, signal?: AbortSignal): Promise<boolean> {
   const app = desktopApp()
   if (app?.printDocument) {
-    const { buildTypstPrintRequest } = await import("./typst-request")
-    return app.printDocument({ ...(await buildTypstPrintRequest(value, options, signal)), compression: options.compression ?? 0 })
+    const request = await resolveDesktopOrFallbackRequest(value, options, signal)
+    return app.printDocument({ ...request, compression: options.compression ?? 0 })
   }
   const { bytes } = await typstEngine().pdf(engineDocument(value, options))
   if (signal?.aborted) throw new DOMException("Export aborted", "AbortError")
@@ -48,8 +87,7 @@ export async function previewFirstPage(value: Value, options: PrintOptions, sign
 export async function pdfSizes(value: Value, options: PrintOptions, signal?: AbortSignal): Promise<number[] | null> {
   const app = desktopApp()
   if (!app?.pdfSizes) return null
-  const { buildTypstPrintRequest } = await import("./typst-request")
-  const request = await buildTypstPrintRequest(value, options, signal)
+  const request = await resolveDesktopOrFallbackRequest(value, options, signal)
   const sizes = await app.pdfSizes(request)
   if (signal?.aborted) throw new DOMException("Estimate aborted", "AbortError")
   return sizes

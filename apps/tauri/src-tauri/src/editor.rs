@@ -10,10 +10,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use serde_json::{json, Value};
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, State};
+use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
+use underleaf_document::diff::VersionChanges;
+use underleaf_document::state::Variable;
 use underleaf_editor::Editor;
+use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 
 /// Directory events arrive in bursts (a write, a rename); the file is read once after they settle.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -30,9 +36,18 @@ struct Watch {
 #[derive(Default)]
 pub struct Sessions {
     watches: Mutex<HashMap<String, Watch>>,
+    live: parking_lot::Mutex<FxHashMap<String, Arc<parking_lot::Mutex<DeltaDocument>>>>,
 }
 
 impl Sessions {
+    fn live_doc(&self, path: &str) -> Arc<parking_lot::Mutex<DeltaDocument>> {
+        self.live
+            .lock()
+            .entry(path.to_string())
+            .or_insert_with(|| Arc::new(parking_lot::Mutex::new(DeltaDocument::default())))
+            .clone()
+    }
+
     /// The files open in an editor right now.
     pub fn open_paths(&self) -> Vec<PathBuf> {
         self.watches.lock().map(|w| w.keys().map(PathBuf::from).collect()).unwrap_or_default()
@@ -44,11 +59,13 @@ impl Sessions {
 
     /// Stops watching a file (it is being deleted).
     pub fn close_path(&self, file: &Path) {
+        let key = file.to_string_lossy().into_owned();
         if let Ok(mut watches) = self.watches.lock() {
-            if let Some(watch) = watches.remove(&file.to_string_lossy().into_owned()) {
+            if let Some(watch) = watches.remove(&key) {
                 let _ = watch.stop.send(());
             }
         }
+        self.live.lock().remove(&key);
     }
 }
 
@@ -134,12 +151,86 @@ pub async fn editor_open(app: AppHandle, sessions: State<'_, Sessions>, path: St
     Ok(json!({ "document": opened.document, "fileDigest": opened.file_digest }))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveDeltaRequest {
+    #[serde(default)]
+    pub reset: bool,
+    pub order: Option<Vec<String>>,
+    #[serde(default)]
+    pub updated: Vec<BlockPatch>,
+    pub title: Option<String>,
+    pub publishing: Option<Map<String, Value>>,
+    pub variables: Option<Vec<Variable>>,
+}
+
+fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Saved, fallback: Option<&Value>) {
+    if let Some(merged) = saved.merged.as_ref() {
+        live.replace_from_value(json!({
+            "title": merged["title"],
+            "content": merged["content"],
+            "publishing": merged["publishing"],
+            "variables": merged["variables"],
+        }));
+    } else if let Some(state) = fallback {
+        live.replace_from_value(state.clone());
+    }
+}
+
 #[tauri::command]
 pub async fn editor_save(sessions: State<'_, Sessions>, path: String, state: Value, base_digest: String) -> Result<Value, String> {
     let (editor, name) = editor_for(&path)?;
-    let saved = tauri::async_runtime::spawn_blocking(move || editor.save(&name, &state, &base_digest).map_err(error)).await.map_err(|e| e.to_string())??;
+    let live_slot = sessions.live_doc(&path);
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let saved = editor.save(&name, &state, &base_digest).map_err(error)?;
+        sync_live_after_save(&mut live_slot.lock(), &saved, Some(&state));
+        Ok::<_, String>(saved)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     if let Some(watch) = sessions.watches.lock().map_err(|e| e.to_string())?.get(&path) {
         // What was just written is not an outside change.
+        if let Ok(mut known) = watch.known.lock() {
+            *known = saved.file_digest.clone();
+        }
+    }
+    Ok(Editor::result_json(&saved))
+}
+
+#[tauri::command]
+pub async fn editor_save_delta(
+    sessions: State<'_, Sessions>,
+    path: String,
+    delta: SaveDeltaRequest,
+    base_digest: String,
+) -> Result<Value, String> {
+    let (editor, name) = editor_for(&path)?;
+    let live_slot = sessions.live_doc(&path);
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let mut live = live_slot.lock();
+        live.apply_delta(DocumentDelta {
+            reset: delta.reset,
+            order: delta.order,
+            updated: delta.updated,
+            title: delta.title,
+            publishing: delta.publishing,
+            variables: delta.variables,
+        })
+        .map_err(|e| e.to_string())?;
+        match editor.save(&name, &live.value, &base_digest) {
+            Ok(saved) => {
+                sync_live_after_save(&mut live, &saved, None);
+                Ok(saved)
+            }
+            Err(err) => {
+                live.initialized = false;
+                Err(error(err))
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if let Some(watch) = sessions.watches.lock().map_err(|e| e.to_string())?.get(&path) {
         if let Ok(mut known) = watch.known.lock() {
             *known = saved.file_digest.clone();
         }
@@ -154,6 +245,7 @@ pub fn editor_close(sessions: State<'_, Sessions>, path: String) {
             let _ = watch.stop.send(());
         }
     }
+    sessions.live.lock().remove(&path);
 }
 
 /// The version list for the history panel: a page of `limit` versions older than `before`.
@@ -169,6 +261,95 @@ pub async fn editor_versions(path: String, before: Option<String>, limit: Option
 pub async fn editor_version(path: String, version: u64) -> Result<Value, String> {
     let (editor, name) = editor_for(&path)?;
     tauri::async_runtime::spawn_blocking(move || editor.version(&name, version).map_err(error)).await.map_err(|e| e.to_string())?
+}
+
+/// Compares a stored historical version against the live document state (or optional `current_content`).
+#[tauri::command]
+pub async fn editor_compare_version(
+    sessions: State<'_, Sessions>,
+    path: String,
+    version: u64,
+    current_content: Option<Vec<Value>>,
+) -> Result<VersionChanges, String> {
+    let (editor, name) = editor_for(&path)?;
+    let live_slot = sessions.live_doc(&path);
+    tauri::async_runtime::spawn_blocking(move || {
+        let blocks = if let Some(explicit) = current_content {
+            explicit
+        } else {
+            let live = live_slot.lock();
+            if live.initialized {
+                live.content().to_vec()
+            } else {
+                drop(live);
+                let opened = editor.open(&name).map_err(error)?;
+                opened
+                    .document
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
+            }
+        };
+        editor.compare_version(&name, version, &blocks).map_err(error)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkdownPasteRequest {
+    pub markdown: String,
+    #[serde(default)]
+    pub existing_ids: Vec<String>,
+    #[serde(default)]
+    pub citation_keys: Vec<String>,
+    #[serde(default)]
+    pub has_bibliography: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkdownPasteResponse {
+    pub nodes: Vec<Value>,
+    pub bibtex_imports: Vec<String>,
+}
+
+/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread.
+#[tauri::command]
+pub async fn markdown_parse_paste(request: MarkdownPasteRequest) -> Result<Option<MarkdownPasteResponse>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = parse_underleaf_markdown(
+            &request.markdown,
+            &ParseContext {
+                existing_ids: request.existing_ids,
+                citation_keys: request.citation_keys,
+                has_bibliography: request.has_bibliography,
+                id_factory: None,
+                known_bare_citations_only: true,
+                regenerate_conflicts: true,
+                chat_export: false,
+                known_ids: vec![],
+            },
+        );
+        if result
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == "error" && d.code == "markdown-invalid-content")
+        {
+            return Ok(None);
+        }
+        if result.content.is_empty() && result.bibtex_imports.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(MarkdownPasteResponse {
+            nodes: result.content,
+            bibtex_imports: result.bibtex_imports,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Records the file as it is now as a labelled version.
@@ -224,7 +405,7 @@ fn header(request: &Request<'_>, name: &str) -> Option<String> {
     Some(percent_decode(raw))
 }
 
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

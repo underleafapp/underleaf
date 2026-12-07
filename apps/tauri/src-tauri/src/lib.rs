@@ -134,13 +134,16 @@ fn bridge_script(app_version: &str) -> String {
       setImage: (key, bytes) => invoke("typst_set_image", bytes, {{ headers: {{ key: encodeURIComponent(key) }} }}),
       setFigures: (assets) => invoke("typst_set_figures", {{ assets }}),
       layout: (document) => invoke("typst_layout", {{ document }}),
-      pdf: (document) => invoke("typst_pdf", {{ document }}),
-      png: (document, page, ppi) => invoke("typst_png", {{ document, page, ppi }}),
+      layoutDelta: (delta) => invoke("typst_layout_delta", {{ delta }}),
+      pdf: (document, documentPath) => invoke("typst_pdf", {{ document, documentPath }}),
+      png: (document, page, ppi, documentPath) => invoke("typst_png", {{ document, page, ppi, documentPath }}),
       pageCount: () => invoke("typst_page_count"),
     }},
     editor: {{
       open: (path) => invoke("editor_open", {{ path }}),
       save: (path, state, baseDigest) => invoke("editor_save", {{ path, state, baseDigest }}),
+      saveDelta: (path, delta, baseDigest) => invoke("editor_save_delta", {{ path, delta, baseDigest }}),
+      compareVersion: (path, version, currentContent) => invoke("editor_compare_version", {{ path, version, currentContent }}),
       close: (path) => invoke("editor_close", {{ path }}),
       versions: (path, before, limit) => invoke("editor_versions", {{ path, before, limit }}),
       version: (path, version) => invoke("editor_version", {{ path, version }}),
@@ -186,6 +189,9 @@ fn bridge_script(app_version: &str) -> String {
     mcp: {{
       status: (agent) => invoke("mcp_status", {{ agent }}),
       connect: (agent, enable) => invoke("mcp_connect", {{ agent, enable }}),
+    }},
+    markdown: {{
+      parsePaste: (request) => invoke("markdown_parse_paste", {{ request }}),
     }},
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
@@ -721,7 +727,7 @@ pub fn run() {
         .manage(editor::Sessions::default())
         .manage(agents::Agents::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_comments, editor::editor_change_comments, editor::editor_save_chats, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_comments, editor::editor_change_comments, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -823,6 +829,7 @@ pub fn run() {
             }
         }
         RunEvent::WindowEvent { event: WindowEvent::Destroyed, label, .. } => {
+            app.state::<typst::Engine>().close_window(&label);
             {
                 let mut s = state(app);
                 s.editors.retain(|(open, _)| *open != label);
