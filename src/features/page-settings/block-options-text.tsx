@@ -12,6 +12,7 @@ import { THEOREM_KINDS, THEOREM_NAMES, theoremKindOf } from '@underleaf/document
 import { CITATION_STYLE_LABELS } from '@/components/ui/bibliography-node';
 import { codeBlockLanguages } from '@/components/ui/code-block-languages';
 import { Segmented } from '@/components/ui/segmented';
+import { TOC_DEFAULT_TITLE, TOC_STYLES, tocMaxLevel, tocStyle } from '@underleaf/document-export/print/toc';
 import { CALLOUT_ICON_OPTIONS, resolveCalloutId } from '@/lib/callout-icons';
 import { CALLOUT_VARIANT_ICONS, CALLOUT_VARIANT_OPTIONS, CALLOUT_VARIANTS, calloutVariantOf, type CalloutVariant } from '@/lib/callout-colors';
 import { useDocumentStore } from '@/editor/document/store';
@@ -233,9 +234,19 @@ export function BibliographyOptions({ block }: { block: TElement }) {
 
 export function TocOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
+  const element = block as Fields;
+  const style = tocStyle(element as Record<string, unknown>);
+  const maxLevel = tocMaxLevel(element as Record<string, unknown>);
   return (
     <PanelSection title="Table of contents">
-      <TextField label="Title" value={text((block as Fields).title)} placeholder="Table of Contents" onCommit={(title) => set({ title })} />
+      <TextField label="Title" value={text(element.title)} placeholder={TOC_DEFAULT_TITLE} onCommit={(title) => set({ title })} />
+      <ChoiceField label="Style" wide value={style} options={TOC_STYLES.map((option) => ({ value: option.id, label: `${option.label}: ${option.hint}` }))} onChange={(next) => set({ style: next === 'classic' ? undefined : next })} />
+      <ChoiceField
+        label="Levels"
+        value={String(maxLevel)}
+        options={[1, 2, 3, 4, 5, 6].map((level) => ({ value: String(level), label: level === 1 ? 'Headings only' : `Down to level ${level}` }))}
+        onChange={(next) => set({ depth: Number(next) === (style === 'compact' ? 2 : 3) ? undefined : Number(next) })}
+      />
     </PanelSection>
   );
 }
