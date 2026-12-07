@@ -129,6 +129,11 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
     onSelect: restart,
   }], [restart]);
   useRegisterCommands('Help', commands);
+  // Help > Take the Tour in the desktop app's menu bar.
+  useEffect(() => {
+    window.addEventListener('underleaf:take-tour', restart);
+    return () => window.removeEventListener('underleaf:take-tour', restart);
+  }, [restart]);
 
   const spotlight = active && quest && !cheering ? target : null;
 

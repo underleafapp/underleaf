@@ -26,14 +26,18 @@ fn editor_version(entry: &Entry) -> Value {
     if let Some(name) = &entry.author.name {
         actor["name"] = json!(name);
     }
-    json!({
+    let mut out = json!({
         "version": entry.version,
         "createdAt": created,
         "actor": actor,
         "summary": entry.label.clone().unwrap_or_else(|| entry.summary.clone()),
         "fromVersion": entry.version,
         "versionCount": 1,
-    })
+    });
+    if let Some(label) = &entry.label {
+        out["label"] = json!(label);
+    }
+    out
 }
 
 impl Editor {

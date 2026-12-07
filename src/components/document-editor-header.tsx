@@ -4,32 +4,14 @@ import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
   ClockCounterClockwiseIcon,
-  DotsThreeIcon,
   DownloadSimpleIcon,
-  LeafIcon,
   MagnifyingGlassIcon,
-  MoonIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { useThemeStore } from '@/lib/theme-store';
-import { Analytics } from '@/lib/analytics';
-import { useTourStore } from '@/features/onboarding/tour-store';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -38,6 +20,8 @@ export interface DocumentEditorHeaderProps {
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
+  /** Whether the version history is showing. */
+  versionHistoryOpen?: boolean;
   /** Whether the side panel (insert, format, style, page, info) is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
@@ -50,13 +34,11 @@ export function DocumentEditorHeader({
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
+  versionHistoryOpen = false,
   pageSettingsOpen = false,
   onTogglePageSettings,
   inBrowser = false,
 }: DocumentEditorHeaderProps) {
-  const theme = useThemeStore((s) => s.theme);
-  const setTheme = useThemeStore((s) => s.setTheme);
-
   return (
     <>
       <header
@@ -101,6 +83,20 @@ export function DocumentEditorHeader({
             <MagnifyingGlassIcon className="size-4" />
           </Button>
 
+          {onOpenVersionHistory && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenVersionHistory}
+              title="Version history (⌘⌥Y)"
+              aria-label="Version history"
+              aria-pressed={versionHistoryOpen}
+              className={HEADER_ICON_BUTTON}
+            >
+              <ClockCounterClockwiseIcon className="size-4" />
+            </Button>
+          )}
+
           <Button
             size="sm"
             onClick={onOpenExportDialog}
@@ -126,47 +122,6 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="More options"
-                  title="More options"
-                  className={HEADER_ICON_BUTTON}
-                >
-                  <DotsThreeIcon className="size-5" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="w-56">
-              {onOpenVersionHistory && (
-                <DropdownMenuItem onClick={onOpenVersionHistory}>
-                  <ClockCounterClockwiseIcon className="size-4" />
-                  Version history
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => { Analytics.tourStarted(); useTourStore.getState().start(); }}>
-                <LeafIcon className="size-4" />
-                Take the tour
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <MoonIcon className="size-4" />
-                  Appearance
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-36">
-                  <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as typeof theme)}>
-                    <DropdownMenuRadioItem value="system" closeOnClick>System</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="light" closeOnClick>Light</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="dark" closeOnClick>Dark</DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </header>
     </>

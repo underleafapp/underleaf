@@ -67,7 +67,7 @@ describe("VersionHistoryDialog", () => {
   it("shows an empty state", async () => {
     loadMock.mockResolvedValue(page())
     renderDialog()
-    expect(await screen.findByText(/No saved versions yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument()
   })
 
   it("shows an error state and retries", async () => {
@@ -75,23 +75,28 @@ describe("VersionHistoryDialog", () => {
     renderDialog()
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load version history")
     fireEvent.click(screen.getByRole("button", { name: "Try again" }))
-    expect(await screen.findByText("Title a")).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: /Title a/ })).toBeInTheDocument()
   })
 
-  it("lists versions with who made them, what changed and absolute time on hover", async () => {
+  it("groups versions by day and shows who made them, with the full time on hover", async () => {
     const now = Date.now()
     loadMock.mockResolvedValue(page(
-      item(snap("v3", now - 60_000), { name: "Added 2 blocks", author: "Claude (agent)", detail: "Version 3", current: true }),
-      item(snap("v2", now - 3 * 3_600_000), { name: "Edited", author: "You", detail: "Versions 1–2" }),
+      item(snap("v3", now - 60_000), { name: "Added 2 blocks", author: "Claude (agent)", current: true }),
+      item(snap("v2", now - 2 * 86_400_000), { name: "Edited", author: "You" }),
     ))
     renderDialog()
-    await screen.findByText("Added 2 blocks")
-    const items = screen.getAllByRole("listitem")
-    expect(items[0]).toHaveTextContent("Claude (agent)")
-    expect(items[0]).toHaveTextContent("Current")
-    expect(items[0]).toHaveTextContent("1 minute ago")
-    expect(items[1]).toHaveTextContent("Versions 1–2")
-    expect(items[0].querySelector("time")).toHaveAttribute("title", new Date(now - 60_000).toLocaleString())
+    await screen.findByText("Current version")
+    expect(screen.getByRole("region", { name: "Today" })).toHaveTextContent("Claude (agent)")
+    expect(screen.getAllByRole("region")).toHaveLength(2)
+    expect(screen.getByRole("button", { name: /Edited/ })).toHaveTextContent("You")
+    const time = screen.getByRole("region", { name: "Today" }).querySelector("time")
+    expect(time).toHaveAttribute("title", new Date(now - 60_000).toLocaleString())
+  })
+
+  it("marks named checkpoints", async () => {
+    loadMock.mockResolvedValue(page(item(snap("a", Date.now()), { name: "Before restore", named: true })))
+    renderDialog()
+    expect(await screen.findByRole("button", { name: /Before restore/ })).toBeInTheDocument()
   })
 
   it("loads older versions on request", async () => {
@@ -107,46 +112,48 @@ describe("VersionHistoryDialog", () => {
   it("does not offer to restore the current version", async () => {
     loadMock.mockResolvedValue(page(item(snap("v1", Date.now()), { current: true })))
     renderDialog()
-    fireEvent.click(await screen.findByRole("button", { name: /Title v1/ }))
     expect(await screen.findByText("body v1")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Restore this version" })).toBeDisabled()
   })
 
-  it("previews a selected version read-only and restores only after confirmation", async () => {
-    loadMock.mockResolvedValue(page(item(snap("a", Date.now()))))
+  it("opens on the version before the current one and restores it in one step", async () => {
+    loadMock.mockResolvedValue(page(item(snap("cur", Date.now()), { current: true }), item(snap("a", Date.now() - 3_600_000))))
     restoreMock.mockResolvedValue(undefined)
     const onOpenChange = renderDialog()
-    fireEvent.click(await screen.findByRole("button", { name: /Title a/ }))
     expect(await screen.findByText("body a")).toBeInTheDocument()
+    expect(screen.getByText(/Restoring this version/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("button", { name: "Restore this version" }))
-    expect(restoreMock).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Confirm restore" }))
     await waitFor(() => expect(restoreMock).toHaveBeenCalledTimes(1))
     expect(restoreMock.mock.calls[0][1].id).toBe("a")
     await waitFor(() => expect(toastMock.success).toHaveBeenCalled())
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it("previews another version when chosen", async () => {
+    loadMock.mockResolvedValue(page(item(snap("cur", Date.now()), { current: true }), item(snap("a", Date.now() - 1000)), item(snap("b", Date.now() - 2000))))
+    renderDialog()
+    await screen.findByText("body a")
+    fireEvent.click(screen.getByRole("button", { name: /Title b/ }))
+    expect(await screen.findByText("body b")).toBeInTheDocument()
+  })
+
   it("shows the restore error and keeps the dialog open", async () => {
-    loadMock.mockResolvedValue(page(item(snap("a", Date.now()))))
-    restoreMock.mockRejectedValue(new RestoreSnapshotError("corrupted", "This version is corrupted and cannot be restored."))
+    loadMock.mockResolvedValue(page(item(snap("cur", Date.now()), { current: true }), item(snap("a", Date.now() - 1000))))
+    restoreMock.mockRejectedValue(new RestoreSnapshotError("backup-failed", "Could not save your current version first, so nothing was restored."))
     const onOpenChange = renderDialog()
-    fireEvent.click(await screen.findByRole("button", { name: /Title a/ }))
     await screen.findByText("body a")
     fireEvent.click(screen.getByRole("button", { name: "Restore this version" }))
-    fireEvent.click(screen.getByRole("button", { name: "Confirm restore" }))
-    expect(await screen.findByText(/corrupted and cannot be restored/)).toBeInTheDocument()
+    expect(await screen.findByRole("alert")).toHaveTextContent("nothing was restored")
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 
-  it("flags a corrupted snapshot and disables restore", async () => {
+  it("flags a damaged snapshot and disables restore", async () => {
     const bad = snap("bad", Date.now())
     bad.data = { ...bad.data, content: [{ type: "p" }] }
     loadMock.mockResolvedValue(page(item(bad)))
     renderDialog()
-    fireEvent.click(await screen.findByRole("button", { name: /Title bad/ }))
-    expect(await screen.findByText(/corrupted and cannot be previewed/)).toBeInTheDocument()
+    expect(await screen.findByText(/damaged and cannot be previewed/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Restore this version" })).toBeDisabled()
   })
 })

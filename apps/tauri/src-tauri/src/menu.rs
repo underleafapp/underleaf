@@ -20,6 +20,7 @@ pub const ZOOM_OUT: &str = "zoom-out";
 pub const ZOOM_FIT: &str = "zoom-fit";
 pub const EXPORT_PDF: &str = "export-pdf";
 pub const VERSION_HISTORY: &str = "version-history";
+pub const TOUR: &str = "tour";
 pub const SEARCH: &str = "search";
 pub const FIND: &str = "find";
 pub const FIND_REPLACE: &str = "find-replace";
@@ -108,7 +109,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         Box::new(item(app, SAVE, "Save", Some("CmdOrCtrl+S"))?),
         Box::new(item(app, EXPORT_PDF, "Export as PDF…", Some("CmdOrCtrl+Shift+E"))?),
         Box::new(item(app, PRINT, "Print…", Some("CmdOrCtrl+P"))?),
-        Box::new(item(app, VERSION_HISTORY, "Version History…", None)?),
+        Box::new(item(app, VERSION_HISTORY, "Version History…", Some("CmdOrCtrl+Alt+Y"))?),
     ];
     if !cfg!(target_os = "macos") {
         file_items.push(Box::new(sep()?));
@@ -176,6 +177,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
         &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?],
     )?;
     let help = Submenu::new(app, "Help", true)?;
+    help.append(&item(app, TOUR, "Take the Tour", None)?)?;
+    help.append(&sep()?)?;
     for (label, target) in HELP_LINKS {
         help.append(&item(app, &format!("{LINK_PREFIX}{target}"), label, None)?)?;
     }
