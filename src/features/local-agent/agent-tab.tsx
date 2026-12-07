@@ -166,7 +166,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
       <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
         {queue.length > 0 && <QueueList queue={queue} paused={queuePaused && !running} onEdit={editQueued} onRemove={removeQueued} onResume={resumeQueue} />}
-        <InputGroup>
+        <InputGroup className="has-disabled:opacity-100 has-[textarea:disabled]:opacity-40 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
           {selectionPreview && includeSelection && (
             <InputGroupAddon align="block-start" className="pb-0">
               <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-background/70 py-0.5 pr-0.5 pl-2 text-2xs font-normal text-muted-foreground dark:bg-background/40">
@@ -184,7 +184,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             onKeyDown={onKeyDown}
             placeholder={noneInstalled
               ? 'Install an assistant to start'
-              : running ? `${name} is working. Add another request and it will go next…`
+              : running ? 'Queue another request'
               : turns.length > 0 ? `Follow up, or try “${suggestion}”` : 'Ask for an edit, a draft or a check…'}
             aria-label={`Message ${name}`}
             disabled={!available}
