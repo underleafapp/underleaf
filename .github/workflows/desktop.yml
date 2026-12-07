@@ -36,9 +36,11 @@ on:
       - 'bun.lock'
       - '.github/workflows/desktop.yml'
 
+# A newer push to a pull request cancels its older run. Runs on integration are
+# not cancelled: a cancelled run saves no Rust cache.
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   typecheck:
