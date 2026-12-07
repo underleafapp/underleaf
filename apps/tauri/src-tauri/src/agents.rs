@@ -52,6 +52,10 @@ fn host_for(root: &std::path::Path) -> Host {
     Host::new(crate::mcp::server(root)).with_environment(agent_environment(), underleaf_agents::models::Env::from_process())
 }
 
+fn host_with_commands(mcp: underleaf_agents::commands::McpCommand) -> Host {
+    Host::new(mcp).with_environment(agent_environment(), underleaf_agents::models::Env::from_process())
+}
+
 fn shared_host() -> Host {
     host_for(&std::env::temp_dir())
 }
@@ -118,6 +122,8 @@ pub struct RunArgs {
     effort: Option<String>,
     resume: Option<String>,
     selection: Option<SelectionArgs>,
+    /// Whether the agent may run commands: "ask" (the default; the person approves each one), "turbo" or "off".
+    commands: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -129,7 +135,7 @@ struct SelectionArgs {
 
 /// Runs one turn and sends each event to the page; resolves when the run ends (its last event is `done`).
 #[tauri::command]
-pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Channel<Value>) -> Result<(), String> {
+pub async fn agents_run(agents: State<'_, Agents>, approvals: State<'_, crate::approvals::Approvals>, app: tauri::AppHandle, request: RunArgs, events: Channel<Value>) -> Result<(), String> {
     let agent = agent_named(&request.agent)?;
     let file = file_of(&request.session_id)?;
     let key = file.to_string_lossy().into_owned();
@@ -142,7 +148,14 @@ pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Cha
         runs.insert(key.clone(), cancel.clone());
     }
     let root = file.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let host = host_for(&root);
+    let host = match request.commands.as_deref().unwrap_or("ask") {
+        "off" => host_for(&root),
+        mode => {
+            let mode = if mode == "turbo" { "turbo" } else { "ask" };
+            let approval = if mode == "ask" { approvals.address(&app) } else { None };
+            host_with_commands(crate::mcp::server_with_commands(&root, mode, approval, &request.session_id))
+        }
+    };
     let run = RunRequest {
         agent,
         file,
@@ -163,7 +176,8 @@ pub async fn agents_run(agents: State<'_, Agents>, request: RunArgs, events: Cha
 }
 
 #[tauri::command]
-pub fn agents_cancel(agents: State<'_, Agents>, session_id: String) {
+pub fn agents_cancel(agents: State<'_, Agents>, approvals: State<'_, crate::approvals::Approvals>, session_id: String) {
+    approvals.refuse_session(&session_id);
     if let Ok(file) = file_of(&session_id) {
         if let Some(cancel) = locked(&agents.runs).get(&*file.to_string_lossy()) {
             cancel.cancel();

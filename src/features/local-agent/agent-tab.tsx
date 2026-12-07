@@ -222,6 +222,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
       </div>
 
       <AgentComposer
+        sessionId={liveSessionId}
         composerRef={composerRef}
         agent={agent}
         model={models[agent]}

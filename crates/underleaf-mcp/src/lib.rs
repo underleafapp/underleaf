@@ -11,10 +11,11 @@ pub mod input;
 pub mod jobs;
 pub mod preview;
 pub mod result;
+pub mod run_command;
 pub mod runtime;
 pub mod server;
 pub mod shape;
 pub mod template_ops;
 
 pub use runtime::Runtime;
-pub use server::serve_stdio;
+pub use server::{serve_stdio, serve_stdio_with};

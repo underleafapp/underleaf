@@ -24,6 +24,8 @@ import { cn } from '@/lib/utils';
 import { QueueList, SlashMenu, TrayThinkingStatus, type SlashAction } from './agent-composer-tray';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
+import { CommandApprovals, CommandModeToggle } from './command-approvals';
+import { desktopApp } from '@/lib/desktop-app';
 import { agentStepLabel } from './agent-step-label';
 import { DOCUMENT_IDEAS, SELECTION_IDEAS } from './agent-welcome';
 import type { SavedChat } from './chat-history';
@@ -68,6 +70,7 @@ export function AgentComposer({
   onRemoveQueued,
   onResumeQueue,
   onSubmit,
+  sessionId,
   onStop,
 }: {
   composerRef: RefObject<HTMLTextAreaElement | null>;
@@ -98,6 +101,7 @@ export function AgentComposer({
   onRemoveQueued: (id: string) => void;
   onResumeQueue: () => void;
   onSubmit: () => void;
+  sessionId?: string;
   onStop: () => void;
 }) {
   const reduce = useReducedMotion();
@@ -234,6 +238,7 @@ export function AgentComposer({
 
   return (
     <form className="relative shrink-0 px-2.5 pt-1 pb-2.5" onSubmit={onFormSubmit}>
+      <CommandApprovals session={sessionId} />
       <AnimatePresence>
         {slashOpen && (
           <SlashMenu
@@ -357,6 +362,7 @@ export function AgentComposer({
                 onEffortChange={onEffortChange}
               />
             )}
+            {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
             {selectionPreview && !includeSelection && (
               <button
                 type="button"

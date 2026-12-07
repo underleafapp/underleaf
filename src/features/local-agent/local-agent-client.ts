@@ -2,6 +2,7 @@ import type { LocalAgentEvent, LocalAgentInfo, LocalAgentRunRequest, LocalAgentS
 
 import { apiRequest } from '@/lib/api-client';
 import { desktopApp } from '@/lib/desktop-app';
+import { currentCommandMode, listenForCommandRequests } from './command-permission';
 
 /** The agents the local editor can start, served by `underleaf open` on this computer. */
 export function listLocalAgents(signal?: AbortSignal): Promise<{ enabled: boolean; agents: LocalAgentInfo[] }> {
@@ -16,7 +17,8 @@ export function listLocalAgents(signal?: AbortSignal): Promise<{ enabled: boolea
  */
 export function runLocalAgent(request: LocalAgentRunRequest, onEvent: (event: LocalAgentEvent) => void, signal: AbortSignal): Promise<void> {
   const app = desktopApp()?.agents;
-  if (app) return runInApp(() => app.run(request, onEvent), () => app.cancel(request.sessionId), signal);
+  if (app) listenForCommandRequests();
+  if (app) return runInApp(() => app.run({ ...request, commands: currentCommandMode() }, onEvent), () => app.cancel(request.sessionId), signal);
   return streamEvents('/api/local-agent/runs', request, onEvent, signal);
 }
 
