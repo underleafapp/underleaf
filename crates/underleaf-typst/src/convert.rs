@@ -1618,10 +1618,11 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
     }
 }
 
-fn cover(c: &mut Converter, cover: &Value, title: &str) {
+/// A cover page. `setting` is the document's `coverPage` (which may be full bleed); a cover block is never full bleed.
+pub(crate) fn cover(c: &mut Converter, cover: &Value, title: &str, setting: bool) {
     let get = |k: &str| str_of(cover, k);
     let variant = get("variant").unwrap_or("centered");
-    let full_bleed = c.publishing.get("coverFullBleed").and_then(Value::as_bool) == Some(true);
+    let full_bleed = setting && c.publishing.get("coverFullBleed").and_then(Value::as_bool) == Some(true);
     let bg = c.publishing.get("coverBackground").and_then(Value::as_str).filter(|v| is_hex(v)).unwrap_or("#111827");
     let ink = if full_bleed { if crate::theme::contrast("#ffffff", bg) >= crate::theme::contrast("#111111", bg) { "#ffffff" } else { "#111111" } } else { c.theme.surface.ink };
     let mut body = String::new();
@@ -2119,7 +2120,7 @@ fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, mai
 
 fn emit_cover_and_front_matter(c: &mut Converter<'_>, ctx: &DocumentContext<'_>) {
     if let Some(cv) = ctx.cover_value {
-        cover(c, cv, &ctx.title);
+        cover(c, cv, &ctx.title, true);
     }
     if let Some(fm) = ctx.publishing_ref.get("frontMatter") {
         let two = ctx.publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);

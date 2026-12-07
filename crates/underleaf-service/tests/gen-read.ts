@@ -30,7 +30,7 @@ const cases: Array<{ name: string; doc: unknown; request: unknown }> = [
   { name: "json keeps logo", doc: doc(withList, { coverPage: { logo } }), request: { target, maxBytes: 2_000_000 } },
   { name: "stale revision", doc: doc(many), request: { target, expectedRevision: "sha256:nope" } },
   { name: "missing", doc: doc(many), request: { target: { kind: "local", path: "gone.underleaf" } } },
-  { name: "bad limit", doc: doc(many), request: { target, limit: 1000 } },
+  { name: "bad limit", doc: doc(many), request: { target, limit: 1001 } },
   { name: "offset past end", doc: doc(many), request: { target, offset: 50 } },
 ]
 

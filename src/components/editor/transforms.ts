@@ -21,7 +21,7 @@ import {
   KEYS,
   PathApi,
 } from 'platejs';
-import { createCustomDocumentNode, type CustomDocumentNodeType } from '@/editor/document/custom-node-definitions';
+import { createCustomDocumentNode, type CustomDocumentNodeType } from '@underleaf/document-export/custom-node-definitions';
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
@@ -142,6 +142,14 @@ const insertBlockMap: Record<
     const node = createEntryNode(kind);
     if (!ENTRY_KIND_DEFINITIONS[kind].page) {
       insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+      return;
+    }
+    if (kind === 'cover') {
+      // The cover opens the document, ahead of whatever is there; it is an ordinary block, so it can be dragged anywhere.
+      const first = editor.children[0];
+      const beforeId = first && typeof first.id === 'string' ? first.id : undefined;
+      if (beforeId) insertDocumentNodes(editor, [node], { select: true, beforeId });
+      else insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
       return;
     }
     // A whole-page block starts its own page: in an empty document it takes the place of the

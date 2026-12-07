@@ -90,7 +90,7 @@ export function EntryElement(props: PlateElementProps) {
   const toggles = definition.fields.filter((field) => field.input === 'toggle');
   const captionStart = CAPTION_START[kind];
   const optional = (OPTIONAL_FIELDS[kind] ?? []).filter(([key]) => !entryText(element, key) && !revealed.has(key));
-  const hoverBar = readOnly || definition.page ? null : (
+  const hoverBar = readOnly || (definition.page && kind !== 'cover') ? null : (
     <div className="pointer-events-none absolute -top-8 right-0 z-10 flex items-center gap-1 rounded-full bg-popover px-1.5 py-0.5 opacity-0 shadow-sm ring-[0.5px] ring-line-strong transition-opacity group-hover/entry:pointer-events-auto group-hover/entry:opacity-100 group-focus-within/entry:pointer-events-auto group-focus-within/entry:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100" data-underleaf-ui data-plate-prevent-deselect>
       <span className="px-1 text-2xs font-medium text-muted-foreground">{definition.name}</span>
       {definition.variants.length > 1 && <VariantSwitch variants={definition.variants} value={variant} onChange={(next) => write('variant', next === definition.variants[0] ? undefined : next)} />}
@@ -115,7 +115,7 @@ export function EntryElement(props: PlateElementProps) {
   return (
     <PlateElement
       {...props}
-      className={cn('group/entry relative my-3', props.className)}
+      className={cn('group/entry relative', kind === 'cover' ? 'my-0' : 'my-3', props.className)}
       attributes={{ ...props.attributes, contentEditable: false, 'data-entry-kind': kind } as typeof props.attributes}
     >
       <div contentEditable={false}>

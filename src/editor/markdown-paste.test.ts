@@ -288,6 +288,8 @@ describe("handleMarkdownPaste", () => {
     expect(isClearlyStructuredMarkdown("<underleaf-mermaid data-underleaf=\"abc\" />\n")).toBe(true)
     expect(hasUnsafeMarkdownPasteSyntax("<underleaf-mermaid data-underleaf=\"abc\" />")).toBe(false)
     expect(hasUnsafeMarkdownPasteSyntax("<underleaf-drawing data-underleaf=\"abc\" />")).toBe(false)
+    // The editor once kept its own copy of this allowlist, which lacked plots.
+    expect(hasUnsafeMarkdownPasteSyntax("<underleaf-plot data-underleaf=\"abc\" />")).toBe(false)
 
     // Normal English line starting with 'import' or 'export' is NOT unsafe MDX
     expect(hasUnsafeMarkdownPasteSyntax("import raw materials from overseas\nand produce goods.")).toBe(false)

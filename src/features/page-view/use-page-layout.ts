@@ -309,7 +309,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
               maskCodeBox(inner, placement.splits, zoom, snapshot.codeBoxDelta)
             } else {
               const { height, shape } = splitShape(placement.splits)
-              inner.setAttribute("data-pv-split", "")
+              // A gap that opens at the very first line needs no shape: a plain spacer (WebKit sets text beside a full-width shaped float instead of below it).
+              inner.setAttribute("data-pv-split", placement.splits.length === 1 && placement.splits[0].offset <= 1 ? "top" : "")
               inner.style.setProperty("--pv-float-height", `${height}px`)
               inner.style.setProperty("--pv-float-shape", shape)
             }

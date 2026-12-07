@@ -27,6 +27,14 @@ describe("whole-page record blocks", () => {
     expect(contactHref("Portfolio", "https://jane.dev")).toBe("https://jane.dev")
   })
 
+  it("prints a cover block with its fields, leaving out the ones left empty", () => {
+    const html = renderToStaticMarkup(<EntryPreview entry={{ ...createEntryNode("cover"), title: "Self-Attention", author: "Jane Doe" }} />)
+    expect(html).toContain("Self-Attention")
+    expect(html).toContain("Jane Doe")
+    expect(html).not.toContain("Subject or subtitle")
+    expect(renderToStaticMarkup(<EntryPreview entry={createEntryNode("cover")} />)).toContain("Untitled")
+  })
+
   it("prints a resume and an invoice without placeholders or edit controls", () => {
     const resume = renderToStaticMarkup(<EntryPreview entry={ENTRY_KIND_DEFINITIONS.resume.example} />)
     expect(resume).toContain("Jane Doe")
