@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
 import { LandingFooter } from "./landing-footer"
@@ -145,6 +145,13 @@ describe("InstallPrompt", () => {
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[1].command)
     expect(AGENT_INSTALL_PROMPT).not.toContain("--tools")
     expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
+  })
+
+  it("links every platform's download to the latest release", () => {
+    render(<InstallPrompt />)
+    const links = within(screen.getByTestId("app-downloads")).getAllByRole("link")
+    expect(links).toHaveLength(5)
+    for (const link of links) expect(link.getAttribute("href")).toMatch(/^https:\/\/github\.com\/underleafapp\/underleaf\/releases\/latest\/download\/underleaf-desktop-/)
   })
 
   it("opens as a dialog while the URL hash is #install and clears it on close", async () => {
