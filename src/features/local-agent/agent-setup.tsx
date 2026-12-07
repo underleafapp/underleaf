@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircleIcon, CircleNotchIcon } from '@phosphor-icons/react';
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+
+import { isEnabled, useEnabledAgents } from './enabled-agents';
 
 import { listLocalAgents, setupLocalAgent } from './local-agent-client';
 
@@ -13,6 +16,7 @@ const BLURBS: Readonly<Record<LocalAgentId, string>> = {
   claude: 'Anthropic',
   codex: 'OpenAI',
   antigravity: 'Google',
+  opencode: 'Many providers, some free',
 };
 
 /** What an agent needs next: install it, sign in to it, or nothing. */
@@ -23,7 +27,7 @@ export function nextStep(agent: LocalAgentInfo | undefined): 'install' | 'sign-i
 }
 
 /**
- * Claude, Codex and Antigravity, each with the one thing it needs next:
+ * Claude, Codex, Antigravity and OpenCode, each with the one thing it needs next:
  * Install (the vendor's own installer, run by Underleaf) and then Sign in (the
  * agent's own browser sign-in, which follows an install by itself). Underleaf
  * never sees a credential.
@@ -32,6 +36,8 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [work, setWork] = useState<Partial<Record<LocalAgentId, Work>>>({});
   const [errors, setErrors] = useState<Partial<Record<LocalAgentId, string>>>({});
+  const off = useEnabledAgents((state) => state.off);
+  const setEnabled = useEnabledAgents((state) => state.setEnabled);
   const controllers = useRef(new Map<LocalAgentId, AbortController>());
 
   const refresh = useCallback(async () => {
@@ -45,8 +51,8 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
   }, [refresh]);
 
   useEffect(() => {
-    onReadyChange?.((agents ?? []).some((agent) => nextStep(agent) === 'ready'));
-  }, [agents, onReadyChange]);
+    onReadyChange?.((agents ?? []).some((agent) => nextStep(agent) === 'ready' && isEnabled(off, agent.id)));
+  }, [agents, off, onReadyChange]);
 
   const patch = (id: LocalAgentId, value: Work | undefined) => setWork((current) => ({ ...current, [id]: value }));
 
@@ -74,8 +80,8 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
     let ok = true;
     if (step === 'install') {
       ok = await run(id, 'install');
-      // A fresh install has never been signed in.
-      if (ok) ok = await run(id, 'login');
+      // A fresh install has never been signed in (OpenCode's own free models need no sign-in).
+      if (ok && id !== 'opencode') ok = await run(id, 'login');
     } else {
       ok = await run(id, 'login');
     }
@@ -97,7 +103,7 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
             <span className="min-w-0 flex-1">
               <span className="block text-ui font-semibold leading-tight">{LOCAL_AGENT_NAMES[id]} <span className="font-normal text-muted-foreground">· {BLURBS[id]}</span></span>
               <span className={cn('mt-0.5 block truncate text-xs leading-tight', error ? 'text-destructive' : 'text-muted-foreground')} aria-live="polite">
-                {error ?? statusLine(step, current, agents === undefined)}
+                {error ?? statusLine(step, current, agents === undefined, agent?.signedIn)}
               </span>
             </span>
             {current?.phase === 'signing-in' && current.link ? (
@@ -112,6 +118,7 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
                 {error ? 'Try again' : step === 'install' ? 'Install' : 'Sign in'}
               </button>
             ) : <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />}
+            <Switch checked={isEnabled(off, id)} onCheckedChange={(on) => setEnabled(id, on)} aria-label={`Use ${LOCAL_AGENT_NAMES[id]}`} />
           </li>
         );
       })}
@@ -119,11 +126,11 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
   );
 }
 
-function statusLine(step: ReturnType<typeof nextStep>, work: Work | undefined, loading: boolean): string {
+function statusLine(step: ReturnType<typeof nextStep>, work: Work | undefined, loading: boolean, signedIn: boolean | undefined): string {
   if (work?.phase === 'installing') return work.note ? `Installing… ${work.note}` : 'Installing…';
   if (work?.phase === 'signing-in') return 'Finish signing in in your browser…';
   if (loading) return 'Looking…';
   if (step === 'install') return 'Not on this computer yet';
   if (step === 'sign-in') return 'Installed. Needs you to sign in';
-  return 'Installed and signed in';
+  return signedIn ? 'Installed and signed in' : 'Installed and ready';
 }

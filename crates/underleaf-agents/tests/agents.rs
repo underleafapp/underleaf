@@ -71,8 +71,8 @@ fn model_names_versions_and_picks_match() {
     let expected: std::collections::HashMap<String, String> = serde_json::from_value(golden()["claudeVersions"].clone()).unwrap();
     assert_eq!(versions, expected);
     let models: Vec<Model> = golden()["models"].as_array().unwrap().iter().map(|m| {
-        let efforts = m["efforts"].as_array().unwrap().iter().map(|e| Choice { id: e["id"].as_str().unwrap().into(), label: e["label"].as_str().unwrap().into(), description: "".into() }).collect();
-        Model { choice: Choice { id: m["id"].as_str().unwrap().into(), label: m["label"].as_str().unwrap().into(), description: "".into() }, efforts: Some(efforts) }
+        let efforts = m["efforts"].as_array().unwrap().iter().map(|e| Choice { id: e["id"].as_str().unwrap().into(), label: e["label"].as_str().unwrap().into(), description: "".into(), group: None }).collect();
+        Model { choice: Choice { id: m["id"].as_str().unwrap().into(), label: m["label"].as_str().unwrap().into(), description: "".into(), group: None }, efforts: Some(efforts) }
     }).collect();
     for case in golden()["picks"].as_array().unwrap() {
         let (model, effort) = pick_model(&models, case["model"].as_str(), case["effort"].as_str());
@@ -99,4 +99,21 @@ fn install_login_and_links_match() {
     for case in golden()["links"].as_array().unwrap() {
         assert_eq!(links_in(case["line"].as_str().unwrap()), strings(&case["output"]));
     }
+}
+
+#[test]
+fn claude_takes_a_model_and_a_thinking_level() {
+    let mcp = McpCommand { command: "m".into(), args: vec![] };
+    let args = agent_arguments(Agent::Claude, &mcp, &ArgumentOptions { model: Some("sonnet"), effort: Some("high"), ..Default::default() });
+    let at = args.iter().position(|a| a == "--model").unwrap();
+    assert_eq!(&args[at..at + 4], ["--model", "sonnet", "--effort", "high"]);
+}
+
+#[test]
+fn opencode_installs_and_runs_over_acp() {
+    use underleaf_agents::setup::install_commands;
+    assert_eq!(Agent::parse("opencode"), Some(Agent::OpenCode));
+    assert!(Agent::OpenCode.uses_acp());
+    let commands = install_commands(Agent::OpenCode, false, Some("/h"), &|_| None);
+    assert!(commands[0].join(" ").contains("opencode.ai"));
 }
