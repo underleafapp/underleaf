@@ -13,6 +13,7 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
+import { FindBar } from '@/features/find/find-bar';
 import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
@@ -228,6 +229,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
                   )}
+                  <FindBar />
                   <EditorDock placement={pagePlacement} />
                 </div>
                 {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}

@@ -30,6 +30,12 @@ Figures are fences; each takes `{#fig-id} caption="…" width="60%"`:
 - ```chart: `{"chartType": "bar", "labels": ["A", "B"], "datasets": [{"label": "Accuracy", "data": [71.2, 66.8]}], "yAxisLabel": "%"}`; chartType bar, horizontalBar, stackedBar, line, area, scatter, pie, donut.
 - ```plot: `{"functions": [{"expression": "x^2", "label": "f"}], "xMin": 0, "xMax": 4}`.
 - ```mermaid: `flowchart LR` source; layout is automatic. Use a ```drawing fence (shapes on a 100 × 75 grid) only for free placement. Never hand-write TikZ.
+
+When asked to make a document "visual", pick the block that fits each piece of content: numbers to compare or track are a `chart`, a function is a `plot`, a process, hierarchy, tree, graph or sequence is `mermaid`, key figures or milestones are an `entry`, structured facts are a table, a photo or screenshot is an image. Reach for `drawing` last, only for a custom layout none of these can express. Keep node labels short (a few words, no arrows, comparisons or code like lo=0 inside a label) and put detail in the caption or the text; a diagram should stay well under a page tall.
+
+## Replying
+
+Answer in two to five short plain sentences: what changed, section by section, naming sections by heading and the document by its title. Never mention block or figure ids (`#fig-…`), file names or paths, tool names, `diagnostics` or other internal fields, raw LaTeX or JSON.
 - ```entry: `{"kind": "stats", "figures": [{"value": "8", "label": "experts"}]}` or `{"kind": "timeline", "milestones": [{"date": "Q1", "event": "Ship"}]}`.
 
 Divs: `::: {.theorem #thm-id title="Name"}` … `:::` (also lemma, definition, corollary, proof), `::: {.callout variant="tip" title="Key takeaway"}`, `::: {.columns}` of `::: {.column width="50%"}`.

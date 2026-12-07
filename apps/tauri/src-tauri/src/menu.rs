@@ -22,6 +22,10 @@ pub const EXPORT_PDF: &str = "export-pdf";
 pub const VERSION_HISTORY: &str = "version-history";
 pub const TOUR: &str = "tour";
 pub const SEARCH: &str = "search";
+pub const FIND: &str = "find";
+pub const FIND_REPLACE: &str = "find-replace";
+pub const FIND_NEXT: &str = "find-next";
+pub const FIND_PREVIOUS: &str = "find-previous";
 pub const TOGGLE_PANEL: &str = "toggle-panel";
 /// Format items carry the mark they toggle after this prefix.
 pub const MARK_PREFIX: &str = "mark:";
@@ -128,7 +132,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, state: &MenuState) -> tauri::Result
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
             &sep()?,
-            &item(app, SEARCH, "Search…", Some("CmdOrCtrl+F"))?,
+            &item(app, FIND, "Find…", Some("CmdOrCtrl+F"))?,
+            &item(app, FIND_NEXT, "Find Next", Some("CmdOrCtrl+G"))?,
+            &item(app, FIND_PREVIOUS, "Find Previous", Some("CmdOrCtrl+Shift+G"))?,
+            &item(app, FIND_REPLACE, "Find and Replace…", Some("CmdOrCtrl+Alt+F"))?,
+            &sep()?,
+            &item(app, SEARCH, "Command Menu…", Some("CmdOrCtrl+K"))?,
         ],
     )?;
     let format = Submenu::with_items(
