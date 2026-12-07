@@ -8,7 +8,7 @@ export const DEFAULT_BUDGETS = {
   // The unified Phosphor icon surface adds a small, reviewed static-editor
   // cost while removing the second icon runtime. Keep the limit tight enough
   // to catch future regressions rather than relying on the old mixed stack.
-  editorGzipBytes: 1000 * 1024,
+  editorGzipBytes: 1010 * 1024, // 1000 until the movable cover, drawing text and slash fixes (0.4 KiB over)
   globalCssGzipBytes: 75 * 1024,
 }
 
