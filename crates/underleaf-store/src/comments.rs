@@ -236,7 +236,10 @@ fn set_resolved(comment: &mut Comment, resolved: bool, author: &Author, now: &st
 
 /// Now, as the ISO time comments carry.
 pub fn now_iso() -> String {
-    time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+    let now = time::OffsetDateTime::now_utc();
+    // Milliseconds, as the page's dates have them.
+    let now = now.replace_nanosecond(now.nanosecond() / 1_000_000 * 1_000_000).unwrap_or(now);
+    now.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
 }
 
 /// The page's view of the file: plain JSON.

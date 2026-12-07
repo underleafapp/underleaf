@@ -85,6 +85,28 @@ impl Editor {
         Ok(underleaf_store::chats::read_chats(&file))
     }
 
+    /// The document's comments as the page reads them.
+    pub fn comments(&self, path: &str) -> Result<Value, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        Ok(underleaf_store::comments::to_json(&underleaf_store::comments::read_comments(&file)))
+    }
+
+    /// Applies the page's comment changes (see `comments::apply_change`) to what is on disk and returns the result.
+    pub fn change_comments(&self, path: &str, changes: &[Value]) -> Result<Value, AgentError> {
+        use underleaf_store::comments::{apply_change, now_iso, update_comments, Author};
+        let file = self.repository().resolve(path, false)?;
+        let actor = Author { name: "You".into(), kind: "person".into() };
+        let now = now_iso();
+        let (_, comments) = update_comments(&file, |comments| {
+            for change in changes {
+                apply_change(comments, change, &actor, &now)?;
+            }
+            Ok(())
+        })
+        .map_err(storage)?;
+        Ok(underleaf_store::comments::to_json(&comments))
+    }
+
     pub fn save_chats(&self, path: &str, chats: &Value) -> Result<(), AgentError> {
         let file = self.repository().resolve(path, false)?;
         underleaf_store::chats::write_chats(&file, chats).map_err(storage)

@@ -44,6 +44,8 @@
     "allow-editor-checkpoint",
     "allow-editor-chats",
     "allow-editor-save-chats",
+    "allow-editor-comments",
+    "allow-editor-change-comments",
     "allow-editor-upload",
     "allow-library-list",
     "allow-library-preview",
