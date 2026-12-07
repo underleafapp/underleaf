@@ -36,6 +36,7 @@ export function CodeOptions({ block }: { block: TElement }) {
   return (
     <PanelSection title="Code">
       <ChoiceField label="Language" value={lang} options={codeBlockLanguages} onChange={(value) => set({ lang: value })} />
+      <SwitchRow id="code-highlight" label="Syntax highlighting" checked={(block as Fields).highlight !== false} onChange={(highlight) => set({ highlight: highlight ? undefined : false })} />
     </PanelSection>
   );
 }
