@@ -17,6 +17,9 @@ import {
   readLineBottoms,
   readRowBottoms,
   splitShape,
+  engineLineGaps,
+  applyLineGaps,
+  clearLineGaps,
   wrapperOf,
   type RowGapSnapshot,
 } from "./block-geometry"
@@ -310,7 +313,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
             } else {
               const { height, shape } = splitShape(placement.splits)
               // A gap that opens at the very first line needs no shape: a plain spacer (WebKit sets text beside a full-width shaped float instead of below it).
-              inner.setAttribute("data-pv-split", placement.splits.length === 1 && placement.splits[0].offset <= 1 ? "top" : "")
+              const top = placement.splits.length === 1 && placement.splits[0]!.offset <= 1
+              // The engine's lines never wrap (nowrap), and WebKit sets such a line beside a float rather than below it: open the gap at the line's own break.
+              const lineGaps = top ? undefined : engineLineGaps(inner, lineCache.get(block.id) ?? applied.get(outer)?.lines?.bottoms, placement.splits)
+              if (lineGaps) applyLineGaps(inner, lineGaps)
+              else clearLineGaps(inner)
+              inner.setAttribute("data-pv-split", top ? "top" : lineGaps ? "lines" : "")
               inner.style.setProperty("--pv-float-height", `${height}px`)
               inner.style.setProperty("--pv-float-shape", shape)
             }
@@ -323,6 +331,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
               clearRowGaps(inner)
               unmaskCodeBox(inner)
             }
+            clearLineGaps(inner)
             inner.removeAttribute("data-pv-split")
             inner.style.removeProperty("--pv-float-height")
             inner.style.removeProperty("--pv-float-shape")
@@ -427,6 +436,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         clearRowGaps(inner)
         unmaskCodeBox(inner)
         if (inner.hasAttribute("data-pv-split")) {
+          clearLineGaps(inner)
           inner.removeAttribute("data-pv-split")
           inner.style.removeProperty("--pv-float-height")
           inner.style.removeProperty("--pv-float-shape")
