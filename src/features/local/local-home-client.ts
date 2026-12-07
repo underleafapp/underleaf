@@ -44,7 +44,21 @@ export const createLocalDocument = (title: string, template?: string): Promise<{
   return library ? library.create(title, template) : postJson("/api/local/files", { title, ...(template ? { template } : {}) })
 }
 
-export interface LocalTemplate { id: string; name: string; description: string; blocks: LocalPreviewBlock[] }
+/**
+ * A template the Open screen offers. `source` says whether it ships with the app ("bundled") or comes
+ * from the template marketplace on the website ("marketplace", `public/templates/catalog.json`).
+ */
+export interface LocalTemplate { id: string; name: string; description: string; category?: string; source?: "bundled" | "marketplace"; blocks: LocalPreviewBlock[] }
+
+/** Templates by category, in the order each category first appears (the starters first). */
+export function groupTemplates(templates: LocalTemplate[]): Array<[string, LocalTemplate[]]> {
+  const groups = new Map<string, LocalTemplate[]>()
+  for (const template of templates) {
+    const category = template.category ?? "Starters"
+    groups.set(category, [...(groups.get(category) ?? []), template])
+  }
+  return [...groups]
+}
 
 /** The starter templates the Open screen offers, each with the first blocks of what it makes. */
 export async function listLocalTemplates(signal?: AbortSignal): Promise<LocalTemplate[]> {

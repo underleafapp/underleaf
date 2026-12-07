@@ -3,7 +3,7 @@ import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { LocalDocument, LocalDocumentList, LocalTemplate } from "./local-home-client"
+import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
 import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
@@ -87,8 +87,9 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   }, [list, view, query])
   const shownTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return (templates ?? []).filter((template) => !needle || `${template.name} ${template.description}`.toLowerCase().includes(needle))
+    return (templates ?? []).filter((template) => !needle || `${template.name} ${template.description} ${template.category ?? ""}`.toLowerCase().includes(needle))
   }, [templates, query])
+  const templateGroups = useMemo(() => groupTemplates(shownTemplates), [shownTemplates])
   const chosen = files.find((file) => file.path === choice)
   const chosenTemplate = shownTemplates.find((template) => template.id === choice)
   const act = () => {
@@ -154,11 +155,18 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             ) : shownTemplates.length === 0 ? (
               <p className="pt-14 text-center font-medium">No templates match</p>
             ) : (
-              <ul aria-label="Templates" className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
-                {shownTemplates.map((template) => (
-                  <TemplateCard key={template.id} template={template} selected={template.id === choice} loading={busy === `template:${template.id}`} disabled={!idle} onSelect={() => setChoice(template.id)} onUse={() => onUseTemplate(template)} />
+              <div className="space-y-6">
+                {templateGroups.map(([category, group]) => (
+                  <section key={category} aria-label={category}>
+                    {templateGroups.length > 1 ? <h2 className="px-1 pb-2 text-xs font-medium text-muted-foreground">{category}</h2> : null}
+                    <ul aria-label={`${category} templates`} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
+                      {group.map((template) => (
+                        <TemplateCard key={template.id} template={template} selected={template.id === choice} loading={busy === `template:${template.id}`} disabled={!idle} onSelect={() => setChoice(template.id)} onUse={() => onUseTemplate(template)} />
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )
           ) : error ? (
             <div className="py-6 text-ui">
