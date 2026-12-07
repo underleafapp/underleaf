@@ -715,6 +715,10 @@ pub fn run() {
                 menu::EXPORT_PDF | menu::PRINT => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
                 menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),
                 menu::TOGGLE_PANEL => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.toggle-page-settings')"),
+                menu::FIND => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find')"),
+                menu::FIND_REPLACE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-replace')"),
+                menu::FIND_NEXT => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-next')"),
+                menu::FIND_PREVIOUS => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-previous')"),
                 menu::SEARCH => eval(app, "window.dispatchEvent(new Event('underleaf:command-menu-open'))"),
                 id if id.starts_with(menu::MARK_PREFIX) => {
                     let mark = serde_json::to_string(&id[menu::MARK_PREFIX.len()..]).unwrap_or_default();
