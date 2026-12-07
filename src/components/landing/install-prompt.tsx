@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
+import { AGENT_INSTALL_PROMPT, DOWNLOADS, INSTALL_COMMANDS, RELEASES_HREF } from "@/lib/install-commands"
 
 /** The landing page's install links point here; the dialog opens while the URL carries it. */
 export const INSTALL_HASH = "#install"
@@ -78,7 +78,23 @@ export function InstallPrompt() {
           <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground/85">{manual.command}</code>
           <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} />
         </div>
-        <p className="text-xs text-muted-foreground">Then type <code className="font-mono">underleaf</code> in a terminal. It keeps itself up to date.</p>
+        <p className="text-xs text-muted-foreground">It installs the app and keeps it up to date. Open Underleaf from your apps, or type <code className="font-mono">underleaf</code> in a terminal.</p>
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="text-ui font-medium text-foreground">Or download the app</h3>
+        <ul className="flex flex-wrap gap-1.5" data-testid="app-downloads">
+          {DOWNLOADS.map((item) => (
+            <li key={item.file}>
+              <a href={item.href} className="inline-flex rounded-full bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-fill-hover">
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          Every version is on <a href={RELEASES_HREF} className="underline underline-offset-2">GitHub</a>. On a Mac, the command above opens without a security warning; a browser download may ask you to allow it in System Settings.
+        </p>
       </section>
     </div>
   )

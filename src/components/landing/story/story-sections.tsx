@@ -118,10 +118,38 @@ function TerminalPicture() {
   )
 }
 
+const FACTS: ReadonlyArray<{ figure: string; line: string }> = [
+  { figure: "50 MB", line: "About the size of the whole app, on Mac, Windows or Linux." },
+  { figure: "4 ms", line: "To lay out the page after a keystroke." },
+  { figure: "Rust", line: "From the file on disk to the PDF." },
+]
+
+/** Three plain figures, set like a spec sheet. */
+function FactsPicture() {
+  return (
+    <div className="mx-auto grid max-w-5xl gap-12 border-t border-[rgb(15_15_25/0.1)] pt-12 md:grid-cols-3 md:gap-10">
+      {FACTS.map((fact, index) => (
+        <Reveal key={fact.figure} delay={index * 140} className="text-center">
+          <p className="whitespace-nowrap font-display text-5xl md:text-6xl text-foreground">{fact.figure}</p>
+          <p className="mt-3 text-lg text-muted-foreground text-balance">{fact.line}</p>
+        </Reveal>
+      ))}
+    </div>
+  )
+}
+
 export function ChapterPrint() {
   return (
     <Chapter title="It looks finished from the first line." picture={<MatchPicture />}>
       Every page is laid out as it’s typed, exactly as it will print. No compile step, no surprises in the PDF.
+    </Chapter>
+  )
+}
+
+export function ChapterFast() {
+  return (
+    <Chapter title="Small, fast, and written in Rust." picture={<FactsPicture />}>
+      A light download that lays out your page faster than you can type.
     </Chapter>
   )
 }

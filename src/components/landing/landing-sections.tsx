@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { ChapterAi, ChapterClosed, ChapterMade, ChapterPrint, ChapterYours } from "./story/story-sections"
+import { ChapterAi, ChapterClosed, ChapterFast, ChapterMade, ChapterPrint, ChapterYours } from "./story/story-sections"
 import { BlockLibrary } from "./block-library"
 import { LandingFeatures } from "./landing-features"
 import { TemplatesShowcase } from "./templates-showcase"
@@ -12,6 +12,7 @@ export function LandingSections(): ReactNode {
   return (
     <>
       <ChapterPrint />
+      <ChapterFast />
       <ChapterMade />
       <BlockLibrary />
       <ChapterAi />
