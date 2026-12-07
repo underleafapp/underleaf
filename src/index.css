@@ -908,7 +908,10 @@ html.mac-app.launcher-window [data-app-root] {
 }
 /* The fade under the header is a gradient to the desk color, not `.bg-desk`:
    on glass it would show as a band of solid color, so only its blur stays. */
-html.mac-app.window-translucent [data-desk-fade] {
+.desk-fade {
+  background-image: var(--desk-fade-image);
+}
+html.mac-app.window-translucent .desk-fade {
   background-image: none;
 }
 
