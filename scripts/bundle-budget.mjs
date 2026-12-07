@@ -8,7 +8,7 @@ export const DEFAULT_BUDGETS = {
   // The unified Phosphor icon surface adds a small, reviewed static-editor
   // cost while removing the second icon runtime. Keep the limit tight enough
   // to catch future regressions rather than relying on the old mixed stack.
-  editorGzipBytes: 1010 * 1024, // 1000 until the movable cover, drawing text and slash fixes (0.4 KiB over)
+  editorGzipBytes: 1000 * 1024,
   globalCssGzipBytes: 75 * 1024,
 }
 
@@ -98,7 +98,7 @@ export function classifyAsset(asset) {
       (id) =>
         /\/src\/editor\/export\/print\//.test(id) ||
         /\/packages\/document-export\/src\/print\//.test(id) ||
-        /\/node_modules\/(?:katex)\//.test(id),
+        /\/node_modules\/(?:katex|pagedjs)\//.test(id),
     ),
     vendor: ids.some((id) => /\/node_modules\//.test(id)),
   }
