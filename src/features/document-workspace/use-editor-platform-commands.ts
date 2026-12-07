@@ -3,6 +3,7 @@ import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
+import { toast } from "sonner"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
 import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
@@ -25,7 +26,9 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       commandBus.register({
         id: PLATFORM_COMMAND_IDS.save,
         execute: () => {
-          if (!isLocked()) void saveNow({ manualSnapshot: true });
+          // Edits save as you type; Save makes a version and says so, so the key never feels dead.
+          if (isLocked()) return true;
+          void saveNow({ manualSnapshot: true }).then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
           return true;
         },
       }),

@@ -25,6 +25,7 @@
     "allow-open-editor",
     "allow-open-settings",
     "allow-restart-to-update",
+    "allow-close-window",
     "allow-print-document",
     "allow-pdf-sizes",
     "allow-typst-set-image",
