@@ -1,0 +1,222 @@
+[
+ {
+  "name": "empty",
+  "parsed": null,
+  "plain": "",
+  "quoted": ""
+ },
+ {
+  "name": "title only",
+  "frontMatter": {
+   "title": "Hello"
+  },
+  "parsed": {
+   "title": "Hello"
+  },
+  "plain": "---\ntitle: Hello\n---",
+  "quoted": "---\ntitle: \"Hello\"\n---"
+ },
+ {
+  "name": "needs quotes",
+  "frontMatter": {
+   "title": "A: B",
+   "subtitle": "  padded  ",
+   "date": "2026",
+   "keywords": [
+    "a, b",
+    "c",
+    "true",
+    "12"
+   ]
+  },
+  "parsed": {
+   "title": "A: B",
+   "subtitle": "padded",
+   "keywords": [
+    "a, b",
+    "c",
+    "true",
+    "12"
+   ],
+   "date": "2026"
+  },
+  "plain": "---\ntitle: \"A: B\"\nsubtitle: padded\ndate: \"2026\"\nkeywords: [\"a, b\", c, \"true\", \"12\"]\n---",
+  "quoted": "---\ntitle: \"A: B\"\nsubtitle: \"padded\"\ndate: \"2026\"\nkeywords: [\"a, b\", \"c\", \"true\", \"12\"]\n---"
+ },
+ {
+  "name": "authors",
+  "frontMatter": {
+   "title": "Paper",
+   "authors": [
+    {
+     "name": "Ada",
+     "affiliations": [
+      0
+     ],
+     "email": "ada@x.org",
+     "orcid": "0000-0002-1825-0097",
+     "corresponding": true
+    },
+    {
+     "name": "Bo",
+     "affiliations": [
+      0,
+      1
+     ]
+    },
+    {
+     "name": "Cy"
+    }
+   ],
+   "affiliations": [
+    "MIT, Cambridge",
+    "Oxford"
+   ],
+   "abstract": "Para one.\n\nPara two.",
+   "keywords": [
+    "x",
+    "y"
+   ]
+  },
+  "parsed": {
+   "title": "Paper",
+   "authors": [
+    {
+     "name": "Ada",
+     "affiliations": [
+      0
+     ],
+     "email": "ada@x.org",
+     "orcid": "0000-0002-1825-0097",
+     "corresponding": true
+    },
+    {
+     "name": "Bo",
+     "affiliations": [
+      0,
+      1
+     ]
+    },
+    {
+     "name": "Cy"
+    }
+   ],
+   "affiliations": [
+    "MIT, Cambridge",
+    "Oxford"
+   ],
+   "abstract": "Para one.\n\nPara two.",
+   "keywords": [
+    "x",
+    "y"
+   ]
+  },
+  "plain": "---\ntitle: Paper\nauthor:\n  - name: Ada\n    affiliation: \"MIT, Cambridge\"\n    email: ada@x.org\n    orcid: 0000-0002-1825-0097\n    corresponding: true\n  - name: Bo\n    affiliations: [\"MIT, Cambridge\", Oxford]\n  - name: Cy\nabstract: \"Para one.\\n\\nPara two.\"\nkeywords: [x, y]\n---",
+  "quoted": "---\ntitle: \"Paper\"\nauthor:\n  - name: \"Ada\"\n    affiliation: \"MIT, Cambridge\"\n    email: \"ada@x.org\"\n    orcid: \"0000-0002-1825-0097\"\n    corresponding: true\n  - name: \"Bo\"\n    affiliations: [\"MIT, Cambridge\", \"Oxford\"]\n  - name: \"Cy\"\nabstract: \"Para one.\\n\\nPara two.\"\nkeywords: [\"x\", \"y\"]\n---"
+ },
+ {
+  "name": "numbered",
+  "frontMatter": {
+   "title": "N"
+  },
+  "numberSections": true,
+  "parsed": {
+   "title": "N"
+  },
+  "plain": "---\ntitle: N\nnumber-sections: true\n---",
+  "quoted": "---\ntitle: \"N\"\nnumber-sections: true\n---"
+ },
+ {
+  "name": "numbered without block",
+  "numberSections": true,
+  "parsed": null,
+  "plain": "",
+  "quoted": ""
+ },
+ {
+  "name": "max pages",
+  "frontMatter": {
+   "title": "N"
+  },
+  "maxPages": 1,
+  "parsed": {
+   "title": "N"
+  },
+  "plain": "---\ntitle: N\nmax-pages: 1\n---",
+  "quoted": "---\ntitle: \"N\"\nmax-pages: 1\n---"
+ },
+ {
+  "name": "cover",
+  "frontMatter": {
+   "title": "C"
+  },
+  "coverPage": {
+   "enabled": true,
+   "title": "Cover",
+   "author": "Me",
+   "college": "MIT",
+   "lines": [
+    {
+     "label": "Course",
+     "value": "CS1"
+    },
+    {
+     "label": "",
+     "value": "plain"
+    }
+   ],
+   "logo": "data:x"
+  },
+  "parsed": {
+   "title": "C"
+  },
+  "plain": "---\ntitle: C\ncover:\n  title: Cover\n  author: Me\n  organization: MIT\n  lines:\n    - \"Course: CS1\"\n    - \"plain\"\n---",
+  "quoted": "---\ntitle: \"C\"\ncover:\n  title: \"Cover\"\n  author: \"Me\"\n  organization: \"MIT\"\n  lines:\n    - \"Course: CS1\"\n    - \"plain\"\n---"
+ },
+ {
+  "name": "cover only",
+  "coverPage": {
+   "enabled": true
+  },
+  "parsed": null,
+  "plain": "---\ncover: true\n---",
+  "quoted": "---\ncover: true\n---"
+ },
+ {
+  "name": "cover off",
+  "frontMatter": {
+   "title": "C"
+  },
+  "coverPage": {
+   "enabled": false,
+   "title": "x"
+  },
+  "parsed": {
+   "title": "C"
+  },
+  "plain": "---\ntitle: C\n---",
+  "quoted": "---\ntitle: \"C\"\n---"
+ },
+ {
+  "name": "invalid front matter",
+  "frontMatter": {
+   "title": 5
+  },
+  "parsed": null,
+  "plain": "",
+  "quoted": ""
+ },
+ {
+  "name": "unicode",
+  "frontMatter": {
+   "title": "Résumé 文档 \"q\" \\",
+   "subtitle": "tab\there"
+  },
+  "parsed": {
+   "title": "Résumé 文档 \"q\" \\",
+   "subtitle": "tab\there"
+  },
+  "plain": "---\ntitle: Résumé 文档 \"q\" \\\nsubtitle: tab\there\n---",
+  "quoted": "---\ntitle: \"Résumé 文档 \\\"q\\\" \\\\\"\nsubtitle: \"tab\\there\"\n---"
+ }
+]

@@ -22,7 +22,7 @@ describe("platform commands on a locked document", () => {
     const saveNow = vi.fn().mockResolvedValue(true)
     const setExportOpen = vi.fn()
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
-      editor, saveNow, setExportOpen, setVersionHistoryOpen: vi.fn(), setOutlineOpen: vi.fn(),
+      editor, saveNow, setExportOpen, setVersionHistoryOpen: vi.fn(),
     }))
     act(() => useDocumentStore.getState().setMutationLocked(true))
     act(() => {
@@ -48,7 +48,7 @@ describe("version history command", () => {
     const editor = createPlateEditor({ plugins: [ParagraphPlugin], value: [{ id: "a", type: "p", children: [{ text: "x" }] }] })
     const setVersionHistoryOpen = vi.fn()
     const { result, unmount } = renderHook(() => useEditorPlatformCommands({
-      editor, saveNow: vi.fn(), setExportOpen: vi.fn(), setVersionHistoryOpen, setOutlineOpen: vi.fn(),
+      editor, saveNow: vi.fn(), setExportOpen: vi.fn(), setVersionHistoryOpen,
     }))
     act(() => { result.current.execute(PLATFORM_COMMAND_IDS.versionHistory) })
     expect(setVersionHistoryOpen).toHaveBeenCalledWith(true)

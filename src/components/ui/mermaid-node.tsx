@@ -31,7 +31,7 @@ function MermaidElementBase({
   const theme = (element.theme as MermaidTheme) || 'default';
   // The diagram sits on the paper, so a default-theme diagram takes the document's look, as in the PDF.
   const publishing = useDocumentStore((state) => state.publishing);
-  const lookKey = React.useMemo(() => JSON.stringify([resolveTheme(publishing), publishing?.fontFamily ?? null]), [publishing]);
+  const lookKey = React.useMemo(() => JSON.stringify(resolveTheme(publishing)), [publishing]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 

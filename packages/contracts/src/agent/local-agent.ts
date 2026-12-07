@@ -6,12 +6,13 @@ import { z } from "zod"
  * Underleaf MCP server, and the editor shows its writes as they land. This is
  * the wire format between the editor page and the local editor server.
  */
-export const LOCAL_AGENT_IDS = ["claude", "codex"] as const
+export const LOCAL_AGENT_IDS = ["claude", "codex", "antigravity"] as const
 export type LocalAgentId = (typeof LOCAL_AGENT_IDS)[number]
 
 export const LOCAL_AGENT_NAMES: Readonly<Record<LocalAgentId, string>> = {
   claude: "Claude",
   codex: "Codex",
+  antigravity: "Antigravity",
 }
 
 /** One entry in the Agent panel's model or thinking menu. */
@@ -61,6 +62,8 @@ export interface LocalAgentInfo {
   name: string
   /** Whether its command was found on this computer. */
   available: boolean
+  /** Whether it is signed in; absent when that can't be told. Only checked for an installed agent. */
+  signedIn?: boolean
   /** What it can run, `default` first. */
   models: LocalAgentModel[]
 }
@@ -77,3 +80,21 @@ export type LocalAgentEvent =
   | { type: "tool"; id: string; name: string; action?: string }
   | { type: "tool-result"; id: string; ok: boolean; error?: string }
   | { type: "done"; ok: boolean; error?: string; cancelled?: boolean }
+
+/** Setting an agent up from the app: install its command-line tool, or sign in to it. */
+export const LOCAL_AGENT_SETUP_ACTIONS = ["install", "login"] as const
+export type LocalAgentSetupAction = (typeof LOCAL_AGENT_SETUP_ACTIONS)[number]
+
+export const LOCAL_AGENT_SETUP_REQUEST_SCHEMA = z.object({
+  agent: z.enum(LOCAL_AGENT_IDS),
+  action: z.enum(LOCAL_AGENT_SETUP_ACTIONS),
+}).strict()
+export type LocalAgentSetupRequest = z.infer<typeof LOCAL_AGENT_SETUP_REQUEST_SCHEMA>
+
+/** One line of a setup run's response stream (NDJSON). A run always ends with exactly one `done`. */
+export type LocalAgentSetupEvent =
+  /** A line the installer or sign-in printed. */
+  | { type: "log"; text: string }
+  /** A page the person must open to sign in (the CLI also tries to open it itself). */
+  | { type: "link"; url: string }
+  | { type: "done"; ok: boolean; error?: string }

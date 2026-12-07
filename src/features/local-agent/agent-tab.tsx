@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowUpIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, ArrowUpIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
 import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
@@ -18,7 +18,7 @@ import { AgentPicker } from './agent-picker';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
 import { listLocalAgents } from './local-agent-client';
-import { useLocalAgentStore } from './local-agent-store';
+import { useLocalAgentStore, type QueuedMessage } from './local-agent-store';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -64,7 +64,7 @@ function useSelectionPreview(): string | undefined {
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, models, efforts, turns, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset } = useLocalAgentStore();
+  const { agent, models, efforts, turns, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue } = useLocalAgentStore();
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
@@ -109,7 +109,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   const submit = () => {
     const prompt = draft.trim();
-    if (!prompt || running || !available) return;
+    if (!prompt || !available) return;
     const selection = includeSelection ? readSelection(editor) : undefined;
     setDraft('');
     markIntroSeen();
@@ -160,6 +160,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
       </div>
 
       <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
+        {queue.length > 0 && <QueueList queue={queue} paused={queuePaused && !running} onEdit={editQueued} onRemove={removeQueued} onResume={resumeQueue} />}
         <InputGroup>
           {selectionPreview && includeSelection && (
             <InputGroupAddon align="block-start" className="pb-0">
@@ -178,7 +179,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             onKeyDown={onKeyDown}
             placeholder={noneInstalled
               ? 'Install an assistant to start'
-              : running ? `${name} is working on it…`
+              : running ? `${name} is working. Add another request and it will go next…`
               : turns.length > 0 ? `Follow up, or try “${suggestion}”` : 'Ask for an edit, a draft or a check…'}
             aria-label={`Message ${name}`}
             disabled={!available}
@@ -195,14 +196,14 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
                 <ArrowCounterClockwiseIcon className="size-3.5" />
               </InputGroupButton>
             )}
-            {running ? (
+            {running && !draft.trim() ? (
               <InputGroupButton variant="secondary" size="icon-sm" className="relative ml-auto animate-scale-in" aria-label="Stop" title="Stop" onClick={stop}>
                 {/* A ring that keeps turning while the agent works. */}
                 <span aria-hidden className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]" />
                 <StopIcon className="size-3.5" weight="fill" />
               </InputGroupButton>
             ) : (
-              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available}>
+              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label={running ? 'Add to the queue' : 'Send'} title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'} disabled={!draft.trim() || !available}>
                 <ArrowUpIcon className="size-3.5" />
               </InputGroupButton>
             )}
@@ -222,6 +223,53 @@ function useRotatingSuggestion(active: boolean): string {
     return () => window.clearInterval(timer);
   }, [active]);
   return DOCUMENT_IDEAS[index % DOCUMENT_IDEAS.length]!.text.toLowerCase();
+}
+
+/** Requests waiting for the agent: change a line, drop it, or restart the queue after a stop. */
+function QueueList({ queue, paused, onEdit, onRemove, onResume }: { queue: QueuedMessage[]; paused: boolean; onEdit: (id: string, prompt: string) => void; onRemove: (id: string) => void; onResume: () => void }) {
+  const [editing, setEditing] = useState<string | undefined>();
+  const [text, setText] = useState('');
+  const commit = (id: string) => {
+    if (text.trim()) onEdit(id, text);
+    setEditing(undefined);
+  };
+  return (
+    <ul className="mb-1.5 flex flex-col gap-1" aria-label="Waiting requests">
+      {queue.map((item, index) => (
+        <li key={item.id} className="flex min-w-0 animate-fade-in items-center gap-1.5 rounded-md bg-fill-hover py-1 pr-1 pl-2 text-xs">
+          <span className="shrink-0 text-2xs text-ink-faint tabular-nums">{index + 1}</span>
+          {editing === item.id ? (
+            <input
+              autoFocus
+              value={text}
+              maxLength={LOCAL_AGENT_PROMPT_MAX}
+              aria-label="Edit the waiting request"
+              className="min-w-0 flex-1 bg-transparent outline-none"
+              onChange={(event) => setText(event.target.value)}
+              onBlur={() => commit(item.id)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') { event.preventDefault(); commit(item.id); }
+                if (event.key === 'Escape') { event.preventDefault(); setEditing(undefined); }
+              }}
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-muted-foreground" title={item.prompt}>{item.prompt}</span>
+          )}
+          {index === 0 && paused && (
+            <button type="button" className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-pressed hover:text-foreground" aria-label="Run the waiting requests" title="Run the waiting requests" onClick={onResume}>
+              <PlayIcon className="size-3" weight="fill" />
+            </button>
+          )}
+          <button type="button" className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-pressed hover:text-foreground" aria-label="Edit" title="Edit" onMouseDown={(event) => event.preventDefault()} onClick={() => { setText(item.prompt); setEditing(item.id); }}>
+            <PencilSimpleIcon className="size-3" />
+          </button>
+          <button type="button" className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-pressed hover:text-foreground" aria-label="Remove" title="Remove" onMouseDown={(event) => event.preventDefault()} onClick={() => onRemove(item.id)}>
+            <XIcon className="size-3" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Notice({ children }: { children: ReactNode }) {

@@ -117,7 +117,7 @@ function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
           {distinctKinds(steps).slice(0, 4).map((kind) => {
             const KindIcon = STEP_ICONS[kind];
             return (
-              <span key={kind} className="flex size-5 items-center justify-center rounded-full bg-secondary ring-2 ring-background">
+              <span key={kind} className="flex size-5 items-center justify-center">
                 <KindIcon className="size-3" />
               </span>
             );
@@ -152,15 +152,15 @@ function StepRow({ step }: { step: AgentStep }) {
   const KindIcon = STEP_ICONS[agentStepKind(step)];
   const running = step.status === 'running';
   return (
-    <li className="relative flex min-w-0 animate-fade-in-up items-center gap-2 text-xs" title={step.error}>
+    <li className="relative flex min-w-0 animate-fade-in-up items-center gap-2 text-xs" title={step.error ?? (step.name === 'shell' ? step.action : undefined)}>
       <span className="relative flex size-5 shrink-0 items-center justify-center">
-        {running && <span aria-hidden className="absolute inset-0 animate-step-ripple rounded-full bg-brand/40" />}
+        {running && <span aria-hidden className="absolute inset-0 animate-step-ripple rounded-full bg-brand/25" />}
         <span
           className={cn(
-            'relative flex size-5 items-center justify-center rounded-full ring-2 ring-background transition-colors duration-300',
-            running && 'bg-brand text-brand-foreground',
-            step.status === 'done' && 'bg-secondary text-foreground/70',
-            step.status === 'failed' && 'bg-destructive/12 text-destructive',
+            'relative flex size-5 items-center justify-center transition-colors duration-300',
+            running && 'text-brand',
+            step.status === 'done' && 'text-foreground/70',
+            step.status === 'failed' && 'text-destructive',
           )}
         >
           {step.status === 'failed' ? <WarningCircleIcon className="size-3" /> : <KindIcon className="size-3" />}

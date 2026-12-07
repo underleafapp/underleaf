@@ -34,6 +34,14 @@ export interface AgentTurn {
   endedAt?: number;
 }
 
+/** A message sent while the agent was busy, waiting its turn. */
+export interface QueuedMessage {
+  id: string;
+  sessionId: string;
+  prompt: string;
+  selection?: NonNullable<LocalAgentRunRequest['selection']>;
+}
+
 /** Fold one event from the run stream into its turn. */
 export function applyAgentEvent(turn: AgentTurn, event: LocalAgentEvent, now: number = Date.now()): AgentTurn {
   switch (event.type) {
@@ -70,6 +78,10 @@ interface LocalAgentState {
   /** The agent's conversation id, sent back so a follow-up keeps its context. */
   resume?: string;
   turns: AgentTurn[];
+  /** Messages waiting for the agent, in the order they will run. */
+  queue: QueuedMessage[];
+  /** Stopping a run holds the queue until the person resumes it. */
+  queuePaused: boolean;
   running: boolean;
   controller?: AbortController;
   /** Bumped to ask the composer to take focus. */
@@ -80,6 +92,9 @@ interface LocalAgentState {
   setEffort(effort: string): void;
   send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'>): Promise<void>;
   stop(): void;
+  editQueued(id: string, prompt: string): void;
+  removeQueued(id: string): void;
+  resumeQueue(): void;
   reset(): void;
   requestFocus(): void;
 }
@@ -110,6 +125,51 @@ function remember(key: string, picks: AgentModels) {
   try { window.localStorage.setItem(key, JSON.stringify(picks)); } catch { /* remembered for this visit only */ }
 }
 
+let queued = 0;
+
+type StoreSet = (partial: Partial<LocalAgentState> | ((state: LocalAgentState) => Partial<LocalAgentState>)) => void;
+
+/** Run the queued messages one after another until it is empty, or paused by a stop. */
+async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (get().running) return;
+  set({ running: true });
+  try {
+    for (;;) {
+      const { queue, queuePaused } = get();
+      const next = queue[0];
+      if (!next || queuePaused) return;
+      set({ queue: queue.slice(1) });
+      await runMessage(next, set, get);
+    }
+  } finally {
+    set({ running: false, controller: undefined });
+  }
+}
+
+async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [] });
+  const { agent, resume, models, efforts } = get();
+  const model = models[agent];
+  const effort = efforts[agent];
+  const controller = new AbortController();
+  const id = crypto.randomUUID();
+  const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
+  set((state) => ({ turns: [...state.turns, turn], controller }));
+  const update = (event: LocalAgentEvent) => {
+    if (event.type === 'session') { set({ resume: event.id }); return; }
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
+  };
+  try {
+    await runLocalAgent({ agent, sessionId, prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resume ? { resume } : {}), ...(selection ? { selection } : {}) }, update, controller.signal);
+    // A stream cut short without a `done` (the editor server stopped).
+    update({ type: 'done', ok: false, error: 'The connection to the editor closed before the agent finished.' });
+  } catch (error) {
+    update(controller.signal.aborted
+      ? { type: 'done', ok: false, cancelled: true }
+      : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 /**
  * The agent panel's conversation. It lives outside the panel so a run keeps
  * going while another tab is open. Nothing is stored: the agents keep their
@@ -120,13 +180,15 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   models: storedPicks(MODELS_KEY, LOCAL_AGENT_MODEL_ID),
   efforts: storedPicks(EFFORTS_KEY, LOCAL_AGENT_EFFORT_ID),
   turns: [],
+  queue: [],
+  queuePaused: false,
   running: false,
   focusRequest: 0,
   setAgent(agent) {
     if (get().running || agent === get().agent) return;
     try { window.localStorage.setItem(AGENT_KEY, agent); } catch { /* remembered for this visit only */ }
     // Each agent has its own conversation; switching starts a new one.
-    set({ agent, resume: undefined, turns: [] });
+    set({ agent, resume: undefined, turns: [], queue: [], queuePaused: false });
   },
   setModel(model) {
     const { agent, models, efforts } = get();
@@ -146,37 +208,32 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     set({ efforts: next });
   },
   async send({ sessionId, prompt, selection }) {
-    if (get().running) return;
-    if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [] });
-    const { agent, resume, models, efforts } = get();
-    const model = models[agent];
-    const effort = efforts[agent];
-    const controller = new AbortController();
-    const id = crypto.randomUUID();
-    const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
-    set((state) => ({ turns: [...state.turns, turn], running: true, controller }));
-    const update = (event: LocalAgentEvent) => {
-      if (event.type === 'session') { set({ resume: event.id }); return; }
-      set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
-    };
-    try {
-      await runLocalAgent({ agent, sessionId, prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resume ? { resume } : {}), ...(selection ? { selection } : {}) }, update, controller.signal);
-      // A stream cut short without a `done` (the editor server stopped).
-      update({ type: 'done', ok: false, error: 'The connection to the editor closed before the agent finished.' });
-    } catch (error) {
-      update(controller.signal.aborted
-        ? { type: 'done', ok: false, cancelled: true }
-        : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      set({ running: false, controller: undefined });
-    }
+    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(selection ? { selection } : {}) };
+    // Another file's leftovers never run on this one.
+    const stale = !get().running && get().queue.some((queued) => queued.sessionId !== sessionId);
+    set((state) => ({ queue: [...(stale ? [] : state.queue), message], queuePaused: false }));
+    await drain(set, get);
   },
   stop() {
+    // What was waiting stays waiting: stopping one request is not cancelling the rest.
+    set((state) => ({ queuePaused: state.queue.length > 0 }));
     get().controller?.abort();
+  },
+  editQueued(id, prompt) {
+    const text = prompt.trim();
+    if (!text) return;
+    set((state) => ({ queue: state.queue.map((queued) => queued.id === id ? { ...queued, prompt: text } : queued) }));
+  },
+  removeQueued(id) {
+    set((state) => ({ queue: state.queue.filter((queued) => queued.id !== id) }));
+  },
+  resumeQueue() {
+    set({ queuePaused: false });
+    void drain(set, get);
   },
   reset() {
     if (get().running) return;
-    set({ resume: undefined, turns: [] });
+    set({ resume: undefined, turns: [], queue: [], queuePaused: false });
   },
   requestFocus() {
     set((state) => ({ focusRequest: state.focusRequest + 1 }));

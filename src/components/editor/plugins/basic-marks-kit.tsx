@@ -59,11 +59,11 @@ export const BasicMarksKit = [
   }),
   SubscriptPlugin.configure({
     inputRules: [SubscriptRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+comma' } },
+    shortcuts: { toggle: { keys: 'mod+shift+comma' } },
   }),
   SuperscriptPlugin.configure({
     inputRules: [SuperscriptRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+period' } },
+    shortcuts: { toggle: { keys: 'mod+shift+period' } },
   }),
   HighlightPlugin.configure({
     inputRules: [

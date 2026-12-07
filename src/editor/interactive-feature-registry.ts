@@ -28,6 +28,7 @@ import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
+import { TypstLinesKit } from "@/components/editor/plugins/typst-lines-kit"
 
 import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./document/interactive-node-registry"
 import {
@@ -72,6 +73,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   theorem: TheoremKit,
   entry: EntryKit,
   "floating-toolbar": FloatingToolbarKit,
+  "typst-lines": TypstLinesKit,
 }
 
 /** Interactive feature registrations in descriptor-defined order. */

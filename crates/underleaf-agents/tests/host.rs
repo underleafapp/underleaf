@@ -1,0 +1,141 @@
+#![cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::time::Duration;
+
+use underleaf_agents::commands::McpCommand;
+use underleaf_agents::events::{AgentEvent, SetupEvent};
+use underleaf_agents::host::{Host, RunRequest};
+use underleaf_agents::models::Env;
+use underleaf_agents::process::{child_environment, Cancel};
+use underleaf_agents::Agent;
+
+fn script(dir: &Path, name: &str, body: &str) {
+    let file = dir.join(name);
+    std::fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn host(dir: &Path) -> Host {
+    let mut env = child_environment();
+    env.insert("PATH".into(), format!("{}:/usr/bin:/bin", dir.display()));
+    env.insert("HOME".into(), dir.display().to_string());
+    Host::new(McpCommand { command: "/bin/underleaf-mcp".into(), args: vec!["--root".into(), "/lib".into()] }).with_environment(env, Env { home: Some(dir.into()), ..Default::default() })
+}
+
+fn request(agent: Agent, file: &Path) -> RunRequest {
+    RunRequest { agent, file: file.into(), prompt: "Shorten the intro".into(), model: None, effort: None, resume: None, selection: None }
+}
+
+#[test]
+fn a_claude_turn_streams_events_and_ends_with_done() {
+    let dir = tempfile::tempdir().unwrap();
+    script(
+        dir.path(),
+        "claude",
+        r#"cat > "$0.stdin"
+echo '{"type":"system","subtype":"init","session_id":"s1"}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Shortened."},{"type":"tool_use","id":"t1","name":"mcp__underleaf__underleaf_apply","input":{"action":"operations"}}]}}'
+echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}'
+echo '{"type":"result","is_error":false}'"#,
+    );
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Claude, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events.first(), Some(&AgentEvent::Session { id: "s1".into() }));
+    assert!(events.contains(&AgentEvent::Tool { id: "t1".into(), name: "underleaf_apply".into(), action: Some("operations".into()) }));
+    assert_eq!(events.last(), Some(&AgentEvent::done_ok()));
+    assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::Done { .. })).count(), 1);
+    let stdin = std::fs::read_to_string(dir.path().join("claude.stdin")).unwrap();
+    assert!(stdin.contains("Shorten the intro") && stdin.contains("a.underleaf"));
+}
+
+#[test]
+fn a_missing_agent_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Codex, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events, vec![AgentEvent::failed("Codex was not found on this computer. Install it and sign in, then try again.")]);
+}
+
+#[test]
+fn a_failing_agent_reports_its_last_error_line() {
+    let dir = tempfile::tempdir().unwrap();
+    script(dir.path(), "codex", "cat >/dev/null\necho 'first' >&2\necho 'not logged in' >&2\nexit 3");
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Codex, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events, vec![AgentEvent::failed("not logged in")]);
+}
+
+#[test]
+fn cancelling_stops_the_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    script(dir.path(), "claude", "cat >/dev/null\nsleep 30");
+    let cancel = Cancel::new();
+    let stopper = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        stopper.cancel();
+    });
+    let started = std::time::Instant::now();
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Claude, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &cancel);
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(events, vec![AgentEvent::cancelled()]);
+}
+
+#[test]
+fn a_completion_returns_the_agents_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    script(dir.path(), "claude", r#"cat >/dev/null; echo '{"type":"result","result":"Hello"}'"#);
+    assert_eq!(host(dir.path()).complete(Some(Agent::Claude), "Say hi", &Cancel::new()).unwrap(), "Hello");
+    let none = tempfile::tempdir().unwrap();
+    assert!(host(none.path()).complete(None, "Say hi", &Cancel::new()).unwrap_err().starts_with("AI needs Claude, Codex or Antigravity"));
+}
+
+#[test]
+fn signing_in_relays_the_vendors_output_and_link() {
+    let dir = tempfile::tempdir().unwrap();
+    script(dir.path(), "claude", r#"echo "Opening https://claude.ai/login?code=1."; echo done"#);
+    let mut events = Vec::new();
+    host(dir.path()).setup(Agent::Claude, true, &mut |e| events.push(e), &Cancel::new());
+    assert!(events.contains(&SetupEvent::Link { url: "https://claude.ai/login?code=1".into() }));
+    assert_eq!(events.last(), Some(&SetupEvent::Done { ok: true, error: None }));
+}
+
+#[test]
+fn an_antigravity_turn_runs_over_acp() {
+    if std::process::Command::new("python3").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("agy.py"),
+        r#"import json, sys
+def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    method, i = m.get("method"), m.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False}}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": i, "result": {"sessionId": "sess-1"}})
+    elif method == "session/prompt":
+        sid = m["params"]["sessionId"]
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Looking. "}}}})
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "Run mcp_underleaf_underleaf_read", "kind": "other", "status": "completed", "rawInput": {"action": "document_read"}}}})
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done."}}}})
+        send({"jsonrpc": "2.0", "id": i, "result": {"stopReason": "end_turn"}})
+        break
+"#,
+    )
+    .unwrap();
+    script(dir.path(), "agy", r#"exec python3 "$0.py" "$@""#);
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Antigravity, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events.first(), Some(&AgentEvent::Session { id: "sess-1".into() }), "{events:?}");
+    assert!(events.contains(&AgentEvent::Text { text: "Looking. ".into() }), "{events:?}");
+    assert!(events.contains(&AgentEvent::Tool { id: "c1".into(), name: "underleaf_read".into(), action: Some("document_read".into()) }), "{events:?}");
+    assert!(events.contains(&AgentEvent::ToolResult { id: "c1".into(), ok: true, error: None }), "{events:?}");
+    assert!(events.contains(&AgentEvent::Text { text: "Done.".into() }), "{events:?}");
+    assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
+}

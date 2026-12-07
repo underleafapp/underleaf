@@ -11,10 +11,10 @@ import { StartCta } from "./start-cta"
 import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
-import { AiAgent } from "./ai-agent"
 import { BlockLibrary } from "./block-library"
 import { TemplatesShowcase } from "./templates-showcase"
 import { ImportExport } from "./import-export"
+import { LandingSections } from "./landing-sections"
 import { DoodleAvatar } from "./doodle-avatar"
 
 vi.mock("@tanstack/react-router", () => ({
@@ -44,6 +44,16 @@ describe("landing components", () => {
     expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
   })
 
+  it("the page tells its chapters in order and names all three agents", () => {
+    render(<LandingSections />)
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
+    const chapters = ["It looks finished from the first line.", "Equations, figures and citations, handled.", "Use the AI you already pay for.", "Or ask from your terminal.", "Free. Private. Yours."]
+    expect(headings.filter((text) => chapters.includes(text ?? ""))).toEqual(chapters)
+    expect(screen.getByText(/claude, codex or antigravity/i)).toBeInTheDocument()
+    expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
+    expect(document.body.innerHTML).not.toMatch(/uppercase/)
+  })
+
   it("LandingFaq renders the section heading and questions", () => {
     render(<LandingFaq />)
     expect(screen.getByText("Is Underleaf free?")).toBeInTheDocument()
@@ -53,9 +63,9 @@ describe("landing components", () => {
 
   it("LandingFeatures renders the section heading", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("Edit it yourself, any time")).toBeInTheDocument()
+    expect(screen.getByText("And it’s still yours to edit.")).toBeInTheDocument()
     expect(screen.getByText("Version history")).toBeInTheDocument()
-    expect(screen.getByText("The page you write on is the page you print")).toBeInTheDocument()
+    expect(screen.getByText("Change the whole look at once")).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -90,18 +100,10 @@ describe("landing components", () => {
     expect(screen.getByRole("region", { name: /underleaf editor demo/i })).toBeInTheDocument()
   })
 
-  it("AiAgent shows the agent catching its own mistake", () => {
-    render(<AiAgent />)
-    expect(screen.getByText("Mistakes caught before you see them")).toBeInTheDocument()
-    expect(screen.getByText("Everything checks out")).toBeInTheDocument()
-    expect(screen.getByText("LaTeX or Word")).toBeInTheDocument()
-    expect(screen.getByText("Underleaf")).toBeInTheDocument()
-  })
 
   it("BlockLibrary renders the block grid", () => {
     const { container } = render(<BlockLibrary />)
     expect(container.firstChild).toBeInTheDocument()
-    expect(screen.getByText("From papers to invoices")).toBeInTheDocument()
     expect(screen.getAllByText("Invoices").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Callouts")).toHaveLength(1)
     expect(screen.getByText("Theorems & Proofs")).toBeInTheDocument()

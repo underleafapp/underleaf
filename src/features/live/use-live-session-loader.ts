@@ -4,6 +4,8 @@ import { apiRequest } from "@/lib/api-client"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import type { UnderleafDocument } from "@/editor/document/schema"
 import { logger } from "@/lib/client-logger"
+import { desktopApp } from "@/lib/desktop-app"
+import { baseDigests, desktopPaths, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
 /**
  * Hydrate the editor from a local-file session room. The file on disk stays
@@ -15,12 +17,20 @@ export function useLiveSessionLoader(sessionId: string | undefined, initialConte
     const controller = new AbortController()
     resetDocumentStore()
     useDocumentStore.getState().setLive({ sessionId })
-    void apiRequest<{ document: UnderleafDocument; version: number }>(`/api/live/sessions/${encodeURIComponent(sessionId)}`, { signal: controller.signal })
+    const desktop = isDesktopSession(sessionId) ? desktopApp()?.editor : undefined
+    const opened = desktop
+      ? desktop.open(desktopSessionPath(sessionId)).then(({ document, fileDigest }) => {
+        baseDigests.set(sessionId, fileDigest)
+        return { document: document as unknown as UnderleafDocument, version: 0 }
+      })
+      : apiRequest<{ document: UnderleafDocument; version: number }>(`/api/live/sessions/${encodeURIComponent(sessionId)}`, { signal: controller.signal })
+    void opened
       .then(({ document, version }) => {
         if (controller.signal.aborted) return
         initialContentRef.current = document.content as unknown as Value
         const store = useDocumentStore.getState()
         store.setDocumentIdentity(document.id, document.createdAt)
+        if (desktop) desktopPaths.set(document.id, desktopSessionPath(sessionId))
         useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables, cloudVersion: version })
         store.markSaved()
         store.setIsLoaded(true)

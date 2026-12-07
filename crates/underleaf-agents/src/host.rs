@@ -1,0 +1,313 @@
+//! The editor's agent host: list the agents found on this computer, run one turn of a conversation on
+//! a file, answer one prompt with no tools (inline AI), and install or sign in to an agent
+//! (`agent-host/host.ts`). Each request is one process; a follow-up resumes the agent's own
+//! conversation by id.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::acp::{self, AcpOptions};
+use crate::commands::*;
+use crate::events::{AgentEvent, SetupEvent};
+use crate::models::{agent_models, pick_model, Env, Model};
+use crate::process::*;
+use crate::setup::{install_commands, links_in, login_command};
+use crate::Agent;
+
+const STATUS_TTL: Duration = Duration::from_secs(20);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
+const COMPLETION_TIMEOUT: Duration = Duration::from_secs(180);
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Whether its command was found on this computer.
+    pub available: bool,
+    /// Whether it is signed in; absent when that can't be told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_in: Option<bool>,
+    pub models: Vec<Model>,
+}
+
+pub struct RunRequest {
+    pub agent: Agent,
+    pub file: PathBuf,
+    pub prompt: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub resume: Option<String>,
+    pub selection: Option<Selection>,
+}
+
+pub struct Host {
+    /// The Underleaf MCP server the agents are given.
+    mcp: McpCommand,
+    env: Environment,
+    models_env: Env,
+    status: Mutex<HashMap<Agent, (Instant, Option<bool>)>>,
+}
+
+fn process_name(agent: Agent) -> &'static str {
+    agent.name()
+}
+
+impl Host {
+    /// `mcp` is how an agent starts this app's headless MCP server.
+    pub fn new(mcp: McpCommand) -> Host {
+        Host { mcp, env: child_environment(), models_env: Env::from_process(), status: Mutex::new(HashMap::new()) }
+    }
+
+    pub fn with_environment(mut self, env: Environment, models_env: Env) -> Host {
+        self.env = env;
+        self.models_env = models_env;
+        self
+    }
+
+    fn resolve(&self, agent: Agent) -> Option<PathBuf> {
+        find_on_path(agent.command(), &self.env)
+    }
+
+    fn models(&self, agent: Agent) -> Vec<Model> {
+        agent_models(agent, &self.models_env)
+    }
+
+    pub fn list(&self) -> Vec<AgentInfo> {
+        Agent::ALL
+            .iter()
+            .map(|&agent| {
+                let available = self.resolve(agent).is_some();
+                AgentInfo { id: agent.id(), name: agent.name(), available, signed_in: if available { self.signed_in(agent) } else { None }, models: self.models(agent) }
+            })
+            .collect()
+    }
+
+    /// Whether an installed agent is signed in, asked of the agent itself and remembered briefly.
+    fn signed_in(&self, agent: Agent) -> Option<bool> {
+        if let Ok(cache) = self.status.lock() {
+            if let Some((at, value)) = cache.get(&agent) {
+                if at.elapsed() < STATUS_TTL {
+                    return *value;
+                }
+            }
+        }
+        let value = self.ask_signed_in(agent);
+        if let Ok(mut cache) = self.status.lock() {
+            cache.insert(agent, (Instant::now(), value));
+        }
+        value
+    }
+
+    pub fn forget_status(&self) {
+        if let Ok(mut cache) = self.status.lock() {
+            cache.clear();
+        }
+    }
+
+    fn ask_signed_in(&self, agent: Agent) -> Option<bool> {
+        let executable = self.resolve(agent)?;
+        let env = with_install_folders(self.env.clone());
+        let scratch = tempfile::tempdir().ok()?;
+        let cancel = Cancel::new();
+        if agent == Agent::Antigravity {
+            let result = acp::run(
+                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env, name: process_name(agent).into(), mcp: None, resume: None, prompt: None, deny_all: true, cancel: cancel.clone() },
+                |_| {},
+            );
+            return if result.signed_out { Some(false) } else if result.ok { Some(true) } else { None };
+        }
+        let args: Vec<String> = if agent == Agent::Claude { vec!["auth".into(), "status".into()] } else { vec!["login".into(), "status".into()] };
+        let outcome = run_to_completion(&executable, &args, "", scratch.path(), &env, &cancel, STATUS_TIMEOUT);
+        let (code_ok, out) = match &outcome {
+            Ok(out) => (true, out.clone()),
+            Err(message) => (false, message.clone()),
+        };
+        if agent == Agent::Claude {
+            if let Some(found) = regex::Regex::new(r#""loggedIn"\s*:\s*(true|false)"#).ok()?.captures(&out) {
+                return Some(&found[1] == "true");
+            }
+        }
+        Some(code_ok)
+    }
+
+    /// Runs one turn on `request.file` and reports its events. The last event is always `done`.
+    pub fn run(&self, request: RunRequest, emit: &mut dyn FnMut(AgentEvent), cancel: &Cancel) {
+        let name = request.agent.name();
+        let mut finished = false;
+        let mut send = |event: AgentEvent| {
+            if finished {
+                return;
+            }
+            if matches!(event, AgentEvent::Done { .. }) {
+                finished = true;
+            }
+            emit(event);
+        };
+        let Some(executable) = self.resolve(request.agent) else {
+            send(AgentEvent::failed(format!("{name} was not found on this computer. Install it and sign in, then try again.")));
+            return;
+        };
+        if cancel.is_cancelled() {
+            send(AgentEvent::cancelled());
+            return;
+        }
+        let folder = request.file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+        let prompt = agent_prompt(&request.prompt, request.selection.as_ref(), request.resume.is_some(), &request.file.to_string_lossy());
+        if request.agent == Agent::Antigravity {
+            // The ACP client reports through a `Send` closure; events are collected over a channel.
+            let (tx, rx) = std::sync::mpsc::channel::<AgentEvent>();
+            let options = AcpOptions { command: executable, args: vec![], cwd: folder, env: self.env.clone(), name: name.into(), mcp: Some(self.mcp.clone()), resume: request.resume.clone(), prompt: Some(prompt), deny_all: false, cancel: cancel.clone() };
+            let result = std::thread::scope(|scope| {
+                let worker = scope.spawn(move || acp::run(options, move |event| {
+                    let _ = tx.send(event);
+                }));
+                for event in rx.iter() {
+                    send(event);
+                }
+                worker.join().unwrap_or_default()
+            });
+            send(if result.ok { AgentEvent::done_ok() } else if result.cancelled { AgentEvent::cancelled() } else { AgentEvent::failed(result.error.unwrap_or_else(|| format!("{name} stopped with an error."))) });
+            return;
+        }
+        let (model, effort) = pick_model(&self.models(request.agent), request.model.as_deref(), request.effort.as_deref());
+        let arguments = agent_arguments(request.agent, &self.mcp, &ArgumentOptions { resume: request.resume.as_deref(), model: model.as_deref(), effort: effort.as_deref() });
+        let exit = run_streaming(&executable, &arguments, &prompt, &folder, &self.env, cancel, None, &mut |line| {
+            for event in parse_line(request.agent, line) {
+                send(event);
+            }
+        });
+        match exit {
+            Err(error) => send(AgentEvent::failed(format!("{name} could not be started: {error}"))),
+            Ok(exit) if exit.cancelled => send(AgentEvent::cancelled()),
+            Ok(exit) if exit.code == Some(0) => send(AgentEvent::done_ok()),
+            Ok(exit) => send(AgentEvent::failed(last_stderr_line(&exit.stderr).unwrap_or_else(|| format!("{name} exited with status {}.", exit.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into()))))),
+        }
+    }
+
+    /// One answer to one prompt, with no tools and no document access: the editor's inline AI. Uses
+    /// `agent` when given, else the first one installed.
+    pub fn complete(&self, agent: Option<Agent>, prompt: &str, cancel: &Cancel) -> Result<String, String> {
+        let found = match agent {
+            Some(agent) => self.resolve(agent).map(|e| (agent, e)),
+            None => Agent::ALL.iter().find_map(|&a| self.resolve(a).map(|e| (a, e))),
+        };
+        let Some((agent, executable)) = found else {
+            return Err(match agent {
+                Some(agent) => format!("{} was not found on this computer. Install it and sign in, then try again.", agent.name()),
+                None => "AI needs Claude, Codex or Antigravity on this computer. Install one and sign in, then try again.".into(),
+            });
+        };
+        // An empty folder, so the agent picks up no project instructions or files.
+        let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+        if agent == Agent::Antigravity {
+            let result = acp::run(
+                AcpOptions { command: executable, args: vec![], cwd: scratch.path().into(), env: self.env.clone(), name: agent.name().into(), mcp: None, resume: None, prompt: Some(prompt.into()), deny_all: true, cancel: cancel.clone() },
+                |_| {},
+            );
+            if !result.ok {
+                return Err(result.error.unwrap_or_else(|| "Cancelled.".into()));
+            }
+            if result.text.trim().is_empty() {
+                return Err(format!("{} returned no answer.", agent.name()));
+            }
+            return Ok(result.text);
+        }
+        let output = run_to_completion(&executable, &completion_arguments(agent), prompt, scratch.path(), &self.env, cancel, COMPLETION_TIMEOUT)?;
+        completion_result(agent, &output, agent.name())
+    }
+
+    /// Installs an agent's command-line tool or signs in to it, reporting what the vendor's command
+    /// prints. The last event is always `done`.
+    pub fn setup(&self, agent: Agent, login: bool, emit: &mut dyn FnMut(SetupEvent), cancel: &Cancel) {
+        let name = agent.name();
+        let env = with_install_folders(self.env.clone());
+        let fail = |emit: &mut dyn FnMut(SetupEvent), error: String| emit(SetupEvent::Done { ok: false, error: Some(error) });
+        if login {
+            let Some(executable) = self.resolve(agent) else { return fail(emit, format!("{name} is not installed yet.")) };
+            let command = login_command(agent, &executable.to_string_lossy());
+            match run_step(&command, &env, LOGIN_TIMEOUT, true, emit, cancel) {
+                StepResult::Cancelled => fail(emit, "Cancelled.".into()),
+                StepResult::Ok => emit(SetupEvent::Done { ok: true, error: None }),
+                StepResult::Failed(error) => fail(emit, error.unwrap_or_else(|| format!("Signing in to {name} did not finish."))),
+            }
+            self.forget_status();
+            return;
+        }
+        let helper = |command: &str| find_on_path(command, &self.env).map(|p| p.to_string_lossy().into_owned());
+        let commands = install_commands(agent, cfg!(windows), env.get("HOME").map(String::as_str), &helper);
+        if commands.is_empty() {
+            let message = if agent == Agent::Codex { "Codex installs with npm, which was not found. Install Node.js from nodejs.org, then try again.".to_string() } else { format!("{name} can't be installed from here.") };
+            fail(emit, message);
+            self.forget_status();
+            return;
+        }
+        let mut error: Option<String> = None;
+        for command in commands {
+            match run_step(&command, &env, INSTALL_TIMEOUT, false, emit, cancel) {
+                StepResult::Cancelled => {
+                    fail(emit, "Cancelled.".into());
+                    self.forget_status();
+                    return;
+                }
+                StepResult::Ok => {
+                    if self.resolve(agent).is_some() {
+                        emit(SetupEvent::Done { ok: true, error: None });
+                        self.forget_status();
+                        return;
+                    }
+                    error = Some(format!("{name} installed, but its command was not found afterwards."));
+                }
+                StepResult::Failed(message) => error = message,
+            }
+        }
+        fail(emit, error.unwrap_or_else(|| format!("{name} could not be installed.")));
+        self.forget_status();
+    }
+}
+
+enum StepResult {
+    Ok,
+    Cancelled,
+    Failed(Option<String>),
+}
+
+fn run_step(command: &[String], env: &Environment, timeout: Duration, links: bool, emit: &mut dyn FnMut(SetupEvent), cancel: &Cancel) -> StepResult {
+    if cancel.is_cancelled() {
+        return StepResult::Cancelled;
+    }
+    let Some((program, args)) = command.split_first() else { return StepResult::Failed(None) };
+    let escape = regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap();
+    let mut last = String::new();
+    let mut sent: Vec<String> = Vec::new();
+    let mut on_line = |line: &str| {
+        let text = escape.replace_all(line, "").trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        last = text.clone();
+        emit(SetupEvent::Log { text: if text.chars().count() > 300 { format!("{}…", text.chars().take(299).collect::<String>()) } else { text.clone() } });
+        if links {
+            for url in links_in(&text) {
+                if !sent.contains(&url) {
+                    sent.push(url.clone());
+                    emit(SetupEvent::Link { url });
+                }
+            }
+        }
+    };
+    // The installer prints to both streams; both are relayed (stderr is folded into the log by the shell scripts).
+    let exit = run_streaming_merged(Path::new(program), args, env, cancel, Some(timeout), &mut on_line);
+    match exit {
+        Err(error) => StepResult::Failed(Some(error)),
+        Ok(exit) if exit.cancelled => StepResult::Cancelled,
+        Ok(exit) if exit.code == Some(0) => StepResult::Ok,
+        Ok(exit) => StepResult::Failed(Some(if !last.is_empty() { last } else { format!("The command exited with status {}.", exit.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into())) })),
+    }
+}

@@ -154,7 +154,7 @@ export const QUESTS: Quest[] = [
     prompt: "Open Export to see your document as a PDF, ready to print or send.",
     hint: "Press the export button in the header, the square with the arrow.",
     cheer: "That's a real, printable PDF. You did that.",
-    target: () => '[aria-label="Export document"]',
+    target: () => '[data-tour="export"]',
     done: (now) => now.exportOpen,
   },
 ]

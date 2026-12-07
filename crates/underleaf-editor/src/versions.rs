@@ -1,0 +1,77 @@
+//! The version list the editor's history panel shows, read from the file's own `.<name>.history/`
+//! (the same history the CLI and MCP write). Matches `local-editor/history-routes.ts`.
+
+use serde_json::{json, Value};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
+use underleaf_service::contracts::AgentError;
+use underleaf_store::history::{list_versions, read_version, record_version, Author, AuthorKind, Entry, RecordInput};
+use underleaf_store::io::read_bounded;
+
+use crate::{document_value, Editor};
+
+fn storage(e: impl std::fmt::Display) -> AgentError {
+    AgentError::new("STORAGE_UNAVAILABLE", e.to_string())
+}
+
+/// The history panel's shape for a version: the cloud API's, with person mapped to user.
+fn editor_version(entry: &Entry) -> Value {
+    let created = OffsetDateTime::parse(&entry.created_at, &Rfc3339).map(|t| (t.unix_timestamp_nanos() / 1_000_000) as i64).unwrap_or(0);
+    let kind = match entry.author.kind {
+        AuthorKind::Person => "user",
+        AuthorKind::Agent => "agent",
+        AuthorKind::Unknown => "unknown",
+    };
+    let mut actor = json!({ "type": kind });
+    if let Some(name) = &entry.author.name {
+        actor["name"] = json!(name);
+    }
+    json!({
+        "version": entry.version,
+        "createdAt": created,
+        "actor": actor,
+        "summary": entry.label.clone().unwrap_or_else(|| entry.summary.clone()),
+        "fromVersion": entry.version,
+        "versionCount": 1,
+    })
+}
+
+impl Editor {
+    /// Versions newest first, a page of `limit` older than `before`.
+    pub fn versions(&self, path: &str, before: Option<u64>, limit: usize) -> Result<Value, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        let all = list_versions(&file).map_err(storage)?;
+        let limit = limit.clamp(1, 100);
+        let page: Vec<&Entry> = all.iter().filter(|e| before.is_none_or(|b| e.version < b)).take(limit).collect();
+        let more = page.last().is_some_and(|last| all.iter().any(|e| e.version < last.version));
+        let mut out = json!({ "currentVersion": all.first().map_or(0, |e| e.version), "versions": page.iter().map(|e| editor_version(e)).collect::<Vec<_>>() });
+        if more {
+            out["nextCursor"] = json!(page.last().unwrap().version.to_string());
+        }
+        Ok(out)
+    }
+
+    /// One version with its document.
+    pub fn version(&self, path: &str, version: u64) -> Result<Value, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        let (entry, _) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
+        let document = self.repository().read_revision(path, &entry.object).ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("Version {version} could not be read.")))?;
+        let mut out = editor_version(&entry);
+        out["document"] = document_value(&document);
+        Ok(out)
+    }
+
+    /// Records the file as it is now as a labelled version.
+    pub fn checkpoint(&self, path: &str, label: &str) -> Result<(), AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        let bytes = read_bounded(&file, 256 * 1024 * 1024).map_err(storage)?;
+        let label = label.trim();
+        let label = if label.is_empty() { "Checkpoint".to_string() } else { label.chars().take(200).collect() };
+        record_version(
+            &file,
+            &RecordInput { bytes: &bytes, author: Author { kind: AuthorKind::Person, name: Some("Editor".into()) }, summary: label.clone(), operation_id: None, label: Some(label), previous: None, coalesce: false, now: None },
+        )
+        .map_err(storage)?;
+        Ok(())
+    }
+}

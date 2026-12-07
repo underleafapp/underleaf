@@ -1,17 +1,100 @@
 /**
- * The Underleaf desktop app (Electron, `apps/desktop`) marks the page with
- * `window.__UNDERLEAF_APP__` (its preload). On macOS the window has no visible
+ * The Underleaf desktop app (Tauri, `apps/tauri`) marks the page with
+ * `window.__UNDERLEAF_APP__` (its page bridge). On macOS the window has no visible
  * title bar: the page gets `html.mac-app`, headers leave room for the traffic
  * lights with the `mac-app:` variant, and empty space marked `data-app-drag`
  * moves the window as a title bar would (`app-region` in `index.css`). Windows
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
+/** A document as the app reads it from its file. */
+export interface EditorDocument {
+  id: string
+  createdAt: string
+  title: string
+  content: unknown[]
+  publishing: Record<string, unknown>
+  variables: Array<{ key: string; value: string }>
+}
+
+export interface EditorSaveResult {
+  fileDigest: string
+  /** The file's content with the editor's changes merged in, when the file had changed meanwhile. */
+  merged: EditorDocument | null
+  keptEditorBlocks: string[]
+  written: boolean
+}
+
 export interface DesktopApp {
   version: number
   platform?: string
   titlebar?: { height: number, inset: number } | null
-  /** Saves print HTML as a PDF (a Save panel, no print panel), first laying it out in pages with `pagedBundle` (Paged.js) when given. Resolves without saving when the panel is cancelled. */
-  print?(html: string, title?: string, pagedBundle?: string): Promise<void>
+  /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
+  printDocument?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<boolean>
+  /** The PDF's size in bytes at each compression level, lightest first (the Tauri app). */
+  pdfSizes?(request: import("@/editor/export/print/typst-request").TypstPrintRequest): Promise<number[]>
+  /** The app's in-process Typst layout engine (the Tauri app). */
+  typst?: {
+    setImage(key: string, bytes: Uint8Array): Promise<void>
+    setFigures(assets: { figures: Record<string, string>; removedFigures: string[] }): Promise<void>
+    layout(document: string): Promise<string>
+    pdf(document: string): Promise<ArrayBuffer>
+    png(document: string, page: number, ppi: number): Promise<ArrayBuffer>
+    pageCount(): Promise<number>
+  }
+  /** The open document: the app reads, saves and watches the file (the Tauri app). */
+  editor?: {
+    open(path: string): Promise<{ document: EditorDocument; fileDigest: string }>
+    save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
+    close(path: string): Promise<void>
+    /** The file's version history, newest first: a page older than `before`. */
+    versions(path: string, before?: string, limit?: number): Promise<unknown>
+    version(path: string, version: number): Promise<unknown>
+    checkpoint(path: string, label: string): Promise<void>
+    /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
+    upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
+    /** Called when the file changes outside the editor; returns the unsubscribe. */
+    onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
+  }
+  /** The library of documents: the app reads and writes the folder itself (the Tauri app). */
+  library?: {
+    list(trashed?: boolean): Promise<import("@/features/local/local-home-client").LocalDocumentList>
+    preview(path: string): Promise<{ blocks: import("@/features/local/local-home-client").LocalPreviewBlock[] }>
+    templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+    create(title: string, template?: string): Promise<{ path: string; url: string }>
+    open(path: string): Promise<{ url: string }>
+    rename(path: string, title: string): Promise<{ title: string; path?: string }>
+    duplicate(path: string): Promise<{ path: string }>
+    trash(path: string): Promise<{ trashed: boolean }>
+    restore(path: string): Promise<{ restored: boolean }>
+    delete(path: string): Promise<{ deleted: boolean }>
+    import(bytes: Uint8Array): Promise<{ path: string; url: string }>
+    /** Saves the document as .uleaf where the person chooses; false when they cancel. */
+    export(path: string): Promise<boolean>
+  }
+  /** The Agent panel and inline AI: the app runs Claude, Codex or Antigravity itself (the Tauri app). */
+  agents?: {
+    list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
+    /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */
+    run(request: Omit<import("@underleaf/contracts/agent/local-agent").LocalAgentRunRequest, "sessionId"> & { sessionId: string }, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentEvent) => void): Promise<void>
+    cancel(sessionId: string): Promise<void>
+    setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
+    cancelSetup(agent: string): Promise<void>
+    /** Rejects with a JSON string `{ status, error }`. */
+    inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
+  }
+  /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the Tauri app). */
+  mcp?: {
+    status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
+    connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+  }
+  /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
+  setWindowMode?(mode: "launcher" | "editor"): Promise<void>
+  /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */
+  openEditor?(url: string): Promise<void>
+  /** Opens Settings in a window of its own, or brings it forward (the Tauri app). */
+  openSettings?(section?: "general" | "agents" | "help" | "about"): Promise<void>
+  /** Sets the window's material ("translucent" or "opaque", macOS) and its theme ("light", "dark" or "system"), at once (the Tauri app). */
+  setWindowLook?(material: "translucent" | "opaque", theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
 }

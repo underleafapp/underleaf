@@ -7,12 +7,12 @@ import {
   DotsThreeIcon,
   DownloadSimpleIcon,
   LeafIcon,
-  ListBulletsIcon,
   MagnifyingGlassIcon,
   MoonIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
+import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
 import {
@@ -35,9 +35,6 @@ import { useTourStore } from '@/features/onboarding/tour-store';
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
 
 export interface DocumentEditorHeaderProps {
-  onOpenOutline?: () => void;
-  /** Whether the document outline is showing. */
-  outlineOpen?: boolean;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
@@ -50,8 +47,6 @@ export interface DocumentEditorHeaderProps {
 }
 
 export function DocumentEditorHeader({
-  onOpenOutline,
-  outlineOpen = false,
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
@@ -67,35 +62,24 @@ export function DocumentEditorHeader({
       <header
         data-translucent="true"
         data-app-drag
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
-        {/* Left: back to the folder's documents, then the outline */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            render={<Link to="/" />}
-            nativeButton={false}
-            title={inBrowser ? 'Underleaf home' : 'All documents'}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <CaretLeftIcon className="size-4" />
-            <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
-          </Button>
-          {onOpenOutline && (
+        {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
+        {inDesktopApp() ? <div className="shrink-0" /> : (
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
               variant="ghost"
-              size="icon-sm"
-              onClick={onOpenOutline}
-              title={outlineOpen ? 'Hide outline' : 'Show outline'}
-              aria-label="Document outline"
-              aria-pressed={outlineOpen}
-              className={HEADER_ICON_BUTTON}
+              size="sm"
+              render={<Link to="/" />}
+              nativeButton={false}
+              title={inBrowser ? 'Underleaf home' : 'All documents'}
+              className="text-muted-foreground hover:text-foreground"
             >
-              <ListBulletsIcon className="size-4" />
+              <CaretLeftIcon className="size-4" />
+              <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
             </Button>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
@@ -118,14 +102,14 @@ export function DocumentEditorHeader({
           </Button>
 
           <Button
-            variant="ghost"
-            size="icon-sm"
+            size="sm"
             onClick={onOpenExportDialog}
-            title="Export document"
-            aria-label="Export document"
-            className={HEADER_ICON_BUTTON}
+            title="Download a PDF or the Underleaf file"
+            data-tour="export"
+            className="shrink-0"
           >
-            <DownloadSimpleIcon className="size-4" />
+            <DownloadSimpleIcon data-icon="inline-start" />
+            Download
           </Button>
 
           {onTogglePageSettings && (

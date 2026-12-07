@@ -1,8 +1,11 @@
 import { useEffect, useState, type RefObject } from "react"
 import type { PlateEditor } from "platejs/react"
 import { setBlockPages } from "./block-pages-store"
-import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock } from "./pagination"
+import { blockKind } from "./block-kind"
+import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
+import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
 import type { SheetGeometry } from "./sheet-css"
+import { gapMask, maskCodeBox, unmaskCodeBox } from "./code-box-mask"
 
 /**
  * Lays the editor's blocks out on pages: measures the top-level blocks,
@@ -23,34 +26,16 @@ interface Applied {
   naturalGap: number
   /** The block's own top margin, read before this pass set one on it. */
   ownMarginTop: number
-}
-
-const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"])
-const MAX_PASSES = 4
-
-/** Print keeps a table of at most this many rows on one page (`ul-table-keep`, print-elements.tsx). */
-const TABLE_KEEP_ROWS = 12
-
-interface BlockNode {
-  type?: unknown
-  children?: unknown
-}
-
-/** How a block meets a page boundary, following the print stylesheet. */
-function blockKind(node: BlockNode | undefined): BlockKind {
-  const type = node?.type
-  if (type === "pagebreak") return "break"
-  // Paragraphs and quotes flow between lines.
-  if (type === "p" || type === "blockquote") return "text"
-  if (typeof type === "string" && HEADINGS.has(type)) return "heading"
-  // Code, contents lists and record blocks flow between their lines, entries or rows; print sets no
-  // break-inside on them. Long tables split between rows too; short ones stay whole (ul-table-keep).
-  if (type === "code_block" || type === "toc" || type === "entry") return "rows"
-  if (type === "table") return Array.isArray(node?.children) && node.children.length > TABLE_KEEP_ROWS ? "rows" : "keep"
-  return "keep"
+  /** The Slate node these measurements were made for: an unchanged node needs no new reads. */
+  node: unknown
+  /** The node before it: sibling selectors can change a block's margin. */
+  prev: unknown
+  /** Line (or row) bottoms read for the block at this width and height. */
+  lines?: { width: number; height: number; bottoms: readonly number[] | undefined }
 }
 
 /** Kinds measured and split by rows rather than lines. */
+const MAX_PASSES = 4
 const isRowKind = (kind: BlockKind) => kind === "keep" || kind === "rows"
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {
@@ -206,23 +191,6 @@ function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], zoom: n
   }
 }
 
-/**
- * A mask for the block's drag wrapper that hides the gaps opened inside it, so
- * what is drawn over the whole block (the selection tint) stays on the paper
- * and leaves the space between pages, with its footer and header, alone.
- */
-function gapMask(splits: readonly BlockSplit[], innerTop: number): string {
-  const stops: string[] = []
-  let shift = 0
-  for (const split of splits) {
-    const top = innerTop + split.offset + shift
-    const bottom = top + split.size
-    stops.push(`#000 ${top}px`, `transparent ${top}px`, `transparent ${bottom}px`, `#000 ${bottom}px`)
-    shift += split.size
-  }
-  return `linear-gradient(to bottom, #000 0, ${stops.join(", ")})`
-}
-
 /** The drag wrapper between the block's outer element and its own element, while editing. */
 function wrapperOf(inner: HTMLElement): HTMLElement | null {
   const wrapper = inner.parentElement?.closest<HTMLElement>(".slate-blockWrapper")
@@ -241,6 +209,95 @@ function splitShape(splits: readonly BlockSplit[]): { height: number; shape: str
     shift += split.size
   }
   return { height: bottom, shape: `polygon(${points.join(", ")})` }
+}
+
+/**
+ * The engine's page for each block, for the blocks before the first one that
+ * changed since the engine laid them out: past an edit the engine's pages are
+ * a keystroke old, so the page view decides there until the next answer.
+ */
+export function engineHints(children: readonly object[], layout: EngineLayout): Map<string, PageHint> {
+  const hints = new Map<string, PageHint>()
+  if (!layout.map) return hints
+  for (let index = 0; index < children.length; index += 1) {
+    const node = children[index]!
+    const id = (node as { id?: unknown }).id
+    if (typeof id !== "string" || layout.order[index] !== id || layout.nodes.get(id) !== node) break
+    const block = layout.byId.get(id)
+    if (!block) break
+    const breaks: number[] = []
+    block.lines.forEach((line, lineIndex) => {
+      if (lineIndex > 0 && line.page !== block.lines[lineIndex - 1]!.page) breaks.push(lineIndex)
+    })
+    hints.set(id, { page: block.page - 1, ...(block.lines.length > 0 ? { lineCount: block.lines.length, breaks } : {}) })
+  }
+  return hints
+}
+
+/**
+ * Justified lines that the engine broke (typst-lines-kit.tsx) end at the
+ * right edge as they do in the PDF: each line gets the word spacing that
+ * stretches it there. A line before a forced break is not stretched by the
+ * browser, so this does what `text-align: justify` would.
+ */
+/** Bumped whenever the stylesheet, zoom or geometry restarts the page pass: spacing worked out under the old look is stale. */
+let spacingGeneration = 0
+const spacingState = new WeakMap<HTMLElement, { node: unknown; signature: string }>()
+
+function applyWordSpacing(inner: HTMLElement, zoom: number, node: unknown): void {
+  const leaves = Array.from(inner.querySelectorAll<HTMLElement>("[data-ul-line]"))
+  // The spacing depends on the block, its width and the lines the engine broke: when none changed, the values set last time still hold.
+  const signature = `${spacingGeneration}|${inner.offsetWidth}|${zoom}|${leaves.map((leaf) => `${leaf.dataset.ulLine}:${leaf.textContent}`).join("\u0001")}`
+  const known = spacingState.get(inner)
+  if (known && known.node === node && known.signature === signature) return
+  spacingState.set(inner, { node, signature })
+  if (leaves.length === 0 || getComputedStyle(inner).textAlign !== "justify") {
+    for (const name of Array.from(inner.style)) if (name.startsWith("--ul-ws-")) inner.style.removeProperty(name)
+    return
+  }
+  const lines = new Map<number, HTMLElement[]>()
+  for (const leaf of leaves) {
+    // A leaf inside another line leaf (marks nest) belongs to the outer one.
+    if (leaf.parentElement?.closest("[data-ul-line]") && inner.contains(leaf.parentElement.closest("[data-ul-line]"))) continue
+    const line = Number(leaf.dataset.ulLine)
+    lines.set(line, [...(lines.get(line) ?? []), leaf])
+  }
+  const last = Math.max(...lines.keys())
+  const box = inner.getBoundingClientRect()
+  const style = getComputedStyle(inner)
+  const right = box.right - ((Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0)) * zoom
+  for (const [line, parts] of lines) {
+    if (line === last) continue
+    const texts: Text[] = []
+    for (const part of parts) {
+      const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!(node.parentElement?.closest("[data-slate-zero-width]"))) texts.push(node as Text)
+      }
+    }
+    const text = texts.map((node) => node.data).join("")
+    if (text.endsWith("\n")) continue
+    const trimmed = text.replace(/\s+$/, "")
+    const spaces = trimmed.split(" ").length - 1
+    if (spaces === 0 || texts.length === 0) continue
+    let remaining = trimmed.length
+    let endNode = texts[0]!
+    let endOffset = 0
+    for (const node of texts) {
+      endNode = node
+      if (remaining <= node.data.length) { endOffset = remaining; break }
+      remaining -= node.data.length
+      endOffset = node.data.length
+    }
+    const range = document.createRange()
+    range.setStart(texts[0]!, 0)
+    range.setEnd(endNode, endOffset)
+    const lineRight = range.getBoundingClientRect().right
+    const name = `--ul-ws-${line}`
+    const current = Number.parseFloat(inner.style.getPropertyValue(name)) || 0
+    const next = current + (right - lineRight) / zoom / spaces
+    if (Math.abs(next - current) > 0.05) inner.style.setProperty(name, `${next.toFixed(3)}px`)
+  }
 }
 
 export interface PageLayoutOptions {
@@ -263,9 +320,11 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const sheet = sheetRef.current
     if (!sheet || typeof ResizeObserver === "undefined") return
     const applied = new WeakMap<HTMLElement, Applied>()
+    spacingGeneration += 1
     let frame = 0
     let disposed = false
     let observedRoot: HTMLElement | null = null
+    const observed = new Set<Element>()
 
     const pass = (): boolean => {
       const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
@@ -273,23 +332,28 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const origin = sheet.getBoundingClientRect().top / zoom + geometry.marginPx
       const types = new Map<string, unknown>()
       const kinds = new Map<string, BlockKind>()
+      const nodes = new Map<string, unknown>()
       for (const node of editor.children) {
         if (typeof node.id !== "string") continue
         types.set(node.id, node.type)
         kinds.set(node.id, blockKind(node))
+        nodes.set(node.id, node)
       }
 
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
       const inners = new Map<string, HTMLElement>()
       const outerOf = new Map<string, HTMLElement>()
       const ownMargins = new Map<string, number>()
+      const prevOf = new Map<string, unknown>()
       const blocks: MeasuredBlock[] = []
       let previousBottom = origin
+      let previousId: string | undefined
       outers.forEach((outer, index) => {
         const inner = innerElement(outer)
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
         const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
+        applyWordSpacing(inner, zoom, nodes.get(id))
         const rect = inner.getBoundingClientRect()
         const top = rect.top / zoom
         const bottom = rect.bottom / zoom
@@ -297,8 +361,14 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const breakBefore = chapterBreaks && types.get(id) === "h1"
         const measuredGap = top - previousBottom
         const gapBefore = state && state.before > 0 ? state.naturalGap : measuredGap
-        const marginTop = ownMarginTop(outer, inner, state)
+        // Computed styles are read once per node: an unchanged block keeps its margin until the stylesheet changes (which restarts this effect).
+        const node = nodes.get(id)
+        const prev = previousId === undefined ? undefined : nodes.get(previousId)
+        previousId = id
+        const cached = state && node !== undefined && state.node === node && state.prev === prev
+        const marginTop = cached ? state.ownMarginTop : ownMarginTop(outer, inner, state)
         ownMargins.set(id, marginTop)
+        prevOf.set(id, prev)
         blocks.push({
           id,
           kind,
@@ -313,17 +383,29 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         previousBottom = bottom
       })
 
+      const hints = engineHints(editor.children, engineLayoutStore(editor).getState())
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
+      const freshLines = new Map<string, NonNullable<Applied["lines"]>>()
       const layout = paginate(blocks, { contentHeight: geometry.contentHeightPx, jump: geometry.jumpPx }, (id) => {
         if (!lineCache.has(id)) {
           const inner = inners.get(id)
           const outer = outerOf.get(id)
           const read = isRowKind(kinds.get(id) ?? "keep") ? readRowBottoms : readLineBottoms
-          lineCache.set(id, inner && outer ? read(inner, zoom, heights.get(id) ?? 0, applied.get(outer)?.splits ?? []) : undefined)
+          const height = heights.get(id) ?? 0
+          const state = outer ? applied.get(outer) : undefined
+          const width = inner?.offsetWidth ?? 0
+          const node = nodes.get(id)
+          // Lines only move when the block's text, width or height does.
+          if (state?.lines && state.node === node && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) lineCache.set(id, state.lines.bottoms)
+          else {
+            const bottoms = inner && outer ? read(inner, zoom, height, state?.splits ?? []) : undefined
+            lineCache.set(id, bottoms)
+            freshLines.set(id, { width, height, bottoms })
+          }
         }
         return lineCache.get(id)
-      })
+      }, 0, (id) => hints.get(id))
 
       let changed = false
       let cursor = 0
@@ -342,8 +424,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
           const rowSplit = isRowKind(block.kind)
           if (placement.splits.length > 0) {
-            if (rowSplit) applyRowGaps(inner, placement.splits, zoom)
-            else {
+            if (rowSplit) {
+              applyRowGaps(inner, placement.splits, zoom)
+              maskCodeBox(inner, placement.splits, zoom)
+            } else {
               const { height, shape } = splitShape(placement.splits)
               inner.setAttribute("data-pv-split", "")
               inner.style.setProperty("--pv-float-height", `${height}px`)
@@ -352,7 +436,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
             const wrapper = wrapperOf(inner)
             if (wrapper) wrapper.style.setProperty("--pv-gap-mask", gapMask(placement.splits, (inner.getBoundingClientRect().top - wrapper.getBoundingClientRect().top) / zoom))
           } else {
-            if (rowSplit) clearRowGaps(inner)
+            if (rowSplit) {
+              clearRowGaps(inner)
+              unmaskCodeBox(inner)
+            }
             inner.removeAttribute("data-pv-split")
             inner.style.removeProperty("--pv-float-height")
             inner.style.removeProperty("--pv-float-shape")
@@ -370,6 +457,9 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           fill: placement.fill,
           naturalGap: previous && previous.before > 0 ? previous.naturalGap : block.gapBefore,
           ownMarginTop: ownMargins.get(block.id) ?? 0,
+          node: nodes.get(block.id),
+          prev: prevOf.get(block.id),
+          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) ? previous?.lines : undefined),
         })
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
@@ -383,9 +473,20 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         mutations.disconnect()
         mutations.observe(root, { childList: true })
       }
-      resizes.disconnect()
-      resizes.observe(sheet)
-      for (const outer of outers) resizes.observe(outer)
+      // Observe only what is new: a fresh observe() reports at once, which would start another pass, forever.
+      const present = new Set<Element>(outers)
+      for (const element of observed) {
+        if (!present.has(element)) {
+          resizes.unobserve(element)
+          observed.delete(element)
+        }
+      }
+      for (const outer of outers) {
+        if (!observed.has(outer)) {
+          resizes.observe(outer)
+          observed.add(outer)
+        }
+      }
       return changed
     }
 
@@ -399,12 +500,15 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       if (!frame && !disposed) frame = requestAnimationFrame(run)
     }
     const resizes = new ResizeObserver(schedule)
+    resizes.observe(sheet)
     const mutations = new MutationObserver(schedule)
+    const stopEngine = engineLayoutStore(editor).subscribe(schedule)
     schedule()
     void document.fonts?.ready.then(schedule)
 
     return () => {
       disposed = true
+      stopEngine()
       if (frame) cancelAnimationFrame(frame)
       resizes.disconnect()
       mutations.disconnect()
@@ -415,6 +519,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         outer.style.marginTop = ""
         const inner = innerElement(outer)
         clearRowGaps(inner)
+        unmaskCodeBox(inner)
         if (inner.hasAttribute("data-pv-split")) {
           inner.removeAttribute("data-pv-split")
           inner.style.removeProperty("--pv-float-height")

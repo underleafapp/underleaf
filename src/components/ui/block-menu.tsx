@@ -152,6 +152,8 @@ export function BlockMenu() {
   }, [editor])
 
   const selectedIds = React.useMemo(() => {
+    // A closed menu needs no ids; walking every block here ran on each keystroke.
+    if (!isOpen) return []
     const ids = editor
       .getApi(BlockSelectionPlugin)
       .blockSelection.getNodes({ sort: true })
@@ -163,7 +165,7 @@ export function BlockMenu() {
     // still the concrete block id and is a safe fallback for menu actions.
     if (ids.length === 0 && openId && openId !== 'context') return [openId]
     return ids
-  }, [editor, openId, selectedIdsOption])
+  }, [editor, isOpen, openId, selectedIdsOption])
 
   const selectedCalloutEntries = React.useMemo(() => {
     const ids = new Set(selectedIds)
@@ -280,7 +282,7 @@ export function BlockMenu() {
       label: EDITOR_ACTIONS.moveBlockUp.label,
       icon: ArrowUpIcon,
       shortcut: EDITOR_ACTIONS.moveBlockUp.shortcut,
-      disabled: !canMoveSelectedBlocks(editor, 'up'),
+      disabled: isOpen && !canMoveSelectedBlocks(editor, 'up'),
       onSelect: () =>
         run('move-up', () => moveSelectedBlocks(editor, 'up')),
     },
@@ -288,7 +290,7 @@ export function BlockMenu() {
       label: EDITOR_ACTIONS.moveBlockDown.label,
       icon: ArrowDownIcon,
       shortcut: EDITOR_ACTIONS.moveBlockDown.shortcut,
-      disabled: !canMoveSelectedBlocks(editor, 'down'),
+      disabled: isOpen && !canMoveSelectedBlocks(editor, 'down'),
       onSelect: () =>
         run('move-down', () => moveSelectedBlocks(editor, 'down')),
     },
