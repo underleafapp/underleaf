@@ -75,6 +75,11 @@ pub fn pack_uleaf(file: &Path) -> Result<(Vec<u8>, String, UnderleafDocument)> {
         zip.start_file("chats.json", options).map_err(zip_error)?;
         zip.write_all(serde_json::to_string(&chats).map_err(zip_error)?.as_bytes())?;
     }
+    let comments = crate::comments::read_comments(file);
+    if !comments.comments.is_empty() {
+        zip.start_file("comments.json", options).map_err(zip_error)?;
+        zip.write_all(&crate::comments::pack_bytes(&comments)?)?;
+    }
     let assets = file.with_file_name(asset_directory(file));
     if let Ok(entries) = std::fs::read_dir(&assets) {
         let mut names: Vec<_> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| valid_asset_name(n)).collect();
@@ -94,6 +99,8 @@ pub struct Imported {
     pub assets: BTreeMap<String, Vec<u8>>,
     /// The Agent panel's saved conversations, when the file carried them.
     pub chats: Option<Value>,
+    /// The document's comments, when the file carried them.
+    pub comments: Option<crate::comments::CommentFile>,
 }
 
 /// Reads `.uleaf` bytes (or a plain `.underleaf` JSON document) into a new
@@ -106,6 +113,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
     let not_underleaf = || invalid("This is not an Underleaf document.");
     let mut assets = BTreeMap::new();
     let mut chats = None;
+    let mut comments = None;
     let raw: Value = if bytes.first() == Some(&b'{') {
         serde_json::from_slice(bytes).map_err(|_| not_underleaf())?
     } else {
@@ -125,6 +133,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
             return Err(invalid("This document was made by a newer Underleaf. Update Underleaf to open it."));
         }
         chats = read("chats.json").and_then(|bytes| crate::chats::parse_packed(&bytes));
+        comments = read("comments.json").and_then(|bytes| crate::comments::parse_packed(&bytes));
         let body: Value = serde_json::from_slice(&body).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged.".into()))?;
         let mut total = 0usize;
         for index in 0..zip.len() {
@@ -147,7 +156,7 @@ pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
     let mut document = UnderleafDocument::parse(raw).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged or from an unsupported version.".into()))?;
     // An imported document is a copy: it gets its own id so it never collides with the original.
     document.id = uuid::Uuid::new_v4().to_string();
-    Ok(Imported { document, assets, chats })
+    Ok(Imported { document, assets, chats, comments })
 }
 
 /// Writes an unpacked document as `file` with its images beside it, pointing its image paths there.
@@ -167,6 +176,9 @@ pub fn write_imported_document(file: &Path, imported: &Imported) -> Result<()> {
     write_atomic(file, text.as_bytes(), &WriteOptions::default())?;
     if let Some(chats) = &imported.chats {
         crate::chats::write_chats(file, chats)?;
+    }
+    if let Some(comments) = &imported.comments {
+        crate::comments::write_comments(file, comments)?;
     }
     Ok(())
 }
