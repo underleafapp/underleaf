@@ -13,6 +13,8 @@
 # (same meaning as install.sh).
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+# Windows PowerShell 5.1 may default to old TLS versions that GitHub refuses.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $releases = if ($env:UNDERLEAF_RELEASES_URL) { $env:UNDERLEAF_RELEASES_URL.TrimEnd("/") } else { "https://github.com/underleafapp/underleaf/releases" }
 $installDir = if ($env:UNDERLEAF_INSTALL_DIR) { $env:UNDERLEAF_INSTALL_DIR } else { Join-Path $HOME ".underleaf\bin" }
@@ -22,10 +24,14 @@ $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToSt
 if ($arch -ne "X64") { throw "Underleaf has no Windows build for $arch yet." }
 
 if ($env:UNDERLEAF_VERSION) { $version = $env:UNDERLEAF_VERSION } else {
-  # /releases/latest redirects to /releases/tag/v<version>.
+  # /releases/latest redirects to /releases/tag/v<version>. Windows PowerShell 5.1 and
+  # PowerShell 7 expose the final address differently (ResponseUri vs RequestMessage).
   $response = Invoke-WebRequest -Uri "$releases/latest" -UseBasicParsing -Method Head
-  $final = $response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri
-  $version = ($final -split "/tag/v?")[-1]
+  $base0 = $response.BaseResponse
+  $final = $null
+  if ($base0.ResponseUri) { $final = $base0.ResponseUri.AbsoluteUri }
+  elseif ($base0.RequestMessage -and $base0.RequestMessage.RequestUri) { $final = $base0.RequestMessage.RequestUri.AbsoluteUri }
+  $version = if ($final -and $final -match "/tag/v?([^/?#]+)") { $Matches[1] } else { $null }
 }
 if (-not $version -or $version -like "*/*") { throw "Could not read the latest Underleaf version from $releases." }
 $base = "$releases/download/v$version"

@@ -409,12 +409,17 @@
    files load in. A bundler can load the kit's CSS again after a demo's (one
    copy per lazily loaded chunk), so order can't be relied on here. */
 
+/* :where() plus :not() tests, never :is(): a build that targets older
+   browsers rewrites :is() as :-webkit-any(), which Chromium counts as a
+   class, so the rule would out-rank a demo's own `.demo button` rules (the
+   landing's production build drew the browser's outset buttons). */
+
 /* A host page's element rules (a blog's p margins, link colors, list
    bullets) roll back to the browser's defaults inside a stage, which is what
    every demo is designed against. A host that styles prose through a class
    (.article p) out-ranks this: exclude stages there with
    :not(:where(.ss-stage *)). */
-:where(.ss-stage) :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, a, figure, figcaption, blockquote, pre, code, hr, table, th, td, button, input, label):not(html):not(body) {
+:where(.ss-stage) :where(p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, a, figure, figcaption, blockquote, pre, code, hr, table, th, td, button, input, label):not(html):not(body):not(head) {
   all: revert;
 }
 
@@ -436,13 +441,13 @@
 /* Hosts often cap images and SVGs at their container (max-width: 100%),
    which squeezes an icon or ring drawn larger than its slot off-center.
    Tailwind v3 also aligns them to the middle */
-:where(.ss-stage) :is(svg, img):not(html):not(body) {
+:where(.ss-stage) :where(svg, img):not(html):not(body):not(head) {
   max-width: none;
   vertical-align: revert-layer;
 }
 
 /* What a Fly or an Expand carries stays inside it, so its own max-width has
    to beat the guard above, which a layered rule can't: one type more */
-:where(.ss-stage :is(.ss-fly__lift, .ss-expand__face)) > :is(svg, img):not(html):not(body):not(head) {
+:where(.ss-stage :where(.ss-fly__lift, .ss-expand__face)) > :where(svg, img):not(html):not(body):not(head):not(title) {
   max-width: 100%;
 }

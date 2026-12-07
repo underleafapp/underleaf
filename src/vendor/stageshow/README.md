@@ -9,6 +9,7 @@ Local changes:
 - `kit/parts/Icon.tsx` draws its glyphs with Phosphor (the site's icon set)
   instead of lucide-react, which this project does not depend on.
 - `kit/phone.tsx` drops an unused import so it passes `tsc` here.
+- `kit/stage.css` writes its unlayered guards with `:where()` instead of `:is()`, so the production build's `:-webkit-any()` fallback cannot raise their specificity.
 
 Import parts from their own files (not `kit/index.ts`), so only the CSS of the
 parts in use is bundled. The kit lives under a `kit/` folder because the skill's
