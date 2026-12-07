@@ -9,6 +9,7 @@ import { CommandMenuContext, useCommandMenu } from "@/components/command-menu-co
 
 import { installSettingsShortcut, useSettingsStore } from "@/features/settings/settings-store"
 import { isLocalMode as isLocalApp } from "@/lib/product-mode"
+import { installEscapeClosesOverlay } from "@/features/shortcuts/escape-closes-overlay"
 
 const SettingsDialog = lazy(() => import("@/features/settings/settings-dialog").then((module) => ({ default: module.SettingsDialog })))
 
@@ -19,6 +20,7 @@ function SettingsHost() {
   const [everOpened, setEverOpened] = useState(false)
   useEffect(() => { if (opened) setEverOpened(true) }, [opened])
   useEffect(() => (local ? installSettingsShortcut() : undefined), [local])
+  useEffect(() => installEscapeClosesOverlay(), [])
   if (!local || !everOpened) return null
   return <Suspense fallback={null}><SettingsDialog /></Suspense>
 }
