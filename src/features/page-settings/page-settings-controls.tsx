@@ -129,15 +129,16 @@ export function TextSetting({ id, label, placeholder, maxLength, value, nested, 
 }
 
 /** A square tile with an icon over a label, for the Insert and Format grids. Keeps the editor's selection when pressed. */
-export function PanelTile({ icon, label, pressed, onSelect }: { icon: ReactNode; label: string; pressed?: boolean; onSelect: () => void }) {
+export function PanelTile({ icon, label, pressed, onSelect, onPointerDown }: { icon: ReactNode; label: string; pressed?: boolean; onSelect: () => void; onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onSelect}
+      onPointerDown={onPointerDown}
       className={cn(
-        'flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui text-foreground/85 transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
+        'flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui text-foreground/85 transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
         pressed && 'bg-fill-selected text-foreground [&_svg]:text-foreground',
       )}
     >

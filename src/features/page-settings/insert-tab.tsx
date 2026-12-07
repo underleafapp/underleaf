@@ -6,6 +6,7 @@ import { useEditorRef } from 'platejs/react';
 
 import { insertGroups } from '@/components/ui/insert-toolbar-button';
 import { useDocumentStore } from '@/editor/document/store';
+import { useInsertDrag } from '@/features/drag-drop/use-insert-drag';
 import { PanelSection, PanelTile, type SetPublishing } from './page-settings-controls';
 
 /** Brings a page-one element into view once the page has drawn it. */
@@ -24,6 +25,11 @@ function selectInsertedBlock(editor: PlateEditor, value: string) {
   if (inserted?.type === value) editor.tf.select(editor.api.start([index - 1])!);
 }
 
+/** Blocks that belong to the page, not to a spot in the text. */
+const PAGE_LEVEL = new Set(['toc', 'pagebreak', 'bibliography']);
+
+type InsertItem = (typeof insertGroups)[number]['items'][number];
+
 const CoverPageDialog = lazy(() => import('@/features/cover-page/cover-page-dialog').then((module) => ({ default: module.CoverPageDialog })));
 
 /**
@@ -37,54 +43,71 @@ export function InsertTab() {
   const hasTitle = useDocumentStore((s) => hasTitleBlock(s.publishing.frontMatter));
   const documentTitle = useDocumentStore((s) => s.title);
   const [coverOpen, setCoverOpen] = useState(false);
+  const drag = useInsertDrag(editor);
+
+  const insertAtCaret = (onSelect: (editor: PlateEditor, value: string) => void, value: string) => {
+    if (!editor.selection) editor.tf.select(editor.api.end([]));
+    onSelect(editor, value);
+    editor.tf.focus();
+    selectInsertedBlock(editor, value);
+  };
+  const tile = ({ icon, label, value, onSelect }: InsertItem, draggable: boolean) => (
+    <PanelTile
+      key={value}
+      icon={icon}
+      label={label ?? value}
+      onSelect={() => {
+        if (drag.wasDragged()) return;
+        insertAtCaret(onSelect, value);
+      }}
+      onPointerDown={draggable ? (event) => drag.onPointerDown(event, label ?? value, () => {
+        onSelect(editor, value);
+        editor.tf.focus();
+        selectInsertedBlock(editor, value);
+      }) : undefined}
+    />
+  );
+  // Page level: the cover and title block are settings that print in a fixed place, contents, page breaks,
+  // references and whole pages belong to the page rather than to a spot in the text. They are clicked, never dragged.
+  const pageItems = insertGroups.flatMap(({ group, items }) => (group === 'Pages' ? items : items.filter((item) => PAGE_LEVEL.has(item.value))));
 
   return (
     <>
-      {insertGroups.map(({ group, items }) => (
-        <PanelSection key={group} title={group}>
-          <div className="grid grid-cols-2 gap-0.5">
-            {group === 'Pages' && (
-              // The cover is a document setting, not a block: it always prints first and is edited on the page.
-              <PanelTile
-                icon={<BookOpenIcon />}
-                label="Cover page"
-                pressed={hasCover}
-                onSelect={() => {
-                  if (!hasCover) setPublishing((prev) => ({ ...prev, coverPage: { ...prev.coverPage, enabled: true } }));
-                  else setCoverOpen(true);
-                  scrollToPageStart('.ul-sheet .ul-cover');
-                }}
-              />
-            )}
-            {group === 'Pages' && (
-              // The title block (title, authors, abstract, keywords) opens the first page; it is stored in
-              // publishing.frontMatter and edited on the page.
-              <PanelTile
-                icon={<TextAaIcon />}
-                label="Title block"
-                pressed={hasTitle}
-                onSelect={() => {
-                  if (!hasTitle) setPublishing((prev) => ({ ...prev, frontMatter: { title: documentTitle.trim() || 'Untitled' } }));
-                  scrollToPageStart('.ul-sheet .ul-front');
-                }}
-              />
-            )}
-            {items.map(({ icon, label, value, onSelect }) => (
-              <PanelTile
-                key={value}
-                icon={icon}
-                label={label ?? value}
-                onSelect={() => {
-                  if (!editor.selection) editor.tf.select(editor.api.end([]));
-                  onSelect(editor, value);
-                  editor.tf.focus();
-                  selectInsertedBlock(editor, value);
-                }}
-              />
-            ))}
-          </div>
-        </PanelSection>
-      ))}
+      <PanelSection title="Page">
+        <div className="grid grid-cols-2 gap-0.5">
+          {/* The cover is a document setting, not a block: it always prints first and is edited on the page. */}
+          <PanelTile
+            icon={<BookOpenIcon />}
+            label="Cover page"
+            pressed={hasCover}
+            onSelect={() => {
+              if (!hasCover) setPublishing((prev) => ({ ...prev, coverPage: { ...prev.coverPage, enabled: true } }));
+              else setCoverOpen(true);
+              scrollToPageStart('.ul-sheet .ul-cover');
+            }}
+          />
+          {/* The title block (title, authors, abstract, keywords) opens the first page; it lives in publishing.frontMatter. */}
+          <PanelTile
+            icon={<TextAaIcon />}
+            label="Title block"
+            pressed={hasTitle}
+            onSelect={() => {
+              if (!hasTitle) setPublishing((prev) => ({ ...prev, frontMatter: { title: documentTitle.trim() || 'Untitled' } }));
+              scrollToPageStart('.ul-sheet .ul-front');
+            }}
+          />
+          {pageItems.map((item) => tile(item, false))}
+        </div>
+      </PanelSection>
+      {insertGroups.filter(({ group }) => group !== 'Pages').map(({ group, items }) => {
+        const shown = items.filter((item) => !PAGE_LEVEL.has(item.value));
+        return shown.length === 0 ? null : (
+          <PanelSection key={group} title={group}>
+            <div className="grid grid-cols-2 gap-0.5">{shown.map((item) => tile(item, group !== 'Inline'))}</div>
+          </PanelSection>
+        );
+      })}
+      {drag.layer}
       {coverOpen && (
         <Suspense fallback={null}>
           <CoverPageDialog open={coverOpen} onOpenChange={setCoverOpen} />
