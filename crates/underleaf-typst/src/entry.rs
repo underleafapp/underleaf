@@ -196,6 +196,8 @@ impl<'a> Converter<'a> {
             }
             "resume" => self.resume(node, &label),
             "invoice" => self.invoice(node, &label),
+            // A page of its own, set as the cover setting is; the page call starts and ends a page, so it sits wherever the block does.
+            "cover" => crate::convert::cover(self, node, "", false),
             _ => self.diag("entry-unknown", format!("Unknown record kind {kind}."), Some(node)),
         }
     }

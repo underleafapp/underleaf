@@ -8,7 +8,7 @@ import {
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
-import { InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
+import { CoverPage, InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
 
 /**
  * The rendered look of a record block, shared by the editor (where its text
@@ -280,6 +280,7 @@ export function EntryPreview({ entry, problemNumber, edit = STATIC_EDIT_KIT }: {
     case "signature": body = <Signatures entry={entry} kit={edit} />; break
     case "resume": body = <ResumePage entry={entry} kit={edit} />; break
     case "invoice": body = <InvoicePage entry={entry} kit={edit} />; break
+    case "cover": body = <CoverPage entry={entry} kit={edit} />; break
   }
   return <div data-entry-kind={kind} style={style}>{body}</div>
 }

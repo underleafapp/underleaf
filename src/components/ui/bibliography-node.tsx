@@ -119,28 +119,13 @@ export function BibliographyElement(props: PlateElementProps) {
     setPanel(null);
   };
   const keys = new Set(entries?.map((entry) => entry.key));
+  const editingEntry = editing && editing !== 'new' ? entries?.find((candidate) => candidate.key === editing) : undefined;
   const toggle = (next: 'import' | 'json') => (panel === next ? setPanel(null) : next === 'json' ? openJson() : setPanel('import'));
   const uiProps = { 'data-underleaf-ui': true, 'data-plate-prevent-deselect': true, 'data-plate-prevent-unselect': true } as const;
 
   const printedNumeric = printed.some((item) => item.label !== undefined);
   const uncitedEntries = showUncited && entries ? entries.filter((entry) => !order.includes(entry.key)) : [];
   const entryRow = (key: string, label: string | undefined, runs: readonly BibliographyRun[], dim = false) => {
-    const entry = entries?.find((candidate) => candidate.key === key);
-    if (editing === key && entry) {
-      return (
-        <li key={key} data-underleaf-ui="">
-          <BibliographyEntryForm
-            initial={entryToDraft(entry)}
-            otherKeys={new Set([...keys].filter((other) => other !== key))}
-            isNew={false}
-            onSave={(next) => saveEntry(key, next)}
-            onCancel={() => { setEditing(null); setConfirmDelete(null); }}
-            onDelete={() => removeEntry(key)}
-            deleteWarning={confirmDelete === key ? `${key} is cited ${findCitesOf(editor.children, key).length === 1 ? 'once' : `${findCitesOf(editor.children, key).length} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.` : undefined}
-          />
-        </li>
-      );
-    }
     return (
       <li key={key} className={cn('ul-bib-item group relative', dim && 'opacity-45')} title={dim ? 'Never cited: not in the PDF' : undefined}>
         {label !== undefined ? <span className="ul-bib-label">{label}</span> : null}
@@ -218,11 +203,33 @@ export function BibliographyElement(props: PlateElementProps) {
             {panel === 'import' && <BibliographyImportPanel entries={entries} onImport={(next) => commit({ entries: next })} />}
           </BlockEditorPopover>
         )}
+        {!readOnly && (
+          <BlockEditorPopover
+            open={editing !== null}
+            onOpenChange={(open) => { if (!open) { setEditing(null); setConfirmDelete(null); } }}
+            label={editing === 'new' ? 'Add reference' : 'Edit reference'}
+            anchor={headerRef}
+            className="w-[min(34rem,calc(100vw-1.5rem))]"
+          >
+            {editing !== null && (editing === 'new' || editingEntry) && (
+              <BibliographyEntryForm
+                key={editing}
+                initial={entryToDraft(editing === 'new' ? {} : editingEntry!)}
+                otherKeys={editing === 'new' ? keys : new Set([...keys].filter((other) => other !== editing))}
+                isNew={editing === 'new'}
+                onSave={(next) => saveEntry(editing, next)}
+                onCancel={() => { setEditing(null); setConfirmDelete(null); }}
+                onDelete={editing === 'new' ? undefined : () => removeEntry(editing)}
+                deleteWarning={editing !== 'new' && confirmDelete === editing ? `${editing} is cited ${findCitesOf(editor.children, editing).length === 1 ? 'once' : `${findCitesOf(editor.children, editing).length} times`}. Deleting it turns those citations into [?]. Press Delete again to confirm.` : undefined}
+              />
+            )}
+          </BlockEditorPopover>
+        )}
         {!parsed.success ? (
           <p role="alert" data-underleaf-ui="" className="text-destructive">Invalid bibliography data. Fix it in the data editor.</p>
         ) : (
           <>
-            {printed.length === 0 && uncitedEntries.length === 0 && editing !== 'new' && !readOnly && (
+            {printed.length === 0 && uncitedEntries.length === 0 && !readOnly && (
               // Print shows nothing until an entry is cited; the editor keeps one line to find the block by.
               <p data-underleaf-ui="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
             )}
@@ -231,11 +238,6 @@ export function BibliographyElement(props: PlateElementProps) {
                 {printed.map((item) => entryRow(item.key, item.label, item.runs))}
                 {uncitedEntries.map((entry) => entryRow(entry.key, numeric ? '–' : undefined, formatBibliographyRuns(entry, style as CitationStyle), true))}
               </ol>
-            )}
-            {editing === 'new' && !readOnly && (
-              <div className="mt-2" data-underleaf-ui="">
-                <BibliographyEntryForm initial={entryToDraft({})} otherKeys={keys} isNew onSave={(next) => saveEntry('new', next)} onCancel={() => setEditing(null)} />
-              </div>
             )}
           </>
         )}

@@ -12,6 +12,7 @@ import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/compon
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
+import { useCoverPages } from '@/features/page-view/cover-pages';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
@@ -213,6 +214,7 @@ export function DocumentEditorCanvas({
   });
 
   const sections = useRunningSections(editor, pageCount);
+  const coverPages = useCoverPages(editor);
   const coverBleed = coverBleedColor(publishing, hasCover);
 
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
@@ -242,7 +244,7 @@ export function DocumentEditorCanvas({
           style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
-          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} sections={sections} />
+          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} />
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin.
             <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: coverBleed ? 0 : geometry.marginPx }} />

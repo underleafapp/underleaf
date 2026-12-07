@@ -5,7 +5,7 @@ import {
   createCustomDocumentNode,
   findCustomDocumentNodeDefinition,
   findCustomDocumentNodeDefinitionByMarkdownTag,
-} from "./custom-node-definitions"
+} from "@underleaf/document-export/custom-node-definitions"
 import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./interactive-node-registry"
 import { STATIC_CUSTOM_NODE_REGISTRY } from "./static-node-registry"
 

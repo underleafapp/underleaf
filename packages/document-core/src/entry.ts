@@ -11,7 +11,7 @@ import { z } from "zod"
  *
  * Text fields are plain text. Problem fields also accept inline `$…$` math.
  */
-export const ENTRY_KINDS = ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice"] as const
+export const ENTRY_KINDS = ["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 
 export type EntryFieldInput = "text" | "multiline" | "toggle" | "pairs"
@@ -145,6 +145,24 @@ export const ENTRY_KIND_DEFINITIONS: Readonly<Record<EntryKind, EntryKindDefinit
       ],
     },
   },
+  cover: {
+    kind: "cover",
+    name: "Cover page",
+    description: "A cover page of its own: title, subject, author, organization, registration number and date, with an optional logo. A block like any other, so it prints wherever it is placed.",
+    variants: ["centered", "minimal", "academic"],
+    titleField: "title",
+    fields: [
+      { key: "title", label: "Title", input: "text", placeholder: "Untitled" },
+      { key: "subject", label: "Subject", input: "text", placeholder: "Subject or subtitle" },
+      { key: "author", label: "Author", input: "text", placeholder: "Author", half: true },
+      { key: "college", label: "Organization", input: "text", placeholder: "University or organization", half: true },
+      { key: "registrationNumber", label: "Registration number", input: "text", placeholder: "Registration or ID number", half: true },
+      { key: "date", label: "Date", input: "text", placeholder: "Date", half: true },
+    ],
+    page: true,
+    starter: { kind: "cover" },
+    example: { kind: "cover", title: "Self-Attention", subject: "A visual study guide", author: "Jane Doe", college: "State University", date: "7 December 2026" },
+  },
   invoice: {
     kind: "invoice",
     name: "Invoice page",
@@ -247,6 +265,8 @@ export const ENTRY_FIELD_SCHEMAS = {
   title: SHORT, question: LONG, solution: LONG,
   figures: z.array(z.object({ value: SHORT.optional(), label: SHORT.optional() }).strict()).max(12),
   milestones: z.array(z.object({ date: SHORT.optional(), event: z.string().max(2000).optional() }).strict()).max(60),
+  author: SHORT, college: SHORT, registrationNumber: SHORT,
+  logo: z.string().max(SIGNATURE_IMAGE_MAX_LENGTH).regex(SIGNATURE_IMAGE_RE, "A cover logo must be a PNG, JPEG, WebP, GIF or SVG data URL"),
   to: SHORT, from: z.string().max(2000), cc: SHORT, date: SHORT, subject: SHORT,
   signers: z.array(z.object({ name: SHORT.optional(), role: SHORT.optional(), image: z.string().max(SIGNATURE_IMAGE_MAX_LENGTH).regex(SIGNATURE_IMAGE_RE, "A signature image must be a PNG, JPEG, WebP, GIF or SVG data URL").optional() }).strict()).max(8),
   dateLine: z.boolean(),

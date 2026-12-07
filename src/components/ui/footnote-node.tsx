@@ -4,6 +4,7 @@ import * as React from 'react';
 
 import type { TFootnoteElement } from '@platejs/footnote';
 import { PathApi, type Path } from 'platejs';
+import { sameDefinitionState } from '@/components/ui/footnote-definition-state';
 import { footnoteCalls } from '@underleaf/document-export/print/page-features/footnotes';
 import { FootnoteReferencePlugin } from '@platejs/footnote/react';
 import type { PlateEditor, PlateElementProps } from 'platejs/react';
@@ -258,7 +259,7 @@ export function FootnoteDefinitionElement(
       path,
       referenceItems,
     };
-  }, [identifier, path]);
+  }, [identifier, path], { equalityFn: sameDefinitionState });
   const navigationHighlight = useNavigationHighlight(definitionState?.path);
   const footnoteNumber = useEditorSelector((currentEditor) => footnoteCalls(currentEditor.children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;

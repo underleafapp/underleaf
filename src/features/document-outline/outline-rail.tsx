@@ -1,4 +1,4 @@
-import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/progressive-fade';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { useEditorRef, useEditorSelector, type PlateEditor } from 'platejs/react';
 
@@ -72,6 +72,8 @@ export function useOutlineRailFits(): boolean {
   return useMediaQuery(OUTLINE_RAIL_QUERY);
 }
 
+const OUTLINE_EDGE_MASK = 'linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 18px), transparent 100%)';
+
 /**
  * The document outline on the desk beside the page: plain labels on the desk
  * itself, level with the top of the page. It stays while you write, and a
@@ -85,10 +87,13 @@ export function OutlineRail({ children }: { children: ReactNode }) {
       className="absolute left-5 z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden"
       style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
     >
-      {/* The list fades and blurs out at both ends as it scrolls, instead of being cut off. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 [scrollbar-width:none]">{children}</div>
-      <ProgressiveFade edge="top" size={28} solid={4} />
-      <ProgressiveFade edge="bottom" size={40} solid={6} />
+      {/* A short, light fade at both ends (no blur) so the list is not cut off hard as it scrolls. */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 [scrollbar-width:none]"
+        style={{ maskImage: OUTLINE_EDGE_MASK, WebkitMaskImage: OUTLINE_EDGE_MASK }}
+      >
+        {children}
+      </div>
     </aside>
   );
 }

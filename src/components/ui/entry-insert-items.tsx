@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { BookOpenIcon } from '@phosphor-icons/react';
 import type { EntryKind } from '@underleaf/document-core/entry';
 import {
   EnvelopeSimpleIcon,
@@ -19,6 +20,7 @@ export const ENTRY_INSERT_ICONS: Record<EntryKind, React.ReactNode> = {
   signature: <SignatureIcon className="size-4" />,
   resume: <ReadCvLogoIcon className="size-4" />,
   invoice: <ReceiptIcon className="size-4" />,
+  cover: <BookOpenIcon className="size-4" />,
 };
 
 export const ENTRY_INSERT_KEYWORDS: Record<EntryKind, string[]> = {
@@ -28,11 +30,12 @@ export const ENTRY_INSERT_KEYWORDS: Record<EntryKind, string[]> = {
   memo: ['memo', 'letter', 'to', 'from', 'subject', 'header', 'memorandum'],
   signature: ['signature', 'sign', 'signatures', 'contract', 'agreement', 'approval'],
   resume: ['resume', 'cv', 'curriculum vitae', 'jobs', 'experience', 'education', 'page'],
+  cover: ['cover', 'cover page', 'title page', 'front page'],
   invoice: ['invoice', 'bill', 'receipt', 'quote', 'estimate', 'payment', 'page'],
 };
 
 /** Blocks that fit into any report, letter or paper. */
 export const ENTRY_COMPONENT_ORDER: readonly EntryKind[] = ['stats', 'timeline', 'memo', 'signature', 'problem'];
 
-/** Whole pages, edited in place (the cover page, a document setting, is offered beside them). */
-export const ENTRY_PAGE_ORDER: readonly EntryKind[] = ['resume', 'invoice'];
+/** Whole pages, edited in place. */
+export const ENTRY_PAGE_ORDER: readonly EntryKind[] = ['cover', 'resume', 'invoice'];

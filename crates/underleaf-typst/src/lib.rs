@@ -326,6 +326,18 @@ mod tests {
         assert_eq!(rendered.document.pages().len(), 1);
     }
 
+    /// A cover block is a page of its own wherever it stands: text before it, the cover, then text after it.
+    #[test]
+    fn a_cover_block_prints_on_its_own_page_where_it_is_placed() {
+        let document = json!([
+            {"id": "a", "type": "p", "children": [{"text": "Before."}]},
+            {"id": "c", "type": "entry", "kind": "cover", "title": "A Title", "author": "Jane", "children": [{"text": ""}]},
+            {"id": "b", "type": "p", "children": [{"text": "After."}]},
+        ]);
+        let rendered = print(document).unwrap();
+        assert_eq!(rendered.document.pages().len(), 3);
+    }
+
     fn assert_page_maps_equivalent(left: &inspect::PageMap, right: &inspect::PageMap) {
         assert_eq!(left.page_count, right.page_count);
         assert!((left.page_width - right.page_width).abs() < 1e-9);

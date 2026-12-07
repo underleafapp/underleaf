@@ -2,6 +2,81 @@
   "version": 1,
   "templates": [
     {
+      "id": "internship-report",
+      "name": "Internship Report",
+      "description": "Cover page, contents, then organisation, work done, learning and conclusion.",
+      "category": "Assignments",
+      "author": "Underleaf",
+      "publishing": {
+        "theme": "classic",
+        "headingNumbering": "1",
+        "coverPage": {
+          "enabled": true,
+          "variant": "centered",
+          "title": "Internship Report",
+          "subject": "Internship at Company Name",
+          "author": "Your Name",
+          "registrationNumber": "Registration No.",
+          "college": "Your Institution",
+          "lines": [
+            {
+              "label": "Duration",
+              "value": "Start date – End date"
+            },
+            {
+              "label": "Mentor",
+              "value": "Mentor Name"
+            }
+          ],
+          "date": "Date of submission"
+        }
+      },
+      "markdown": "```underleaf\n{\"id\":\"contents\",\"type\":\"toc\",\"children\":[{\"text\":\"\"}]}\n```\n\n```underleaf\n{\"id\":\"contents-break\",\"type\":\"pagebreak\",\"children\":[{\"text\":\"\"}]}\n```\n\n# The organisation\n\nWhat the company does, its size and the team you joined.\n\n# Work done\n\n## Project one\n\nWhat you were asked to do, how you did it and what you delivered.\n\n## Project two\n\nThe same again for your next task.\n\n# What I learned\n\nSkills you gained and how the work connects to your course.\n\n# Conclusion\n\nA short summary of the internship and what you would do next.\n"
+    },
+    {
+      "id": "lab-report",
+      "name": "Lab Report",
+      "description": "Cover page, then aim, method, observations and conclusion, with a results table.",
+      "category": "Assignments",
+      "author": "Underleaf",
+      "publishing": {
+        "theme": "classic",
+        "headingNumbering": "1",
+        "coverPage": {
+          "enabled": true,
+          "variant": "academic",
+          "subject": "Course Code – Lab Title",
+          "author": "Your Name",
+          "registrationNumber": "Registration No.",
+          "college": "Your Institution",
+          "lines": [
+            {
+              "label": "Experiment",
+              "value": "No. 1"
+            },
+            {
+              "label": "Instructor",
+              "value": "Instructor Name"
+            }
+          ],
+          "date": "Date of submission"
+        }
+      },
+      "markdown": "# Aim\n\nState in one sentence what this experiment sets out to measure or show.\n\n# Apparatus and method\n\nList the equipment, then describe the procedure so someone else could repeat it.\n\n1. First step.\n2. Second step.\n3. Third step.\n\n# Observations\n\n| Trial | Input | Measured value | Notes |\n| --- | --- | --- | --- |\n| 1 | 0.5 | 1.02 | |\n| 2 | 1.0 | 2.05 | |\n| 3 | 1.5 | 3.01 | |\n\n# Results\n\nShow the calculation you applied to the readings:\n\n$$ k = \\frac{y}{x} $$\n\n# Conclusion\n\nSay whether the result answers the aim, how large the error is and where it came from.\n"
+    },
+    {
+      "id": "project-proposal",
+      "name": "Project Proposal",
+      "description": "Problem, goals, plan and timeline, with numbered sections.",
+      "category": "Work",
+      "author": "Underleaf",
+      "publishing": {
+        "theme": "report",
+        "headingNumbering": "1"
+      },
+      "markdown": "---\ntitle: Project Proposal\nsubtitle: One line on what you propose to build\nauthor: Your Name\ndate: Today\nnumber-sections: true\n---\n\n# Problem\n\nWho is affected, what goes wrong today and why it matters now.\n\n# Goals\n\n- The outcome you will deliver\n- How you will know it worked\n\n# Approach\n\nDescribe the solution and why you chose it over the alternatives.\n\n# Timeline\n\n| Phase | What happens | Weeks |\n| --- | --- | --- |\n| Research | Talk to users, read prior work | 2 |\n| Build | Make the first working version | 4 |\n| Review | Test, fix and present | 2 |\n\n# Risks\n\nWhat could go wrong, and what you will do if it does.\n"
+    },
+    {
       "id": "vit-assignment",
       "name": "VIT Assignment",
       "description": "Vellore Institute of Technology cover page, a contents page, then your answer with code.",

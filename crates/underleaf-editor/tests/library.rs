@@ -121,3 +121,21 @@ fn the_resume_template_makes_a_valid_resume_block_in_latin_modern() {
     assert_eq!(document["content"][0]["type"], "entry");
     assert_eq!(document["content"][0]["kind"], "resume");
 }
+
+/// Every marketplace template has to become a valid document that prints.
+#[test]
+fn every_marketplace_template_creates_and_prints() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::new(dir.path());
+    let fonts = underleaf_typst::Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
+    let templates = library.templates();
+    let market: Vec<_> = templates["templates"].as_array().unwrap().iter().filter(|t| t["source"] == "marketplace").collect();
+    assert!(market.len() >= 4);
+    for template in market {
+        let id = template["id"].as_str().unwrap();
+        let path = library.create("", Some(id)).unwrap();
+        let document = read(dir.path(), &path);
+        let rendered = underleaf_typst::layout(&document, &underleaf_typst::Resources::default(), &fonts).unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(rendered.document.pages().len() >= 1, "{id}");
+    }
+}

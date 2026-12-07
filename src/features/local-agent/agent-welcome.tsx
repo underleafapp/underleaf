@@ -136,7 +136,7 @@ export function AgentWelcome({
       </div>
 
       <p className="animate-fade-in text-center text-2xs text-ink-faint opacity-0 [animation-delay:200ms]">
-        Enter to send · <span className="font-medium text-muted-foreground">/</span> for quick prompts
+        Enter to send
       </p>
     </div>
   );

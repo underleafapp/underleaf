@@ -118,7 +118,7 @@ pub fn all() -> Vec<ActionDef> {
             |rt, input| {
                 let compact = text(&input, "format") == Some("compact");
                 let mut request = page(&input);
-                let limit = input.get("limit").and_then(Value::as_u64).map(|l| l.min(100)).unwrap_or(if compact { 100 } else { 20 });
+                let limit = input.get("limit").and_then(Value::as_u64).map(|l| l.min(1000)).unwrap_or(if compact { 1000 } else { 20 });
                 request.insert("limit".into(), json!(limit));
                 let read = rt.read(&Value::Object(request))?;
                 Ok(rt.shape_read(read, compact))

@@ -13,6 +13,7 @@ import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { useDocumentStore } from '@/editor/document/store';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
+import { DrawingTextButton, DrawingTextLayer, textToStrokes } from './drawing-text-tool';
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -44,6 +45,8 @@ function DrawingElementBase({
   // off the drawing itself.
   const [editing, setEditing] = React.useState(false);
   const isEditing = editing && !readOnly;
+  const [textTool, setTextTool] = React.useState(false);
+  const [textSize, setTextSize] = React.useState(3);
 
   React.useEffect(() => {
     if (!isEditing) return;
@@ -63,6 +66,10 @@ function DrawingElementBase({
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown);
     };
+  }, [isEditing]);
+
+  React.useEffect(() => {
+    if (!isEditing) setTextTool(false);
   }, [isEditing]);
 
   React.useEffect(() => {
@@ -87,6 +94,11 @@ function DrawingElementBase({
       editorRef.tf.setNodes({ strokes: nextStrokes }, { at: currentPath });
     }
   }, [editorRef, element, readOnly, strokes]);
+
+  const addText = (text: string, at: [number, number]) => {
+    const added = textToStrokes(text, at, textSize, ink, strokes);
+    if (added.length > 0) handleChange([...strokes, ...added] as Stroke[]);
+  };
 
   const updateCaption = (caption: string) => {
     if (readOnly) return;
@@ -126,6 +138,12 @@ function DrawingElementBase({
                 isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
               )}
             >
+              {isEditing && (
+                <>
+                  <DrawingTextButton active={textTool} size={textSize} onToggle={() => setTextTool((on) => !on)} onSize={setTextSize} />
+                  {textTool && <DrawingTextLayer size={textSize} color={ink} onCommit={addText} />}
+                </>
+              )}
               {isEditing ? (
                 <React.Suspense fallback={<DrawingPreview svg={previewSvg} />}>
                   <DrawCanvas

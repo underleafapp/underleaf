@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
 import { chatFilePath, chatTitle, newestFirst, parseChatFile, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { modelKey, useEnabledAgents } from './enabled-agents';
 import { desktopApp } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
 import { getDocumentBridge, settledDocument } from './document-bridge';
@@ -209,8 +210,10 @@ async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
 async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
   if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], ...freshChat() });
   const { agent, resume, models, efforts, restored } = get();
-  const model = models[agent];
-  const effort = efforts[agent];
+  // A model hidden in Settings is not sent, even if it was picked earlier.
+  const hidden = models[agent] && useEnabledAgents.getState().modelsOff.includes(modelKey(agent, models[agent]));
+  const model = hidden ? LOCAL_AGENT_DEFAULT_MODEL : models[agent];
+  const effort = hidden ? LOCAL_AGENT_DEFAULT_MODEL : efforts[agent];
   // A reopened conversation the agent cannot pick back up is replayed to it as text.
   const replay = restored ? replayContext(get().turns) : '';
   const controller = new AbortController();

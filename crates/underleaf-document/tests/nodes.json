@@ -1609,7 +1609,7 @@
    ],
    "kind": "nope"
   },
-  "issue": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+  "issue": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
  },
  {
   "node": {

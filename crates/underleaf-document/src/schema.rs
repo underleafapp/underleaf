@@ -324,7 +324,7 @@ pub fn check(schema: &S, value: &Value) -> Option<Issue> {
 // ---- block data schemas (document-core/src/schema.ts, entry.ts) ----
 
 const CHART_TYPES: &[&str] = &["bar", "horizontalBar", "stackedBar", "stackedHorizontalBar", "line", "area", "scatter", "pie", "donut"];
-const ENTRY_KINDS: &[&str] = &["problem", "stats", "timeline", "memo", "signature", "resume", "invoice"];
+const ENTRY_KINDS: &[&str] = &["problem", "stats", "timeline", "memo", "signature", "resume", "invoice", "cover"];
 const SIGNATURE_IMAGE_MAX: usize = 4_000_000;
 static SIGNATURE_IMAGE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^data:image/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$").unwrap());
 
@@ -378,7 +378,7 @@ pub fn entry_field(key: &str) -> Option<S> {
     Some(match key {
         "kind" => S::Enum(ENTRY_KINDS),
         "variant" => string_max(40),
-        "name" | "title" | "cc" | "date" | "subject" | "to" | "number" | "issued" | "due" => short(),
+        "name" | "title" | "cc" | "date" | "subject" | "to" | "number" | "issued" | "due" | "author" | "college" | "registrationNumber" => short(),
         "links" => array_max(strict_object(vec![("label", string_max(200), false), ("url", string_max(2000), true)]), 20),
         "question" | "solution" | "billTo" | "notes" => long(),
         "from" => string_max(2000),
@@ -392,6 +392,7 @@ pub fn entry_field(key: &str) -> Option<S> {
             ]),
             8,
         ),
+        "logo" => S::Str { min: None, max: Some(SIGNATURE_IMAGE_MAX), pattern: Some((&SIGNATURE_IMAGE_RE, "A cover logo must be a PNG, JPEG, WebP, GIF or SVG data URL")) },
         "dateLine" => S::Bool,
         "sections" => array_max(
             strict_object(vec![
@@ -423,7 +424,7 @@ pub fn entry_field(key: &str) -> Option<S> {
 }
 
 const ENTRY_KEYS: &[&str] = &[
-    "kind", "variant", "name", "links", "title", "question", "solution", "figures", "milestones", "to", "from", "cc", "date", "subject", "signers", "dateLine", "sections", "number", "issued", "due", "billTo", "notes", "currency", "taxRate", "items",
+    "kind", "variant", "name", "links", "title", "question", "solution", "figures", "milestones", "author", "college", "registrationNumber", "logo", "to", "from", "cc", "date", "subject", "signers", "dateLine", "sections", "number", "issued", "due", "billTo", "notes", "currency", "taxRate", "items",
 ];
 
 /// `ENTRY_NODE_DATA_SCHEMA`.

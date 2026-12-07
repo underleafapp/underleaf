@@ -151,18 +151,11 @@ fn bridge_script(app_version: &str) -> String {
       checkpoint: (path, label) => invoke("editor_checkpoint", {{ path, label }}),
       chats: (path) => invoke("editor_chats", {{ path }}),
       saveChats: (path, chats) => invoke("editor_save_chats", {{ path, chats }}),
-      comments: (path) => invoke("editor_comments", {{ path }}),
-      changeComments: (path, changes) => invoke("editor_change_comments", {{ path, changes }}),
       upload: (path, key, contentType, bytes) => invoke("editor_upload", bytes, {{ headers: {{ path: encodeURIComponent(path), key, "x-content-type": contentType }} }}),
       onChanged: (listener) => {{
         const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
         const registered = invoke("plugin:event|listen", {{ event: "editor-changed", target: {{ kind: "Any" }}, handler }})
         return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-changed", eventId }})).catch(() => {{}}) }}
-      }},
-      onCommentsChanged: (listener) => {{
-        const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
-        const registered = invoke("plugin:event|listen", {{ event: "editor-comments-changed", target: {{ kind: "Any" }}, handler }})
-        return () => {{ registered.then((eventId) => invoke("plugin:event|unlisten", {{ event: "editor-comments-changed", eventId }})).catch(() => {{}}) }}
       }},
     }},
     library: {{
@@ -740,7 +733,7 @@ pub fn run() {
         .manage(agents::Agents::default())
         .manage(approvals::Approvals::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_comments, editor::editor_change_comments, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;

@@ -2105,7 +2105,7 @@
    },
    {
     "type": "entry",
-    "use": "```entry fence of JSON, \"kind\" first. Components: stats ({ figures: [{ value, label }] }), timeline ({ milestones: [{ date, event }] }), memo (to, from, cc?, date, subject), signature ({ signers: [{ name, role, image? }] }, image a PNG/JPEG/SVG data: URL), problem (question + solution, inline $math$). Whole pages: resume and invoice (see guidance). Optional \"variant\": standard|boxed (problem, memo), plain|cards (stats), vertical|compact (timeline), side-by-side|stacked (signature)."
+    "use": "```entry fence of JSON, \"kind\" first. Components: stats ({ figures: [{ value, label }] }), timeline ({ milestones: [{ date, event }] }), memo (to, from, cc?, date, subject), signature ({ signers: [{ name, role, image? }] }, image a PNG/JPEG/SVG data: URL), problem (question + solution, inline $math$). Whole pages: cover (title, subject?, author?, college?, registrationNumber?, date?, logo? as a data: URL; fills a page of its own wherever it is placed, normally first), resume and invoice (see guidance). Optional \"variant\": standard|boxed (problem, memo), plain|cards (stats), vertical|compact (timeline), side-by-side|stacked (signature), centered|minimal|academic (cover)."
    },
    {
     "type": "footnoteDefinition",

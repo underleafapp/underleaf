@@ -34,7 +34,7 @@ const CoverPageDialog = lazy(() => import('@/features/cover-page/cover-page-dial
 
 /**
  * Every block and inline element the dock's + menu offers, inserted at the caret (or at the end when there is none),
- * with the cover page among the pages: it is a document setting rather than a node and always prints first.
+ * with the cover page among the pages (a block, so it goes wherever it is dragged; a cover from an older document is still a setting).
  */
 export function InsertTab() {
   const editor = useEditorRef();
@@ -69,23 +69,24 @@ export function InsertTab() {
   );
   // Page level: the cover and title block are settings that print in a fixed place, contents, page breaks,
   // references and whole pages belong to the page rather than to a spot in the text. They are clicked, never dragged.
-  const pageItems = insertGroups.flatMap(({ group, items }) => (group === 'Pages' ? items : items.filter((item) => PAGE_LEVEL.has(item.value))));
+  const pageItems = insertGroups.flatMap(({ group, items }) => (group === 'Pages' ? items.filter((item) => !(hasCover && item.value === 'entry:cover')) : items.filter((item) => PAGE_LEVEL.has(item.value))));
 
   return (
     <>
       <PanelSection title="Page">
         <div className="grid grid-cols-2 gap-0.5">
-          {/* The cover is a document setting, not a block: it always prints first and is edited on the page. */}
-          <PanelTile
-            icon={<BookOpenIcon />}
-            label="Cover page"
-            pressed={hasCover}
-            onSelect={() => {
-              if (!hasCover) setPublishing((prev) => ({ ...prev, coverPage: { ...prev.coverPage, enabled: true } }));
-              else setCoverOpen(true);
-              scrollToPageStart('.ul-sheet .ul-cover');
-            }}
-          />
+          {/* A cover from an older document is still a setting that prints first; new covers are blocks (the Pages list below). */}
+          {hasCover && (
+            <PanelTile
+              icon={<BookOpenIcon />}
+              label="Cover page"
+              pressed
+              onSelect={() => {
+                setCoverOpen(true);
+                scrollToPageStart('.ul-sheet .ul-cover');
+              }}
+            />
+          )}
           {/* The title block (title, authors, abstract, keywords) opens the first page; it lives in publishing.frontMatter. */}
           <PanelTile
             icon={<TextAaIcon />}

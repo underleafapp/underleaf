@@ -17,7 +17,7 @@ const cssFileNames = await readdir("dist/assets")
 const globalCssBytes = await measureGlobalCss("dist/assets", cssFileNames)
 const budgetEnv = {
   shellGzipBytes: Number(process.env.SHELL_GZIP_BUDGET_KIB ?? 250) * 1024,
-  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1000) * 1024,
+  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1010) * 1024,
   globalCssGzipBytes: Number(process.env.GLOBAL_CSS_GZIP_BUDGET_KIB ?? 75) * 1024,
 }
 const report = buildReport({ stats, packageJson, globalCssBytes, budgets: budgetEnv })

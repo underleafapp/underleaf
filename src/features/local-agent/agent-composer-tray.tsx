@@ -1,91 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { NotePencilIcon, PencilSimpleIcon, PlayIcon, QuotesIcon, XIcon } from '@phosphor-icons/react';
+import { PencilSimpleIcon, PlayIcon, XIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LOCAL_AGENT_PROMPT_MAX } from '@underleaf/contracts/agent/local-agent';
 
 import { ease } from '@/components/detent/lib/motion';
 import { RollingText } from '@/components/detent/ui/RollingText';
 import { ThinkingGlyph } from '@/components/detent/ui/ThinkingGlyph';
-import { cn } from '@/lib/utils';
 
-import type { Idea } from './agent-welcome';
 import type { QueuedMessage } from './local-agent-store';
 
-export type SlashAction =
-  | { kind: 'idea'; id: string; idea: Idea }
-  | { kind: 'attach-selection'; id: string }
-  | { kind: 'new-chat'; id: string };
-
 const STALL_SECONDS = 20;
-
-/** Quick-prompt `/` menu floating above the composer sheet. */
-export function SlashMenu({
-  actions,
-  activeIndex,
-  reduce,
-  onHover,
-  onSelect,
-}: {
-  actions: readonly SlashAction[];
-  activeIndex: number;
-  reduce: boolean;
-  onHover: (index: number) => void;
-  onSelect: (action: SlashAction) => void;
-}) {
-  return (
-    <motion.div
-      role="listbox"
-      aria-label="Quick prompts"
-      initial={{ opacity: 0, y: reduce ? 0 : 6, scale: reduce ? 1 : 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: reduce ? 0 : 4, scale: reduce ? 1 : 0.98 }}
-      transition={{ duration: 0.16, ease: ease.out }}
-      className="surface-floating absolute right-2.5 bottom-[calc(100%-2px)] left-2.5 z-30 overflow-hidden p-1"
-    >
-      <div className="flex items-center justify-between px-2 pt-1 pb-1 text-2xs text-ink-faint">
-        <span>Quick prompts</span>
-        <span>Esc to close</span>
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {actions.map((item, idx) => {
-          const active = idx === activeIndex;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="option"
-              aria-selected={active}
-              onMouseDown={(e) => e.preventDefault()}
-              onPointerMove={() => idx !== activeIndex && onHover(idx)}
-              onClick={() => onSelect(item)}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui transition-colors',
-                active ? 'bg-fill-hover text-foreground' : 'text-foreground/85',
-              )}
-            >
-              {item.kind === 'idea' ? (
-                <>
-                  <item.idea.icon className="size-3.5 shrink-0 text-ink-faint" />
-                  <span className="min-w-0 flex-1 truncate">{item.idea.text}</span>
-                </>
-              ) : item.kind === 'attach-selection' ? (
-                <>
-                  <QuotesIcon className="size-3.5 shrink-0 text-brand" />
-                  <span className="min-w-0 flex-1 truncate">Re-attach selection</span>
-                </>
-              ) : (
-                <>
-                  <NotePencilIcon className="size-3.5 shrink-0 text-ink-faint" />
-                  <span className="min-w-0 flex-1 truncate">Start a new chat</span>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </motion.div>
-  );
-}
 
 /** Live Detent status strip sliding out underneath the sheet while running. */
 export function TrayThinkingStatus({
