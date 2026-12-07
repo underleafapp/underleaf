@@ -39,6 +39,16 @@ export interface PageMap {
   diagnostics: EngineDiagnostic[]
 }
 
+export interface PageMapDelta {
+  reset: boolean
+  pageCount: number
+  pageWidth: number
+  pageHeight: number
+  order?: string[]
+  updated: EngineBlock[]
+  removed?: string[]
+}
+
 export interface EngineAssets {
   /** Image bytes by the key the document's `img` nodes carry as `url`. */
   images?: [string, Uint8Array][]

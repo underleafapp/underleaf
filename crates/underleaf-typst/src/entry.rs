@@ -53,7 +53,7 @@ impl<'a> Converter<'a> {
                 if let Some(m) = tex_to_typst(part) {
                     let start = self.out.len();
                     write!(self.out, "${m}$").ok();
-                    self.math.push(MathSpan { range: start..self.out.len(), tex: part.into(), block: false, node_id: None });
+                    self.math.push(MathSpan { file_id: self.current_file_id, range: start..self.out.len(), tex: part.into(), block: false, node_id: None });
                     continue;
                 }
                 write!(self.out, "#raw({})", lit(part)).ok();

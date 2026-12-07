@@ -67,6 +67,8 @@ export function engineLineRanges(block: TElement, path: number[], lines: readonl
   return ranges;
 }
 
+const cachedLineRanges = new WeakMap<object, { index: number; lines: readonly { start: number; hyphen: boolean }[]; ranges: DecoratedRange[] }>();
+
 export const TypstLinesPlugin = createPlatePlugin({
   key: 'typstLines',
   decorate: ({ editor, entry: [node, path] }) => {
@@ -75,7 +77,12 @@ export const TypstLinesPlugin = createPlatePlugin({
     if (typeof block.type !== 'string' || !TEXT_BLOCKS.has(block.type)) return undefined;
     const engine = freshBlock(engineLayoutStore(editor).getState(), block);
     if (!engine || engine.lines.length < 2) return undefined;
-    return engineLineRanges(block, path, engine.lines) as DecoratedRange[];
+    const blockIndex = path[0]!;
+    const cached = cachedLineRanges.get(block);
+    if (cached && cached.index === blockIndex && cached.lines === engine.lines) return cached.ranges;
+    const ranges = engineLineRanges(block, path, engine.lines) as DecoratedRange[];
+    cachedLineRanges.set(block, { index: blockIndex, lines: engine.lines, ranges });
+    return ranges;
   },
 });
 

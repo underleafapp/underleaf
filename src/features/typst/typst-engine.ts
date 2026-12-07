@@ -8,7 +8,7 @@ import { useDocumentStore } from "@/editor/document/store"
 import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { DeltaTracker } from "@/features/desktop-editor/document-delta"
 import { desktopApp } from "@/lib/desktop-app"
-import type { EngineAssets, PageMap } from "./protocol"
+import type { EngineAssets, EngineBlock, PageMap, PageMapDelta } from "./protocol"
 
 /**
  * The page's side of the Typst worker (`typst.worker.ts`): one worker for the
@@ -115,6 +115,48 @@ function blobBytes(file: Blob): Promise<Uint8Array> {
   return file.arrayBuffer().then((buffer) => new Uint8Array(buffer))
 }
 
+export function applyPageMapResponse(prev: PageMap | undefined, payload: PageMap | PageMapDelta): PageMap {
+  if (!("updated" in payload)) {
+    for (const block of payload.blocks) block.lines ??= []
+    return payload
+  }
+  for (const block of payload.updated) block.lines ??= []
+  if (payload.reset || !prev) {
+    return {
+      pageCount: payload.pageCount,
+      pageWidth: payload.pageWidth,
+      pageHeight: payload.pageHeight,
+      blocks: payload.updated,
+      diagnostics: [],
+    }
+  }
+  const byId = new Map<string, EngineBlock>()
+  for (const block of prev.blocks) byId.set(block.id, block)
+  if (payload.removed) {
+    for (const id of payload.removed) byId.delete(id)
+  }
+  for (const block of payload.updated) byId.set(block.id, block)
+  const blocks: EngineBlock[] = []
+  if (payload.order) {
+    for (const id of payload.order) {
+      const block = byId.get(id)
+      if (block) blocks.push(block)
+    }
+  } else {
+    for (const prevBlock of prev.blocks) {
+      const block = byId.get(prevBlock.id)
+      if (block) blocks.push(block)
+    }
+  }
+  return {
+    pageCount: payload.pageCount,
+    pageWidth: payload.pageWidth,
+    pageHeight: payload.pageHeight,
+    blocks,
+    diagnostics: prev.diagnostics ?? [],
+  }
+}
+
 export class TypstEngine {
   private seq = 0
   private readonly listeners = new Set<LayoutListener>()
@@ -127,6 +169,7 @@ export class TypstEngine {
   private readonly sentImages = new Set<string>()
   private mediaSync: AbortController | undefined
   private latest: EngineDocument | undefined
+  private lastPageMap: PageMap | undefined
   /** Calls into the app run one after another, in the order they were made. */
   private chain: Promise<unknown> = Promise.resolve()
   private layoutRunning = false
@@ -210,9 +253,11 @@ export class TypstEngine {
     } catch (error) {
       if (!String(error).includes("RESET_REQUIRED")) {
         this.deltaTracker.invalidate()
+        this.lastPageMap = undefined
         throw error
       }
       this.deltaTracker.invalidate()
+      this.lastPageMap = undefined
       const full = this.deltaTracker.compute(doc, { documentPath, forceReset: true })
       await this.syncTransientImages(full.changedNodes)
       return await this.queue(() => native.layoutDelta!(full.delta))
@@ -231,9 +276,9 @@ export class TypstEngine {
           const rawJson = next.raw !== undefined
             ? await this.runDeltaLayout(next.raw)
             : await this.queue(() => this.native().layout(next.document!))
-          const map = JSON.parse(rawJson) as PageMap
-          // The engine leaves `lines` out of a block that has none (anything but text).
-          for (const block of map.blocks) block.lines ??= []
+          const parsed = JSON.parse(rawJson) as PageMap | PageMapDelta
+          const map = applyPageMapResponse(this.lastPageMap, parsed)
+          this.lastPageMap = map
           for (const listener of this.listeners) listener({ seq: next.seq, map, ms: performance.now() - started })
         } catch (error) {
           console.error("Typst layout failed:", error)

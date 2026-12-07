@@ -5,16 +5,32 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use tauri::ipc::{InvokeBody, Request, Response};
 use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
-use underleaf_document::state::Variable;
+use underleaf_document::state::{node_id, Variable};
 use underleaf_render::{figures, media, Bytes};
-use underleaf_typst::{inspect, pdf, Resources, Session};
+use underleaf_typst::{pdf, Resources, Session};
 
 const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+
+fn contains_resource_node(value: &Value) -> bool {
+    let mut stack = vec![value];
+    while let Some(cur) = stack.pop() {
+        let Some(map) = cur.as_object() else { continue };
+        if let Some(kind) = map.get("type").and_then(Value::as_str)
+            && matches!(kind, "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal")
+        {
+            return true;
+        }
+        if let Some(children) = map.get("children").and_then(Value::as_array) {
+            stack.extend(children.iter());
+        }
+    }
+    false
+}
 
 struct WindowEngine {
     session: Session,
@@ -22,6 +38,8 @@ struct WindowEngine {
     doc_path: Option<String>,
     explicit_images: FxHashMap<String, (Bytes, [u8; 32])>,
     explicit_figures: FxHashMap<String, (Bytes, [u8; 32])>,
+    resource_block_ids: FxHashSet<String>,
+    resources_dirty: bool,
 }
 
 impl WindowEngine {
@@ -32,10 +50,26 @@ impl WindowEngine {
             doc_path: None,
             explicit_images: FxHashMap::default(),
             explicit_figures: FxHashMap::default(),
+            resource_block_ids: FxHashSet::default(),
+            resources_dirty: true,
+        }
+    }
+
+    fn rebuild_resource_block_ids(&mut self) {
+        self.resource_block_ids.clear();
+        for node in self.doc.content() {
+            if let Some(id) = node_id(node)
+                && contains_resource_node(node)
+            {
+                self.resource_block_ids.insert(id.to_string());
+            }
         }
     }
 
     fn sync_resources(&mut self) {
+        if !self.resources_dirty {
+            return;
+        }
         let mut resources = Resources::default();
         let content = self.doc.content();
         if let Some(dir) = self.doc_path.as_deref().and_then(|p| Path::new(p).parent()) {
@@ -55,13 +89,22 @@ impl WindowEngine {
             resources.add_figure_prehashed(id.clone(), bytes.clone(), *hash);
         }
         self.session.resources = resources;
+        self.resources_dirty = false;
     }
 
     fn layout_current(&mut self) -> Result<String, String> {
         self.sync_resources();
-        let rendered = self.session.update(&self.doc.value)?;
-        let map = inspect::page_map(rendered);
+        self.session.invalidate_inspect();
+        self.session.update(&self.doc.value)?;
+        let map = self.session.page_map().ok_or_else(|| "Missing rendered layout".to_string())?;
         serde_json::to_string(&map).map_err(|e| e.to_string())
+    }
+
+    fn layout_current_delta(&mut self, dirty_ids: Option<&FxHashSet<String>>) -> Result<String, String> {
+        self.sync_resources();
+        self.session.update_delta(&self.doc.value, dirty_ids)?;
+        let delta = self.session.page_map_delta().ok_or_else(|| "Missing rendered layout".to_string())?;
+        serde_json::to_string(&delta).map_err(|e| e.to_string())
     }
 }
 
@@ -175,6 +218,8 @@ pub async fn typst_layout(
         let value: Value = serde_json::from_str(&document).map_err(|e| e.to_string())?;
         let mut state = slot.lock();
         state.doc.replace_from_value(value);
+        state.rebuild_resource_block_ids();
+        state.resources_dirty = true;
         state.layout_current()
     })
     .await
@@ -191,11 +236,48 @@ pub async fn typst_layout_delta(
     let slot = engine.window(window.label());
     tauri::async_runtime::spawn_blocking(move || {
         let mut state = slot.lock();
+        if delta.reset {
+            state.session.invalidate_inspect();
+            state.resources_dirty = true;
+        }
         if delta.reset || delta.document_path.is_some() {
             if let Some(path) = delta.document_path {
+                if state.doc_path.as_deref() != Some(path.as_str()) {
+                    state.resources_dirty = true;
+                }
                 state.doc_path = Some(path);
             } else if delta.reset {
                 state.doc_path = None;
+            }
+        }
+        if delta.publishing.is_some() {
+            state.resources_dirty = true;
+        }
+        let mut dirty_ids: FxHashSet<String> = FxHashSet::default();
+        let mut all_dirty_have_ids = !delta.reset;
+        if let Some(order) = delta.order.as_ref()
+            && !state.resources_dirty
+            && !state.resource_block_ids.is_empty()
+        {
+            let next_ids: FxHashSet<&str> = order.iter().map(String::as_str).collect();
+            if state.resource_block_ids.iter().any(|id| !next_ids.contains(id.as_str())) {
+                state.resources_dirty = true;
+            }
+        }
+        for patch in &delta.updated {
+            if let Some(id) = node_id(&patch.node) {
+                dirty_ids.insert(id.to_string());
+                if contains_resource_node(&patch.node) {
+                    state.resource_block_ids.insert(id.to_string());
+                    state.resources_dirty = true;
+                } else if state.resource_block_ids.remove(id) {
+                    state.resources_dirty = true;
+                }
+            } else {
+                all_dirty_have_ids = false;
+                if contains_resource_node(&patch.node) {
+                    state.resources_dirty = true;
+                }
             }
         }
         state
@@ -208,8 +290,15 @@ pub async fn typst_layout_delta(
                 publishing: delta.publishing,
                 variables: delta.variables,
             })
-            .map_err(|e| e.to_string())?;
-        state.layout_current()
+            .map_err(|e| {
+                state.session.invalidate_inspect();
+                e.to_string()
+            })?;
+        if delta.reset {
+            state.rebuild_resource_block_ids();
+        }
+        let dirty_ref = if all_dirty_have_ids { Some(&dirty_ids) } else { None };
+        state.layout_current_delta(dirty_ref)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -231,6 +320,9 @@ pub async fn typst_pdf(
             state.doc_path = Some(path);
         }
         state.doc.replace_from_value(value);
+        state.rebuild_resource_block_ids();
+        state.resources_dirty = true;
+        state.session.invalidate_inspect();
         state.sync_resources();
         let state = &mut *state;
         let rendered = state.session.update(&state.doc.value)?;
@@ -259,11 +351,14 @@ pub async fn typst_png(
             state.doc_path = Some(path);
         }
         state.doc.replace_from_value(value);
+        state.rebuild_resource_block_ids();
+        state.resources_dirty = true;
+        state.session.invalidate_inspect();
         state.sync_resources();
         let state = &mut *state;
         let rendered = state.session.update(&state.doc.value)?;
         let index = page.checked_sub(1).ok_or_else(|| "Page number must be at least 1".to_string())?;
-        let (png, _, _) = inspect::png(rendered, index, ppi)?;
+        let (png, _, _) = underleaf_typst::inspect::png(rendered, index, ppi)?;
         Ok::<Vec<u8>, String>(png)
     })
     .await

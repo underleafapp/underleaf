@@ -11,8 +11,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Serialize;
 use typst::foundations::Bytes;
 use serde_json::{Map, Value};
+use typst::syntax::FileId;
 
 use crate::theme::{Theme, is_hex, mix};
+use crate::world::file_id;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Diagnostic {
@@ -33,6 +35,7 @@ impl Diagnostic {
 /// can be swapped for its LaTeX text without failing the whole document.
 #[derive(Debug, Clone)]
 pub struct MathSpan {
+    pub file_id: FileId,
     pub range: std::ops::Range<usize>,
     pub tex: String,
     pub block: bool,
@@ -115,7 +118,9 @@ pub struct Converted {
 /// the editor maps Typst's glyphs back to its own text offsets.
 #[derive(Debug, Clone)]
 pub struct TextSpan {
-    /// Byte range of the literal in the source, quotes included.
+    /// Virtual file containing the literal (`/main.typ` in flat mode, `/c/<id>.typ` in chunked mode).
+    pub file_id: FileId,
+    /// Byte range of the literal in that file's source, quotes included.
     pub range: std::ops::Range<usize>,
     /// The top-level block it belongs to.
     pub block: String,
@@ -342,6 +347,14 @@ pub fn tex_to_typst(tex: &str) -> Option<String> {
     Some(out)
 }
 
+#[derive(Clone, PartialEq, Eq)]
+enum ChunkDep {
+    Footnote { id: String, hash: Option<[u8; 32]> },
+    Target { id: String, kind: Option<&'static str>, heading_text: Option<String> },
+    Cite { key: String, valid: bool },
+    TopLevel(usize),
+}
+
 pub(crate) struct Converter<'a> {
     pub(crate) theme: &'a Theme,
     publishing: &'a Value,
@@ -351,6 +364,7 @@ pub(crate) struct Converter<'a> {
     diagnostics: Vec<Diagnostic>,
     pub(crate) math: Vec<MathSpan>,
     footnotes: FxHashMap<String, &'a Value>,
+    footnote_hashes: FxHashMap<String, [u8; 32]>,
     /// Ids that a `ref` may point at, and what they are.
     targets: FxHashMap<String, &'static str>,
     citation_keys: FxHashSet<String>,
@@ -359,8 +373,10 @@ pub(crate) struct Converter<'a> {
     has_bibliography: bool,
     bibliography_done: bool,
     equation_numbering: bool,
-    /// Set whenever a block touches cross-document state (`targets`, `footnotes`, `citation_keys`, `heading_text`, `has_bibliography`, `top_level`, `bibliography_done`).
-    used_global_context: bool,
+    page_label_start: i64,
+    page_label_offset: i64,
+    chunk_deps: Vec<ChunkDep>,
+    pub(crate) current_file_id: FileId,
     /// How many blocks deep the converter is (1 inside a top-level block).
     depth: usize,
     /// Inside a table or callout, whose headings label that block and are not sections.
@@ -401,7 +417,7 @@ impl<'a> Converter<'a> {
                     let literal = lit(piece);
                     if let Some(at) = expr[search..].find(&literal) {
                         let start = base + search + at;
-                        self.text.push(TextSpan { range: start..start + literal.len(), block: block.clone(), offset: piece_offset, value: piece.to_string() });
+                        self.text.push(TextSpan { file_id: self.current_file_id, range: start..start + literal.len(), block: block.clone(), offset: piece_offset, value: piece.to_string() });
                         search += at + literal.len();
                     }
                 }
@@ -467,7 +483,7 @@ impl<'a> Converter<'a> {
             Some(m) => {
                 let start = self.out.len();
                 write!(self.out, "${m}$").ok();
-                self.math.push(MathSpan { range: start..self.out.len(), tex: tex.into(), block: false, node_id: str_of(node, "id").map(String::from) });
+                self.math.push(MathSpan { file_id: self.current_file_id, range: start..self.out.len(), tex: tex.into(), block: false, node_id: str_of(node, "id").map(String::from) });
             }
             _ => {
                 self.diag("math-unsupported", format!("This formula could not be converted and prints as LaTeX: {tex}"), Some(node));
@@ -505,8 +521,9 @@ impl<'a> Converter<'a> {
                 }
             }
             "footnoteReference" => {
-                self.used_global_context = true;
                 let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+                let fn_hash = self.footnote_hashes.get(&id).copied();
+                self.chunk_deps.push(ChunkDep::Footnote { id: id.clone(), hash: fn_hash });
                 if let Some(def) = self.footnotes.get(&id).copied() {
                     // The note prints at the page foot, not in this paragraph's lines.
                     let paused = self.current_text.take();
@@ -541,12 +558,16 @@ impl<'a> Converter<'a> {
     }
 
     fn reference(&mut self, node: &Value) {
-        self.used_global_context = true;
         let target = str_of(node, "target").unwrap_or("");
         let form = str_of(node, "form").unwrap_or("full");
-        match self.targets.get(target) {
+        let kind = self.targets.get(target).copied();
+        let heading = if kind.is_none() { self.heading_text.get(target).cloned() } else { None };
+        self.chunk_deps.push(ChunkDep::Target { id: target.to_string(), kind, heading_text: heading.clone() });
+        match kind {
             Some(_) if form == "page" => {
-                write!(self.out, "#context ul-label(counter(page).at(<{}>).first())", label_name(target)).ok();
+                let start = self.page_label_start;
+                let offset = self.page_label_offset;
+                write!(self.out, "#context {{ let __n = counter(page).at(<{}>).first(); if __n < {start} {{ none }} else {{ __n - {start} + 1 + {offset} }} }}", label_name(target)).ok();
             }
             Some(_) if form == "number" => {
                 write!(self.out, "#ref(<{}>, supplement: none)", label_name(target)).ok();
@@ -554,8 +575,8 @@ impl<'a> Converter<'a> {
             Some(_) => {
                 write!(self.out, "#ref(<{}>)", label_name(target)).ok();
             }
-            None if self.heading_text.contains_key(target) => {
-                let text = self.heading_text[target].clone();
+            None if heading.is_some() => {
+                let text = heading.unwrap();
                 write!(self.out, "#link(<{}>, {})", label_name(target), lit(&text)).ok();
             }
             None => {
@@ -566,12 +587,13 @@ impl<'a> Converter<'a> {
     }
 
     fn cite(&mut self, node: &Value) {
-        self.used_global_context = true;
         let keys: Vec<&str> = node.get("keys").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let locator = str_of(node, "locator");
         let prose = str_of(node, "form") == Some("prose");
         for (i, key) in keys.iter().enumerate() {
-            if !self.has_bibliography || !self.citation_keys.contains(*key) {
+            let valid = self.has_bibliography && self.citation_keys.contains(*key);
+            self.chunk_deps.push(ChunkDep::Cite { key: (*key).to_string(), valid });
+            if !valid {
                 self.diag("citation-missing-entry", format!("No bibliography entry has the key {key}."), Some(node));
                 write!(self.out, "#{}", lit(&format!("[{key}]"))).ok();
                 continue;
@@ -820,7 +842,7 @@ impl<'a> Converter<'a> {
                     Some(m) => {
                         let start = self.out.len();
                         write!(self.out, "$ {m} $").ok();
-                        self.math.push(MathSpan { range: start..self.out.len(), tex, block: true, node_id: str_of(node, "id").map(String::from) });
+                        self.math.push(MathSpan { file_id: self.current_file_id, range: start..self.out.len(), tex, block: true, node_id: str_of(node, "id").map(String::from) });
                         write!(self.out, "{}\n\n", self.label(node)).ok();
                     }
                     _ => {
@@ -1010,7 +1032,6 @@ impl<'a> Converter<'a> {
     /// The table of contents: Typst's outline with entries drawn as `style` says (classic, minimal, compact or
     /// plain; see TOC_STYLES in packages/document-export/src/print/toc.ts, which the editor draws from).
     fn toc(&mut self, node: &Value) {
-        self.used_global_context = true;
         let title = str_of(node, "title").unwrap_or("Contents");
         let style = match str_of(node, "style") {
             Some(s @ ("minimal" | "compact" | "plain")) => s,
@@ -1018,6 +1039,9 @@ impl<'a> Converter<'a> {
         };
         let depth = node.get("depth").and_then(Value::as_u64).filter(|d| (1..=6).contains(d)).unwrap_or(if style == "compact" { 2 } else { 3 });
         let top = self.top_level.min(6);
+        self.chunk_deps.push(ChunkDep::TopLevel(self.top_level));
+        let start = self.page_label_start;
+        let offset = self.page_label_offset;
         let muted = color(self.theme.surface.muted);
         let (size, gap, lead_gap) = match style {
             "compact" => ("0.92em", "0.2em", "0.45em"),
@@ -1028,7 +1052,7 @@ impl<'a> Converter<'a> {
         let dots = matches!(style, "classic" | "compact");
         write!(
             self.out,
-            "#[\n#show outline.entry: it => {{\n  let n = ul-label(counter(page).at(it.element.location()).first())\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
+            "#[\n#show outline.entry: it => {{\n  let __p = counter(page).at(it.element.location()).first()\n  let n = if __p < {start} {{ none }} else {{ __p - {start} + 1 + {offset} }}\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
         )
         .ok();
         if pages {
@@ -1229,7 +1253,6 @@ impl<'a> Converter<'a> {
     }
 
     fn bibliography(&mut self, node: &'a Value) {
-        self.used_global_context = true;
         if self.bibliography_done {
             self.diag("bibliography-duplicate", "Only the first bibliography is printed.", Some(node));
             return;
@@ -1252,6 +1275,9 @@ impl<'a> Converter<'a> {
             let t = node_type(node);
             if t == "footnoteDefinition" {
                 let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+                let mut h = blake3::Hasher::new();
+                hash_value(node, &mut h);
+                self.footnote_hashes.insert(id.clone(), *h.finalize().as_bytes());
                 self.footnotes.insert(id, node);
             }
             if t == "bibliography" && !self.has_bibliography {
@@ -1632,20 +1658,48 @@ fn cover(c: &mut Converter, cover: &Value, title: &str) {
     }
 }
 
+#[derive(Clone)]
+pub struct ChunkSourceData {
+    pub file_id: FileId,
+    pub source: String,
+    pub files: Vec<(String, Bytes)>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub math: Vec<MathSpan>,
+    pub text: Vec<TextSpan>,
+}
+
+pub struct ChunkedConverted {
+    pub main_source: String,
+    pub chunks: Vec<Arc<ChunkSourceData>>,
+    pub active_chunk_ids: FxHashSet<FileId>,
+    pub files: Vec<(String, Bytes)>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
 struct CachedChunk {
-    uses_global_context: bool,
-    global_hash: [u8; 32],
-    source: String,
-    files: Vec<(String, Bytes)>,
-    diagnostics: Vec<Diagnostic>,
-    math: Vec<MathSpan>,
-    text: Vec<TextSpan>,
+    deps: Vec<ChunkDep>,
+    data: Arc<ChunkSourceData>,
+}
+
+#[derive(Clone)]
+struct BlockCollectMeta {
+    value_hash: [u8; 32],
+    footnotes: Vec<(String, Value, [u8; 32])>,
+    first_bib_keys: Option<Vec<String>>,
+    targets: Vec<(String, &'static str)>,
+    heading_texts: Vec<(String, String)>,
+    top_level: usize,
+    media_keys: Vec<(Option<String>, Option<String>)>,
+    figure_ids: Vec<String>,
 }
 
 /// Per-session block conversion cache: unchanged top-level blocks/list runs reuse their Typst source and spans.
 #[derive(Default)]
 pub struct ConvertCache {
     chunks: FxHashMap<[u8; 32], Arc<CachedChunk>>,
+    meta_by_id: FxHashMap<String, Arc<BlockCollectMeta>>,
+    meta_numbered: usize,
+    meta_eq_numbering: bool,
 }
 
 fn hash_value(value: &Value, hasher: &mut blake3::Hasher) {
@@ -1692,89 +1746,128 @@ fn hash_value(value: &Value, hasher: &mut blake3::Hasher) {
     }
 }
 
-fn hash_chunk_resources(nodes: &[Value], resources: &Resources, hasher: &mut blake3::Hasher) {
-    let mut stack: Vec<&Value> = nodes.iter().collect();
-    while let Some(node) = stack.pop() {
-        let Some(map) = node.as_object() else { continue };
-        if let Some(kind) = map.get("type").and_then(Value::as_str) {
-            match kind {
-                "img" => {
-                    let id_key = map.get("id").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty()).map(|id| format!("ul-img:{id}"));
-                    if let Some(h) = id_key.as_deref().and_then(|k| resources.image_hashes.get(k)) {
-                        hasher.update(&[6, 1]);
-                        hasher.update(h);
-                    } else if let Some(url) = map.get("url").and_then(Value::as_str).map(str::trim)
-                        && !url.starts_with("data:")
-                    {
-                        if let Some(h) = resources.image_hashes.get(url) {
-                            hasher.update(&[6, 1]);
-                            hasher.update(h);
-                        } else {
-                            hasher.update(&[6, 0]);
-                        }
-                    }
+fn scan_block_meta(
+    node: &Value,
+    numbered_depth: usize,
+    equation_numbering: bool,
+    collecting_box: usize,
+    in_bibliography: bool,
+    meta: &mut BlockCollectMeta,
+) {
+    let t = node_type(node);
+    if !in_bibliography {
+        if t == "footnoteDefinition" {
+            let id = node.get("identifier").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+            let mut h = blake3::Hasher::new();
+            hash_value(node, &mut h);
+            meta.footnotes.push((id, node.clone(), *h.finalize().as_bytes()));
+        }
+        if t == "bibliography" && meta.first_bib_keys.is_none() {
+            let mut keys = Vec::new();
+            for e in node.get("entries").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+                if let Some(k) = e.get("key").and_then(Value::as_str) {
+                    keys.push(k.to_string());
                 }
-                "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => {
-                    if let Some(id) = map.get("id").and_then(Value::as_str).map(str::trim) {
-                        if let Some(h) = resources.figure_hashes.get(id) {
-                            hasher.update(&[7, 1]);
-                            hasher.update(h);
-                        } else {
-                            hasher.update(&[7, 0]);
-                        }
-                    }
-                }
-                _ => {}
+            }
+            meta.first_bib_keys = Some(keys);
+        }
+        if let Some(id) = str_of(node, "id") {
+            let kind = match t {
+                "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
+                "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
+                "equation" if equation_numbering => Some("equation"),
+                _ => None,
+            };
+            if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && collecting_box == 0) {
+                meta.top_level = meta.top_level.min(t[1..].parse().unwrap_or(6));
+            }
+            if let Some(k) = kind {
+                meta.targets.push((id.to_string(), k));
+            } else if t.len() == 2 && t.starts_with('h') {
+                meta.heading_texts.push((id.to_string(), plain_text(node).trim().to_string()));
             }
         }
-        if let Some(children) = map.get("children").and_then(Value::as_array) {
-            stack.extend(children.iter());
+    }
+    match t {
+        "img" => {
+            let id_key = str_of(node, "id").map(|id| format!("ul-img:{id}"));
+            let url = str_of(node, "url").filter(|u| !u.starts_with("data:")).map(String::from);
+            if id_key.is_some() || url.is_some() {
+                meta.media_keys.push((id_key, url));
+            }
+        }
+        "mermaid" | "drawing" | "barchart" | "plot" | "terminal" => {
+            if let Some(id) = str_of(node, "id") {
+                meta.figure_ids.push(id.to_string());
+            }
+        }
+        _ => {}
+    }
+    let next_box = collecting_box + usize::from(matches!(t, "table" | "callout"));
+    let next_bib = in_bibliography || t == "bibliography";
+    for child in children(node) {
+        scan_block_meta(child, numbered_depth, equation_numbering, next_box, next_bib, meta);
+    }
+}
+
+fn collect_block_meta(node: &Value, value_hash: [u8; 32], numbered_depth: usize, equation_numbering: bool) -> BlockCollectMeta {
+    let mut meta = BlockCollectMeta {
+        value_hash,
+        footnotes: Vec::new(),
+        first_bib_keys: None,
+        targets: Vec::new(),
+        heading_texts: Vec::new(),
+        top_level: 6,
+        media_keys: Vec::new(),
+        figure_ids: Vec::new(),
+    };
+    scan_block_meta(node, numbered_depth, equation_numbering, 0, false, &mut meta);
+    meta
+}
+
+fn hash_meta_resources(metas: &[Arc<BlockCollectMeta>], resources: &Resources, hasher: &mut blake3::Hasher) {
+    for meta in metas {
+        for (id_key, url) in &meta.media_keys {
+            if let Some(h) = id_key.as_deref().and_then(|k| resources.image_hashes.get(k)) {
+                hasher.update(&[6, 1]);
+                hasher.update(h);
+            } else if let Some(url) = url.as_deref() {
+                if let Some(h) = resources.image_hashes.get(url) {
+                    hasher.update(&[6, 1]);
+                    hasher.update(h);
+                } else {
+                    hasher.update(&[6, 0]);
+                }
+            }
+        }
+        for id in &meta.figure_ids {
+            if let Some(h) = resources.figure_hashes.get(id.as_str()) {
+                hasher.update(&[7, 1]);
+                hasher.update(h);
+            } else {
+                hasher.update(&[7, 0]);
+            }
         }
     }
 }
 
-fn hash_global_context(c: &Converter<'_>) -> [u8; 32] {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&[u8::from(c.has_bibliography)]);
-    hasher.update(&(c.top_level as u64).to_le_bytes());
+fn deps_valid(deps: &[ChunkDep], c: &Converter<'_>) -> bool {
+    deps.iter().all(|dep| match dep {
+        ChunkDep::Footnote { id, hash } => c.footnote_hashes.get(id).copied() == *hash,
+        ChunkDep::Target { id, kind, heading_text } => {
+            let cur_kind = c.targets.get(id.as_str()).copied();
+            let cur_heading = if cur_kind.is_none() { c.heading_text.get(id.as_str()) } else { None };
+            cur_kind == *kind && cur_heading.map(String::as_str) == heading_text.as_deref()
+        }
+        ChunkDep::Cite { key, valid } => (c.has_bibliography && c.citation_keys.contains(key)) == *valid,
+        ChunkDep::TopLevel(level) => c.top_level == *level,
+    })
+}
 
-    let mut targets: Vec<(&String, &&'static str)> = c.targets.iter().collect();
-    targets.sort_by_key(|(k, _)| *k);
-    hasher.update(&(targets.len() as u64).to_le_bytes());
-    for (k, v) in targets {
-        hasher.update(&(k.len() as u64).to_le_bytes());
-        hasher.update(k.as_bytes());
-        hasher.update(v.as_bytes());
-    }
-
-    let mut headings: Vec<(&String, &String)> = c.heading_text.iter().collect();
-    headings.sort_by_key(|(k, _)| *k);
-    hasher.update(&(headings.len() as u64).to_le_bytes());
-    for (k, v) in headings {
-        hasher.update(&(k.len() as u64).to_le_bytes());
-        hasher.update(k.as_bytes());
-        hasher.update(&(v.len() as u64).to_le_bytes());
-        hasher.update(v.as_bytes());
-    }
-
-    let mut cites: Vec<&String> = c.citation_keys.iter().collect();
-    cites.sort();
-    hasher.update(&(cites.len() as u64).to_le_bytes());
-    for k in cites {
-        hasher.update(&(k.len() as u64).to_le_bytes());
-        hasher.update(k.as_bytes());
-    }
-
-    let mut footnotes: Vec<(&String, &&Value)> = c.footnotes.iter().collect();
-    footnotes.sort_by_key(|(k, _)| *k);
-    hasher.update(&(footnotes.len() as u64).to_le_bytes());
-    for (k, v) in footnotes {
-        hasher.update(&(k.len() as u64).to_le_bytes());
-        hasher.update(k.as_bytes());
-        hash_value(v, &mut hasher);
-    }
-
-    *hasher.finalize().as_bytes()
+fn page_label_params(publishing: &Value, has_cover: bool) -> (i64, i64) {
+    let start = publishing.get("pageNumberStart").and_then(Value::as_i64).filter(|v| *v >= 1).unwrap_or(1) + if has_cover { 1 } else { 0 };
+    let offset = publishing.get("pageNumberOffset").and_then(Value::as_i64).unwrap_or(0);
+    (start, offset)
 }
 
 /// Converts a whole document (`{title, content, publishing, …}`).
@@ -1787,74 +1880,87 @@ pub fn convert_cached(document: &Value, resources: &Resources, cache: &mut Conve
     convert_inner(document, resources, Some(cache))
 }
 
-fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut ConvertCache>) -> Converted {
-    static EMPTY: Value = Value::Null;
-    let publishing = document.get("publishing").filter(|p| p.is_object()).unwrap_or(&EMPTY);
-    let empty_map = Value::Object(Map::new());
-    let publishing_ref = if publishing.is_null() { &empty_map } else { publishing };
-    let theme = Theme::resolve(publishing_ref);
-    let title = document.get("title").and_then(Value::as_str).unwrap_or("Untitled").to_string();
-    let content: &[Value] = document.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
-    let cover_value = publishing_ref.get("coverPage").filter(|c| c.get("enabled").and_then(Value::as_bool) == Some(true));
-    let equation_numbering = publishing_ref.get("equationNumbering").and_then(Value::as_bool) != Some(false);
-    let mut c = Converter {
-        theme: &theme,
-        publishing: publishing_ref,
-        resources,
-        out: String::new(),
-        files: vec![],
-        diagnostics: vec![],
-        math: vec![],
-        footnotes: FxHashMap::default(),
-        targets: FxHashMap::default(),
-        citation_keys: FxHashSet::default(),
-        heading_text: FxHashMap::default(),
-        has_bibliography: false,
-        bibliography_done: false,
-        equation_numbering,
-        used_global_context: false,
-        depth: 0,
-        in_box: 0,
-        top_level: 6,
-        collecting_box: 0,
-        current_text: None,
-        text: vec![],
-    };
-    c.out.push_str(&preamble(&theme, publishing_ref, &title, cover_value.is_some()));
-    if c.equation_numbering {
-        c.out.push_str("#set math.equation(numbering: \"(1)\", supplement: [Equation])\n");
+fn resolve_metas(
+    content: &[Value],
+    cache: &mut ConvertCache,
+    dirty_ids: Option<&FxHashSet<String>>,
+    numbered: usize,
+    equation_numbering: bool,
+) -> Vec<Arc<BlockCollectMeta>> {
+    if cache.meta_numbered != numbered || cache.meta_eq_numbering != equation_numbering {
+        cache.meta_by_id.clear();
+        cache.meta_numbered = numbered;
+        cache.meta_eq_numbering = equation_numbering;
     }
-    c.out.push('\n');
-    let numbered = publishing_ref.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering).map(|(_, d)| d).unwrap_or(0);
-    c.collect(content, numbered);
-    if let Some(cv) = cover_value {
-        cover(&mut c, cv, &title);
+    let prev_meta = std::mem::take(&mut cache.meta_by_id);
+    let mut next_meta: FxHashMap<String, Arc<BlockCollectMeta>> = FxHashMap::with_capacity_and_hasher(content.len(), Default::default());
+    let mut metas: Vec<Arc<BlockCollectMeta>> = Vec::with_capacity(content.len());
+    for node in content {
+        let id = str_of(node, "id");
+        let meta = if let Some(id) = id
+            && dirty_ids.is_some_and(|dirty| !dirty.contains(id))
+            && let Some(cached) = prev_meta.get(id)
+        {
+            Arc::clone(cached)
+        } else {
+            let mut h = blake3::Hasher::new();
+            hash_value(node, &mut h);
+            let value_hash = *h.finalize().as_bytes();
+            if let Some(id) = id
+                && let Some(cached) = prev_meta.get(id).filter(|m| m.value_hash == value_hash)
+            {
+                Arc::clone(cached)
+            } else {
+                Arc::new(collect_block_meta(node, value_hash, numbered, equation_numbering))
+            }
+        };
+        if let Some(id) = id {
+            next_meta.insert(id.to_string(), Arc::clone(&meta));
+        }
+        metas.push(meta);
     }
-    if let Some(fm) = publishing_ref.get("frontMatter") {
-        let two = publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);
-        front_matter(&mut c, fm, two);
+    cache.meta_by_id = next_meta;
+    metas
+}
+
+fn apply_metas<'a>(c: &mut Converter<'a>, metas: &'a [Arc<BlockCollectMeta>]) {
+    for meta in metas {
+        for (id, val, hash) in &meta.footnotes {
+            c.footnotes.insert(id.clone(), val);
+            c.footnote_hashes.insert(id.clone(), *hash);
+        }
+        if !c.has_bibliography
+            && let Some(keys) = &meta.first_bib_keys
+        {
+            c.has_bibliography = true;
+            for k in keys {
+                c.citation_keys.insert(k.clone());
+            }
+        }
+        c.top_level = c.top_level.min(meta.top_level);
+        for (id, kind) in &meta.targets {
+            c.targets.insert(id.clone(), *kind);
+        }
+        for (id, text) in &meta.heading_texts {
+            c.heading_text.insert(id.clone(), text.clone());
+        }
     }
+}
 
-    let Some(cache) = cache else {
-        c.blocks(content);
-        return Converted { source: c.out, files: c.files, diagnostics: c.diagnostics, math: c.math, text: c.text };
-    };
-
-    let prefix_out = std::mem::take(&mut c.out);
-    let mut files = std::mem::take(&mut c.files);
-    let mut diagnostics = std::mem::take(&mut c.diagnostics);
-
-    let mut theme_hasher = blake3::Hasher::new();
-    hash_value(publishing_ref, &mut theme_hasher);
-    let theme_hash = *theme_hasher.finalize().as_bytes();
-    let global_hash = hash_global_context(&c);
-
+fn resolve_chunks<'a>(
+    c: &mut Converter<'a>,
+    content: &'a [Value],
+    metas: &'a [Arc<BlockCollectMeta>],
+    resources: &Resources,
+    theme_hash: &[u8; 32],
+    cache: &mut ConvertCache,
+    chunked_files: bool,
+) -> Vec<Arc<ChunkSourceData>> {
     let prev_chunks = std::mem::take(&mut cache.chunks);
     let mut next_chunks: FxHashMap<[u8; 32], Arc<CachedChunk>> = FxHashMap::with_capacity_and_hasher(content.len(), Default::default());
-    let mut resolved_chunks: Vec<Arc<CachedChunk>> = Vec::with_capacity(content.len());
-    let mut total_source_len = prefix_out.len();
-    let mut total_math = 0usize;
-    let mut total_text = 0usize;
+    let mut resolved: Vec<Arc<ChunkSourceData>> = Vec::with_capacity(content.len());
+    let mut used_chunk_names: FxHashSet<String> = FxHashSet::with_capacity_and_hasher(content.len(), Default::default());
+    let main_id = file_id("/main.typ");
 
     let mut i = 0;
     let mut seen_bib = false;
@@ -1871,6 +1977,7 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
             (start, i, false)
         };
         let slice = &content[start..end];
+        let meta_slice = &metas[start..end];
         let contains_bib = !is_list && node_type(&slice[0]) == "bibliography";
         let bib_state = if contains_bib {
             let prior = seen_bib;
@@ -1880,16 +1987,29 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
             2
         };
 
+        let chunk_file_id = if chunked_files {
+            let name = str_of(&slice[0], "id")
+                .map(label_name)
+                .filter(|name| used_chunk_names.insert(name.clone()))
+                .unwrap_or_else(|| format!("s-{start}"));
+            file_id(&format!("/c/{name}.typ"))
+        } else {
+            main_id
+        };
+
         let mut kh = blake3::Hasher::new();
-        kh.update(&theme_hash);
-        kh.update(&[u8::from(is_list), bib_state]);
-        for node in slice {
-            hash_value(node, &mut kh);
+        kh.update(theme_hash);
+        kh.update(&[u8::from(is_list), bib_state, u8::from(chunked_files)]);
+        if chunked_files {
+            kh.update(chunk_file_id.vpath().get_with_slash().as_bytes());
         }
-        hash_chunk_resources(slice, resources, &mut kh);
+        for meta in meta_slice {
+            kh.update(&meta.value_hash);
+        }
+        hash_meta_resources(meta_slice, resources, &mut kh);
         let key = *kh.finalize().as_bytes();
 
-        let chunk = if let Some(cached) = prev_chunks.get(&key).filter(|ch| !ch.uses_global_context || ch.global_hash == global_hash) {
+        let chunk = if let Some(cached) = prev_chunks.get(&key).filter(|ch| deps_valid(&ch.deps, c)) {
             Arc::clone(cached)
         } else {
             c.out.clear();
@@ -1897,7 +2017,8 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
             c.diagnostics.clear();
             c.math.clear();
             c.text.clear();
-            c.used_global_context = false;
+            c.chunk_deps.clear();
+            c.current_file_id = chunk_file_id;
             c.bibliography_done = bib_state == 1;
             if is_list {
                 c.list(slice);
@@ -1905,23 +2026,137 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
                 c.block(&slice[0]);
             }
             Arc::new(CachedChunk {
-                uses_global_context: c.used_global_context,
-                global_hash,
-                source: std::mem::take(&mut c.out),
-                files: std::mem::take(&mut c.files),
-                diagnostics: std::mem::take(&mut c.diagnostics),
-                math: std::mem::take(&mut c.math),
-                text: std::mem::take(&mut c.text),
+                deps: std::mem::take(&mut c.chunk_deps),
+                data: Arc::new(ChunkSourceData {
+                    file_id: chunk_file_id,
+                    source: std::mem::take(&mut c.out),
+                    files: std::mem::take(&mut c.files),
+                    diagnostics: std::mem::take(&mut c.diagnostics),
+                    math: std::mem::take(&mut c.math),
+                    text: std::mem::take(&mut c.text),
+                }),
             })
         };
-        total_source_len += chunk.source.len();
-        total_math += chunk.math.len();
-        total_text += chunk.text.len();
-        next_chunks.insert(key, Arc::clone(&chunk));
-        resolved_chunks.push(chunk);
+        resolved.push(Arc::clone(&chunk.data));
+        next_chunks.insert(key, chunk);
     }
 
     cache.chunks = next_chunks;
+    resolved
+}
+
+struct DocumentContext<'a> {
+    theme: Theme,
+    publishing_ref: &'a Value,
+    title: String,
+    content: &'a [Value],
+    cover_value: Option<&'a Value>,
+    equation_numbering: bool,
+    numbered: usize,
+    page_label_start: i64,
+    page_label_offset: i64,
+}
+
+fn prepare_context<'a>(document: &'a Value, empty_map: &'a Value) -> DocumentContext<'a> {
+    static EMPTY: Value = Value::Null;
+    let publishing = document.get("publishing").filter(|p| p.is_object()).unwrap_or(&EMPTY);
+    let publishing_ref = if publishing.is_null() { empty_map } else { publishing };
+    let theme = Theme::resolve(publishing_ref);
+    let title = document.get("title").and_then(Value::as_str).unwrap_or("Untitled").to_string();
+    let content: &[Value] = document.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let cover_value = publishing_ref.get("coverPage").filter(|c| c.get("enabled").and_then(Value::as_bool) == Some(true));
+    let equation_numbering = publishing_ref.get("equationNumbering").and_then(Value::as_bool) != Some(false);
+    let numbered = publishing_ref.get("headingNumbering").and_then(Value::as_str).and_then(heading_numbering).map(|(_, d)| d).unwrap_or(0);
+    let (page_label_start, page_label_offset) = page_label_params(publishing_ref, cover_value.is_some());
+    DocumentContext {
+        theme,
+        publishing_ref,
+        title,
+        content,
+        cover_value,
+        equation_numbering,
+        numbered,
+        page_label_start,
+        page_label_offset,
+    }
+}
+
+fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, main_id: FileId) -> Converter<'a> {
+    let mut c = Converter {
+        theme: &ctx.theme,
+        publishing: ctx.publishing_ref,
+        resources,
+        out: String::new(),
+        files: vec![],
+        diagnostics: vec![],
+        math: vec![],
+        footnotes: FxHashMap::default(),
+        footnote_hashes: FxHashMap::default(),
+        targets: FxHashMap::default(),
+        citation_keys: FxHashSet::default(),
+        heading_text: FxHashMap::default(),
+        has_bibliography: false,
+        bibliography_done: false,
+        equation_numbering: ctx.equation_numbering,
+        page_label_start: ctx.page_label_start,
+        page_label_offset: ctx.page_label_offset,
+        chunk_deps: vec![],
+        current_file_id: main_id,
+        depth: 0,
+        in_box: 0,
+        top_level: 6,
+        collecting_box: 0,
+        current_text: None,
+        text: vec![],
+    };
+    c.out.push_str(&preamble(&ctx.theme, ctx.publishing_ref, &ctx.title, ctx.cover_value.is_some()));
+    if c.equation_numbering {
+        c.out.push_str("#set math.equation(numbering: \"(1)\", supplement: [Equation])\n");
+    }
+    c.out.push('\n');
+    c
+}
+
+fn emit_cover_and_front_matter(c: &mut Converter<'_>, ctx: &DocumentContext<'_>) {
+    if let Some(cv) = ctx.cover_value {
+        cover(c, cv, &ctx.title);
+    }
+    if let Some(fm) = ctx.publishing_ref.get("frontMatter") {
+        let two = ctx.publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);
+        front_matter(c, fm, two);
+    }
+}
+
+fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut ConvertCache>) -> Converted {
+    let empty_map = Value::Object(Map::new());
+    let ctx = prepare_context(document, &empty_map);
+    let main_id = file_id("/main.typ");
+
+    let Some(cache) = cache else {
+        let mut c = new_converter(&ctx, resources, main_id);
+        c.collect(ctx.content, ctx.numbered);
+        emit_cover_and_front_matter(&mut c, &ctx);
+        c.blocks(ctx.content);
+        return Converted { source: c.out, files: c.files, diagnostics: c.diagnostics, math: c.math, text: c.text };
+    };
+
+    let metas = resolve_metas(ctx.content, cache, None, ctx.numbered, ctx.equation_numbering);
+    let mut c = new_converter(&ctx, resources, main_id);
+    apply_metas(&mut c, &metas);
+    emit_cover_and_front_matter(&mut c, &ctx);
+
+    let prefix_out = std::mem::take(&mut c.out);
+    let mut files = std::mem::take(&mut c.files);
+    let mut diagnostics = std::mem::take(&mut c.diagnostics);
+
+    let mut theme_hasher = blake3::Hasher::new();
+    hash_value(ctx.publishing_ref, &mut theme_hasher);
+    let theme_hash = *theme_hasher.finalize().as_bytes();
+
+    let resolved_chunks = resolve_chunks(&mut c, ctx.content, &metas, resources, &theme_hash, cache, false);
+    let total_source_len: usize = prefix_out.len() + resolved_chunks.iter().map(|ch| ch.source.len()).sum::<usize>();
+    let total_math: usize = resolved_chunks.iter().map(|ch| ch.math.len()).sum();
+    let total_text: usize = resolved_chunks.iter().map(|ch| ch.text.len()).sum();
 
     let mut source = String::with_capacity(total_source_len);
     source.push_str(&prefix_out);
@@ -1942,6 +2177,7 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
         }
         for m in &chunk.math {
             math.push(MathSpan {
+                file_id: main_id,
                 range: m.range.start + base..m.range.end + base,
                 tex: m.tex.clone(),
                 block: m.block,
@@ -1950,6 +2186,7 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
         }
         for t in &chunk.text {
             text.push(TextSpan {
+                file_id: main_id,
                 range: t.range.start + base..t.range.end + base,
                 block: t.block.clone(),
                 offset: t.offset,
@@ -1959,6 +2196,62 @@ fn convert_inner(document: &Value, resources: &Resources, cache: Option<&mut Con
     }
 
     Converted { source, files, diagnostics, math, text }
+}
+
+/// Converts a document into independent virtual chunk files referenced from `/main.typ` via `#include`,
+/// so Typst's `comemo` eval cache hits in O(1) for unchanged blocks and keystrokes skip unchanged AST nodes.
+pub fn convert_chunked(
+    document: &Value,
+    resources: &Resources,
+    cache: &mut ConvertCache,
+    dirty_ids: Option<&FxHashSet<String>>,
+) -> ChunkedConverted {
+    let empty_map = Value::Object(Map::new());
+    let ctx = prepare_context(document, &empty_map);
+    let main_id = file_id("/main.typ");
+
+    let metas = resolve_metas(ctx.content, cache, dirty_ids, ctx.numbered, ctx.equation_numbering);
+    let mut c = new_converter(&ctx, resources, main_id);
+    apply_metas(&mut c, &metas);
+    emit_cover_and_front_matter(&mut c, &ctx);
+
+    let mut main_source = std::mem::take(&mut c.out);
+    let mut files = std::mem::take(&mut c.files);
+    let mut diagnostics = std::mem::take(&mut c.diagnostics);
+
+    let mut theme_hasher = blake3::Hasher::new();
+    hash_value(ctx.publishing_ref, &mut theme_hasher);
+    let theme_hash = *theme_hasher.finalize().as_bytes();
+
+    let chunks = resolve_chunks(&mut c, ctx.content, &metas, resources, &theme_hash, cache, true);
+    let mut active_chunk_ids: FxHashSet<FileId> = FxHashSet::with_capacity_and_hasher(chunks.len(), Default::default());
+    let mut seen_files: FxHashSet<String> = files.iter().map(|(p, _)| p.clone()).collect();
+
+    main_source.reserve(chunks.len() * 32 + 8);
+    main_source.push_str("#{\n");
+    for chunk in &chunks {
+        if !chunk.source.is_empty() {
+            active_chunk_ids.insert(chunk.file_id);
+            writeln!(main_source, "include {}", lit(chunk.file_id.vpath().get_with_slash())).ok();
+        }
+        for (path, bytes) in &chunk.files {
+            if seen_files.insert(path.clone()) {
+                files.push((path.clone(), bytes.clone()));
+            }
+        }
+        if !chunk.diagnostics.is_empty() {
+            diagnostics.extend(chunk.diagnostics.iter().cloned());
+        }
+    }
+    main_source.push_str("}\n");
+
+    ChunkedConverted {
+        main_source,
+        chunks,
+        active_chunk_ids,
+        files,
+        diagnostics,
+    }
 }
 
 #[cfg(test)]
