@@ -26,6 +26,10 @@ export interface EditorSaveResult {
 
 export interface DesktopApp {
   version: number
+  /** The app's release number, e.g. "0.4.0" (the Tauri app). */
+  appVersion?: string
+  /** Closes the window the page is in (the Tauri app). */
+  closeWindow?(): Promise<void>
   platform?: string
   titlebar?: { height: number, inset: number } | null
   /** Lays the document out with the app's Typst engine and saves the PDF with a Save panel; false when cancelled (the Tauri app). */
@@ -50,6 +54,9 @@ export interface DesktopApp {
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
     checkpoint(path: string, label: string): Promise<void>
+    /** The Agent panel's saved conversations for the file (null when there are none). */
+    chats(path: string): Promise<unknown | null>
+    saveChats(path: string, chats: unknown): Promise<void>
     /** Stores an image beside the document (`<name>.assets/`); returns its relative url. */
     upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */

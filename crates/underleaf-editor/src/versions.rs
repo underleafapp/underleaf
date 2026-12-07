@@ -26,14 +26,18 @@ fn editor_version(entry: &Entry) -> Value {
     if let Some(name) = &entry.author.name {
         actor["name"] = json!(name);
     }
-    json!({
+    let mut out = json!({
         "version": entry.version,
         "createdAt": created,
         "actor": actor,
         "summary": entry.label.clone().unwrap_or_else(|| entry.summary.clone()),
         "fromVersion": entry.version,
         "versionCount": 1,
-    })
+    });
+    if let Some(label) = &entry.label {
+        out["label"] = json!(label);
+    }
+    out
 }
 
 impl Editor {
@@ -73,5 +77,16 @@ impl Editor {
         )
         .map_err(storage)?;
         Ok(())
+    }
+
+    /// The Agent panel's saved conversations for the document, if any.
+    pub fn chats(&self, path: &str) -> Result<Option<Value>, AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        Ok(underleaf_store::chats::read_chats(&file))
+    }
+
+    pub fn save_chats(&self, path: &str, chats: &Value) -> Result<(), AgentError> {
+        let file = self.repository().resolve(path, false)?;
+        underleaf_store::chats::write_chats(&file, chats).map_err(storage)
     }
 }

@@ -45,7 +45,7 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
           {/* The nib writes a little stroke now and then, so the empty panel looks ready to work. */}
           <PenNibIcon className="size-5 origin-bottom-left animate-[nib-write_4.5s_ease-in-out_1.2s_infinite]" />
         </div>
-        <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:60ms]">
+        <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:30ms]">
           <h3 className="font-title text-lg leading-snug text-foreground">{hasSelection ? 'What should change here?' : 'What should we work on?'}</h3>
           <p className="mx-auto max-w-64 text-ui leading-relaxed text-muted-foreground">
             {firstRun
@@ -60,7 +60,7 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
             key={text}
             type="button"
             onClick={() => onPick(text)}
-            style={{ animationDelay: `${120 + index * 55}ms` }}
+            style={{ animationDelay: `${60 + index * 30}ms` }}
             className={cn(
               'group/idea flex animate-fade-in-up items-center gap-2.5 px-3 py-2 text-left text-ui text-foreground/85 opacity-0 transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover active:bg-fill-pressed',
               index > 0 && 'border-t border-line',
@@ -72,7 +72,7 @@ export function AgentWelcome({ hasSelection, onPick }: { hasSelection: boolean; 
           </button>
         ))}
       </div>
-      <p className="animate-fade-in text-center text-2xs text-ink-faint opacity-0 [animation-delay:400ms]">Enter to send · Shift+Enter for a new line</p>
+      <p className="animate-fade-in text-center text-2xs text-ink-faint opacity-0 [animation-delay:200ms]">Enter to send · Shift+Enter for a new line</p>
     </div>
   );
 }

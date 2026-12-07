@@ -22,6 +22,8 @@ pub struct Agents {
     /// One run per file; one setup per agent.
     runs: Mutex<HashMap<String, Cancel>>,
     setups: Mutex<HashMap<String, Cancel>>,
+    /// The last answer of `agents_list`, with when it was made.
+    listed: Mutex<Option<(std::time::Instant, Value)>>,
 }
 
 impl Agents {
@@ -57,11 +59,47 @@ fn file_of(session: &str) -> Result<PathBuf, String> {
     session.strip_prefix("file:").map(PathBuf::from).ok_or_else(|| "The document is not open.".to_string())
 }
 
+const LIST_FRESH: std::time::Duration = std::time::Duration::from_secs(20);
+
+impl Agents {
+    fn refresh_list(&self) -> Value {
+        let list = json!({ "enabled": true, "agents": self.shared().list() });
+        *self.listed.lock().unwrap() = Some((std::time::Instant::now(), list.clone()));
+        list
+    }
+
+    /// Finds the agents ahead of the first request: the login shell's PATH and each agent's sign-in
+    /// take seconds, and the Agent tab should not wait for them.
+    pub fn warm_up(app: &tauri::AppHandle) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if let Some(agents) = tauri::Manager::try_state::<Agents>(&app) {
+                agents.refresh_list();
+            }
+        });
+    }
+}
+
+/// The agents on this computer. Answers from the last look at once and, when it is older than a few
+/// seconds, looks again behind the answer so the next one is current.
 #[tauri::command]
-pub async fn agents_list(agents: State<'_, Agents>) -> Result<Value, String> {
-    let host = agents.shared();
-    let list = tauri::async_runtime::spawn_blocking(move || host.list()).await.map_err(|e| e.to_string())?;
-    Ok(json!({ "enabled": true, "agents": list }))
+pub async fn agents_list(agents: State<'_, Agents>, app: tauri::AppHandle) -> Result<Value, String> {
+    let cached = agents.listed.lock().unwrap().clone();
+    if let Some((at, list)) = cached {
+        if at.elapsed() > LIST_FRESH {
+            std::thread::spawn(move || {
+                if let Some(agents) = tauri::Manager::try_state::<Agents>(&app) {
+                    agents.refresh_list();
+                }
+            });
+        }
+        return Ok(list);
+    }
+    // Not looked at yet: wait for the look already under way, or make it.
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || tauri::Manager::try_state::<Agents>(&handle).map(|a| a.refresh_list()).unwrap_or(Value::Null))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[derive(Deserialize)]
@@ -141,6 +179,7 @@ pub async fn agents_setup(agents: State<'_, Agents>, agent: String, login: bool,
     })
     .await;
     agents.setups.lock().unwrap().remove(&agent);
+    *agents.listed.lock().unwrap() = None;
     outcome.map_err(|e| e.to_string())
 }
 

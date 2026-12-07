@@ -154,7 +154,7 @@ pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, f
                 json!({ "kind": "local", "path": file }).to_string(),
                 "Read and change it only with the Underleaf MCP tools (read it with document_read, format \"compact\", before changing it). Work on this document unless the person names another one, and do not create other files.".to_string(),
                 "Each write shows up in the person's editor straight away, so do not hand out editor or preview links and do not run `underleaf open` or `underleaf preview`.".to_string(),
-                "Reply briefly: say what you changed, or answer the question.".to_string(),
+                "Reply in two to five short sentences of plain language, as you would to a colleague: say what you changed, section by section, or answer the question. Name sections by their headings and the document by its title. Never mention block or figure ids (#fig-…), file names or paths, tool names, diagnostics or other internal fields, raw LaTeX or Markdown syntax, or JSON.".to_string(),
             ]
             .join("\n"),
         );

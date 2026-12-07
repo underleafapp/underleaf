@@ -76,7 +76,7 @@ function CommandMenuProvider({ children, initialOpen = false }: { children: Reac
 
   React.useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && e.shiftKey) {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey) {
         e.preventDefault()
         setOpen((currentOpen) => !currentOpen)
       }

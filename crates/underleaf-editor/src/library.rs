@@ -23,6 +23,31 @@ const MAX_PREVIEW_BLOCKS: usize = 8;
 
 static TEMPLATES: LazyLock<Vec<Value>> = LazyLock::new(|| serde_json::from_str(include_str!("../assets/local-templates.json")).expect("bundled templates are valid JSON"));
 
+/// The marketplace catalog as of this build (`scripts/build-template-catalog.ts`), used until the app
+/// has downloaded a newer one from the website and whenever it is offline.
+pub static MARKETPLACE_SEED: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../../public/templates/catalog.json")).expect("the bundled template catalog is valid JSON"));
+
+/// The category bundled starter templates are listed under.
+const STARTERS: &str = "Starters";
+
+/// The usable templates in a marketplace catalog (`{version, templates: [...]}`): each needs an id of
+/// lowercase words and hyphens, a name and a body, and may not reuse a starter template's id.
+pub fn marketplace_templates(catalog: &Value) -> Vec<Value> {
+    let Some(list) = catalog.get("templates").and_then(Value::as_array) else { return vec![] };
+    let valid_id = |id: &str| !id.is_empty() && id.len() <= 64 && id.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
+    let mut seen: Vec<&str> = TEMPLATES.iter().filter_map(|t| t["id"].as_str()).collect();
+    let mut out = vec![];
+    for template in list {
+        let (Some(id), Some(_), Some(_)) = (template["id"].as_str(), template["name"].as_str(), template["markdown"].as_str()) else { continue };
+        if !valid_id(id) || seen.contains(&id) || !(template["publishing"].is_null() || template["publishing"].is_object()) {
+            continue;
+        }
+        seen.push(id);
+        out.push(template.clone());
+    }
+    out
+}
+
 pub type Result<T> = std::result::Result<T, String>;
 
 fn text(e: StoreError) -> String {
@@ -67,15 +92,27 @@ impl Library {
         Ok(json!({ "blocks": read_preview(&self.file(path)?) }))
     }
 
+    /// Every template, with the marketplace catalog this build bundles.
     pub fn templates(&self) -> Value {
-        let list: Vec<Value> = TEMPLATES
-            .iter()
-            .map(|template| {
+        self.templates_with(&MARKETPLACE_SEED)
+    }
+
+    /// Every template the Open screen offers: the bundled starters, then the marketplace catalog's,
+    /// each with its category, where it comes from and the first blocks of what it makes.
+    pub fn templates_with(&self, catalog: &Value) -> Value {
+        let starters = TEMPLATES.iter().map(|t| (t, "bundled"));
+        let market = marketplace_templates(catalog);
+        let list: Vec<Value> = starters
+            .chain(market.iter().map(|t| (t, "marketplace")))
+            .map(|(template, source)| {
                 let parsed = parse_underleaf_markdown(template["markdown"].as_str().unwrap_or_default(), &ParseContext::default());
-                let mut blocks: Vec<Value> = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str).map(|t| vec![json!({ "kind": "heading", "text": t })]).unwrap_or_default();
+                let front_title = parsed.front_matter.as_ref().and_then(|f| f.get("title")).and_then(Value::as_str);
+                let cover_title = template["publishing"]["coverPage"]["enabled"].as_bool().filter(|on| *on).and(template["name"].as_str());
+                let mut blocks: Vec<Value> = front_title.or(cover_title).map(|t| vec![json!({ "kind": "heading", "text": t })]).unwrap_or_default();
                 blocks.extend(parsed.content.iter().filter_map(preview_block).filter_map(|b| serde_json::to_value(b).ok()));
                 blocks.truncate(MAX_PREVIEW_BLOCKS);
-                json!({ "id": template["id"], "name": template["name"], "description": template["description"], "blocks": blocks })
+                let category = template["category"].as_str().unwrap_or(STARTERS);
+                json!({ "id": template["id"], "name": template["name"], "description": template["description"], "category": category, "source": source, "blocks": blocks })
             })
             .collect();
         json!({ "templates": list })
@@ -83,10 +120,16 @@ impl Library {
 
     /// A new document, blank or from a starter template; returns its relative path.
     pub fn create(&self, title: &str, template: Option<&str>) -> Result<String> {
+        self.create_with(title, template, &MARKETPLACE_SEED)
+    }
+
+    /// As `create`, looking the template up among the starters and then in a marketplace catalog.
+    pub fn create_with(&self, title: &str, template: Option<&str>, catalog: &Value) -> Result<String> {
         let Some(id) = template else {
             return Ok(self.relative(&create_document(&self.root, title).map_err(text)?));
         };
-        let template = TEMPLATES.iter().find(|t| t["id"] == id).ok_or("That template does not exist.")?;
+        let market = marketplace_templates(catalog);
+        let template = TEMPLATES.iter().chain(market.iter()).find(|t| t["id"] == id).ok_or("That template does not exist.")?;
         let parsed = parse_underleaf_markdown(template["markdown"].as_str().unwrap_or_default(), &ParseContext::default());
         let person = title.trim();
         let name = template["name"].as_str().unwrap_or("Untitled");
@@ -99,6 +142,12 @@ impl Library {
                 front.insert("title".into(), json!(person));
             }
             publishing.insert("frontMatter".into(), Value::Object(front));
+        }
+        // `cover:` in the front matter fills in the cover page the template's settings start.
+        if let Some(cover) = &parsed.cover {
+            let mut merged = publishing.get("coverPage").and_then(Value::as_object).cloned().unwrap_or_default();
+            merged.extend(cover.clone());
+            publishing.insert("coverPage".into(), Value::Object(merged));
         }
         document.content = parsed.content;
         document.publishing = publishing;

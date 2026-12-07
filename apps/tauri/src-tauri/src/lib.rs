@@ -6,6 +6,7 @@ mod agents;
 mod documents;
 mod editor;
 mod locations;
+mod marketplace;
 mod pages;
 mod library;
 mod mcp;
@@ -89,7 +90,7 @@ fn background(theme: Theme) -> tauri::window::Color {
 
 /// What the page sees of the app (src/lib/desktop-app.ts reads it).
 /// `printDocument` saves a PDF made by the Typst engine (print.rs).
-fn bridge_script() -> String {
+fn bridge_script(app_version: &str) -> String {
     let platform = match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",
@@ -117,6 +118,7 @@ fn bridge_script() -> String {
   const listeners = new Set()
   window.__UNDERLEAF_APP__ = {{
     version: 3,
+    appVersion: "{app_version}",
     shell: "tauri",
     platform: "{platform}",
     titlebar: {titlebar},
@@ -125,6 +127,7 @@ fn bridge_script() -> String {
     openSettings: (section) => invoke("open_settings", {{ section }}),
     setWindowLook: (material, theme) => invoke("set_window_look", {{ material, theme }}),
     restartToUpdate: () => invoke("restart_to_update"),
+    closeWindow: () => invoke("close_window"),
     printDocument: (request) => invoke("print_document", {{ request }}),
     pdfSizes: (request) => invoke("pdf_sizes", {{ request }}),
     typst: {{
@@ -142,6 +145,8 @@ fn bridge_script() -> String {
       versions: (path, before, limit) => invoke("editor_versions", {{ path, before, limit }}),
       version: (path, version) => invoke("editor_version", {{ path, version }}),
       checkpoint: (path, label) => invoke("editor_checkpoint", {{ path, label }}),
+      chats: (path) => invoke("editor_chats", {{ path }}),
+      saveChats: (path, chats) => invoke("editor_save_chats", {{ path, chats }}),
       upload: (path, key, contentType, bytes) => invoke("editor_upload", bytes, {{ headers: {{ path: encodeURIComponent(path), key, "x-content-type": contentType }} }}),
       onChanged: (listener) => {{
         const handler = window.__TAURI_INTERNALS__.transformCallback((event) => listener(event.payload))
@@ -269,6 +274,7 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
     let address = format!("{}/settings{}", base.trim_end_matches('/'), section.map(|s| format!("?section={s}")).unwrap_or_default());
     if let Some(w) = app.get_webview_window(SETTINGS_WINDOW) {
         let _ = w.unminimize();
+        let _ = w.show();
         let _ = w.set_focus();
         if address.contains("section=") {
             let target = serde_json::to_string(&address).unwrap_or_default();
@@ -280,19 +286,45 @@ fn show_settings(app: &AppHandle, section: Option<String>) {
     let app = app.clone();
     // Windows are made off the menu's thread so the event loop is never waited on.
     std::thread::spawn(move || {
-        let built = window_builder(&app, SETTINGS_WINDOW, WebviewUrl::External(url))
-            .title("Settings")
-            .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
-            .resizable(false)
-            .maximizable(false)
-            .center()
-            .build();
-        if let Ok(w) = built {
-            paint_window(&app, &w);
+        if let Some(w) = build_settings(&app, url) {
             let _ = w.show();
             let _ = w.set_focus();
         }
     });
+}
+
+fn build_settings(app: &AppHandle, url: url::Url) -> Option<WebviewWindow> {
+    let built = window_builder(app, SETTINGS_WINDOW, WebviewUrl::External(url))
+        .title("Settings")
+        .inner_size(SETTINGS_SIZE.0, SETTINGS_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .center()
+        .build()
+        .ok()?;
+    paint_window(app, &built);
+    Some(built)
+}
+
+/// Makes the Settings window, hidden, once the first window is up, so that opening it later is only a
+/// `show`. Closing it hides it again (see `RunEvent`), keeping its page loaded.
+fn prewarm_settings(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if app.get_webview_window(SETTINGS_WINDOW).is_some() {
+            return;
+        }
+        if let Ok(url) = format!("{}/settings", pages::base_url()).parse() {
+            let _ = build_settings(&app, url);
+        }
+    });
+}
+
+/// Closes the window that asked (Escape in Settings).
+#[tauri::command]
+fn close_window(window: tauri::WebviewWindow) {
+    let _ = window.close();
 }
 
 #[tauri::command]
@@ -543,7 +575,7 @@ fn window_builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> Webvi
         .title("Underleaf")
         .visible(false)
         .disable_drag_drop_handler()
-        .initialization_script(bridge_script())
+        .initialization_script(bridge_script(&app.package_info().version.to_string()))
         .on_navigation(move |url| {
             if is_local(url) {
                 return true;
@@ -682,7 +714,7 @@ pub fn run() {
         .manage(editor::Sessions::default())
         .manage(agents::Agents::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
@@ -693,9 +725,23 @@ pub fn run() {
                 menu::RELOAD => eval(app, "location.reload()"),
                 menu::SETTINGS => show_settings(app, None),
                 menu::SAVE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.save')"),
-                menu::EXPORT_PDF => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
+                menu::CLOSE_WINDOW => {
+                    if let Some(w) = focused_window(app) {
+                        let _ = w.close();
+                    }
+                }
+                menu::QUIT => app.exit(0),
+                menu::ZOOM_IN => eval(app, "window.underleafZoom && window.underleafZoom.step(1)"),
+                menu::ZOOM_OUT => eval(app, "window.underleafZoom && window.underleafZoom.step(-1)"),
+                menu::ZOOM_FIT => eval(app, "window.underleafZoom && window.underleafZoom.fit()"),
+                menu::EXPORT_PDF | menu::PRINT => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.export-pdf')"),
                 menu::VERSION_HISTORY => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.version-history')"),
                 menu::TOGGLE_PANEL => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.toggle-page-settings')"),
+                menu::TOUR => eval(app, "window.dispatchEvent(new Event('underleaf:take-tour'))"),
+                menu::FIND => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find')"),
+                menu::FIND_REPLACE => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-replace')"),
+                menu::FIND_NEXT => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-next')"),
+                menu::FIND_PREVIOUS => eval(app, "window.underleafEditor && window.underleafEditor.run('editor.find-previous')"),
                 menu::SEARCH => eval(app, "window.dispatchEvent(new Event('underleaf:command-menu-open'))"),
                 id if id.starts_with(menu::MARK_PREFIX) => {
                     let mark = serde_json::to_string(&id[menu::MARK_PREFIX.len()..]).unwrap_or_default();
@@ -719,6 +765,8 @@ pub fn run() {
             std::thread::spawn(|| {
                 print::fonts();
             });
+            agents::Agents::warm_up(&handle);
+            prewarm_settings(&handle);
             start_update_timer(handle);
             Ok(())
         })
@@ -760,10 +808,23 @@ pub fn run() {
                 }
             }
         }
+        // Settings is kept loaded and hidden, so opening it again is instant.
+        RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, label, .. } if label == SETTINGS_WINDOW => {
+            api.prevent_close();
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.hide();
+            }
+        }
         RunEvent::WindowEvent { event: WindowEvent::Destroyed, label, .. } => {
-            let mut s = state(app);
-            s.editors.retain(|(open, _)| *open != label);
-            s.fullscreen.remove(&label);
+            {
+                let mut s = state(app);
+                s.editors.retain(|(open, _)| *open != label);
+                s.fullscreen.remove(&label);
+            }
+            // Where closing the last window quits, the hidden Settings window must not keep the app alive.
+            if !cfg!(target_os = "macos") && label != SETTINGS_WINDOW && app.webview_windows().keys().all(|l| l == SETTINGS_WINDOW) {
+                app.exit(0);
+            }
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {

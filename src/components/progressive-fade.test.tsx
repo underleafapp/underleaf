@@ -23,3 +23,14 @@ describe('ProgressiveFade on a translucent window', () => {
     expect(css).toMatch(/html\.mac-app\.window-translucent \.desk-fade\s*\{\s*background-image:\s*none/);
   });
 });
+
+describe('ProgressiveFade edges', () => {
+  it('draws a bottom fade that grows toward the bottom edge and keeps the variable-based color', () => {
+    const { container } = render(<ProgressiveFade edge="bottom" size={40} solid={6} />);
+    const fade = container.querySelector('[data-desk-fade]') as HTMLElement;
+    expect(fade.style.backgroundImage).toBe('');
+    expect(fade.style.getPropertyValue('--desk-fade-image')).toContain('to top');
+    expect(fade.style.getPropertyValue('--desk-fade-image')).toContain('6px');
+    expect((container.firstChild as HTMLElement).className).toContain('bottom-0');
+  });
+});

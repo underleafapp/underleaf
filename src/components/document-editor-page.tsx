@@ -13,6 +13,7 @@ import { DocumentEditorHeader } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
+import { FindBar } from '@/features/find/find-bar';
 import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
@@ -142,6 +143,19 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
+  // The panel is built once, while the editor is idle, and only shown and hidden after: opening it
+  // is then a paint, not a mount of five tabs in the frame that should be sliding.
+  const [pagePanelBuilt, setPagePanelBuilt] = useState(false);
+  useEffect(() => {
+    if (pagePanelDocked || !pagePanelFits || isReadOnly) return;
+    const build = () => setPagePanelBuilt(true);
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(build, { timeout: 2500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = globalThis.setTimeout(build, 1200);
+    return () => globalThis.clearTimeout(id);
+  }, [pagePanelDocked, pagePanelFits, isReadOnly]);
   // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
   // It and the page panel can both stay docked: the page moves over to clear them.
   const outlineOpen = useOutlineRailFits();
@@ -202,6 +216,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
                 onOpenExportDialog={() => setExportOpen(true)}
                 onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                versionHistoryOpen={versionHistoryOpen}
                 inBrowser={inBrowser}
                 pageSettingsOpen={pagePanelOpen && !isReadOnly}
                 onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
@@ -227,16 +242,17 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
                   )}
+                  <FindBar />
                   <EditorDock placement={pagePlacement} />
                 </div>
                 {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}
-                {pagePanelDocked && (
+                {(pagePanelDocked || (pagePanelBuilt && pagePanelFits && !isReadOnly)) && (
                   <PageSettingsPanel
                     tab={panelTab}
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
-                    className="shrink-0 bg-desk print:hidden"
+                    className={cn('shrink-0 bg-desk print:hidden', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
                     style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
                 )}

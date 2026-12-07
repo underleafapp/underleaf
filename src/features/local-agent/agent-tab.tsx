@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowUpIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowUpIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
 import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
@@ -14,11 +14,13 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
+import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
 import { listLocalAgents } from './local-agent-client';
 import { useLocalAgentStore, type QueuedMessage } from './local-agent-store';
+import { currentChat } from './local-agent-store';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -56,6 +58,9 @@ function useSelectionPreview(): string | undefined {
   return textPreview;
 }
 
+/** The last list of agents, so reopening the tab shows it at once while the list is asked for again. */
+let lastAgents: LocalAgentInfo[] | undefined;
+
 /**
  * Ask Claude or Codex, installed on this computer, to work on the open
  * file. The agent edits through Underleaf's own tools, so its changes land on
@@ -64,8 +69,10 @@ function useSelectionPreview(): string | undefined {
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, models, efforts, turns, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue } = useLocalAgentStore();
-  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
+  const { agent, models, efforts, turns, chats, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue, openSession, openChat, deleteChat } = useLocalAgentStore();
+  const state = useLocalAgentStore();
+  const openChatRow = currentChat(state);
+  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>(lastAgents);
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
@@ -76,12 +83,13 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     listLocalAgents(controller.signal).then(
-      (result) => { setEnabled(result.enabled); setAgents(result.agents); },
+      (result) => { setEnabled(result.enabled); lastAgents = result.agents; setAgents(result.agents); },
       () => { if (!controller.signal.aborted) { setEnabled(false); setAgents([]); } },
     );
     return () => controller.abort();
   }, []);
 
+  useEffect(() => { void openSession(liveSessionId); }, [liveSessionId, openSession]);
   useEffect(() => { if (focusRequest > 0) composerRef.current?.focus(); }, [focusRequest]);
   useEffect(() => { setIncludeSelection(true); }, [selectionPreview]);
 
@@ -136,7 +144,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {noneInstalled
               ? <AgentSetup />
-              : agents && <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
+              : <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
           </div>
         ) : (
           <MessageScrollerProvider autoScroll>
@@ -161,7 +169,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
       <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
         {queue.length > 0 && <QueueList queue={queue} paused={queuePaused && !running} onEdit={editQueued} onRemove={removeQueued} onResume={resumeQueue} />}
-        <InputGroup>
+        <InputGroup className="has-disabled:opacity-100 has-[textarea:disabled]:opacity-40 has-[[data-slot=input-group-control]:focus-visible]:ring-0">
           {selectionPreview && includeSelection && (
             <InputGroupAddon align="block-start" className="pb-0">
               <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-background/70 py-0.5 pr-0.5 pl-2 text-2xs font-normal text-muted-foreground dark:bg-background/40">
@@ -179,7 +187,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             onKeyDown={onKeyDown}
             placeholder={noneInstalled
               ? 'Install an assistant to start'
-              : running ? `${name} is working. Add another request and it will go next…`
+              : running ? 'Queue another request'
               : turns.length > 0 ? `Follow up, or try “${suggestion}”` : 'Ask for an edit, a draft or a check…'}
             aria-label={`Message ${name}`}
             disabled={!available}
@@ -191,9 +199,10 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             {!noneInstalled && (
               <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
             )}
+            <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
             {turns.length > 0 && !running && (
-              <InputGroupButton size="icon-sm" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New conversation" title="New conversation" onClick={reset}>
-                <ArrowCounterClockwiseIcon className="size-3.5" />
+              <InputGroupButton size="icon-sm" className={'text-muted-foreground hover:text-foreground'} aria-label="New chat" title="New chat" onClick={reset}>
+                <NotePencilIcon className="size-3.5" />
               </InputGroupButton>
             )}
             {running && !draft.trim() ? (
@@ -203,7 +212,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
                 <StopIcon className="size-3.5" weight="fill" />
               </InputGroupButton>
             ) : (
-              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label={running ? 'Add to the queue' : 'Send'} title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'} disabled={!draft.trim() || !available}>
+              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && chats.length === 0 && 'ml-auto')} aria-label={running ? 'Add to the queue' : 'Send'} title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'} disabled={!draft.trim() || !available}>
                 <ArrowUpIcon className="size-3.5" />
               </InputGroupButton>
             )}

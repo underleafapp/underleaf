@@ -211,6 +211,7 @@ pub fn delete_document(file: &Path) -> Result<()> {
     let _ = fs::remove_dir_all(file.with_file_name(asset_directory(file)));
     let _ = fs::remove_dir_all(crate::history::history_directory(file));
     let _ = fs::remove_file(flags_file(file));
+    crate::chats::remove_chats(file);
     Ok(())
 }
 
@@ -254,6 +255,7 @@ fn move_document_files(file: &Path, target: &Path) -> Result<()> {
         (file.with_file_name(asset_directory(file)), target.with_file_name(asset_directory(target))),
         (file.with_file_name(format!(".{from}.history")), target.with_file_name(format!(".{to}.history"))),
         (flags_file(file), flags_file(target)),
+        (crate::chats::chats_file(file), crate::chats::chats_file(target)),
     ];
     fs::rename(file, target)?;
     for (source, destination) in companions {
@@ -326,6 +328,9 @@ pub fn duplicate_document(root: &Path, file: &Path) -> Result<PathBuf> {
     let assets = file.with_file_name(asset_directory(file));
     if assets.is_dir() {
         copy_dir(&assets, &created.with_file_name(asset_directory(&created)))?;
+    }
+    if let Some(chats) = crate::chats::read_chats(file) {
+        crate::chats::write_chats(&created, &chats)?;
     }
     Ok(created)
 }
