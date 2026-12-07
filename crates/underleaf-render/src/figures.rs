@@ -28,6 +28,15 @@ pub fn collect(content: &[Value], publishing: &Map<String, Value>) -> HashMap<St
         if kind == "barchart" && crate::charts::chart_has_data(map) {
             figures.insert(id.to_string(), crate::charts::render_chart_svg(map, &chart_theme, resolved.body_family).svg);
         }
+        if kind == "drawing" {
+            if let Some(strokes) = map.get("strokes").and_then(Value::as_array).filter(|s| !s.is_empty()) {
+                let ink = resolved.surface.ink;
+                let ink = if ink.len() == 7 && ink.starts_with('#') && ink[1..].chars().all(|c| c.is_ascii_hexdigit()) { ink } else { "#333333" };
+                if let Ok(svg) = crate::drawing::render_drawing_svg(strokes, Some(ink)) {
+                    figures.insert(id.to_string(), svg);
+                }
+            }
+        }
         if kind == "plot" {
             figures.insert(id.to_string(), crate::plot::render_plot_svg(map, &chart_theme, resolved.body_family).svg);
         }

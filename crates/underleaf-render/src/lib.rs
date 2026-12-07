@@ -3,6 +3,7 @@
 
 pub mod charts;
 pub mod color;
+pub mod drawing;
 pub mod expression;
 pub mod figures;
 pub mod plot;
