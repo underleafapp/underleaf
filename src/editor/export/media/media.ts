@@ -131,7 +131,7 @@ export async function resolvePlateMedia(
       if (source) {
         try {
           // The document's look is part of the key: a default-theme diagram takes its colors and font.
-          const look = JSON.stringify([resolveTheme(publishing), publishing?.fontFamily ?? null])
+          const look = JSON.stringify(resolveTheme(publishing))
           const mermaidKey = `mermaid:${nodeKey}:${await sha256(`${source}:${String(el.theme ?? "")}:${look}`)}`
           const cachedMedia = getProcessedMedia(mermaidKey)
           if (cachedMedia) {

@@ -1,6 +1,5 @@
 import { render, type TextMeasurer } from "pele"
 import { resolveTheme, type ResolvedTheme } from "@underleaf/document-core/theme"
-import { resolveFontFamily } from "./fonts"
 
 /**
  * The one Mermaid renderer, built on Pele: synchronous, no DOM, native SVG text.
@@ -73,8 +72,7 @@ export function mermaidLookOf(theme: ResolvedTheme, fontFamily?: string): Mermai
 
 /** The look of a diagram in a document with these publishing settings. */
 export function documentMermaidLook(publishing: Parameters<typeof resolveTheme>[0]): MermaidLook {
-  const fontFamily = (publishing as { fontFamily?: unknown } | undefined)?.fontFamily
-  return mermaidLookOf(resolveTheme(publishing), resolveFontFamily(typeof fontFamily === "string" ? fontFamily : undefined))
+  return mermaidLookOf(resolveTheme(publishing))
 }
 
 /** Render Mermaid source to a self-contained SVG. Throws Pele's error for bad or unsupported source. */

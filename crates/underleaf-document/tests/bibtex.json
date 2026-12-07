@@ -1,0 +1,2534 @@
+{
+ "sources": {
+  "corpus": "\n% Exported from several sources; comments between entries are ignored.\n@comment{jabref-meta: databaseType:bibtex;}\n@preamble{\"\\newcommand{\\noop}[1]{}\"}\n\n@string{jan = \"January\"}\n@string{jmlr = \"Journal of Machine Learning Research\"}\n@string{acmcs = \"ACM Computing Surveys\"}\n@string{nips = \"Advances in Neural Information Processing Systems\"}\n\n@inproceedings{vaswani2017attention,\n  author = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, {\\L}ukasz and Polosukhin, Illia},\n  title = {Attention is All you Need},\n  booktitle = nips,\n  volume = {30},\n  year = {2017},\n  publisher = {Curran Associates, Inc.},\n  url = {https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf}\n}\n\n@article{he2016deep,\n  title={Deep residual learning for image recognition},\n  author={He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},\n  journal={Proceedings of the IEEE conference on computer vision and pattern recognition},\n  pages={770--778},\n  year={2016}\n}\n\n@article{devlin2019bert,\n  author    = {Jacob Devlin and Ming-Wei Chang and Kenton Lee and Kristina Toutanova},\n  title     = {{BERT}: Pre-training of Deep Bidirectional Transformers for Language Understanding},\n  journal   = {CoRR},\n  volume    = {abs/1810.04805},\n  year      = {2018},\n  url       = {http://arxiv.org/abs/1810.04805},\n  eprinttype = {arXiv},\n  eprint    = {1810.04805},\n  timestamp = {Tue, 30 Nov 2021 15:00:50 +0100},\n  biburl    = {https://dblp.org/rec/journals/corr/abs-1810-04805.bib},\n  bibsource = {dblp computer science bibliography, https://dblp.org}\n}\n\n@misc{brown2020language,\n  title={Language Models are Few-Shot Learners},\n  author={Tom B. Brown and Benjamin Mann and Nick Ryder and others},\n  year={2020},\n  eprint={2005.14165},\n  archivePrefix={arXiv},\n  primaryClass={cs.CL}\n}\n\n@article{Hochreiter1997,\n  author = {Hochreiter, Sepp and Schmidhuber, J{\\\"u}rgen},\n  title = {Long Short-Term Memory},\n  journal = {Neural Computation},\n  volume = {9},\n  number = {8},\n  pages = {1735--1780},\n  month = nov,\n  year = {1997},\n  doi = {10.1162/neco.1997.9.8.1735},\n  issn = {0899-7667}\n}\n\n@book{knuth1984texbook,\n  author = \"Donald E. Knuth\",\n  title = \"The {\\TeX}book\",\n  publisher = \"Addison-Wesley\",\n  address = \"Reading, Mass.\",\n  year = 1984,\n  edition = \"15th\"\n}\n\n@book{lamport1994latex,\n  author = {Leslie Lamport},\n  title = {{\\LaTeX}: A Document Preparation System},\n  edition = {2nd},\n  publisher = {Addison-Wesley Professional},\n  year = {1994},\n  isbn = {0201529831}\n}\n\n@incollection{goodfellow2016deep,\n  author = {Goodfellow, Ian and Bengio, Yoshua and Courville, Aaron},\n  editor = {Dietterich, Thomas},\n  title = {Regularization for Deep Learning},\n  booktitle = {Deep Learning},\n  publisher = {MIT Press},\n  year = {2016},\n  pages = {224--270}\n}\n\n@inbook{hamilton1999handbook,\n  author = {Hamilton, W. R.},\n  title = {Handbook of Quaternions},\n  chapter = {4},\n  publisher = {Oxford University Press},\n  year = {1999}\n}\n\n@phdthesis{ng2004thesis,\n  author = {Ng, Andrew Y.},\n  title = {Feature selection, {L}1 vs. {L}2 regularization, and rotational invariance},\n  school = {Stanford University},\n  year = {2004},\n  type = {PhD thesis}\n}\n\n@mastersthesis{muller2011masters,\n  author = {M{\\\"u}ller, Hans-Peter},\n  title = {Verteilte {S}ysteme und ihre {A}nwendungen},\n  school = {Technische Universit{\\\"a}t M{\\\"u}nchen},\n  year = {2011}\n}\n\n@techreport{lecun1998gradient,\n  author = {LeCun, Yann and Bottou, L{\\'e}on},\n  title = {Gradient-Based Learning Applied to Document Recognition},\n  institution = {AT\\&T Bell Laboratories},\n  type = {Technical Report},\n  number = {TR-98-17},\n  year = {1998}\n}\n\n@techreport{who2021report,\n  author = {{World Health Organization}},\n  title = {Global Report on Infection Prevention and Control},\n  institution = {World Health Organization},\n  address = {Geneva},\n  year = {2022},\n  month = {may}\n}\n\n@online{pytorch2023docs,\n  author = {{PyTorch Contributors}},\n  title = {{PyTorch} 2.1 Documentation},\n  url = {https://pytorch.org/docs/2.1/},\n  urldate = {2023-10-12},\n  year = {2023}\n}\n\n@electronic{w3c2021html,\n  title = {{HTML} Living Standard},\n  organization = {WHATWG},\n  url = {https://html.spec.whatwg.org/},\n  year = 2021,\n  note = {Last updated 2021-09-14}\n}\n\n@www{rust2022book,\n  title = {The Rust Programming Language},\n  howpublished = {\\url{https://doc.rust-lang.org/book/}},\n  year = {2022}\n}\n\n@unpublished{doe2024draft,\n  author = {Doe, Jane and Roe, Richard},\n  title = {A Draft on {Bayesian} Methods for Sparse Signals},\n  note = {Manuscript in preparation},\n  year = {2024}\n}\n\n@misc{lecun2010mnist,\n  author = {LeCun, Yann and Cortes, Corinna and Burges, CJ},\n  title = {{MNIST} handwritten digit database},\n  journal = {ATT Labs [Online]. Available: http://yann.lecun.com/exdb/mnist},\n  volume = {2},\n  year = {2010}\n}\n\n@article{google2019scholar,\n  title={Quantum supremacy using a programmable superconducting processor},\n  author={Arute, Frank and Arya, Kunal and Babbush, Ryan and Bacon, Dave and Bardin, Joseph C and Barends, Rami and Biswas, Rupak and Boixo, Sergio and Brand{\\~a}o, Fernando GSL and Buell, David A and others},\n  journal={Nature},\n  volume={574},\n  number={7779},\n  pages={505--510},\n  year={2019},\n  publisher={Nature Publishing Group UK London}\n}\n\n@inproceedings{Kingma2015,\n  author    = {Diederik P. Kingma and Jimmy Ba},\n  title     = {Adam: {A} Method for Stochastic Optimization},\n  booktitle = {3rd International Conference on Learning Representations, {ICLR} 2015, San Diego, CA, USA, May 7-9, 2015, Conference Track Proceedings},\n  year      = {2015},\n  editor    = {Yoshua Bengio and Yann LeCun},\n  url       = {http://arxiv.org/abs/1412.6980}\n}\n\n@inproceedings{Amershi2019,\n  author = {Amershi, Saleema and Weld, Dan and Vorvoreanu, Mihaela and Fourney, Adam and Nushi, Besmira and Collisson, Penny and Suh, Jina and Iqbal, Shamsi and Bennett, Paul N. and Inkpen, Kori and Teevan, Jaime and Kikin-Gil, Ruth and Horvitz, Eric},\n  title = {Guidelines for Human-AI Interaction},\n  year = {2019},\n  isbn = {9781450359702},\n  publisher = {Association for Computing Machinery},\n  address = {New York, NY, USA},\n  url = {https://doi.org/10.1145/3290605.3300233},\n  doi = {10.1145/3290605.3300233},\n  booktitle = {Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems},\n  pages = {1--13},\n  numpages = {13},\n  keywords = {human-AI interaction, AI-infused systems, design guidelines},\n  location = {Glasgow, Scotland Uk},\n  series = {CHI '19}\n}\n\n@article{knuth1974structured,\n  author = {Knuth, Donald E.},\n  title = {Structured Programming with go to Statements},\n  journal = {ACM Computing Surveys},\n  volume = {6},\n  number = {4},\n  pages = {261--301},\n  month = dec,\n  year = {1974},\n  doi = {doi:10.1145/356635.356640}\n}\n\n@article{ieee2020sensor,\n  author={Zhang, Wei and Garc{\\'\\i}a, Mar{\\'\\i}a and Dvo{\\v r}{\\'a}k, Anton{\\'\\i}n},\n  journal={IEEE Sensors Journal}, \n  title={A Low-Power Wearable Sensor for {ECG} Monitoring}, \n  year={2020},\n  volume={20},\n  number={12},\n  pages={6501-6510},\n  keywords={Sensors;Electrocardiography},\n  doi={10.1109/JSEN.2020.2975631},\n  ISSN={1558-1748},\n  month={June}\n}\n\n@book{tolkien1954fellowship,\n  author = {Tolkien, J. R. R.},\n  title = {The Fellowship of the Ring},\n  publisher = {George Allen \\& Unwin},\n  year = {1954},\n  address = {London}\n}\n\n@article{curie1898radium,\n  author = {Curie, Pierre and Curie, Marie and B{\\'e}mont, Gustave},\n  title = {Sur une nouvelle substance fortement radio-active, contenue dans la pechblende},\n  journal = {Comptes Rendus de l'Acad\\'emie des Sciences},\n  volume = {127},\n  pages = {1215--1217},\n  year = {1898}\n}\n\n@article{vonneumann1945first,\n  author = {von Neumann, John and Ludwig van Beethoven and Vincent van Gogh Jr. and de la Cruz, Juan},\n  title = {First Draft of a Report on the {EDVAC}},\n  journal = {IEEE Annals of the History of Computing},\n  volume = {15},\n  number = {4},\n  pages = {27--75},\n  year = {1993}\n}\n\n@article{ssrn:2020.beta-test,\n  author = {Eriksson, Sven and {\\O}stergaard, S{\\o}ren and Bj{\\\"o}rk, Bj{\\\"o}rn and S{\\aa}nchez, {\\'A}lvaro},\n  title = {Price \\$ Effects: 20\\% of {Nordic} Markets -- a Study on Tax\\_Policy},\n  journal = {Journal of Economic Perspectives},\n  volume = {34},\n  year = {2020},\n  month = {3}\n}\n\n@article{shannon1948mathematical,\n  author = {Claude E. Shannon},\n  title = {A Mathematical Theory of Communication},\n  journal = {Bell System Technical Journal},\n  year = {1948},\n  month = jul,\n  volume = {27},\n  pages = {379--423}\n}\n\n@article{lee2018ml,\n  author = {Lee, Kim and Park, Min-jun and Kim, Soo-Young},\n  title = {Learning $\\alpha$-stable Distributions: A Survey of {Bayesian} Methods},\n  journal = acmcs,\n  year = {2018},\n  volume = {51},\n  number = {3},\n  articleno = {58},\n  pages = {58:1--58:38}\n}\n\n@misc{unknownlatex,\n  author = {Okafor, Chidi},\n  title = {Spectral \\foo{graph} theory},\n  howpublished = {Lecture notes},\n  year = {2021}\n}\n",
+  "empty": "",
+  "noise": "just text, no entries @ here @x",
+  "minimal": "@article{k1, title={T}, year=2020}",
+  "no_title": "@article{k1, year=2020, author={A, B}}",
+  "bad_key": "@article{bad key, title={T}}",
+  "duplicate_key": "@article{k, title={One}}\n@book{k, title={Two}}",
+  "unmapped_type": "@patent{p1, title={Widget}, year={2001}}",
+  "unmapped_fields": "@article{k, title={T}, isbn={123}, abstract={x}, keywords={a}}",
+  "unterminated": "@article{k, title={Never closed",
+  "unterminated_quote": "@article{k, title=\"Never closed",
+  "no_equals": "@article{k, title={T}, bogus, year=2020}",
+  "twice": "@article{k, title={First}, title={Second}}",
+  "macros": "@string{a = \"Alpha\"}\n@article{k, title = a # \" and \" # {Beta} # \" \" # jan, year = 2020, month = mar}",
+  "undefined_macro": "@article{k, title = nope, year=2020}",
+  "parens": "@article(k, title={T}, year={2020})",
+  "accents": "@article{k, title={{\\\"U}ber caf\\'e na\\\"{i}ve \\c{c}a \\v{s} \\ss{} \\o{} \\L{}}, author={M{\\\"u}ller, Hans and {\\'E}milie du Ch{\\^a}telet and Ludwig van Beethoven and others}}",
+  "unknown_cmd": "@article{k, title={A \\foo{bar} and \\textit{emph} and $\\alpha$ math}, author={Smith, J. \\unknown{x}}}",
+  "bad_year": "@article{k, title={T}, year={soon}, month={someday}}",
+  "year_in_date": "@article{k, title={T}, date={2021-05-03}}",
+  "bad_url": "@article{k, title={T}, url={ftp://x.org/a}}",
+  "how_url": "@misc{k, title={T}, howpublished={\\url{https://example.org/page}}, urldate={2020/1/5}}",
+  "how_text": "@misc{k, title={T}, howpublished={Private communication}}",
+  "arxiv": "@misc{k, title={T}, eprint={2101.00001}, archiveprefix={arXiv}}",
+  "doi": "@article{k, title={T}, doi={https://doi.org/10.1000/ABC%2Fdef.}}",
+  "bad_doi": "@article{k, title={T}, doi={not-a-doi}, pages={12 -- 19}, volume={1}, number={2}}",
+  "bad_pages": "@article{k, title={T}, pages={12 to nineteen}}",
+  "corporate": "@book{k, title={T}, author={{World Health Organization}}, editor={Doe, J. and Roe, R.}}",
+  "suffix": "@book{k, title={T}, author={Doe, Jr., John}}",
+  "bom": "﻿@article{k, title={T}}",
+  "long_title": "@article{k, title={xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}",
+  "comment_block": "@comment{ignored { nested }}@article{k, title={T}}",
+  "mastersthesis": "@mastersthesis{k, title={T}, school={MIT}}",
+  "inbook": "@inbook{k, title={T}, booktitle={Book}, publisher={P}, edition={2nd}, note={n}}",
+  "unicode": "@article{k, title={日本語のタイトル}, author={山田, 太郎}}"
+ },
+ "parsed": {
+  "corpus": {
+   "entries": [
+    {
+     "key": "vaswani2017attention",
+     "type": "inproceedings",
+     "title": "Attention is All you Need",
+     "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Łukasz",
+      "Polosukhin, Illia"
+     ],
+     "year": 2017,
+     "venue": "Advances in Neural Information Processing Systems",
+     "volume": "30",
+     "publisher": "Curran Associates, Inc.",
+     "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+    },
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    },
+    {
+     "key": "devlin2019bert",
+     "type": "article",
+     "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+     "authors": [
+      "Devlin, Jacob",
+      "Chang, Ming-Wei",
+      "Lee, Kenton",
+      "Toutanova, Kristina"
+     ],
+     "year": 2018,
+     "venue": "CoRR",
+     "volume": "abs/1810.04805",
+     "url": "http://arxiv.org/abs/1810.04805"
+    },
+    {
+     "key": "brown2020language",
+     "type": "misc",
+     "title": "Language Models are Few-Shot Learners",
+     "authors": [
+      "Brown, Tom B.",
+      "Mann, Benjamin",
+      "Ryder, Nick"
+     ],
+     "year": 2020,
+     "url": "https://arxiv.org/abs/2005.14165"
+    },
+    {
+     "key": "Hochreiter1997",
+     "type": "article",
+     "title": "Long Short-Term Memory",
+     "authors": [
+      "Hochreiter, Sepp",
+      "Schmidhuber, Jürgen"
+     ],
+     "year": 1997,
+     "month": 11,
+     "venue": "Neural Computation",
+     "volume": "9",
+     "issue": "8",
+     "pages": "1735-1780",
+     "doi": "10.1162/neco.1997.9.8.1735"
+    },
+    {
+     "key": "knuth1984texbook",
+     "type": "book",
+     "title": "The TeXbook",
+     "authors": [
+      "Knuth, Donald E."
+     ],
+     "year": 1984,
+     "publisher": "Addison-Wesley",
+     "edition": "15th"
+    },
+    {
+     "key": "lamport1994latex",
+     "type": "book",
+     "title": "LaTeX: A Document Preparation System",
+     "authors": [
+      "Lamport, Leslie"
+     ],
+     "year": 1994,
+     "publisher": "Addison-Wesley Professional",
+     "edition": "2nd"
+    },
+    {
+     "key": "goodfellow2016deep",
+     "type": "chapter",
+     "title": "Regularization for Deep Learning",
+     "authors": [
+      "Goodfellow, Ian",
+      "Bengio, Yoshua",
+      "Courville, Aaron"
+     ],
+     "editors": [
+      "Dietterich, Thomas"
+     ],
+     "year": 2016,
+     "venue": "Deep Learning",
+     "pages": "224-270",
+     "publisher": "MIT Press"
+    },
+    {
+     "key": "hamilton1999handbook",
+     "type": "chapter",
+     "title": "Handbook of Quaternions",
+     "authors": [
+      "Hamilton, W. R."
+     ],
+     "year": 1999,
+     "publisher": "Oxford University Press"
+    },
+    {
+     "key": "ng2004thesis",
+     "type": "thesis",
+     "title": "Feature selection, L1 vs. L2 regularization, and rotational invariance",
+     "authors": [
+      "Ng, Andrew Y."
+     ],
+     "year": 2004,
+     "institution": "Stanford University"
+    },
+    {
+     "key": "muller2011masters",
+     "type": "thesis",
+     "title": "Verteilte Systeme und ihre Anwendungen",
+     "authors": [
+      "Müller, Hans-Peter"
+     ],
+     "year": 2011,
+     "institution": "Technische Universität München"
+    },
+    {
+     "key": "lecun1998gradient",
+     "type": "report",
+     "title": "Gradient-Based Learning Applied to Document Recognition",
+     "authors": [
+      "LeCun, Yann",
+      "Bottou, Léon"
+     ],
+     "year": 1998,
+     "issue": "TR-98-17",
+     "institution": "AT&T Bell Laboratories"
+    },
+    {
+     "key": "who2021report",
+     "type": "report",
+     "title": "Global Report on Infection Prevention and Control",
+     "authors": [
+      "World Health Organization"
+     ],
+     "year": 2022,
+     "month": 5,
+     "institution": "World Health Organization"
+    },
+    {
+     "key": "pytorch2023docs",
+     "type": "web",
+     "title": "PyTorch 2.1 Documentation",
+     "authors": [
+      "PyTorch Contributors"
+     ],
+     "year": 2023,
+     "url": "https://pytorch.org/docs/2.1/",
+     "accessed": "2023-10-12"
+    },
+    {
+     "key": "w3c2021html",
+     "type": "web",
+     "title": "HTML Living Standard",
+     "year": 2021,
+     "institution": "WHATWG",
+     "url": "https://html.spec.whatwg.org/",
+     "note": "Last updated 2021-09-14"
+    },
+    {
+     "key": "rust2022book",
+     "type": "web",
+     "title": "The Rust Programming Language",
+     "year": 2022,
+     "url": "https://doc.rust-lang.org/book/"
+    },
+    {
+     "key": "doe2024draft",
+     "type": "misc",
+     "title": "A Draft on Bayesian Methods for Sparse Signals",
+     "authors": [
+      "Doe, Jane",
+      "Roe, Richard"
+     ],
+     "year": 2024,
+     "note": "Manuscript in preparation"
+    },
+    {
+     "key": "lecun2010mnist",
+     "type": "misc",
+     "title": "MNIST handwritten digit database",
+     "authors": [
+      "LeCun, Yann",
+      "Cortes, Corinna",
+      "Burges, CJ"
+     ],
+     "year": 2010,
+     "venue": "ATT Labs [Online]. Available: http://yann.lecun.com/exdb/mnist",
+     "volume": "2"
+    },
+    {
+     "key": "google2019scholar",
+     "type": "article",
+     "title": "Quantum supremacy using a programmable superconducting processor",
+     "authors": [
+      "Arute, Frank",
+      "Arya, Kunal",
+      "Babbush, Ryan",
+      "Bacon, Dave",
+      "Bardin, Joseph C",
+      "Barends, Rami",
+      "Biswas, Rupak",
+      "Boixo, Sergio",
+      "Brandão, Fernando GSL",
+      "Buell, David A"
+     ],
+     "year": 2019,
+     "venue": "Nature",
+     "volume": "574",
+     "issue": "7779",
+     "pages": "505-510",
+     "publisher": "Nature Publishing Group UK London"
+    },
+    {
+     "key": "Kingma2015",
+     "type": "inproceedings",
+     "title": "Adam: A Method for Stochastic Optimization",
+     "authors": [
+      "Kingma, Diederik P.",
+      "Ba, Jimmy"
+     ],
+     "editors": [
+      "Bengio, Yoshua",
+      "LeCun, Yann"
+     ],
+     "year": 2015,
+     "venue": "3rd International Conference on Learning Representations, ICLR 2015, San Diego, CA, USA, May 7-9, 2015, Conference Track Proceedings",
+     "url": "http://arxiv.org/abs/1412.6980"
+    },
+    {
+     "key": "Amershi2019",
+     "type": "inproceedings",
+     "title": "Guidelines for Human-AI Interaction",
+     "authors": [
+      "Amershi, Saleema",
+      "Weld, Dan",
+      "Vorvoreanu, Mihaela",
+      "Fourney, Adam",
+      "Nushi, Besmira",
+      "Collisson, Penny",
+      "Suh, Jina",
+      "Iqbal, Shamsi",
+      "Bennett, Paul N.",
+      "Inkpen, Kori",
+      "Teevan, Jaime",
+      "Kikin-Gil, Ruth",
+      "Horvitz, Eric"
+     ],
+     "year": 2019,
+     "venue": "Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems",
+     "pages": "1-13",
+     "publisher": "Association for Computing Machinery",
+     "doi": "10.1145/3290605.3300233",
+     "url": "https://doi.org/10.1145/3290605.3300233"
+    },
+    {
+     "key": "knuth1974structured",
+     "type": "article",
+     "title": "Structured Programming with go to Statements",
+     "authors": [
+      "Knuth, Donald E."
+     ],
+     "year": 1974,
+     "month": 12,
+     "venue": "ACM Computing Surveys",
+     "volume": "6",
+     "issue": "4",
+     "pages": "261-301",
+     "doi": "10.1145/356635.356640"
+    },
+    {
+     "key": "ieee2020sensor",
+     "type": "article",
+     "title": "A Low-Power Wearable Sensor for ECG Monitoring",
+     "authors": [
+      "Zhang, Wei",
+      "García, María",
+      "Dvořák, Antonín"
+     ],
+     "year": 2020,
+     "month": 6,
+     "venue": "IEEE Sensors Journal",
+     "volume": "20",
+     "issue": "12",
+     "pages": "6501-6510",
+     "doi": "10.1109/JSEN.2020.2975631"
+    },
+    {
+     "key": "tolkien1954fellowship",
+     "type": "book",
+     "title": "The Fellowship of the Ring",
+     "authors": [
+      "Tolkien, J. R. R."
+     ],
+     "year": 1954,
+     "publisher": "George Allen & Unwin"
+    },
+    {
+     "key": "curie1898radium",
+     "type": "article",
+     "title": "Sur une nouvelle substance fortement radio-active, contenue dans la pechblende",
+     "authors": [
+      "Curie, Pierre",
+      "Curie, Marie",
+      "Bémont, Gustave"
+     ],
+     "year": 1898,
+     "venue": "Comptes Rendus de l'Académie des Sciences",
+     "volume": "127",
+     "pages": "1215-1217"
+    },
+    {
+     "key": "vonneumann1945first",
+     "type": "article",
+     "title": "First Draft of a Report on the EDVAC",
+     "authors": [
+      "von Neumann, John",
+      "van Beethoven, Ludwig",
+      "van Gogh Jr., Vincent",
+      "de la Cruz, Juan"
+     ],
+     "year": 1993,
+     "venue": "IEEE Annals of the History of Computing",
+     "volume": "15",
+     "issue": "4",
+     "pages": "27-75"
+    },
+    {
+     "key": "ssrn:2020.beta-test",
+     "type": "article",
+     "title": "Price $ Effects: 20% of Nordic Markets – a Study on Tax_Policy",
+     "authors": [
+      "Eriksson, Sven",
+      "Østergaard, Søren",
+      "Björk, Björn",
+      "Sånchez, Álvaro"
+     ],
+     "year": 2020,
+     "month": 3,
+     "venue": "Journal of Economic Perspectives",
+     "volume": "34"
+    },
+    {
+     "key": "shannon1948mathematical",
+     "type": "article",
+     "title": "A Mathematical Theory of Communication",
+     "authors": [
+      "Shannon, Claude E."
+     ],
+     "year": 1948,
+     "month": 7,
+     "venue": "Bell System Technical Journal",
+     "volume": "27",
+     "pages": "379-423"
+    },
+    {
+     "key": "lee2018ml",
+     "type": "article",
+     "title": "Learning $\\alpha$-stable Distributions: A Survey of Bayesian Methods",
+     "authors": [
+      "Lee, Kim",
+      "Park, Min-jun",
+      "Kim, Soo-Young"
+     ],
+     "year": 2018,
+     "venue": "ACM Computing Surveys",
+     "volume": "51",
+     "issue": "3"
+    },
+    {
+     "key": "unknownlatex",
+     "type": "misc",
+     "title": "Spectral \\foo{graph} theory",
+     "authors": [
+      "Okafor, Chidi"
+     ],
+     "year": 2021,
+     "venue": "Lecture notes"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "devlin2019bert",
+     "message": "Unmapped fields not imported: eprinttype, eprint, timestamp, biburl, bibsource."
+    },
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "info",
+     "key": "brown2020language",
+     "message": "\"and others\" (et al.) in author: the named authors are kept; no action needed unless you know the rest."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "brown2020language",
+     "message": "Unmapped field not imported: primaryclass."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "Hochreiter1997",
+     "message": "Unmapped field not imported: issn."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "knuth1984texbook",
+     "message": "Unmapped field not imported: address."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "lamport1994latex",
+     "message": "Unmapped field not imported: isbn."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "hamilton1999handbook",
+     "message": "Unmapped field not imported: chapter."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "ng2004thesis",
+     "message": "Unmapped field not imported: type."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "lecun1998gradient",
+     "message": "Unmapped field not imported: type."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "who2021report",
+     "message": "Unmapped field not imported: address."
+    },
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "info",
+     "key": "google2019scholar",
+     "message": "\"and others\" (et al.) in author: the named authors are kept; no action needed unless you know the rest."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "Amershi2019",
+     "message": "Unmapped fields not imported: isbn, address, numpages, keywords, location, series."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "ieee2020sensor",
+     "message": "Unmapped fields not imported: keywords, issn."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "tolkien1954fellowship",
+     "message": "Unmapped field not imported: address."
+    },
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "lee2018ml",
+     "message": "Unmapped field not imported: articleno."
+    },
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "lee2018ml",
+     "message": "Field \"pages\" was dropped: Use a page or range such as 12 or 12-19."
+    },
+    {
+     "code": "bibtex-latex-command",
+     "severity": "warning",
+     "key": "unknownlatex",
+     "message": "Field \"title\" contains LaTeX the importer does not convert (\\foo); it is kept as written."
+    }
+   ]
+  },
+  "empty": {
+   "entries": [],
+   "diagnostics": []
+  },
+  "noise": {
+   "entries": [],
+   "diagnostics": []
+  },
+  "minimal": {
+   "entries": [
+    {
+     "key": "k1",
+     "type": "article",
+     "title": "T",
+     "year": 2020
+    }
+   ],
+   "diagnostics": []
+  },
+  "no_title": {
+   "entries": [],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-entry",
+     "severity": "error",
+     "key": "k1",
+     "message": "Entry has no title; it was skipped."
+    }
+   ]
+  },
+  "bad_key": {
+   "entries": [],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-entry",
+     "severity": "error",
+     "key": "bad key",
+     "message": "Citation key \"bad key\" is invalid: Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\. The entry was skipped."
+    }
+   ]
+  },
+  "duplicate_key": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "One"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-duplicate-key",
+     "severity": "warning",
+     "key": "k",
+     "message": "Duplicate citation key \"k\" in the BibTeX source; the later entry was skipped."
+    }
+   ]
+  },
+  "unmapped_type": {
+   "entries": [
+    {
+     "key": "p1",
+     "type": "misc",
+     "title": "Widget",
+     "year": 2001
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "p1",
+     "message": "Entry type @patent has no direct equivalent and was imported as misc."
+    }
+   ]
+  },
+  "unmapped_fields": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-unmapped-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "Unmapped fields not imported: isbn, abstract, keywords."
+    }
+   ]
+  },
+  "unterminated": {
+   "entries": [],
+   "diagnostics": [
+    {
+     "code": "bibtex-syntax",
+     "severity": "error",
+     "key": "k",
+     "message": "Unbalanced braces: a value is never closed; parsing stopped at this entry."
+    }
+   ]
+  },
+  "unterminated_quote": {
+   "entries": [],
+   "diagnostics": [
+    {
+     "code": "bibtex-syntax",
+     "severity": "error",
+     "key": "k",
+     "message": "Unterminated quoted value; parsing stopped at this entry."
+    }
+   ]
+  },
+  "no_equals": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T",
+     "year": 2020
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-syntax",
+     "severity": "warning",
+     "key": "k",
+     "message": "Skipped malformed field \"bogus\" with no \"=\"."
+    }
+   ]
+  },
+  "twice": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "First"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-syntax",
+     "severity": "warning",
+     "key": "k",
+     "message": "Field \"title\" appears twice; the first value is used."
+    }
+   ]
+  },
+  "macros": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "Alpha and Beta January",
+     "year": 2020,
+     "month": 3
+    }
+   ],
+   "diagnostics": []
+  },
+  "undefined_macro": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "nope",
+     "year": 2020
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-syntax",
+     "severity": "warning",
+     "key": "k",
+     "message": "Undefined @string macro \"nope\" was used as literal text."
+    }
+   ]
+  },
+  "parens": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T",
+     "year": 2020
+    }
+   ],
+   "diagnostics": []
+  },
+  "accents": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "Über café naïve ça š ß ø Ł",
+     "authors": [
+      "Müller, Hans",
+      "du Châtelet, Émilie",
+      "van Beethoven, Ludwig"
+     ]
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "info",
+     "key": "k",
+     "message": "\"and others\" (et al.) in author: the named authors are kept; no action needed unless you know the rest."
+    }
+   ]
+  },
+  "unknown_cmd": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "A \\foo{bar} and emph and $\\alpha$ math",
+     "authors": [
+      "Smith, J. \\unknown{x}"
+     ]
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-latex-command",
+     "severity": "warning",
+     "key": "k",
+     "message": "Field \"title\" contains LaTeX the importer does not convert (\\foo); it is kept as written."
+    },
+    {
+     "code": "bibtex-latex-command",
+     "severity": "warning",
+     "key": "k",
+     "message": "A author name contains LaTeX the importer does not convert (\\unknown)."
+    }
+   ]
+  },
+  "bad_year": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "Year \"soon\" is not a four-digit year and was dropped."
+    },
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "Month \"someday\" is not a month name or number and was dropped."
+    }
+   ]
+  },
+  "year_in_date": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T",
+     "year": 2021
+    }
+   ],
+   "diagnostics": []
+  },
+  "bad_url": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "URL \"ftp://x.org/a\" is not an http(s) URL and was dropped."
+    }
+   ]
+  },
+  "how_url": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "misc",
+     "title": "T",
+     "url": "https://example.org/page",
+     "accessed": "2020-01-05"
+    }
+   ],
+   "diagnostics": []
+  },
+  "how_text": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "misc",
+     "title": "T",
+     "venue": "Private communication"
+    }
+   ],
+   "diagnostics": []
+  },
+  "arxiv": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "misc",
+     "title": "T",
+     "url": "https://arxiv.org/abs/2101.00001"
+    }
+   ],
+   "diagnostics": []
+  },
+  "doi": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T",
+     "doi": "10.1000/ABC/def"
+    }
+   ],
+   "diagnostics": []
+  },
+  "bad_doi": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T",
+     "volume": "1",
+     "issue": "2",
+     "pages": "12-19"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "Field \"doi\" was dropped: Use a bare DOI such as 10.1145/3290605.3300233."
+    }
+   ]
+  },
+  "bad_pages": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-field",
+     "severity": "warning",
+     "key": "k",
+     "message": "Field \"pages\" was dropped: Use a page or range such as 12 or 12-19."
+    }
+   ]
+  },
+  "corporate": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "book",
+     "title": "T",
+     "authors": [
+      "World Health Organization"
+     ],
+     "editors": [
+      "Doe, J.",
+      "Roe, R."
+     ]
+    }
+   ],
+   "diagnostics": []
+  },
+  "suffix": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "book",
+     "title": "T",
+     "authors": [
+      "Doe Jr., John"
+     ]
+    }
+   ],
+   "diagnostics": []
+  },
+  "bom": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": []
+  },
+  "long_title": {
+   "entries": [],
+   "diagnostics": [
+    {
+     "code": "bibtex-invalid-entry",
+     "severity": "error",
+     "key": "k",
+     "message": "Entry is invalid (title: Too big: expected string to have <=1000 characters); it was skipped."
+    }
+   ]
+  },
+  "comment_block": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "T"
+    }
+   ],
+   "diagnostics": []
+  },
+  "mastersthesis": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "thesis",
+     "title": "T",
+     "institution": "MIT"
+    }
+   ],
+   "diagnostics": []
+  },
+  "inbook": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "chapter",
+     "title": "T",
+     "venue": "Book",
+     "publisher": "P",
+     "edition": "2nd",
+     "note": "n"
+    }
+   ],
+   "diagnostics": []
+  },
+  "unicode": {
+   "entries": [
+    {
+     "key": "k",
+     "type": "article",
+     "title": "日本語のタイトル",
+     "authors": [
+      "山田, 太郎"
+     ]
+    }
+   ],
+   "diagnostics": []
+  }
+ },
+ "text": {
+  "clean": [
+   {
+    "t": "plain",
+    "r": {
+     "text": "plain",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\'e",
+    "r": {
+     "text": "é",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "{\\\"o}",
+    "r": {
+     "text": "ö",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "a---b--c",
+    "r": {
+     "text": "a—b–c",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "``q''",
+    "r": {
+     "text": "“q”",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\emph{x} \\textbf{y}",
+    "r": {
+     "text": "x y",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\href{http://a.b}{link}",
+    "r": {
+     "text": "link",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\foo{bar} $\\x$ \\baz",
+    "r": {
+     "text": "\\foo{bar} $\\x$ \\baz",
+     "unknownCommands": [
+      "\\foo",
+      "\\baz"
+     ]
+    }
+   },
+   {
+    "t": "\\{ braces \\}",
+    "r": {
+     "text": "{ braces }",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\&\\%\\$\\#\\_",
+    "r": {
+     "text": "&%$#_",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\TeX{} \\LaTeX \\BibTeX{}",
+    "r": {
+     "text": "TeX LaTeX BibTeX",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "a~b\\ c\\,d",
+    "r": {
+     "text": "a b c d",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\v s \\c c \\k a \\H o \\r a",
+    "r": {
+     "text": "š ç ą ő å",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "\\i \\j \\ae \\AE \\aa",
+    "r": {
+     "text": "ijæÆå",
+     "unknownCommands": []
+    }
+   },
+   {
+    "t": "{{Nested}} {Braces}",
+    "r": {
+     "text": "Nested Braces",
+     "unknownCommands": []
+    }
+   }
+  ],
+  "names": [
+   {
+    "n": "Smith, John",
+    "r": {
+     "name": "Smith, John",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "John Smith",
+    "r": {
+     "name": "Smith, John",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "Ludwig van Beethoven",
+    "r": {
+     "name": "van Beethoven, Ludwig",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "van der Berg, Hendrik",
+    "r": {
+     "name": "van der Berg, Hendrik",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "{ACME Corp}",
+    "r": {
+     "name": "ACME Corp",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "others",
+    "r": {
+     "others": true,
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "Doe, Jr., Jane",
+    "r": {
+     "name": "Doe Jr., Jane",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "Jean-Pierre de la Fontaine",
+    "r": {
+     "name": "de la Fontaine, Jean-Pierre",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "M{\\\"u}ller",
+    "r": {
+     "name": "Müller",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "",
+    "r": {
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "Madonna",
+    "r": {
+     "name": "Madonna",
+     "unknownCommands": []
+    }
+   },
+   {
+    "n": "A. B. C. Dee",
+    "r": {
+     "name": "Dee, A. B. C.",
+     "unknownCommands": []
+    }
+   }
+  ],
+  "months": [
+   {
+    "m": "1",
+    "r": 1
+   },
+   {
+    "m": "01",
+    "r": 1
+   },
+   {
+    "m": "12",
+    "r": 12
+   },
+   {
+    "m": "13",
+    "r": null
+   },
+   {
+    "m": "jan",
+    "r": 1
+   },
+   {
+    "m": "Jan.",
+    "r": 1
+   },
+   {
+    "m": "march",
+    "r": 3
+   },
+   {
+    "m": "sept",
+    "r": 9
+   },
+   {
+    "m": "ma",
+    "r": null
+   },
+   {
+    "m": "",
+    "r": null
+   },
+   {
+    "m": "foo",
+    "r": null
+   }
+  ],
+  "dois": [
+   {
+    "d": "10.1000/x",
+    "r": "10.1000/x"
+   },
+   {
+    "d": "https://doi.org/10.1/a",
+    "r": "10.1/a"
+   },
+   {
+    "d": "http://dx.doi.org/10.1/a%2Fb",
+    "r": "10.1/a/b"
+   },
+   {
+    "d": "DOI: 10.1/a.",
+    "r": "10.1/a"
+   },
+   {
+    "d": "10.1/%zz",
+    "r": "10.1/%zz"
+   },
+   {
+    "d": "10.1/a;",
+    "r": "10.1/a"
+   }
+  ],
+  "lists": [
+   {
+    "l": "A and B and C",
+    "r": [
+     "A",
+     "B",
+     "C"
+    ]
+   },
+   {
+    "l": "{A and B} and C",
+    "r": [
+     "{A and B}",
+     "C"
+    ]
+   },
+   {
+    "l": "A AND B",
+    "r": [
+     "A",
+     "B"
+    ]
+   },
+   {
+    "l": "and A",
+    "r": [
+     "A"
+    ]
+   },
+   {
+    "l": "A and",
+    "r": [
+     "A"
+    ]
+   }
+  ]
+ },
+ "merge": [
+  {
+   "existing": [
+    {
+     "key": "vaswani2017attention",
+     "type": "inproceedings",
+     "title": "Attention is All you Need",
+     "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Łukasz",
+      "Polosukhin, Illia"
+     ],
+     "year": 2017,
+     "venue": "Advances in Neural Information Processing Systems",
+     "volume": "30",
+     "publisher": "Curran Associates, Inc.",
+     "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+    },
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    }
+   ],
+   "incoming": [
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    },
+    {
+     "key": "devlin2019bert",
+     "type": "article",
+     "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+     "authors": [
+      "Devlin, Jacob",
+      "Chang, Ming-Wei",
+      "Lee, Kenton",
+      "Toutanova, Kristina"
+     ],
+     "year": 2018,
+     "venue": "CoRR",
+     "volume": "abs/1810.04805",
+     "url": "http://arxiv.org/abs/1810.04805"
+    },
+    {
+     "key": "brown2020language",
+     "type": "misc",
+     "title": "Language Models are Few-Shot Learners",
+     "authors": [
+      "Brown, Tom B.",
+      "Mann, Benjamin",
+      "Ryder, Nick"
+     ],
+     "year": 2020,
+     "url": "https://arxiv.org/abs/2005.14165"
+    }
+   ],
+   "onConflict": "skip",
+   "result": {
+    "entries": [
+     {
+      "key": "vaswani2017attention",
+      "type": "inproceedings",
+      "title": "Attention is All you Need",
+      "authors": [
+       "Vaswani, Ashish",
+       "Shazeer, Noam",
+       "Parmar, Niki",
+       "Uszkoreit, Jakob",
+       "Jones, Llion",
+       "Gomez, Aidan N.",
+       "Kaiser, Łukasz",
+       "Polosukhin, Illia"
+      ],
+      "year": 2017,
+      "venue": "Advances in Neural Information Processing Systems",
+      "volume": "30",
+      "publisher": "Curran Associates, Inc.",
+      "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+     },
+     {
+      "key": "he2016deep",
+      "type": "article",
+      "title": "Deep residual learning for image recognition",
+      "authors": [
+       "He, Kaiming",
+       "Zhang, Xiangyu",
+       "Ren, Shaoqing",
+       "Sun, Jian"
+      ],
+      "year": 2016,
+      "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+      "pages": "770-778"
+     },
+     {
+      "key": "devlin2019bert",
+      "type": "article",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "authors": [
+       "Devlin, Jacob",
+       "Chang, Ming-Wei",
+       "Lee, Kenton",
+       "Toutanova, Kristina"
+      ],
+      "year": 2018,
+      "venue": "CoRR",
+      "volume": "abs/1810.04805",
+      "url": "http://arxiv.org/abs/1810.04805"
+     },
+     {
+      "key": "brown2020language",
+      "type": "misc",
+      "title": "Language Models are Few-Shot Learners",
+      "authors": [
+       "Brown, Tom B.",
+       "Mann, Benjamin",
+       "Ryder, Nick"
+      ],
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2005.14165"
+     }
+    ],
+    "added": [
+     "devlin2019bert",
+     "brown2020language"
+    ],
+    "replaced": [],
+    "skipped": [
+     "he2016deep"
+    ]
+   }
+  },
+  {
+   "existing": [
+    {
+     "key": "vaswani2017attention",
+     "type": "inproceedings",
+     "title": "Attention is All you Need",
+     "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Łukasz",
+      "Polosukhin, Illia"
+     ],
+     "year": 2017,
+     "venue": "Advances in Neural Information Processing Systems",
+     "volume": "30",
+     "publisher": "Curran Associates, Inc.",
+     "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+    },
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    }
+   ],
+   "incoming": [
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    },
+    {
+     "key": "devlin2019bert",
+     "type": "article",
+     "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+     "authors": [
+      "Devlin, Jacob",
+      "Chang, Ming-Wei",
+      "Lee, Kenton",
+      "Toutanova, Kristina"
+     ],
+     "year": 2018,
+     "venue": "CoRR",
+     "volume": "abs/1810.04805",
+     "url": "http://arxiv.org/abs/1810.04805"
+    },
+    {
+     "key": "brown2020language",
+     "type": "misc",
+     "title": "Language Models are Few-Shot Learners",
+     "authors": [
+      "Brown, Tom B.",
+      "Mann, Benjamin",
+      "Ryder, Nick"
+     ],
+     "year": 2020,
+     "url": "https://arxiv.org/abs/2005.14165"
+    }
+   ],
+   "onConflict": "replace",
+   "result": {
+    "entries": [
+     {
+      "key": "vaswani2017attention",
+      "type": "inproceedings",
+      "title": "Attention is All you Need",
+      "authors": [
+       "Vaswani, Ashish",
+       "Shazeer, Noam",
+       "Parmar, Niki",
+       "Uszkoreit, Jakob",
+       "Jones, Llion",
+       "Gomez, Aidan N.",
+       "Kaiser, Łukasz",
+       "Polosukhin, Illia"
+      ],
+      "year": 2017,
+      "venue": "Advances in Neural Information Processing Systems",
+      "volume": "30",
+      "publisher": "Curran Associates, Inc.",
+      "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+     },
+     {
+      "key": "he2016deep",
+      "type": "article",
+      "title": "Deep residual learning for image recognition",
+      "authors": [
+       "He, Kaiming",
+       "Zhang, Xiangyu",
+       "Ren, Shaoqing",
+       "Sun, Jian"
+      ],
+      "year": 2016,
+      "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+      "pages": "770-778"
+     },
+     {
+      "key": "devlin2019bert",
+      "type": "article",
+      "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "authors": [
+       "Devlin, Jacob",
+       "Chang, Ming-Wei",
+       "Lee, Kenton",
+       "Toutanova, Kristina"
+      ],
+      "year": 2018,
+      "venue": "CoRR",
+      "volume": "abs/1810.04805",
+      "url": "http://arxiv.org/abs/1810.04805"
+     },
+     {
+      "key": "brown2020language",
+      "type": "misc",
+      "title": "Language Models are Few-Shot Learners",
+      "authors": [
+       "Brown, Tom B.",
+       "Mann, Benjamin",
+       "Ryder, Nick"
+      ],
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2005.14165"
+     }
+    ],
+    "added": [
+     "devlin2019bert",
+     "brown2020language"
+    ],
+    "replaced": [
+     "he2016deep"
+    ],
+    "skipped": []
+   }
+  },
+  {
+   "existing": [],
+   "incoming": [
+    {
+     "key": "vaswani2017attention",
+     "type": "inproceedings",
+     "title": "Attention is All you Need",
+     "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Łukasz",
+      "Polosukhin, Illia"
+     ],
+     "year": 2017,
+     "venue": "Advances in Neural Information Processing Systems",
+     "volume": "30",
+     "publisher": "Curran Associates, Inc.",
+     "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+    },
+    {
+     "key": "he2016deep",
+     "type": "article",
+     "title": "Deep residual learning for image recognition",
+     "authors": [
+      "He, Kaiming",
+      "Zhang, Xiangyu",
+      "Ren, Shaoqing",
+      "Sun, Jian"
+     ],
+     "year": 2016,
+     "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+     "pages": "770-778"
+    }
+   ],
+   "onConflict": "skip",
+   "result": {
+    "entries": [
+     {
+      "key": "vaswani2017attention",
+      "type": "inproceedings",
+      "title": "Attention is All you Need",
+      "authors": [
+       "Vaswani, Ashish",
+       "Shazeer, Noam",
+       "Parmar, Niki",
+       "Uszkoreit, Jakob",
+       "Jones, Llion",
+       "Gomez, Aidan N.",
+       "Kaiser, Łukasz",
+       "Polosukhin, Illia"
+      ],
+      "year": 2017,
+      "venue": "Advances in Neural Information Processing Systems",
+      "volume": "30",
+      "publisher": "Curran Associates, Inc.",
+      "url": "https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf"
+     },
+     {
+      "key": "he2016deep",
+      "type": "article",
+      "title": "Deep residual learning for image recognition",
+      "authors": [
+       "He, Kaiming",
+       "Zhang, Xiangyu",
+       "Ren, Shaoqing",
+       "Sun, Jian"
+      ],
+      "year": 2016,
+      "venue": "Proceedings of the IEEE conference on computer vision and pattern recognition",
+      "pages": "770-778"
+     }
+    ],
+    "added": [
+     "vaswani2017attention",
+     "he2016deep"
+    ],
+    "replaced": [],
+    "skipped": []
+   }
+  }
+ ],
+ "writer": {
+  "corpus": {
+   "text": "@inproceedings{vaswani2017attention,\n  author = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, Łukasz and Polosukhin, Illia},\n  title = {Attention is All you Need},\n  booktitle = {Advances in Neural Information Processing Systems},\n  year = 2017,\n  volume = {30},\n  publisher = {Curran Associates, Inc.},\n  url = {https://proceedings.neurips.cc/paper\\_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf}\n}\n\n@article{he2016deep,\n  author = {He, Kaiming and Zhang, Xiangyu and Ren, Shaoqing and Sun, Jian},\n  title = {Deep residual learning for image recognition},\n  journal = {Proceedings of the IEEE conference on computer vision and pattern recognition},\n  year = 2016,\n  pages = {770-778}\n}\n\n@article{devlin2019bert,\n  author = {Devlin, Jacob and Chang, Ming-Wei and Lee, Kenton and Toutanova, Kristina},\n  title = {BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding},\n  journal = {CoRR},\n  year = 2018,\n  volume = {abs/1810.04805},\n  url = {http://arxiv.org/abs/1810.04805}\n}\n\n@misc{brown2020language,\n  author = {Brown, Tom B. and Mann, Benjamin and Ryder, Nick},\n  title = {Language Models are Few-Shot Learners},\n  year = 2020,\n  url = {https://arxiv.org/abs/2005.14165}\n}\n\n@article{Hochreiter1997,\n  author = {Hochreiter, Sepp and Schmidhuber, Jürgen},\n  title = {Long Short-Term Memory},\n  journal = {Neural Computation},\n  year = 1997,\n  month = 11,\n  volume = {9},\n  number = {8},\n  pages = {1735-1780},\n  doi = {10.1162/neco.1997.9.8.1735}\n}\n\n@book{knuth1984texbook,\n  author = {Knuth, Donald E.},\n  title = {The TeXbook},\n  year = 1984,\n  publisher = {Addison-Wesley},\n  edition = {15th}\n}\n\n@book{lamport1994latex,\n  author = {Lamport, Leslie},\n  title = {LaTeX: A Document Preparation System},\n  year = 1994,\n  publisher = {Addison-Wesley Professional},\n  edition = {2nd}\n}\n\n@incollection{goodfellow2016deep,\n  author = {Goodfellow, Ian and Bengio, Yoshua and Courville, Aaron},\n  editor = {Dietterich, Thomas},\n  title = {Regularization for Deep Learning},\n  booktitle = {Deep Learning},\n  year = 2016,\n  pages = {224-270},\n  publisher = {MIT Press}\n}\n\n@incollection{hamilton1999handbook,\n  author = {Hamilton, W. R.},\n  title = {Handbook of Quaternions},\n  year = 1999,\n  publisher = {Oxford University Press}\n}\n\n@phdthesis{ng2004thesis,\n  author = {Ng, Andrew Y.},\n  title = {Feature selection, L1 vs. L2 regularization, and rotational invariance},\n  year = 2004,\n  institution = {Stanford University}\n}\n\n@phdthesis{muller2011masters,\n  author = {Müller, Hans-Peter},\n  title = {Verteilte Systeme und ihre Anwendungen},\n  year = 2011,\n  institution = {Technische Universität München}\n}\n\n@techreport{lecun1998gradient,\n  author = {LeCun, Yann and Bottou, Léon},\n  title = {Gradient-Based Learning Applied to Document Recognition},\n  year = 1998,\n  number = {TR-98-17},\n  institution = {AT\\&T Bell Laboratories}\n}\n\n@techreport{who2021report,\n  author = {{World Health Organization}},\n  title = {Global Report on Infection Prevention and Control},\n  year = 2022,\n  month = 5,\n  institution = {World Health Organization}\n}\n\n@online{pytorch2023docs,\n  author = {{PyTorch Contributors}},\n  title = {PyTorch 2.1 Documentation},\n  year = 2023,\n  url = {https://pytorch.org/docs/2.1/},\n  urldate = {2023-10-12}\n}\n\n@online{w3c2021html,\n  title = {HTML Living Standard},\n  year = 2021,\n  institution = {WHATWG},\n  url = {https://html.spec.whatwg.org/},\n  note = {Last updated 2021-09-14}\n}\n\n@online{rust2022book,\n  title = {The Rust Programming Language},\n  year = 2022,\n  url = {https://doc.rust-lang.org/book/}\n}\n\n@misc{doe2024draft,\n  author = {Doe, Jane and Roe, Richard},\n  title = {A Draft on Bayesian Methods for Sparse Signals},\n  year = 2024,\n  note = {Manuscript in preparation}\n}\n\n@misc{lecun2010mnist,\n  author = {LeCun, Yann and Cortes, Corinna and Burges, CJ},\n  title = {MNIST handwritten digit database},\n  howpublished = {ATT Labs [Online]. Available: http://yann.lecun.com/exdb/mnist},\n  year = 2010,\n  volume = {2}\n}\n\n@article{google2019scholar,\n  author = {Arute, Frank and Arya, Kunal and Babbush, Ryan and Bacon, Dave and Bardin, Joseph C and Barends, Rami and Biswas, Rupak and Boixo, Sergio and Brandão, Fernando GSL and Buell, David A},\n  title = {Quantum supremacy using a programmable superconducting processor},\n  journal = {Nature},\n  year = 2019,\n  volume = {574},\n  number = {7779},\n  pages = {505-510},\n  publisher = {Nature Publishing Group UK London}\n}\n\n@inproceedings{Kingma2015,\n  author = {Kingma, Diederik P. and Ba, Jimmy},\n  editor = {Bengio, Yoshua and LeCun, Yann},\n  title = {Adam: A Method for Stochastic Optimization},\n  booktitle = {3rd International Conference on Learning Representations, ICLR 2015, San Diego, CA, USA, May 7-9, 2015, Conference Track Proceedings},\n  year = 2015,\n  url = {http://arxiv.org/abs/1412.6980}\n}\n\n@inproceedings{Amershi2019,\n  author = {Amershi, Saleema and Weld, Dan and Vorvoreanu, Mihaela and Fourney, Adam and Nushi, Besmira and Collisson, Penny and Suh, Jina and Iqbal, Shamsi and Bennett, Paul N. and Inkpen, Kori and Teevan, Jaime and Kikin-Gil, Ruth and Horvitz, Eric},\n  title = {Guidelines for Human-AI Interaction},\n  booktitle = {Proceedings of the 2019 CHI Conference on Human Factors in Computing Systems},\n  year = 2019,\n  pages = {1-13},\n  publisher = {Association for Computing Machinery},\n  doi = {10.1145/3290605.3300233},\n  url = {https://doi.org/10.1145/3290605.3300233}\n}\n\n@article{knuth1974structured,\n  author = {Knuth, Donald E.},\n  title = {Structured Programming with go to Statements},\n  journal = {ACM Computing Surveys},\n  year = 1974,\n  month = 12,\n  volume = {6},\n  number = {4},\n  pages = {261-301},\n  doi = {10.1145/356635.356640}\n}\n\n@article{ieee2020sensor,\n  author = {Zhang, Wei and García, María and Dvořák, Antonín},\n  title = {A Low-Power Wearable Sensor for ECG Monitoring},\n  journal = {IEEE Sensors Journal},\n  year = 2020,\n  month = 6,\n  volume = {20},\n  number = {12},\n  pages = {6501-6510},\n  doi = {10.1109/JSEN.2020.2975631}\n}\n\n@book{tolkien1954fellowship,\n  author = {Tolkien, J. R. R.},\n  title = {The Fellowship of the Ring},\n  year = 1954,\n  publisher = {George Allen \\& Unwin}\n}\n\n@article{curie1898radium,\n  author = {Curie, Pierre and Curie, Marie and Bémont, Gustave},\n  title = {Sur une nouvelle substance fortement radio-active, contenue dans la pechblende},\n  journal = {Comptes Rendus de l'Académie des Sciences},\n  year = 1898,\n  volume = {127},\n  pages = {1215-1217}\n}\n\n@article{vonneumann1945first,\n  author = {von Neumann, John and van Beethoven, Ludwig and van Gogh Jr., Vincent and de la Cruz, Juan},\n  title = {First Draft of a Report on the EDVAC},\n  journal = {IEEE Annals of the History of Computing},\n  year = 1993,\n  volume = {15},\n  number = {4},\n  pages = {27-75}\n}\n\n@article{ssrn:2020.beta-test,\n  author = {Eriksson, Sven and Østergaard, Søren and Björk, Björn and Sånchez, Álvaro},\n  title = {Price \\$ Effects: 20\\% of Nordic Markets – a Study on Tax\\_Policy},\n  journal = {Journal of Economic Perspectives},\n  year = 2020,\n  month = 3,\n  volume = {34}\n}\n\n@article{shannon1948mathematical,\n  author = {Shannon, Claude E.},\n  title = {A Mathematical Theory of Communication},\n  journal = {Bell System Technical Journal},\n  year = 1948,\n  month = 7,\n  volume = {27},\n  pages = {379-423}\n}\n\n@article{lee2018ml,\n  author = {Lee, Kim and Park, Min-jun and Kim, Soo-Young},\n  title = {Learning \\$\\textbackslash\\{\\}alpha\\$-stable Distributions: A Survey of Bayesian Methods},\n  journal = {ACM Computing Surveys},\n  year = 2018,\n  volume = {51},\n  number = {3}\n}\n\n@misc{unknownlatex,\n  author = {Okafor, Chidi},\n  title = {Spectral \\textbackslash\\{\\}foo\\{graph\\} theory},\n  howpublished = {Lecture notes},\n  year = 2021\n}",
+   "exact": null
+  },
+  "empty": {
+   "text": null,
+   "exact": null
+  },
+  "noise": {
+   "text": null,
+   "exact": null
+  },
+  "minimal": {
+   "text": "@article{k1,\n  title = {T},\n  year = 2020\n}",
+   "exact": "@article{k1,\n  title = {T},\n  year = 2020\n}"
+  },
+  "no_title": {
+   "text": null,
+   "exact": null
+  },
+  "bad_key": {
+   "text": null,
+   "exact": null
+  },
+  "duplicate_key": {
+   "text": "@article{k,\n  title = {One}\n}",
+   "exact": "@article{k,\n  title = {One}\n}"
+  },
+  "unmapped_type": {
+   "text": "@misc{p1,\n  title = {Widget},\n  year = 2001\n}",
+   "exact": "@misc{p1,\n  title = {Widget},\n  year = 2001\n}"
+  },
+  "unmapped_fields": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "unterminated": {
+   "text": null,
+   "exact": null
+  },
+  "unterminated_quote": {
+   "text": null,
+   "exact": null
+  },
+  "no_equals": {
+   "text": "@article{k,\n  title = {T},\n  year = 2020\n}",
+   "exact": "@article{k,\n  title = {T},\n  year = 2020\n}"
+  },
+  "twice": {
+   "text": "@article{k,\n  title = {First}\n}",
+   "exact": "@article{k,\n  title = {First}\n}"
+  },
+  "macros": {
+   "text": "@article{k,\n  title = {Alpha and Beta January},\n  year = 2020,\n  month = 3\n}",
+   "exact": "@article{k,\n  title = {Alpha and Beta January},\n  year = 2020,\n  month = 3\n}"
+  },
+  "undefined_macro": {
+   "text": "@article{k,\n  title = {nope},\n  year = 2020\n}",
+   "exact": "@article{k,\n  title = {nope},\n  year = 2020\n}"
+  },
+  "parens": {
+   "text": "@article{k,\n  title = {T},\n  year = 2020\n}",
+   "exact": "@article{k,\n  title = {T},\n  year = 2020\n}"
+  },
+  "accents": {
+   "text": "@article{k,\n  author = {Müller, Hans and du Châtelet, Émilie and van Beethoven, Ludwig},\n  title = {Über café naïve ça š ß ø Ł}\n}",
+   "exact": "@article{k,\n  author = {Müller, Hans and du Châtelet, Émilie and van Beethoven, Ludwig},\n  title = {Über café naïve ça š ß ø Ł}\n}"
+  },
+  "unknown_cmd": {
+   "text": "@article{k,\n  author = {Smith, J. \\unknown{x}},\n  title = {A \\textbackslash\\{\\}foo\\{bar\\} and emph and \\$\\textbackslash\\{\\}alpha\\$ math}\n}",
+   "exact": null
+  },
+  "bad_year": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "year_in_date": {
+   "text": "@article{k,\n  title = {T},\n  year = 2021\n}",
+   "exact": "@article{k,\n  title = {T},\n  year = 2021\n}"
+  },
+  "bad_url": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "how_url": {
+   "text": "@misc{k,\n  title = {T},\n  url = {https://example.org/page},\n  urldate = {2020-01-05}\n}",
+   "exact": "@misc{k,\n  title = {T},\n  url = {https://example.org/page},\n  urldate = {2020-01-05}\n}"
+  },
+  "how_text": {
+   "text": "@misc{k,\n  title = {T},\n  howpublished = {Private communication}\n}",
+   "exact": "@misc{k,\n  title = {T},\n  howpublished = {Private communication}\n}"
+  },
+  "arxiv": {
+   "text": "@misc{k,\n  title = {T},\n  url = {https://arxiv.org/abs/2101.00001}\n}",
+   "exact": "@misc{k,\n  title = {T},\n  url = {https://arxiv.org/abs/2101.00001}\n}"
+  },
+  "doi": {
+   "text": "@article{k,\n  title = {T},\n  doi = {10.1000/ABC/def}\n}",
+   "exact": "@article{k,\n  title = {T},\n  doi = {10.1000/ABC/def}\n}"
+  },
+  "bad_doi": {
+   "text": "@article{k,\n  title = {T},\n  volume = {1},\n  number = {2},\n  pages = {12-19}\n}",
+   "exact": "@article{k,\n  title = {T},\n  volume = {1},\n  number = {2},\n  pages = {12-19}\n}"
+  },
+  "bad_pages": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "corporate": {
+   "text": "@book{k,\n  author = {{World Health Organization}},\n  editor = {Doe, J. and Roe, R.},\n  title = {T}\n}",
+   "exact": "@book{k,\n  author = {{World Health Organization}},\n  editor = {Doe, J. and Roe, R.},\n  title = {T}\n}"
+  },
+  "suffix": {
+   "text": "@book{k,\n  author = {Doe Jr., John},\n  title = {T}\n}",
+   "exact": "@book{k,\n  author = {Doe Jr., John},\n  title = {T}\n}"
+  },
+  "bom": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "long_title": {
+   "text": null,
+   "exact": null
+  },
+  "comment_block": {
+   "text": "@article{k,\n  title = {T}\n}",
+   "exact": "@article{k,\n  title = {T}\n}"
+  },
+  "mastersthesis": {
+   "text": "@phdthesis{k,\n  title = {T},\n  institution = {MIT}\n}",
+   "exact": "@phdthesis{k,\n  title = {T},\n  institution = {MIT}\n}"
+  },
+  "inbook": {
+   "text": "@incollection{k,\n  title = {T},\n  booktitle = {Book},\n  publisher = {P},\n  edition = {2nd},\n  note = {n}\n}",
+   "exact": "@incollection{k,\n  title = {T},\n  booktitle = {Book},\n  publisher = {P},\n  edition = {2nd},\n  note = {n}\n}"
+  },
+  "unicode": {
+   "text": "@article{k,\n  author = {山田, 太郎},\n  title = {日本語のタイトル}\n}",
+   "exact": "@article{k,\n  author = {山田, 太郎},\n  title = {日本語のタイトル}\n}"
+  }
+ },
+ "imports": [
+  {
+   "name": "create",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k1, title={One}}"
+   },
+   "generated": {
+    "success": true,
+    "operation": {
+     "type": "importBibtex",
+     "bibliographyId": "bibliography-0121f7c7",
+     "create": true,
+     "entries": [
+      {
+       "key": "k1",
+       "type": "book",
+       "title": "One"
+      }
+     ]
+    },
+    "diagnostics": []
+   },
+   "applied": {
+    "success": true,
+    "state": {
+     "content": [
+      {
+       "id": "p1",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      },
+      {
+       "id": "bibliography-0121f7c7",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "ieee",
+       "entries": [
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "One"
+        }
+       ]
+      }
+     ],
+     "title": "T",
+     "publishing": {},
+     "variables": []
+    }
+   }
+  },
+  {
+   "name": "merge skip",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     },
+     {
+      "id": "bib",
+      "type": "bibliography",
+      "style": "apa",
+      "entries": [
+       {
+        "key": "old",
+        "type": "book",
+        "title": "Old"
+       },
+       {
+        "key": "k1",
+        "type": "book",
+        "title": "Existing One"
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k1, title={One}}\n@book{k2, title={Two}}"
+   },
+   "generated": {
+    "success": true,
+    "operation": {
+     "type": "importBibtex",
+     "bibliographyId": "bib",
+     "create": false,
+     "entries": [
+      {
+       "key": "k2",
+       "type": "book",
+       "title": "Two"
+      }
+     ]
+    },
+    "diagnostics": [
+     {
+      "code": "bibtex-key-conflict",
+      "severity": "warning",
+      "message": "k1: kept the existing bibliography entry and skipped the imported one. Use onConflict \"replace\" to overwrite.",
+      "path": [
+       "bib"
+      ]
+     }
+    ]
+   },
+   "applied": {
+    "success": true,
+    "state": {
+     "content": [
+      {
+       "id": "p1",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      },
+      {
+       "id": "bib",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "apa",
+       "entries": [
+        {
+         "key": "old",
+         "type": "book",
+         "title": "Old"
+        },
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "Existing One"
+        },
+        {
+         "key": "k2",
+         "type": "book",
+         "title": "Two"
+        }
+       ]
+      }
+     ],
+     "title": "T",
+     "publishing": {},
+     "variables": []
+    }
+   }
+  },
+  {
+   "name": "merge replace",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     },
+     {
+      "id": "bib",
+      "type": "bibliography",
+      "style": "apa",
+      "entries": [
+       {
+        "key": "old",
+        "type": "book",
+        "title": "Old"
+       },
+       {
+        "key": "k1",
+        "type": "book",
+        "title": "Existing One"
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k1, title={One}}\n@book{k2, title={Two}}",
+    "onConflict": "replace"
+   },
+   "generated": {
+    "success": true,
+    "operation": {
+     "type": "importBibtex",
+     "bibliographyId": "bib",
+     "create": false,
+     "entries": [
+      {
+       "key": "k1",
+       "type": "book",
+       "title": "One"
+      },
+      {
+       "key": "k2",
+       "type": "book",
+       "title": "Two"
+      }
+     ]
+    },
+    "diagnostics": [
+     {
+      "code": "bibtex-key-conflict",
+      "severity": "info",
+      "message": "k1: replaced the existing bibliography entry with the imported one.",
+      "path": [
+       "bib"
+      ]
+     }
+    ]
+   },
+   "applied": {
+    "success": true,
+    "state": {
+     "content": [
+      {
+       "id": "p1",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      },
+      {
+       "id": "bib",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "apa",
+       "entries": [
+        {
+         "key": "old",
+         "type": "book",
+         "title": "Old"
+        },
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "One"
+        },
+        {
+         "key": "k2",
+         "type": "book",
+         "title": "Two"
+        }
+       ]
+      }
+     ],
+     "title": "T",
+     "publishing": {},
+     "variables": []
+    }
+   }
+  },
+  {
+   "name": "by id",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "bib",
+      "type": "bibliography",
+      "style": "apa",
+      "entries": [
+       {
+        "key": "old",
+        "type": "book",
+        "title": "Old"
+       },
+       {
+        "key": "k1",
+        "type": "book",
+        "title": "Existing One"
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "bib2",
+      "type": "bibliography",
+      "style": "apa",
+      "entries": [
+       {
+        "key": "old",
+        "type": "book",
+        "title": "Old"
+       },
+       {
+        "key": "k1",
+        "type": "book",
+        "title": "Existing One"
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k9, title={Nine}}",
+    "bibliographyId": "bib2"
+   },
+   "generated": {
+    "success": true,
+    "operation": {
+     "type": "importBibtex",
+     "bibliographyId": "bib2",
+     "create": false,
+     "entries": [
+      {
+       "key": "k9",
+       "type": "book",
+       "title": "Nine"
+      }
+     ]
+    },
+    "diagnostics": []
+   },
+   "applied": {
+    "success": true,
+    "state": {
+     "content": [
+      {
+       "id": "bib",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "apa",
+       "entries": [
+        {
+         "key": "old",
+         "type": "book",
+         "title": "Old"
+        },
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "Existing One"
+        }
+       ]
+      },
+      {
+       "id": "bib2",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "apa",
+       "entries": [
+        {
+         "key": "old",
+         "type": "book",
+         "title": "Old"
+        },
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "Existing One"
+        },
+        {
+         "key": "k9",
+         "type": "book",
+         "title": "Nine"
+        }
+       ]
+      }
+     ],
+     "title": "T",
+     "publishing": {},
+     "variables": []
+    }
+   }
+  },
+  {
+   "name": "missing id",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k9, title={Nine}}",
+    "bibliographyId": "nope"
+   },
+   "generated": {
+    "success": false,
+    "error": "The bibliography block was not found"
+   },
+   "applied": null
+  },
+  {
+   "name": "no entries",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@article{x, year=2020}"
+   },
+   "generated": {
+    "success": false,
+    "error": "The BibTeX contains no importable entries: Entry has no title; it was skipped."
+   },
+   "applied": null
+  },
+  {
+   "name": "empty",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": ""
+   },
+   "generated": {
+    "success": false,
+    "error": "Too small: expected string to have >=1 characters"
+   },
+   "applied": null
+  },
+  {
+   "name": "bad args",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "p1",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{a,title={A}}",
+    "extra": 1
+   },
+   "generated": {
+    "success": false,
+    "error": "Unrecognized key: \"extra\""
+   },
+   "applied": null
+  },
+  {
+   "name": "invalid existing",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "bib",
+      "type": "bibliography",
+      "style": "apa",
+      "entries": [
+       {
+        "key": "a"
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k9, title={Nine}}"
+   },
+   "generated": {
+    "success": false,
+    "error": "The existing bibliography is invalid and cannot be merged into"
+   },
+   "applied": null
+  },
+  {
+   "name": "id collision",
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "bibliography-00000000",
+      "type": "p",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "args": {
+    "bibtex": "@book{k1, title={One}}"
+   },
+   "generated": {
+    "success": true,
+    "operation": {
+     "type": "importBibtex",
+     "bibliographyId": "bibliography-0121f7c7",
+     "create": true,
+     "entries": [
+      {
+       "key": "k1",
+       "type": "book",
+       "title": "One"
+      }
+     ]
+    },
+    "diagnostics": []
+   },
+   "applied": {
+    "success": true,
+    "state": {
+     "content": [
+      {
+       "id": "bibliography-00000000",
+       "type": "p",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      {
+       "id": "bibliography-0121f7c7",
+       "type": "bibliography",
+       "children": [
+        {
+         "text": ""
+        }
+       ],
+       "style": "ieee",
+       "entries": [
+        {
+         "key": "k1",
+         "type": "book",
+         "title": "One"
+        }
+       ]
+      }
+     ],
+     "title": "T",
+     "publishing": {},
+     "variables": []
+    }
+   }
+  }
+ ]
+}

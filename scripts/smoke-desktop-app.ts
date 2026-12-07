@@ -1,32 +1,31 @@
 #!/usr/bin/env bun
-// Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches
-// it with a scratch library and the given engine (an `underleaf` executable),
-// then checks over the Chrome DevTools protocol that the window reached the
-// engine's home screen and that the page sees the app's bridge. Linux needs a
-// display (CI runs it under xvfb-run).
+// Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches it with a scratch
+// library, checks that it starts, makes its library and keeps running, then starts the
+// `underleaf-mcp` that ships beside it and checks it answers an MCP `initialize` over stdio.
+// Linux needs a display (CI runs it under xvfb-run) and WebKitGTK.
 //
-//   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app --engine ~/.underleaf/bin/underleaf
+//   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app
 import { spawn } from "node:child_process"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
-const { values } = parseArgs({ options: { app: { type: "string" }, engine: { type: "string" }, timeout: { type: "string" } } })
-if (!values.app || !values.engine) throw new Error("Pass --app <Underleaf.app or Underleaf folder> and --engine <underleaf executable>.")
+const { values } = parseArgs({ options: { app: { type: "string" }, timeout: { type: "string" } } })
+if (!values.app) throw new Error("Pass --app <Underleaf.app or Underleaf folder>.")
 const bundle = path.resolve(values.app)
-const executable = process.platform === "darwin" ? path.join(bundle, "Contents", "MacOS", "Underleaf")
-  : path.join(bundle, process.platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
+const folder = process.platform === "darwin" ? path.join(bundle, "Contents", "MacOS") : bundle
+const executable = path.join(folder, process.platform === "darwin" ? "Underleaf" : process.platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
+const mcp = path.join(folder, process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp")
 const deadline = Date.now() + Number(values.timeout ?? 120_000)
-const port = 9300 + Math.floor(Math.random() * 500)
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "underleaf-desktop-smoke-"))
+const userData = path.join(scratch, "user-data")
 let output = ""
-const child = spawn(executable, [`--remote-debugging-port=${port}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])], {
+const child = spawn(executable, [], {
   env: {
     ...process.env,
-    UNDERLEAF_ENGINE: path.resolve(values.engine),
-    UNDERLEAF_USER_DATA: path.join(scratch, "user-data"),
+    UNDERLEAF_USER_DATA: userData,
     UNDERLEAF_CONFIG_DIR: path.join(scratch, "config"),
     UNDERLEAF_NO_AUTO_UPDATE: "1",
     DO_NOT_TRACK: "1",
@@ -40,51 +39,35 @@ child.once("exit", (code) => { exited = code })
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 function check(): void {
-  if (exited !== undefined) throw new Error(`The app exited (${exited}) before the editor loaded.`)
-  if (Date.now() > deadline) throw new Error("Timed out waiting for the editor.")
+  if (exited !== undefined) throw new Error(`The app exited (${exited}) before it was up.`)
+  if (Date.now() > deadline) throw new Error("Timed out waiting for the app.")
 }
 
-async function evaluate(socketUrl: string, expression: string): Promise<unknown> {
-  const socket = new WebSocket(socketUrl)
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })
-  try {
-    const reply = await new Promise<{ result?: { result?: { value?: unknown } } }>((resolve) => {
-      socket.onmessage = (event) => resolve(JSON.parse(String(event.data)))
-      socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }))
+/** Starts the MCP server and resolves its answer to `initialize`. */
+function initializeMcp(root: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const server = spawn(mcp, ["--root", root], { stdio: ["pipe", "pipe", "inherit"] })
+    let text = ""
+    const timer = setTimeout(() => { server.kill(); reject(new Error(`underleaf-mcp did not answer initialize: ${text}`)) }, 20_000)
+    server.stdout.on("data", (chunk: Buffer) => {
+      text += chunk.toString()
+      if (text.includes("\n")) { clearTimeout(timer); server.kill(); resolve(text) }
     })
-    return reply.result?.result?.value
-  } finally {
-    socket.close()
-  }
+    server.once("error", (error) => { clearTimeout(timer); reject(error) })
+    server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } })}\n`)
+  })
 }
 
 try {
-  // 1. The window leaves the status page for the engine's address.
-  let page: { url: string, webSocketDebuggerUrl: string } | undefined
-  while (!page) {
-    check()
-    const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json() as Promise<{ type: string, url: string, webSocketDebuggerUrl: string }[]>).catch(() => [])
-    page = pages.find((entry) => entry.type === "page" && /^http:\/\/127\.0\.0\.1:\d+\//.test(entry.url))
-    if (!page) await pause(500)
-  }
-
-  // 2. The home screen renders, and the page sees the app.
-  let state: { home?: boolean, platform?: unknown, classes?: string, print?: string } = {}
-  while (!state.home) {
-    check()
-    state = await evaluate(page.webSocketDebuggerUrl, `({
-      home: /new document/i.test(document.body.innerText),
-      platform: window.__UNDERLEAF_APP__ && window.__UNDERLEAF_APP__.platform,
-      classes: document.documentElement.className,
-      print: typeof (window.__UNDERLEAF_APP__ && window.__UNDERLEAF_APP__.print),
-    })`).catch(() => undefined) as typeof state | undefined ?? {}
-    if (!state.home) await pause(500)
-  }
-  if (state.platform !== process.platform) throw new Error(`The page sees platform ${String(state.platform)}, not ${process.platform}: the preload did not run.`)
-  if (state.print !== "function") throw new Error("The page has no print bridge.")
-  if (!state.classes?.includes("desktop-app")) throw new Error("The page is not marked as the desktop app.")
-  if (process.platform === "darwin" && !state.classes.includes("mac-app")) throw new Error("The macOS page has no mac-app title bar mark.")
-  process.stdout.write(`Desktop app OK: ${page.url} (${process.platform}, ${state.classes})\n`)
+  // 1. The app makes its library.
+  while (!(await stat(path.join(userData, "Documents")).catch(() => undefined))) { check(); await pause(500) }
+  // 2. It keeps running with its window up.
+  await pause(process.platform === "win32" ? 15_000 : 5_000)
+  check()
+  // 3. The headless MCP server beside it answers.
+  const answer = await initializeMcp(path.join(userData, "Documents"))
+  if (!answer.includes('"serverInfo"')) throw new Error(`Unexpected MCP answer: ${answer}`)
+  process.stdout.write(`Desktop app OK: running, with its library and MCP server (${process.platform})\n`)
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n--- app output ---\n${output}\n`)
   process.exitCode = 1

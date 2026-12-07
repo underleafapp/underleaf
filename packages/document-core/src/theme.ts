@@ -14,9 +14,7 @@ export { contrastRatio, MIN_ACCENT_CONTRAST }
  * combination an agent or a person picks looking finished.
  *
  * Stored on the document as `publishing.theme` (a preset id) and
- * `publishing.style` (token overrides). The legacy `fontFamily` and
- * `accentColor` fields still work as overrides of `bodyFont` and `accent`.
- * `fontSize` and `lineSpacing` stay layout settings (page templates own them).
+ * `publishing.style` (token overrides). `fontSize` and `lineSpacing` stay layout settings (page templates own them).
  *
  * `resolveTheme(publishing)` gives the full token set; the print stylesheet,
  * the editor and chart rendering all read it, so they agree.
@@ -126,8 +124,6 @@ export interface ThemePreset {
   id: string
   label: string
   description: string
-  /** Kept so older documents render as they did; not offered in the style gallery or the agent guide. */
-  legacy?: boolean
   tokens: StyleTokens
   /** Six chart colors that sit well on the surface; the accent replaces the first when overridden. */
   chart: readonly [string, string, string, string, string, string]
@@ -138,21 +134,6 @@ export const THEME_PRESETS = [
     id: "classic", label: "Classic", description: "Latin Modern on white, the LaTeX look. The default.",
     tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
-  },
-  {
-    id: "conference", legacy: true, label: "Conference", description: "The Classic look in two columns at 10pt, justified, with numbered sections. Conference and journal papers.",
-    tokens: { surface: "white", accent: "#1d4ed8", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "jetbrains-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#1d4ed8", "#0f766e", "#c2410c", "#7c3aed", "#be123c", "#4d7c0f"],
-  },
-  {
-    id: "thesis", legacy: true, label: "Thesis", description: "Source Serif at 12pt, wide margins, numbered chapters that each start a page.",
-    tokens: { surface: "white", accent: "#1e3a8a", bodyFont: "source-serif-4", headingFont: "source-serif-4", monoFont: "source-code-pro", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "indented", headingCase: "normal" },
-    chart: ["#1e3a8a", "#0f766e", "#b45309", "#6d28d9", "#be123c", "#4d7c0f"],
-  },
-  {
-    id: "manuscript", legacy: true, label: "Manuscript", description: "Double-spaced 12pt with indented paragraphs and no decoration. Submissions and drafts for review.",
-    tokens: { surface: "white", accent: "#1b1b1b", bodyFont: "latin-modern", headingFont: "latin-modern", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "tight", corners: "square", tableStyle: "minimal", paragraphStyle: "indented", headingCase: "normal" },
-    chart: ["#1b1b1b", "#52525b", "#1d4ed8", "#a1a1aa", "#b45309", "#0f766e"],
   },
   {
     id: "humanities", label: "Humanities", description: "EB Garamond, small-capital headings in oxblood, indented paragraphs. Essays, history, literature.",
@@ -179,43 +160,10 @@ export const THEME_PRESETS = [
     tokens: { surface: "ivory", accent: "#9a3412", bodyFont: "source-serif-4", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "square", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
     chart: ["#9a3412", "#3f6212", "#1e3a8a", "#a16207", "#6b21a8", "#57534e"],
   },
-  {
-    id: "modern", legacy: true, label: "Modern", description: "Inter, bold large headings, rounded corners. Product docs and proposals.",
-    tokens: { surface: "white", accent: "#2563eb", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#2563eb", "#14b8a6", "#f59e0b", "#8b5cf6", "#ec4899", "#64748b"],
-  },
-  {
-    id: "minimal", legacy: true, label: "Minimal", description: "Source Sans, quiet gray accent, compact headings.",
-    tokens: { surface: "white", accent: "#3f3f46", bodyFont: "source-sans-3", headingFont: "source-sans-3", monoFont: "source-code-pro", typeScale: "compact", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "soft", tableStyle: "minimal", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#3f3f46", "#71717a", "#0d9488", "#a1a1aa", "#2563eb", "#d4d4d8"],
-  },
-  {
-    id: "technical", legacy: true, label: "Technical", description: "IBM Plex on a cool gray page, gridded tables. Specs and runbooks.",
-    tokens: { surface: "mist", accent: "#0f766e", bodyFont: "ibm-plex-sans", headingFont: "ibm-plex-sans", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "bar", spacing: "tight", corners: "soft", tableStyle: "grid", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#0f766e", "#2563eb", "#d97706", "#7c3aed", "#dc2626", "#475569"],
-  },
-  {
-    id: "scholarly", legacy: true, label: "Scholarly", description: "EB Garamond, oxblood accent, square corners. Humanities papers.",
-    tokens: { surface: "white", accent: "#7f1d1d", bodyFont: "eb-garamond", headingFont: "eb-garamond", monoFont: "source-code-pro", typeScale: "standard", headingWeight: "regular", headingColor: "accent", headingStyle: "plain", spacing: "normal", corners: "square", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#7f1d1d", "#1e3a5f", "#4d6b2f", "#a16207", "#5b3a7a", "#6b6157"],
-  },
-  {
-    id: "midnight", legacy: true, label: "Midnight", description: "Dark navy page, Inter, sky accent. Decks and screen-first docs.",
-    tokens: { surface: "midnight", accent: "#38bdf8", bodyFont: "inter", headingFont: "inter", monoFont: "jetbrains-mono", typeScale: "expressive", headingWeight: "bold", headingColor: "ink", headingStyle: "plain", spacing: "normal", corners: "round", tableStyle: "striped", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#94a3b8"],
-  },
-  {
-    id: "nocturne", legacy: true, label: "Nocturne", description: "Charcoal page, Lora with Playfair headings, amber accent.",
-    tokens: { surface: "charcoal", accent: "#fbbf24", bodyFont: "lora", headingFont: "playfair-display", monoFont: "ibm-plex-mono", typeScale: "standard", headingWeight: "bold", headingColor: "ink", headingStyle: "rule", spacing: "airy", corners: "soft", tableStyle: "lined", paragraphStyle: "spaced", headingCase: "normal" },
-    chart: ["#fbbf24", "#60a5fa", "#4ade80", "#f87171", "#c084fc", "#a1a1aa"],
-  },
 ] as const satisfies readonly ThemePreset[]
 
 export type ThemeId = (typeof THEME_PRESETS)[number]["id"]
 export const THEME_IDS = THEME_PRESETS.map((preset) => preset.id) as [ThemeId, ...ThemeId[]]
-/** The presets offered to people and agents; legacy ones only keep older documents rendering as before. */
-export const CURRENT_THEME_PRESETS: readonly ThemePreset[] = THEME_PRESETS.filter((preset) => !("legacy" in preset && preset.legacy))
-export const CURRENT_THEME_IDS = CURRENT_THEME_PRESETS.map((preset) => preset.id) as ThemeId[]
 export const DEFAULT_THEME_ID: ThemeId = "classic"
 export const THEME_ID_SCHEMA = z.enum(THEME_IDS)
 
@@ -235,7 +183,7 @@ export interface StyleIssue {
 export function styleIssues(theme: unknown, style: unknown): StyleIssue[] {
   const issues: StyleIssue[] = []
   if (theme !== undefined && theme !== null && !THEME_ID_SCHEMA.safeParse(theme).success) {
-    issues.push({ token: "theme", message: `Unknown theme ${JSON.stringify(theme)}. Use one of: ${CURRENT_THEME_IDS.join(", ")}.` })
+    issues.push({ token: "theme", message: `Unknown theme ${JSON.stringify(theme)}. Use one of: ${THEME_IDS.join(", ")}.` })
   }
   if (style === undefined || style === null) return issues
   if (typeof style !== "object" || Array.isArray(style)) {
@@ -322,32 +270,17 @@ export interface ResolvedTheme {
 interface PublishingLike {
   theme?: unknown
   style?: unknown
-  fontFamily?: unknown
-  accentColor?: unknown
 }
 
-const LEGACY_FONT_IDS: Readonly<Record<string, string>> = Object.fromEntries(
-  Object.entries(THEME_FONT_LABELS).flatMap(([id, family]) => [[id, id], [family, id]]),
-)
-
-/** The full token set for a document: preset, then legacy fields, then `style` overrides. */
+/** The full token set for a document: the preset, then `style` overrides. */
 export function resolveThemeTokens(publishing: PublishingLike | undefined): { preset: ThemePreset; tokens: StyleTokens } {
   const preset = themePreset(publishing?.theme)
-  const legacy: StyleOverrides = {}
-  const legacyFont = typeof publishing?.fontFamily === "string" ? LEGACY_FONT_IDS[publishing.fontFamily.trim()] : undefined
-  if (legacyFont && (THEME_TEXT_FONTS as readonly string[]).includes(legacyFont) && !HEADING_ONLY_FONTS.has(legacyFont)) {
-    legacy.bodyFont = legacyFont as StyleTokens["bodyFont"]
-    // A document that only picked a body font keeps headings in the same face, as before themes.
-    legacy.headingFont = legacyFont as StyleTokens["headingFont"]
-  }
-  if (typeof publishing?.accentColor === "string" && HEX.test(publishing.accentColor.trim())) {
-    legacy.accent = publishing.accentColor.trim()
-    // Before themes, a chosen (non-black) accent also colored the headings.
-    if (!/^#0{3}(?:0{3})?$/.test(legacy.accent)) legacy.headingColor = "accent"
-  }
   const overrides = sanitizeStyleOverrides(publishing?.style)
-  return { preset, tokens: { ...preset.tokens, ...legacy, ...overrides } }
+  return { preset, tokens: { ...preset.tokens, ...overrides } }
 }
+
+/** Chart colors for a dark surface, when the preset's own do not show on it. */
+const DARK_SURFACE_CHART = ["#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#94a3b8"] as const
 
 export function resolveTheme(publishing: PublishingLike | undefined): ResolvedTheme {
   const { preset, tokens } = resolveThemeTokens(publishing)
@@ -360,7 +293,7 @@ export function resolveTheme(publishing: PublishingLike | undefined): ResolvedTh
   const presetChart = preset.chart
   const chartOnSurface = presetChart.every((color) => contrastRatio(color, surface.bg) >= 1.8)
     ? presetChart
-    : (surface.dark ? THEME_PRESETS.find((p) => p.id === "midnight")!.chart : THEME_PRESETS[0].chart)
+    : (surface.dark ? DARK_SURFACE_CHART : THEME_PRESETS[0].chart)
   // The accent leads; the preset's own first color moves to the back when the accent replaced it.
   const others = [...chartOnSurface.slice(1), chartOnSurface[0]].filter((color) => color.toLowerCase() !== accent.toLowerCase())
   const chart = [accent, ...others].slice(0, 6)
@@ -443,16 +376,13 @@ export interface StylePatch {
 
 /**
  * Apply a theme/style change to publishing settings. Switching theme starts
- * from that preset (earlier overrides, and the legacy font/accent fields, are
- * dropped) so the result is the curated look; `style` then merges token by
+ * from that preset (earlier overrides are dropped) so the result is the curated look; `style` then merges token by
  * token. Throws nothing: call `styleIssues` first.
  */
 export function applyStylePatch<T extends Record<string, unknown>>(publishing: T, patch: StylePatch): T {
   const next: Record<string, unknown> = { ...publishing }
   const switching = patch.theme !== undefined
   if (switching) {
-    delete next.fontFamily
-    delete next.accentColor
     delete next.style
     if (patch.theme === null || patch.theme === DEFAULT_THEME_ID) delete next.theme
     else next.theme = patch.theme
@@ -464,14 +394,6 @@ export function applyStylePatch<T extends Record<string, unknown>>(publishing: T
     for (const [token, value] of Object.entries(patch.style)) {
       if (value === null || value === undefined) delete merged[token]
       else merged[token] = value
-      // The style token now owns these; keep one source of truth.
-      if (token === "bodyFont") delete next.fontFamily
-      if (token === "accent") delete next.accentColor
-    }
-    // A body font picked on its own keeps the legacy behaviour of matching headings.
-    if ("bodyFont" in patch.style && !("headingFont" in patch.style) && typeof publishing.fontFamily === "string" && merged.headingFont === undefined) {
-      const legacy = LEGACY_FONT_IDS[publishing.fontFamily.trim()]
-      if (legacy) merged.headingFont = legacy
     }
     const clean = sanitizeStyleOverrides(merged)
     // Overrides equal to the preset are noise.

@@ -8,9 +8,12 @@ import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+import { AgentEditingVeil } from './agent-editing-veil';
+import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { useDocumentStore } from '@/editor/document/store';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
+import { DrawingTextButton, DrawingTextLayer, textToStrokes } from './drawing-text-tool';
 import {
   mediaResizeHandleVariants,
   Resizable,
@@ -29,6 +32,7 @@ function DrawingElementBase({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
+  const agentEditing = useAgentEditing(JSON.stringify(element));
   const drawingRef = React.useRef<DrawHandle | null>(null);
 
   const rawStrokes = element.strokes;
@@ -41,6 +45,8 @@ function DrawingElementBase({
   // off the drawing itself.
   const [editing, setEditing] = React.useState(false);
   const isEditing = editing && !readOnly;
+  const [textTool, setTextTool] = React.useState(false);
+  const [textSize, setTextSize] = React.useState(3);
 
   React.useEffect(() => {
     if (!isEditing) return;
@@ -60,6 +66,10 @@ function DrawingElementBase({
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown);
     };
+  }, [isEditing]);
+
+  React.useEffect(() => {
+    if (!isEditing) setTextTool(false);
   }, [isEditing]);
 
   React.useEffect(() => {
@@ -85,6 +95,11 @@ function DrawingElementBase({
     }
   }, [editorRef, element, readOnly, strokes]);
 
+  const addText = (text: string, at: [number, number]) => {
+    const added = textToStrokes(text, at, textSize, ink, strokes);
+    if (added.length > 0) handleChange([...strokes, ...added] as Stroke[]);
+  };
+
   const updateCaption = (caption: string) => {
     if (readOnly) return;
     const currentPath = editorRef.api.findPath(element);
@@ -106,6 +121,7 @@ function DrawingElementBase({
       {...props}
     >
       <figure ref={figureRef} className="group relative m-0 w-full cursor-default" contentEditable={false}>
+        <AgentEditingVeil active={agentEditing} />
         <Resizable
           align={align}
           className="group"
@@ -122,6 +138,12 @@ function DrawingElementBase({
                 isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
               )}
             >
+              {isEditing && (
+                <>
+                  <DrawingTextButton active={textTool} size={textSize} onToggle={() => setTextTool((on) => !on)} onSize={setTextSize} />
+                  {textTool && <DrawingTextLayer size={textSize} color={ink} onCommit={addText} />}
+                </>
+              )}
               {isEditing ? (
                 <React.Suspense fallback={<DrawingPreview svg={previewSvg} />}>
                   <DrawCanvas

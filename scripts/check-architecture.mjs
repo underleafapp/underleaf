@@ -89,12 +89,9 @@ const SOURCE_POLICY_RULES = [
 // boundaries without pretending that every src directory is a fully isolated
 // package during the ongoing refactor.
 export const FORBIDDEN_IMPORT_RULES = [
-  { from: "packages/contracts", to: ["src", "packages/application-core", "packages/document-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/document-core", to: ["src", "packages/application-core", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/application-core", to: ["src", "packages/document-export", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/document-export", to: ["src", "packages/application-core", "packages/runtime-node", "packages/cli", "packages/mcp-server"] },
-  { from: "packages/runtime-node", to: ["src", "packages/cli", "packages/mcp-server"] },
-  { from: "src", to: ["packages/runtime-node", "packages/cli", "packages/mcp-server"] },
+  { from: "packages/contracts", to: ["src", "packages/document-core", "packages/document-export"] },
+  { from: "packages/document-core", to: ["src", "packages/document-export"] },
+  { from: "packages/document-export", to: ["src"] },
   // Runtime-neutral contracts may depend on other contracts only; adapters
   // and UI are deliberately kept on the consuming side of this boundary.
   { from: "src/contracts", to: ["src/components", "src/routes", "src/hooks", "src/editor", "src/lib", "src/types"] },

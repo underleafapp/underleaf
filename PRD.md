@@ -80,8 +80,7 @@ The Plate value is the only persisted document model (`UnderleafDocument` V2: a 
 - Device sign-in creates a named, scoped, revocable connection. CLI and MCP share the credentials. Account Settings holds setup commands and revoke.
 - A cloud change feed refreshes clean editors and document lists. Unsaved or in-flight edits use the conflict recovery flow.
 - Render formats: PDF, plus PNG page previews for agents. HTML, Markdown, web page, slides, email, Word (DOCX) and LaTeX export are switched off. Imports are reviewed before they are committed.
-- The CLI ships as a single binary with the editor embedded (`bun run build:cli-binary`). Releases go through `.github/workflows/cli-release.yml`.
-- Reference docs: `docs/underleaf-cli-guide.md` and the in-product `underleaf guide`.
+- The desktop app is one Rust program with the editor embedded (`bun run build:desktop`); the `underleaf` command line and `underleaf-mcp` come from the same crates. Releases are GitHub releases built by `.github/workflows/release.yml`.
 
 ### 4.5 PDF pipeline
 - One print renderer (`packages/document-export/src/print/`, `renderPrintHtml`) turns a document into print HTML. KaTeX typesets math and Paged.js paginates.

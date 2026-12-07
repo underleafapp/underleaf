@@ -89,6 +89,7 @@ const NODE_PLUGIN_BINDINGS: NodePluginMap = {
   drawing: { feature: "custom:drawing", interactive: "DrawingPlugin", static: "BaseDrawingPlugin" },
   barchart: { feature: "custom:barchart", interactive: "ChartPlugin", static: "BaseChartPlugin" },
   plot: { feature: "custom:plot", interactive: "PlotPlugin", static: "BasePlotPlugin" },
+  terminal: { feature: "custom:terminal", interactive: "TerminalPlugin", static: "BaseTerminalPlugin" },
   toggle: { feature: "toggle", interactive: "TogglePlugin", static: "BaseTogglePlugin" },
   column_group: { feature: "column", interactive: "ColumnPlugin", static: "BaseColumnPlugin" },
   column: { feature: "column", interactive: "ColumnItemPlugin", static: "BaseColumnItemPlugin" },

@@ -33,6 +33,7 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "custom:drawing" },
   { id: "custom:barchart" },
   { id: "custom:plot" },
+  { id: "custom:terminal" },
   { id: "basic-marks" },
   { id: "font" },
   { id: "list" },
@@ -52,6 +53,10 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "theorem" },
   { id: "entry" },
   { id: "floating-toolbar", interactiveOnly: true },
+  // The PDF's line breaks drawn on the page (features/typst).
+  { id: "typst-lines", interactiveOnly: true },
+  // Find in document: the matches drawn on the page (features/find).
+  { id: "find", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])
 
 /** The closed feature vocabulary shared by every editor surface. */

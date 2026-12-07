@@ -5,7 +5,6 @@ import {
   ClockCounterClockwiseIcon,
   CopyIcon,
   DownloadSimpleIcon,
-  ListBulletsIcon,
   RobotIcon,
   SidebarSimpleIcon,
   TextTIcon,
@@ -20,14 +19,12 @@ import type { CommandBus } from '@/features/commands/command-bus';
 export function DocumentEditorCommands({
   editor,
   commandBus,
-  outlineOpen,
   pageSettingsOpen,
   onExport,
   onAskAgent,
 }: {
   editor: ReturnType<typeof useUnderleafEditor>;
   commandBus: CommandBus;
-  outlineOpen: boolean;
   /** Absent when the document cannot be edited, which hides the command. */
   pageSettingsOpen?: boolean;
   onExport: () => void;
@@ -95,13 +92,6 @@ export function DocumentEditorCommands({
       icon: TextTIcon,
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.focusEditor.id); },
     },
-    {
-      ...EDITOR_ACTIONS.toggleBlocksOutline,
-      keywords: [...EDITOR_ACTIONS.toggleBlocksOutline.keywords],
-      icon: ListBulletsIcon,
-      description: `${outlineOpen ? 'Close' : 'Open'} the document outline`,
-      onSelect: () => { commandBus.execute(EDITOR_ACTIONS.toggleBlocksOutline.id); },
-    },
     ...(pageSettingsOpen === undefined ? [] : [{
       ...EDITOR_ACTIONS.togglePageSettings,
       keywords: [...EDITOR_ACTIONS.togglePageSettings.keywords],
@@ -115,7 +105,7 @@ export function DocumentEditorCommands({
       icon: RobotIcon,
       onSelect: onAskAgent,
     }] : []),
-  ], [commandBus, onAskAgent, onExport, outlineOpen, pageSettingsOpen, selectedBlockIds]);
+  ], [commandBus, onAskAgent, onExport, pageSettingsOpen, selectedBlockIds]);
 
   useRegisterCommands('Editor', commands);
   return null;

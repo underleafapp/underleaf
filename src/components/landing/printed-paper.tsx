@@ -9,7 +9,7 @@ function Annotated({ note, side, children }: { note: string; side: "left" | "rig
     <div className="relative">
       <p
         className={cn(
-          "mb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d96a2b]",
+          "mb-1.5 text-[10px] font-semibold text-[#d96a2b]",
           "lg:absolute lg:top-1 lg:mb-0 lg:w-40 lg:normal-case lg:tracking-normal lg:text-[13px] lg:font-medium lg:text-foreground/70",
           side === "left" ? "lg:right-[calc(100%+4.5rem)] lg:text-right" : "lg:left-[calc(100%+4.5rem)]",
         )}
@@ -83,7 +83,7 @@ export function PrintedPaper() {
         </Annotated>
 
         <Annotated note="Bibliography, in ten citation styles" side="right">
-          <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">References</p>
+          <p className="text-xs font-semibold text-neutral-500">References</p>
           <p className="mt-2 pl-6 -indent-6 text-xs text-neutral-700">[2] Feige, U., Raghavan, P., Peleg, D. and Upfal, E. <span className="italic">Computing with noisy information.</span> SIAM J. Comput., 1994.</p>
         </Annotated>
       </div>
@@ -98,10 +98,10 @@ export function OtherPages() {
       <Reveal><div className="-rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] leading-snug text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px] dark:bg-[oklch(0.96_0_0)]">
         <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Maya Okafor</p>
         <p className="text-neutral-500">maya@example.com · Lagos</p>
-        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold uppercase tracking-wider text-neutral-900">Experience</p>
+        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold text-neutral-900">Experience</p>
         <p className="mt-1.5 flex justify-between gap-2"><span className="font-medium text-neutral-900">Data Analyst, Paystack</span><span className="shrink-0 text-neutral-500">2023–now</span></p>
         <p className="text-neutral-500">Cut report time from days to hours.</p>
-        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold uppercase tracking-wider text-neutral-900">Education</p>
+        <p className="mt-3 border-b border-neutral-200 pb-0.5 text-[9px] font-semibold text-neutral-900">Education</p>
         <p className="mt-1.5 font-medium text-neutral-900">BSc Statistics, University of Lagos</p>
         <div className="mt-3"><Lines widths={[100, 80]} /></div>
       </div></Reveal>

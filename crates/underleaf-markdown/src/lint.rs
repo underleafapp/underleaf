@@ -1,0 +1,129 @@
+//! Source-level checks and one pandoc form, run before parsing
+//! (`underleaf-md-lint.ts`). Each names the cause of a problem on the line where it is.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::div::{DIV_CLOSER, DIV_OPENER, THEOREM_KINDS, parse_div_attributes};
+use crate::shared::Diagnostic;
+
+static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").unwrap());
+static ESCAPED_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(?:\\`){3,}").unwrap());
+static FIGURE_DIV: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(:{3,})[ \t]*\{[ \t]*\.figure((?:[ \t]+(?:#[^\s{}]+|[a-z]+="(?:[^"\\]|\\.)*"))*)[ \t]*\}[ \t]*$"#).unwrap());
+static INFO_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{#[^\s{}]+\}").unwrap());
+static ID_ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"#([^\s{}]+)").unwrap());
+static LEADING_ESCAPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:\\`)+").unwrap());
+static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.([A-Za-z][\w-]*)").unwrap());
+
+fn div_classes() -> Vec<&'static str> {
+    let mut all: Vec<&str> = THEOREM_KINDS.to_vec();
+    all.extend(["callout", "columns", "column", "figure"]);
+    all
+}
+
+/// Indexes of the lines outside code fences.
+fn prose_lines(lines: &[&str]) -> Vec<usize> {
+    let mut out = vec![];
+    let mut fence: Option<(char, usize)> = None;
+    for (index, line) in lines.iter().enumerate() {
+        let found = FENCE.captures(line);
+        if let Some((ch, length)) = fence {
+            if let Some(m) = &found {
+                let run = &m[1];
+                let rest = INFO_ID.replace(&m[2], "");
+                if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(m) = found {
+            fence = Some((m[1].chars().next().unwrap(), m[1].len()));
+            continue;
+        }
+        out.push(index);
+    }
+    out
+}
+
+/// Pandoc's figure div around one figure fence, `::: {.figure #fig-a caption="…"}` … `:::`:
+/// its ID and caption belong to the fence inside, which is how Underleaf writes it.
+pub fn unwrap_figure_divs(markdown: &str) -> String {
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    let prose: std::collections::HashSet<usize> = prose_lines(&lines).into_iter().collect();
+    let mut out: Vec<String> = vec![];
+    let mut index = 0;
+    while index < lines.len() {
+        let figure = if prose.contains(&index) { FIGURE_DIV.captures(lines[index]) } else { None };
+        let Some(figure) = figure else {
+            out.push(lines[index].to_string());
+            index += 1;
+            continue;
+        };
+        // The body must be exactly one fence, then the closing colons.
+        let mut start = index + 1;
+        while start < lines.len() && lines[start].trim().is_empty() {
+            start += 1;
+        }
+        let open = lines.get(start).and_then(|l| FENCE.captures(l));
+        let mut end = start + 1;
+        if let Some(open) = &open {
+            let marker = open[1].chars().next().unwrap();
+            while end < lines.len() {
+                if let Some(c) = FENCE.captures(lines[end]) {
+                    if c[1].starts_with(marker) && c[1].len() >= open[1].len() {
+                        break;
+                    }
+                }
+                end += 1;
+            }
+        }
+        let mut close = end + 1;
+        while close < lines.len() && lines[close].trim().is_empty() {
+            close += 1;
+        }
+        let closes = lines.get(close).is_some_and(|l| DIV_CLOSER.is_match(l));
+        let Some(open) = open.filter(|_| end < lines.len() && closes) else {
+            out.push(lines[index].to_string());
+            index += 1;
+            continue;
+        };
+        let attributes = figure[2].trim();
+        let info = &open[2];
+        let id = ID_ATTR.captures(attributes).map(|c| c[1].to_string());
+        let rest = ID_ATTR.replace(attributes, "").trim().to_string();
+        let has_id = INFO_ID.is_match(info);
+        let merged = format!("{}{}{}", info.trim_end(), id.filter(|_| !has_id).map(|i| format!(" {{#{i}}}")).unwrap_or_default(), if rest.is_empty() { String::new() } else { format!(" {rest}") });
+        out.push(format!("{}{merged}", &open[1]));
+        out.extend(lines[start + 1..=end].iter().map(|l| l.to_string()));
+        index = close + 1;
+    }
+    out.join("\n")
+}
+
+/// Errors for source the parser would print as literal text, named at their line.
+pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
+    let mut diagnostics = vec![];
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    let classes = div_classes();
+    for index in prose_lines(&lines) {
+        let line = lines[index];
+        if ESCAPED_FENCE.is_match(line) {
+            let rest: String = LEADING_ESCAPED.replace(line, "").chars().take(30).collect();
+            diagnostics.push(Diagnostic::new("markdown-escaped-fence", "error", format!("Line {} starts with escaped backticks (\\`\\`\\`), which print as literal text. Write a fence with plain backticks: ```{rest}", index + 1)));
+            continue;
+        }
+        if let Some(div) = DIV_OPENER.captures(line) {
+            if parse_div_attributes(&div[2]).is_none() && !FIGURE_DIV.is_match(line) {
+                let name = CLASS.captures(&div[2]).map(|c| c[1].to_string());
+                let written = format!("\"::: {{{}}}\"", div[2].trim().chars().take(60).collect::<String>());
+                diagnostics.push(match name.as_deref().filter(|n| classes.contains(n)) {
+                    Some(name) => Diagnostic::new("markdown-div-invalid", "error", format!("Line {}: {written} has attributes .{name} does not take (theorems take #id and title=\"…\"; callouts variant, icon and title; columns nothing; a column width=\"50%\"), so it prints as literal text.", index + 1)),
+                    None => Diagnostic::new("markdown-div-unknown", "error", format!("Line {}: {written} is not an Underleaf block{}, so it prints as literal text. Divs are {}; headline numbers and timelines are an ```entry fence; figures are ```chart, ```plot, ```mermaid, ```terminal or ```drawing fences.", index + 1, name.map(|n| format!(" (.{n})")).unwrap_or_default(), classes.join(", "))),
+                });
+            }
+        }
+    }
+    diagnostics
+}

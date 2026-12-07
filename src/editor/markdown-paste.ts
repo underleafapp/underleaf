@@ -8,6 +8,7 @@ import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearl
 
 import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
+import { desktopApp } from "@/lib/desktop-app"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
@@ -200,6 +201,18 @@ function insertLiteral(
   }
 }
 
+function hasImageNode(value: unknown): boolean {
+  const stack: unknown[] = Array.isArray(value) ? [...value] : []
+  while (stack.length > 0) {
+    const node = stack.pop()
+    if (!node || typeof node !== "object") continue
+    const rec = node as Record<string, unknown>
+    if (rec.type === "img") return true
+    if (Array.isArray(rec.children)) stack.push(...rec.children)
+  }
+  return false
+}
+
 /**
  * Intercept only unambiguously structured Markdown. Presentation-only HTML
  * wrappers still use the Markdown path; semantically rich clipboard data and
@@ -339,18 +352,34 @@ export async function handleMarkdownPaste(
     let nodes: Value | null = null
     let bibtexImports: string[] = []
     try {
-      const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
-      const pasted = PlateMarkdownCodec.pasteMarkdown(markdown, collectNodeIds(editor.children), {
-        explicit: !!explicitMarkdown || claimPlainText,
-        citationKeys: citationKeysOf(editor.children),
-        hasBibliography: hasBibliography(editor.children),
-      })
-      nodes = pasted?.nodes ?? null
+      const desktopParse = desktopApp()?.markdown?.parsePaste
+      let pasted: { nodes: unknown[]; bibtexImports: string[] } | null = null
+      if (desktopParse) {
+        const prepared = preprocessMarkdown(markdown)
+        const structured = !!explicitMarkdown || claimPlainText || prepared.fences.length > 0 || isClearlyStructuredMarkdown(prepared.source)
+        if (structured && !hasUnsafeMarkdownPasteSyntax(prepared.source)) {
+          pasted = await desktopParse({
+            markdown,
+            existingIds: Array.from(collectNodeIds(editor.children)),
+            citationKeys: citationKeysOf(editor.children),
+            hasBibliography: hasBibliography(editor.children),
+          })
+        }
+      } else {
+        const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
+        pasted = PlateMarkdownCodec.pasteMarkdown(markdown, collectNodeIds(editor.children), {
+          explicit: !!explicitMarkdown || claimPlainText,
+          citationKeys: citationKeysOf(editor.children),
+          hasBibliography: hasBibliography(editor.children),
+        })
+      }
+      nodes = (pasted?.nodes as Value | undefined) ?? null
       bibtexImports = pasted?.bibtexImports ?? []
-      if (nodes && draftId) {
+      if (nodes && draftId && hasImageNode(nodes)) {
         // Use the same asset materializer as .md imports. Failure is non-fatal:
         // the parsed document is still inserted with its original image URL so
         // a bad network response never discards the user's pasted text.
+        const { PlateMarkdownCodec } = await import("@/editor/export/markdown")
         await PlateMarkdownCodec.materializeMedia(nodes, draftId).catch(() => undefined)
       }
     } catch {

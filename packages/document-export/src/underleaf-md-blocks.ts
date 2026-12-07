@@ -314,6 +314,7 @@ function serializeNode(node: Json, state: ListState, top = true): BlockResult | 
     case "plot":
     case "drawing":
     case "mermaid":
+    case "terminal":
     case "entry": {
       const markdown = id === undefined ? null : visualBlockMarkdown(node, id)
       return markdown ? { markdown, list: false } : null

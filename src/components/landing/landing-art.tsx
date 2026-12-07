@@ -85,7 +85,7 @@ export function PageThumb({ variant }: { variant: "article" | "conference" | "th
         </div>
       ) : variant === "thesis" ? (
         <div className="flex h-full flex-col px-2 pt-6">
-          <p className="text-[5px] uppercase tracking-[0.2em] text-neutral-500">Chapter 2</p>
+          <p className="text-[5px] text-neutral-500">Chapter 2</p>
           <p className="mt-1 font-display text-[10px] leading-tight text-neutral-900">Related work</p>
           <div className="mt-3 space-y-[4px]">
             {[100, 96, 100, 90, 100, 94, 70].map((w, i) => (

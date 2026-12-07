@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
 import { useDrop } from 'react-dnd';
 import { resolveTheme } from '@underleaf/document-core/theme';
+import { HEADER_PX } from '@/components/progressive-fade';
 
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE } from '@/components/editor/plugins/block-selection-kit';
@@ -8,14 +9,14 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
-import { RemoteCursorOverlay } from '@/features/live/remote-cursor-overlay';
-import { RemoteChangeMarks } from '@/features/live/remote-change-marks';
 import { PageSheets } from '@/features/page-view/page-sheets';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
+import { useCoverPages } from '@/features/page-view/cover-pages';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
+import { useEngineLayout } from '@/features/typst/typst-layout';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
@@ -200,6 +201,9 @@ export function DocumentEditorCanvas({
   useEffect(() => {
     setPageLabel(editor, (physical) => pageNumberLabel(physical, publishing ?? {}, hasCover));
   }, [editor, publishing, hasCover]);
+  const variables = useDocumentStore((state) => state.variables);
+  // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
+  useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   const pageCount = usePageLayout({
     editor,
     sheetRef,
@@ -210,6 +214,7 @@ export function DocumentEditorCanvas({
   });
 
   const sections = useRunningSections(editor, pageCount);
+  const coverPages = useCoverPages(editor);
   const coverBleed = coverBleedColor(publishing, hasCover);
 
   // The paper below the last line is not part of the editable; a click there goes to the end of the document.
@@ -227,8 +232,8 @@ export function DocumentEditorCanvas({
       className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
-      {/* Top room keeps the page (and its shadow) clear of the 40px progressive fade at the top; bottom room clears the floating toolbar. */}
-      <main className="pt-16 pb-28" style={{ width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
+      <main className="pb-28" style={{ paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
@@ -239,7 +244,7 @@ export function DocumentEditorCanvas({
           style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
-          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} sections={sections} />
+          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} />
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin.
             <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: coverBleed ? 0 : geometry.marginPx }} />
@@ -266,8 +271,6 @@ export function DocumentEditorCanvas({
                 // The margins are part of the editable, so a click in one lands on the nearest line.
                 style={{ padding: `${front.frontHtml ? 0 : geometry.marginPx}px ${geometry.marginPx}px ${geometry.marginPx}px` }}
               />
-              <RemoteChangeMarks editor={editor} />
-              <RemoteCursorOverlay editor={editor} />
             </EditorContainer>
           </div>
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">

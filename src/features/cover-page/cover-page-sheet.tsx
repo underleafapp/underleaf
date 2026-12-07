@@ -4,7 +4,7 @@ import * as React from 'react';
 import type { CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { COVER_FIELD_PLACEHOLDERS, type CoverField } from '@underleaf/document-export/print/print-front';
-import { bindEditableField } from '@/components/ui/edit-in-place';
+import { bindEditableField, keepEditorFocus } from '@/components/ui/edit-in-place';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
 import { readCoverPage, type CoverPageForm } from './cover-page-form';
@@ -92,10 +92,10 @@ export function CoverPageSheet({ html, editable, style }: { html: string; editab
         >
           <Segmented label="Cover layout" value={variant} options={LAYOUTS} onChange={(next) => updateCover({ variant: next })} className="w-60" />
           {hasLogo
-            ? <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => updateCover({ logo: undefined })}>Remove logo</button>
+            ? <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onMouseDown={keepEditorFocus} onClick={() => updateCover({ logo: undefined })}>Remove logo</button>
             : <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => void chooseLogo()}>Add logo</button>}
           <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => setDetailsOpen(true)}>Details…</button>
-          <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs text-destructive" onClick={() => updateCover({ enabled: false })}>Remove</button>
+          <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs text-destructive" onMouseDown={keepEditorFocus} onClick={() => updateCover({ enabled: false })}>Remove</button>
         </div>
       )}
       {detailsOpen && (

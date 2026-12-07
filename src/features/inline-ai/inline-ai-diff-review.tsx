@@ -41,7 +41,7 @@ export function InlineAiDiffReview({
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-border/70 bg-card/95 text-card-foreground shadow-xs backdrop-blur-xs transition-all"
+      className="overflow-hidden rounded-xl border border-border/70 bg-card/95 text-card-foreground shadow-xs backdrop-blur-xs transition-[opacity,box-shadow]"
       data-testid="inline-ai-diff-review"
       onKeyDown={handleKeyDown}
       ref={reviewRef}

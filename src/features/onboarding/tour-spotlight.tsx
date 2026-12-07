@@ -143,7 +143,7 @@ export function TourSpotlight({ selector, emphasis = false }: { selector: string
     <div
       aria-hidden="true"
       data-tour-spotlight=""
-      className="pointer-events-none fixed z-[80] rounded-xl transition-[top,left,width,height] duration-300 ease-out"
+      className="pointer-events-none fixed z-[80] rounded-xl transition-[top,left,width,height] duration-300 ease-(--ease-in-out)"
       style={box}
     >
       <span className="absolute inset-0 rounded-[inherit] ring-2 ring-brand" />

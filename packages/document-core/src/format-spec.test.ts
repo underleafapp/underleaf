@@ -31,7 +31,7 @@ describe("page rules", () => {
 
 describe("type rules", () => {
   it("checks the body font id, with the default font when unset", () => {
-    expect(check({ type: { fonts: ["lora"] } }, { fontFamily: "lora" }).clean).toBe(true)
+    expect(check({ type: { fonts: ["lora"] } }, { style: { bodyFont: "lora" } }).clean).toBe(true)
     expect(codes(check({ type: { fonts: ["lora"] } }))).toEqual(["format-type-font"])
     expect(check({ type: { fonts: ["latin-modern-roman"] } }).clean).toBe(true)
   })
