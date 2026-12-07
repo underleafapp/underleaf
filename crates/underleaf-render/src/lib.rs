@@ -7,6 +7,7 @@ pub mod drawing;
 pub mod expression;
 pub mod figures;
 pub mod plot;
+pub mod terminal;
 pub mod jsnum;
 pub mod media;
 

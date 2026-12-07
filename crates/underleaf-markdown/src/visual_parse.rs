@@ -50,9 +50,24 @@ fn mermaid_issue(node: &Json) -> Option<String> {
     if !node.get("source").is_some_and(Value::is_string) {
         return Some("Invalid input: expected string, received undefined".into());
     }
+    let terminal = node.get("type").and_then(Value::as_str) == Some("terminal");
     if let Some(theme) = node.get("theme") {
-        if !matches!(theme.as_str(), Some("default" | "neutral" | "forest" | "dark")) {
+        if terminal {
+            if !matches!(theme.as_str(), Some("dark" | "light")) {
+                return Some("Invalid option: expected one of \"dark\"|\"light\"".into());
+            }
+        } else if !matches!(theme.as_str(), Some("default" | "neutral" | "forest" | "dark")) {
             return Some("Invalid option: expected one of \"default\"|\"neutral\"|\"forest\"|\"dark\"".into());
+        }
+    }
+    if terminal {
+        if !is_str(node.get("title")) {
+            return Some("Invalid input: expected string".into());
+        }
+        if let Some(chrome) = node.get("chrome") {
+            if !matches!(chrome.as_str(), Some("mac" | "plain" | "none")) {
+                return Some("Invalid option: expected one of \"mac\"|\"plain\"|\"none\"".into());
+            }
         }
     }
     if !is_str(node.get("caption")) {
@@ -316,12 +331,12 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
         diagnostics: vec![Diagnostic::new("markdown-fence-invalid", "error", message)],
     };
     let attributes = parse_attributes(&fence.info);
-    let defaults: Json = if kind == "mermaid" || kind == "entry" {
+    let defaults: Json = if kind == "mermaid" || kind == "terminal" || kind == "entry" {
         Json::new()
     } else {
         ["caption", "width"].iter().filter_map(|k| attributes.get(*k).filter(|v| v.is_string()).map(|v| ((*k).to_string(), v.clone()))).collect()
     };
-    let ignored: Vec<&String> = if kind == "mermaid" { vec![] } else { attributes.keys().filter(|k| !defaults.contains_key(*k)).collect() };
+    let ignored: Vec<&String> = if kind == "mermaid" || kind == "terminal" { vec![] } else { attributes.keys().filter(|k| !defaults.contains_key(*k)).collect() };
     let harmless = kind == "entry" && ignored.iter().all(|k| *k == "caption" || *k == "width");
     let mut notes: Vec<Diagnostic> = Vec::new();
     if !ignored.is_empty() {
@@ -336,13 +351,13 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
         ));
     }
 
-    if kind == "mermaid" {
+    if kind == "mermaid" || kind == "terminal" {
         let mut node = Json::new();
-        node.insert("type".into(), "mermaid".into());
+        node.insert("type".into(), kind.into());
         node.extend(attributes);
         node.insert("source".into(), Value::String(fence.body.clone()));
         if let Some(issue) = mermaid_issue(&node) {
-            return reject(format!("The mermaid fence attributes are invalid: {issue}; it was kept as a code block."), "mermaid");
+            return reject(format!("The {kind} fence attributes are invalid: {issue}; it was kept as a code block."), kind);
         }
         node.insert("children".into(), json!([{ "text": "" }]));
         return VisualFence { node, id, diagnostics: notes };
