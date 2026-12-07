@@ -57,8 +57,6 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "typst-lines", interactiveOnly: true },
   // Find in document: the matches drawn on the page (features/find).
   { id: "find", interactiveOnly: true },
-  // Blocks with an open comment, tinted on the page (features/comments).
-  { id: "comment", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])
 
 /** The closed feature vocabulary shared by every editor surface. */

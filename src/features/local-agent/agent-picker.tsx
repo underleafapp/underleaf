@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CaretDownIcon, CheckIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, CaretLeftIcon, CaretRightIcon, CheckIcon } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_DEFAULT_MODEL,
@@ -16,7 +16,7 @@ import { press, spring } from '@/components/detent/lib/motion';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
-import { useEnabledAgents, usableAgents } from './enabled-agents';
+import { useEnabledAgents, usableAgents, usableModels } from './enabled-agents';
 
 /** The picked model, or the default when the agent no longer lists the remembered one. */
 function pickedModel(models: readonly LocalAgentModel[], model: string): LocalAgentModel | undefined {
@@ -242,17 +242,20 @@ export function AgentPicker({
   onEffortChange: (effort: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  /** The assistant whose models are showing; undefined shows the list of assistants. */
+  const [viewing, setViewing] = useState<LocalAgentId | undefined>(agent);
   const uid = useId();
   const reduce = useReducedMotion();
   const off = useEnabledAgents((state) => state.off);
+  const modelsOff = useEnabledAgents((state) => state.modelsOff);
   const offered = usableAgents(agents, off);
-  const models = agents?.find((candidate) => candidate.id === agent)?.models ?? [];
+  const models = usableModels(agent, agents?.find((candidate) => candidate.id === agent)?.models ?? [], modelsOff);
   const picked = pickedModel(models, model);
   const efforts = picked?.efforts ?? [];
   const selectedEffortId = efforts.some((candidate) => candidate.id === effort) ? effort : LOCAL_AGENT_DEFAULT_MODEL;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) setViewing(agent); }}>
       <PopoverTrigger
         render={
           <motion.button
@@ -268,74 +271,112 @@ export function AgentPicker({
         <CaretDownIcon className={cn('size-3 shrink-0 opacity-70 transition-transform duration-150', open && 'rotate-180')} />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" sideOffset={8} className="w-[308px] max-w-[calc(100vw-2rem)] p-0">
-        {efforts.length > 0 ? (
-          <EffortDetent efforts={efforts} value={selectedEffortId} onChange={onEffortChange} />
-        ) : picked ? (
-          <div className="flex items-center justify-between border-b border-line px-2.5 py-2 text-2xs text-ink-faint">
-            <span>Thinking</span>
-            <span>Fixed for {picked.label}</span>
+        {viewing === undefined ? (
+          <div role="listbox" aria-label="Assistants" className="p-1">
+            {offered.map((info) => {
+              const blocked = running && info.id !== agent;
+              return (
+                <button
+                  key={info.id}
+                  type="button"
+                  role="option"
+                  aria-selected={info.id === agent}
+                  disabled={blocked}
+                  onClick={() => setViewing(info.id)}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-ui outline-none transition-colors',
+                    blocked ? 'cursor-not-allowed opacity-45' : 'hover:bg-fill-hover focus-visible:bg-fill-hover',
+                  )}
+                >
+                  <AgentProviderMark agent={info.id} className="size-4 shrink-0 opacity-80" />
+                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">{LOCAL_AGENT_NAMES[info.id]}</span>
+                  {info.id === agent && <span className="truncate text-2xs text-muted-foreground">{agentPickerLabel(agent, models, model, effort)}</span>}
+                  {blocked && <span className="text-2xs text-ink-faint">Busy</span>}
+                  <CaretRightIcon className="size-3 shrink-0 text-ink-faint" />
+                </button>
+              );
+            })}
           </div>
-        ) : null}
-        <div role="listbox" aria-label="Models" className="max-h-[min(320px,55vh)] overflow-y-auto overscroll-contain p-1 [scrollbar-width:thin]">
-          {offered.map((info, index) => {
-            const switchingBlocked = running && info.id !== agent;
+        ) : (
+          (() => {
+            const info = offered.find((candidate) => candidate.id === viewing) ?? offered[0];
+            if (!info) return null;
+            const own = info.id === agent;
+            const infoModels = usableModels(info.id, info.models, modelsOff);
+            const infoEfforts = own ? efforts : [];
             return (
-              <div key={info.id} className={cn(index > 0 && 'mt-1 border-t border-line pt-1')}>
-                <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-2xs font-medium text-ink-faint">
-                  <AgentProviderMark agent={info.id} className="size-3 opacity-80" />
-                  <span>{LOCAL_AGENT_NAMES[info.id]}</span>
-                  {switchingBlocked && <span className="ml-auto font-normal">Busy</span>}
-                </div>
-                {modelGroups(info.models).map((group) => (
-                  <Fragment key={group.header ?? ''}>
-                    {group.header ? (
-                      <div className="px-2 pt-1.5 pb-0.5 text-2xs text-ink-faint">{group.header}</div>
-                    ) : null}
-                    {group.models.map((option) => {
-                      const selected = info.id === agent && option.id === (picked?.id ?? LOCAL_AGENT_DEFAULT_MODEL);
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          disabled={switchingBlocked}
-                          onClick={() => {
-                            if (switchingBlocked) return;
-                            onPick(info.id, option.id);
-                            setOpen(false);
-                          }}
-                          className={cn(
-                            'relative flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-ui transition-colors outline-none',
-                            switchingBlocked ? 'cursor-not-allowed opacity-45' : 'hover:bg-fill-hover focus-visible:bg-fill-hover',
-                          )}
-                        >
-                          {selected && (
-                            <motion.span
-                              aria-hidden
-                              layoutId={`${uid}-model`}
-                              transition={reduce ? { duration: 0 } : spring.snappy}
-                              className="absolute inset-0 rounded-lg bg-fill-selected"
-                            />
-                          )}
-                          <span className="relative flex min-w-0 flex-1 flex-col gap-px">
-                            <span className="flex items-center gap-1.5 font-medium text-foreground">
-                              <span className="truncate">{option.label}</span>
+              <>
+                {offered.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setViewing(undefined)}
+                    className="flex w-full items-center gap-1.5 border-b border-line px-2.5 py-2 text-left text-2xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground"
+                  >
+                    <CaretLeftIcon className="size-3" />
+                    <AgentProviderMark agent={info.id} className="size-3 opacity-80" />
+                    <span>{LOCAL_AGENT_NAMES[info.id]}</span>
+                    <span className="ml-auto font-normal text-ink-faint">All assistants</span>
+                  </button>
+                )}
+                {infoEfforts.length > 0 ? (
+                  <EffortDetent efforts={infoEfforts} value={selectedEffortId} onChange={onEffortChange} />
+                ) : own && picked ? (
+                  <div className="flex items-center justify-between border-b border-line px-2.5 py-2 text-2xs text-ink-faint">
+                    <span>Thinking</span>
+                    <span>Fixed for {picked.label}</span>
+                  </div>
+                ) : null}
+                <div role="listbox" aria-label="Models" className="max-h-[min(320px,55vh)] overflow-y-auto overscroll-contain p-1 [scrollbar-width:thin]">
+                  {modelGroups(infoModels).map((group) => (
+                    <Fragment key={group.header ?? ''}>
+                      {group.header ? <div className="px-2 pt-1.5 pb-0.5 text-2xs text-ink-faint">{group.header}</div> : null}
+                      {group.models.map((option) => {
+                        const selected = own && option.id === (picked?.id ?? LOCAL_AGENT_DEFAULT_MODEL);
+                        const switchingBlocked = running && !own;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            disabled={switchingBlocked}
+                            onClick={() => {
+                              if (switchingBlocked) return;
+                              onPick(info.id, option.id);
+                              setOpen(false);
+                            }}
+                            className={cn(
+                              'relative flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-ui transition-colors outline-none',
+                              switchingBlocked ? 'cursor-not-allowed opacity-45' : 'hover:bg-fill-hover focus-visible:bg-fill-hover',
+                            )}
+                          >
+                            {selected && (
+                              <motion.span
+                                aria-hidden
+                                layoutId={`${uid}-model`}
+                                transition={reduce ? { duration: 0 } : spring.snappy}
+                                className="absolute inset-0 rounded-lg bg-fill-selected"
+                              />
+                            )}
+                            <span className="relative flex min-w-0 flex-1 flex-col gap-px">
+                              <span className="flex items-center gap-1.5 font-medium text-foreground">
+                                <span className="truncate">{option.label}</span>
+                              </span>
+                              {option.description ? (
+                                <span className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{option.description}</span>
+                              ) : null}
                             </span>
-                            {option.description ? (
-                              <span className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{option.description}</span>
-                            ) : null}
-                          </span>
-                          {selected && <CheckIcon className="relative mt-0.5 size-3.5 shrink-0 text-brand" />}
-                        </button>
-                      );
-                    })}
-                  </Fragment>
-                ))}
-              </div>
+                            {selected && <CheckIcon className="relative mt-0.5 size-3.5 shrink-0 text-brand" />}
+                          </button>
+                        );
+                      })}
+                    </Fragment>
+                  ))}
+                </div>
+              </>
             );
-          })}
-        </div>
+          })()
+        )}
       </PopoverContent>
     </Popover>
   );

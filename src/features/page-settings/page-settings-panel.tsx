@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CommentsTab } from '@/features/comments/comments-tab';
 import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
@@ -16,11 +15,10 @@ const PANEL_TAB_KEY = 'underleaf:panel-tab';
 /** Below this the panel would squeeze the page too far: it opens as a sheet instead. */
 export const PAGE_SETTINGS_DOCK_QUERY = '(min-width: 1024px)';
 /** Width the docked panel takes from the desk, for anything laid out beside it. */
-export const PAGE_SETTINGS_PANEL_PX = 340;
+export const PAGE_SETTINGS_PANEL_PX = 380;
 
 export const PANEL_TABS = [
   { id: 'agent', label: 'Agent' },
-  { id: 'comments', label: 'Comments' },
   { id: 'insert', label: 'Insert' },
   { id: 'block', label: 'Block' },
   { id: 'document', label: 'Document' },
@@ -82,7 +80,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   className?: string;
   style?: CSSProperties;
 }) {
-  const tabs = (agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent')).filter((candidate) => candidate.id !== 'comments' || agentSessionId);
+  const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
@@ -119,7 +117,6 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
           >
             {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
             {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
-            {candidate.id === 'comments' && agentSessionId && <CommentsTab sessionId={agentSessionId} onShowAgent={() => onTabChange('agent')} />}
             {candidate.id === 'insert' && <InsertTab />}
             {candidate.id === 'block' && <BlockTab />}
             {candidate.id === 'document' && <DocumentTab />}
