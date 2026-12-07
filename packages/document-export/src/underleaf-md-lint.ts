@@ -76,7 +76,7 @@ export function lintMarkdownSource(markdown: string): Diagnostic[] {
       const written = `"::: {${div[2]!.trim().slice(0, 60)}}"`
       diagnostics.push(name && DIV_CLASSES.includes(name)
         ? { code: "markdown-div-invalid", severity: "error", message: `Line ${index + 1}: ${written} has attributes .${name} does not take (theorems take #id and title="…"; callouts variant, icon and title; columns nothing; a column width="50%"), so it prints as literal text.` }
-        : { code: "markdown-div-unknown", severity: "error", message: `Line ${index + 1}: ${written} is not an Underleaf block${name ? ` (.${name})` : ""}, so it prints as literal text. Divs are ${SUPPORTED}; headline numbers and timelines are an \`\`\`entry fence; figures are \`\`\`chart, \`\`\`plot, \`\`\`mermaid or \`\`\`drawing fences.` })
+        : { code: "markdown-div-unknown", severity: "error", message: `Line ${index + 1}: ${written} is not an Underleaf block${name ? ` (.${name})` : ""}, so it prints as literal text. Divs are ${SUPPORTED}; headline numbers and timelines are an \`\`\`entry fence; figures are \`\`\`chart, \`\`\`plot, \`\`\`mermaid, \`\`\`terminal or \`\`\`drawing fences.` })
     }
   }
   return diagnostics

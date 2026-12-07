@@ -1,15 +1,33 @@
 name: Desktop app
 
-# Builds the desktop app (apps/desktop, Electron) on every platform it ships
-# for and launches it against a freshly built CLI engine
+# Builds the desktop app (apps/tauri, Tauri) on every platform it ships for
+# and launches it
 # (scripts/smoke-desktop-app.ts). The release workflow runs the same build and
 # smoke test before it publishes.
 
 on:
   workflow_dispatch:
+  # Pushes to integration build every platform and refill the Rust cache that
+  # pull requests restore (a cache is only readable from its own branch and the
+  # PR's base branch).
+  push:
+    branches: [integration]
+    paths:
+      - 'apps/tauri/**'
+      - 'crates/**'
+      - 'Cargo.lock'
+      - 'scripts/build-desktop-app.ts'
+      - 'scripts/smoke-desktop-app.ts'
+      - 'src/lib/desktop-app.ts'
+      - 'public/install.sh'
+      - 'public/install.ps1'
+      - 'bun.lock'
+      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
-      - 'apps/desktop/**'
+      - 'apps/tauri/**'
+      - 'crates/**'
+      - 'Cargo.lock'
       - 'scripts/build-desktop-app.ts'
       - 'scripts/smoke-desktop-app.ts'
       - 'src/lib/desktop-app.ts'
@@ -18,22 +36,36 @@ on:
       - 'bun.lock'
       - '.github/workflows/desktop.yml'
 
+# A newer push to a pull request cancels its older run. Runs on integration are
+# not cancelled: a cancelled run saves no Rust cache.
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: desktop-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+
   app:
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, target: bun-darwin-arm64, exe: underleaf }
-          - { runner: macos-15-intel, target: bun-darwin-x64, exe: underleaf }
-          - { runner: ubuntu-24.04, target: bun-linux-x64, exe: underleaf }
-          - { runner: ubuntu-24.04-arm, target: bun-linux-arm64, exe: underleaf }
-          - { runner: windows-2025, target: bun-windows-x64, exe: underleaf.exe }
+      # Pull requests build the three platforms that cover the three code paths
+      # (macOS, Linux, Windows); integration and manual runs build all five.
+      matrix: ${{ fromJSON(github.event_name == 'pull_request' && '{"include":[{"runner":"macos-15","target":"bun-darwin-arm64"},{"runner":"ubuntu-24.04","target":"bun-linux-x64"},{"runner":"windows-2025","target":"bun-windows-x64"}]}' || '{"include":[{"runner":"macos-15","target":"bun-darwin-arm64"},{"runner":"macos-15-intel","target":"bun-darwin-x64"},{"runner":"ubuntu-24.04","target":"bun-linux-x64"},{"runner":"ubuntu-24.04-arm","target":"bun-linux-arm64"},{"runner":"windows-2025","target":"bun-windows-x64"}]}') }}
     runs-on: ${{ matrix.runner }}
+    env:
+      # Checks do not need the release profile's whole-program optimisation, which
+      # is most of a cold build. Tagged releases (release.yml) keep it.
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -48,19 +80,17 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run build
-      - name: Build the engine
-        shell: bash
-        env:
-          UNDERLEAF_REQUIRE_EDITOR: '1'
-        run: bun scripts/build-cli-binary.mjs --target ${{ matrix.target }} --outfile "engine/${{ matrix.exe }}"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/integration' }}
+      - name: WebKitGTK and a display (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --out desktop
-      - name: Libraries and a display for Electron (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64
       - name: Launch the app
         shell: bash
         run: |
@@ -68,7 +98,7 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
           launcher=""
           if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
-          $launcher bun scripts/smoke-desktop-app.ts --app "$app" --engine "engine/${{ matrix.exe }}"
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app"
       - uses: actions/upload-artifact@v7
         with:
           name: underleaf-desktop-${{ matrix.target }}

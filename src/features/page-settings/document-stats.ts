@@ -9,7 +9,7 @@ export interface DocumentStats {
   equations: number;
 }
 
-const FIGURE_TYPES = new Set(['img', 'barchart', 'plot', 'mermaid', 'drawing']);
+const FIGURE_TYPES = new Set(['img', 'barchart', 'plot', 'mermaid', 'drawing', 'terminal']);
 /** Blocks whose text is not prose: their words are not counted. */
 const NON_PROSE_TYPES = new Set(['code_block', 'bibliography']);
 

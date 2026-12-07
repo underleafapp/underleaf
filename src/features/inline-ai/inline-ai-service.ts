@@ -1,4 +1,5 @@
 import { getApiCredentials, getApiUrl } from "@/lib/api-url"
+import { desktopInlineAi } from "@/features/inline-ai/desktop-inline-ai"
 import { requireApp } from "@/features/browser-editor/app-required"
 
 export type InlineAiContext = "text" | "code" | "math" | "table" | "chart" | "mermaid" | string
@@ -41,10 +42,10 @@ function asError(value: unknown): { error?: string; detail?: string } {
 }
 
 /** The agent picked in the Agent panel, which also answers inline AI. */
-function chosenAgent(): "claude" | "codex" | undefined {
+function chosenAgent(): "claude" | "codex" | "antigravity" | "opencode" | undefined {
   try {
     const stored = window.localStorage.getItem("underleaf:local-agent")
-    return stored === "claude" || stored === "codex" ? stored : undefined
+    return stored === "claude" || stored === "codex" || stored === "antigravity" || stored === "opencode" ? stored : undefined
   } catch {
     return undefined
   }
@@ -60,6 +61,8 @@ export function createInlineAiService({
 } = {}): InlineAiService {
   return {
     async run(request) {
+      const local = desktopInlineAi({ text: request.text, action: request.action, context: request.context, ...(request.prompt ? { prompt: request.prompt } : {}), ...(chosenAgent() ? { agent: chosenAgent() } : {}) })
+      if (local) return asResponse(await local)
       requireApp("inline_ai")
       const requestFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
       const response = await requestFetch(endpoint, {

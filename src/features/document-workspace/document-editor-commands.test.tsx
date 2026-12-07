@@ -23,7 +23,6 @@ describe("DocumentEditorCommands", () => {
           <DocumentEditorCommands
             editor={editor as never}
             commandBus={bus}
-            outlineOpen={false}
           />
         </Plate>
       </CommandMenuContext>,

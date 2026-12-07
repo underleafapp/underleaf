@@ -23,7 +23,7 @@ describe("/", () => {
   it("shows the landing page on the website", () => {
     render(<Page />)
     expect(screen.getByRole("link", { name: "Install Underleaf" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /try it in your browser/i })).toHaveAttribute("href", "/write")
+    expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
   })
 
   it("shows the document list in the app", () => {

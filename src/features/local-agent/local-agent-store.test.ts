@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { agentStepLabel } from './agent-step-label';
 import { createLineSplitter } from './local-agent-client';
@@ -46,8 +46,13 @@ describe('agentStepLabel', () => {
     expect(agentStepLabel({ id: '1', name: 'underleaf_read', action: 'document_read', status: 'running' })).toBe('Reading the document…');
     expect(agentStepLabel({ id: '1', name: 'underleaf_read', action: 'document_check_against', status: 'done' })).toBe('Checked the document');
     expect(agentStepLabel({ id: '1', name: 'underleaf_apply', status: 'failed' })).toBe('Edited the document');
-    expect(agentStepLabel({ id: '1', name: 'shell', action: 'cat SKILL.md', status: 'done' })).toBe('Ran cat SKILL.md');
-    expect(agentStepLabel({ id: '1', name: 'mystery', action: 'x', status: 'done' })).toBe('mystery · x');
+    expect(agentStepLabel({ id: '1', name: 'shell', action: 'cat SKILL.md', status: 'done' })).toBe('Ran a command');
+    expect(agentStepLabel({ id: '1', name: 'mystery', action: 'x', status: 'done' })).toBe('Worked on it');
+    // Antigravity reports a free-text title; the raw tool and file names never show.
+    expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_read', action: 'document_read', status: 'done' })).toBe('Read the document');
+    expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_apply', action: 'set_publishing', status: 'done' })).toBe('Updated publishing settings');
+    expect(agentStepLabel({ id: '1', name: 'underleaf_render', action: 'start', status: 'done' })).toBe('Exported the PDF');
+    expect(agentStepLabel({ id: '1', name: 'file_change', status: 'running' })).toBe('Changing files…');
   });
 });
 
@@ -68,5 +73,73 @@ describe('turn timing and step summaries', () => {
       { id: '3', name: 'underleaf_apply', status: 'done' as const },
     ];
     expect(stepSummary(steps)).toBe('Read the document · Edited the document ×2');
+  });
+});
+
+describe('message queue', () => {
+  it('runs messages sent while busy in order, and holds them after a stop', async () => {
+    vi.resetModules();
+    const order: string[] = [];
+    let release: (() => void) | undefined;
+    vi.doMock('./local-agent-client', () => ({
+      runLocalAgent: (request: { prompt: string }, onEvent: (event: unknown) => void, signal: AbortSignal) => new Promise<void>((resolve) => {
+        order.push(request.prompt);
+        const finish = () => { onEvent({ type: 'done', ok: true }); resolve(); };
+        if (request.prompt === 'first') release = finish;
+        else if (request.prompt === 'blocked') signal.addEventListener('abort', () => resolve());
+        else finish();
+      }),
+    }));
+    const { useLocalAgentStore } = await import('./local-agent-store');
+    const store = useLocalAgentStore;
+    const first = store.getState().send({ sessionId: 's', prompt: 'first' });
+    await store.getState().send({ sessionId: 's', prompt: 'second' });
+    await store.getState().send({ sessionId: 's', prompt: 'third' });
+    expect(store.getState().queue.map((item) => item.prompt)).toEqual(['second', 'third']);
+    const [second] = store.getState().queue;
+    store.getState().editQueued(second!.id, 'second, reworded');
+    release!();
+    await first;
+    expect(order).toEqual(['first', 'second, reworded', 'third']);
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().running).toBe(false);
+
+    const blocked = store.getState().send({ sessionId: 's', prompt: 'blocked' });
+    await store.getState().send({ sessionId: 's', prompt: 'later' });
+    store.getState().stop();
+    await blocked;
+    expect(store.getState().queue.map((item) => item.prompt)).toEqual(['later']);
+    expect(store.getState().queuePaused).toBe(true);
+    store.getState().resumeQueue();
+    await vi.waitFor(() => expect(order.at(-1)).toBe('later'));
+    vi.doUnmock('./local-agent-client');
+  });
+});
+
+describe('accept and undo', () => {
+  it('records what a turn changed and rolls it back', async () => {
+    vi.resetModules();
+    const p = (id: string, text: string) => ({ id, type: 'p', children: [{ text }] });
+    let doc: ReturnType<typeof p>[] = [p('a', 'one'), p('b', 'two')];
+    vi.doMock('./local-agent-client', () => ({
+      runLocalAgent: async (_request: unknown, onEvent: (event: unknown) => void) => {
+        doc = [p('a', 'one!'), p('b', 'two'), p('c', 'new')];
+        onEvent({ type: 'done', ok: true });
+      },
+    }));
+    const { setDocumentBridge } = await import('./document-bridge');
+    const { runUndoOps } = await import('./turn-changes');
+    setDocumentBridge({ read: () => doc, apply: (ops) => { doc = runUndoOps(doc, ops) as typeof doc; } });
+    const { useLocalAgentStore } = await import('./local-agent-store');
+    const store = useLocalAgentStore;
+    await store.getState().send({ sessionId: 's', prompt: 'edit' });
+    const [turn] = store.getState().turns;
+    expect(turn!.review).toBe('pending');
+    expect(turn!.changes).toHaveLength(2);
+    store.getState().undoTurn(turn!.id);
+    expect(doc).toEqual([p('a', 'one'), p('b', 'two')]);
+    expect(store.getState().turns[0]!.review).toBe('undone');
+    setDocumentBridge(undefined);
+    vi.doUnmock('./local-agent-client');
   });
 });

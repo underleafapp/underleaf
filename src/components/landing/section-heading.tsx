@@ -10,11 +10,11 @@ interface SectionHeadingProps {
 export function SectionHeading({ title, description, className }: SectionHeadingProps) {
   return (
     <div className={cn("flex flex-col items-center text-center gap-3", className)}>
-      <Reveal as="h2" className="font-display text-3xl sm:text-4xl md:text-5xl font-medium text-foreground text-balance">
+      <Reveal as="h2" className="font-display text-[clamp(2.5rem,6vw,5rem)] leading-[1.05] font-normal tracking-[-0.02em] text-foreground text-balance">
         {title}
       </Reveal>
       {description && (
-        <Reveal as="p" delay={150} className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
+        <Reveal as="p" delay={150} className="text-lg md:text-2xl text-muted-foreground max-w-3xl text-balance leading-relaxed">
           {description}
         </Reveal>
       )}

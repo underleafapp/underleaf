@@ -1,0 +1,809 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "import-91782f49582bb870ab40162958e43a0781f48dd1",
+  "title": "Sparse Attention at Scale",
+  "content": [
+    {
+      "id": "intro",
+      "type": "h1",
+      "children": [
+        {
+          "text": "Introduction"
+        }
+      ]
+    },
+    {
+      "id": "4e1fc2a0-6825-4979-834b-7a5dd6023a89",
+      "type": "p",
+      "children": [
+        {
+          "text": "Long contexts are expensive: attention costs grow as "
+        },
+        {
+          "id": "e04e875a-9027-4c26-9c86-45839ace9942",
+          "type": "inline_equation",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "texExpression": "O(n^2)"
+        },
+        {
+          "text": " in the sequence length "
+        },
+        {
+          "id": "9ee89f5f-3515-4fd6-8a84-729d1c82275c",
+          "type": "inline_equation",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "texExpression": "n"
+        },
+        {
+          "text": ". Prior work "
+        },
+        {
+          "id": "7e61c3be-7a57-4244-a6ce-ada28a930c32",
+          "type": "cite",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "keys": [
+            "child2019",
+            "beltagy2020"
+          ]
+        },
+        {
+          "text": " trades exactness for speed. We ask a narrower question: "
+        },
+        {
+          "text": "how much",
+          "italic": true
+        },
+        {
+          "text": " memory does "
+        },
+        {
+          "text": "block sparsity",
+          "bold": true
+        },
+        {
+          "text": " save in practice, and what does it cost?"
+        },
+        {
+          "id": "98aac209-b9e8-4438-8d00-a0af2a812779",
+          "type": "footnoteReference",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "identifier": "1"
+        }
+      ]
+    },
+    {
+      "id": "1ab87f5d-cf73-4f29-b3c0-b6949c92a647",
+      "type": "footnoteDefinition",
+      "children": [
+        {
+          "id": "33046210-2434-4bbd-8e5f-6bebf6861ad5",
+          "type": "p",
+          "children": [
+            {
+              "text": "All timings are on one A100 with 80 GB of memory."
+            }
+          ]
+        }
+      ],
+      "identifier": "1"
+    },
+    {
+      "id": "ccdf4ab6-0056-4890-b814-ab94865ef3cd",
+      "type": "p",
+      "children": [
+        {
+          "text": "Our contributions:"
+        }
+      ]
+    },
+    {
+      "id": "94b3d07f-47f6-43ff-a369-636f82134838",
+      "type": "p",
+      "children": [
+        {
+          "text": "A benchmark of three sparsity patterns."
+        }
+      ],
+      "indent": 1,
+      "listStyleType": "disc"
+    },
+    {
+      "id": "616b272e-7bbc-4ffc-af69-bcf89375ad04",
+      "type": "p",
+      "children": [
+        {
+          "text": "Local windows"
+        }
+      ],
+      "indent": 2,
+      "listStyleType": "disc"
+    },
+    {
+      "id": "f0f5734b-601a-4579-97f1-a44eb7fc8402",
+      "type": "p",
+      "children": [
+        {
+          "text": "Strided blocks"
+        }
+      ],
+      "indent": 2,
+      "listStyleType": "disc"
+    },
+    {
+      "id": "d242c1d5-4bd9-4626-b645-048960ef78c9",
+      "type": "p",
+      "children": [
+        {
+          "text": "Measurements at 1B, 7B and 13B parameters."
+        }
+      ],
+      "indent": 1,
+      "listStyleType": "disc"
+    },
+    {
+      "id": "5e83b83d-feb5-4e6e-b30c-bbc7ddfa2751",
+      "type": "p",
+      "children": [
+        {
+          "text": "A cost model, given in "
+        },
+        {
+          "id": "ed91e7c7-7f9b-4af6-b6dd-5e597dd1d677",
+          "type": "ref",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "target": "eq-cost"
+        },
+        {
+          "text": "."
+        }
+      ],
+      "indent": 1,
+      "listStyleType": "disc"
+    },
+    {
+      "id": "method",
+      "type": "h2",
+      "children": [
+        {
+          "text": "Method"
+        }
+      ]
+    },
+    {
+      "id": "4969cc1c-cd15-4bc7-9544-302a0a3791da",
+      "type": "p",
+      "children": [
+        {
+          "text": "For a block size "
+        },
+        {
+          "id": "af5cb687-2290-4d6f-ba3e-33ea8a62e8f7",
+          "type": "inline_equation",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "texExpression": "b"
+        },
+        {
+          "text": " and window "
+        },
+        {
+          "id": "ff6598d1-6d78-49ad-9e95-9ae64f7ad3e9",
+          "type": "inline_equation",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "texExpression": "w"
+        },
+        {
+          "text": ", the cost is"
+        }
+      ]
+    },
+    {
+      "id": "eq-cost",
+      "type": "equation",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "texExpression": "C(n) = \\frac{n}{b} \\cdot \\left( w b^2 + \\sum_{i=1}^{k} \\alpha_i \\right)"
+    },
+    {
+      "id": "12d902f0-0a4a-46bd-8e62-aaa24885f107",
+      "type": "p",
+      "children": [
+        {
+          "text": "Split the sequence into blocks."
+        }
+      ],
+      "indent": 1,
+      "listStart": 1,
+      "listStyleType": "decimal"
+    },
+    {
+      "id": "f9b0af58-3fce-4c80-822a-461270e9eb2e",
+      "type": "p",
+      "children": [
+        {
+          "text": "Attend within the window."
+        }
+      ],
+      "indent": 1,
+      "listStart": 2,
+      "listStyleType": "decimal"
+    },
+    {
+      "id": "81f21b4a-adeb-4be3-ad54-6ea39991010c",
+      "type": "p",
+      "children": [
+        {
+          "text": "Merge the outputs."
+        }
+      ],
+      "indent": 1,
+      "listStart": 3,
+      "listStyleType": "decimal"
+    },
+    {
+      "id": "6b5a22b5-ff22-4cab-b39d-783bbbd0569e",
+      "type": "blockquote",
+      "children": [
+        {
+          "id": "7849c00e-bc92-45de-b08b-1bcc2d9bd7dd",
+          "type": "p",
+          "children": [
+            {
+              "text": "Sparse patterns are only as good as the kernels that run them."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d28e93e9-9959-4088-bfc3-8b8b87e49a9d",
+      "type": "theorem",
+      "children": [
+        {
+          "id": "01b994aa-699d-4194-9aae-145c80d17493",
+          "type": "p",
+          "children": [
+            {
+              "text": "For any block size "
+            },
+            {
+              "id": "43e84700-2bb5-44cc-84c9-94e37c267ba0",
+              "type": "inline_equation",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "texExpression": "b \\geq 1"
+            },
+            {
+              "text": ", peak memory is at most "
+            },
+            {
+              "id": "7c507040-2e4b-4ffa-8893-bed8235b017f",
+              "type": "inline_equation",
+              "children": [
+                {
+                  "text": ""
+                }
+              ],
+              "texExpression": "\\frac{n w}{b}"
+            },
+            {
+              "text": " times the dense cost."
+            }
+          ]
+        }
+      ],
+      "kind": "theorem",
+      "title": "Memory bound"
+    },
+    {
+      "id": "0c9e1060-d1e1-48bc-8599-94598a344f49",
+      "type": "callout",
+      "children": [
+        {
+          "text": "Results on the 13B model use a smaller batch."
+        }
+      ],
+      "title": "Caveat",
+      "variant": "warning"
+    },
+    {
+      "id": "d87e62b4-3d4d-4165-a243-f343c8088377",
+      "type": "h2",
+      "children": [
+        {
+          "text": "Results"
+        }
+      ]
+    },
+    {
+      "id": "f2798627-dd26-4ab3-8b6d-bae3260cd327",
+      "type": "table",
+      "children": [
+        {
+          "id": "64188393-feab-4699-afe8-3a919c9a2b01",
+          "type": "tr",
+          "children": [
+            {
+              "id": "c28dc9b6-be68-4919-b8c1-4f953099ab89",
+              "type": "th",
+              "children": [
+                {
+                  "id": "0874b094-2936-45ae-b5d7-0f528e472d86",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Model"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "529a0e69-0c7d-41de-a408-e225b5778615",
+              "type": "th",
+              "children": [
+                {
+                  "id": "b60240b2-349c-4534-b63d-ecf7cfe4e166",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Dense (GB)"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "f6ca601b-5ad9-45a5-b5f6-3a403653f826",
+              "type": "th",
+              "children": [
+                {
+                  "id": "7716a990-9615-422b-a59b-5aa207cf9094",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Sparse (GB)"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "ef29cfd2-a5c4-4553-81d2-4367885caee8",
+              "type": "th",
+              "children": [
+                {
+                  "id": "204914f7-276b-4bea-b052-690105a77209",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "Saving"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "3831324e-dfbe-434c-a66a-364ea8a4e139",
+          "type": "tr",
+          "children": [
+            {
+              "id": "d6818939-3bf2-480e-8cad-4fcd07e748b7",
+              "type": "td",
+              "children": [
+                {
+                  "id": "b19f8f26-87f2-48e7-a5e0-77c303ee66c3",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "1B"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "618690f6-fa39-4339-946e-3fb68c700116",
+              "type": "td",
+              "children": [
+                {
+                  "id": "438bc781-13d2-435d-93eb-a1c0431e6f17",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "12.1"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "fa7d82bf-826c-40c8-bb91-a2c9efe2b531",
+              "type": "td",
+              "children": [
+                {
+                  "id": "9acd004c-b971-4b25-a5ef-f7b542e01b0f",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "7.4"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "037de1ff-f613-4be0-b5e9-c7b17756f6b5",
+              "type": "td",
+              "children": [
+                {
+                  "id": "697edf24-85e6-4849-b6d1-29cd6c5ecdac",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "39%"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a376b705-22f0-4b06-b847-a3a1f929a865",
+          "type": "tr",
+          "children": [
+            {
+              "id": "9690924a-c65b-428b-a8bc-6a6f872b3dbd",
+              "type": "td",
+              "children": [
+                {
+                  "id": "01360b1f-08af-4a47-89db-37234cdfcdb1",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "7B"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "9d044aca-3445-4548-a112-d9ba2a127c5f",
+              "type": "td",
+              "children": [
+                {
+                  "id": "7fd00de3-57ad-4117-a8ae-1885cb6f180b",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "48.3"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "ceaf89c9-ba1e-48e9-b04a-84866586b1f3",
+              "type": "td",
+              "children": [
+                {
+                  "id": "97a31152-0ee6-4932-a5a6-c2d0237aef15",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "28.0"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "32992bb6-f37e-4fb5-9e3f-8d488656d1c0",
+              "type": "td",
+              "children": [
+                {
+                  "id": "c3e6545d-3117-467a-8445-f11b88d94402",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "42%"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "1a9313cd-7487-4dbf-8996-8a66db47deb0",
+          "type": "tr",
+          "children": [
+            {
+              "id": "2316a942-6c7d-49f9-9181-53c9bfb19759",
+              "type": "td",
+              "children": [
+                {
+                  "id": "c7f1f3ce-8942-4518-af41-84e069cd8b81",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "13B"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "54e116a7-9f15-4fa6-b6eb-b057c22bcf3a",
+              "type": "td",
+              "children": [
+                {
+                  "id": "866d49bc-cc31-4c89-9a37-4ac06da353b4",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "71.9"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "78e8e9dc-8b74-4b04-885f-86f84bf2e6ef",
+              "type": "td",
+              "children": [
+                {
+                  "id": "16bb2e96-c310-4697-83e1-63ea59ba07be",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "42.2"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            },
+            {
+              "id": "1b736413-b7e7-449d-ae4e-8daee3bd1f9e",
+              "type": "td",
+              "children": [
+                {
+                  "id": "ce8bea04-39aa-4e7c-9daa-826f235c32b3",
+                  "type": "p",
+                  "children": [
+                    {
+                      "text": "41%"
+                    }
+                  ],
+                  "align": "right"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "caption": [
+        {
+          "text": "Peak memory by model size."
+        }
+      ]
+    },
+    {
+      "id": "0978bb85-ce92-486d-8b79-b95a51b42393",
+      "type": "p",
+      "children": [
+        {
+          "text": "The kernel is short:"
+        }
+      ]
+    },
+    {
+      "id": "253b60fc-f4dc-428b-a228-0eaea159156d",
+      "type": "code_block",
+      "children": [
+        {
+          "id": "edb9a143-b059-4bc5-bb3d-979f6446c281",
+          "type": "code_line",
+          "children": [
+            {
+              "text": "def block_attention(q, k, v, block=64):"
+            }
+          ]
+        },
+        {
+          "id": "71fa90ad-19bc-42e1-b96a-07ef757566b8",
+          "type": "code_line",
+          "children": [
+            {
+              "text": "    scores = q @ k.transpose(-1, -2)"
+            }
+          ]
+        },
+        {
+          "id": "1db16a3d-5bb7-4c07-a85b-8f049a930faa",
+          "type": "code_line",
+          "children": [
+            {
+              "text": "    return softmax(scores, dim=-1) @ v"
+            }
+          ]
+        }
+      ],
+      "lang": "python"
+    },
+    {
+      "id": "609b830f-21c7-4239-abcb-5229015f4c5f",
+      "type": "p",
+      "children": [
+        {
+          "text": "See "
+        },
+        {
+          "id": "31191528-70f8-4d02-9242-2744be358057",
+          "type": "ref",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "target": "method"
+        },
+        {
+          "text": " for details and "
+        },
+        {
+          "id": "309637bc-1ab4-40d4-82e2-67fd5ffdbb87",
+          "type": "ref",
+          "children": [
+            {
+              "text": ""
+            }
+          ],
+          "target": "intro"
+        },
+        {
+          "text": " for the motivation."
+        }
+      ]
+    },
+    {
+      "id": "d0218e41-b217-4514-a7da-956228ad1f57",
+      "type": "h1",
+      "children": [
+        {
+          "text": "Conclusion"
+        }
+      ]
+    },
+    {
+      "id": "5adca8ff-b13b-4c9c-b12b-de3039bb6c71",
+      "type": "p",
+      "children": [
+        {
+          "text": "Block sparsity is a cheap win for long contexts."
+        }
+      ]
+    },
+    {
+      "id": "9489f462-46cf-456c-9b18-fa05e87a4b4b",
+      "type": "bibliography",
+      "children": [
+        {
+          "text": ""
+        }
+      ],
+      "entries": [
+        {
+          "authors": [
+            "Child, Rewon",
+            "Gray, Scott",
+            "Radford, Alec",
+            "Sutskever, Ilya"
+          ],
+          "key": "child2019",
+          "title": "Generating Long Sequences with Sparse Transformers",
+          "type": "article",
+          "venue": "arXiv preprint",
+          "year": 2019
+        },
+        {
+          "authors": [
+            "Beltagy, Iz",
+            "Peters, Matthew E.",
+            "Cohan, Arman"
+          ],
+          "key": "beltagy2020",
+          "title": "Longformer: The Long-Document Transformer",
+          "type": "article",
+          "venue": "arXiv preprint",
+          "year": 2020
+        }
+      ],
+      "style": "ieee"
+    }
+  ],
+  "variables": [],
+  "publishing": {
+    "headingNumbering": "1",
+    "frontMatter": {
+      "title": "Sparse Attention at Scale",
+      "subtitle": "A study of memory and speed",
+      "authors": [
+        {
+          "name": "Ada Lovelace",
+          "affiliations": [
+            0
+          ],
+          "email": "ada@example.org"
+        },
+        {
+          "name": "Alan Turing",
+          "affiliations": [
+            1
+          ]
+        }
+      ],
+      "affiliations": [
+        "Analytical Engines Ltd",
+        "University of Manchester"
+      ],
+      "abstract": "We measure how sparse attention patterns change memory use and speed in long-context models. Across three model sizes, block-sparse attention cuts peak memory by 41% with under 1% loss in accuracy.\n\nThe code and data are public.",
+      "keywords": [
+        "attention",
+        "sparsity",
+        "transformers"
+      ],
+      "date": "October 2026"
+    }
+  },
+  "createdAt": "2026-12-05T08:26:27.012Z",
+  "updatedAt": "2026-12-05T08:26:27.012Z"
+}

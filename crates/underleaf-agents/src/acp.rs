@@ -1,0 +1,380 @@
+//! An Agent Client Protocol client (https://agentclientprotocol.com) on the `agent-client-protocol`
+//! crate, for agents that run as `<command> acp`; Antigravity's CLI (`agy acp`) and OpenCode (`opencode acp`) speak it. One run is
+//! one process: initialize, open or resume a session, send the prompt, report what the agent does as
+//! editor events, and exit (`agent-host/acp.ts`).
+//!
+//! The client offers the agent no files or terminal of its own: the agent edits only through the
+//! Underleaf MCP server it is given. It still asks permission for some steps, which are answered here
+//! (`permission_choice`).
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::schema::{
+    CancelNotification, ContentBlock, InitializeRequest, LoadSessionRequest, McpServer, McpServerStdio, NewSessionRequest, PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOptions, SessionId, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCallStatus, ToolKind,
+};
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::{AcpAgent, AcpAgentConfig, Agent};
+use futures::future::{select, Either};
+use regex::Regex;
+
+use crate::commands::{clip, McpCommand};
+use crate::events::AgentEvent;
+use crate::process::{Cancel, Environment};
+
+/// The JSON-RPC code an ACP agent answers with when it has no credentials.
+const AUTH_REQUIRED: i32 = -32000;
+const ERROR_TEXT_MAX: usize = 500;
+
+pub struct AcpOptions {
+    /// The program (before `acp`).
+    pub command: PathBuf,
+    /// Extra arguments after `acp`.
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Environment,
+    /// Shown in errors: "Antigravity".
+    pub name: String,
+    /// The Underleaf MCP server the agent may use; left out, the agent gets none.
+    pub mcp: Option<McpCommand>,
+    /// An earlier session id to continue.
+    pub resume: Option<String>,
+    /// What to ask. Left out, the run only opens a session and stops (a sign-in check).
+    pub prompt: Option<String>,
+    /// Answer permission requests with "reject" (a one-shot answer has no tools to allow).
+    pub deny_all: bool,
+    /// A model the agent lists (its `model` option); left out, the agent keeps its own.
+    pub model: Option<String>,
+    /// A thinking level the agent lists for that model; left out, the agent keeps its own.
+    pub effort: Option<String>,
+    pub cancel: Cancel,
+}
+
+/// One value a session option takes (a model, a thinking level).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConfigValue {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// The header the agent lists it under (OpenCode: the provider).
+    pub group: Option<String>,
+}
+
+/// A session option the agent lets the client pick: which model, how hard it thinks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConfigSelect {
+    pub id: String,
+    pub kind: ConfigKind,
+    pub current: String,
+    pub values: Vec<ConfigValue>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigKind {
+    Model,
+    Effort,
+}
+
+/// The model and thinking-level options in what a session reports (by category, else by the usual ids).
+pub fn config_selects(options: &[SessionConfigOption]) -> Vec<ConfigSelect> {
+    let mut found: Vec<ConfigSelect> = Vec::new();
+    for option in options {
+        let id = option.id.0.to_string();
+        let kind = match &option.category {
+            Some(SessionConfigOptionCategory::Model) => ConfigKind::Model,
+            Some(SessionConfigOptionCategory::ThoughtLevel) => ConfigKind::Effort,
+            _ if id == "model" => ConfigKind::Model,
+            _ if matches!(id.as_str(), "effort" | "thought_level" | "reasoning_effort" | "thinking") => ConfigKind::Effort,
+            _ => continue,
+        };
+        if found.iter().any(|f| f.kind == kind) {
+            continue;
+        }
+        let SessionConfigKind::Select(select) = &option.kind else { continue };
+        let value = |o: &agent_client_protocol::v1::schema::SessionConfigSelectOption, group: Option<&str>| ConfigValue {
+            id: o.value.0.to_string(),
+            name: o.name.clone(),
+            description: o.description.clone().unwrap_or_default(),
+            group: group.map(String::from),
+        };
+        let values: Vec<ConfigValue> = match &select.options {
+            SessionConfigSelectOptions::Ungrouped(list) => list.iter().map(|o| value(o, None)).collect(),
+            SessionConfigSelectOptions::Grouped(groups) => groups.iter().flat_map(|g| g.options.iter().map(move |o| value(o, Some(&g.name)))).collect(),
+            _ => continue,
+        };
+        found.push(ConfigSelect { id, kind, current: select.current_value.0.to_string(), values });
+    }
+    found
+}
+
+struct AcpPick {
+    model: Option<String>,
+    effort: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct AcpResult {
+    pub ok: bool,
+    pub cancelled: bool,
+    pub error: Option<String>,
+    /// The agent said it has no credentials.
+    pub signed_out: bool,
+    /// The full text the agent answered with (for one-shot completions).
+    pub text: String,
+    /// The model and thinking-level options the session offered (after any pick was applied).
+    pub selects: Vec<ConfigSelect>,
+}
+
+type Emit = Box<dyn FnMut(AgentEvent) + Send>;
+
+#[derive(Default)]
+struct Shared {
+    /// What the agent has said since its last tool call; sent as one `text` event.
+    message: String,
+    answer: String,
+    replaying: bool,
+    tools: std::collections::HashSet<String>,
+}
+
+struct Reporter {
+    shared: Mutex<Shared>,
+    emit: Mutex<Emit>,
+}
+
+impl Reporter {
+    fn send(&self, event: AgentEvent) {
+        if let Ok(mut emit) = self.emit.lock() {
+            emit(event);
+        }
+    }
+
+    fn flush(&self) {
+        let text = {
+            let Ok(mut shared) = self.shared.lock() else { return };
+            let text = std::mem::take(&mut shared.message);
+            if !text.trim().is_empty() {
+                shared.answer.push_str(&text);
+            }
+            text
+        };
+        if !text.trim().is_empty() {
+            self.send(AgentEvent::Text { text });
+        }
+    }
+
+    fn update(&self, update: SessionUpdate) {
+        if self.shared.lock().map(|s| s.replaying).unwrap_or(false) {
+            return;
+        }
+        match update {
+            SessionUpdate::AgentMessageChunk(chunk) => {
+                if let ContentBlock::Text(text) = chunk.content {
+                    if let Ok(mut shared) = self.shared.lock() {
+                        shared.message.push_str(&text.text);
+                    }
+                }
+            }
+            SessionUpdate::ToolCall(call) => {
+                self.flush();
+                let id = call.tool_call_id.to_string();
+                if let Ok(mut shared) = self.shared.lock() {
+                    shared.tools.insert(id.clone());
+                }
+                let action = call.raw_input.as_ref().and_then(|i| i.get("action")).and_then(|a| a.as_str()).map(|a| clip(a, 120));
+                self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(&call.title, Some(&call.kind)), action });
+                // A call can arrive already finished.
+                if matches!(call.status, ToolCallStatus::Completed | ToolCallStatus::Failed) {
+                    self.send(tool_result(id, call.status == ToolCallStatus::Failed));
+                }
+            }
+            SessionUpdate::ToolCallUpdate(update) => {
+                let status = update.fields.status;
+                if matches!(status, Some(ToolCallStatus::Completed | ToolCallStatus::Failed)) {
+                    let id = update.tool_call_id.to_string();
+                    let known = self.shared.lock().map(|s| s.tools.contains(&id)).unwrap_or(true);
+                    if !known {
+                        self.flush();
+                        self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(update.fields.title.as_deref().unwrap_or_default(), update.fields.kind.as_ref()), action: None });
+                    }
+                    self.send(tool_result(id, status == Some(ToolCallStatus::Failed)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn set_replaying(&self, replaying: bool) {
+        if let Ok(mut shared) = self.shared.lock() {
+            shared.replaying = replaying;
+        }
+    }
+
+    fn answer(&self) -> String {
+        self.shared.lock().map(|s| s.answer.clone()).unwrap_or_default()
+    }
+}
+
+fn tool_result(id: String, failed: bool) -> AgentEvent {
+    AgentEvent::ToolResult { id, ok: !failed, error: failed.then(|| "The step failed.".to_string()) }
+}
+
+/// Normalizes an ACP tool call to the names the other agents report. The title is free text ("Run
+/// mcp_underleaf_underleaf_read", "File Untitled 22.pdf"), so the Underleaf tool is picked out of it and
+/// everything else is named by its kind, never by the title.
+pub fn tool_name(title: &str, kind: Option<&ToolKind>) -> String {
+    if let Some(found) = Regex::new(r"(?i)underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job)\b").unwrap().captures(title) {
+        return format!("underleaf_{}", found[1].to_lowercase());
+    }
+    match kind {
+        Some(ToolKind::Execute) => "shell",
+        Some(ToolKind::Edit | ToolKind::Delete | ToolKind::Move) => "file_change",
+        Some(ToolKind::Read) => "file_read",
+        Some(ToolKind::Search | ToolKind::Fetch) => "web_search",
+        _ => "step",
+    }
+    .to_string()
+}
+
+/// The answer to a permission request: allow the Underleaf tools, refuse commands and file changes.
+pub fn permission_choice(request: &RequestPermissionRequest, deny_all: bool) -> Option<agent_client_protocol::v1::schema::PermissionOptionId> {
+    let risky = matches!(request.tool_call.fields.kind, Some(ToolKind::Execute | ToolKind::Edit | ToolKind::Delete | ToolKind::Move));
+    let wanted: [PermissionOptionKind; 2] = if deny_all || risky { [PermissionOptionKind::RejectOnce, PermissionOptionKind::RejectAlways] } else { [PermissionOptionKind::AllowOnce, PermissionOptionKind::AllowAlways] };
+    wanted.iter().find_map(|kind| request.options.iter().find(|o| o.kind == *kind).map(|o| o.option_id.clone()))
+}
+
+fn failure(name: &str, error: &agent_client_protocol::Error, text: String) -> AcpResult {
+    if i32::from(error.code) == AUTH_REQUIRED {
+        return AcpResult { ok: false, signed_out: true, error: Some(format!("{name} is not signed in. Sign in from Underleaf's setup, then try again.")), text, ..Default::default() };
+    }
+    AcpResult { ok: false, error: Some(clip(&error.message, ERROR_TEXT_MAX)), text, ..Default::default() }
+}
+
+/// Runs one ACP conversation to the end, reporting events as they happen.
+pub fn run(options: AcpOptions, emit: impl FnMut(AgentEvent) + Send + 'static) -> AcpResult {
+    futures::executor::block_on(run_async(options, Box::new(emit)))
+}
+
+async fn run_async(options: AcpOptions, emit: Emit) -> AcpResult {
+    let reporter = Arc::new(Reporter { shared: Mutex::new(Shared::default()), emit: Mutex::new(emit) });
+    let name = options.name.clone();
+    let agent = AcpAgent::new(AcpAgentConfig::new(&options.command).arg("acp").args(options.args.clone()).envs(options.env.clone()));
+    let on_update = reporter.clone();
+    let deny_all = options.deny_all;
+    let outcome = agent_client_protocol::Client
+        .v1()
+        .on_receive_notification(
+            async move |notification: SessionNotification, _cx| {
+                on_update.update(notification.update);
+                Ok(())
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
+        .on_receive_request(
+            async move |request: RequestPermissionRequest, responder, _connection| {
+                let outcome = match permission_choice(&request, deny_all) {
+                    Some(option) => RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(option)),
+                    None => RequestPermissionOutcome::Cancelled,
+                };
+                responder.respond(RequestPermissionResponse::new(outcome))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_with(agent, {
+            let reporter = reporter.clone();
+            let cancel = options.cancel.clone();
+            let cwd = options.cwd.clone();
+            let mcp = options.mcp.clone();
+            let resume = options.resume.clone();
+            let prompt = options.prompt.clone();
+            let name = name.clone();
+            let pick = AcpPick { model: options.model.clone(), effort: options.effort.clone() };
+            move |connection: ConnectionTo<Agent>| async move { conversation(connection, reporter, cancel, cwd, mcp, resume, prompt, name, pick).await }
+        })
+        .await;
+    reporter.flush();
+    let text = reporter.answer();
+    match outcome {
+        Ok(result) => AcpResult { text, ..result },
+        Err(error) if options.cancel.is_cancelled() => {
+            let _ = error;
+            AcpResult { cancelled: true, text, ..Default::default() }
+        }
+        Err(error) => failure(&name, &error, text),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, cancel: Cancel, cwd: PathBuf, mcp: Option<McpCommand>, resume: Option<String>, prompt: Option<String>, name: String, pick: AcpPick) -> Result<AcpResult, agent_client_protocol::Error> {
+    let AcpPick { model, effort } = pick;
+    let servers: Vec<McpServer> = mcp.map(|m| vec![McpServer::Stdio(McpServerStdio::new("underleaf", m.command).args(m.args))]).unwrap_or_default();
+    let initialized = connection.send_request(InitializeRequest::new(ProtocolVersion::V1)).block_task().await?;
+    let mut session: Option<SessionId> = None;
+    let mut reported: Vec<SessionConfigOption> = Vec::new();
+    if let (Some(id), true) = (resume, initialized.agent_capabilities.load_session) {
+        reporter.set_replaying(true);
+        let loaded = connection.send_request(LoadSessionRequest::new(SessionId::new(id.clone()), cwd.clone()).mcp_servers(servers.clone())).block_task().await;
+        reporter.set_replaying(false);
+        match loaded {
+            Ok(loaded) => {
+                reported = loaded.config_options.unwrap_or_default();
+                session = Some(SessionId::new(id));
+            }
+            // The conversation is gone (a new install, a cleared history): start a fresh one.
+            Err(error) if i32::from(error.code) == AUTH_REQUIRED => return Err(error),
+            Err(_) => {}
+        }
+    }
+    let session = match session {
+        Some(session) => session,
+        None => {
+            let created = connection.send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(servers)).block_task().await?;
+            reported = created.config_options.unwrap_or_default();
+            created.session_id
+        }
+    };
+    // Apply the pick only when the agent lists it; each answer is the full, updated set of options.
+    let mut selects = config_selects(&reported);
+    for (kind, wanted) in [(ConfigKind::Model, model), (ConfigKind::Effort, effort)] {
+        let Some(wanted) = wanted else { continue };
+        let Some(select) = selects.iter().find(|s| s.kind == kind) else { continue };
+        if select.current == wanted || !select.values.iter().any(|v| v.id == wanted) {
+            continue;
+        }
+        let request = SetSessionConfigOptionRequest::new(session.clone(), select.id.clone(), wanted.as_str());
+        // A refusal leaves the agent on its own setting: the run still goes ahead.
+        if let Ok(updated) = connection.send_request(request).block_task().await {
+            selects = config_selects(&updated.config_options);
+        }
+    }
+    reporter.send(AgentEvent::Session { id: session.to_string() });
+    let Some(prompt) = prompt else { return Ok(AcpResult { ok: true, selects, ..Default::default() }) };
+    let request = connection.send_request(PromptRequest::new(session.clone(), vec![ContentBlock::Text(TextContent::new(prompt))])).block_task();
+    futures::pin_mut!(request);
+    let finished = loop {
+        let tick = async_io::Timer::after(Duration::from_millis(100));
+        futures::pin_mut!(tick);
+        match select(&mut request, tick).await {
+            Either::Left((done, _)) => break done?,
+            Either::Right(_) if cancel.is_cancelled() => {
+                let _ = connection.send_notification(CancelNotification::new(session.clone()));
+                // A well-behaved agent ends the turn; one that does not is stopped.
+                let grace = async_io::Timer::after(Duration::from_secs(2));
+                futures::pin_mut!(grace);
+                return match select(&mut request, grace).await {
+                    Either::Left(_) | Either::Right(_) => Ok(AcpResult { cancelled: true, ..Default::default() }),
+                };
+            }
+            Either::Right(_) => {}
+        }
+    };
+    reporter.flush();
+    Ok(match finished.stop_reason {
+        StopReason::Cancelled => AcpResult { cancelled: true, ..Default::default() },
+        StopReason::Refusal => AcpResult { ok: false, error: Some(format!("{name} declined the request.")), ..Default::default() },
+        _ => AcpResult { ok: true, ..Default::default() },
+    })
+}

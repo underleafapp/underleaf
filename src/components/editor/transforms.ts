@@ -180,6 +180,9 @@ const insertBlockMap: Record<
   plot: (editor) => {
     insertCustomNode(editor, 'plot');
   },
+  terminal: (editor) => {
+    insertCustomNode(editor, 'terminal');
+  },
 };
 
 const insertInlineMap: Record<

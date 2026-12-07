@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-agents-run"
+description = "Enables the agents_run command without any pre-configured scope."
+commands.allow = ["agents_run"]
+
+[[permission]]
+identifier = "deny-agents-run"
+description = "Denies the agents_run command without any pre-configured scope."
+commands.deny = ["agents_run"]

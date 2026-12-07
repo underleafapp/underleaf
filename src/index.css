@@ -30,11 +30,18 @@
     --font-geist-mono: 'Geist Mono Variable', monospace;
     --font-pixel: 'Geist Pixel Circle', monospace;
     --breakpoint-wide: 75rem;
-    --animate-accordion-down: accordion-down 320ms cubic-bezier(0.16, 1, 0.3, 1);
-    --animate-accordion-up: accordion-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
-    --animate-fade-in-up: fade-in-up 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    --animate-fade-in: fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    --animate-scale-in: scale-in 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    /* Motion curves (docs/design-system.md, Motion): strong ease-out for anything entering or leaving, ease-in-out for things that move on screen. */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --default-transition-duration: 140ms;
+    --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-down: accordion-down 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-up: accordion-up 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-fade-in-up: fade-in-up 260ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-panel-in: panel-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-fade-in: fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-scale-in: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     /*
      * Type scale (docs/design-system.md). Seven steps; 13px (text-ui) is the
@@ -138,9 +145,25 @@
   to { height: 0; }
 }
 
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
 @keyframes fade-in-up {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* A block the Agent's answer points at: a soft accent wash that fades out. */
+@keyframes block-flash {
+  0%, 35% { background-color: color-mix(in oklab, var(--color-brand) 22%, transparent); }
+  100% { background-color: transparent; }
+}
+
+.ul-block-flash {
+  animation: block-flash 1.6s cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 4px;
 }
 
 @keyframes fade-in {
@@ -193,9 +216,9 @@
  * Elements opt in with data-vt; names exist only while a transition runs.
  */
 :root {
-  --motion-layout: 220ms;
-  --motion-exit: 160ms;
-  --ease-layout: cubic-bezier(0.2, 0, 0, 1);
+  --motion-layout: 200ms;
+  --motion-exit: 120ms;
+  --ease-layout: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html.vt-layout [data-vt="workspace-left"] { view-transition-name: workspace-left; }
@@ -295,7 +318,7 @@ html.vt-anchor-end::view-transition-new(app-main) {
   from { opacity: 0; transform: translateX(-12px); }
 }
 .sidebar-peek-in {
-  animation: sidebar-peek-in 180ms var(--ease-layout) both;
+  animation: sidebar-peek-in 150ms var(--ease-layout) both;
 }
 
 .attachment-upload-shimmer {
@@ -373,6 +396,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --fill-pressed: oklch(0 0 0 / 8%);
     --fill-selected: color-mix(in oklch, var(--brand) 12%, transparent);
     --destructive: oklch(0.577 0.245 27.325);
+    --dt-ok: oklch(0.55 0.14 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 12%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 11%, transparent);
     --line: oklch(0 0 0 / 7%);
     --line-strong: oklch(0 0 0 / 12%);
     --border: var(--line);
@@ -428,6 +454,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --fill-pressed: oklch(1 0 0 / 10%);
     --fill-selected: color-mix(in oklch, var(--brand) 16%, transparent);
     --destructive: oklch(0.704 0.191 22.216);
+    --dt-ok: oklch(0.72 0.13 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 18%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 16%, transparent);
     --line: oklch(1 0 0 / 8%);
     --line-strong: oklch(1 0 0 / 13%);
     --border: var(--line);
@@ -875,5 +904,104 @@ span[data-dynamic-variable] {
   input:focus-visible,
   textarea:focus-visible {
     outline: 2px solid currentColor !important;
+  }
+}
+
+/* The desktop app's home screen is a launcher window. On macOS the window is a
+   translucent sidebar material, so the page leaves the root clear and the left
+   pane paints nothing (`local-launcher.tsx`). */
+html.launcher-window {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html.mac-app.launcher-window,
+html.mac-app.launcher-window body {
+  background: transparent;
+}
+
+/* A translucent window (the macOS app, chosen in the welcome flow): the root and
+   the desk around the page leave the window's material clear. Pages, panels and
+   menus keep their own opaque fills. The launcher's own rules come first. */
+html.mac-app.window-translucent,
+html.mac-app.window-translucent body,
+html.mac-app.window-translucent .bg-desk,
+html.mac-app.window-translucent [data-app-root],
+html.mac-app.launcher-window [data-app-root] {
+  background-color: transparent;
+}
+/* The fade under the header is a gradient to the desk color, not `.bg-desk`:
+   on glass it would show as a band of solid color, so only its blur stays. */
+.desk-fade {
+  background-image: var(--desk-fade-image);
+}
+html.mac-app.window-translucent .desk-fade {
+  background-image: none;
+}
+
+/*
+ * Native-feel motion defaults (docs/design-system.md, Motion).
+ * Entrances and exits use the strong ease-out and leave faster than they arrive;
+ * menus and popovers grow from their anchor with no slide; controls give a
+ * small press response; hover effects only run where a real pointer hovers.
+ */
+.animate-in { animation-timing-function: var(--ease-out); }
+.animate-out { animation-timing-function: var(--ease-out); animation-duration: 100ms; }
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"],
+[data-slot="popover-content"] { --tw-enter-translate-x: 0; --tw-enter-translate-y: 0; --tw-exit-translate-x: 0; --tw-exit-translate-y: 0; }
+
+/* A block the Agent is writing breathes quietly until the finished render swaps in. */
+@keyframes agent-editing-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.agent-editing-pulse { animation: agent-editing-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-editing-pulse { animation: none; }
+}
+
+/* Detent Agent Panel primitives (detentui.com): 5x5 dot matrix thinking glyph & diff tokens. */
+.dt-ok { color: var(--dt-ok); }
+.dt-ok-chip {
+  color: var(--dt-ok);
+  background: var(--dt-ok-surface);
+}
+.dt-diff-add {
+  background: var(--dt-ok-surface);
+  color: var(--foreground);
+}
+.dt-diff-del {
+  background: var(--dt-danger-surface);
+  color: var(--destructive);
+}
+.dt-tnum { font-variant-numeric: tabular-nums; }
+
+@keyframes dt-dot-wave {
+  0%, 100% { opacity: 0.16; }
+  22% { opacity: 0.9; }
+  48% { opacity: 0.16; }
+}
+.dt-dot-matrix {
+  display: grid;
+  grid-template-columns: repeat(5, 1.5px);
+  grid-auto-rows: 1.5px;
+  gap: 1.5px;
+  width: 13.5px;
+  flex: none;
+}
+.dt-dot-matrix i {
+  border-radius: 0.4px;
+  background: currentColor;
+  opacity: 0;
+}
+.dt-dot-matrix i.on {
+  opacity: 0.16;
+  animation: dt-dot-wave 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation-delay: var(--dt-d, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-dot-matrix i.on {
+    animation: none;
+    opacity: var(--dt-still, 0.5);
   }
 }

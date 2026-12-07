@@ -1,0 +1,610 @@
+[
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [
+    "a"
+   ],
+   "datasets": [
+    {
+     "data": [
+      1
+     ]
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [
+    "a"
+   ],
+   "datasets": [
+    {
+     "label": "s",
+     "data": [
+      1,
+      2
+     ],
+     "color": "red"
+    }
+   ],
+   "chartType": "line",
+   "extra": 1
+  },
+  "issue": null
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "datasets": []
+  },
+  "issue": {
+   "path": [
+    "labels"
+   ],
+   "message": "Invalid input: expected array, received undefined"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [
+    {
+     "data": "no"
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "datasets",
+    "0",
+    "data"
+   ],
+   "message": "Invalid input: expected array, received string"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [
+    1
+   ],
+   "datasets": []
+  },
+  "issue": {
+   "path": [
+    "labels",
+    "0"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [],
+   "chartType": "radar"
+  },
+  "issue": {
+   "path": [
+    "chartType"
+   ],
+   "message": "Invalid option: expected one of \"bar\"|\"horizontalBar\"|\"stackedBar\"|\"stackedHorizontalBar\"|\"line\"|\"area\"|\"scatter\"|\"pie\"|\"donut\""
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [
+    {
+     "data": [
+      1
+     ],
+     "points": [
+      [
+       1,
+       2
+      ],
+      {
+       "x": 1,
+       "y": 2
+      }
+     ]
+    }
+   ],
+   "chartType": "scatter"
+  },
+  "issue": null
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [
+    {
+     "data": [
+      1
+     ],
+     "points": [
+      [
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "datasets",
+    "0",
+    "points",
+    "0"
+   ],
+   "message": "Invalid input"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [
+    {
+     "data": [
+      null
+     ]
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "datasets",
+    "0",
+    "data",
+    "0"
+   ],
+   "message": "Invalid input: expected number, received null"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [],
+   "title": 5
+  },
+  "issue": {
+   "path": [
+    "title"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "chart",
+  "value": {
+   "labels": [],
+   "datasets": [
+    {
+     "data": [
+      1
+     ],
+     "colors": [
+      1
+     ]
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "datasets",
+    "0",
+    "colors",
+    "0"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "plot",
+  "value": {
+   "functions": [
+    {
+     "expression": "x^2"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "schema": "plot",
+  "value": {
+   "functions": [
+    {
+     "expression": 4
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "functions",
+    "0",
+    "expression"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "plot",
+  "value": {
+   "functions": [
+    {
+     "expression": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "functions",
+    "0",
+    "expression"
+   ],
+   "message": "Too big: expected string to have <=500 characters"
+  }
+ },
+ {
+  "schema": "plot",
+  "value": {},
+  "issue": {
+   "path": [
+    "functions"
+   ],
+   "message": "Invalid input: expected array, received undefined"
+  }
+ },
+ {
+  "schema": "plot",
+  "value": {
+   "functions": [],
+   "xMin": "a"
+  },
+  "issue": {
+   "path": [
+    "xMin"
+   ],
+   "message": "Invalid input: expected number, received string"
+  }
+ },
+ {
+  "schema": "plot",
+  "value": {
+   "functions": [],
+   "title": null
+  },
+  "issue": {
+   "path": [
+    "title"
+   ],
+   "message": "Invalid input: expected string, received null"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "problem",
+   "question": "q"
+  },
+  "issue": null
+ },
+ {
+  "schema": "entry",
+  "value": {},
+  "issue": {
+   "path": [
+    "kind"
+   ],
+   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "poem"
+  },
+  "issue": {
+   "path": [
+    "kind"
+   ],
+   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "stats",
+   "figures": [
+    {
+     "value": "1",
+     "label": "a",
+     "extra": 1
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "figures",
+    "0"
+   ],
+   "message": "Unrecognized key: \"extra\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "stats",
+   "figures": [
+    {
+     "value": 1
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "figures",
+    "0",
+    "value"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "stats",
+   "figures": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}
+   ]
+  },
+  "issue": {
+   "path": [
+    "figures"
+   ],
+   "message": "Too big: expected array to have <=12 items"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "memo",
+   "to": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": {
+   "path": [
+    "to"
+   ],
+   "message": "Too big: expected string to have <=500 characters"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "memo",
+   "from": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": {
+   "path": [
+    "from"
+   ],
+   "message": "Too big: expected string to have <=2000 characters"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "signature",
+   "dateLine": "yes"
+  },
+  "issue": {
+   "path": [
+    "dateLine"
+   ],
+   "message": "Invalid input: expected boolean, received string"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "signature",
+   "signers": [
+    {
+     "name": "A",
+     "image": "http://x"
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "signers",
+    "0",
+    "image"
+   ],
+   "message": "A signature image must be a PNG, JPEG, WebP, GIF or SVG data URL"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "signature",
+   "signers": [
+    {
+     "name": "A",
+     "image": "data:image/png;base64,AAAA"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "resume",
+   "sections": [
+    {
+     "title": "Edu",
+     "entries": [
+      {
+       "title": "U",
+       "bullets": [
+        "a"
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "label": "L",
+       "value": "v"
+      }
+     ]
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "resume",
+   "sections": [
+    {
+     "entries": [
+      {
+       "nope": 1
+      }
+     ]
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "sections",
+    "0",
+    "entries",
+    "0"
+   ],
+   "message": "Unrecognized key: \"nope\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "resume",
+   "sections": [
+    {
+     "bogus": 1,
+     "other": 2
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "sections",
+    "0"
+   ],
+   "message": "Unrecognized keys: \"bogus\", \"other\""
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "resume",
+   "links": [
+    {
+     "label": "a",
+     "url": "u"
+    },
+    {
+     "url": "u"
+    }
+   ]
+  },
+  "issue": {
+   "path": [
+    "links",
+    "1",
+    "label"
+   ],
+   "message": "Invalid input: expected string, received undefined"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "invoice",
+   "items": [
+    {
+     "description": "d",
+     "quantity": "1",
+     "price": "2"
+    }
+   ],
+   "currency": "$$$$$$$$$"
+  },
+  "issue": {
+   "path": [
+    "currency"
+   ],
+   "message": "Too big: expected string to have <=8 characters"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "invoice",
+   "taxRate": 10
+  },
+  "issue": {
+   "path": [
+    "taxRate"
+   ],
+   "message": "Invalid input: expected string, received number"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "problem",
+   "variant": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": {
+   "path": [
+    "variant"
+   ],
+   "message": "Too big: expected string to have <=40 characters"
+  }
+ },
+ {
+  "schema": "entry",
+  "value": {
+   "kind": "problem",
+   "unknownField": true
+  },
+  "issue": null
+ }
+]

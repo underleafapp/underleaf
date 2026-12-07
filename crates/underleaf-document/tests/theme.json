@@ -1,0 +1,1150 @@
+{
+ "issues": [
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": null,
+   "has_style": false,
+   "result": []
+  },
+  {
+   "theme": "report",
+   "has_theme": true,
+   "style": null,
+   "has_style": false,
+   "result": []
+  },
+  {
+   "theme": "scholarly",
+   "has_theme": true,
+   "style": null,
+   "has_style": false,
+   "result": [
+    {
+     "token": "theme",
+     "message": "Unknown theme \"scholarly\". Use one of: classic, humanities, report, memo, spec, editorial."
+    }
+   ]
+  },
+  {
+   "theme": 5,
+   "has_theme": true,
+   "style": null,
+   "has_style": false,
+   "result": [
+    {
+     "token": "theme",
+     "message": "Unknown theme 5. Use one of: classic, humanities, report, memo, spec, editorial."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": true,
+   "style": null,
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": "#fff"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "Accent #fff is too faint on the white surface (contrast 1.0:1, needs 3:1). Pick a darker color."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": "#ffffff"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "Accent #ffffff is too faint on the white surface (contrast 1.0:1, needs 3:1). Pick a darker color."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": " #1d4ed8 "
+   },
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": "red"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "accent must be a hex color like #1d4ed8."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "surface": "slate",
+    "accent": "#111111"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "Accent #111111 is too faint on the slate surface (contrast 1.2:1, needs 3:1). Pick a lighter color."
+    }
+   ]
+  },
+  {
+   "theme": "editorial",
+   "has_theme": true,
+   "style": {
+    "surface": "midnight"
+   },
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "surface": "navy"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "surface",
+     "message": "Invalid option: expected one of \"white\"|\"ivory\"|\"mist\"|\"slate\"|\"midnight\"|\"charcoal\" (allowed: white, ivory, mist, slate, midnight, charcoal)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "bodyFont": "playfair-display"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "bodyFont",
+     "message": "playfair-display is a display face: use it as headingFont only (allowed: latin-modern, source-serif-4, lora, eb-garamond, inter, source-sans-3, ibm-plex-sans)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "headingFont": "playfair-display"
+   },
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "bodyFont": "comic"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "bodyFont",
+     "message": "Invalid option: expected one of \"latin-modern\"|\"source-serif-4\"|\"lora\"|\"eb-garamond\"|\"playfair-display\"|\"inter\"|\"source-sans-3\"|\"ibm-plex-sans\" (allowed: latin-modern, source-serif-4, lora, eb-garamond, inter, source-sans-3, ibm-plex-sans)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "corners": 3
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "corners",
+     "message": "Invalid option: expected one of \"square\"|\"soft\"|\"round\" (allowed: square, soft, round)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "color": "red"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "color",
+     "message": "Unknown style token \"color\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "css": "x",
+    "margin": 1
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "css",
+     "message": "Unknown style token \"css\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS."
+    },
+    {
+     "token": "margin",
+     "message": "Unknown style token \"margin\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": [],
+   "has_style": true,
+   "result": [
+    {
+     "token": "style",
+     "message": "style must be an object of design tokens."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": "x",
+   "has_style": true,
+   "result": [
+    {
+     "token": "style",
+     "message": "style must be an object of design tokens."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "surface": null,
+    "accent": null
+   },
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": "memo",
+   "has_theme": true,
+   "style": {
+    "tableStyle": "grid",
+    "headingStyle": "bar",
+    "spacing": "airy"
+   },
+   "has_style": true,
+   "result": []
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "typeScale": "huge",
+    "spacing": "wide"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "typeScale",
+     "message": "Invalid option: expected one of \"compact\"|\"standard\"|\"expressive\" (allowed: compact, standard, expressive)."
+    },
+    {
+     "token": "spacing",
+     "message": "Invalid option: expected one of \"tight\"|\"normal\"|\"airy\" (allowed: tight, normal, airy)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "monoFont": "inter"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "monoFont",
+     "message": "Invalid option: expected one of \"jetbrains-mono\"|\"ibm-plex-mono\"|\"source-code-pro\" (allowed: jetbrains-mono, ibm-plex-mono, source-code-pro)."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": "#fafafa",
+    "surface": "white"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "Accent #fafafa is too faint on the white surface (contrast 1.0:1, needs 3:1). Pick a darker color."
+    }
+   ]
+  },
+  {
+   "theme": null,
+   "has_theme": false,
+   "style": {
+    "accent": "#101010",
+    "surface": "charcoal"
+   },
+   "has_style": true,
+   "result": [
+    {
+     "token": "accent",
+     "message": "Accent #101010 is too faint on the charcoal surface (contrast 1.1:1, needs 3:1). Pick a lighter color."
+    }
+   ]
+  }
+ ],
+ "patches": [
+  {
+   "publishing": {},
+   "patch": {
+    "theme": "report"
+   },
+   "has_theme": true,
+   "has_style": false,
+   "result": {
+    "theme": "report",
+    "fontSize": 11,
+    "lineSpacing": 0.65,
+    "styleRef": {
+     "id": "builtin:report",
+     "name": "Report"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "theme": "report",
+    "style": {
+     "accent": "#ff0000"
+    }
+   },
+   "patch": {
+    "theme": "memo"
+   },
+   "has_theme": true,
+   "has_style": false,
+   "result": {
+    "theme": "memo",
+    "fontSize": 10.5,
+    "lineSpacing": 0.65,
+    "styleRef": {
+     "id": "builtin:memo",
+     "name": "Memo"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "theme": "report",
+    "style": {
+     "accent": "#ff0000"
+    }
+   },
+   "patch": {
+    "theme": null
+   },
+   "has_theme": true,
+   "has_style": false,
+   "result": {
+    "fontSize": 11,
+    "lineSpacing": 0.65,
+    "styleRef": {
+     "id": "builtin:classic",
+     "name": "Classic"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "theme": "report"
+   },
+   "patch": {
+    "style": {
+     "accent": "#ff0000",
+     "corners": "round"
+    }
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {
+    "theme": "report",
+    "style": {
+     "accent": "#ff0000",
+     "corners": "round"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "theme": "report",
+    "style": {
+     "accent": "#ff0000",
+     "corners": "round"
+    }
+   },
+   "patch": {
+    "style": {
+     "accent": null
+    }
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {
+    "theme": "report",
+    "style": {
+     "corners": "round"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "style": {
+     "corners": "soft"
+    }
+   },
+   "patch": {
+    "style": {
+     "corners": "soft"
+    }
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {}
+  },
+  {
+   "publishing": {
+    "style": {
+     "corners": "round"
+    }
+   },
+   "patch": {
+    "style": {
+     "corners": "soft"
+    }
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {}
+  },
+  {
+   "publishing": {
+    "style": {
+     "accent": "#ff0000"
+    }
+   },
+   "patch": {
+    "style": null
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {}
+  },
+  {
+   "publishing": {
+    "theme": "spec",
+    "fontSize": 12,
+    "pageNumbers": true
+   },
+   "patch": {
+    "theme": "editorial",
+    "style": {
+     "surface": "slate",
+     "accent": "#a5b4fc"
+    }
+   },
+   "has_theme": true,
+   "has_style": true,
+   "result": {
+    "theme": "editorial",
+    "fontSize": 11,
+    "pageNumbers": true,
+    "lineSpacing": 0.8,
+    "styleRef": {
+     "id": "builtin:editorial",
+     "name": "Editorial"
+    },
+    "style": {
+     "surface": "slate",
+     "accent": "#a5b4fc"
+    }
+   }
+  },
+  {
+   "publishing": {
+    "style": {
+     "bogus": 1,
+     "corners": "round",
+     "accent": "nope"
+    }
+   },
+   "patch": {
+    "style": {
+     "spacing": "tight"
+    }
+   },
+   "has_theme": false,
+   "has_style": true,
+   "result": {
+    "style": {
+     "corners": "round",
+     "spacing": "tight"
+    }
+   }
+  }
+ ],
+ "set_publishing": [
+  {
+   "args": {
+    "publishing": {
+     "fontSize": 12
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 12,
+      "theme": "report"
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "fontSize": -1
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.fontSize: Too small: expected number to be >0"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "fontSize": "big"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.fontSize: Invalid input: expected number, received string"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "margin": "huge"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.margin: Invalid option: expected one of \"compact\"|\"normal\"|\"wide\""
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "columns": 3
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.columns: Invalid input"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "columns": 2
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "columns": 2
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "headingNumbering": null
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report"
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "headingNumbering": "none"
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report"
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "headingNumbering": "x"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.headingNumbering: Invalid input"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "pageNumbers": null,
+     "header": null
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report"
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "theme": "nope"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "Unknown theme \"nope\". Use one of: classic, humanities, report, memo, spec, editorial."
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "style": {
+      "accent": "#fff"
+     }
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "Accent #fff is too faint on the white surface (contrast 1.0:1, needs 3:1). Pick a darker color."
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "style": {
+      "accent": "#ffffff"
+     }
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "Accent #ffffff is too faint on the white surface (contrast 1.0:1, needs 3:1). Pick a darker color."
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "frontMatter": {
+      "title": "A",
+      "authors": [
+       {
+        "name": "B",
+        "orcid": "1234"
+       }
+      ]
+     }
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.frontMatter.authors.0.orcid: Use an ORCID iD such as 0000-0002-1825-0097"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "frontMatter": {
+      "title": "A",
+      "authors": [
+       {
+        "name": "B",
+        "email": "b@x.org",
+        "affiliations": [
+         0
+        ]
+       }
+      ],
+      "affiliations": [
+       "MIT"
+      ]
+     }
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "frontMatter": {
+       "title": "A",
+       "authors": [
+        {
+         "name": "B",
+         "affiliations": [
+          0
+         ],
+         "email": "b@x.org"
+        }
+       ],
+       "affiliations": [
+        "MIT"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "frontMatter": {
+      "bogus": 1
+     }
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.frontMatter: Unrecognized key: \"bogus\""
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "maxPages": 0
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.maxPages: Too small: expected number to be >=1"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "maxPages": 10
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "maxPages": 10
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "watermark": "xxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.watermark: Too big: expected string to have <=24 characters"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "headerText": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.headerText: Too big: expected string to have <=120 characters"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "coverPage": {
+      "enabled": true
+     }
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "coverPage": {
+       "enabled": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "coverPage": []
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.coverPage: Invalid input: expected record, received array"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "custom": 1
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "custom": 1
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": "no"
+   },
+   "result": {
+    "success": false,
+    "error": "Invalid input: expected object, received string"
+   }
+  },
+  {
+   "args": {
+    "publishing": {},
+    "extra": 1
+   },
+   "result": {
+    "success": false,
+    "error": "Unrecognized key: \"extra\""
+   }
+  },
+  {
+   "args": {},
+   "result": {
+    "success": false,
+    "error": "setPublishing replaces every publishing setting and takes {publishing: {...}}; to change only some settings, use updatePublishing with those fields, e.g. {headingNumbering: \"1\"}"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "styleRef": {
+      "id": "builtin:x",
+      "name": "X"
+     }
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "styleRef": {
+       "id": "builtin:x",
+       "name": "X"
+      }
+     }
+    }
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "styleRef": {
+      "id": ""
+     }
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.styleRef.id: Too small: expected string to have >=1 characters"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "pageNumberStart": 1.5
+    }
+   },
+   "result": {
+    "success": false,
+    "error": "publishing.pageNumberStart: Invalid input: expected int, received number"
+   }
+  },
+  {
+   "args": {
+    "publishing": {
+     "equationNumbering": false,
+     "justify": true,
+     "chapterBreaks": true
+    }
+   },
+   "result": {
+    "success": true,
+    "operation": {
+     "type": "setPublishing",
+     "publishing": {
+      "fontSize": 11,
+      "theme": "report",
+      "justify": true,
+      "equationNumbering": false,
+      "chapterBreaks": true
+     }
+    }
+   }
+  }
+ ],
+ "states": [
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "ok": true,
+   "error": null
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "fontSize": 0
+    },
+    "variables": []
+   },
+   "ok": false,
+   "error": "Too small: expected number to be >0"
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "theme": "x"
+    },
+    "variables": []
+   },
+   "ok": false,
+   "error": "Invalid option: expected one of \"classic\"|\"humanities\"|\"report\"|\"memo\"|\"spec\"|\"editorial\""
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "style": {
+      "corners": "no"
+     }
+    },
+    "variables": []
+   },
+   "ok": false,
+   "error": "Invalid option: expected one of \"square\"|\"soft\"|\"round\""
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "columns": 2,
+     "margin": "wide"
+    },
+    "variables": []
+   },
+   "ok": true,
+   "error": null
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "frontMatter": {
+      "title": "x",
+      "keywords": [
+       ""
+      ]
+     }
+    },
+    "variables": []
+   },
+   "ok": false,
+   "error": "Too small: expected string to have >=1 characters"
+  },
+  {
+   "state": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {
+     "unknown": {
+      "a": 1
+     }
+    },
+    "variables": []
+   },
+   "ok": true,
+   "error": null
+  }
+ ]
+}

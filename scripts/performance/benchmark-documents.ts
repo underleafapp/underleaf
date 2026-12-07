@@ -1,4 +1,3 @@
-import { renderPrintHtml } from "@underleaf/document-export/print"
 import { CONTENT_SCHEMA } from "../../src/editor/document/schema"
 import type { Value } from "platejs"
 
@@ -55,16 +54,11 @@ for (const size of SIZES) {
   const encoded = JSON.stringify(value)
   const autosaveEncodingMs = performance.now() - encodingStarted
 
-  const started = performance.now()
-  const result = await renderPrintHtml({ title: `${size}-block benchmark`, content: value })
-  const printPreparationMs = performance.now() - started
   console.log(JSON.stringify({
     blocks: size,
     valid: validation.success,
     jsonBytes: new TextEncoder().encode(encoded).byteLength,
-    printHtmlBytes: new TextEncoder().encode(result.html).byteLength,
     validationMs: Number(validationMs.toFixed(2)),
     autosaveEncodingMs: Number(autosaveEncodingMs.toFixed(2)),
-    printPreparationMs: Number(printPreparationMs.toFixed(2)),
   }))
 }

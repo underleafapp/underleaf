@@ -44,7 +44,7 @@ export function LandingFooter() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
         {FOOTER_COLUMNS.map((column) => (
           <div key={column.title} className="space-y-3">
-            <h4 className="text-xs font-semibold text-foreground/80 uppercase tracking-wider">
+            <h4 className="text-xs font-semibold text-foreground/80">
               {column.title}
             </h4>
             <ul className="space-y-2">

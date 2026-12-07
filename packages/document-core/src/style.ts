@@ -1,7 +1,6 @@
 import { z } from "zod"
 import { digest } from "./digest"
 import {
-  CURRENT_THEME_PRESETS,
   type StyleTokens,
   DEFAULT_THEME_ID,
   resolveThemeTokens,
@@ -95,20 +94,6 @@ const BUILT_IN_LAYOUTS: Partial<Record<ThemeId, Partial<StyleLayout>>> = {
   memo: { fontSize: 10.5 },
   spec: { fontSize: 10.5 },
   editorial: { lineSpacing: 0.8 },
-  // Retired layout recipes keep their text measures; their page layout is in RETIRED_STYLE_PAGE_LAYOUTS.
-  thesis: { fontSize: 12, lineSpacing: 0.8 },
-  manuscript: { fontSize: 12, lineSpacing: 1 },
-  conference: { fontSize: 10, lineSpacing: 0.55 },
-}
-
-/**
- * The page layout the retired layout recipes used to set. Applying one of
- * them by name (an older agent or script) still gets it, as page settings.
- */
-export const RETIRED_STYLE_PAGE_LAYOUTS: Readonly<Record<string, Record<string, unknown>>> = {
-  conference: { columns: 2, margin: "compact", justify: true, headingNumbering: "1.1" },
-  thesis: { margin: "wide", justify: true, headingNumbering: "1.1", chapterBreaks: true, header: true, headerSection: true },
-  manuscript: {},
 }
 
 export const builtInStyleId = (themeId: string) => `builtin:${themeId}`
@@ -124,13 +109,11 @@ function builtInStyle(preset: (typeof THEME_PRESETS)[number]): StyleDefinition {
 }
 
 /** The styles offered in the gallery and to agents, in gallery order. */
-export const BUILT_IN_STYLES: readonly StyleDefinition[] = CURRENT_THEME_PRESETS.map((preset) => builtInStyle(preset as (typeof THEME_PRESETS)[number]))
-/** Every built-in, including the retired ones older documents still name. */
-const ALL_BUILT_IN_STYLES: readonly StyleDefinition[] = THEME_PRESETS.map(builtInStyle)
+export const BUILT_IN_STYLES: readonly StyleDefinition[] = THEME_PRESETS.map(builtInStyle)
 
 export function builtInStyleById(id: string): StyleDefinition | undefined {
   const key = id.startsWith("builtin:") ? id : builtInStyleId(id)
-  return ALL_BUILT_IN_STYLES.find((style) => style.id === key)
+  return BUILT_IN_STYLES.find((style) => style.id === key)
 }
 
 type Publishing = Record<string, unknown>
@@ -160,17 +143,13 @@ export function styleDifferences(a: StyleValues, b: StyleValues): string[] {
 
 /**
  * The publishing settings with a style applied: its tokens, text size and
- * line spacing written out, the legacy font and accent fields dropped, and
- * `styleRef` set. Page layout and everything else the document owns is left alone.
+ * line spacing written out, and `styleRef` set. Page layout and everything else the document owns is left alone.
  */
 export function applyStyleValues<T extends Publishing>(publishing: T, values: StyleValues, ref: StyleRef | null): T {
   const next: Publishing = { ...publishing }
-  delete next.fontFamily
-  delete next.accentColor
   if (values.base === DEFAULT_THEME_ID) delete next.theme
   else next.theme = values.base
-  // Tokens are stored as differences from the base preset. Built-in presets are never edited once shipped
-  // (a retired one stays, marked legacy), so this renders the same forever and keeps files short.
+  // Tokens are stored as differences from the base preset, which keeps files short.
   const base = themePreset(values.base).tokens
   const style: Record<string, unknown> = {}
   for (const name of STYLE_TOKEN_NAMES) if (values.tokens[name] !== base[name]) style[name] = values.tokens[name]
@@ -191,13 +170,12 @@ export function storedStyleRef(publishing: Publishing | undefined): StyleRef | u
 /**
  * The style a document follows. A document saved before styles has no
  * `styleRef`: it is matched to the built-in it is closest to (its own
- * preset first), so a conference-template document reads as Conference
- * rather than as a heavily modified Classic.
+ * preset first).
  */
 export function inferStyle(publishing: Publishing | undefined, library: readonly StyleDefinition[] = []): { style: StyleDefinition; ref: StyleRef; known: boolean } {
   const stored = storedStyleRef(publishing)
   if (stored) {
-    const style = [...library, ...ALL_BUILT_IN_STYLES].find((candidate) => candidate.id === stored.id)
+    const style = [...library, ...BUILT_IN_STYLES].find((candidate) => candidate.id === stored.id)
     if (style) return { style, ref: stored, known: true }
     // Saved on another computer, or deleted: the document's own values stand in for it.
     return { style: { id: stored.id, name: stored.name, description: "", builtIn: false, values: styleValuesOf(publishing) }, ref: stored, known: false }
@@ -226,11 +204,11 @@ export async function styleRevision(name: string, values: StyleValues): Promise<
  */
 export function stylePublishingPatch(values: StyleValues, ref: StyleRef | null): Record<string, unknown> {
   const applied = applyStyleValues({} as Publishing, values, ref)
-  const patch: Record<string, unknown> = { fontFamily: null, accentColor: null, theme: null, style: null, styleRef: null }
+  const patch: Record<string, unknown> = { theme: null, style: null, styleRef: null }
   return { ...patch, ...applied }
 }
 
-/** A built-in style by plain id (`conference`) or `builtin:` id, or undefined. Retired styles are not offered. */
+/** A built-in style by plain id (`report`) or `builtin:` id, or undefined. */
 export function currentBuiltInStyle(id: string): StyleDefinition | undefined {
   const key = id.startsWith("builtin:") ? id : builtInStyleId(id)
   return BUILT_IN_STYLES.find((style) => style.id === key)

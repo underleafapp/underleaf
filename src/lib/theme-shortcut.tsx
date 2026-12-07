@@ -1,12 +1,10 @@
-import { useRef } from "react"
+import { useEffect } from "react"
 import { useTheme } from "@/lib/theme-provider"
-import { useEventListener } from "usehooks-ts"
 
 const THEME_CYCLE: Array<"light" | "dark" | "system"> = ["light", "dark", "system"]
 
 export function ThemeShortcut() {
   const { theme, setTheme } = useTheme()
-  const documentRef = useRef(document)
 
   function handleKeyDown(e: KeyboardEvent) {
     // ⌘⌥D / Ctrl+Alt+D. Matches on e.code because Option swaps e.key to a
@@ -19,7 +17,10 @@ export function ThemeShortcut() {
     setTheme(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length])
   }
 
-  useEventListener("keydown", handleKeyDown, documentRef)
+  useEffect(() => {
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  })
 
   return null
 }

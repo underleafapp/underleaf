@@ -1,0 +1,79 @@
+[
+ {
+  "id": "source-serif-4",
+  "label": "Source Serif 4",
+  "metadata": {
+   "category": "serif"
+  }
+ },
+ {
+  "id": "lora",
+  "label": "Lora",
+  "metadata": {
+   "category": "serif"
+  }
+ },
+ {
+  "id": "eb-garamond",
+  "label": "EB Garamond",
+  "metadata": {
+   "category": "serif"
+  }
+ },
+ {
+  "id": "playfair-display",
+  "label": "Playfair Display",
+  "metadata": {
+   "category": "serif"
+  }
+ },
+ {
+  "id": "inter",
+  "label": "Inter",
+  "metadata": {
+   "category": "sans"
+  }
+ },
+ {
+  "id": "source-sans-3",
+  "label": "Source Sans 3",
+  "metadata": {
+   "category": "sans"
+  }
+ },
+ {
+  "id": "ibm-plex-sans",
+  "label": "IBM Plex Sans",
+  "metadata": {
+   "category": "sans"
+  }
+ },
+ {
+  "id": "caveat",
+  "label": "Caveat",
+  "metadata": {
+   "category": "handwriting"
+  }
+ },
+ {
+  "id": "jetbrains-mono",
+  "label": "JetBrains Mono",
+  "metadata": {
+   "category": "mono"
+  }
+ },
+ {
+  "id": "ibm-plex-mono",
+  "label": "IBM Plex Mono",
+  "metadata": {
+   "category": "mono"
+  }
+ },
+ {
+  "id": "source-code-pro",
+  "label": "Source Code Pro",
+  "metadata": {
+   "category": "mono"
+  }
+ }
+]

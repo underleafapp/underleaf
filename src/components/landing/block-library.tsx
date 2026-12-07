@@ -1,4 +1,3 @@
-import { SectionHeading } from "@/components/landing/section-heading"
 import { OtherPages, PrintedPaper } from "@/components/landing/printed-paper"
 import { Reveal } from "@/components/landing/motion"
 
@@ -34,18 +33,13 @@ const BLOCK_TYPES_SHOWCASE = [
 export function BlockLibrary() {
   return (
     <section id="blocks" className="w-full max-w-5xl mx-auto">
-      <SectionHeading
-        title="From papers to invoices"
-        description="Resumes, invoices, cover pages, equations, citations and charts, ready to use. Numbering and layout are handled for you."
-      />
-
-      <div className="mt-12 md:mt-16">
+      <div>
         <PrintedPaper />
         <OtherPages />
       </div>
 
       <Reveal as="p" className="mx-auto mt-14 max-w-3xl text-center text-[15px] leading-[2.1] text-muted-foreground text-balance">
-        <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.2em] text-foreground/70">Every block</span>
+        <span className="mb-2 block text-xs font-semibold text-foreground/70">Every block</span>
         {BLOCK_TYPES_SHOWCASE.map((block, index) => (
           <span key={block.id} title={block.description}>
             <span className="whitespace-nowrap text-foreground/80">{block.title}</span>

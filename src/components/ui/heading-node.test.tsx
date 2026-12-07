@@ -36,7 +36,8 @@ describe('HeadingElement numbering', () => {
     mocks.children = [orphan, child, top, under]
     useDocumentStore.setState({ publishing: { headingNumbering: '1.1' } })
     expect(numberOf(render(<H2Element {...props(orphan)} />).container)).toBe('1')
-    expect(numberOf(render(<H3Element {...props(child)} />).container)).toBe('1.1')
+    // "1.1" numbers two levels, so an h3 has no number, as in the PDF.
+    expect(numberOf(render(<H3Element {...props(child)} />).container)).toBeNull()
     expect(numberOf(render(<H1Element {...props(top)} />).container)).toBe('1')
     expect(numberOf(render(<H2Element {...props(under)} />).container)).toBe('1.1')
   })
@@ -49,5 +50,14 @@ describe('HeadingElement numbering', () => {
     expect(numberOf(container)).toBe('I')
     act(() => useDocumentStore.setState({ publishing: {} }))
     expect(numberOf(container)).toBeNull()
+  })
+
+  it('numbers only as many levels as the pattern has parts, as the PDF does', () => {
+    const top = heading('a', 1, 'Top')
+    const under = heading('b', 2, 'Under')
+    mocks.children = [top, under]
+    useDocumentStore.setState({ publishing: { headingNumbering: '1' } })
+    expect(numberOf(render(<H1Element {...props(top)} />).container)).toBe('1')
+    expect(numberOf(render(<H2Element {...props(under)} />).container)).toBeNull()
   })
 })

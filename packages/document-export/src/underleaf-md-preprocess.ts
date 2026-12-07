@@ -15,7 +15,7 @@ import {
 } from "./underleaf-md-shared"
 
 export interface CapturedFence {
-  kind: "underleaf" | "bibtex" | "div" | "chart" | "plot" | "drawing" | "mermaid" | "entry"
+  kind: "underleaf" | "bibtex" | "div" | "chart" | "plot" | "drawing" | "mermaid" | "terminal" | "entry"
   /** Text after the language word on the opening fence line. */
   info: string
   body: string
@@ -40,7 +40,7 @@ const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
-const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|entry)(?=\s|$|\{)\s*(.*)$/i
+const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|terminal|entry)(?=\s|$|\{)\s*(.*)$/i
 const FENCE_INFO_ID = new RegExp(`\\{#(${ID})\\}`)
 /** Pandoc writes attributes inside the braces: `{#fig-a caption="X" width="60%"}`. */
 export const PANDOC_INFO_ATTRIBUTES = new RegExp(`\\{#(${ID})[ \\t]+([^{}]*)\\}`)
@@ -49,7 +49,7 @@ const MATH_INNER_ID = new RegExp(`(?:\\\\(?:quad|qquad)[ \\t]*)?\\{#(${ID})\\}[ 
 
 /** A chart or drawing fence may name itself with an "id" field in its JSON (see underleaf-md-visual). */
 function jsonBodyId(kind: string, body: string): string | undefined {
-  if (kind === "mermaid" || !/"id"\s*:/.test(body)) return undefined
+  if (kind === "mermaid" || kind === "terminal" || !/"id"\s*:/.test(body)) return undefined
   try {
     const value: unknown = JSON.parse(body)
     const id = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).id : undefined
@@ -174,7 +174,7 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       if (captured) {
         const kind = captured[1]!.toLowerCase() as CapturedFence["kind"]
         // Visual fences name their block in the info string; declare it so `@id` refs in the same Markdown resolve.
-        const visual = kind === "chart" || kind === "plot" || kind === "drawing" || kind === "mermaid" || kind === "entry"
+        const visual = kind === "chart" || kind === "plot" || kind === "drawing" || kind === "mermaid" || kind === "terminal" || kind === "entry"
         const written = closingId && !FENCE_INFO_ID.test(captured[2]!) ? `{#${closingId}} ${captured[2]!}` : captured[2]!
         const info = visual ? written.replace(PANDOC_INFO_ATTRIBUTES, (_all, id: string, rest: string) => `{#${id}} ${rest.trim()}`) : written
         const infoId = visual ? FENCE_INFO_ID.exec(info)?.[1] ?? jsonBodyId(kind, lines.slice(index + 1, end).join("\n")) : undefined

@@ -8,6 +8,7 @@ export {
   MERMAID_NODE_DATA_SCHEMA,
   NODE_SPECIFIC_SCHEMAS,
   PLOT_NODE_DATA_SCHEMA,
+  TERMINAL_NODE_DATA_SCHEMA,
   findNodeSchemaIssues,
   type NodeSchemaIssue,
 } from "../../contracts/document/schema"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-typst-layout"
+description = "Enables the typst_layout command without any pre-configured scope."
+commands.allow = ["typst_layout"]
+
+[[permission]]
+identifier = "deny-typst-layout"
+description = "Denies the typst_layout command without any pre-configured scope."
+commands.deny = ["typst_layout"]

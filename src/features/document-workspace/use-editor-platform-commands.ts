@@ -3,6 +3,8 @@ import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
+import { toast } from "sonner"
+import { currentMatches, useFindStore } from "@/features/find/find-store"
 import { EDITOR_ACTIONS } from "@/editor/action-registry"
 import { moveSelectedBlocks } from "@/components/editor/transforms"
 import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
@@ -13,12 +15,11 @@ interface EditorPlatformCommandsOptions {
   saveNow: UseDocumentAutosaveResult["saveNow"]
   setExportOpen: Dispatch<SetStateAction<boolean>>
   setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
-  setOutlineOpen: Dispatch<SetStateAction<boolean>>
   setPageSettingsOpen?: Dispatch<SetStateAction<boolean>>
 }
 
 /** Register the same editing actions for keyboard shortcuts and desktop menus. */
-export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
+export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
   const commandBus = useMemo(() => createCommandBus(), [])
   useEffect(() => {
     const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
@@ -26,16 +27,21 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       commandBus.register({
         id: PLATFORM_COMMAND_IDS.save,
         execute: () => {
-          if (!isLocked()) void saveNow({ manualSnapshot: true });
+          // Edits save as you type; Save makes a version and says so, so the key never feels dead.
+          if (isLocked()) return true;
+          void saveNow({ manualSnapshot: true }).then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
           return true;
         },
       }),
+      commandBus.register({ id: 'editor.find', execute: () => { useFindStore.getState().show(false); return true; } }),
+      commandBus.register({ id: 'editor.find-replace', execute: () => { if (isLocked()) return false; useFindStore.getState().show(true); return true; } }),
+      commandBus.register({ id: 'editor.find-next', execute: () => stepFind(editor, 1) }),
+      commandBus.register({ id: 'editor.find-previous', execute: () => stepFind(editor, -1) }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { if (!isLocked()) editor.undo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
       commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
-      commandBus.register({ id: EDITOR_ACTIONS.toggleBlocksOutline.id, execute: () => { setOutlineOpen((current) => !current); return true; } }),
       commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
       commandBus.register({
         id: EDITOR_ACTIONS.duplicateBlocks.id,
@@ -80,10 +86,29 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
       }),
     ];
     return () => registrations.forEach((dispose) => dispose());
-  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setOutlineOpen, setPageSettingsOpen]);
+  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen]);
+
+  // The desktop app's menus (File > Save, Format > Bold, ...) call these; see apps/tauri/src-tauri/src/menu.rs.
+  useEffect(() => {
+    const target = window as { underleafEditor?: { run(id: string): boolean; mark(key: string): boolean } };
+    target.underleafEditor = {
+      run: (id) => commandBus.execute(id),
+      mark: (key) => {
+        if (isDocumentEditingLocked(useDocumentStore.getState())) return false;
+        editor.tf.toggleMark(key);
+        editor.tf.focus();
+        return true;
+      },
+    };
+    return () => { delete target.underleafEditor; };
+  }, [commandBus, editor]);
 
   const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
     { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
+    { id: 'editor.find', key: 'f', mod: true, alt: false, shift: false },
+    { id: 'editor.find-replace', key: 'f', mod: true, alt: true, shift: false },
+    { id: 'editor.find-next', key: 'g', mod: true, alt: false, shift: false },
+    { id: 'editor.find-previous', key: 'g', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
     { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
     { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },
@@ -97,6 +122,14 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
   useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
 
   return commandBus
+}
+
+/** Cmd+G and Cmd+Shift+G: the next or previous match while the find bar is open. */
+function stepFind(editor: PlateEditor, direction: 1 | -1): boolean {
+  const state = useFindStore.getState();
+  if (!state.open) return false;
+  state.step(direction, currentMatches(editor).length);
+  return true;
 }
 
 /** Text fields keep their own Cmd+Z; everything else on the page undoes the document. */

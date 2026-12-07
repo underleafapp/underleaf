@@ -8,6 +8,8 @@ import { DEFAULT_CHART_PALETTE, chartColor } from '@/lib/chart-model';
 import { FunctionGraph, Plus, Trash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/plate/button';
 import { cn } from '@/lib/utils';
+import { AgentEditingVeil } from './agent-editing-veil';
+import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import { ChartNumberInput } from './chart-number-input';
 import { PlotPreview } from './plot-preview';
@@ -74,6 +76,7 @@ function PlotElementBase({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
+  const agentEditing = useAgentEditing(JSON.stringify(element));
   const [isEditing, setIsEditing] = React.useState(false);
   const figureRef = React.useRef<HTMLElement>(null);
 
@@ -114,6 +117,7 @@ function PlotElementBase({
       {...props}
     >
       <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
+        <AgentEditingVeil active={agentEditing} />
         <Resizable align={align} className="group" options={{ align, maxWidth: '100%', minWidth: 92, readOnly }}>
           <ResizeHandle className={mediaResizeHandleVariants({ direction: 'left' })} options={{ direction: 'left' }} />
           <div className="w-full">

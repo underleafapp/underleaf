@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
-import { contactHref, formatAmount, invoiceTotals } from "./entry-pages"
+import { cleanNumberText, contactHref, formatAmount, invoiceTotals } from "./entry-pages"
 import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
 import { underleafMarkdown as codec } from "./headless-underleaf-markdown"
 import { canonicalBlock } from "./underleaf-md-compare"
@@ -12,6 +12,12 @@ describe("whole-page record blocks", () => {
     const totals = invoiceTotals({ taxRate: "10", items: [{ quantity: "2", price: "1,200.50" }, { price: "99" }, { description: "note only" }] })
     expect(totals).toEqual({ subtotal: 2500, tax: 250, total: 2750, rate: 10 })
     expect(formatAmount(2750, "$")).toBe("$2,750.00")
+  })
+
+  it("drops everything but a plain number typed into a numeric field", () => {
+    expect(cleanNumberText("-50abc")).toBe("50")
+    expect(cleanNumberText("7.5.2")).toBe("7.52")
+    expect(cleanNumberText("abc")).toBe("")
   })
 
   it("links an email and a web address on a resume, but not a phone number", () => {

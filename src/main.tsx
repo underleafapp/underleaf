@@ -9,6 +9,7 @@ import { installGlobalErrorHandlers } from "@/lib/report-error"
 import { staleReloadGuard } from "@/lib/stale-bundle-guard"
 import { prefersReducedMotion } from "@/lib/layout-transition"
 import { installDesktopAppChrome } from "@/lib/desktop-app"
+import { installWindowLook } from "@/lib/window-look"
 import "./index.css"
 
 function markShellPerformance(name: string): void {
@@ -43,6 +44,7 @@ window.addEventListener("error", (event) => {
 
 installGlobalErrorHandlers()
 installDesktopAppChrome()
+installWindowLook()
 const startMeasureCleanup = () => {
   // Preview revisions can be frequent; clear their measures once recorded so
   // the Performance Timeline does not grow for a whole editing session.

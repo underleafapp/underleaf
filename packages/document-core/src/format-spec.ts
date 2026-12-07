@@ -3,6 +3,7 @@ import type { FormatSpec } from "@underleaf/contracts/format-spec"
 import { PAGE_MARGIN_MM } from "./publishing-templates"
 import { buildReferenceIndex, referenceIssues } from "./references"
 import { parseFrontMatter } from "./front-matter"
+import { resolveTheme } from "./theme"
 
 /**
  * Pure format-spec evaluator: `(document, spec, options) -> report`. It reads
@@ -52,7 +53,7 @@ export const DEFAULT_BODY_FONT_ID = "latin-modern-roman"
 /** `line height = LINE_HEIGHT_BASE + publishing.lineSpacing`, as the print stylesheet computes it. */
 const LINE_HEIGHT_BASE = 0.8
 const DEFAULT_LINE_SPACING = 0.65
-const FIGURE_TYPES = new Set(["img", "mermaid", "drawing", "barchart", "plot"])
+const FIGURE_TYPES = new Set(["img", "mermaid", "drawing", "barchart", "plot", "terminal"])
 const DESCRIPTIONS = { title: "a title", authors: "at least one author", abstract: "an abstract", keywords: "keywords" } as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -164,9 +165,9 @@ export function evaluateFormatSpec(document: FormatCheckDocument, spec: FormatSp
   }
 
   if (type?.fonts) {
-    const stored = typeof publishing.fontFamily === "string" ? publishing.fontFamily : undefined
-    const actual = (options.resolveFontId ? options.resolveFontId(stored) : stored?.trim().toLowerCase()) ?? DEFAULT_BODY_FONT_ID
-    if (!type.fonts.includes(actual)) fail("format-type-font", `Rule type.fonts: the body font must be one of ${type.fonts.join(", ")}; it is ${actual}. Set publishing.fontFamily.`)
+    const stored = resolveTheme(publishing).bodyFamily
+    const actual = (options.resolveFontId ? options.resolveFontId(stored) : stored.trim().toLowerCase().replace(/\s+/g, "-")) ?? DEFAULT_BODY_FONT_ID
+    if (!type.fonts.includes(actual)) fail("format-type-font", `Rule type.fonts: the body font must be one of ${type.fonts.join(", ")}; it is ${actual}. Set publishing.style.bodyFont.`)
   }
   if (type?.fontSizePt) {
     const size = typeof publishing.fontSize === "number" ? publishing.fontSize : 11

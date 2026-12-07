@@ -5,9 +5,10 @@ import {
   DRAWING_NODE_DATA_SCHEMA,
   MERMAID_NODE_DATA_SCHEMA,
   PLOT_NODE_DATA_SCHEMA,
+  TERMINAL_NODE_DATA_SCHEMA,
 } from "@underleaf/document-core/schema"
 
-export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart', 'plot'] as const
+export const CUSTOM_DOCUMENT_NODE_TYPES = ['mermaid', 'drawing', 'barchart', 'plot', 'terminal'] as const
 export type CustomDocumentNodeType = (typeof CUSTOM_DOCUMENT_NODE_TYPES)[number]
 
 export interface CustomNodeDefinition {
@@ -64,6 +65,20 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
       functions: [{ expression: 'sin(x)' }],
       xMin: -10,
       xMax: 10,
+      caption: '',
+      children: [{ text: '' }],
+    }),
+  },
+  {
+    type: 'terminal',
+    dataSchema: TERMINAL_NODE_DATA_SCHEMA,
+    toolbar: { label: 'Terminal output', slashKeywords: ['terminal', 'console', 'shell', 'command', 'output', 'cli'] },
+    markdownTag: 'underleaf-terminal',
+    create: () => ({
+      type: 'terminal',
+      source: '$ npm test\n\x1b[32m✓\x1b[0m 12 tests passed',
+      title: '',
+      theme: 'dark',
       caption: '',
       children: [{ text: '' }],
     }),

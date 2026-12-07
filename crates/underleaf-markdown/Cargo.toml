@@ -1,0 +1,15 @@
+[package]
+name = "underleaf-markdown"
+version = "0.0.0"
+description = "The Underleaf Markdown dialect: documents to and from compact Markdown for agents and paste"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+ryu-js = "1"
+regex = "1"
+fancy-regex = "0.14"
+comrak = { version = "1", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+underleaf-document = { path = "../underleaf-document" }

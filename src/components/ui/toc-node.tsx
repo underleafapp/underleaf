@@ -5,7 +5,7 @@ import type { PlateElementProps } from 'platejs/react';
 import { PlateElement, useEditorSelector } from 'platejs/react';
 import { useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { type TocEntry, tocDepth, tocEntries, tocTitle } from '@underleaf/document-export/print/toc';
+import { type TocEntry, tocDepth, tocEntries, tocMaxLevel, tocStyle, tocTitle, tocVisible } from '@underleaf/document-export/print/toc';
 
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
@@ -26,9 +26,10 @@ function sameEntries(a: readonly TocEntry[], b: readonly TocEntry[]): boolean {
  */
 export function TocElement(props: PlateElementProps) {
   const publishing = useDocumentStore((state) => state.publishing);
+  const maxLevel = tocMaxLevel(props.element as Record<string, unknown>);
   const entries = useEditorSelector(
-    (editor) => tocEntries(editor.children, numberingFor(editor.children, publishing)),
-    [publishing],
+    (editor) => tocVisible(tocEntries(editor.children, numberingFor(editor.children, publishing)), maxLevel),
+    [publishing, maxLevel],
     { equalityFn: sameEntries },
   );
   const labels = useStore(
@@ -36,9 +37,10 @@ export function TocElement(props: PlateElementProps) {
     useShallow((state) => entries.map((entry) => blockPageLabel(state, entry.blockId) ?? '')),
   );
   const title = tocTitle(props.element as Record<string, unknown>);
+  const style = tocStyle(props.element as Record<string, unknown>);
 
   return (
-    <PlateElement {...props} as="nav" className="ul-toc">
+    <PlateElement {...props} as="nav" className={`ul-toc ul-toc-style-${style}`}>
       <div contentEditable={false} className="select-none">
         {title ? <h2 className="ul-toc-title">{title}</h2> : null}
         {entries.length > 0 ? (

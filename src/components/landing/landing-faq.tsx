@@ -8,12 +8,6 @@ import { SectionHeading } from "@/components/landing/section-heading"
 
 const FAQ_ITEMS = [
   {
-    value: "why",
-    question: "Why not have my agent write LaTeX or Word?",
-    answer:
-      "It can, but it has to write code (LaTeX, or scripts that edit the Word file) and then render the document to check its work, and every step uses up your plan. In Underleaf it writes plain Markdown and is told about problems as it writes, so it finishes sooner and costs you less.",
-  },
-  {
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
@@ -29,19 +23,19 @@ const FAQ_ITEMS = [
     value: "import",
     question: "Can I import existing documents?",
     answer:
-      "Yes: Word files, PDFs, Markdown, HTML, plain text and images, as documents you can edit.",
+      "Yes. Bring in Word files, Markdown and images as documents you can edit.",
   },
   {
     value: "agents",
     question: "Which agents work with Underleaf?",
     answer:
-      "Claude and Codex. Pick one in the editor's side panel. The install prompt also connects your agent, so you can ask from your terminal too.",
+      "Claude, Codex and Antigravity. Underleaf installs and signs in to the ones you choose the first time you open it, and you pick one in the side panel. Claude and Codex can also use Underleaf from your terminal, without the app open.",
   },
   {
     value: "local",
     question: "Do I need an account?",
     answer:
-      "No. Install it, type underleaf in a terminal, and your documents open.",
+      "No. Install it, open it, and start writing.",
   },
   {
     value: "open-source",
@@ -60,7 +54,7 @@ export function LandingFaq() {
   return (
     <section className="w-full max-w-lg mx-auto">
       <SectionHeading
-        title="Frequently asked questions"
+        title="Questions"
         className="mb-10"
       />
 

@@ -42,6 +42,15 @@ export function initAnalytics(options: { distinctId?: string; properties?: Recor
   })
 }
 
+/** Stop (or resume) sending events from this page, e.g. when Settings switches analytics off. */
+export function setAnalyticsCapturing(enabled: boolean): void {
+  if (!POSTHOG_KEY) return
+  withPostHog((posthog) => {
+    try { if (enabled) posthog.opt_in_capturing(); else posthog.opt_out_capturing() }
+    catch (error) { logger.warn("[Analytics] failed to change capturing", { error: String(error) }) }
+  })
+}
+
 export function capturePageView(): void {
   if (!POSTHOG_KEY) return
   withPostHog((posthog) => {

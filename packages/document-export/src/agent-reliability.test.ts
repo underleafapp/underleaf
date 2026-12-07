@@ -3,7 +3,6 @@ import { applyNativeDocumentOperations, type NativeDocumentState } from "@underl
 import { createBlankDocument } from "@underleaf/document-core/create"
 import { designIssues } from "@underleaf/document-core/design-policy"
 import { expandMarkdownOperations, underleafMarkdown as codec } from "./headless-underleaf-markdown"
-import { renderPrintHtml } from "./print/print-document"
 
 /** Failures seen in agent benchmark runs: each used to be silent or to cost the agent a second write. */
 
@@ -100,15 +99,6 @@ describe("replaceText that finds nothing", () => {
   it("adds no guess when nothing is close", () => {
     const doc = state("Mean time to recover fell. {#p-sum}")
     expect(apply(doc, [{ name: "replaceText", args: { find: "quarterly revenue grew", replace: "x" } }]).error).not.toContain("Closest")
-  })
-})
-
-describe("callout titles", () => {
-  it("prints the title the Markdown set", async () => {
-    const doc = state('::: {.callout variant="tip" title="Key takeaway"}\nMost downtime came from failovers.\n:::')
-    const { html } = await renderPrintHtml({ title: "Callouts", content: doc.content } as never)
-    expect(html).toContain("Key takeaway")
-    expect(html).toContain("Most downtime came from failovers.")
   })
 })
 

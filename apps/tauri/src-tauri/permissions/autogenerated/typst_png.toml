@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-typst-png"
+description = "Enables the typst_png command without any pre-configured scope."
+commands.allow = ["typst_png"]
+
+[[permission]]
+identifier = "deny-typst-png"
+description = "Denies the typst_png command without any pre-configured scope."
+commands.deny = ["typst_png"]

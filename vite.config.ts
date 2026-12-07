@@ -48,8 +48,7 @@ export default defineConfig({
       { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
     ],
   },
-  // The editor's /api routes are served by `underleaf open` (packages/runtime-node/src/local-editor);
-  // `vite` alone serves the public website.
+  // `vite` alone serves the public website; the editor runs inside the desktop app.
   server: {
     strictPort: true,
   },
@@ -91,8 +90,5 @@ export default defineConfig({
         }, */
       },
     },
-  },
-  worker: {
-    format: "es",
   },
 })

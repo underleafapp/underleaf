@@ -224,7 +224,8 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       headingCounter.length = Math.min(headingCounter.length, level)
       while (headingCounter.length < level - 1) headingCounter.push(0)
       headingCounter[level - 1] = (headingCounter[level - 1] ?? 0) + 1
-      const number = headingPattern ? formatHeadingNumber(headingPattern, headingCounter) : undefined
+      // The PDF numbers only as many levels as the pattern has parts ("1" numbers h1 alone, "1.1" h1 and h2); deeper headings still count.
+      const number = headingPattern && level <= headingPattern.split(".").length ? formatHeadingNumber(headingPattern, headingCounter) : undefined
       if (number !== undefined) headingNumbers.set(node, number)
       if (id) {
         const title = plainText(node).trim()

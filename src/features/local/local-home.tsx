@@ -6,11 +6,15 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
-  createLocalDocument, deleteLocalDocument, downloadFrom, exportUrl, importLocalDocument, inDesktopApp, listLocalDocuments,
-  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList,
+  createLocalDocument, deleteLocalDocument, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
+  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
 } from "./local-home-client"
 import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
 import { NewDocumentButton } from "./new-document-button"
+import { LocalLauncher, type LauncherView } from "./local-launcher"
+import { desktopApp } from "@/lib/desktop-app"
+import { localTelemetry } from "@/lib/product-mode"
+import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
@@ -22,8 +26,9 @@ const IMPORTABLE = ".uleaf,.underleaf"
  */
 export function LocalHome() {
   const navigate = useNavigate()
-  const [view, setView] = useState<"documents" | "trash">("documents")
+  const [view, setView] = useState<LauncherView>("recents")
   const [list, setList] = useState<LocalDocumentList | null>(null)
+  const [templates, setTemplates] = useState<LocalTemplate[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -33,15 +38,20 @@ export function LocalHome() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const app = inDesktopApp()
+  // The desktop app shows the home screen as the Open browser, a small fixed window of its own;
+  // each document opens in an editor window.
+  const launcher = typeof desktopApp()?.openEditor === "function"
+  const welcomed = useWelcomeStore((state) => state.done)
 
+  const trashed = view === "trash"
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      setList(await listLocalDocuments({ trashed: view === "trash", ...(signal ? { signal } : {}) }))
+      setList(await listLocalDocuments({ trashed, ...(signal ? { signal } : {}) }))
       setError(null)
     } catch (caught) {
       if (!signal?.aborted) setError(message(caught))
     }
-  }, [view])
+  }, [trashed])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,7 +63,18 @@ export function LocalHome() {
     return () => { controller.abort(); window.removeEventListener("focus", onFocus) }
   }, [refresh])
 
-  const go = (url: string) => { void navigate({ to: url }) }
+  useEffect(() => {
+    if (view !== "templates" || templates) return
+    const controller = new AbortController()
+    listLocalTemplates(controller.signal).then(setTemplates, (caught: unknown) => { if (!controller.signal.aborted) toast.error(message(caught)) })
+    return () => controller.abort()
+  }, [view, templates])
+
+  const go = (url: string) => {
+    const bridge = desktopApp()
+    if (bridge?.openEditor) bridge.openEditor(new URL(url, window.location.origin).href).catch((caught: unknown) => toast.error(typeof caught === "string" ? caught : message(caught)))
+    else void navigate({ to: url })
+  }
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key)
     try { await action() }
@@ -62,6 +83,7 @@ export function LocalHome() {
   }
 
   const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
+  const useTemplate = (template: LocalTemplate) => run(`template:${template.id}`, async () => go((await createLocalDocument("", template.id)).url))
   const startTour = () => run("tour", async () => {
     const created = await createLocalDocument(TOUR_DOCUMENT_TITLE)
     beginTour()
@@ -98,15 +120,53 @@ export function LocalHome() {
   })
 
   const trashView = view === "trash"
+  const actionsFor = (document: LocalDocument): DocumentActions => ({
+    trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
+    renaming: renaming === document.path,
+    onOpen: () => { void open(document) },
+    onStartRename: () => setRenaming(document.path),
+    onRename: (title) => { void rename(document, title) },
+    onCancelRename: () => setRenaming(null),
+    onDuplicate: () => { void duplicate(document) },
+    onExport: () => { void exportLocalDocument({ path: document.path }) },
+    onTrash: () => { void trash(document) },
+    onRestore: () => { void restore(document) },
+    onDestroy: () => { void destroy(document) },
+  })
+  const dropHandlers = {
+    onDragOver: (event: React.DragEvent) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true) } },
+    onDragLeave: (event: React.DragEvent) => { if (event.currentTarget === event.target) setDragging(false) },
+    onDrop: (event: React.DragEvent) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) },
+  }
+  const picked = <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+
+  if (launcher && !welcomed) {
+    return (
+      <WelcomeFlow onDone={(next) => {
+        useWelcomeStore.getState().finish()
+        if (next === "blank") void create()
+        else if (next === "tour") void startTour()
+      }} />
+    )
+  }
+  if (launcher) {
+    return (
+      <LocalLauncher
+        version={localTelemetry()?.version}
+        view={view} list={list} error={error} busy={busy} dragging={dragging} dropHandlers={dropHandlers} picker={picked}
+        actionsFor={actionsFor} templates={templates} onUseTemplate={(template) => { void useTemplate(template) }}
+        onCreate={() => { void create() }} onImport={() => picker.current?.click()} onTour={() => { void startTour() }}
+        onChangeView={setView} onRetry={() => { void refresh() }}
+      />
+    )
+  }
   return (
     <main
       className="min-h-screen bg-desk text-foreground"
-      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true) } }}
-      onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false) }}
-      onDrop={(event) => { event.preventDefault(); setDragging(false); if (event.dataTransfer.files.length) void importFiles(event.dataTransfer.files) }}
+      {...dropHandlers}
     >
       {app ? <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 h-13" /> : null}
-      <input ref={picker} type="file" accept={IMPORTABLE} multiple hidden onChange={(event) => { if (event.target.files?.length) void importFiles(event.target.files); event.target.value = "" }} />
+      {picked}
       <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-14">
         <header className="mb-8 flex items-end justify-between gap-4">
           <div className="min-w-0">
@@ -114,7 +174,7 @@ export function LocalHome() {
             {!app && list && !trashView ? <p className="mt-1 truncate text-ui text-muted-foreground">{list.folder}</p> : null}
           </div>
           {trashView ? (
-            <Button variant="secondary" onClick={() => setView("documents")}><XIcon className="size-4" />Close trash</Button>
+            <Button variant="secondary" onClick={() => setView("recents")}><XIcon className="size-4" />Close trash</Button>
           ) : (
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-0.5 rounded-md bg-fill-hover p-0.5">
@@ -153,22 +213,9 @@ export function LocalHome() {
             className={cn(cards ? "grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4" : "surface-panel divide-y divide-line overflow-hidden", dragging && "rounded-xl ring-2 ring-brand")}
             aria-label={trashView ? "Trash" : "Documents"}
           >
-            {list.files.map((document) => {
-              const actions: DocumentActions = {
-                trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
-                renaming: renaming === document.path,
-                onOpen: () => { void open(document) },
-                onStartRename: () => setRenaming(document.path),
-                onRename: (title) => { void rename(document, title) },
-                onCancelRename: () => setRenaming(null),
-                onDuplicate: () => { void duplicate(document) },
-                onExport: () => downloadFrom(exportUrl({ path: document.path })),
-                onTrash: () => { void trash(document) },
-                onRestore: () => { void restore(document) },
-                onDestroy: () => { void destroy(document) },
-              }
-              return cards ? <DocumentCard key={document.path} document={document} actions={actions} /> : <DocumentRow key={document.path} document={document} actions={actions} />
-            })}
+            {list.files.map((document) => cards
+              ? <DocumentCard key={document.path} document={document} actions={actionsFor(document)} />
+              : <DocumentRow key={document.path} document={document} actions={actionsFor(document)} />)}
           </ul>
         )}
         {list?.truncated ? <p className="mt-3 text-xs text-muted-foreground">Showing the 500 most recent documents.</p> : null}

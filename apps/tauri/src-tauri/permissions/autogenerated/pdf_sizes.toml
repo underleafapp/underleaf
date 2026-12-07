@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pdf-sizes"
+description = "Enables the pdf_sizes command without any pre-configured scope."
+commands.allow = ["pdf_sizes"]
+
+[[permission]]
+identifier = "deny-pdf-sizes"
+description = "Denies the pdf_sizes command without any pre-configured scope."
+commands.deny = ["pdf_sizes"]

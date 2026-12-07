@@ -365,7 +365,8 @@ function syntaxCss(theme: ResolvedTheme): string {
 .hljs-string, .hljs-attr, .hljs-regexp { color: ${colors.string}; }
 .hljs-number, .hljs-literal { color: ${colors.number}; }
 .hljs-comment, .hljs-quote { color: var(--ul-faint); font-style: italic; }
-.hljs-title, .hljs-function, .hljs-section { color: ${colors.title}; }`
+.hljs-title, .hljs-function, .hljs-section { color: ${colors.title}; }
+[data-highlight="off"] [class*="hljs-"] { color: inherit; font-style: inherit; font-weight: inherit; }`
 }
 
 /** Callout tints: the light palette on light pages, the same hues mixed into the surface on dark ones. */

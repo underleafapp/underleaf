@@ -31,11 +31,10 @@ describe("PageSettingsPanel", () => {
   })
 
   it("stores the accent as a style token", () => {
-    useDocumentStore.setState({ publishing: { accentColor: "#1d4ed8" } })
+    useDocumentStore.setState({ publishing: {} })
     render(<Panel initialTab="document" />)
     fireEvent.click(screen.getByRole("radio", { name: "#059669" }))
     expect(publishing().style).toMatchObject({ accent: "#059669" })
-    expect(publishing()).not.toHaveProperty("accentColor")
   })
 
   it("exposes heading color and a line under headings", () => {

@@ -1,0 +1,136 @@
+//! Bounded reads and atomic writes (`files/io.ts`).
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use fs4::fs_std::FileExt;
+use sha2::{Digest, Sha256};
+
+use crate::{Result, StoreError};
+
+pub const DEFAULT_FILE_LIMIT: u64 = 50 * 1024 * 1024;
+
+pub fn file_digest(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+/// Reads a regular file (never a symlink) of at most `max` bytes.
+pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(file)?;
+    if !meta.is_file() {
+        return Err(StoreError::InvalidInput("The file exceeds the byte limit or is not a regular file.".into()));
+    }
+    if meta.len() > max {
+        return Err(StoreError::InvalidInput(format!("The file exceeds the {max} byte limit or is not a regular file.")));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    File::open(file)?.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(StoreError::InvalidInput("The file grew beyond the read limit.".into()));
+    }
+    Ok(bytes)
+}
+
+/// An exclusive advisory lock on `<file>.lock`'s directory entry, held until dropped.
+pub struct FileLock {
+    file: File,
+    path: PathBuf,
+}
+
+impl FileLock {
+    pub fn acquire(target: &Path) -> Result<FileLock> {
+        let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let path = target.with_file_name(format!(".{name}.lock"));
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+        FileExt::lock_exclusive(&file)?;
+        Ok(FileLock { file, path })
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = FileExt::unlock(&self.file);
+        let _ = &self.path;
+    }
+}
+
+#[derive(Default, Clone)]
+pub struct WriteOptions {
+    pub overwrite: bool,
+    /// The digest the file must still have (optimistic concurrency).
+    pub expected_digest: Option<String>,
+}
+
+/// Publishes a complete file. Creating refuses to replace; replacing needs
+/// `overwrite` or `expected_digest`, which must match the bytes on disk.
+/// Call with the destination's lock held (`write_atomic` takes it).
+pub fn publish_under_lock(file: &Path, bytes: &[u8], options: &WriteOptions) -> Result<String> {
+    let existing = match fs::symlink_metadata(file) {
+        Ok(meta) if meta.is_file() => Some(meta),
+        Ok(_) => return Err(StoreError::InvalidInput("Output must be a regular file.".into())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    if existing.is_some() && !options.overwrite && options.expected_digest.is_none() {
+        return Err(StoreError::Conflict("The output already exists. Choose another path or explicitly allow replacement.".into()));
+    }
+    if let Some(expected) = &options.expected_digest {
+        let current = existing.as_ref().map(|_| read_bounded(file, DEFAULT_FILE_LIMIT)).transpose()?;
+        if current.map(|c| file_digest(&c)).as_deref() != Some(expected.as_str()) {
+            return Err(StoreError::StaleRevision("The file changed after it was read. Read the current file before editing it.".into()));
+        }
+    }
+    let directory = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(directory)?;
+    let mut temporary = tempfile::Builder::new().prefix(".underleaf-").suffix(".tmp").tempfile_in(directory)?;
+    temporary.write_all(bytes)?;
+    temporary.as_file().sync_all()?;
+    #[cfg(unix)]
+    if let Some(meta) = &existing {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(temporary.path(), fs::Permissions::from_mode(std::os::unix::fs::MetadataExt::mode(meta) & 0o7777))?;
+    }
+    if existing.is_some() {
+        temporary.persist(file).map_err(|e| StoreError::Io(e.error))?;
+    } else {
+        // Hard-link create: fails if another writer created the destination meanwhile.
+        match fs::hard_link(temporary.path(), file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(StoreError::Conflict("Another writer created the output file.".into())),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    #[cfg(unix)]
+    File::open(directory).and_then(|d| d.sync_all()).ok();
+    Ok(file_digest(bytes))
+}
+
+pub fn write_atomic(file: &Path, bytes: &[u8], options: &WriteOptions) -> Result<String> {
+    let _lock = FileLock::acquire(file)?;
+    publish_under_lock(file, bytes, options)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_replace_and_stale_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.underleaf");
+        let first = write_atomic(&file, b"one", &WriteOptions::default()).unwrap();
+        assert_eq!(first, file_digest(b"one"));
+        assert!(matches!(write_atomic(&file, b"two", &WriteOptions::default()), Err(StoreError::Conflict(_))));
+        write_atomic(&file, b"two", &WriteOptions { overwrite: true, ..Default::default() }).unwrap();
+        let stale = WriteOptions { expected_digest: Some(first), ..Default::default() };
+        assert!(matches!(write_atomic(&file, b"three", &stale), Err(StoreError::StaleRevision(_))));
+        let fresh = WriteOptions { expected_digest: Some(file_digest(b"two")), ..Default::default() };
+        write_atomic(&file, b"three", &fresh).unwrap();
+        assert_eq!(read_bounded(&file, 100).unwrap(), b"three");
+        assert!(read_bounded(&file, 2).is_err());
+    }
+}

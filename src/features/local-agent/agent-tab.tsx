@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowUpIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
-import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
+import {
+  LOCAL_AGENT_PROMPT_MAX,
+  LOCAL_AGENT_SELECTION_MAX,
+  type LocalAgentInfo,
+  type LocalAgentRunRequest,
+} from '@underleaf/contracts/agent/local-agent';
 
-import { cn } from '@/lib/utils';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -14,11 +16,14 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
-import { AgentPicker } from './agent-picker';
+import { AgentComposer } from './agent-composer';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
+import { editorBridge, setDocumentBridge } from './document-bridge';
+import { usableAgents, useEnabledAgents } from './enabled-agents';
 import { listLocalAgents } from './local-agent-client';
-import { useLocalAgentStore } from './local-agent-store';
+import { currentChat, useLocalAgentStore } from './local-agent-store';
+import { PendingHighlights } from './turn-review';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -38,10 +43,12 @@ function readSelection(editor: PlateEditor): Selection | undefined {
 }
 
 function blockIds(nodes: readonly unknown[]): string[] {
-  return nodes.flatMap((node) => {
-    const id = (node as { id?: unknown }).id;
-    return typeof id === 'string' && id.length <= 128 ? [id] : [];
-  }).slice(0, 50);
+  return nodes
+    .flatMap((node) => {
+      const id = (node as { id?: unknown }).id;
+      return typeof id === 'string' && id.length <= 128 ? [id] : [];
+    })
+    .slice(0, 50);
 }
 
 /** A short preview of the selection, recomputed as it changes. */
@@ -56,16 +63,43 @@ function useSelectionPreview(): string | undefined {
   return textPreview;
 }
 
+/** The last list of agents, so reopening the tab shows it at once while the list is asked for again. */
+let lastAgents: LocalAgentInfo[] | undefined;
+
 /**
- * Ask Claude or Codex, installed on this computer, to work on the open
- * file. The agent edits through Underleaf's own tools, so its changes land on
- * the page as it works and each one is a version in the file's history.
+ * Ask Claude, Codex, Antigravity or OpenCode, installed on this computer, to
+ * work on the open file. The agent edits through Underleaf's own tools, so its
+ * changes land on the page as it works and each one is a version in History.
  * Only in the local editor (`underleaf open`). Render inside `<Plate>`.
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, models, efforts, turns, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset } = useLocalAgentStore();
-  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
+  const {
+    agent,
+    models,
+    efforts,
+    turns,
+    chats,
+    queue,
+    queuePaused,
+    running,
+    focusRequest,
+    setAgent,
+    setModel,
+    setEffort,
+    send,
+    stop,
+    reset,
+    editQueued,
+    removeQueued,
+    resumeQueue,
+    openSession,
+    openChat,
+    deleteChat,
+  } = useLocalAgentStore();
+  const state = useLocalAgentStore();
+  const openChatRow = currentChat(state);
+  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>(lastAgents);
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
@@ -76,26 +110,47 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     listLocalAgents(controller.signal).then(
-      (result) => { setEnabled(result.enabled); setAgents(result.agents); },
-      () => { if (!controller.signal.aborted) { setEnabled(false); setAgents([]); } },
+      (result) => {
+        setEnabled(result.enabled);
+        lastAgents = result.agents;
+        setAgents(result.agents);
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          setEnabled(false);
+          setAgents([]);
+        }
+      },
     );
     return () => controller.abort();
   }, []);
 
-  useEffect(() => { if (focusRequest > 0) composerRef.current?.focus(); }, [focusRequest]);
-  useEffect(() => { setIncludeSelection(true); }, [selectionPreview]);
+  useEffect(() => {
+    void openSession(liveSessionId);
+  }, [liveSessionId, openSession]);
+  useEffect(() => {
+    setDocumentBridge(editorBridge(editor));
+    return () => setDocumentBridge(undefined);
+  }, [editor]);
+  useEffect(() => {
+    if (focusRequest > 0) composerRef.current?.focus();
+  }, [focusRequest]);
+  useEffect(() => {
+    setIncludeSelection(true);
+  }, [selectionPreview]);
 
   const current = agents?.find((candidate) => candidate.id === agent);
   const available = current?.available ?? false;
-  const noneInstalled = agents !== undefined && !agents.some((candidate) => candidate.available);
-  const name = LOCAL_AGENT_NAMES[agent];
+  const off = useEnabledAgents((store) => store.off);
+  const usable = useMemo(() => usableAgents(agents, off), [agents, off]);
+  const noneInstalled = agents !== undefined && usable.length === 0;
 
-  // Start on whichever assistant is installed, without asking.
+  // Start on whichever assistant is installed and switched on, without asking.
+  const offered = usable.some((candidate) => candidate.id === agent);
   useEffect(() => {
-    if (!agents || available || running || turns.length > 0) return;
-    const installed = agents.find((candidate) => candidate.available);
-    if (installed) setAgent(installed.id);
-  }, [agents, available, running, turns.length, setAgent]);
+    if (!agents || (available && offered) || running || turns.length > 0) return;
+    if (usable[0]) setAgent(usable[0].id);
+  }, [agents, available, offered, usable, running, turns.length, setAgent]);
 
   const pickIdea = (idea: string) => {
     setDraft(idea);
@@ -109,46 +164,53 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
 
   const submit = () => {
     const prompt = draft.trim();
-    if (!prompt || running || !available) return;
+    if (!prompt || !available) return;
     const selection = includeSelection ? readSelection(editor) : undefined;
     setDraft('');
     markIntroSeen();
-    void send({ sessionId: liveSessionId, prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX), ...(selection ? { selection } : {}) });
-  };
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    submit();
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    submit();
+    void send({
+      sessionId: liveSessionId,
+      prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX),
+      ...(selection ? { selection } : {}),
+    });
   };
 
   if (!enabled) {
-    return <Notice>Agents can be started from the editor that <code className="font-mono text-2xs">underleaf open</code> serves. Open this file that way to use one here.</Notice>;
+    return (
+      <Notice>
+        Agents can be started from the editor that <code className="font-mono text-2xs">underleaf open</code> serves.
+        Open this file that way to use one here.
+      </Notice>
+    );
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <PendingHighlights turns={turns} />
       <div className="relative min-h-0 flex-1">
         {turns.length === 0 ? (
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
-            {noneInstalled
-              ? <AgentSetup />
-              : agents && <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
+            {noneInstalled ? (
+              <AgentSetup />
+            ) : (
+              <AgentWelcome
+                hasSelection={Boolean(selectionPreview)}
+                mood={draft.trim().length > 0 ? 'listening' : 'idle'}
+                onPick={pickIdea}
+              />
+            )}
           </div>
         ) : (
           <MessageScrollerProvider autoScroll>
             <MessageScroller>
               <MessageScrollerViewport aria-label="Conversation">
                 <MessageScrollerContent aria-busy={running} className="gap-4 px-3 pt-1 pb-4">
-                  {turns.flatMap((turn) => [
+                  {turns.flatMap((turn, index) => [
                     <MessageScrollerItem key={turn.id} messageId={turn.id} scrollAnchor>
                       <Request turn={turn} />
                     </MessageScrollerItem>,
                     <MessageScrollerItem key={`${turn.id}:reply`} messageId={`${turn.id}:reply`}>
-                      <Reply turn={turn} />
+                      <Reply turn={turn} isLatest={index === turns.length - 1} />
                     </MessageScrollerItem>,
                   ])}
                 </MessageScrollerContent>
@@ -159,56 +221,41 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
         )}
       </div>
 
-      <form className="shrink-0 px-3 pt-1 pb-3" onSubmit={onSubmit}>
-        <InputGroup>
-          {selectionPreview && includeSelection && (
-            <InputGroupAddon align="block-start" className="pb-0">
-              <div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-background/70 py-0.5 pr-0.5 pl-2 text-2xs font-normal text-muted-foreground dark:bg-background/40">
-                <span className="min-w-0 flex-1 truncate">Selection: {selectionPreview}</span>
-                <InputGroupButton size="icon-xs" aria-label="Don't send the selection" title="Don't send the selection" onClick={() => setIncludeSelection(false)}>
-                  <XIcon className="size-3" />
-                </InputGroupButton>
-              </div>
-            </InputGroupAddon>
-          )}
-          <InputGroupTextarea
-            ref={composerRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={noneInstalled
-              ? 'Install an assistant to start'
-              : running ? `${name} is working on it…`
-              : turns.length > 0 ? `Follow up, or try “${suggestion}”` : 'Ask for an edit, a draft or a check…'}
-            aria-label={`Message ${name}`}
-            disabled={!available}
-            maxLength={LOCAL_AGENT_PROMPT_MAX}
-            rows={2}
-            className="max-h-40 min-h-12 px-2.5 text-ui md:text-ui"
-          />
-          <InputGroupAddon align="block-end" className="gap-1 pt-0">
-            {!noneInstalled && (
-              <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
-            )}
-            {turns.length > 0 && !running && (
-              <InputGroupButton size="icon-sm" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New conversation" title="New conversation" onClick={reset}>
-                <ArrowCounterClockwiseIcon className="size-3.5" />
-              </InputGroupButton>
-            )}
-            {running ? (
-              <InputGroupButton variant="secondary" size="icon-sm" className="relative ml-auto animate-scale-in" aria-label="Stop" title="Stop" onClick={stop}>
-                {/* A ring that keeps turning while the agent works. */}
-                <span aria-hidden className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]" />
-                <StopIcon className="size-3.5" weight="fill" />
-              </InputGroupButton>
-            ) : (
-              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label="Send" title="Send (Enter)" disabled={!draft.trim() || !available}>
-                <ArrowUpIcon className="size-3.5" />
-              </InputGroupButton>
-            )}
-          </InputGroupAddon>
-        </InputGroup>
-      </form>
+      <AgentComposer
+        sessionId={liveSessionId}
+        composerRef={composerRef}
+        agent={agent}
+        model={models[agent]}
+        effort={efforts[agent]}
+        agents={agents}
+        turns={turns}
+        chats={chats}
+        openChatRow={openChatRow}
+        queue={queue}
+        queuePaused={queuePaused}
+        running={running}
+        available={available}
+        noneInstalled={noneInstalled}
+        draft={draft}
+        suggestion={suggestion}
+        selectionPreview={selectionPreview}
+        includeSelection={includeSelection}
+        onDraftChange={setDraft}
+        onIncludeSelectionChange={setIncludeSelection}
+        onPickAgent={(next, nextModel) => {
+          setAgent(next);
+          setModel(nextModel);
+        }}
+        onEffortChange={setEffort}
+        onOpenChat={openChat}
+        onDeleteChat={deleteChat}
+        onNewChat={reset}
+        onEditQueued={editQueued}
+        onRemoveQueued={removeQueued}
+        onResumeQueue={resumeQueue}
+        onSubmit={submit}
+        onStop={stop}
+      />
     </div>
   );
 }
@@ -225,5 +272,5 @@ function useRotatingSuggestion(active: boolean): string {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="px-1 py-3 text-ui leading-relaxed text-muted-foreground">{children}</p>;
+  return <p className="px-3 py-3 text-ui leading-relaxed text-muted-foreground">{children}</p>;
 }

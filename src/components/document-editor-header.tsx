@@ -4,43 +4,24 @@ import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
   ClockCounterClockwiseIcon,
-  DotsThreeIcon,
   DownloadSimpleIcon,
-  LeafIcon,
-  ListBulletsIcon,
   MagnifyingGlassIcon,
-  MoonIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
+import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { useThemeStore } from '@/lib/theme-store';
-import { Analytics } from '@/lib/analytics';
-import { useTourStore } from '@/features/onboarding/tour-store';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
 
 export interface DocumentEditorHeaderProps {
-  onOpenOutline?: () => void;
-  /** Whether the document outline is showing. */
-  outlineOpen?: boolean;
   onOpenCommandMenu: () => void;
   onOpenExportDialog: () => void;
   onOpenVersionHistory?: () => void;
+  /** Whether the version history is showing. */
+  versionHistoryOpen?: boolean;
   /** Whether the side panel (insert, format, style, page, info) is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
@@ -50,52 +31,37 @@ export interface DocumentEditorHeaderProps {
 }
 
 export function DocumentEditorHeader({
-  onOpenOutline,
-  outlineOpen = false,
   onOpenCommandMenu,
   onOpenExportDialog,
   onOpenVersionHistory,
+  versionHistoryOpen = false,
   pageSettingsOpen = false,
   onTogglePageSettings,
   inBrowser = false,
 }: DocumentEditorHeaderProps) {
-  const theme = useThemeStore((s) => s.theme);
-  const setTheme = useThemeStore((s) => s.setTheme);
-
   return (
     <>
       <header
         data-translucent="true"
         data-app-drag
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between bg-desk px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
+        className="sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
       >
-        {/* Left: back to the folder's documents, then the outline */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            render={<Link to="/" />}
-            nativeButton={false}
-            title={inBrowser ? 'Underleaf home' : 'All documents'}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <CaretLeftIcon className="size-4" />
-            <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
-          </Button>
-          {onOpenOutline && (
+        {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
+        {inDesktopApp() ? <div className="shrink-0" /> : (
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
               variant="ghost"
-              size="icon-sm"
-              onClick={onOpenOutline}
-              title={outlineOpen ? 'Hide outline' : 'Show outline'}
-              aria-label="Document outline"
-              aria-pressed={outlineOpen}
-              className={HEADER_ICON_BUTTON}
+              size="sm"
+              render={<Link to="/" />}
+              nativeButton={false}
+              title={inBrowser ? 'Underleaf home' : 'All documents'}
+              className="text-muted-foreground hover:text-foreground"
             >
-              <ListBulletsIcon className="size-4" />
+              <CaretLeftIcon className="size-4" />
+              <span className="hidden sm:inline">{inBrowser ? 'Home' : 'Documents'}</span>
             </Button>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
@@ -117,15 +83,29 @@ export function DocumentEditorHeader({
             <MagnifyingGlassIcon className="size-4" />
           </Button>
 
+          {onOpenVersionHistory && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onOpenVersionHistory}
+              title="Version history (⌘⌥Y)"
+              aria-label="Version history"
+              aria-pressed={versionHistoryOpen}
+              className={HEADER_ICON_BUTTON}
+            >
+              <ClockCounterClockwiseIcon className="size-4" />
+            </Button>
+          )}
+
           <Button
-            variant="ghost"
-            size="icon-sm"
+            size="sm"
             onClick={onOpenExportDialog}
-            title="Export document"
-            aria-label="Export document"
-            className={HEADER_ICON_BUTTON}
+            title="Download a PDF or the Underleaf file"
+            data-tour="export"
+            className="shrink-0"
           >
-            <DownloadSimpleIcon className="size-4" />
+            <DownloadSimpleIcon data-icon="inline-start" />
+            Download
           </Button>
 
           {onTogglePageSettings && (
@@ -142,47 +122,6 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="More options"
-                  title="More options"
-                  className={HEADER_ICON_BUTTON}
-                >
-                  <DotsThreeIcon className="size-5" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="w-56">
-              {onOpenVersionHistory && (
-                <DropdownMenuItem onClick={onOpenVersionHistory}>
-                  <ClockCounterClockwiseIcon className="size-4" />
-                  Version history
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => { Analytics.tourStarted(); useTourStore.getState().start(); }}>
-                <LeafIcon className="size-4" />
-                Take the tour
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <MoonIcon className="size-4" />
-                  Appearance
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-36">
-                  <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as typeof theme)}>
-                    <DropdownMenuRadioItem value="system" closeOnClick>System</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="light" closeOnClick>Light</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="dark" closeOnClick>Dark</DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </header>
     </>

@@ -65,7 +65,7 @@ export function ImportExport() {
     <div className="mt-20 md:mt-28" aria-label="Import and export in Underleaf">
       <Reveal className="mx-auto grid max-w-3xl grid-cols-2 gap-6 md:grid-cols-[1fr_auto_auto_auto_1fr] md:items-end md:gap-0">
         <div className="md:pr-2">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground md:text-right">Bring in</p>
+          <p className="mb-1 text-xs font-semibold text-muted-foreground md:text-right">Bring in</p>
           <Formats items={INPUTS} align="right" />
         </div>
         <Wires side="in" count={INPUTS.length} />
@@ -74,7 +74,7 @@ export function ImportExport() {
         </div>
         <Wires side="out" count={OUTPUTS.length} />
         <div className="md:pl-2">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Take out</p>
+          <p className="mb-1 text-xs font-semibold text-muted-foreground">Take out</p>
           <Formats items={OUTPUTS} align="left" />
         </div>
       </Reveal>

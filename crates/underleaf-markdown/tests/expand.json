@@ -1,0 +1,6978 @@
+[
+ {
+  "name": "insert at end",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "New *text* here.\n\n## Sub"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "New "
+         },
+         {
+          "text": "text",
+          "italic": true
+         },
+         {
+          "text": " here."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "h2",
+        "children": [
+         {
+          "text": "Sub"
+         }
+        ],
+        "id": "md-62338aaf-2"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "insert after",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Inserted.",
+     "afterId": "a"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Inserted."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ],
+      "afterId": "a"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "insert before",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Inserted.",
+     "beforeId": "a"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Inserted."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ],
+      "beforeId": "a"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "insert both anchors",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "x",
+     "afterId": "a",
+     "beforeId": "b"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Choose one beforeId or afterId",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Choose one beforeId or afterId"
+    }
+   ]
+  }
+ },
+ {
+  "name": "insert unknown anchor",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "x",
+     "afterId": "zzz"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Insertion target node was not found",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Insertion target node was not found"
+    }
+   ]
+  }
+ },
+ {
+  "name": "insert empty",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": ""
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Too small: expected string to have >=1 characters",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "name": "insert extra key",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "x",
+     "bogus": 1
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unrecognized key: \"bogus\"",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unrecognized key: \"bogus\""
+    }
+   ]
+  }
+ },
+ {
+  "name": "insert with id",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Named {#mine}\n\nSee @mine."
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Named"
+         }
+        ],
+        "id": "mine"
+       },
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "See "
+         },
+         {
+          "type": "ref",
+          "target": "mine",
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "insert id conflict",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Dup {#a}"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "The Markdown {#a} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "The Markdown {#a} collides with an existing node ID in this document. Use a different ID, omit it, or replace that node with replaceWithMarkdown."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replace one",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "a"
+     ],
+     "markdown": "Replaced text."
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "removeNodes",
+     "args": {
+      "nodeIds": [
+       "a"
+      ]
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Replaced text."
+         }
+        ],
+        "id": "a"
+       }
+      ],
+      "afterId": "h"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "replace keeps id",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "a",
+      "b"
+     ],
+     "markdown": "One.\n\nTwo."
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "removeNodes",
+     "args": {
+      "nodeIds": [
+       "a",
+       "b"
+      ]
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "One."
+         }
+        ],
+        "id": "a"
+       },
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Two."
+         }
+        ],
+        "id": "b"
+       }
+      ],
+      "afterId": "h"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "replace first block",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "h"
+     ],
+     "markdown": "# Heading {#h}"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "removeNodes",
+     "args": {
+      "nodeIds": [
+       "h"
+      ]
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "h1",
+        "children": [
+         {
+          "text": "Heading"
+         }
+        ],
+        "id": "h"
+       }
+      ],
+      "beforeId": "a"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "replace missing",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "nope"
+     ],
+     "markdown": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Top-level node \"nope\" was not found.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Top-level node \"nope\" was not found."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replace non contiguous",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "a",
+      "t"
+     ],
+     "markdown": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "replaceWithMarkdown nodeIds must be a contiguous run of top-level nodes.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "replaceWithMarkdown nodeIds must be a contiguous run of top-level nodes."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replace duplicate ids",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceWithMarkdown",
+    "args": {
+     "nodeIds": [
+      "a",
+      "a"
+     ],
+     "markdown": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "replaceWithMarkdown contains duplicate node IDs",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "replaceWithMarkdown contains duplicate node IDs"
+    }
+   ]
+  }
+ },
+ {
+  "name": "title from heading",
+  "state": {
+   "title": "Untitled",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "# My Paper\n\nBody",
+     "beforeId": "only"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "h1",
+        "children": [
+         {
+          "text": "My Paper"
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Body"
+         }
+        ],
+        "id": "md-62338aaf-2"
+       }
+      ],
+      "beforeId": "only"
+     }
+    },
+    {
+     "name": "setTitle",
+     "args": {
+      "title": "My Paper"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "bibtex fence new bibliography",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Text [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Text "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "k1"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "bibliography",
+        "style": "ieee",
+        "entries": [
+         {
+          "key": "k1",
+          "type": "book",
+          "title": "One"
+         }
+        ],
+        "children": [
+         {
+          "text": ""
+         }
+        ],
+        "id": "md-62338aaf-3"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "bibtex fence existing bibliography",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "bib",
+     "type": "bibliography",
+     "style": "ieee",
+     "entries": [
+      {
+       "key": "old",
+       "type": "book",
+       "title": "Old"
+      }
+     ],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "See [@old] and [@k1].\n\n```bibtex\n@book{k1, title={One}}\n```"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "See "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "old"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": " and "
+         },
+         {
+          "type": "cite",
+          "keys": [
+           "k1"
+          ],
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-3"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    },
+    {
+     "name": "importBibtex",
+     "args": {
+      "bibtex": "@book{k1, title={One}}"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "heading numbers dropped",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "headingNumbering": "1"
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "## 1 Intro\n\n## 2 Methods"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "h2",
+        "children": [
+         {
+          "text": "Intro"
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "h2",
+        "children": [
+         {
+          "text": "Methods"
+         }
+        ],
+        "id": "md-62338aaf-2"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "heading-number-removed",
+     "severity": "info",
+     "message": "Removed hand-typed numbers from 2 headings: heading numbering is on, so the document numbers them. Write \"# Introduction\", not \"# 1 Introduction\".",
+     "path": [
+      "md-62338aaf-1"
+     ]
+    }
+   ],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "proof qed",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "::: {.proof}\nTrivial. ∎\n:::"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "theorem",
+        "kind": "proof",
+        "children": [
+         {
+          "type": "p",
+          "children": [
+           {
+            "text": "Trivial."
+           }
+          ],
+          "id": "md-62338aaf-2"
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "proof-qed-removed",
+     "severity": "info",
+     "message": "Removed a typed QED mark from a proof: ::: {.proof} prints its own.",
+     "path": [
+      "md-62338aaf-1"
+     ]
+    }
+   ],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "front matter write",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "---\ntitle: Hello\nauthor:\n  - name: Ada\nnumber-sections: true\n---\n\nBody"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Body"
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    },
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "headingNumbering": "1",
+       "frontMatter": {
+        "title": "Hello",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "front matter repeats title",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "---\ntitle: Hello\n---\n\n# Hello\n\nBody"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "h1",
+        "children": [
+         {
+          "text": "Hello"
+         }
+        ],
+        "id": "md-62338aaf-1"
+       },
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Body"
+         }
+        ],
+        "id": "md-62338aaf-2"
+       }
+      ]
+     }
+    },
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Hello"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "front-matter-title-repeated",
+     "severity": "warning",
+     "message": "The front matter's title \"Hello\" prints a title block, and the first heading prints it again. Keep one: for a resume or letter, drop title/author from the front matter; for a paper, drop the heading.",
+     "path": [
+      "md-62338aaf-1"
+     ]
+    }
+   ],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml replace value",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: Paper",
+     "replace": "title: Better Paper"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Better Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml replace author",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "name: Ada",
+     "replace": "name: Ada Lovelace"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada Lovelace"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml ambiguous",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title:",
+     "replace": "heading:"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"title:\" matches 2 times in the front matter. Add surrounding text so it matches once, or set all: true.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"title:\" matches 2 times in the front matter. Add surrounding text so it matches once, or set all: true."
+    }
+   ]
+  }
+ },
+ {
+  "name": "yaml ambiguous all",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title:",
+     "replace": "title:",
+     "all": true
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml remove cover",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "cover:\n  title: Cover",
+     "replace": ""
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": false,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml add subtitle",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "author:\n  - name: Ada",
+     "replace": "subtitle: Notes\nauthor:\n  - name: Ada"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "subtitle": "Notes",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml numbering off",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    },
+    "headingNumbering": "1"
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "number-sections: true",
+     "replace": "number-sections: false"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "headingNumbering": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml bad edit",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: Paper",
+     "replace": "title: [unclosed"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "[unclosed",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "yaml quoted form",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "title: \"Paper\"",
+     "replace": "title: \"Quoted\""
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Quoted",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "maxPages": null,
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText one",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "quick brown",
+     "replace": "slow red"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setText",
+     "args": {
+      "nodeId": "a",
+      "path": [
+       0
+      ],
+      "text": "The slow red fox jumps."
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText many no all",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "fox",
+     "replace": "dog"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"fox\" matches 2 times in the document Markdown (in \"a\", \"b\"). Add surrounding text so it matches once, pass nodeId, or set all: true.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"fox\" matches 2 times in the document Markdown (in \"a\", \"b\"). Add surrounding text so it matches once, pass nodeId, or set all: true."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replaceText all",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "fox",
+     "replace": "dog",
+     "all": true
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setText",
+     "args": {
+      "nodeId": "a",
+      "path": [
+       0
+      ],
+      "text": "The quick brown dog jumps."
+     }
+    },
+    {
+     "name": "setText",
+     "args": {
+      "nodeId": "b",
+      "path": [
+       0
+      ],
+      "text": "Second paragraph here, with dog again."
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText nodeId",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "fox",
+     "replace": "dog",
+     "nodeId": "b"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setText",
+     "args": {
+      "nodeId": "b",
+      "path": [
+       0
+      ],
+      "text": "Second paragraph here, with dog again."
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText missing node",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "fox",
+     "replace": "dog",
+     "nodeId": "zz"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Node \"zz\" was not found.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Node \"zz\" was not found."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replaceText not found",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "lazy cat",
+     "replace": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"lazy cat\" was not found in the document text or front matter (as it stands after any earlier operations in this batch).",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"lazy cat\" was not found in the document text or front matter (as it stands after any earlier operations in this batch)."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replaceText near miss",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "quick brown dog jumps",
+     "replace": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"quick brown dog jumps\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#a}: \"The quick brown fox jumps.\". Copy the find text from it, or replace that block with replaceWithMarkdown.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"quick brown dog jumps\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#a}: \"The quick brown fox jumps.\". Copy the find text from it, or replace that block with replaceWithMarkdown."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replaceText table row",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "| RSA | 70.2 |",
+     "replace": "| RSA | 99.9 |"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"| RSA | 70.2 |\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#t}: \"RSA70.2\". Copy the find text from it, or replace that block with replaceWithMarkdown.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "\"| RSA | 70.2 |\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#t}: \"RSA70.2\". Copy the find text from it, or replace that block with replaceWithMarkdown."
+    }
+   ]
+  }
+ },
+ {
+  "name": "replaceText adds markdown",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "quick brown fox",
+     "replace": "**bold** fox with $x^2$"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "removeNodes",
+     "args": {
+      "nodeIds": [
+       "a"
+      ]
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "The "
+         },
+         {
+          "text": "bold",
+          "bold": true
+         },
+         {
+          "text": " fox with "
+         },
+         {
+          "type": "inline_equation",
+          "texExpression": "x^2",
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-1"
+         },
+         {
+          "text": " jumps."
+         }
+        ],
+        "id": "a"
+       }
+      ],
+      "afterId": "h"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText code",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "const x = 1",
+     "replace": "const x = 2"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setText",
+     "args": {
+      "nodeId": "c",
+      "path": [
+       0,
+       0
+      ],
+      "text": "const x = 2"
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText front matter",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "foxes",
+     "replace": "owls"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About owls."
+       },
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "replaceText empty find",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "",
+     "replace": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Too small: expected string to have >=1 characters",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Too small: expected string to have >=1 characters"
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing basic",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "pageNumbers": true,
+     "margin": "wide"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "pageNumbers": true,
+       "margin": "wide"
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing wrapped",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "publishing": {
+      "header": true
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "header": true
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing front matter merge",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "frontMatter": {
+      "subtitle": "Sub",
+      "abstract": null
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "subtitle": "Sub"
+       },
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing author rename",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "frontMatter": {
+      "author": {
+       "name": "Bob",
+       "affiliation": "Lab"
+      }
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Bob",
+          "affiliations": [
+           0
+          ]
+         }
+        ],
+        "abstract": "About foxes.",
+        "affiliations": [
+         "Lab"
+        ]
+       },
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "front-matter-author-renamed",
+     "severity": "info",
+     "message": "frontMatter.author was read as frontMatter.authors (the YAML key is author, the setting is authors)."
+    }
+   ],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing authors with affiliations",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "frontMatter": {
+      "authors": [
+       {
+        "name": "Cy",
+        "affiliation": "MIT"
+       },
+       {
+        "name": "Di",
+        "affiliations": [
+         "MIT",
+         "ETH"
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Cy",
+          "affiliations": [
+           0
+          ]
+         },
+         {
+          "name": "Di",
+          "affiliations": [
+           0,
+           1
+          ]
+         }
+        ],
+        "abstract": "About foxes.",
+        "affiliations": [
+         "MIT",
+         "ETH"
+        ]
+       },
+       "coverPage": {
+        "enabled": true,
+        "title": "Cover"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing cover",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "coverPage": {
+      "title": "New cover",
+      "variant": "minimal"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "frontMatter": {
+        "title": "Paper",
+        "authors": [
+         {
+          "name": "Ada"
+         }
+        ],
+        "abstract": "About foxes."
+       },
+       "coverPage": {
+        "enabled": true,
+        "title": "New cover",
+        "variant": "minimal"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing cover bad",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "coverPage": {
+      "colour": "red"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unknown coverPage field \"colour\". coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: \"centered\"|\"minimal\"|\"academic\", fontFamily?, logo?: \"data:image/png;base64,...\"}; null removes the cover.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unknown coverPage field \"colour\". coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: \"centered\"|\"minimal\"|\"academic\", fontFamily?, logo?: \"data:image/png;base64,...\"}; null removes the cover."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing cover not object",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "only",
+     "type": "p",
+     "children": [
+      {
+       "text": "Existing."
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "frontMatter": {
+     "title": "Paper",
+     "authors": [
+      {
+       "name": "Ada"
+      }
+     ],
+     "abstract": "About foxes."
+    },
+    "coverPage": {
+     "enabled": true,
+     "title": "Cover"
+    }
+   },
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "coverPage": "yes"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: \"centered\"|\"minimal\"|\"academic\", fontFamily?, logo?: \"data:image/png;base64,...\"}; null removes the cover.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "coverPage takes {enabled?, title?, author?, subject?, date?, college?, registrationNumber?, lines?: [{label, value}], variant?: \"centered\"|\"minimal\"|\"academic\", fontFamily?, logo?: \"data:image/png;base64,...\"}; null removes the cover."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing empty",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {}
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Name at least one publishing field to change",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Name at least one publishing field to change"
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "report"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "theme": "report",
+       "fontSize": 11,
+       "lineSpacing": 0.65,
+       "styleRef": {
+        "id": "builtin:report",
+        "name": "Report"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme default",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": null,
+     "pageNumbers": true
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "fontSize": 11,
+       "lineSpacing": 0.65,
+       "styleRef": {
+        "id": "builtin:classic",
+        "name": "Classic"
+       },
+       "pageNumbers": true
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme unknown",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "scholarly"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unknown theme \"scholarly\". Use one of: classic, humanities, report, memo, spec, editorial.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unknown theme \"scholarly\". Use one of: classic, humanities, report, memo, spec, editorial."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": {
+      "accent": "#ff0000",
+      "corners": "round"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "style": {
+        "accent": "#ff0000",
+        "corners": "round"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style bad",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": {
+      "accent": "#fefefe",
+      "bogus": 1
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "Unknown style token \"bogus\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS.",
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Unknown style token \"bogus\". Allowed: surface, accent, bodyFont, headingFont, monoFont, typeScale, headingWeight, headingColor, headingStyle, spacing, corners, tableStyle, paragraphStyle, headingCase. There is no raw CSS."
+    }
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing theme and style",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "theme": "editorial",
+     "style": {
+      "surface": "slate",
+      "accent": "#a5b4fc"
+     }
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {
+       "theme": "editorial",
+       "fontSize": 11,
+       "lineSpacing": 0.8,
+       "styleRef": {
+        "id": "builtin:editorial",
+        "name": "Editorial"
+       },
+       "style": {
+        "surface": "slate",
+        "accent": "#a5b4fc"
+       }
+      }
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "updatePublishing style cleared",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "updatePublishing",
+    "args": {
+     "style": null
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setPublishing",
+     "args": {
+      "publishing": {}
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ },
+ {
+  "name": "native passes through",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "setTitle",
+    "args": {
+     "title": "Renamed"
+    }
+   },
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "After rename."
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "setTitle",
+     "args": {
+      "title": "Renamed"
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "After rename."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "name": "batch failures",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "x",
+     "afterId": "zzz"
+    }
+   },
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "nothing here",
+     "replace": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "operationIndex": 0,
+   "failures": [
+    {
+     "operationIndex": 0,
+     "error": "Insertion target node was not found"
+    },
+    {
+     "operationIndex": 1,
+     "error": "\"nothing here\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#b}: \"Second paragraph here, with fox again.\". Copy the find text from it, or replace that block with replaceWithMarkdown."
+    }
+   ],
+   "error": "2 of 2 operations failed and nothing was applied; resend the batch with these fixed: [0] Insertion target node was not found [1] \"nothing here\" was not found in the document text or front matter (as it stands after any earlier operations in this batch). Closest text, in {#b}: \"Second paragraph here, with fox again.\". Copy the find text from it, or replace that block with replaceWithMarkdown."
+  }
+ },
+ {
+  "name": "batch conflict",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "quick brown",
+     "replace": "slow red"
+    }
+   },
+   {
+    "name": "replaceText",
+    "args": {
+     "find": "quick brown fox",
+     "replace": "x"
+    }
+   }
+  ],
+  "result": {
+   "ok": false,
+   "error": "\"quick brown fox\" was in the document, but an earlier operation in this batch changed that text. Operations run in order: make one replaceText that does both changes, or find the text as the earlier operation left it.",
+   "operationIndex": 1,
+   "failures": [
+    {
+     "operationIndex": 1,
+     "error": "\"quick brown fox\" was in the document, but an earlier operation in this batch changed that text. Operations run in order: make one replaceText that does both changes, or find the text as the earlier operation left it."
+    }
+   ]
+  }
+ },
+ {
+  "name": "batch forward ref",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "See @later."
+    }
+   },
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "Target {#later}"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "See "
+         },
+         {
+          "type": "ref",
+          "target": "later",
+          "children": [
+           {
+            "text": ""
+           }
+          ],
+          "id": "md-62338aaf-2"
+         },
+         {
+          "text": "."
+         }
+        ],
+        "id": "md-62338aaf-1"
+       }
+      ]
+     }
+    },
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "Target"
+         }
+        ],
+        "id": "later"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "name": "different operation id",
+  "state": {
+   "title": "Notes",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "The quick brown fox jumps."
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph here, with fox again."
+      }
+     ]
+    },
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "RSA"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "type": "p",
+           "children": [
+            {
+             "text": "70.2"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "code_block",
+     "lang": "ts",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "const x = 1"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "variables": []
+  },
+  "operationId": "op-two",
+  "operations": [
+   {
+    "name": "insertMarkdown",
+    "args": {
+     "markdown": "A\n\nB"
+    }
+   }
+  ],
+  "result": {
+   "ok": true,
+   "operations": [
+    {
+     "name": "insertNodes",
+     "args": {
+      "nodes": [
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "A"
+         }
+        ],
+        "id": "md-662f65e9-1"
+       },
+       {
+        "type": "p",
+        "children": [
+         {
+          "text": "B"
+         }
+        ],
+        "id": "md-662f65e9-2"
+       }
+      ]
+     }
+    }
+   ],
+   "diagnostics": [],
+   "sourceIndexes": [
+    0
+   ]
+  }
+ }
+]

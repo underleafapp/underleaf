@@ -5,7 +5,7 @@ import type { UnderleafParseContext, UnderleafParseResult } from "./underleaf-md
 import { collectElementIds, fingerprint, isRecord } from "./underleaf-md-shared"
 import { expandReplaceText, type BlockSerializer, type ReplaceTextArgs } from "./replace-text"
 import { applyStylePatch, DEFAULT_THEME_ID, styleIssues } from "@underleaf/document-core/theme"
-import { applyStyleValues, builtInStyleById, RETIRED_STYLE_PAGE_LAYOUTS } from "@underleaf/document-core/style"
+import { applyStyleValues, builtInStyleById } from "@underleaf/document-core/style"
 import { safeCoverLogo } from "./print/print-front"
 import { withoutOmittedMarkers } from "@underleaf/document-core/omitted-data"
 import { isPlaceholderTitle } from "@underleaf/document-core/title-sync"
@@ -87,8 +87,6 @@ function nativeFor(
     if (theme !== undefined) {
       const definition = builtInStyleById(typeof theme === "string" ? theme : DEFAULT_THEME_ID)
       themed = definition ? applyStyleValues(current, definition.values, { id: definition.id, name: definition.name }) : applyStylePatch(current, { theme: theme as string | null })
-      // A retired layout recipe named on purpose still sets the page as it used to.
-      if (definition && typeof theme === "string" && RETIRED_STYLE_PAGE_LAYOUTS[theme]) themed = { ...themed, ...RETIRED_STYLE_PAGE_LAYOUTS[theme] }
     }
     if (style !== undefined) themed = applyStylePatch(themed, { style: style as Record<string, unknown> | null })
     const publishing: Record<string, unknown> = { ...themed, ...rest, ...(frontMatter ? { frontMatter } : {}), ...(coverPage ? { coverPage } : {}) }

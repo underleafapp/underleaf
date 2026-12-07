@@ -1,0 +1,232 @@
+{
+ "version": 2,
+ "schemaRevision": 2,
+ "id": "records",
+ "title": "Records",
+ "createdAt": "2026-12-05T08:26:27.012Z",
+ "updatedAt": "2026-12-05T08:26:27.012Z",
+ "publishing": {
+  "theme": "memo"
+ },
+ "content": [
+  {
+   "id": "memo",
+   "type": "entry",
+   "kind": "memo",
+   "title": "Memorandum",
+   "to": "All staff",
+   "from": "Jane Doe, CEO",
+   "date": "28 November 2026",
+   "subject": "Office move",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "p1",
+   "type": "p",
+   "children": [
+    {
+     "text": "We move to the new office on 5 January. Key numbers:"
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "type": "entry",
+   "kind": "stats",
+   "variant": "cards",
+   "figures": [
+    {
+     "value": "42%",
+     "label": "Revenue growth"
+    },
+    {
+     "value": "3.1M",
+     "label": "Active users"
+    },
+    {
+     "value": "18",
+     "label": "Countries"
+    }
+   ],
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "tl",
+   "type": "entry",
+   "kind": "timeline",
+   "title": "Plan",
+   "milestones": [
+    {
+     "date": "Q1 2026",
+     "event": "Research and design"
+    },
+    {
+     "date": "Q2 2026",
+     "event": "Beta launch"
+    },
+    {
+     "date": "Q4 2026",
+     "event": "General availability"
+    }
+   ],
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "prob",
+   "type": "entry",
+   "kind": "problem",
+   "variant": "boxed",
+   "question": "Show that $x^2 \\ge 0$ for every real $x$.",
+   "solution": "Either $x \\ge 0$ or $x < 0$; in both cases the product is non-negative.",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "sig",
+   "type": "entry",
+   "kind": "signature",
+   "signers": [
+    {
+     "name": "Jane Doe",
+     "role": "CEO, Acme Corp"
+    },
+    {
+     "name": "John Smith",
+     "role": "Director, Globex"
+    }
+   ],
+   "dateLine": true,
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "pb",
+   "type": "pagebreak",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "inv",
+   "type": "entry",
+   "kind": "invoice",
+   "title": "Invoice",
+   "number": "INV-0042",
+   "issued": "1 Dec 2026",
+   "due": "31 Dec 2026",
+   "currency": "$",
+   "taxRate": "10",
+   "from": "Acme Studio\n12 Market Street\nSpringfield",
+   "billTo": "Globex Ltd\n4 Harbour Road\nShelbyville",
+   "items": [
+    {
+     "description": "Website design",
+     "quantity": "1",
+     "price": "2400"
+    },
+    {
+     "description": "Hosting (months)",
+     "quantity": "12",
+     "price": "20"
+    }
+   ],
+   "notes": "Pay by bank transfer within 30 days.",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "pb2",
+   "type": "pagebreak",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  {
+   "id": "cv",
+   "type": "entry",
+   "kind": "resume",
+   "name": "Jane Doe",
+   "links": [
+    {
+     "label": "555-123-4567",
+     "url": ""
+    },
+    {
+     "label": "jane@example.com",
+     "url": "mailto:jane@example.com"
+    },
+    {
+     "label": "github.com/jane",
+     "url": "https://github.com/jane"
+    }
+   ],
+   "sections": [
+    {
+     "title": "Education",
+     "entries": [
+      {
+       "title": "State University",
+       "titleRight": "Springfield, IL",
+       "subtitle": "B.S. in Computer Science",
+       "subtitleRight": "Aug. 2020 \u2013 May 2024"
+      }
+     ]
+    },
+    {
+     "title": "Experience",
+     "entries": [
+      {
+       "title": "Software Engineer",
+       "titleRight": "June 2024 \u2013 Present",
+       "subtitle": "Acme Corp",
+       "subtitleRight": "Remote",
+       "bullets": [
+        "Cut build time by 40% by caching dependencies",
+        "Led the migration to a new deploy pipeline"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Technical Skills",
+     "lines": [
+      {
+       "label": "Languages",
+       "value": "TypeScript, Python, SQL"
+      }
+     ]
+    }
+   ],
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  }
+ ]
+}

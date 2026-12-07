@@ -1,0 +1,1520 @@
+[
+ {
+  "name": "markdown insert",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "insertMarkdown",
+      "args": {
+       "markdown": "## New section\n\nSome *text* with $x^2$.",
+       "afterId": "a"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:bd89ea4de857c25680dfac3c36ed057e2b748820db2fe704d037e01031c72fcc",
+    "changes": {
+     "inserted": [
+      "md-7bace35c-1",
+      "md-7bace35c-2",
+      "md-7bace35c-3"
+     ],
+     "updated": [],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": []
+   }
+  ]
+ },
+ {
+  "name": "no change",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "Test"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": false,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:0f00a6cd12f24b58275b7b24584467ebc52eafb318a3253ca32d70e6c49ff6c3",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": []
+   }
+  ]
+ },
+ {
+  "name": "title and publishing",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "cli",
+    "expected": "base",
+    "reason": "Rename",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "Renamed"
+      }
+     },
+     {
+      "name": "updatePublishing",
+      "args": {
+       "pageNumbers": true,
+       "theme": "report"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:e923a735a3d0249c69beb8df68f4c7915fbe26cdfb2657e71f8400564ae981e4",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "title",
+      "publishing"
+     ]
+    },
+    "diagnostics": [
+     {
+      "code": "design-publishing-clamped",
+      "severity": "warning",
+      "message": "Clamped lineSpacing 0.65 → 1 (body 9–14 pt, line spacing 1–2)."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "invalid operation",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "Fine"
+      }
+     },
+     {
+      "name": "removeNodes",
+      "args": {
+       "nodeIds": [
+        "nope"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "A node to remove was not found",
+     "retryable": false,
+     "details": {
+      "operationIndex": 1
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "markdown failure",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "replaceText",
+      "args": {
+       "find": "absent text",
+       "replace": "x"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "\"absent text\" was not found in the document text or front matter (as it stands after any earlier operations in this batch).",
+     "retryable": false,
+     "details": {
+      "operationIndex": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "unknown target",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "target": "missing.underleaf",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "x"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "missing.underleaf"
+    },
+    "error": {
+     "code": "TARGET_NOT_FOUND",
+     "message": "The selected document target does not exist.",
+     "retryable": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "bad envelope",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "raw": {
+     "apiVersion": 1,
+     "operationId": "x",
+     "target": {
+      "kind": "local",
+      "path": "t.underleaf"
+     },
+     "expectedRevision": {
+      "fileDigest": "d"
+     },
+     "operations": []
+    }
+   },
+   {
+    "name": "s1",
+    "operationId": "op-2",
+    "actor": "mcp",
+    "expected": "base",
+    "raw": {
+     "apiVersion": 2
+    }
+   },
+   {
+    "name": "s2",
+    "operationId": "op-3",
+    "actor": "mcp",
+    "expected": "base",
+    "raw": {
+     "apiVersion": 1,
+     "operationId": "x",
+     "target": {
+      "kind": "local",
+      "path": "t.underleaf"
+     },
+     "expectedRevision": {
+      "fileDigest": "d",
+      "revision": "r"
+     },
+     "operations": [
+      {
+       "name": "setTitle",
+       "args": {}
+      }
+     ]
+    }
+   },
+   {
+    "name": "s3",
+    "operationId": "op-4",
+    "actor": "mcp",
+    "expected": "base",
+    "raw": "nope"
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "Too small: expected array to have >=1 items",
+     "retryable": false
+    }
+   },
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "Invalid input: expected 1",
+     "retryable": false
+    }
+   },
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "Local mutations require only the observed fileDigest",
+     "retryable": false
+    }
+   },
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "error": {
+     "code": "INVALID_INPUT",
+     "message": "Invalid input: expected object, received string",
+     "retryable": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "replay and reuse",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "One"
+      }
+     }
+    ]
+   },
+   {
+    "name": "s1",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "One"
+      }
+     }
+    ]
+   },
+   {
+    "name": "s2",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "Other"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:c90386a23ab301067c0df86da06a1549dec3949e43132f76ad9b84dea0940524",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "title"
+     ]
+    },
+    "diagnostics": []
+   },
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:c90386a23ab301067c0df86da06a1549dec3949e43132f76ad9b84dea0940524",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "title"
+     ]
+    },
+    "diagnostics": []
+   },
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "error": {
+     "code": "OPERATION_ID_REUSED",
+     "message": "This operationId is already bound to a different request.",
+     "retryable": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "stale without history",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "bogus",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "x"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "error": {
+     "code": "STALE_REVISION",
+     "message": "The document changed since it was read. Read the latest revision and retry with a new operationId.",
+     "retryable": false,
+     "recoveryAction": "Read the current document and submit the batch again against its revision.",
+     "details": {
+      "currentRevision": "sha256:0f00a6cd12f24b58275b7b24584467ebc52eafb318a3253ca32d70e6c49ff6c3"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "revision form",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "One"
+      }
+     }
+    ]
+   },
+   {
+    "name": "s1",
+    "operationId": "op-2",
+    "actor": "mcp",
+    "expected": {
+     "revisionOfStep": 0
+    },
+    "operations": [
+     {
+      "name": "setTitle",
+      "args": {
+       "title": "Two"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:c90386a23ab301067c0df86da06a1549dec3949e43132f76ad9b84dea0940524",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "title"
+     ]
+    },
+    "diagnostics": []
+   },
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-2",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:c117b12911dfe49781bbe27d6b361528acced0ee8119962855a77395d8eabd8e",
+    "changes": {
+     "inserted": [],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "title"
+     ]
+    },
+    "diagnostics": []
+   }
+  ]
+ },
+ {
+  "name": "rebase on a disjoint edit",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "replaceNode",
+      "args": {
+       "nodeId": "a",
+       "node": {
+        "id": "a",
+        "type": "p",
+        "children": [
+         {
+          "text": "Hello there"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   {
+    "name": "s1",
+    "operationId": "op-2",
+    "actor": "mcp",
+    "expected": {
+     "baseRevision": true
+    },
+    "operations": [
+     {
+      "name": "replaceNode",
+      "args": {
+       "nodeId": "b",
+       "node": {
+        "id": "b",
+        "type": "p",
+        "children": [
+         {
+          "text": "Second edited"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:3ac2b06ce0982f559ddebe087177e3385fc5bbb08eeba75d1fda11646206fa72",
+    "changes": {
+     "inserted": [],
+     "updated": [
+      "a"
+     ],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": []
+   },
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-2",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:125379a384a78805dcf4f17748d0b181313476c983e05443aa69cb6d4ba9494a",
+    "changes": {
+     "inserted": [],
+     "updated": [
+      "b"
+     ],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": [
+     {
+      "code": "revision-merged",
+      "severity": "info",
+      "message": "The document changed since your revision (1 block or settings edited by someone else). Your batch touched none of them and gives the same result on the current document, so it was applied there; their edits are kept."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "rebase conflict",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "replaceNode",
+      "args": {
+       "nodeId": "a",
+       "node": {
+        "id": "a",
+        "type": "p",
+        "children": [
+         {
+          "text": "Hello there"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   {
+    "name": "s1",
+    "operationId": "op-2",
+    "actor": "mcp",
+    "expected": {
+     "baseRevision": true
+    },
+    "operations": [
+     {
+      "name": "replaceNode",
+      "args": {
+       "nodeId": "a",
+       "node": {
+        "id": "a",
+        "type": "p",
+        "children": [
+         {
+          "text": "Hello mine"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:3ac2b06ce0982f559ddebe087177e3385fc5bbb08eeba75d1fda11646206fa72",
+    "changes": {
+     "inserted": [],
+     "updated": [
+      "a"
+     ],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": []
+   },
+   {
+    "apiVersion": 1,
+    "ok": false,
+    "operationId": "op-2",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "error": {
+     "code": "STALE_REVISION",
+     "message": "The document changed since your revision and nothing was applied. Someone else changed the same blocks or settings since your revision. Changed: {#a}. Read it again and resend the batch.",
+     "retryable": false,
+     "recoveryAction": "Read the current document and submit the batch again against its revision.",
+     "details": {
+      "currentRevision": "sha256:3ac2b06ce0982f559ddebe087177e3385fc5bbb08eeba75d1fda11646206fa72",
+      "conflictingBlocks": [
+       "a"
+      ],
+      "conflictingSettings": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "agent design policy",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "insertNodes",
+      "args": {
+       "nodes": [
+        {
+         "id": "c",
+         "type": "p",
+         "fontSize": 30,
+         "children": [
+          {
+           "text": "Colored",
+           "color": "red",
+           "bold": true
+          }
+         ]
+        },
+        {
+         "id": "d",
+         "type": "p",
+         "children": [
+          {
+           "text": ""
+          }
+         ]
+        },
+        {
+         "id": "e",
+         "type": "p",
+         "children": [
+          {
+           "text": ""
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "s1",
+    "operationId": "op-2",
+    "actor": "website",
+    "expected": {
+     "revisionOfStep": 0
+    },
+    "operations": [
+     {
+      "name": "insertNodes",
+      "args": {
+       "nodes": [
+        {
+         "id": "f",
+         "type": "p",
+         "children": [
+          {
+           "text": "Colored",
+           "color": "red"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:7739b8e156c3287db32956bbe1cdec8fad7ff365df6699291e5bbb36e48fc3c6",
+    "changes": {
+     "inserted": [
+      "c",
+      "d"
+     ],
+     "updated": [],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped fontSize, color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "c"
+      ]
+     },
+     {
+      "code": "design-spacing-collapsed",
+      "severity": "info",
+      "message": "Removed 1 repeated blank paragraph or break block; the theme sets spacing."
+     }
+    ]
+   },
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-2",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:6c14305f02a4ad96d78f0d21fa812b3f1fbe25d2b70d736bb954bff0d5243591",
+    "changes": {
+     "inserted": [
+      "f"
+     ],
+     "updated": [],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": []
+   }
+  ]
+ },
+ {
+  "name": "bibtex and check",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "importBibtex",
+      "args": {
+       "bibtex": "@book{k1, title={One}, author={Doe, J.}, year=2020, isbn={1}}"
+      }
+     },
+     {
+      "name": "insertMarkdown",
+      "args": {
+       "markdown": "See [@k1] and [@zzz]."
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:1535b18b718deb5763f016a3556a5589a955a8fab747f7fa5afa8585a86a7a1d",
+    "changes": {
+     "inserted": [
+      "bibliography-baf8870d",
+      "md-7bace35c-1",
+      "md-7bace35c-2",
+      "md-7bace35c-3"
+     ],
+     "updated": [],
+     "removed": [],
+     "metadata": []
+    },
+    "diagnostics": [
+     {
+      "code": "bibtex-unmapped-field",
+      "severity": "warning",
+      "message": "k1: Unmapped field not imported: isbn.",
+      "path": [
+       "bibliography-baf8870d"
+      ]
+     },
+     {
+      "code": "citation-unknown-key",
+      "severity": "error",
+      "message": "Citation key zzz is not in the bibliography, and no block has that ID: add the entry to the bibliography, or give the figure, table or section that ID ({#zzz}) and cite it as @zzz to make it a cross-reference.",
+      "path": [
+       "md-7bace35c-1"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "front matter and heading skip",
+  "initial": {
+   "version": 2,
+   "schemaRevision": 2,
+   "id": "doc-1",
+   "title": "Test",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Hello world"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "Second paragraph"
+      }
+     ]
+    }
+   ],
+   "variables": [],
+   "publishing": {},
+   "createdAt": "2026-01-01T00:00:00.000Z",
+   "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "steps": [
+   {
+    "name": "s0",
+    "operationId": "op-1",
+    "actor": "mcp",
+    "expected": "base",
+    "operations": [
+     {
+      "name": "insertMarkdown",
+      "args": {
+       "markdown": "---\ntitle: Hello\nauthor:\n  - name: Ada\n---\n\n# One\n\n### Three"
+      }
+     }
+    ]
+   }
+  ],
+  "results": [
+   {
+    "apiVersion": 1,
+    "ok": true,
+    "operationId": "op-1",
+    "target": {
+     "kind": "local",
+     "path": "t.underleaf"
+    },
+    "applied": true,
+    "persisted": true,
+    "writeKnown": true,
+    "revision": "sha256:b462c70e717458c0c8aa43a2efcb2edcb77fb9a035d7f9ad38bc2137fbcbe0bc",
+    "changes": {
+     "inserted": [
+      "md-7bace35c-1",
+      "md-7bace35c-2"
+     ],
+     "updated": [],
+     "removed": [],
+     "metadata": [
+      "publishing"
+     ]
+    },
+    "diagnostics": [
+     {
+      "code": "design-heading-skip",
+      "severity": "warning",
+      "message": "h3 follows h1; use h2 so the outline stays even.",
+      "path": [
+       "md-7bace35c-2"
+      ]
+     },
+     {
+      "code": "design-empty-section",
+      "severity": "warning",
+      "message": "Heading has no content under it.",
+      "path": [
+       "md-7bace35c-2"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

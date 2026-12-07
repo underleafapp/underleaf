@@ -8,6 +8,8 @@ import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
 import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
+import { AgentEditingVeil } from './agent-editing-veil';
+import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { useDocumentStore } from '@/editor/document/store';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
@@ -29,6 +31,7 @@ function DrawingElementBase({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
+  const agentEditing = useAgentEditing(JSON.stringify(element));
   const drawingRef = React.useRef<DrawHandle | null>(null);
 
   const rawStrokes = element.strokes;
@@ -106,6 +109,7 @@ function DrawingElementBase({
       {...props}
     >
       <figure ref={figureRef} className="group relative m-0 w-full cursor-default" contentEditable={false}>
+        <AgentEditingVeil active={agentEditing} />
         <Resizable
           align={align}
           className="group"

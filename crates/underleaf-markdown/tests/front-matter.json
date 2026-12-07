@@ -1,0 +1,262 @@
+[
+  {
+    "source": "No front matter here",
+    "result": {
+      "kind": "none"
+    }
+  },
+  {
+    "source": "---\ntitle: Routed Sparse Attention\n---\n\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "Routed Sparse Attention"
+      },
+      "rest": "\nBody",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: \"Quoted: title\"\nsubtitle: 'It''s'\ndate: October 2026\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "Quoted: title",
+        "subtitle": "It's",
+        "date": "October 2026"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nauthor:\n  - name: Maya Chen\n    affiliation: Northfield University\n    email: maya@example.org\n    orcid: 0000-0002-1825-0097\n    corresponding: true\n  - Jo Doe\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T",
+        "authors": [
+          {
+            "name": "Maya Chen",
+            "affiliations": [
+              0
+            ],
+            "email": "maya@example.org",
+            "orcid": "0000-0002-1825-0097",
+            "corresponding": true
+          },
+          {
+            "name": "Jo Doe"
+          }
+        ],
+        "affiliations": [
+          "Northfield University"
+        ]
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nauthor:\n  - name: A\n    affiliations: [One, Two]\n  - name: B\n    affiliation: Two\n---\n",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T",
+        "authors": [
+          {
+            "name": "A",
+            "affiliations": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "B",
+            "affiliations": [
+              1
+            ]
+          }
+        ],
+        "affiliations": [
+          "One",
+          "Two"
+        ]
+      },
+      "rest": "",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nabstract: |\n  First line.\n\n  Second paragraph.\nkeywords: [attention, \"sparse, dense\"]\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T",
+        "abstract": "First line.\n\nSecond paragraph.",
+        "keywords": [
+          "attention",
+          "sparse, dense"
+        ]
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nabstract: >\n  folded\n  text here\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T",
+        "abstract": "folded text here"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nnumber-sections: true\nmax-pages: 2\n---\nBody",
+    "result": {
+      "maxPages": 2,
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": [],
+      "numberSections": true
+    }
+  },
+  {
+    "source": "---\ntitle: T\nmax-pages: none\n---\nBody",
+    "result": {
+      "maxPages": null,
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\nmax-pages: lots\n---\nBody",
+    "result": {
+      "kind": "invalid",
+      "message": "The front matter is invalid (max-pages takes a whole number of pages, such as 1, not \"lots\"); it was not applied.",
+      "rest": "Body"
+    }
+  },
+  {
+    "source": "---\ntitle: T\ncover: true\n---\nBody",
+    "result": {
+      "cover": {
+        "enabled": true
+      },
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\ncover:\n  organization: Acme\n  variant: academic\n  lines:\n    - Course: CS 101\n    - label: Prof\n      value: Ng\n---\nBody",
+    "result": {
+      "cover": {
+        "enabled": true,
+        "college": "Acme",
+        "variant": "academic",
+        "lines": [
+          {
+            "label": "Prof",
+            "value": "Ng"
+          }
+        ]
+      },
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\ntitle: T\ncover:\n  flavour: sweet\n---\nBody",
+    "result": {
+      "kind": "invalid",
+      "message": "The front matter is invalid (cover has unknown field flavour (it takes title, author, subject, date, organization, registration-number, variant: centered|minimal|academic, and lines)); it was not applied.",
+      "rest": "Body"
+    }
+  },
+  {
+    "source": "---\ntitle: T\nauthor:\n  - name: A\n    email: not-an-email\n---\nBody",
+    "result": {
+      "kind": "invalid",
+      "message": "The front matter is invalid (authors.0.email: Use an e-mail address such as jane@example.org); it was not applied.",
+      "rest": "Body"
+    }
+  },
+  {
+    "source": "---\ntitle: T\nlicense: MIT\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": [
+        "license"
+      ]
+    }
+  },
+  {
+    "source": "---\nnot a key line\n---\nBody",
+    "result": {
+      "kind": "none"
+    }
+  },
+  {
+    "source": "---\nHello there\n---\nBody",
+    "result": {
+      "kind": "none"
+    }
+  },
+  {
+    "source": "---\ntitle: never closed\nBody",
+    "result": {
+      "kind": "none"
+    }
+  },
+  {
+    "source": "﻿---\ntitle: With BOM\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "With BOM"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\r\ntitle: Windows\r\n---\r\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "title": "Windows"
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\n# comment\ntitle: T # trailing\n---\nBody",
+    "result": {
+      "kind": "none"
+    }
+  }
+]

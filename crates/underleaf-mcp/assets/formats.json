@@ -1,0 +1,10 @@
+[
+ {
+  "id": "pdf",
+  "label": "PDF"
+ },
+ {
+  "id": "png",
+  "label": "PNG"
+ }
+]

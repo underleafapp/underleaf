@@ -1,0 +1,741 @@
+[
+ {
+  "content": [],
+  "issues": []
+ },
+ {
+  "content": [
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "a"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     }
+    ]
+   }
+  ],
+  "issues": []
+ },
+ {
+  "content": [
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "a"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "citation-without-bibliography",
+    "severity": "error",
+    "message": "Citation has no bibliography to resolve against; add a bibliography block with these entries.",
+    "blockId": "c1"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "zz"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "citation-unknown-key",
+    "severity": "error",
+    "message": "Citation key zz is not in the bibliography, and no block has that ID: add the entry to the bibliography, or give the figure, table or section that ID ({#zz}) and cite it as @zz to make it a cross-reference.",
+    "blockId": "c1"
+   },
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "1 bibliography entry is never cited and will not be listed: a.",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "zz",
+       "yy"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "citation-unknown-key",
+    "severity": "error",
+    "message": "Citation keys zz, yy are not in the bibliography, and no block has those IDs: add the entry to the bibliography, or give the figure, table or section that ID ({#zz}) and cite it as @zz to make it a cross-reference.",
+    "blockId": "c1"
+   },
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "1 bibliography entry is never cited and will not be listed: a.",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "sec",
+    "type": "h2",
+    "children": [
+     {
+      "text": "Intro"
+     }
+    ]
+   },
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "sec"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "citation-unknown-key",
+    "severity": "error",
+    "message": "Citation key sec is not in the bibliography.",
+    "blockId": "c1"
+   },
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "1 bibliography entry is never cited and will not be listed: a.",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     },
+     {
+      "key": "b",
+      "type": "book",
+      "title": "T b"
+     },
+     {
+      "key": "c",
+      "type": "book",
+      "title": "T c"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "3 bibliography entries are never cited and will not be listed: a, b, c.",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "a"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     },
+     {
+      "key": "k0",
+      "type": "book",
+      "title": "T k0"
+     },
+     {
+      "key": "k1",
+      "type": "book",
+      "title": "T k1"
+     },
+     {
+      "key": "k2",
+      "type": "book",
+      "title": "T k2"
+     },
+     {
+      "key": "k3",
+      "type": "book",
+      "title": "T k3"
+     },
+     {
+      "key": "k4",
+      "type": "book",
+      "title": "T k4"
+     },
+     {
+      "key": "k5",
+      "type": "book",
+      "title": "T k5"
+     },
+     {
+      "key": "k6",
+      "type": "book",
+      "title": "T k6"
+     },
+     {
+      "key": "k7",
+      "type": "book",
+      "title": "T k7"
+     },
+     {
+      "key": "k8",
+      "type": "book",
+      "title": "T k8"
+     },
+     {
+      "key": "k9",
+      "type": "book",
+      "title": "T k9"
+     },
+     {
+      "key": "k10",
+      "type": "book",
+      "title": "T k10"
+     },
+     {
+      "key": "k11",
+      "type": "book",
+      "title": "T k11"
+     },
+     {
+      "key": "k12",
+      "type": "book",
+      "title": "T k12"
+     },
+     {
+      "key": "k13",
+      "type": "book",
+      "title": "T k13"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "14 bibliography entries are never cited and will not be listed: k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, ….",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "bib",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "a",
+      "type": "book",
+      "title": "T a"
+     }
+    ]
+   },
+   {
+    "id": "bib2",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "b",
+      "type": "book",
+      "title": "T b"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "bibliography-duplicate",
+    "severity": "error",
+    "message": "Only one bibliography block is supported; this one is not rendered. Merge its entries into the first bibliography.",
+    "blockId": "bib2"
+   },
+   {
+    "code": "bibliography-unused-entries",
+    "severity": "info",
+    "message": "1 bibliography entry is never cited and will not be listed: a.",
+    "blockId": "bib"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "sec",
+    "type": "h2",
+    "children": [
+     {
+      "text": "Intro"
+     }
+    ]
+   },
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "sec",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": []
+ },
+ {
+  "content": [
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "missing",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "reference-unresolved",
+    "severity": "error",
+    "message": "Reference points at node missing, which does not exist.",
+    "blockId": "r1"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "reference-unresolved",
+    "severity": "error",
+    "message": "Reference points at no target.",
+    "blockId": "r1"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "tm",
+    "type": "theorem",
+    "kind": "proof",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "tm",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "reference-unsupported-target",
+    "severity": "error",
+    "message": "Reference points at a proof node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+    "blockId": "r1"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "tm",
+    "type": "theorem",
+    "kind": "lemma",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "tm",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": []
+ },
+ {
+  "content": [
+   {
+    "id": "pp",
+    "type": "p",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "pp",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "reference-unsupported-target",
+    "severity": "error",
+    "message": "Reference points at a p node; only headings, equations, figures (images, diagrams, drawings), tables and numbered theorem-like blocks (not proofs) can be referenced.",
+    "blockId": "r1"
+   }
+  ]
+ },
+ {
+  "content": [
+   {
+    "id": "tbl",
+    "type": "table",
+    "children": []
+   },
+   {
+    "id": "im",
+    "type": "img",
+    "url": "x",
+    "children": [
+     {
+      "text": ""
+     }
+    ]
+   },
+   {
+    "id": "r1",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "tbl",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "r2",
+    "type": "p",
+    "children": [
+     {
+      "type": "ref",
+      "target": "im",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": []
+ },
+ {
+  "content": [
+   {
+    "id": "bad",
+    "type": "bibliography",
+    "children": [
+     {
+      "text": ""
+     }
+    ],
+    "entries": [
+     {
+      "key": "bad key",
+      "type": "book",
+      "title": "T"
+     }
+    ]
+   },
+   {
+    "id": "c1",
+    "type": "p",
+    "children": [
+     {
+      "text": "see "
+     },
+     {
+      "type": "cite",
+      "keys": [
+       "a"
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "code": "citation-unknown-key",
+    "severity": "error",
+    "message": "Citation key a is not in the bibliography, and no block has that ID: add the entry to the bibliography, or give the figure, table or section that ID ({#a}) and cite it as @a to make it a cross-reference.",
+    "blockId": "c1"
+   }
+  ]
+ }
+]

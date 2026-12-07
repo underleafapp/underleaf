@@ -22,8 +22,8 @@ const STEPS: Array<{ title: string; description: string; art: () => ReactNode }>
     art: HistoryArt,
   },
   {
-    title: "The page you write on is the page you print",
-    description: "No compile button. The PDF matches what you see.",
+    title: "Change the whole look at once",
+    description: "Pick a typeface, a color and a layout, and every page follows.",
     art: StyleDemo,
   },
 ]
@@ -57,7 +57,7 @@ export function LandingFeatures() {
   const { refs, active } = useActiveStep(STEPS.length)
   return (
     <section id="together" className="w-full max-w-5xl mx-auto scroll-mt-24">
-      <SectionHeading title="Edit it yourself, any time" />
+      <SectionHeading title="And it’s still yours to edit." />
 
       <div className="mt-10 md:mt-16 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-16">
         <ol className="space-y-14 lg:space-y-0">

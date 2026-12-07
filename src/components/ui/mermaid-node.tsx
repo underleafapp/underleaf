@@ -8,6 +8,8 @@ import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
+import { AgentEditingVeil } from './agent-editing-veil';
+import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
 import { FigureCaption } from './figure-caption';
 import { BLOCK_EDIT_GROUP, BlockEditorPopover } from './block-editor-popover';
 import {
@@ -26,12 +28,13 @@ function MermaidElementBase({
 }: React.ComponentProps<typeof PlateElement>) {
   const editorRef = useEditorRef();
   const readOnly = useReadOnly();
+  const agentEditing = useAgentEditing(JSON.stringify(element));
 
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const theme = (element.theme as MermaidTheme) || 'default';
   // The diagram sits on the paper, so a default-theme diagram takes the document's look, as in the PDF.
   const publishing = useDocumentStore((state) => state.publishing);
-  const lookKey = React.useMemo(() => JSON.stringify([resolveTheme(publishing), publishing?.fontFamily ?? null]), [publishing]);
+  const lookKey = React.useMemo(() => JSON.stringify(resolveTheme(publishing)), [publishing]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
 
@@ -41,6 +44,8 @@ function MermaidElementBase({
   const [svgHtml, setSvgHtml] = React.useState<string | null>(null);
   const [renderError, setRenderError] = React.useState<string | null>(null);
   const [isRendering, setIsRendering] = React.useState(false);
+  const agentEditingRef = React.useRef(false);
+  agentEditingRef.current = agentEditing;
   const renderRequestRef = React.useRef(0);
   const renderTimerRef = React.useRef<number | null>(null);
   const localSourceRef = React.useRef(source);
@@ -72,7 +77,8 @@ function MermaidElementBase({
       if (requestId === renderRequestRef.current) setSvgHtml(res.svg);
     } catch {
       if (requestId === renderRequestRef.current) {
-        setSvgHtml(null);
+        // A half-written diagram from the Agent keeps the last good picture; the veil covers the wait.
+        if (!agentEditingRef.current) setSvgHtml(null);
         setRenderError('The diagram could not be rendered. Check its syntax and try again.');
       }
     } finally {
@@ -148,6 +154,7 @@ function MermaidElementBase({
       {...props}
     >
       <figure ref={figureRef} className={cn(BLOCK_EDIT_GROUP, 'group relative m-0 w-full cursor-default')} contentEditable={false}>
+        <AgentEditingVeil active={agentEditing} />
         <Resizable
           align={align}
           className="group"
@@ -182,7 +189,7 @@ function MermaidElementBase({
                 // A drawn diagram takes exactly its print height; the empty and error states get room.
                 !(svgHtml && localSource.trim() && !renderError) && 'min-h-[96px] py-2',
               )}>
-              {isRendering && (
+              {isRendering && !agentEditing && (
                 <RefreshCw
                   aria-label="Updating diagram"
                   className="absolute right-10 top-3 z-10 size-3 animate-spin text-muted-foreground"
@@ -192,7 +199,7 @@ function MermaidElementBase({
               {!localSource.trim() ? (
                 // Clearing the source to start again is not an error.
                 <div className="text-xs text-muted-foreground">Write Mermaid source to draw a diagram</div>
-              ) : renderError ? (
+              ) : renderError && !(agentEditing && svgHtml) ? (
                 <div className="flex flex-col items-center gap-1.5 text-destructive p-3 text-center">
                   <AlertTriangle className="size-5" />
                   <p className="text-xs font-medium">{renderError}</p>
@@ -200,7 +207,7 @@ function MermaidElementBase({
               ) : svgHtml ? (
                 <div
                   className={cn(
-                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
+                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:max-h-[26rem]',
                     // Unsized diagrams keep their natural size, as print draws them; a resized one fills its frame.
                     sized ? '[&>svg]:w-full' : '[&>svg]:w-auto',
                   )}

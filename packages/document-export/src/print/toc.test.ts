@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { computeReferenceNumbering } from "@underleaf/document-core/numbering"
 import { pageNumberLabel } from "./print-css"
-import { TOC_DEFAULT_TITLE, tocDepth, tocEntries, tocTitle } from "./toc"
+import { TOC_DEFAULT_TITLE, tocDepth, tocEntries, tocMaxLevel, tocStyle, tocTitle, tocVisible } from "./toc"
 
 const text = (value: string) => ({ text: value })
 const node = (id: string, type: string, ...children: unknown[]) => ({ id, type, children: children.length ? children : [text("")] })
@@ -59,5 +59,22 @@ describe("pageNumberLabel", () => {
     expect(pageNumberLabel(2, {}, true)).toBe("1")
     expect(pageNumberLabel(2, { pageNumberStart: 3 }, false)).toBe("")
     expect(pageNumberLabel(4, { pageNumberStart: 3, pageNumberOffset: 10 }, false)).toBe("12")
+  })
+})
+
+describe("table of contents styles", () => {
+  it("falls back to classic and lists three levels, two for compact", () => {
+    expect(tocStyle({})).toBe("classic")
+    expect(tocStyle({ style: "nonsense" })).toBe("classic")
+    expect(tocStyle({ style: "minimal" })).toBe("minimal")
+    expect(tocMaxLevel({})).toBe(3)
+    expect(tocMaxLevel({ style: "compact" })).toBe(2)
+    expect(tocMaxLevel({ style: "compact", depth: 4 })).toBe(4)
+    expect(tocMaxLevel({ depth: 9 })).toBe(3)
+  })
+
+  it("keeps entries down to the deepest level", () => {
+    const entry = (level: number) => ({ id: `h${level}`, blockId: `h${level}`, level, title: `T${level}` })
+    expect(tocVisible([entry(1), entry(2), entry(3), entry(4)], 2).map((e) => e.level)).toEqual([1, 2])
   })
 })

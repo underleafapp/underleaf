@@ -129,6 +129,11 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
     onSelect: restart,
   }], [restart]);
   useRegisterCommands('Help', commands);
+  // Help > Take the Tour in the desktop app's menu bar.
+  useEffect(() => {
+    window.addEventListener('underleaf:take-tour', restart);
+    return () => window.removeEventListener('underleaf:take-tour', restart);
+  }, [restart]);
 
   const spotlight = active && quest && !cheering ? target : null;
 
@@ -279,7 +284,7 @@ function ProgressDots({ total, done }: { total: number; done: number }) {
   return (
     <div className="mt-2 flex gap-1" aria-hidden="true">
       {Array.from({ length: total }, (_, index) => (
-        <span key={index} className={cn('h-1 flex-1 rounded-full transition-colors duration-500', index < done ? 'bg-brand' : 'bg-fill-pressed')} />
+        <span key={index} className={cn('h-1 flex-1 rounded-full transition-colors duration-300', index < done ? 'bg-brand' : 'bg-fill-pressed')} />
       ))}
     </div>
   );

@@ -19,9 +19,7 @@
   box-shadow:
     0 0 0 1px rgb(15 15 25 / 0.09),
     0 1px 2px rgb(15 15 25 / 0.05),
-    0 18px 34px -20px rgb(15 15 25 / 0.3),
-    6px 6px 0 -1px #ececee,
-    6px 6px 0 0 rgb(15 15 25 / 0.09);
+    0 18px 34px -20px rgb(15 15 25 / 0.3);
 }
 
 /* ---------- Wide: the editor window, inset at the top, off the bottom ----------
@@ -203,7 +201,9 @@
 /* Pill tabs: a soft track, the current tab a white pill */
 .uh .uh-tabs {
   display: flex;
-  margin: 8px 10px 4px;
+  gap: 2px;
+  margin: 10px 14px 6px 8px;
+  padding: 3px;
   border-radius: 999px;
   background: var(--secondary, oklch(0 0 0 / 0.05));
   font-size: 11px;
@@ -211,8 +211,8 @@
 }
 
 .uh .uh-tabs button {
-  flex: 1;
-  padding: 4px 0;
+  flex: 1 1 auto;
+  padding: 4px 8px;
   border-radius: 999px;
   color: oklch(0.2 0 0 / 0.6);
   text-align: center;
@@ -228,7 +228,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 12px 0;
+  padding: 12px 14px 0 10px;
   font-size: 12px;
   line-height: 1.55;
 }
@@ -277,7 +277,7 @@
 
 /* Composer: a soft grey well, the agent picker, a round send button */
 .uh .uh-composer {
-  margin: auto 10px 94px;
+  margin: auto 14px 94px 8px;
   padding: 8px 6px 6px 10px;
   border-radius: 10px;
   background: oklch(0 0 0 / 0.03);

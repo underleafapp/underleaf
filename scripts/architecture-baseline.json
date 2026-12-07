@@ -2,9 +2,6 @@
   "version": 2,
   "defaultMaxLines": 500,
   "moduleSizeExceptions": {
-    "packages/document-export/src/publish/publish-html.ts": {
-      "maxLines": 515
-    },
     "src/components/ui/block-draggable.tsx": {
       "maxLines": 630
     },
@@ -104,7 +101,6 @@
   "duplicatePackageFamilies": {
     "ui-primitives": [
       "@base-ui/react",
-      "@radix-ui/react-dropdown-menu",
       "@shadcn/react"
     ],
     "icons": [

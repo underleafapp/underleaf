@@ -92,6 +92,8 @@ function outlinePresentation(record: DocumentNodeRecord): OutlinePresentation | 
     case "chart":
     case "barchart":
       return { title: prefixedLabel("Chart", firstNodeString(record, ["title", "caption"]), "Chart"), depth: 3 }
+    case "terminal":
+      return { title: prefixedLabel("Terminal", firstNodeString(record, ["title", "caption"]), "Terminal"), depth: 3 }
     case "plot":
       return { title: prefixedLabel("Graph", firstNodeString(record, ["title", "caption"]), "Graph"), depth: 3 }
     case "bibliography":
@@ -151,10 +153,14 @@ export interface StructuredOutlineItem {
   /** Headings nest by level (0 for h1); an object sits one step inside the heading above it. */
   level: number
   kind: "heading" | "object"
+  /** Set for blocks that are drawn (image, diagram, chart, graph, drawing, equation): hovering shows them. */
+  preview?: true
 }
 
+const PREVIEW_TYPES = new Set(["img", "image", "mermaid", "chart", "barchart", "plot", "terminal", "drawing", "equation", "math"])
+
 const HEADING_LEVELS: Readonly<Record<string, number>> = { h1: 0, h2: 1, h3: 2, h4: 3, h5: 3, h6: 3, heading: 0 }
-const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "drawing", "img", "image", "theorem", "bibliography", "toc"])
+const OUTLINE_OBJECT_TYPES = new Set(["table", "code_block", "code", "equation", "math", "mermaid", "chart", "barchart", "plot", "terminal", "drawing", "img", "image", "theorem", "bibliography", "toc"])
 
 /**
  * The document's structure for the outline beside the page: its headings,
@@ -178,6 +184,7 @@ export function extractStructuredOutline(nodes: unknown): StructuredOutlineItem[
       url: `#${getOutlineNodeId(node, index)}`,
       level: isHeading ? headingLevel : headingLevel + 1,
       kind: isHeading ? "heading" : "object",
+      ...(PREVIEW_TYPES.has(type) ? { preview: true as const } : {}),
     })
   })
   return items

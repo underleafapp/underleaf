@@ -321,7 +321,7 @@ function classify(raw: Json[], pre: Preprocessed, resolver: Resolver, context: U
       } else if (fence.kind === "bibtex") {
         const entry = bibtexFence(fence, context, bibliography, imports)
         if (entry) entries.push(entry)
-      } else if (fence.kind === "chart" || fence.kind === "plot" || fence.kind === "drawing" || fence.kind === "mermaid" || fence.kind === "entry") {
+      } else if (fence.kind === "chart" || fence.kind === "plot" || fence.kind === "drawing" || fence.kind === "mermaid" || fence.kind === "terminal" || fence.kind === "entry") {
         entries.push(parseVisualFence(fence.kind, fence) as Entry)
       } else {
         const diagnostics: MarkdownDiagnostic[] = []

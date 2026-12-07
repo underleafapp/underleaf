@@ -1,0 +1,709 @@
+{
+  "math": [
+    {
+      "input": "```latex\n\\frac{a}{b}\n```",
+      "output": "\\frac{a}{b}"
+    },
+    {
+      "input": "$$x^2$$",
+      "output": "x^2"
+    },
+    {
+      "input": "$x$",
+      "output": "x"
+    },
+    {
+      "input": "\\[ y \\]",
+      "output": "y"
+    },
+    {
+      "input": "\\( z \\)",
+      "output": "z"
+    },
+    {
+      "input": "LaTeX: x+1",
+      "output": "x+1"
+    },
+    {
+      "input": "Result: $$a$$",
+      "output": "a"
+    },
+    {
+      "input": "plain",
+      "output": "plain"
+    },
+    {
+      "input": "$a$ and $b$",
+      "output": "$a$ and $b$"
+    },
+    {
+      "input": "  answer: \\frac12  ",
+      "output": "\\frac12"
+    }
+  ],
+  "mermaid": [
+    {
+      "input": "flowchart TD\nA-->B",
+      "output": "flowchart TD\nA-->B"
+    },
+    {
+      "input": "```mermaid\nflowchart TD\nA-->B\n```\nThis draws a flow.",
+      "output": "flowchart TD\nA-->B"
+    },
+    {
+      "input": "```\nA-->B```",
+      "output": "A-->B"
+    },
+    {
+      "input": "~~~mermaid\ngraph LR\nA-->B\n~~~",
+      "output": "graph LR\nA-->B"
+    },
+    {
+      "input": "`A-->B`",
+      "output": "`A-->B`"
+    },
+    {
+      "input": "  graph TD\nA-->B  ",
+      "output": "graph TD\nA-->B"
+    }
+  ],
+  "json": [
+    {
+      "input": "{\"a\":1}",
+      "output": {
+        "a": 1
+      }
+    },
+    {
+      "input": "```json\n{\"a\":1}\n```",
+      "output": {
+        "a": 1
+      }
+    },
+    {
+      "input": "Here is the table: {\"headers\":[\"a\"],\"rows\":[[\"b\"]]} hope it helps",
+      "output": {
+        "headers": [
+          "a"
+        ],
+        "rows": [
+          [
+            "b"
+          ]
+        ]
+      }
+    },
+    {
+      "input": "json: [1,2]",
+      "output": [
+        1,
+        2
+      ]
+    },
+    {
+      "input": "Result: Table: {\"x\": 2}",
+      "output": {
+        "x": 2
+      }
+    },
+    {
+      "input": "not json at all",
+      "output": null
+    },
+    {
+      "input": "",
+      "output": null
+    },
+    {
+      "input": "{broken",
+      "output": null
+    },
+    {
+      "input": "prefix {\"a\":{\"b\":\"}\"}} suffix",
+      "output": {
+        "a": {
+          "b": "}"
+        }
+      }
+    },
+    {
+      "input": "[1,2,3] tail",
+      "output": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "table": [
+    {
+      "input": "{\"headers\":[\"A\",\"B\"],\"rows\":[[\"1\",\"2\"],[\"3\",\"4\"]]}",
+      "output": {
+        "ok": true,
+        "data": {
+          "headers": [
+            "A",
+            "B"
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ],
+            [
+              "3",
+              "4"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "input": "{\"headers\":[],\"rows\":[]}",
+      "output": {
+        "ok": false,
+        "error": "must include at least one header or one row"
+      }
+    },
+    {
+      "input": "{}",
+      "output": {
+        "ok": false,
+        "error": "must include at least one header or one row"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\",\"B\"],\"rows\":[[\"1\"]]}",
+      "output": {
+        "ok": false,
+        "error": "row 1 has 1 columns but expected 2"
+      }
+    },
+    {
+      "input": "{\"headers\":\"A\"}",
+      "output": {
+        "ok": false,
+        "error": "'headers' must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"headers\":[1]}",
+      "output": {
+        "ok": false,
+        "error": "'headers' must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\"],\"rows\":\"x\"}",
+      "output": {
+        "ok": false,
+        "error": "'rows' must be an array of rows"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\"],\"rows\":[\"x\"]}",
+      "output": {
+        "ok": false,
+        "error": "row 1 must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\"],\"rows\":[[1]]}",
+      "output": {
+        "ok": false,
+        "error": "row 1 must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]}",
+      "output": {
+        "ok": false,
+        "error": "a header exceeds 500 characters"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\"],\"rows\":[[\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"]]}",
+      "output": {
+        "ok": false,
+        "error": "row 1 has a cell exceeding 500 characters"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\",\"h\"]}",
+      "output": {
+        "ok": false,
+        "error": "'headers' has 31 columns; maximum is 30"
+      }
+    },
+    {
+      "input": "{\"rows\":[[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"],[\"a\"]]}",
+      "output": {
+        "ok": false,
+        "error": "table has 201 rows; maximum is 200"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"A\"],\"rows\":[[\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\",\"c\"]]}",
+      "output": {
+        "ok": false,
+        "error": "row 1 has 31 columns; maximum is 30"
+      }
+    },
+    {
+      "input": "{\"rows\":[[\"a\",\"b\"],[\"c\"]]}",
+      "output": {
+        "ok": false,
+        "error": "row 2 has 1 columns but expected 2"
+      }
+    },
+    {
+      "input": "{\"headers\":[\"  A  \"],\"rows\":[[\"  x \"]]}",
+      "output": {
+        "ok": true,
+        "data": {
+          "headers": [
+            "A"
+          ],
+          "rows": [
+            [
+              "x"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "input": "[1]",
+      "output": {
+        "ok": false,
+        "error": "expected a JSON object with 'headers' and 'rows' arrays"
+      }
+    },
+    {
+      "input": "null",
+      "output": {
+        "ok": false,
+        "error": "the AI response was not valid JSON"
+      }
+    },
+    {
+      "input": "{\"headers\":null}",
+      "output": {
+        "ok": false,
+        "error": "'headers' must be an array of strings"
+      }
+    }
+  ],
+  "chart": [
+    {
+      "input": "{\"title\":\"T\",\"labels\":[\"a\",\"b\"],\"datasets\":[{\"label\":\"S\",\"data\":[1,2]}]}",
+      "output": {
+        "ok": true,
+        "data": {
+          "title": "T",
+          "labels": [
+            "a",
+            "b"
+          ],
+          "datasets": [
+            {
+              "label": "S",
+              "data": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"\",\"data\":[1]}]}",
+      "output": {
+        "ok": true,
+        "data": {
+          "title": "",
+          "labels": [
+            "a"
+          ],
+          "datasets": [
+            {
+              "label": "Series 1",
+              "data": [
+                1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": "{\"labels\":[],\"datasets\":[{\"label\":\"S\",\"data\":[]}]}",
+      "output": {
+        "ok": false,
+        "error": "'labels' must contain at least one label"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[]}",
+      "output": {
+        "ok": false,
+        "error": "'datasets' must contain at least one dataset"
+      }
+    },
+    {
+      "input": "{\"labels\":\"a\",\"datasets\":[]}",
+      "output": {
+        "ok": false,
+        "error": "'labels' must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"title\":5,\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "'title' must be a string"
+      }
+    },
+    {
+      "input": "{\"title\":\"ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "'title' exceeds 500 characters"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":\"x\"}",
+      "output": {
+        "ok": false,
+        "error": "'datasets' must be an array"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[\"x\"]}",
+      "output": {
+        "ok": false,
+        "error": "dataset 1 must be an object with 'label' and 'data'"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":3,\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "dataset 1 'label' must be a string"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[\"1\"]}]}",
+      "output": {
+        "ok": false,
+        "error": "dataset 1 'data' must be an array of numbers"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\",\"b\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "dataset \"S\" has 1 data points but expected 2"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1e10]}]}",
+      "output": {
+        "ok": false,
+        "error": "dataset \"S\" contains a value exceeding ±1000000000"
+      }
+    },
+    {
+      "input": "{\"labels\":[1],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "'labels' must be an array of strings"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\",\"l\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "'labels' has 51 entries; maximum is 50"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]},{\"label\":\"S\",\"data\":[1]}]}",
+      "output": {
+        "ok": false,
+        "error": "'datasets' has 11 entries; maximum is 10"
+      }
+    },
+    {
+      "input": "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1],\"extra\":true}],\"more\":1}",
+      "output": {
+        "ok": true,
+        "data": {
+          "title": "",
+          "labels": [
+            "a"
+          ],
+          "datasets": [
+            {
+              "label": "S",
+              "data": [
+                1
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "prompt": [
+    "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nDo it\n\nContent:\n<content>\nBody\n</content>",
+    "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nDo it"
+  ],
+  "runs": [
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "Hello world"
+      },
+      "answers": [
+        "  Hi world  "
+      ],
+      "output": {
+        "result": "Hi world"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nContent:\n<content>\nHello world\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "grammar",
+        "text": "teh",
+        "context": "text"
+      },
+      "answers": [
+        "the"
+      ],
+      "output": {
+        "result": "the"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nFix all grammar, spelling, punctuation, and syntax errors in the following text. Preserve the original meaning, tone, and style. Return ONLY the corrected text without any explanation, prefixes, or labels.\n\nContent:\n<content>\nteh\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "custom",
+        "prompt": "Make it rhyme",
+        "text": "roses"
+      },
+      "answers": [
+        "noses"
+      ],
+      "output": {
+        "result": "noses"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nMake it rhyme\n\nContent:\n<content>\nroses\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "custom",
+        "prompt": "Draw a flow",
+        "context": "mermaid"
+      },
+      "answers": [
+        "```mermaid\nflowchart TD\nA-->B\n```"
+      ],
+      "output": {
+        "result": "flowchart TD\nA-->B"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nDraw a flow\n\nThe content is a Mermaid diagram definition. Respond with ONLY valid Mermaid DSL source code — no markdown code fences, no backticks, no labels, no explanations, no prose. When asked to generate a new diagram, output the complete Mermaid DSL for the requested diagram type (e.g. flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie). Preserve the existing diagram type and semantics unless the user asks to change them."
+      ]
+    },
+    {
+      "request": {
+        "action": "optimize",
+        "text": "x=1",
+        "context": "code"
+      },
+      "answers": [
+        "```js\nconst x = 1\n```"
+      ],
+      "output": {
+        "result": "const x = 1"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nOptimize the following code for performance and efficiency while preserving its exact behavior and output. Avoid micro-optimizations that reduce readability. Return ONLY the optimized code without any explanation, prefixes, or labels.\n\nThe content is source code. Respond with ONLY the raw code — no markdown fences, no explanations, no backticks, no labels.\n\nContent:\n<content>\nx=1\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "x over y",
+        "context": "math"
+      },
+      "answers": [
+        "$$\\frac{x}{y}$$"
+      ],
+      "output": {
+        "result": "\\frac{x}{y}"
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a math equation. Respond with ONLY a valid LaTeX math expression (KaTeX-compatible, e.g. \\frac, \\sqrt, \\sum) — no $ or $$ delimiters, no markdown code fences, no explanations, prefixes, or labels.\n\nContent:\n<content>\nx over y\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}",
+        "context": "table"
+      },
+      "answers": [
+        "{\"headers\":[\"A\"],\"rows\":[[\"2\"]]}"
+      ],
+      "output": {
+        "result": "{\"headers\":[\"A\"],\"rows\":[[\"2\"]]}",
+        "data": {
+          "headers": [
+            "A"
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a table serialized as JSON with shape {\"headers\": [\"string\"], \"rows\": [[\"string\"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.\n\nContent:\n<content>\n{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}",
+        "context": "table"
+      },
+      "answers": [
+        "nope",
+        "{\"headers\":[\"A\"],\"rows\":[[\"2\"]]}"
+      ],
+      "output": {
+        "result": "{\"headers\":[\"A\"],\"rows\":[[\"2\"]]}",
+        "data": {
+          "headers": [
+            "A"
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a table serialized as JSON with shape {\"headers\": [\"string\"], \"rows\": [[\"string\"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.\n\nContent:\n<content>\n{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}\n</content>",
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a table serialized as JSON with shape {\"headers\": [\"string\"], \"rows\": [[\"string\"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.\n\nContent:\n<content>\n{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}\n</content>\n\nYour previous answer was invalid: the AI response was not valid JSON. Return ONLY valid JSON matching the required shape."
+      ]
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}",
+        "context": "table"
+      },
+      "answers": [
+        "nope",
+        "still nope"
+      ],
+      "error": "The AI returned invalid table data (the AI response was not valid JSON).",
+      "status": 422,
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a table serialized as JSON with shape {\"headers\": [\"string\"], \"rows\": [[\"string\"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.\n\nContent:\n<content>\n{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}\n</content>",
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a table serialized as JSON with shape {\"headers\": [\"string\"], \"rows\": [[\"string\"]]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every row must have exactly as many cells as the headers array. Use plain text in cells, not markdown.\n\nContent:\n<content>\n{\"headers\":[\"A\"],\"rows\":[[\"1\"]]}\n</content>\n\nYour previous answer was invalid: the AI response was not valid JSON. Return ONLY valid JSON matching the required shape."
+      ]
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "not json",
+        "context": "table"
+      },
+      "answers": [
+        "x"
+      ],
+      "error": "Invalid table data",
+      "status": 400,
+      "prompts": []
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "{\"title\":\"T\",\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}",
+        "context": "chart"
+      },
+      "answers": [
+        "{\"labels\":[\"a\"],\"datasets\":[{\"label\":\"\",\"data\":[3]}]}"
+      ],
+      "output": {
+        "result": "{\"title\":\"\",\"labels\":[\"a\"],\"datasets\":[{\"label\":\"Series 1\",\"data\":[3]}]}",
+        "data": {
+          "title": "",
+          "labels": [
+            "a"
+          ],
+          "datasets": [
+            {
+              "label": "Series 1",
+              "data": [
+                3
+              ]
+            }
+          ]
+        }
+      },
+      "prompts": [
+        "You are the inline AI of a document editor. Answer with the replacement content only: no preamble, no explanation, no questions, and do not use any tools.\n\nRewrite the following text to improve clarity, flow, and structure. Keep the same meaning and approximate length. Return ONLY the rewritten text without any explanation, prefixes, or labels.\n\nThe content is a bar chart serialized as JSON with shape {\"title\": \"string\", \"labels\": [\"string\"], \"datasets\": [{\"label\": \"string\", \"data\": [number]}]}. Respond with ONLY a valid JSON object matching exactly that shape — no markdown code fences, no backticks, no labels, no explanations. Every dataset's \"data\" array must have exactly the same number of numeric values as \"labels\". Do not quote numeric values.\n\nContent:\n<content>\n{\"title\":\"T\",\"labels\":[\"a\"],\"datasets\":[{\"label\":\"S\",\"data\":[1]}]}\n</content>"
+      ]
+    },
+    {
+      "request": {
+        "action": "bogus",
+        "text": "x"
+      },
+      "answers": [
+        "x"
+      ],
+      "error": "Unknown action \"bogus\".",
+      "status": 400,
+      "prompts": []
+    },
+    {
+      "request": {
+        "action": "rewrite",
+        "text": "   "
+      },
+      "answers": [
+        "x"
+      ],
+      "error": "Text is required",
+      "status": 400,
+      "prompts": []
+    },
+    {
+      "request": {
+        "action": "custom"
+      },
+      "answers": [
+        "x"
+      ],
+      "error": "Describe what you want",
+      "status": 400,
+      "prompts": []
+    }
+  ]
+}

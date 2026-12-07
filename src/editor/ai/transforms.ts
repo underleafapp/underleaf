@@ -1,6 +1,7 @@
 import type { PlateEditor } from 'platejs/react';
 import { getApiCredentials, getApiUrl } from '@/lib/api-url';
 import { requireApp } from '@/features/browser-editor/app-required';
+import { desktopInlineAi } from '@/features/inline-ai/desktop-inline-ai';
 import type { Value } from 'platejs';
 import { captureEditorTarget } from '../selection-target';
 import { collectNodeIds, freshenFragmentIds, isNodeRecord } from '../document/node-utils';
@@ -17,6 +18,8 @@ export async function requestInlineAi(
   text: string,
   options: RunAiOptions
 ): Promise<string> {
+  const local = desktopInlineAi({ text, action: options.action, prompt: options.customPrompt, context: options.context || 'text' });
+  if (local) return (await local).result;
   requireApp('ai_toolbar');
   const res = await fetch(getApiUrl('/api/inline-ai'), {
     method: 'POST',

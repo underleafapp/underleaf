@@ -44,3 +44,9 @@ __pycache__/
 .*.bun-build
 .playwright-browsers/
 .tanstack/
+
+# Rust
+/target/
+
+apps/tauri/src-tauri/binaries/
+.desktop-engine/

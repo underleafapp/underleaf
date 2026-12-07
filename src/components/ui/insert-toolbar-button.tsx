@@ -22,6 +22,7 @@ import {
   ListOrderedIcon,
   MinusIcon,
   PenTool,
+  TerminalSquare,
   PilcrowIcon,
   PlusIcon,
   QuoteIcon,
@@ -189,6 +190,11 @@ export const insertGroups: Group[] = [
         icon: <FunctionGraph />,
         label: 'Graph',
         value: 'plot',
+      },
+      {
+        icon: <TerminalSquare />,
+        label: 'Terminal',
+        value: 'terminal',
       },
       {
         icon: <PenTool />,

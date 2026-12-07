@@ -12,7 +12,7 @@ import { ChoiceField, SourceField, text, TextField, useBlockSetter, type Fields 
 import { FIELD, PanelField, PanelRow, PanelSection, SwitchRow } from './page-settings-controls';
 
 /** Blocks drawn as a figure: they take a width, a place on the line and a caption. */
-export const FIGURES: Record<string, string> = { [KEYS.img]: 'Image', mermaid: 'Diagram', drawing: 'Drawing', barchart: 'Chart', plot: 'Graph' };
+export const FIGURES: Record<string, string> = { [KEYS.img]: 'Image', mermaid: 'Diagram', drawing: 'Drawing', barchart: 'Chart', plot: 'Graph', terminal: 'Terminal' };
 
 const WIDTHS = [
   { value: '25%', label: '¼' },
@@ -66,6 +66,7 @@ export function FigureOptions({ block }: { block: TElement }) {
       {type === 'mermaid' && <DiagramOptions block={block} />}
       {type === 'barchart' && <ChartOptions block={block} />}
       {type === 'plot' && <PlotOptions block={block} />}
+      {type === 'terminal' && <TerminalOptions block={block} />}
     </>
   );
 }
@@ -87,6 +88,45 @@ function DiagramOptions({ block }: { block: TElement }) {
         placeholder={'flowchart LR\n  A --> B'}
         onCommit={(source) => set({ source })}
         footer={<p className="text-2xs text-muted-foreground">Mermaid: flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie and more.</p>}
+      />
+    </PanelSection>
+  );
+}
+
+const TERMINAL_THEMES = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+] as const;
+const TERMINAL_WINDOWS = [
+  { value: 'mac', label: 'Window' },
+  { value: 'plain', label: 'Title only' },
+  { value: 'none', label: 'None' },
+] as const;
+
+function TerminalOptions({ block }: { block: TElement }) {
+  const set = useBlockSetter(block);
+  const node = block as TElement & Fields;
+  return (
+    <PanelSection title="Terminal">
+      <TextField label="Title" wide value={text(node.title)} placeholder="None" onCommit={(title) => set({ title })} />
+      <ChoiceField
+        label="Theme"
+        value={(node.theme === 'light' ? 'light' : 'dark') as (typeof TERMINAL_THEMES)[number]['value']}
+        options={TERMINAL_THEMES}
+        onChange={(theme) => set({ theme })}
+      />
+      <ChoiceField
+        label="Frame"
+        value={(node.chrome === 'plain' || node.chrome === 'none' ? node.chrome : 'mac') as (typeof TERMINAL_WINDOWS)[number]['value']}
+        options={TERMINAL_WINDOWS}
+        onChange={(chrome) => set({ chrome })}
+      />
+      <SourceField
+        label="Text"
+        value={text(node.source)}
+        placeholder={'$ python main.py\nHello, world!'}
+        onCommit={(source) => set({ source })}
+        footer={<p className="text-2xs text-muted-foreground">Paste output as it came out; colors are kept. Lines starting with $ are commands.</p>}
       />
     </PanelSection>
   );

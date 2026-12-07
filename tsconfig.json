@@ -37,13 +37,7 @@
       ],
       "@underleaf/document-export/*": [
         "./packages/document-export/src/*"
-      ],
-      "@underleaf/application-core/*": [
-        "./packages/application-core/src/*"
-      ],
-      "@underleaf/runtime-node/*": [
-        "./packages/runtime-node/src/*"
-      ]
+          ]
     }
   },
   "include": [

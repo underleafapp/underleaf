@@ -1,0 +1,1677 @@
+[
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "source": "graph TD"
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Invalid input: expected string, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "source": "x",
+   "theme": "neon"
+  },
+  "issue": "Invalid option: expected one of \"default\"|\"neutral\"|\"forest\"|\"dark\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "source": "x",
+   "width": 0
+  },
+  "issue": "Too small: expected number to be >0"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "source": "x",
+   "width": "  "
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "mermaid",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "source": "x",
+   "width": "60%",
+   "align": "middle"
+  },
+  "issue": "Invalid option: expected one of \"center\"|\"left\"|\"right\"|\"justify\"|\"start\"|\"end\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": []
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Invalid input: expected array, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "p",
+     "color": "c",
+     "size": 1,
+     "opacity": 1,
+     "points": [
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "",
+     "color": "c",
+     "size": 1,
+     "opacity": 1,
+     "points": [
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "p",
+     "color": "c",
+     "size": 0,
+     "opacity": 1,
+     "points": [
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected number to be >0"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "p",
+     "color": "c",
+     "size": 1,
+     "opacity": 2,
+     "points": [
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too big: expected number to be <=1"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "p",
+     "color": "c",
+     "size": 1,
+     "opacity": 1,
+     "points": []
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=1 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [
+    {
+     "id": 1,
+     "pen": "p",
+     "color": "c",
+     "size": 1,
+     "opacity": 1,
+     "points": [
+      [
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=2 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      10,
+      10
+     ]
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  "issue": "Invalid input: expected tuple, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0,
+      1
+     ],
+     "to": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "issue": "Too big: expected array to have <=2 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      300,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "issue": "Too big: expected number to be <=200"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ],
+     "colour": "red"
+    }
+   ]
+  },
+  "issue": "Unrecognized key: \"colour\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "blob"
+    }
+   ]
+  },
+  "issue": "Invalid discriminator value. Expected 'line' | 'arrow' | 'rect' | 'ellipse' | 'polygon' | 'polyline' | 'curve' | 'text'"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {}
+   ]
+  },
+  "issue": "Invalid discriminator value. Expected 'line' | 'arrow' | 'rect' | 'ellipse' | 'polygon' | 'polyline' | 'curve' | 'text'"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "arrow",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ],
+     "head": "middle"
+    }
+   ]
+  },
+  "issue": "Invalid option: expected one of \"end\"|\"start\"|\"both\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "rect",
+     "at": [
+      0,
+      0
+     ],
+     "size": [
+      10,
+      0
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected number to be >0"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "rect",
+     "at": [
+      0,
+      0
+     ],
+     "size": [
+      10,
+      300
+     ]
+    }
+   ]
+  },
+  "issue": "Too big: expected number to be <=200"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "rect",
+     "at": [
+      0,
+      0
+     ],
+     "size": [
+      10,
+      5
+     ],
+     "radius": 60
+    }
+   ]
+  },
+  "issue": "Too big: expected number to be <=50"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "center": [
+      5,
+      5
+     ],
+     "radius": 4
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "center": [
+      5,
+      5
+     ],
+     "radius": [
+      4,
+      3
+     ]
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "center": [
+      5,
+      5
+     ],
+     "radius": [
+      4
+     ]
+    }
+   ]
+  },
+  "issue": "Invalid input"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "center": [
+      5,
+      5
+     ],
+     "radius": -1
+    }
+   ]
+  },
+  "issue": "Too small: expected number to be >0"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "polygon",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=3 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "polyline",
+     "points": [
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=2 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "curve",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       1,
+       1
+      ]
+     ],
+     "closed": "yes"
+    }
+   ]
+  },
+  "issue": "Invalid input: expected boolean, received string"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "text",
+     "at": [
+      1,
+      1
+     ],
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "text",
+     "at": [
+      1,
+      1
+     ],
+     "text": "hi",
+     "align": "top"
+    }
+   ]
+  },
+  "issue": "Invalid option: expected one of \"left\"|\"center\"|\"right\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "text",
+     "at": [
+      1,
+      1
+     ],
+     "text": "hi",
+     "size": 0
+    }
+   ]
+  },
+  "issue": "Too small: expected number to be >=1"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ],
+     "id": "  ",
+     "weight": 0.1
+    }
+   ]
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ],
+     "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  "issue": "Too big: expected string to have <=200 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": [
+    {
+     "kind": "line",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      1,
+      1
+     ],
+     "dashed": 1
+    }
+   ]
+  },
+  "issue": "Invalid input: expected boolean, received number"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "drawing",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "strokes": [],
+   "shapes": "no"
+  },
+  "issue": "Invalid input: expected array, received string"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "barchart",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "labels": [],
+   "datasets": []
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "barchart",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "labels": [
+    1
+   ],
+   "datasets": []
+  },
+  "issue": "Invalid input: expected string, received number"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "plot",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "functions": [
+    {
+     "expression": "x"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "plot",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Invalid input: expected array, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "ref",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "target": "a"
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "ref",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "target": ""
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "ref",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "target": "a",
+   "form": "long"
+  },
+  "issue": "Invalid option: expected one of \"full\"|\"number\"|\"page\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "ref",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Invalid input: expected string, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": [
+    "smith2020"
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": []
+  },
+  "issue": "Too small: expected array to have >=1 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": [
+    "has space"
+   ]
+  },
+  "issue": "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": [
+    "a"
+   ],
+   "locator": "  "
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": [
+    "a"
+   ],
+   "form": "fancy"
+  },
+  "issue": "Invalid option: expected one of \"normal\"|\"prose\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": [
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a"
+   ]
+  },
+  "issue": "Too big: expected array to have <=20 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "cite",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "keys": "a"
+  },
+  "issue": "Invalid input: expected array, received string"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "theorem",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "kind": "lemma"
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "theorem",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "kind": "claim"
+  },
+  "issue": "Invalid option: expected one of \"theorem\"|\"lemma\"|\"proposition\"|\"corollary\"|\"definition\"|\"remark\"|\"example\"|\"proof\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "theorem",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "kind": "proof",
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": "Too big: expected string to have <=300 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": []
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Invalid input: expected array, received undefined"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [],
+   "style": "bluebook"
+  },
+  "issue": "Invalid option: expected one of \"ieee\"|\"apa\"|\"chicago-author-date\"|\"mla\"|\"nature\"|\"vancouver\"|\"harvard-cite-them-right\"|\"association-for-computing-machinery\"|\"american-physics-society\"|\"springer-basic\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [],
+   "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "issue": "Too big: expected string to have <=80 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "poem",
+     "title": "T"
+    }
+   ]
+  },
+  "issue": "Invalid option: expected one of \"article\"|\"inproceedings\"|\"book\"|\"chapter\"|\"thesis\"|\"report\"|\"web\"|\"misc\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "bad key",
+     "type": "book",
+     "title": "T"
+    }
+   ]
+  },
+  "issue": "Citation keys are 1-128 printable ASCII characters without spaces or any of , { } \" # % ~ \\"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "   "
+    }
+   ]
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "authors": []
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=1 items"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "authors": [
+      "A, B"
+     ],
+     "year": 1999.5
+    }
+   ]
+  },
+  "issue": "Invalid input: expected int, received number"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "year": 999
+    }
+   ]
+  },
+  "issue": "Too small: expected number to be >=1000"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "month": 13
+    }
+   ]
+  },
+  "issue": "Too big: expected number to be <=12"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "pages": "12-19"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "pages": "x y z"
+    }
+   ]
+  },
+  "issue": "Use a page or range such as 12 or 12-19"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "doi": "10.1145/3290605.3300233"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "doi": "doi:10.1145/x"
+    }
+   ]
+  },
+  "issue": "Use a bare DOI such as 10.1145/3290605.3300233"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "url": "https://example.com/a"
+    }
+   ]
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "url": "ftp://example.com"
+    }
+   ]
+  },
+  "issue": "Use an http(s) URL"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "url": "not a url"
+    }
+   ]
+  },
+  "issue": "Invalid URL"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "accessed": "2026-1-1"
+    }
+   ]
+  },
+  "issue": "Use YYYY-MM-DD"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "note": ""
+    }
+   ]
+  },
+  "issue": "Too small: expected string to have >=1 characters"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T",
+     "extra": 1
+    }
+   ]
+  },
+  "issue": "Unrecognized key: \"extra\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "bibliography",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "entries": [
+    {
+     "key": "a",
+     "type": "book",
+     "title": "T"
+    },
+    {
+     "key": "a",
+     "type": "misc",
+     "title": "U"
+    }
+   ]
+  },
+  "issue": "Duplicate citation key a"
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "entry",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "kind": "problem"
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "entry",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "kind": "nope"
+  },
+  "issue": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "equation",
+   "children": [
+    {
+     "text": ""
+    }
+   ],
+   "texExpression": "x"
+  },
+  "issue": null
+ },
+ {
+  "node": {
+   "id": "n1",
+   "type": "equation",
+   "children": [
+    {
+     "text": ""
+    }
+   ]
+  },
+  "issue": "Equation nodes require a string texExpression"
+ },
+ {
+  "node": {
+   "id": "p1",
+   "type": "p",
+   "children": [
+    {
+     "id": "i1",
+     "type": "inline_equation",
+     "texExpression": 4,
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ]
+  },
+  "issue": "Equation nodes require a string texExpression"
+ },
+ {
+  "node": {
+   "id": "p2",
+   "type": "p",
+   "children": [
+    {
+     "id": "c1",
+     "type": "cite",
+     "keys": [],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ]
+  },
+  "issue": "Too small: expected array to have >=1 items"
+ }
+]

@@ -98,7 +98,7 @@ export function classifyAsset(asset) {
       (id) =>
         /\/src\/editor\/export\/print\//.test(id) ||
         /\/packages\/document-export\/src\/print\//.test(id) ||
-        /\/node_modules\/(?:katex|pagedjs)\//.test(id),
+        /\/node_modules\/(?:katex)\//.test(id),
     ),
     vendor: ids.some((id) => /\/node_modules\//.test(id)),
   }

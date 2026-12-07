@@ -1,0 +1,1871 @@
+{
+ "policy": [
+  {
+   "name": "no change",
+   "before": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "a",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "strip color mark",
+   "before": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x",
+        "color": "red",
+        "bold": true
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "a",
+       "type": "p",
+       "children": [
+        {
+         "text": "x",
+         "bold": true
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "a"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "keep existing color",
+   "before": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x",
+        "color": "red"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x",
+        "color": "red"
+       },
+       {
+        "text": " y",
+        "color": "blue"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "a",
+       "type": "p",
+       "children": [
+        {
+         "text": "x",
+         "color": "red"
+        },
+        {
+         "text": " y"
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "a"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "strip element style",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "b",
+      "type": "p",
+      "fontSize": 20,
+      "style": "x",
+      "css": "y",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "b",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped fontSize, style, css. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "b"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "bibliography style kept",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "bib",
+      "type": "bibliography",
+      "style": "ieee",
+      "entries": [],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "bib",
+       "type": "bibliography",
+       "style": "ieee",
+       "entries": [],
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "hr color token",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "r",
+      "type": "hr",
+      "color": "accent",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "r2",
+      "type": "hr",
+      "color": "red",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "r",
+       "type": "hr",
+       "color": "accent",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "r2"
+      ]
+     },
+     {
+      "code": "design-spacing-collapsed",
+      "severity": "info",
+      "message": "Removed 1 repeated blank paragraph or break block; the theme sets spacing."
+     }
+    ]
+   }
+  },
+  {
+   "name": "mermaid theme",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "m",
+      "type": "mermaid",
+      "source": "x",
+      "theme": "dark",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "m",
+       "type": "mermaid",
+       "source": "x",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped mermaid theme. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "m"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "chart colors",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "c",
+      "type": "barchart",
+      "labels": [],
+      "datasets": [
+       {
+        "data": [
+         1
+        ],
+        "color": "#ff0000"
+       },
+       {
+        "data": [
+         2
+        ],
+        "color": "accent"
+       },
+       {
+        "data": [
+         3
+        ],
+        "colors": [
+         "red",
+         "series-1"
+        ]
+       }
+      ],
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "c",
+       "type": "barchart",
+       "labels": [],
+       "datasets": [
+        {
+         "data": [
+          1
+         ]
+        },
+        {
+         "data": [
+          2
+         ],
+         "color": "accent"
+        },
+        {
+         "data": [
+          3
+         ]
+        }
+       ],
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-style-dropped",
+      "severity": "info",
+      "message": "Dropped chart color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "path": [
+       "c"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "blank paragraphs",
+   "before": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "a",
+      "type": "p",
+      "children": [
+       {
+        "text": "x"
+       }
+      ]
+     },
+     {
+      "id": "b",
+      "type": "p",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "c",
+      "type": "p",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "d",
+      "type": "p",
+      "children": [
+       {
+        "text": " "
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "a",
+       "type": "p",
+       "children": [
+        {
+         "text": "x"
+        }
+       ]
+      },
+      {
+       "id": "b",
+       "type": "p",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-spacing-collapsed",
+      "severity": "info",
+      "message": "Removed 2 repeated blank paragraph or break blocks; the theme sets spacing."
+     }
+    ]
+   }
+  },
+  {
+   "name": "repeated breaks",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [
+     {
+      "id": "x",
+      "type": "pagebreak",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "y",
+      "type": "pagebreak",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     },
+     {
+      "id": "z",
+      "type": "hr",
+      "children": [
+       {
+        "text": ""
+       }
+      ]
+     }
+    ],
+    "publishing": {},
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [
+      {
+       "id": "x",
+       "type": "pagebreak",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      },
+      {
+       "id": "z",
+       "type": "hr",
+       "children": [
+        {
+         "text": ""
+        }
+       ]
+      }
+     ],
+     "publishing": {},
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-spacing-collapsed",
+      "severity": "info",
+      "message": "Removed 1 repeated blank paragraph or break block; the theme sets spacing."
+     }
+    ]
+   }
+  },
+  {
+   "name": "clamp font",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {
+     "fontSize": 11
+    },
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [],
+    "publishing": {
+     "fontSize": 30,
+     "lineSpacing": 0.5
+    },
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [],
+     "publishing": {
+      "fontSize": 14,
+      "lineSpacing": 1
+     },
+     "variables": []
+    },
+    "diagnostics": [
+     {
+      "code": "design-publishing-clamped",
+      "severity": "warning",
+      "message": "Clamped fontSize 30 → 14, lineSpacing 0.5 → 1 (body 9–14 pt, line spacing 1–2)."
+     }
+    ]
+   }
+  },
+  {
+   "name": "clamp unchanged",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {
+     "fontSize": 30
+    },
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [],
+    "publishing": {
+     "fontSize": 30
+    },
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [],
+     "publishing": {
+      "fontSize": 30
+     },
+     "variables": []
+    },
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "publishing ok",
+   "before": {
+    "title": "T",
+    "content": [],
+    "publishing": {},
+    "variables": []
+   },
+   "after": {
+    "title": "T",
+    "content": [],
+    "publishing": {
+     "fontSize": 12,
+     "margin": "wide"
+    },
+    "variables": []
+   },
+   "result": {
+    "state": {
+     "title": "T",
+     "content": [],
+     "publishing": {
+      "fontSize": 12,
+      "margin": "wide"
+     },
+     "variables": []
+    },
+    "diagnostics": []
+   }
+  }
+ ],
+ "lint": [
+  {
+   "name": "empty heading",
+   "content": [
+    {
+     "id": "h",
+     "type": "h1",
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    },
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-empty-heading",
+     "severity": "warning",
+     "message": "Empty heading. Give it text or remove it.",
+     "path": [
+      "h"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "heading skip",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "A"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "h3",
+     "children": [
+      {
+       "text": "B"
+      }
+     ]
+    },
+    {
+     "id": "q",
+     "type": "p",
+     "children": [
+      {
+       "text": "y"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-heading-skip",
+     "severity": "warning",
+     "message": "h3 follows h1; use h2 so the outline stays even.",
+     "path": [
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "long heading",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-heading-long",
+     "severity": "warning",
+     "message": "Heading is 101 characters; keep headings under 100 and move detail into a paragraph.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "manual numbering",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "1 Introduction"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "h2",
+     "children": [
+      {
+       "text": "2.1 Method"
+      }
+     ]
+    },
+    {
+     "id": "q",
+     "type": "p",
+     "children": [
+      {
+       "text": "y"
+      }
+     ]
+    }
+   ],
+   "publishing": {
+    "headingNumbering": "1"
+   },
+   "issues": [
+    {
+     "code": "design-manual-numbering",
+     "severity": "warning",
+     "message": "Heading starts with a hand-typed number but heading numbering is on; remove the number.",
+     "path": [
+      "a"
+     ]
+    },
+    {
+     "code": "design-manual-numbering",
+     "severity": "warning",
+     "message": "Heading starts with a hand-typed number but heading numbering is on; remove the number.",
+     "path": [
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "numbering off",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "1 Introduction"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": []
+  },
+  {
+   "name": "emoji",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Launch 🚀"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-heading-emoji",
+     "severity": "info",
+     "message": "Emoji in a heading; polished documents leave them out.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty section",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "A"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "h1",
+     "children": [
+      {
+       "text": "B"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "x"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-empty-section",
+     "severity": "warning",
+     "message": "Heading has no content under it.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "toc heading",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Contents"
+      }
+     ]
+    },
+    {
+     "id": "toc",
+     "type": "toc",
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-toc-heading",
+     "severity": "warning",
+     "message": "The table of contents prints its own title, so this heading shows twice and is listed (and numbered) in the contents; remove it.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "column heading skip",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "A"
+      }
+     ]
+    },
+    {
+     "id": "cg",
+     "type": "column_group",
+     "children": [
+      {
+       "id": "col",
+       "type": "column",
+       "children": [
+        {
+         "id": "deep",
+         "type": "h3",
+         "children": [
+          {
+           "text": "Deep"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-heading-skip",
+     "severity": "warning",
+     "message": "A column holds an h3 under an h1, so it is numbered as if a level were missing; use h2, or bold text for a column label.",
+     "path": [
+      "cg"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "blank run",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    },
+    {
+     "id": "c",
+     "type": "p",
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-blank-run",
+     "severity": "warning",
+     "message": "Several blank paragraphs in a row; remove them, the theme sets spacing.",
+     "path": [
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "wall of text",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-wall-of-text",
+     "severity": "warning",
+     "message": "Paragraph is 1501 characters; split it, or use a list or table.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "all caps",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "THIS PARAGRAPH IS WRITTEN ENTIRELY IN CAPITAL LETTERS TO SHOUT"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-all-caps",
+     "severity": "warning",
+     "message": "Paragraph is all capitals; use normal case, and a heading or callout for emphasis.",
+     "path": [
+      "a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bold paragraph",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "Everything here is bold and long enough to matter for the lint rule ok.",
+       "bold": true
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": []
+  },
+  {
+   "name": "literal html",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "see <span>x</span>"
+      }
+     ]
+    },
+    {
+     "id": "b",
+     "type": "p",
+     "children": [
+      {
+       "text": "::: {.callout}"
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-literal-markup",
+     "severity": "error",
+     "message": "Text contains literal HTML or ::: markup, which prints as-is. Use Underleaf Markdown blocks and the theme instead.",
+     "path": [
+      "a"
+     ]
+    },
+    {
+     "code": "design-literal-markup",
+     "severity": "error",
+     "message": "Text contains literal HTML or ::: markup, which prints as-is. Use Underleaf Markdown blocks and the theme instead.",
+     "path": [
+      "b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "code leaf html",
+   "content": [
+    {
+     "id": "a",
+     "type": "p",
+     "children": [
+      {
+       "text": "<div>",
+       "code": true
+      }
+     ]
+    },
+    {
+     "id": "cb",
+     "type": "code_block",
+     "children": [
+      {
+       "type": "code_line",
+       "children": [
+        {
+         "text": "<div>"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": []
+  },
+  {
+   "name": "callout stack",
+   "content": [
+    {
+     "id": "c1",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "callout",
+     "children": [
+      {
+       "id": "y",
+       "type": "p",
+       "children": [
+        {
+         "text": "b"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-callout-stack",
+     "severity": "warning",
+     "message": "Callouts back to back; merge them or turn some into paragraphs.",
+     "path": [
+      "c2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "callout overuse",
+   "content": [
+    {
+     "id": "c0",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x0",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c1",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x1",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x2",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x3",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x4",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "callout",
+     "children": [
+      {
+       "id": "x5",
+       "type": "p",
+       "children": [
+        {
+         "text": "a"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-callout-stack",
+     "severity": "warning",
+     "message": "Callouts back to back; merge them or turn some into paragraphs.",
+     "path": [
+      "c1"
+     ]
+    },
+    {
+     "code": "design-callout-overuse",
+     "severity": "warning",
+     "message": "6 of 6 blocks are callouts; keep callouts for the few things readers must not miss."
+    }
+   ]
+  },
+  {
+   "name": "pie overload",
+   "content": [
+    {
+     "id": "c",
+     "type": "barchart",
+     "chartType": "pie",
+     "labels": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5",
+      "l6",
+      "l7"
+     ],
+     "datasets": [
+      {
+       "data": []
+      }
+     ],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-chart-overload",
+     "severity": "warning",
+     "message": "Pie with 8 slices; keep 7 or fewer (group the rest as \"Other\") or use a bar chart.",
+     "path": [
+      "c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "series overload",
+   "content": [
+    {
+     "id": "c",
+     "type": "barchart",
+     "labels": [],
+     "datasets": [
+      {
+       "data": []
+      },
+      {
+       "data": []
+      },
+      {
+       "data": []
+      },
+      {
+       "data": []
+      },
+      {
+       "data": []
+      },
+      {
+       "data": []
+      },
+      {
+       "data": []
+      }
+     ],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-chart-overload",
+     "severity": "warning",
+     "message": "Chart has 7 series; keep 6 or fewer, or split it.",
+     "path": [
+      "c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bar categories",
+   "content": [
+    {
+     "id": "c",
+     "type": "barchart",
+     "labels": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5",
+      "l6",
+      "l7",
+      "l8",
+      "l9",
+      "l10",
+      "l11",
+      "l12",
+      "l13",
+      "l14",
+      "l15",
+      "l16",
+      "l17",
+      "l18",
+      "l19",
+      "l20",
+      "l21",
+      "l22",
+      "l23",
+      "l24",
+      "l25",
+      "l26",
+      "l27",
+      "l28",
+      "l29"
+     ],
+     "datasets": [],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-chart-overload",
+     "severity": "warning",
+     "message": "Bar chart has 30 categories; use a line chart or keep 24 or fewer.",
+     "path": [
+      "c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "wide table",
+   "content": [
+    {
+     "id": "t",
+     "type": "table",
+     "children": [
+      {
+       "type": "tr",
+       "children": [
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "td",
+         "children": [
+          {
+           "id": "z",
+           "type": "p",
+           "children": [
+            {
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-table-wide",
+     "severity": "warning",
+     "message": "Table has 9 columns and won't fit the page; keep 8 or fewer or split it.",
+     "path": [
+      "t"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "drawing colors",
+   "content": [
+    {
+     "id": "d",
+     "type": "drawing",
+     "strokes": [],
+     "shapes": [
+      {
+       "kind": "line",
+       "color": "#111"
+      },
+      {
+       "kind": "line",
+       "color": "#222"
+      },
+      {
+       "kind": "line",
+       "color": "#333",
+       "fill": "#444"
+      },
+      {
+       "kind": "line",
+       "fill": "#555"
+      }
+     ],
+     "children": [
+      {
+       "text": ""
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": [
+    {
+     "code": "design-drawing-colors",
+     "severity": "warning",
+     "message": "Drawing uses 5 colors; 4 or fewer reads cleaner.",
+     "path": [
+      "d"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "clean",
+   "content": [
+    {
+     "id": "a",
+     "type": "h1",
+     "children": [
+      {
+       "text": "Title"
+      }
+     ]
+    },
+    {
+     "id": "p",
+     "type": "p",
+     "children": [
+      {
+       "text": "Fine text."
+      }
+     ]
+    }
+   ],
+   "publishing": {},
+   "issues": []
+  }
+ ]
+}

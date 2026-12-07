@@ -1,6 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
-
-vi.mock("./html-fonts", () => ({ htmlFontCss: vi.fn(async () => "@font-face{font-family:Test}") }))
+import { describe, expect, it } from "vitest"
 
 import { createExportJob } from "./export-job"
 
@@ -16,13 +14,11 @@ function readBlob(blob: Blob): Promise<string> {
 describe("createExportJob", () => {
   it.each([
     ["markdown", "md", "text/markdown"],
-    ["html", "html", "text/html;charset=utf-8"],
   ] as const)("creates a standalone %s download", async (format, extension, mimeType) => {
     const result = await createExportJob({
       format,
       title: "Quarterly Notes",
       markdownText: "markdown",
-      htmlText: "<p>html</p>",
     })
 
     expect(result.filename).toBe(`Quarterly_Notes.${extension}`)

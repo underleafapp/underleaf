@@ -16,7 +16,7 @@ import remarkEmoji from 'remark-emoji';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Plugin } from 'unified';
-import { editorMarkdownRules } from '@/editor/markdown-rules';
+import { editorMarkdownRules } from '@underleaf/document-export/markdown-rules';
 import { isNodeRecord } from '@/editor/document/node-utils';
 
 interface MarkdownExpressionNode {

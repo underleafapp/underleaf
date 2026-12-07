@@ -24,7 +24,7 @@ export interface DocumentActions {
   onDestroy(): void
 }
 
-function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
+export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
   if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
   // The preview is a miniature page, so its type is deliberately below the UI scale.
@@ -124,20 +124,33 @@ function TitleField({ document, actions, className }: { document: LocalDocument;
   )
 }
 
-function OpenArea({ actions, className, children }: { actions: DocumentActions; className?: string; children: ReactNode }) {
+/** A chooser (the launcher) selects on a click and opens on a double click; elsewhere a click opens. */
+export interface CardChooser {
+  selected: boolean
+  onSelect(): void
+}
+
+function OpenArea({ actions, chooser, className, children }: { actions: DocumentActions; chooser?: CardChooser | undefined; className?: string; children: ReactNode }) {
   return (
-    <button type="button" className={cn("cursor-default text-left", actions.loading && "opacity-60", actions.trashView && "pointer-events-none", className)} onClick={() => { if (!actions.trashView) actions.onOpen() }} disabled={actions.busy}>
+    <button
+      type="button"
+      aria-pressed={chooser ? chooser.selected : undefined}
+      className={cn("cursor-default text-left", actions.loading && "opacity-60", actions.trashView && !chooser && "pointer-events-none", className)}
+      onClick={() => { if (chooser) chooser.onSelect(); else if (!actions.trashView) actions.onOpen() }}
+      onDoubleClick={() => { if (chooser && !actions.trashView) actions.onOpen() }}
+      disabled={actions.busy}
+    >
       {children}
     </button>
   )
 }
 
 /** A page-shaped card: a preview of the first blocks, then the title and when it was edited. */
-export function DocumentCard({ document, actions }: { document: LocalDocument; actions: DocumentActions }) {
+export function DocumentCard({ document, actions, compact = false, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; chooser?: CardChooser }) {
   return (
     <li className="group relative flex min-w-0 flex-col">
-      <OpenArea actions={actions} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-        <span className="relative block h-[168px] overflow-hidden rounded-xl border border-line bg-fill-hover px-5 pt-5 transition-colors group-hover:border-line-strong dark:bg-black/35">
+      <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+        <span className={cn("relative block overflow-hidden rounded-xl border border-line bg-fill-hover transition-colors group-hover:border-line-strong dark:bg-black/35", compact ? "h-[124px] px-3.5 pt-3.5" : "h-[168px] px-5 pt-5", chooser?.selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
           <span className="block h-full overflow-hidden rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-sm dark:bg-foreground/[0.14] dark:shadow-md transition-transform duration-200 group-hover:-translate-y-1">
             <Preview path={document.path} modifiedAt={document.modifiedAt} />
           </span>

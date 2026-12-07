@@ -16,7 +16,7 @@ export function editorScrollSelector(editorUid: string): string {
   return `[${UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE}="${editorUid}"]`
 }
 
-const FIGURE_TYPES = new Set<string>([KEYS.img, 'mermaid', 'drawing', 'barchart', 'plot', KEYS.toc, 'bibliography'])
+const FIGURE_TYPES = new Set<string>([KEYS.img, 'mermaid', 'drawing', 'barchart', 'plot', 'terminal', KEYS.toc, 'bibliography'])
 
 function isSelectableBlock(element: TElement): boolean {
   // These nodes are structural/internals. Selecting them creates an invalid

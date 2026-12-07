@@ -1,0 +1,9 @@
+{
+  "name": "typst-wysiwyg-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0"
+  }
+}

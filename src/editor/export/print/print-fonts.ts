@@ -23,13 +23,6 @@ function fontFamiliesIn(value: unknown, families: Set<string>): void {
   }
 }
 
-/** `@font-face` rules pointing at the bundled files, for the families the document uses. */
-export function printFontCss(value: unknown, publishing?: Partial<PublishingSettings>, origin = typeof location === "undefined" ? "" : location.origin): string {
-  // Absolute URLs: Paged.js resolves stylesheet URLs against the frame's about:srcdoc address.
-  const rules = [`@import url("${origin}/fonts/katex/katex.min.css");`, ...documentFontFaces(value, publishing, origin)]
-  return rules.join("\n")
-}
-
 /** The `@font-face` rules alone. The editor's page view uses them too, so the sheet is set in the same files as the PDF. */
 export function documentFontFaces(value: unknown, publishing?: Partial<PublishingSettings>, origin = typeof location === "undefined" ? "" : location.origin): string[] {
   const families = new Set([...themeFontFamilies(publishing), "JetBrains Mono"])
