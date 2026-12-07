@@ -49,7 +49,7 @@ const mcpName = process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-
 await new Promise<void>((resolve, reject) => {
   const child = Bun.spawn([cargo, "build", "--release", "-p", "underleaf-app", "-p", "underleaf-mcp", "--features", "underleaf-app/custom-protocol"], {
     cwd: root,
-    env: { ...process.env, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
+    env: { ...process.env, UNDERLEAF_VERSION: version, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
     stdout: "inherit",
     stderr: "inherit",
   })
