@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowCounterClockwiseIcon, ArrowUpIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowUpIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
 import { LOCAL_AGENT_NAMES, LOCAL_AGENT_PROMPT_MAX, LOCAL_AGENT_SELECTION_MAX, type LocalAgentInfo, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
@@ -14,11 +14,13 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
+import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
 import { AgentSetup, AgentWelcome, DOCUMENT_IDEAS, markIntroSeen } from './agent-welcome';
 import { Reply, Request } from './agent-turn';
 import { listLocalAgents } from './local-agent-client';
 import { useLocalAgentStore, type QueuedMessage } from './local-agent-store';
+import { currentChat } from './local-agent-store';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -64,7 +66,9 @@ function useSelectionPreview(): string | undefined {
  */
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
-  const { agent, models, efforts, turns, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue } = useLocalAgentStore();
+  const { agent, models, efforts, turns, chats, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue, openSession, openChat, deleteChat } = useLocalAgentStore();
+  const state = useLocalAgentStore();
+  const openChatRow = currentChat(state);
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
@@ -82,6 +86,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => { void openSession(liveSessionId); }, [liveSessionId, openSession]);
   useEffect(() => { if (focusRequest > 0) composerRef.current?.focus(); }, [focusRequest]);
   useEffect(() => { setIncludeSelection(true); }, [selectionPreview]);
 
@@ -191,9 +196,10 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
             {!noneInstalled && (
               <AgentPicker agent={agent} model={models[agent]} effort={efforts[agent]} agents={agents} running={running} onAgentChange={setAgent} onModelChange={setModel} onEffortChange={setEffort} />
             )}
+            <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
             {turns.length > 0 && !running && (
-              <InputGroupButton size="icon-sm" className="ml-auto text-muted-foreground hover:text-foreground" aria-label="New conversation" title="New conversation" onClick={reset}>
-                <ArrowCounterClockwiseIcon className="size-3.5" />
+              <InputGroupButton size="icon-sm" className={'text-muted-foreground hover:text-foreground'} aria-label="New chat" title="New chat" onClick={reset}>
+                <NotePencilIcon className="size-3.5" />
               </InputGroupButton>
             )}
             {running && !draft.trim() ? (
@@ -203,7 +209,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
                 <StopIcon className="size-3.5" weight="fill" />
               </InputGroupButton>
             ) : (
-              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && 'ml-auto')} aria-label={running ? 'Add to the queue' : 'Send'} title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'} disabled={!draft.trim() || !available}>
+              <InputGroupButton type="submit" variant="default" size="icon-sm" className={cn('transition-transform active:scale-90 enabled:hover:-translate-y-px', turns.length === 0 && chats.length === 0 && 'ml-auto')} aria-label={running ? 'Add to the queue' : 'Send'} title={running ? 'Add to the queue (Enter)' : 'Send (Enter)'} disabled={!draft.trim() || !available}>
                 <ArrowUpIcon className="size-3.5" />
               </InputGroupButton>
             )}

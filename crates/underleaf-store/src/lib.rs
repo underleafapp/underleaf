@@ -3,6 +3,7 @@
 //! (`objects/<sha256>.json` plus `log.jsonl`). The formats are the same, so
 //! history written by the TypeScript engine reads here and the other way round.
 
+pub mod chats;
 pub mod history;
 pub mod io;
 pub mod library;
