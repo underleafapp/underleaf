@@ -444,4 +444,30 @@ mod map_tests {
         assert!(map.blocks[3].lines.is_empty());
         assert!(map.blocks[3].bottom > map.blocks[3].top);
     }
+
+    /// A numbered heading is one line: its number sits on the title's line, never on a line of its own,
+    /// at every level, in every numbering pattern and with every heading decoration.
+    #[test]
+    fn a_heading_number_stays_on_the_title_line() {
+        for pattern in ["1", "1.1", "1.1.1", "I", "I.1", "a", "a.1"] {
+            for style in ["plain", "rule", "bar"] {
+                let heading = |id: &str, level: u8, text: &str| json!({"id": id, "type": format!("h{level}"), "children": [{"text": text}]});
+                let document = json!({
+                    "title": "T", "variables": [],
+                    "publishing": {"headingNumbering": pattern, "style": {"headingStyle": style, "headingColor": "accent"}},
+                    "content": [
+                        heading("a", 1, "Asymptotic Complexity & Recurrences"),
+                        heading("b", 2, "Sub heading"),
+                        heading("c", 3, "Third level"),
+                        {"id": "p", "type": "p", "children": [{"text": "Body."}]},
+                    ],
+                });
+                let map = page_map(&layout(&document, &Resources::default(), &fonts()).unwrap());
+                for block in map.blocks.iter().filter(|b| b.id != "p") {
+                    assert_eq!(block.lines.len(), 1, "{pattern} {style} {}: {:?}", block.id, block.lines);
+                    assert_eq!(block.lines[0].start, 0, "{pattern} {style} {}", block.id);
+                }
+            }
+        }
+    }
 }

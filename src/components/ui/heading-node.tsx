@@ -31,9 +31,11 @@ export function HeadingElement({
 }: PlateElementProps & VariantProps<typeof headingVariants>) {
   const publishing = useDocumentStore((state) => state.publishing);
   // The number the PDF prints; selecting a string re-renders only when it changes.
+  // The PDF numbers only as many levels as the pattern has parts ("1" numbers h1 alone, "1.1" h1 and h2).
+  const depth = publishing.headingNumbering ? publishing.headingNumbering.split('.').length : 0;
   const number = useEditorSelector(
-    (current) => publishing.headingNumbering ? numberingFor(current.children, publishing).headingNumbers.get(props.element) : undefined,
-    [publishing, props.element],
+    (current) => Number(variant!.slice(1)) <= depth ? numberingFor(current.children, publishing).headingNumbers.get(props.element) : undefined,
+    [publishing, props.element, depth, variant],
   );
   return (
     <PlateElement

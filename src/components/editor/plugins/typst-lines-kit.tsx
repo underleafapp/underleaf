@@ -37,6 +37,36 @@ function rangeOf(block: TElement, blockPath: number[], start: number, end: numbe
   return { anchor, focus: { path: last.path, offset: last.offset + 1 } };
 }
 
+type Point = { path: number[]; offset: number };
+type Range = { anchor: Point; focus: Point };
+
+/**
+ * The decorations for a block's engine lines. A line after the first only
+ * breaks where the text moves on: one that starts at or before the line above
+ * (the engine reports a heading's number as its own line, say) would force a
+ * break before the first character, leaving the number alone above the title.
+ */
+export function engineLineRanges(block: TElement, path: number[], lines: readonly { start: number; hyphen: boolean }[]): Array<Range & { ulLine?: number; ulBreak?: true; ulHyphen?: true }> {
+  const length = NodeApi.string(block).length;
+  const ranges: Array<Range & { ulLine?: number; ulBreak?: true; ulHyphen?: true }> = [];
+  lines.forEach((line, index) => {
+    const end = lines[index + 1]?.start ?? length;
+    if (end <= line.start) return;
+    const whole = rangeOf(block, path, line.start, end);
+    // Lines are numbered from 1 so the first is still truthy as a leaf property.
+    if (whole) ranges.push({ ...whole, ulLine: index + 1 });
+    if (index > 0 && line.start > lines[index - 1]!.start) {
+      const first = rangeOf(block, path, line.start, line.start + 1);
+      if (first) ranges.push({ ...first, ulBreak: true });
+    }
+    if (line.hyphen && index + 1 < lines.length) {
+      const last = rangeOf(block, path, end - 1, end);
+      if (last) ranges.push({ ...last, ulHyphen: true });
+    }
+  });
+  return ranges;
+}
+
 export const TypstLinesPlugin = createPlatePlugin({
   key: 'typstLines',
   decorate: ({ editor, entry: [node, path] }) => {
@@ -45,24 +75,7 @@ export const TypstLinesPlugin = createPlatePlugin({
     if (typeof block.type !== 'string' || !TEXT_BLOCKS.has(block.type)) return undefined;
     const engine = freshBlock(engineLayoutStore(editor).getState(), block);
     if (!engine || engine.lines.length < 2) return undefined;
-    const length = NodeApi.string(block).length;
-    const ranges: DecoratedRange[] = [];
-    engine.lines.forEach((line, index) => {
-      const end = engine.lines[index + 1]?.start ?? length;
-      if (end <= line.start) return;
-      const whole = rangeOf(block, path, line.start, end);
-      // Lines are numbered from 1 so the first is still truthy as a leaf property.
-      if (whole) ranges.push({ ...whole, ulLine: index + 1 } as DecoratedRange);
-      if (index > 0) {
-        const first = rangeOf(block, path, line.start, line.start + 1);
-        if (first) ranges.push({ ...first, ulBreak: true } as DecoratedRange);
-      }
-      if (line.hyphen && index + 1 < engine.lines.length) {
-        const last = rangeOf(block, path, end - 1, end);
-        if (last) ranges.push({ ...last, ulHyphen: true } as DecoratedRange);
-      }
-    });
-    return ranges;
+    return engineLineRanges(block, path, engine.lines) as DecoratedRange[];
   },
 });
 
