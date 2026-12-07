@@ -234,6 +234,11 @@ fn set_resolved(comment: &mut Comment, resolved: bool, author: &Author, now: &st
     comment.resolved_by = resolved.then(|| author.clone());
 }
 
+/// Now, as the ISO time comments carry.
+pub fn now_iso() -> String {
+    time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+}
+
 /// The page's view of the file: plain JSON.
 pub fn to_json(file: &CommentFile) -> Value {
     serde_json::to_value(file).unwrap_or_else(|_| json!({ "version": 1, "comments": [] }))
