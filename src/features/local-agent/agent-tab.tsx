@@ -56,6 +56,9 @@ function useSelectionPreview(): string | undefined {
   return textPreview;
 }
 
+/** The last list of agents, so reopening the tab shows it at once while the list is asked for again. */
+let lastAgents: LocalAgentInfo[] | undefined;
+
 /**
  * Ask Claude or Codex, installed on this computer, to work on the open
  * file. The agent edits through Underleaf's own tools, so its changes land on
@@ -65,7 +68,7 @@ function useSelectionPreview(): string | undefined {
 export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   const editor = useEditorRef();
   const { agent, models, efforts, turns, queue, queuePaused, running, focusRequest, setAgent, setModel, setEffort, send, stop, reset, editQueued, removeQueued, resumeQueue } = useLocalAgentStore();
-  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
+  const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>(lastAgents);
   const [enabled, setEnabled] = useState(true);
   const [draft, setDraft] = useState('');
   const [includeSelection, setIncludeSelection] = useState(true);
@@ -76,7 +79,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     listLocalAgents(controller.signal).then(
-      (result) => { setEnabled(result.enabled); setAgents(result.agents); },
+      (result) => { setEnabled(result.enabled); lastAgents = result.agents; setAgents(result.agents); },
       () => { if (!controller.signal.aborted) { setEnabled(false); setAgents([]); } },
     );
     return () => controller.abort();
@@ -136,7 +139,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {noneInstalled
               ? <AgentSetup />
-              : agents && <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
+              : <AgentWelcome hasSelection={Boolean(selectionPreview)} onPick={pickIdea} />}
           </div>
         ) : (
           <MessageScrollerProvider autoScroll>

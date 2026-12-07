@@ -79,14 +79,20 @@ impl Host {
         agent_models(agent, &self.models_env)
     }
 
+    /// Every agent, each checked on its own thread: asking one if it is signed in can take seconds.
     pub fn list(&self) -> Vec<AgentInfo> {
-        Agent::ALL
-            .iter()
-            .map(|&agent| {
-                let available = self.resolve(agent).is_some();
-                AgentInfo { id: agent.id(), name: agent.name(), available, signed_in: if available { self.signed_in(agent) } else { None }, models: self.models(agent) }
-            })
-            .collect()
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = Agent::ALL
+                .iter()
+                .map(|&agent| {
+                    scope.spawn(move || {
+                        let available = self.resolve(agent).is_some();
+                        AgentInfo { id: agent.id(), name: agent.name(), available, signed_in: if available { self.signed_in(agent) } else { None }, models: self.models(agent) }
+                    })
+                })
+                .collect();
+            workers.into_iter().filter_map(|w| w.join().ok()).collect()
+        })
     }
 
     /// Whether an installed agent is signed in, asked of the agent itself and remembered briefly.
