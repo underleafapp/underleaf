@@ -69,9 +69,11 @@ export function readLineBottoms(inner: HTMLElement, zoom: number, height: number
     .filter((rect) => rect.width > 0 && rect.height > 0)
     .map((rect) => ({ top: (rect.top - blockTop) / zoom, bottom: (rect.bottom - blockTop) / zoom }))
     .sort((a, b) => a.top - b.top)
-  if (rects.length === 0) return undefined
+  // A gap opened at an engine line break (applyLineGaps) shows as its leaf's box, as tall as the gap: not a line.
+  const lineRects = applied.length > 0 && inner.dataset.pvGapLines ? rects.filter((rect) => !applied.some((split) => Math.abs(rect.bottom - rect.top - split.size) < 0.75)) : rects
+  if (lineRects.length === 0) return undefined
   const lines: Array<{ top: number; bottom: number }> = []
-  for (const rect of rects) {
+  for (const rect of lineRects) {
     const last = lines[lines.length - 1]
     const overlap = last ? Math.min(last.bottom, rect.bottom) - Math.max(last.top, rect.top) : 0
     if (last && overlap > 0.5 * Math.min(last.bottom - last.top, rect.bottom - rect.top)) {
@@ -200,4 +202,46 @@ export function splitShape(splits: readonly BlockSplit[]): { height: number; sha
     shift += split.size
   }
   return { height: bottom, shape: `polygon(${points.join(", ")})` }
+}
+
+/**
+ * The gaps of a paragraph whose lines the engine broke (typst-lines-kit.tsx),
+ * opened at its own line breaks: each split's offset is the bottom of one of
+ * the screen's lines, and the line after it starts with a break leaf.
+ * Undefined when the screen's lines and the engine's breaks disagree.
+ */
+export function engineLineGaps(inner: HTMLElement, lines: readonly number[] | undefined, splits: readonly BlockSplit[]): Array<{ line: string; size: number }> | undefined {
+  if (!lines || splits.length === 0) return undefined
+  const breaks = Array.from(inner.querySelectorAll<HTMLElement>(".ul-line-break[data-ul-break]"))
+  if (breaks.length === 0 || breaks.length + 1 !== lines.length) return undefined
+  const gaps: Array<{ line: string; size: number }> = []
+  for (const split of splits) {
+    const index = lines.findIndex((bottom) => Math.abs(bottom - split.offset) < 0.5)
+    const leaf = index >= 0 ? breaks[index] : undefined
+    const line = leaf?.dataset.ulBreak
+    if (!line) return undefined
+    gaps.push({ line, size: split.size })
+  }
+  return gaps
+}
+
+/** Open each gap above its line (`--pv-gap-line-N`, read by the line's break leaf). */
+export function applyLineGaps(inner: HTMLElement, gaps: ReadonlyArray<{ line: string; size: number }>): void {
+  clearLineGaps(inner)
+  for (const gap of gaps) {
+    inner.style.setProperty(`--pv-gap-line-${gap.line}`, `${gap.size}px`)
+    inner.style.setProperty(`--pv-break-line-${gap.line}`, "block")
+  }
+  inner.dataset.pvGapLines = gaps.map((gap) => gap.line).join(" ")
+}
+
+/** Remove the gaps opened at line breaks. */
+export function clearLineGaps(inner: HTMLElement): void {
+  const lines = inner.dataset.pvGapLines
+  if (lines === undefined) return
+  for (const line of lines.split(" ").filter(Boolean)) {
+    inner.style.removeProperty(`--pv-gap-line-${line}`)
+    inner.style.removeProperty(`--pv-break-line-${line}`)
+  }
+  delete inner.dataset.pvGapLines
 }

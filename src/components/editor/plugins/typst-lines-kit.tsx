@@ -1,5 +1,6 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import { NodeApi, type DecoratedRange, type TElement, type TText } from 'platejs';
 import { createPlatePlugin, PlateLeaf, type PlateLeafProps } from 'platejs/react';
 import { engineLayoutStore, freshBlock } from '@/features/typst/typst-layout';
@@ -91,8 +92,21 @@ function LineLeaf(props: PlateLeafProps) {
   return <PlateLeaf {...props} attributes={{ ...props.attributes, 'data-ul-line': line } as typeof props.attributes} style={{ wordSpacing: `var(--ul-ws-${line}, 0px)` }} />;
 }
 
+/**
+ * A line that starts after a page break opens the gap above itself: the page
+ * view sets `--pv-gap-line-N` (and `--pv-break-line-N: block`) on the block
+ * for line N, and the break's `::before` becomes a block that tall (sheet-css.ts).
+ */
 function BreakLeaf(props: PlateLeafProps) {
-  return <PlateLeaf {...props} className="ul-line-break" />;
+  const line = props.leaf.ulLine as number;
+  return (
+    <PlateLeaf
+      {...props}
+      className="ul-line-break"
+      attributes={{ ...props.attributes, 'data-ul-break': line } as typeof props.attributes}
+      style={{ '--pv-line-gap': `var(--pv-gap-line-${line}, auto)`, '--pv-line-break': `var(--pv-break-line-${line}, inline)` } as CSSProperties}
+    />
+  );
 }
 
 function HyphenLeaf(props: PlateLeafProps) {
