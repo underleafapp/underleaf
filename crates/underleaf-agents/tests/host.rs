@@ -89,7 +89,7 @@ fn a_completion_returns_the_agents_answer() {
     script(dir.path(), "claude", r#"cat >/dev/null; echo '{"type":"result","result":"Hello"}'"#);
     assert_eq!(host(dir.path()).complete(Some(Agent::Claude), "Say hi", &Cancel::new()).unwrap(), "Hello");
     let none = tempfile::tempdir().unwrap();
-    assert!(host(none.path()).complete(None, "Say hi", &Cancel::new()).unwrap_err().starts_with("AI needs Claude, Codex or Antigravity"));
+    assert!(host(none.path()).complete(None, "Say hi", &Cancel::new()).unwrap_err().starts_with("AI needs Claude, Codex, Antigravity or OpenCode"));
 }
 
 #[test]
@@ -138,4 +138,57 @@ for line in sys.stdin:
     assert!(events.contains(&AgentEvent::ToolResult { id: "c1".into(), ok: true, error: None }), "{events:?}");
     assert!(events.contains(&AgentEvent::Text { text: "Done.".into() }), "{events:?}");
     assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
+}
+
+const OPENCODE_PY: &str = r#"import json, sys
+def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+opts = lambda model, effort: [
+    {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model, "options": [
+        {"value": "anthropic/claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}, {"value": "openai/gpt-6.1-sol", "name": "GPT 6.1 Sol"}]},
+    {"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": effort, "options": [
+        {"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]}]
+model, effort = "openai/gpt-6.1-sol", "low"
+for line in sys.stdin:
+    m = json.loads(line)
+    method, i = m.get("method"), m.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False}}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": i, "result": {"sessionId": "oc-1", "configOptions": opts(model, effort)}})
+    elif method == "session/set_config_option":
+        p = m["params"]
+        open(sys.argv[0] + ".set", "a").write(p["configId"] + "=" + p["value"] + "\n")
+        if p["configId"] == "model": model = p["value"]
+        else: effort = p["value"]
+        send({"jsonrpc": "2.0", "id": i, "result": {"configOptions": opts(model, effort)}})
+    elif method == "session/prompt":
+        send({"jsonrpc": "2.0", "id": i, "result": {"stopReason": "end_turn"}})
+        break
+"#;
+
+#[test]
+fn opencode_lists_its_models_and_runs_with_the_pick() {
+    if std::process::Command::new("python3").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("opencode.py"), OPENCODE_PY).unwrap();
+    script(dir.path(), "opencode", r#"exec python3 "$0.py" "$@""#);
+    let host = host(dir.path());
+    let info = host.list().into_iter().find(|a| a.id == "opencode").unwrap();
+    assert!(info.available);
+    assert_eq!(info.signed_in, None);
+    let ids: Vec<_> = info.models.iter().map(|m| m.choice.id.as_str()).collect();
+    assert_eq!(ids, ["default", "anthropic/claude-sonnet-5-5", "openai/gpt-6.1-sol"]);
+    assert_eq!(info.models[1].choice.group.as_deref(), Some("anthropic"));
+    assert_eq!(info.models[1].efforts.as_ref().unwrap().iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["default", "low", "high"]);
+
+    let mut events = Vec::new();
+    let mut run = request(Agent::OpenCode, &dir.path().join("a.underleaf"));
+    run.model = Some("anthropic/claude-sonnet-5-5".into());
+    run.effort = Some("high".into());
+    host.run(run, &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
+    let set = std::fs::read_to_string(dir.path().join("opencode.py.set")).unwrap();
+    assert_eq!(set, "model=anthropic/claude-sonnet-5-5\neffort=high\n");
 }
