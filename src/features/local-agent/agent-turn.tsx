@@ -21,6 +21,7 @@ import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Message, MessageContent } from '@/components/ui/message';
 import { cn } from '@/lib/utils';
+import { TurnReviewRow } from './turn-review';
 import { AgentMarkdown } from './agent-markdown';
 import { agentStepKind, agentStepLabel, type AgentStepKind } from './agent-step-label';
 import type { AgentStep, AgentTurn } from './local-agent-store';
@@ -91,6 +92,8 @@ export function Reply({ turn }: { turn: AgentTurn }) {
           </Bubble>
         )}
         {(turn.status === 'done' || turn.status === 'cancelled') && <TurnFooter turn={turn} />}
+        {turn.changes && turn.review && <TurnReviewRow turn={turn} />}
+        {!turn.changes && turn.reviewNote && <p className="text-2xs text-ink-faint">{turn.reviewNote}</p>}
       </MessageContent>
     </Message>
   );
