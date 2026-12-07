@@ -53,8 +53,8 @@ export function ProgressiveFade({ edge = 'top', size, className }: { edge?: Edge
       })}
       <div
         data-desk-fade
-        className="absolute inset-0"
-        style={{ backgroundImage: `linear-gradient(${DIRECTION[edge]}, var(--color-desk) ${solid}px, transparent 100%)` }}
+        className="desk-fade absolute inset-0"
+        style={{ '--desk-fade-image': `linear-gradient(${DIRECTION[edge]}, var(--color-desk) ${solid}px, transparent 100%)` } as React.CSSProperties}
       />
     </div>
   );
