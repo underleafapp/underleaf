@@ -1,9 +1,9 @@
-//! A document's comments. They live beside the file as `.<name>.comments.json`, travel with it
-//! (rename, duplicate, delete) and are packed into `.uleaf` as `comments.json`. Anchors point at
-//! a block and a character range (see `comment_anchor`), so a comment follows its words through
-//! edits made anywhere. The page and the MCP server both change the file through
-//! `update_comments`, which holds the file's lock and applies the change to what is on disk, so
-//! neither overwrites the other.
+//! A document's comments. A comment is a note on one block: a prompt for the agent, or a reminder
+//! for the writer ("tighten this", "cite a source"). There is no collaboration, so there are no
+//! authors, replies or threads: a comment is open until it is done. They live beside the file as
+//! `.<name>.comments.json`, travel with it (rename, duplicate, delete) and are packed into `.uleaf`
+//! as `comments.json`. The page and the MCP server both change the file through `update_comments`,
+//! which applies the change to what is on disk under the file's lock, so neither overwrites the other.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,47 +11,23 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::comment_anchor::Anchor;
 use crate::io::{publish_under_lock, read_bounded, FileLock, WriteOptions};
 use crate::{Result, StoreError};
 
-pub const MAX_COMMENTS_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_COMMENTS_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_COMMENTS: usize = 500;
-pub const MAX_REPLIES: usize = 200;
-pub const MAX_BODY_CHARS: usize = 10_000;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Author {
-    pub name: String,
-    /// `person` or `agent`.
-    pub kind: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Reply {
-    pub id: String,
-    pub author: Author,
-    pub body: String,
-    pub created_at: String,
-}
+pub const MAX_BODY_CHARS: usize = 5_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Comment {
     pub id: String,
-    pub anchor: Anchor,
-    pub author: Author,
+    /// The block (an element id) the comment is about.
+    pub block_id: String,
     pub body: String,
     pub created_at: String,
     #[serde(default)]
-    pub resolved: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resolved_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resolved_by: Option<Author>,
-    #[serde(default)]
-    pub replies: Vec<Reply>,
+    pub done: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,21 +58,13 @@ pub fn read_comments(file: &Path) -> CommentFile {
     read_bounded(&comments_file(file), MAX_COMMENTS_BYTES).ok().and_then(|b| parse(&b)).unwrap_or_default()
 }
 
-fn encode(comments: &CommentFile) -> Result<Vec<u8>> {
-    let bytes = serde_json::to_vec(comments).map_err(|e| StoreError::InvalidInput(e.to_string()))?;
-    if bytes.len() as u64 > MAX_COMMENTS_BYTES {
-        return Err(StoreError::InvalidInput("The comments are too large.".into()));
-    }
-    Ok(bytes)
-}
-
 fn write_locked(file: &Path, comments: &CommentFile) -> Result<()> {
     let target = comments_file(file);
     if comments.comments.is_empty() {
         let _ = fs::remove_file(&target);
         return Ok(());
     }
-    publish_under_lock(&target, &encode(comments)?, &WriteOptions { overwrite: true, ..Default::default() })?;
+    publish_under_lock(&target, &pack_bytes(comments)?, &WriteOptions { overwrite: true, ..Default::default() })?;
     Ok(())
 }
 
@@ -127,7 +95,11 @@ pub fn parse_packed(bytes: &[u8]) -> Option<CommentFile> {
 }
 
 pub fn pack_bytes(comments: &CommentFile) -> Result<Vec<u8>> {
-    encode(comments)
+    let bytes = serde_json::to_vec(comments).map_err(|e| StoreError::InvalidInput(e.to_string()))?;
+    if bytes.len() as u64 > MAX_COMMENTS_BYTES {
+        return Err(StoreError::InvalidInput("The comments are too large.".into()));
+    }
+    Ok(bytes)
 }
 
 pub fn remove_comments(file: &Path) {
@@ -138,106 +110,56 @@ fn invalid<T>(message: &str) -> Result<T> {
     Err(StoreError::InvalidInput(message.into()))
 }
 
-fn clean_body(value: Option<&Value>, required: bool) -> Result<String> {
-    let body = value.and_then(Value::as_str).unwrap_or_default().trim().to_string();
-    if body.is_empty() && required {
-        return invalid("A comment needs some text.");
-    }
-    if body.chars().count() > MAX_BODY_CHARS {
-        return invalid("That comment is too long.");
-    }
-    Ok(body)
-}
-
-fn find_mut<'a>(file: &'a mut CommentFile, id: &str) -> Result<&'a mut Comment> {
-    file.comments.iter_mut().find(|c| c.id == id).ok_or_else(|| StoreError::InvalidInput(format!("There is no comment {id}.")))
-}
-
-fn author_of(op: &Value, fallback: &Author) -> Author {
-    match op.get("author") {
-        Some(a) => serde_json::from_value(a.clone()).unwrap_or_else(|_| fallback.clone()),
-        None => fallback.clone(),
-    }
-}
-
-/// One change to the comments, as the page and the MCP server send it:
-/// `add {id?, anchor, body}`, `reply {commentId, body?, resolve?}`, `resolve {commentId}`,
-/// `reopen {commentId}`, `edit {commentId, body}`, `delete {commentId}`, `anchors {updates: [{commentId, anchor}]}`.
-/// `now` is an ISO time and `actor` who is acting (an `author` in the change wins).
-/// Returns the id of the comment the change touched.
-pub fn apply_change(file: &mut CommentFile, op: &Value, actor: &Author, now: &str) -> Result<Option<String>> {
+/// One change, as the page and the MCP server send it: `add {id?, blockId, body}`,
+/// `edit {commentId, body}`, `done {commentId}`, `reopen {commentId}`, `delete {commentId}`.
+/// `now` is an ISO time. Returns the id of the comment the change touched.
+pub fn apply_change(file: &mut CommentFile, op: &Value, now: &str) -> Result<String> {
     let kind = op.get("op").and_then(Value::as_str).unwrap_or_default();
-    let comment_id = op.get("commentId").and_then(Value::as_str).unwrap_or_default().to_string();
-    match kind {
-        "add" => {
-            if file.comments.len() >= MAX_COMMENTS {
-                return invalid("This document has too many comments.");
-            }
-            let anchor: Anchor = serde_json::from_value(op.get("anchor").cloned().unwrap_or(Value::Null)).map_err(|_| StoreError::InvalidInput("The comment has no place in the document.".into()))?;
-            let id = op.get("id").and_then(Value::as_str).filter(|i| !i.is_empty() && i.len() <= 64).map(String::from).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-            if file.comments.iter().any(|c| c.id == id) {
-                return invalid("A comment with that id exists.");
-            }
-            file.comments.push(Comment { id: id.clone(), anchor, author: author_of(op, actor), body: clean_body(op.get("body"), true)?, created_at: now.into(), resolved: false, resolved_at: None, resolved_by: None, replies: vec![] });
-            Ok(Some(id))
+    let text = |key: &str| op.get(key).and_then(Value::as_str).unwrap_or_default();
+    let body = || -> Result<String> {
+        let body = text("body").trim().to_string();
+        if body.is_empty() {
+            return invalid("A comment needs some text.");
         }
-        "reply" => {
-            let comment = find_mut(file, &comment_id)?;
-            let resolve = op.get("resolve").and_then(Value::as_bool).unwrap_or(false);
-            let body = clean_body(op.get("body"), !resolve)?;
-            let author = author_of(op, actor);
-            if !body.is_empty() {
-                if comment.replies.len() >= MAX_REPLIES {
-                    return invalid("This thread has too many replies.");
-                }
-                comment.replies.push(Reply { id: uuid::Uuid::new_v4().to_string(), author: author.clone(), body, created_at: now.into() });
-            }
-            if resolve {
-                set_resolved(comment, true, &author, now);
-            }
-            Ok(Some(comment_id))
+        if body.chars().count() > MAX_BODY_CHARS {
+            return invalid("That comment is too long.");
         }
-        "resolve" | "reopen" => {
-            let comment = find_mut(file, &comment_id)?;
-            set_resolved(comment, kind == "resolve", &author_of(op, actor), now);
-            Ok(Some(comment_id))
+        Ok(body)
+    };
+    if kind == "add" {
+        if file.comments.len() >= MAX_COMMENTS {
+            return invalid("This document has too many comments.");
         }
-        "edit" => {
-            let comment = find_mut(file, &comment_id)?;
-            comment.body = clean_body(op.get("body"), true)?;
-            Ok(Some(comment_id))
+        let block_id = text("blockId");
+        if block_id.is_empty() {
+            return invalid("A comment belongs to a block.");
         }
-        "delete" => {
-            let before = file.comments.len();
-            file.comments.retain(|c| c.id != comment_id);
-            if file.comments.len() == before {
-                return invalid("There is no such comment.");
-            }
-            Ok(None)
+        let id = Some(text("id")).filter(|i| !i.is_empty() && i.len() <= 64).map(String::from).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        if file.comments.iter().any(|c| c.id == id) {
+            return invalid("A comment with that id exists.");
         }
-        "anchors" => {
-            for update in op.get("updates").and_then(Value::as_array).into_iter().flatten() {
-                let id = update.get("commentId").and_then(Value::as_str).unwrap_or_default();
-                if let (Some(comment), Ok(anchor)) = (file.comments.iter_mut().find(|c| c.id == id), serde_json::from_value::<Anchor>(update.get("anchor").cloned().unwrap_or(Value::Null))) {
-                    comment.anchor = anchor;
-                }
-            }
-            Ok(None)
-        }
-        _ => invalid("Unknown comment change."),
+        file.comments.push(Comment { id: id.clone(), block_id: block_id.into(), body: body()?, created_at: now.into(), done: false });
+        return Ok(id);
     }
+    let id = text("commentId").to_string();
+    if kind == "delete" {
+        let before = file.comments.len();
+        file.comments.retain(|c| c.id != id);
+        return if file.comments.len() == before { invalid("There is no such comment.") } else { Ok(id) };
+    }
+    let Some(comment) = file.comments.iter_mut().find(|c| c.id == id) else { return invalid("There is no such comment.") };
+    match kind {
+        "edit" => comment.body = body()?,
+        "done" => comment.done = true,
+        "reopen" => comment.done = false,
+        _ => return invalid("Unknown comment change."),
+    }
+    Ok(id)
 }
 
-fn set_resolved(comment: &mut Comment, resolved: bool, author: &Author, now: &str) {
-    comment.resolved = resolved;
-    comment.resolved_at = resolved.then(|| now.to_string());
-    comment.resolved_by = resolved.then(|| author.clone());
-}
-
-/// Now, as the ISO time comments carry.
+/// Now, as the ISO time comments carry (milliseconds, as the page's dates have them).
 pub fn now_iso() -> String {
     let now = time::OffsetDateTime::now_utc();
-    // Milliseconds, as the page's dates have them.
     let now = now.replace_nanosecond(now.nanosecond() / 1_000_000 * 1_000_000).unwrap_or(now);
     now.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
 }
@@ -247,45 +169,61 @@ pub fn to_json(file: &CommentFile) -> Value {
     serde_json::to_value(file).unwrap_or_else(|_| json!({ "version": 1, "comments": [] }))
 }
 
+/// The text of the element with this id (what the comment is about), or `None` when it is gone.
+pub fn block_text(content: &[Value], id: &str) -> Option<String> {
+    fn text(node: &Value, out: &mut String) {
+        if let Some(t) = node.get("text").and_then(Value::as_str) {
+            out.push_str(t);
+        }
+        for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
+            text(child, out);
+        }
+    }
+    fn find<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
+        nodes.iter().find_map(|n| if n.get("id").and_then(Value::as_str) == Some(id) { Some(n) } else { n.get("children").and_then(Value::as_array).and_then(|c| find(c, id)) })
+    }
+    let mut out = String::new();
+    text(find(content, id)?, &mut out);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn person() -> Author {
-        Author { name: "Ayush".into(), kind: "person".into() }
-    }
-
     fn add(body: &str) -> Value {
-        json!({ "op": "add", "anchor": { "blockId": "a", "start": 0, "end": 3, "quote": "The" }, "body": body })
+        json!({ "op": "add", "blockId": "a", "body": body })
     }
 
     #[test]
-    fn threads_resolve_reopen_and_persist() {
+    fn a_comment_is_added_done_reopened_and_deleted() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("A.underleaf");
         assert!(read_comments(&file).comments.is_empty());
-        let (id, _) = update_comments(&file, |c| apply_change(c, &add("Tighten this"), &person(), "t1")).unwrap();
-        let id = id.unwrap();
-        let agent = json!({ "name": "Agent", "kind": "agent" });
-        let reply = json!({ "op": "reply", "commentId": id, "body": "Done", "resolve": true, "author": agent });
-        let (_, after) = update_comments(&file, |c| apply_change(c, &reply, &person(), "t2")).unwrap();
-        let thread = &after.comments[0];
-        assert!(thread.resolved && thread.resolved_by.as_ref().unwrap().kind == "agent");
-        assert_eq!(thread.replies.len(), 1);
-        assert_eq!(read_comments(&file), after);
-        update_comments(&file, |c| apply_change(c, &json!({ "op": "reopen", "commentId": id }), &person(), "t3")).unwrap();
-        assert!(!read_comments(&file).comments[0].resolved);
-        update_comments(&file, |c| apply_change(c, &json!({ "op": "delete", "commentId": id }), &person(), "t4")).unwrap();
+        let (id, _) = update_comments(&file, |c| apply_change(c, &add("Tighten this"), "t1")).unwrap();
+        assert_eq!(read_comments(&file).comments[0].block_id, "a");
+        update_comments(&file, |c| apply_change(c, &json!({ "op": "done", "commentId": id }), "t2")).unwrap();
+        assert!(read_comments(&file).comments[0].done);
+        update_comments(&file, |c| apply_change(c, &json!({ "op": "reopen", "commentId": id }), "t3")).unwrap();
+        assert!(!read_comments(&file).comments[0].done);
+        update_comments(&file, |c| apply_change(c, &json!({ "op": "delete", "commentId": id }), "t4")).unwrap();
         assert!(!comments_file(&file).exists());
     }
 
     #[test]
     fn refuses_empty_unknown_and_oversized() {
         let mut file = CommentFile::default();
-        assert!(apply_change(&mut file, &add("  "), &person(), "t").is_err());
-        assert!(apply_change(&mut file, &json!({ "op": "resolve", "commentId": "x" }), &person(), "t").is_err());
-        assert!(apply_change(&mut file, &add(&"x".repeat(MAX_BODY_CHARS + 1)), &person(), "t").is_err());
-        assert!(apply_change(&mut file, &json!({ "op": "nope" }), &person(), "t").is_err());
+        assert!(apply_change(&mut file, &add("  "), "t").is_err());
+        assert!(apply_change(&mut file, &json!({ "op": "done", "commentId": "x" }), "t").is_err());
+        assert!(apply_change(&mut file, &add(&"x".repeat(MAX_BODY_CHARS + 1)), "t").is_err());
+        assert!(apply_change(&mut file, &json!({ "op": "add", "body": "x" }), "t").is_err());
         assert!(parse_packed(b"{\"version\":1,\"comments\":[]}").is_none());
+    }
+
+    #[test]
+    fn reads_the_text_under_a_block() {
+        let content = vec![json!({"id": "a", "type": "p", "children": [{"text": "Hello "}, {"text": "there", "bold": true}]})];
+        assert_eq!(block_text(&content, "a").as_deref(), Some("Hello there"));
+        assert_eq!(block_text(&content, "gone"), None);
     }
 }

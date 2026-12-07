@@ -93,13 +93,12 @@ impl Editor {
 
     /// Applies the page's comment changes (see `comments::apply_change`) to what is on disk and returns the result.
     pub fn change_comments(&self, path: &str, changes: &[Value]) -> Result<Value, AgentError> {
-        use underleaf_store::comments::{apply_change, now_iso, update_comments, Author};
+        use underleaf_store::comments::{apply_change, now_iso, update_comments};
         let file = self.repository().resolve(path, false)?;
-        let actor = Author { name: "You".into(), kind: "person".into() };
         let now = now_iso();
         let (_, comments) = update_comments(&file, |comments| {
             for change in changes {
-                apply_change(comments, change, &actor, &now)?;
+                apply_change(comments, change, &now)?;
             }
             Ok(())
         })
