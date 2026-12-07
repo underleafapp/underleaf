@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-typst-layout-delta"
+description = "Enables the typst_layout_delta command without any pre-configured scope."
+commands.allow = ["typst_layout_delta"]
+
+[[permission]]
+identifier = "deny-typst-layout-delta"
+description = "Denies the typst_layout_delta command without any pre-configured scope."
+commands.deny = ["typst_layout_delta"]

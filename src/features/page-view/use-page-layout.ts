@@ -5,7 +5,7 @@ import { blockKind } from "./block-kind"
 import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
 import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
 import type { SheetGeometry } from "./sheet-css"
-import { applyWordSpacing, resetWordSpacing } from "./word-spacing"
+import { collectWordSpacing, commitWordSpacing, resetWordSpacing, type WordSpacingWrite } from "./word-spacing"
 import { gapMask, maskCodeBox, unmaskCodeBox } from "./code-box-mask"
 
 /**
@@ -281,14 +281,26 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const ownMargins = new Map<string, number>()
       const prevOf = new Map<string, unknown>()
       const blocks: MeasuredBlock[] = []
+      const innerList: HTMLElement[] = outers.map((outer) => innerElement(outer))
+
+      // Batch word-spacing DOM reads across all blocks before writing CSS properties,
+      // eliminating N per-block forced synchronous layouts.
+      const spacingWrites: WordSpacingWrite[] = []
+      outers.forEach((outer, index) => {
+        const inner = innerList[index]!
+        const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
+        const write = collectWordSpacing(inner, zoom, nodes.get(id))
+        if (write) spacingWrites.push(write)
+      })
+      for (const write of spacingWrites) commitWordSpacing(write)
+
       let previousBottom = origin
       let previousId: string | undefined
       outers.forEach((outer, index) => {
-        const inner = innerElement(outer)
+        const inner = innerList[index]!
         const id = inner.dataset.blockId ?? outer.dataset.blockId ?? `#${index}`
         const kind = kinds.get(id) ?? "keep"
         const state = applied.get(outer)
-        applyWordSpacing(inner, zoom, nodes.get(id))
         const rect = inner.getBoundingClientRect()
         const top = rect.top / zoom
         const bottom = rect.bottom / zoom

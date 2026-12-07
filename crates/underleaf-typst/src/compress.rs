@@ -3,12 +3,17 @@
 //! writer, so images are where a PDF's weight is.
 
 use std::io::Cursor;
+use std::num::NonZeroU32;
 
 use base64::Engine as _;
+use fast_image_resize::images::Image;
+use fast_image_resize::{FilterType, IntoImageView, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::codecs::jpeg::JpegEncoder;
-use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat};
+use image::{DynamicImage, ImageBuffer, ImageFormat, Luma, LumaA, Rgb, Rgba};
+use rayon::prelude::*;
 use serde_json::Value;
+
+use crate::convert::Resources;
 
 /// How hard to compress: 0 keeps every image as it is.
 pub const LEVELS: u8 = 4;
@@ -24,13 +29,71 @@ pub fn compress_images(document: &mut Value, level: u8) {
         return;
     }
     let (max_edge, quality) = PLANS[level];
+    let mut urls: Vec<(usize, String)> = Vec::new();
+    let mut index = 0usize;
     walk(document, &mut |node| {
         let is_image = node.get("type").and_then(Value::as_str) == Some("img");
-        let Some(url) = node.get("url").and_then(Value::as_str).filter(|_| is_image) else { return };
-        if let Some(smaller) = shrink(url, max_edge, quality) {
+        if is_image && let Some(url) = node.get("url").and_then(Value::as_str) {
+            if is_compressible_data_url(url) {
+                urls.push((index, url.to_string()));
+            }
+        }
+        index += 1;
+    });
+    if urls.is_empty() {
+        return;
+    }
+    let updates: Vec<(usize, Option<String>)> = urls
+        .into_par_iter()
+        .map(|(idx, url)| (idx, shrink(&url, max_edge, quality)))
+        .collect();
+    let mut by_idx = updates.into_iter().filter_map(|(i, u)| u.map(|u| (i, u))).peekable();
+    if by_idx.peek().is_none() {
+        return;
+    }
+    let mut cur = 0usize;
+    walk(document, &mut |node| {
+        if let Some((target_idx, _)) = by_idx.peek() && *target_idx == cur {
+            let (_, smaller) = by_idx.next().unwrap();
             node["url"] = Value::String(smaller);
         }
+        cur += 1;
     });
+}
+
+/// Compresses raw image bytes inside `Resources` in parallel without Base64 round-trips.
+pub fn compress_resources(resources: &mut Resources, level: u8) {
+    let level = usize::from(level.min(LEVELS - 1));
+    if level == 0 || resources.images.is_empty() {
+        return;
+    }
+    let (max_edge, quality) = PLANS[level];
+    let entries: Vec<(String, typst::foundations::Bytes)> = resources
+        .images
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let updated: Vec<(String, Vec<u8>)> = entries
+        .into_par_iter()
+        .filter_map(|(k, bytes)| {
+            let raw = bytes.as_slice();
+            if !(raw.starts_with(b"\x89PNG") || raw.starts_with(&[0xff, 0xd8])) {
+                return None;
+            }
+            let (_, smaller) = shrink_bytes(raw, max_edge, quality)?;
+            Some((k, smaller))
+        })
+        .collect();
+    for (k, bytes) in updated {
+        resources.add_image(k, bytes);
+    }
+}
+
+fn is_compressible_data_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("data:") else { return false };
+    let Some((meta, _)) = rest.split_once(',') else { return false };
+    meta.ends_with(";base64")
+        && (meta.starts_with("image/png") || meta.starts_with("image/jpeg") || meta.starts_with("image/jpg"))
 }
 
 fn walk(value: &mut Value, visit: &mut impl FnMut(&mut Value)) {
@@ -56,16 +119,50 @@ fn visit_node(map: &mut serde_json::Map<String, Value>, visit: &mut impl FnMut(&
     }
 }
 
-fn shrink(url: &str, max_edge: u32, quality: u8) -> Option<String> {
-    let rest = url.strip_prefix("data:")?;
-    let (meta, payload) = rest.split_once(',')?;
-    if !meta.ends_with(";base64") || !(meta.starts_with("image/png") || meta.starts_with("image/jpeg") || meta.starts_with("image/jpg")) {
-        return None;
+fn scaled_dimensions(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
+    if w.max(h) <= max_edge || w == 0 || h == 0 {
+        return (w, h);
     }
-    let original = base64::engine::general_purpose::STANDARD.decode(payload.trim()).ok()?;
-    let decoded = image::load_from_memory(&original).ok()?;
+    if w >= h {
+        let nh = ((u64::from(h) * u64::from(max_edge) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
+        (max_edge, nh)
+    } else {
+        let nw = ((u64::from(w) * u64::from(max_edge) + u64::from(h) / 2) / u64::from(h)).max(1) as u32;
+        (nw, max_edge)
+    }
+}
+
+/// SIMD-accelerated resize using `fast_image_resize`, falling back to `image` for exotic pixel formats.
+pub fn simd_resize(decoded: DynamicImage, nw: u32, nh: u32) -> DynamicImage {
+    let Some(pixel_type) = decoded.pixel_type() else {
+        return decoded.resize_exact(nw, nh, image::imageops::FilterType::CatmullRom);
+    };
+    let (Some(dw), Some(dh)) = (NonZeroU32::new(nw), NonZeroU32::new(nh)) else {
+        return decoded;
+    };
+    let mut dst = Image::new(dw.get(), dh.get(), pixel_type);
+    let mut resizer = Resizer::new();
+    let opts = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom));
+    if resizer.resize(&decoded, &mut dst, &opts).is_err() {
+        return decoded.resize_exact(nw, nh, image::imageops::FilterType::CatmullRom);
+    }
+    let buf = dst.into_vec();
+    match pixel_type {
+        PixelType::U8 => ImageBuffer::<Luma<u8>, Vec<u8>>::from_raw(nw, nh, buf).map(DynamicImage::ImageLuma8),
+        PixelType::U8x2 => ImageBuffer::<LumaA<u8>, Vec<u8>>::from_raw(nw, nh, buf).map(DynamicImage::ImageLumaA8),
+        PixelType::U8x3 => ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(nw, nh, buf).map(DynamicImage::ImageRgb8),
+        PixelType::U8x4 => ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(nw, nh, buf).map(DynamicImage::ImageRgba8),
+        _ => None,
+    }
+    .unwrap_or_else(|| decoded.resize_exact(nw, nh, image::imageops::FilterType::CatmullRom))
+}
+
+/// Resizes and compresses PNG or JPEG image bytes when the output is smaller than `original`.
+pub fn shrink_bytes(original: &[u8], max_edge: u32, quality: u8) -> Option<(&'static str, Vec<u8>)> {
+    let decoded = image::load_from_memory(original).ok()?;
     let (w, h) = (decoded.width(), decoded.height());
-    let scaled = if w.max(h) > max_edge { decoded.resize(max_edge, max_edge, FilterType::CatmullRom) } else { decoded };
+    let (nw, nh) = scaled_dimensions(w, h, max_edge);
+    let scaled = if nw != w || nh != h { simd_resize(decoded, nw, nh) } else { decoded };
     let mut out = Cursor::new(Vec::new());
     let (mime, bytes) = if scaled.color().has_alpha() {
         // A transparent image stays a PNG; it only shrinks by being scaled.
@@ -82,6 +179,17 @@ fn shrink(url: &str, max_edge: u32, quality: u8) -> Option<String> {
     if bytes.len() >= original.len() {
         return None;
     }
+    Some((mime, bytes))
+}
+
+fn shrink(url: &str, max_edge: u32, quality: u8) -> Option<String> {
+    let rest = url.strip_prefix("data:")?;
+    let (meta, payload) = rest.split_once(',')?;
+    if !meta.ends_with(";base64") || !(meta.starts_with("image/png") || meta.starts_with("image/jpeg") || meta.starts_with("image/jpg")) {
+        return None;
+    }
+    let original = base64::engine::general_purpose::STANDARD.decode(payload.trim()).ok()?;
+    let (mime, bytes) = shrink_bytes(&original, max_edge, quality)?;
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 

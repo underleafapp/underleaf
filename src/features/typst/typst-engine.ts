@@ -3,6 +3,10 @@ import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { chartFigures } from "@underleaf/document-export/typst-figures"
 import { isTransientEditorNode, stripTransientEditorNodes } from "@/editor/document/document-persistence-utils"
 import { resolvePlateMedia } from "@/editor/export/media/media"
+import { resolveImageFile } from "@/editor/export/media/media-fetch"
+import { useDocumentStore } from "@/editor/document/store"
+import { desktopPaths } from "@/features/desktop-editor/desktop-session"
+import { DeltaTracker } from "@/features/desktop-editor/document-delta"
 import { desktopApp } from "@/lib/desktop-app"
 import type { EngineAssets, PageMap } from "./protocol"
 
@@ -126,7 +130,8 @@ export class TypstEngine {
   /** Calls into the app run one after another, in the order they were made. */
   private chain: Promise<unknown> = Promise.resolve()
   private layoutRunning = false
-  private layoutWaiting: { seq: number; document: string } | undefined
+  private layoutWaiting: { seq: number; document?: string; raw?: EngineDocument } | undefined
+  private readonly deltaTracker = new DeltaTracker()
 
   constructor() {
     if (!desktopApp()?.typst) this.failed = "The layout engine is part of the Underleaf app."
@@ -156,19 +161,80 @@ export class TypstEngine {
     if (!this.layoutRunning) void this.drainLayouts()
   }
 
+  private requestDeltaLayout(seq: number, raw: EngineDocument) {
+    this.layoutWaiting = { seq, raw }
+    if (!this.layoutRunning) void this.drainLayouts()
+  }
+
+  private desktopDocumentPath(): string | undefined {
+    const id = useDocumentStore.getState().id
+    return id ? desktopPaths.get(id) : undefined
+  }
+
+  private async syncTransientImages(nodes: unknown[]) {
+    const entries: Array<{ url: string; rec: Record<string, unknown> }> = []
+    const stack: unknown[] = [...nodes]
+    while (stack.length > 0) {
+      const node = stack.pop()
+      if (!node || typeof node !== "object") continue
+      const rec = node as Record<string, unknown>
+      if (rec.type === "img") {
+        const url = typeof rec.url === "string" ? rec.url : typeof rec.imageUrl === "string" ? rec.imageUrl : ""
+        if ((url.startsWith("blob:") || url.startsWith("/api/")) && !this.sentImages.has(url)) {
+          entries.push({ url, rec })
+        }
+      }
+      if (Array.isArray(rec.children)) stack.push(...rec.children)
+    }
+    if (entries.length === 0) return
+    await Promise.all(entries.map(async ({ url, rec }) => {
+      try {
+        const file = await resolveImageFile(rec)
+        if (!file) return
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        this.sentImages.add(url)
+        await this.queue(() => this.native().setImage(url, bytes))
+      } catch {
+        // Missing transient image falls back to placeholder in Typst.
+      }
+    }))
+  }
+
+  private async runDeltaLayout(doc: EngineDocument): Promise<string> {
+    const native = this.native()
+    const documentPath = this.desktopDocumentPath()
+    const { delta, changedNodes } = this.deltaTracker.compute(doc, { documentPath })
+    await this.syncTransientImages(changedNodes)
+    try {
+      return await this.queue(() => native.layoutDelta!(delta))
+    } catch (error) {
+      if (!String(error).includes("RESET_REQUIRED")) {
+        this.deltaTracker.invalidate()
+        throw error
+      }
+      this.deltaTracker.invalidate()
+      const full = this.deltaTracker.compute(doc, { documentPath, forceReset: true })
+      await this.syncTransientImages(full.changedNodes)
+      return await this.queue(() => native.layoutDelta!(full.delta))
+    }
+  }
+
   private async drainLayouts() {
     this.layoutRunning = true
     try {
       while (this.layoutWaiting) {
-        const { seq, document } = this.layoutWaiting
+        const next = this.layoutWaiting
         this.layoutWaiting = undefined
         const started = performance.now()
         try {
           // Behind any asset calls already made, so a layout never runs ahead of its images.
-          const map = JSON.parse(await this.queue(() => this.native().layout(document))) as PageMap
+          const rawJson = next.raw !== undefined
+            ? await this.runDeltaLayout(next.raw)
+            : await this.queue(() => this.native().layout(next.document!))
+          const map = JSON.parse(rawJson) as PageMap
           // The engine leaves `lines` out of a block that has none (anything but text).
           for (const block of map.blocks) block.lines ??= []
-          for (const listener of this.listeners) listener({ seq, map, ms: performance.now() - started })
+          for (const listener of this.listeners) listener({ seq: next.seq, map, ms: performance.now() - started })
         } catch (error) {
           console.error("Typst layout failed:", error)
         }
@@ -258,8 +324,12 @@ export class TypstEngine {
   layout(document: EngineDocument): number {
     if (this.failed) return this.seq
     this.latest = document
-    this.syncAssets(document)
     this.seq += 1
+    if (typeof desktopApp()?.typst?.layoutDelta === "function") {
+      this.requestDeltaLayout(this.seq, document)
+      return this.seq
+    }
+    this.syncAssets(document)
     this.requestLayout(this.seq, engineDocumentJson(document))
     return this.seq
   }
@@ -280,18 +350,29 @@ export class TypstEngine {
     return engineDocumentJson(document)
   }
 
+  private async serializeForNativeRender(document: EngineDocument): Promise<{ json: string; documentPath?: string }> {
+    const native = desktopApp()?.typst
+    const documentPath = this.desktopDocumentPath()
+    if (native && typeof native.layoutDelta === "function") {
+      const clean = stripTransientEditorNodes(document.content)
+      await this.syncTransientImages(clean as unknown[])
+      return { json: engineDocumentJson(document), documentPath }
+    }
+    return { json: await this.complete(document) }
+  }
+
   async pdf(document: EngineDocument): Promise<{ bytes: Uint8Array; pageCount: number }> {
-    const json = await this.complete(document)
+    const { json, documentPath } = await this.serializeForNativeRender(document)
     return this.queue(async () => {
-      const bytes = new Uint8Array(await this.native().pdf(json))
+      const bytes = new Uint8Array(await this.native().pdf(json, documentPath))
       return { bytes, pageCount: await this.native().pageCount() }
     })
   }
 
   async pagePng(document: EngineDocument, page: number, ppi: number): Promise<{ bytes: Uint8Array; pageCount: number }> {
-    const json = await this.complete(document)
+    const { json, documentPath } = await this.serializeForNativeRender(document)
     return this.queue(async () => {
-      const bytes = new Uint8Array(await this.native().png(json, page, ppi))
+      const bytes = new Uint8Array(await this.native().png(json, page, ppi, documentPath))
       return { bytes, pageCount: await this.native().pageCount() }
     })
   }

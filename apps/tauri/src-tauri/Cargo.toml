@@ -34,5 +34,12 @@ notify = "8"
 underleaf-editor = { path = "../../../crates/underleaf-editor" }
 uuid = { version = "1", features = ["v4"] }
 underleaf-agents = { path = "../../../crates/underleaf-agents" }
+underleaf-document = { path = "../../../crates/underleaf-document" }
+underleaf-markdown = { path = "../../../crates/underleaf-markdown" }
+underleaf-render = { path = "../../../crates/underleaf-render" }
 underleaf-store = { path = "../../../crates/underleaf-store" }
 underleaf-service = { path = "../../../crates/underleaf-service" }
+parking_lot = "0.12"
+rustc-hash = "2.1"
+rayon = "1.12"
+blake3 = "1.8"

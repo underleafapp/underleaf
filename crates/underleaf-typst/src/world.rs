@@ -2,8 +2,9 @@
 //! fonts, and in-memory files (images, the bibliography). Nothing is read from
 //! disk or the network while compiling.
 
-use std::collections::HashMap;
 use std::sync::Arc;
+
+use rustc_hash::FxHashMap;
 
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
@@ -71,7 +72,7 @@ pub struct DocumentWorld {
     library: LazyHash<Library>,
     fonts: Fonts,
     main: Source,
-    files: HashMap<FileId, Bytes>,
+    files: FxHashMap<FileId, Bytes>,
 }
 
 impl DocumentWorld {

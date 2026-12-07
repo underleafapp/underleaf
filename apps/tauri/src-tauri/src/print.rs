@@ -8,13 +8,28 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
+use rayon::prelude::*;
+use underleaf_render::{
+    figures::{self, FigureCache},
+    media::{self, MediaCache},
+};
 use underleaf_typst::{Fonts, Resources};
 
 static FONTS: OnceLock<Fonts> = OnceLock::new();
+static MEDIA_CACHE: OnceLock<MediaCache> = OnceLock::new();
+static FIGURE_CACHE: OnceLock<FigureCache> = OnceLock::new();
 
 /// The bundled fonts, parsed once (start warming them early).
 pub fn fonts() -> &'static Fonts {
     FONTS.get_or_init(Fonts::embedded)
+}
+
+pub fn media_cache() -> &'static MediaCache {
+    MEDIA_CACHE.get_or_init(MediaCache::default)
+}
+
+pub fn figure_cache() -> &'static FigureCache {
+    FIGURE_CACHE.get_or_init(FigureCache::default)
 }
 
 #[derive(Deserialize)]
@@ -29,6 +44,9 @@ pub struct PrintRequest {
     /// 0 keeps images as they are; higher shrinks them (underleaf_typst::compress).
     #[serde(default)]
     pub compression: u8,
+    /// Active `.underleaf` path so Rust resolves local media and figures without JS round-trips.
+    #[serde(default)]
+    pub document_path: Option<String>,
 }
 
 fn file_name(title: &str) -> String {
@@ -37,21 +55,62 @@ fn file_name(title: &str) -> String {
     format!("{}.pdf", if stem.is_empty() { "Untitled" } else { stem })
 }
 
-/// The PDF at one compression level.
-fn render(request: &PrintRequest, level: u8) -> Result<Vec<u8>, String> {
+/// Populates `Resources` once for an export: explicit JS figures first, then any local disk media
+/// and missing figures rendered in parallel in Rust.
+pub(crate) fn build_resources(
+    document: &serde_json::Value,
+    explicit_figures: &HashMap<String, String>,
+    document_path: Option<&str>,
+) -> Resources {
     let mut resources = Resources::default();
-    for (id, figure) in &request.figures {
+    for (id, figure) in explicit_figures {
         resources.add_figure(id.clone(), figure);
     }
+    let content = document.get("content").and_then(serde_json::Value::as_array);
+    if let (Some(doc_path), Some(blocks)) = (document_path, content) {
+        if let Some(dir) = std::path::Path::new(doc_path).parent() {
+            for (key, (bytes, hash)) in media::resolve_document_images_hashed(blocks, dir, media_cache()) {
+                resources.add_image_prehashed(key, bytes, hash);
+            }
+        }
+    }
+    if let Some(blocks) = content {
+        let empty = serde_json::Map::new();
+        let publishing = document
+            .get("publishing")
+            .and_then(serde_json::Value::as_object)
+            .unwrap_or(&empty);
+        for (id, (_, bytes, hash)) in figures::collect_cached_hashed(blocks, publishing, figure_cache()) {
+            if !resources.figures.contains_key(&id) {
+                resources.add_figure_prehashed(id, bytes, hash);
+            }
+        }
+    }
+    resources
+}
+
+fn render_with_resources(request: &PrintRequest, base_resources: &Resources, level: u8) -> Result<Vec<u8>, String> {
     let mut document = request.document.clone();
+    let mut resources = base_resources.clone();
     underleaf_typst::compress::compress_images(&mut document, level);
+    underleaf_typst::compress::compress_resources(&mut resources, level);
     let rendered = underleaf_typst::layout(&document, &resources, fonts())?;
     underleaf_typst::pdf(&rendered)
 }
 
-/// The size in bytes of the PDF at every compression level, lightest first.
+/// The PDF at one compression level.
+fn render(request: &PrintRequest, level: u8) -> Result<Vec<u8>, String> {
+    let base_resources = build_resources(&request.document, &request.figures, request.document_path.as_deref());
+    render_with_resources(request, &base_resources, level)
+}
+
+/// The size in bytes of the PDF at every compression level, lightest first, computed in parallel.
 pub fn pdf_sizes(request: &PrintRequest) -> Result<Vec<usize>, String> {
-    (0..underleaf_typst::compress::LEVELS).map(|level| render(request, level).map(|bytes| bytes.len())).collect()
+    let base_resources = build_resources(&request.document, &request.figures, request.document_path.as_deref());
+    (0..underleaf_typst::compress::LEVELS)
+        .into_par_iter()
+        .map(|level| render_with_resources(request, &base_resources, level).map(|bytes| bytes.len()))
+        .collect()
 }
 
 /// Lays the document out and asks where to save it. `Ok(false)` when the panel is cancelled.

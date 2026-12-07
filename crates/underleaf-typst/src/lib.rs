@@ -50,13 +50,16 @@ const MATH_RETRIES: usize = 4;
 /// Converts and lays out a document. A formula Typst cannot typeset prints as
 /// its LaTeX source (with a diagnostic) instead of failing the document.
 pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<Rendered, String> {
-    layout_in(None, document, resources, fonts)
+    layout_in(None, None, document, resources, fonts)
 }
 
 /// Lays out in `world` when given (a session's, so Typst reparses and relays
 /// out only what changed), else in a new one.
-fn layout_in(world: Option<DocumentWorld>, document: &Value, resources: &Resources, fonts: &Fonts) -> Result<Rendered, String> {
-    let converted = convert::convert(document, resources);
+fn layout_in(world: Option<DocumentWorld>, cache: Option<&mut convert::ConvertCache>, document: &Value, resources: &Resources, fonts: &Fonts) -> Result<Rendered, String> {
+    let converted = match cache {
+        Some(cache) => convert::convert_cached(document, resources, cache),
+        None => convert::convert(document, resources),
+    };
     let mut source = converted.source;
     let mut math = converted.math;
     let mut diagnostics = converted.diagnostics;
@@ -131,17 +134,18 @@ fn layout_in(world: Option<DocumentWorld>, document: &Value, resources: &Resourc
 pub struct Session {
     fonts: Fonts,
     pub resources: Resources,
+    cache: convert::ConvertCache,
     last: Option<Rendered>,
 }
 
 impl Session {
     pub fn new(fonts: Fonts) -> Self {
-        Session { fonts, resources: Resources::default(), last: None }
+        Session { fonts, resources: Resources::default(), cache: convert::ConvertCache::default(), last: None }
     }
 
     pub fn update(&mut self, document: &Value) -> Result<&Rendered, String> {
         let world = self.last.take().map(|rendered| rendered.world);
-        let rendered = layout_in(world, document, &self.resources, &self.fonts)?;
+        let rendered = layout_in(world, Some(&mut self.cache), document, &self.resources, &self.fonts)?;
         // Keep Typst's memo cache from growing without bound across edits.
         comemo::evict(10);
         Ok(self.last.insert(rendered))

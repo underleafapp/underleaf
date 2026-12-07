@@ -174,7 +174,8 @@ impl<'a> Converter<'a> {
                 for (i, s) in signers.iter().enumerate() {
                     let image = match field(s, "image").and_then(data_url) {
                         Some((bytes, ext)) => {
-                            let path = format!("/images/signature-{}-{i}.{ext}", self.files.len());
+                            let h = blake3::hash(&bytes).to_hex();
+                            let path = format!("/images/signature-{}-{i}.{ext}", &h[..16]);
                             self.files.push((path.clone(), typst::foundations::Bytes::new(bytes)));
                             format!("image({}, height: 3em, fit: \"contain\")", lit(&path))
                         }
