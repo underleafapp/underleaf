@@ -20,6 +20,8 @@ export interface EditTextOptions {
   onEmptyBackspace?: () => void
   /** Shown in place of the text while it is not being edited (typeset math); clicking it edits the text. */
   display?: ReactNode
+  /** The field holds a plain non-negative number; anything else typed is dropped when it is saved. */
+  numeric?: boolean
 }
 
 export interface EntryEditKit {
@@ -208,6 +210,40 @@ export function ResumePage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) 
 }
 
 // ---------------------------------------------------------------------------
+// Cover page: a page of its own, set like the PDF's cover (centered, minimal or
+// academic). It fills the page's text area (`--ul-content-h`, set by the page
+// view), so whatever follows starts on the next page.
+
+export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
+  const variant = str(entry.variant)
+  const centered = variant === "" || variant === "centered"
+  const title = str(entry.title).trim()
+  const text = (key: string, placeholder: string, style?: CSSProperties) => {
+    const value = str(entry[key]).trim()
+    if (!value && !kit.editing) return null
+    return <div data-empty-part={value ? undefined : ""} style={style}>{kit.text([key], value, { placeholder })}</div>
+  }
+  const logoControl = kit.image(["logo"], str(entry.logo) || undefined, { label: "logo", style: { display: "block", maxWidth: "60mm", maxHeight: "30mm", objectFit: "contain", margin: centered ? "0 auto 8mm" : "0 0 8mm" } })
+  return (
+    <div
+      data-entry-page="cover"
+      style={{ minHeight: "calc(var(--ul-content-h, 240mm) - 1px)", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: centered ? "center" : "stretch", textAlign: centered ? "center" : "left" }}
+    >
+      {logoControl ? <div style={{ display: "flex", justifyContent: centered ? "center" : "flex-start", width: "100%" }}>{logoControl}</div> : null}
+      <div style={{ fontFamily: "var(--ul-heading-font, inherit)", color: "var(--ul-heading, inherit)", fontSize: variant === "minimal" ? "3em" : "2.6em", fontWeight: "var(--ul-heading-weight, 700)" as CSSProperties["fontWeight"], lineHeight: 1.12 }}>
+        {kit.editing ? kit.text(["title"], title, { placeholder: "Untitled" }) : title || "Untitled"}
+      </div>
+      {text("subject", "Subject or subtitle", { fontSize: "1.15em", marginTop: "0.6em", opacity: 0.65 })}
+      <div style={{ width: centered ? "60%" : "40%", borderTop: "1pt solid var(--ul-ink, currentColor)", margin: "1.6em 0" }} />
+      {text("author", "Author", { fontSize: "1.1em" })}
+      {text("college", "University or organization", { fontSize: "1.2em", fontWeight: 600 })}
+      {text("registrationNumber", "Registration or ID number", { opacity: 0.65 })}
+      {text("date", "Date", { opacity: 0.65, marginTop: "auto", paddingTop: "3em" })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Invoice.
 
 export function parseAmount(value: string): number {
@@ -219,6 +255,12 @@ export function parseAmount(value: string): number {
 export function formatAmount(value: number, currency: string): string {
   const formatted = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(value))
   return `${value < 0 ? "-" : ""}${currency}${formatted}`
+}
+
+/** Keeps digits and the first decimal point of what was typed into a numeric field. */
+export function cleanNumberText(text: string): string {
+  const [whole = "", ...rest] = text.replace(/[^\d.]/g, "").split(".")
+  return rest.length ? `${whole}.${rest.join("")}` : whole
 }
 
 /** Subtotal, tax and total of an invoice's line items. */
@@ -307,7 +349,7 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
           <div style={{ ...between, padding: "0.2em 0.5em" }}><span style={muted}>Subtotal</span><span>{money(subtotal)}</span></div>
           {rate || kit.editing ? (
             <div data-empty-part={rate ? undefined : ""} style={{ ...between, padding: "0.2em 0.5em" }}>
-              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0" })}%)</span>
+              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0", numeric: true })}%)</span>
               <span>{money(tax)}</span>
             </div>
           ) : null}

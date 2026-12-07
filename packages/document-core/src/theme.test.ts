@@ -43,12 +43,10 @@ describe("themes", () => {
     expect(theme.heading).toBe(theme.ink)
   })
 
-  it("reads legacy fontFamily and accentColor as overrides", () => {
-    const theme = resolveTheme({ fontFamily: "Lora", accentColor: "#059669" })
-    expect(theme.bodyFamily).toBe("Lora")
-    expect(theme.headingFamily).toBe("Lora")
-    expect(theme.accent).toBe("#059669")
-    expect(theme.heading).toBe("#059669")
+  it("ignores fields that are not theme or style", () => {
+    const theme = resolveTheme({ fontFamily: "Lora", accentColor: "#059669" } as never)
+    expect(theme.bodyFamily).toBe(DEFAULT_FONT_FAMILY)
+    expect(theme.accent).toBe("#1d4ed8")
   })
 
   it("rejects unknown tokens, raw CSS and unreadable accents with fixable messages", () => {
@@ -56,9 +54,9 @@ describe("themes", () => {
     expect(styleIssues(undefined, { css: "body{color:red}" })[0].message).toMatch(/no raw CSS/)
     expect(styleIssues(undefined, { corners: "pill" })[0].message).toMatch(/square, soft, round/)
     expect(styleIssues(undefined, { bodyFont: "playfair-display" })[0].message).toMatch(/headingFont only/)
-    expect(styleIssues("midnight", { accent: "#1e3a8a" })[0].message).toMatch(/too faint.*lighter/)
+    expect(styleIssues(undefined, { surface: "midnight", accent: "#1e3a8a" })[0].message).toMatch(/too faint.*lighter/)
     expect(styleIssues(undefined, { accent: "#ffff00" })[0].message).toMatch(/darker/)
-    expect(styleIssues("midnight", { accent: "#7dd3fc", corners: "square" })).toEqual([])
+    expect(styleIssues(undefined, { surface: "midnight", accent: "#7dd3fc", corners: "square" })).toEqual([])
   })
 
   it("falls back to a readable accent when a surface switch would hide it", () => {
@@ -67,17 +65,17 @@ describe("themes", () => {
   })
 
   it("switching theme drops earlier overrides; style merges token by token", () => {
-    const start = { fontSize: 11, fontFamily: "Lora", accentColor: "#059669", style: { corners: "round" } }
-    expect(applyStylePatch(start, { theme: "midnight" })).toEqual({ fontSize: 11, theme: "midnight" })
-    const merged = applyStylePatch({ theme: "modern", style: { corners: "square" } }, { style: { spacing: "airy" } })
+    const start = { fontSize: 11, style: { corners: "round" } }
+    expect(applyStylePatch(start, { theme: "memo" })).toEqual({ fontSize: 11, theme: "memo" })
+    const merged = applyStylePatch({ theme: "memo", style: { corners: "square" } }, { style: { spacing: "airy" } })
     expect(merged.style).toEqual({ corners: "square", spacing: "airy" })
     const removed = applyStylePatch(merged, { style: { corners: null, spacing: "normal" } })
-    expect(removed.style).toBeUndefined() // spacing normal is modern's own value
-    expect(applyStylePatch({ theme: "modern" }, { theme: "classic" })).toEqual({})
+    expect(removed.style).toBeUndefined() // spacing normal is memo's own value
+    expect(applyStylePatch({ theme: "memo" }, { theme: "classic" })).toEqual({})
   })
 
   it("exposes CSS variables for print, editor and charts", () => {
-    const vars = themeCssVariables(resolveTheme({ theme: "nocturne" }))
+    const vars = themeCssVariables(resolveTheme({ theme: "editorial", style: { surface: "charcoal", accent: "#fbbf24" } }))
     for (const name of ["--ul-bg", "--ul-ink", "--ul-accent", "--ul-font", "--ul-heading-font", "--ul-radius", "--ul-chart-1", "--ul-chart-6", "--ul-h1"]) {
       expect(vars[name], name).toBeTruthy()
     }
@@ -88,10 +86,10 @@ describe("themes", () => {
     expect(PUBLISHING_SCHEMA.safeParse({ theme: "editorial", style: { corners: "round" } }).success).toBe(true)
     expect(PUBLISHING_SCHEMA.safeParse({ style: { color: "red" } }).success).toBe(false)
     const state = { title: "T", content: [], publishing: {}, variables: [] }
-    const bad = generateNativeDocumentOperation("setPublishing", { publishing: { theme: "midnight", style: { accent: "#000000" } } }, state as never)
+    const bad = generateNativeDocumentOperation("setPublishing", { publishing: { theme: "memo", style: { surface: "midnight", accent: "#000000" } } }, state as never)
     expect(bad.success).toBe(false)
     if (!bad.success) expect(bad.error).toMatch(/too faint/)
-    const applied = applyNativeDocumentOperations(state as never, [{ name: "setPublishing", args: { publishing: { theme: "midnight" } } }])
-    expect(applied.success && (applied.state.publishing as { theme?: string }).theme).toBe("midnight")
+    const applied = applyNativeDocumentOperations(state as never, [{ name: "setPublishing", args: { publishing: { theme: "memo" } } }])
+    expect(applied.success && (applied.state.publishing as { theme?: string }).theme).toBe("memo")
   })
 })

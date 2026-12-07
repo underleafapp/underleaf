@@ -17,13 +17,33 @@ const isTextSubstitutionBlocked = (editor: SlateEditor) =>
     },
   });
 
+/** True while the caret sits in a `$…` span that has not been closed yet. */
+export const isInsideOpenMath = (editor: SlateEditor): boolean => {
+  const { selection } = editor;
+  if (!selection || !editor.api.isCollapsed()) return false;
+  const block = editor.api.block();
+  if (!block) return false;
+  const before = editor.api.string({ anchor: editor.api.start(block[1])!, focus: selection.anchor });
+  return endsInsideMath(before);
+};
+
+/** Walks `$…$` and `$$…$$` spans in order; true if the text ends inside one. */
+export const endsInsideMath = (text: string): boolean => {
+  let open: '$' | '$$' | null = null;
+  for (const [token] of text.replace(/\\\$/g, '').matchAll(/\$\$|\$/g)) {
+    if (open === null) open = token as '$' | '$$';
+    else if (open === token) open = null;
+  }
+  return open !== null;
+};
+
 const createAutoformatTextSubstitutionRule = ({
   patterns,
 }: {
   patterns: Parameters<typeof createTextSubstitutionInputRule>[0]['patterns'];
 }) =>
   createTextSubstitutionInputRule({
-    enabled: ({ editor }) => !isTextSubstitutionBlocked(editor),
+    enabled: ({ editor }) => !isTextSubstitutionBlocked(editor) && !isInsideOpenMath(editor),
     patterns,
   });
 

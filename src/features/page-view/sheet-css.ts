@@ -93,6 +93,8 @@ const EDITOR_RULES = `
 a { font-weight: inherit; }
 kbd { background: none; box-shadow: none; }
 h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
+/* A section number always stands inline before the title, on the title's own line (never a line of its own, as WebKit can leave a non-editable inline). */
+.ul-heading-number { display: inline-block; white-space: nowrap; vertical-align: baseline; }
 /* Block wrappers must let margins collapse as they do on the printed page. */
 .slate-blockWrapper { display: block; }
 
@@ -183,7 +185,13 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 .slate-equation > [role="button"] { padding: 0; }
 
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
-[data-pv-split]::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
+[data-pv-split] { display: flow-root; }
+[data-pv-split="top"]::before { content: ""; display: block; float: none; width: auto; height: var(--pv-float-height); shape-outside: none; }
+[data-pv-split]:not([data-pv-split="top"])::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
+/* The PDF's line breaks (typst-lines-kit.tsx): a block Typst has laid out breaks only where Typst did. */
+[data-slate-node="element"]:has(.ul-line-break) { white-space: pre; text-wrap-mode: nowrap; hyphens: manual; }
+.ul-line-break::before { content: "\\A"; white-space: pre; }
+.ul-line-hyphen::after { content: "-"; }
 `
 
 export interface SheetCssOptions {
@@ -211,6 +219,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
 .ul-sheet {
   ${parts.variables}
   ${parts.rootDeclarations}
+  --ul-content-h: ${sheetGeometry(publishing).contentHeightPx}px;
 ${content}
 ${EDITOR_RULES}
 ${TOC_CSS}
@@ -254,11 +263,11 @@ export interface MarginBoxes {
 }
 
 /** What a sheet shows in its margins, following the `@page` rules of the print stylesheet. */
-export function marginBoxesFor(pageIndex: number, publishing: Partial<PublishingSettings> | undefined, options: { title: string; hasCover: boolean; section?: string }): MarginBoxes {
+export function marginBoxesFor(pageIndex: number, publishing: Partial<PublishingSettings> | undefined, options: { title: string; hasCover: boolean; section?: string; blank?: boolean }): MarginBoxes {
   const settings = publishing ?? {}
   const fontSize = typeof settings.fontSize === "number" && settings.fontSize > 0 && settings.fontSize <= 72 ? settings.fontSize : 11
   const boxes: MarginBoxes = { fontSizePt: Math.max(7, fontSize - 2) }
-  if (options.hasCover && pageIndex === 0) return boxes
+  if ((options.hasCover && pageIndex === 0) || options.blank) return boxes
   if (settings.header === true) {
     const text = settings.headerText?.trim() ? settings.headerText.trim() : "{title}"
     // The running section is the h1 print's `string(ul-section)` shows on this page (running-sections.ts).

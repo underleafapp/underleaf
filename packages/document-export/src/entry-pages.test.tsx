@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
-import { contactHref, formatAmount, invoiceTotals } from "./entry-pages"
+import { cleanNumberText, contactHref, formatAmount, invoiceTotals } from "./entry-pages"
 import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
 import { underleafMarkdown as codec } from "./headless-underleaf-markdown"
 import { canonicalBlock } from "./underleaf-md-compare"
@@ -14,11 +14,25 @@ describe("whole-page record blocks", () => {
     expect(formatAmount(2750, "$")).toBe("$2,750.00")
   })
 
+  it("drops everything but a plain number typed into a numeric field", () => {
+    expect(cleanNumberText("-50abc")).toBe("50")
+    expect(cleanNumberText("7.5.2")).toBe("7.52")
+    expect(cleanNumberText("abc")).toBe("")
+  })
+
   it("links an email and a web address on a resume, but not a phone number", () => {
     expect(contactHref("jane@example.com", "")).toBe("mailto:jane@example.com")
     expect(contactHref("github.com/jane", "")).toBe("https://github.com/jane")
     expect(contactHref("555-123-4567", "")).toBe("")
     expect(contactHref("Portfolio", "https://jane.dev")).toBe("https://jane.dev")
+  })
+
+  it("prints a cover block with its fields, leaving out the ones left empty", () => {
+    const html = renderToStaticMarkup(<EntryPreview entry={{ ...createEntryNode("cover"), title: "Self-Attention", author: "Jane Doe" }} />)
+    expect(html).toContain("Self-Attention")
+    expect(html).toContain("Jane Doe")
+    expect(html).not.toContain("Subject or subtitle")
+    expect(renderToStaticMarkup(<EntryPreview entry={createEntryNode("cover")} />)).toContain("Untitled")
   })
 
   it("prints a resume and an invoice without placeholders or edit controls", () => {

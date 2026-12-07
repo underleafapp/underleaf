@@ -1,0 +1,429 @@
+[
+  {
+    "source": "Plain paragraph",
+    "chat": false,
+    "result": {
+      "source": "Plain paragraph",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "A paragraph {#intro}",
+    "chat": false,
+    "result": {
+      "source": "A paragraph intro",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "intro"
+      ]
+    }
+  },
+  {
+    "source": "# Heading {#sec-a}\n\nText",
+    "chat": false,
+    "result": {
+      "source": "# Heading sec-a\n\nText",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "sec-a"
+      ]
+    }
+  },
+  {
+    "source": "{#solo}\n\nText",
+    "chat": false,
+    "result": {
+      "source": "\nsolo\n\n\nText",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "solo"
+      ]
+    }
+  },
+  {
+    "source": "$$\nE=mc^2\n$$ {#eq-1}",
+    "chat": false,
+    "result": {
+      "source": "$$\nE=mc^2\n$$\n\neq-1\n",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "eq-1"
+      ]
+    }
+  },
+  {
+    "source": "$$ {#eq-2}\nx\n$$",
+    "chat": false,
+    "result": {
+      "source": "$$\nx\n$$\n\neq-2\n",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "eq-2"
+      ]
+    }
+  },
+  {
+    "source": "$$x^2 \\quad {#eq-3}$$",
+    "chat": false,
+    "result": {
+      "source": "$$\nx^2\n$$\n\neq-3\n",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "eq-3"
+      ]
+    }
+  },
+  {
+    "source": "$$a+b$$",
+    "chat": false,
+    "result": {
+      "source": "$$\na+b\n$$",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "It costs $5 and $10 today, but $x$ is math.",
+    "chat": false,
+    "result": {
+      "source": "It costs \\$5 and \\$10 today, but $x$ is math.",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "```rust {#code-a}\nfn main() {}\n```",
+    "chat": false,
+    "result": {
+      "source": "```rust {#code-a}\nfn main() {}\n```",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "```\n$5 {#not-id}\n```",
+    "chat": false,
+    "result": {
+      "source": "```\n$5 {#not-id}\n```",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "```chart {#fig-a}\n{\"labels\": []}\n```",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "chart",
+          "info": "{#fig-a}",
+          "body": "{\"labels\": []}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "fig-a"
+      ]
+    }
+  },
+  {
+    "source": "```chart\n{\"id\": \"fig-b\", \"labels\": []}\n```",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "chart",
+          "info": "",
+          "body": "{\"id\": \"fig-b\", \"labels\": []}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "fig-b"
+      ]
+    }
+  },
+  {
+    "source": "```mermaid\ngraph TD\n```\n{#fig-m}",
+    "chat": false,
+    "result": {
+      "source": "\n0\n\n\nfig-m\n",
+      "fences": [
+        {
+          "kind": "mermaid",
+          "info": "",
+          "body": "graph TD"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "fig-m"
+      ]
+    }
+  },
+  {
+    "source": "```mermaid\ngraph TD\n``` {#fig-n}",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "mermaid",
+          "info": "{#fig-n}",
+          "body": "graph TD"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "fig-n"
+      ]
+    }
+  },
+  {
+    "source": "```plot {#fig-p caption=\"X\" width=\"60%\"}\n{}\n```",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "plot",
+          "info": "{#fig-p} caption=\"X\" width=\"60%\"",
+          "body": "{}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "fig-p"
+      ]
+    }
+  },
+  {
+    "source": "```bibtex {#refs} style=ieee\n@book{a, title={T}}\n```",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "bibtex",
+          "info": "{#refs} style=ieee",
+          "body": "@book{a, title={T}}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "refs"
+      ]
+    }
+  },
+  {
+    "source": "```underleaf\n{\"id\": \"u1\", \"type\": \"p\", \"children\": [{\"text\": \"x\"}]}\n```",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "underleaf",
+          "info": "",
+          "body": "{\"id\": \"u1\", \"type\": \"p\", \"children\": [{\"text\": \"x\"}]}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "u1"
+      ]
+    }
+  },
+  {
+    "source": "::: {.theorem #thm-a title=\"Main\"}\nBody with {#inner}\n:::",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "div",
+          "info": ".theorem #thm-a title=\"Main\"",
+          "body": "Body with {#inner}"
+        }
+      ],
+      "citations": [],
+      "declaredIds": [
+        "inner",
+        "thm-a"
+      ]
+    }
+  },
+  {
+    "source": "::: {.columns}\n::: {.column width=\"50%\"}\nleft\n:::\n::: {.column}\nright\n:::\n:::",
+    "chat": false,
+    "result": {
+      "source": "\n0\n",
+      "fences": [
+        {
+          "kind": "div",
+          "info": ".columns",
+          "body": "::: {.column width=\"50%\"}\nleft\n:::\n::: {.column}\nright\n:::"
+        }
+      ],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "::: {.nonsense}\ntext\n:::",
+    "chat": false,
+    "result": {
+      "source": "::: {.nonsense}\ntext\n:::",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "As shown by @smith2020 and [@a; @b, p. 3] and -@c, see @fig-1{.page}.",
+    "chat": false,
+    "result": {
+      "source": "As shown by 0 and 1 and 2, see 3.",
+      "fences": [],
+      "citations": [
+        {
+          "kind": "bare",
+          "key": "smith2020",
+          "number": false
+        },
+        {
+          "kind": "group",
+          "keys": [
+            "a",
+            "b"
+          ],
+          "locator": "p. 3",
+          "prose": false
+        },
+        {
+          "kind": "bare",
+          "key": "c",
+          "number": true
+        },
+        {
+          "kind": "bare",
+          "key": "fig-1",
+          "number": false,
+          "page": true
+        }
+      ],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "email me@example.com or `@code` or [link](http://x/@y)",
+    "chat": false,
+    "result": {
+      "source": "email me@example.com or `@code` or [link](http://x/@y)",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "[@a, p. 3]{.prose} and [@x](url)",
+    "chat": false,
+    "result": {
+      "source": "0 and [1](url)",
+      "fences": [],
+      "citations": [
+        {
+          "kind": "group",
+          "keys": [
+            "a"
+          ],
+          "locator": "p. 3",
+          "prose": true
+        },
+        {
+          "kind": "bare",
+          "key": "x",
+          "number": false
+        }
+      ],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "Inline \\(x^2\\) and display:\n\n\\[\ny=1\n\\]\n\nmid \\[z\\] sentence",
+    "chat": false,
+    "result": {
+      "source": "Inline $x^2$ and display:\n\n$$\ny=1\n$$\n\nmid $z$ sentence",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "line one\r\nline two\r\n",
+    "chat": false,
+    "result": {
+      "source": "line one\nline two\n",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "has sentinel chars",
+    "chat": false,
+    "result": {
+      "source": "has sentinel chars",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "<!-- a comment -->\n\ntext",
+    "chat": true,
+    "result": {
+      "source": "\n\ntext",
+      "fences": [],
+      "citations": [],
+      "declaredIds": []
+    }
+  },
+  {
+    "source": "![cap](a.png) {#fig-img}",
+    "chat": false,
+    "result": {
+      "source": "![cap](a.png)\n\nfig-img\n",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "fig-img"
+      ]
+    }
+  },
+  {
+    "source": "Table: Caption {#tbl-1}\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+    "chat": false,
+    "result": {
+      "source": "Table: Caption tbl-1\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+      "fences": [],
+      "citations": [],
+      "declaredIds": [
+        "tbl-1"
+      ]
+    }
+  }
+]

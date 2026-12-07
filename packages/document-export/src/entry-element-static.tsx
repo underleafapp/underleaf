@@ -8,7 +8,7 @@ import {
   entryText,
   entryVariantOf,
 } from "@underleaf/document-core/entry"
-import { InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
+import { CoverPage, InvoicePage, ResumePage, STATIC_EDIT_KIT, type EntryEditKit } from "./entry-pages"
 
 /**
  * The rendered look of a record block, shared by the editor (where its text
@@ -75,7 +75,7 @@ const accent = "var(--ul-accent, currentColor)"
 const rule = "var(--ul-rule, color-mix(in srgb, currentColor 22%, transparent))"
 const keep: CSSProperties = { breakInside: "avoid" }
 
-const captionStyle: CSSProperties = { ...muted, fontSize: "0.85em", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: "0.6em" }
+const captionStyle: CSSProperties = { ...muted, fontSize: "0.9em", fontWeight: 600, marginBottom: "0.6em" }
 
 /** The optional caption above a component block. Shown while editing only once it has text; the hover bar adds one. */
 function Caption({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
@@ -117,22 +117,29 @@ function Stats({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   return (
     <div style={keep}>
       <Caption entry={entry} kit={kit} />
-      <div style={{ display: "flex", flexWrap: "wrap", gap: cards ? "0.6em" : 0 }}>
+      {/* Tiles size to their value (which never breaks across lines), share a row, and wrap as whole tiles. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: cards ? "0.75em" : "0.75em 0", lineHeight: 1.25 }}>
         {figures.map(({ row: figure, index }) => (
           <div
             key={index}
             style={{
               position: "relative",
+              flex: "1 1 auto",
+              minWidth: "8em",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "flex-start",
+              gap: "0.35em",
               ...(cards
-                ? { flex: "1 1 0", minWidth: "7em", padding: "0.7em 0.9em", borderRadius: "var(--ul-radius, 4px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 8%, transparent))" }
-                : { flex: "1 1 0", minWidth: "7em", padding: "0.1em 1em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1em" : 0 }),
+                ? { padding: "0.9em 1.1em", borderRadius: "var(--ul-radius, 6px)", background: "var(--ul-accent-soft, color-mix(in srgb, currentColor 6%, transparent))", boxShadow: `inset 0 0 0 0.5pt ${rule}` }
+                : { padding: "0.15em 1.2em", borderLeft: index > 0 ? `0.75pt solid ${rule}` : undefined, paddingLeft: index > 0 ? "1.2em" : 0 }),
             }}
           >
             {kit.editing && figures.length > 1 ? kit.remove(["figures", index], "figure") : null}
-            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "2.1em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums" }}>
+            <div style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.75em", fontWeight: 700, lineHeight: 1.1, color: accent, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
               {kit.editing ? pairText(kit, "figures", index, "value", figure.value, "42%") : figure.value || "—"}
             </div>
-            {figure.label || kit.editing ? <div data-empty-part={figure.label ? undefined : ""} style={{ ...muted, fontSize: "0.88em", marginTop: "0.2em" }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
+            {figure.label || kit.editing ? <div data-empty-part={figure.label ? undefined : ""} style={{ ...muted, fontSize: "0.85em", lineHeight: 1.3 }}>{pairText(kit, "figures", index, "label", figure.label, "Label")}</div> : null}
           </div>
         ))}
       </div>
@@ -273,6 +280,7 @@ export function EntryPreview({ entry, problemNumber, edit = STATIC_EDIT_KIT }: {
     case "signature": body = <Signatures entry={entry} kit={edit} />; break
     case "resume": body = <ResumePage entry={entry} kit={edit} />; break
     case "invoice": body = <InvoicePage entry={entry} kit={edit} />; break
+    case "cover": body = <CoverPage entry={entry} kit={edit} />; break
   }
   return <div data-entry-kind={kind} style={style}>{body}</div>
 }

@@ -2,16 +2,18 @@ import { z } from "zod"
 
 /**
  * The local editor can hand a request to a coding agent installed on this
- * computer (Claude or Codex). The agent edits the open file through the
+ * computer (Claude, Codex, Antigravity or OpenCode). The agent edits the open file through the
  * Underleaf MCP server, and the editor shows its writes as they land. This is
  * the wire format between the editor page and the local editor server.
  */
-export const LOCAL_AGENT_IDS = ["claude", "codex"] as const
+export const LOCAL_AGENT_IDS = ["claude", "codex", "antigravity", "opencode"] as const
 export type LocalAgentId = (typeof LOCAL_AGENT_IDS)[number]
 
 export const LOCAL_AGENT_NAMES: Readonly<Record<LocalAgentId, string>> = {
   claude: "Claude",
   codex: "Codex",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
 }
 
 /** One entry in the Agent panel's model or thinking menu. */
@@ -19,11 +21,13 @@ export interface LocalAgentChoice {
   id: string
   label: string
   description: string
+  /** The header it is listed under when the agent has several providers (OpenCode). */
+  group?: string
 }
 
 /** A model the agent offers, read from the agent's own setup on this computer. */
 export interface LocalAgentModel extends LocalAgentChoice {
-  /** Codex: the thinking levels this model takes. Claude has none to pick. */
+  /** The thinking levels this model takes (Claude, Codex, and the agents that report them). */
   efforts?: readonly LocalAgentChoice[]
 }
 
@@ -31,8 +35,8 @@ export interface LocalAgentModel extends LocalAgentChoice {
 export const LOCAL_AGENT_DEFAULT_MODEL = "default"
 
 /** The shape of a model or effort id; the server only passes on one the agent lists. */
-export const LOCAL_AGENT_MODEL_ID = /^[A-Za-z0-9._:[\]-]{1,64}$/
-export const LOCAL_AGENT_EFFORT_ID = /^[a-z]{1,16}$/
+export const LOCAL_AGENT_MODEL_ID = /^[A-Za-z0-9._:/#@+[\]-]{1,128}$/
+export const LOCAL_AGENT_EFFORT_ID = /^[A-Za-z0-9._-]{1,32}$/
 
 export const LOCAL_AGENT_PROMPT_MAX = 20_000
 export const LOCAL_AGENT_SELECTION_MAX = 8_000
@@ -61,6 +65,8 @@ export interface LocalAgentInfo {
   name: string
   /** Whether its command was found on this computer. */
   available: boolean
+  /** Whether it is signed in; absent when that can't be told. Only checked for an installed agent. */
+  signedIn?: boolean
   /** What it can run, `default` first. */
   models: LocalAgentModel[]
 }
@@ -77,3 +83,21 @@ export type LocalAgentEvent =
   | { type: "tool"; id: string; name: string; action?: string }
   | { type: "tool-result"; id: string; ok: boolean; error?: string }
   | { type: "done"; ok: boolean; error?: string; cancelled?: boolean }
+
+/** Setting an agent up from the app: install its command-line tool, or sign in to it. */
+export const LOCAL_AGENT_SETUP_ACTIONS = ["install", "login"] as const
+export type LocalAgentSetupAction = (typeof LOCAL_AGENT_SETUP_ACTIONS)[number]
+
+export const LOCAL_AGENT_SETUP_REQUEST_SCHEMA = z.object({
+  agent: z.enum(LOCAL_AGENT_IDS),
+  action: z.enum(LOCAL_AGENT_SETUP_ACTIONS),
+}).strict()
+export type LocalAgentSetupRequest = z.infer<typeof LOCAL_AGENT_SETUP_REQUEST_SCHEMA>
+
+/** One line of a setup run's response stream (NDJSON). A run always ends with exactly one `done`. */
+export type LocalAgentSetupEvent =
+  /** A line the installer or sign-in printed. */
+  | { type: "log"; text: string }
+  /** A page the person must open to sign in (the CLI also tries to open it itself). */
+  | { type: "link"; url: string }
+  | { type: "done"; ok: boolean; error?: string }

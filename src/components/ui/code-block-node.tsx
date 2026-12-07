@@ -67,6 +67,7 @@ export function CodeBlockElement({
       // Token colors come from the print stylesheet (syntaxCss), so code reads the same on the page and in the PDF.
       className="py-1"
       {...props}
+      attributes={{ ...props.attributes, ...((props.element as { highlight?: unknown }).highlight === false ? { 'data-highlight': 'off' } : {}) }}
     >
       <div className="group/code relative my-2 rounded-lg border border-border/60 bg-muted/35">
         {/* Language and copy controls appear on hover or focus, so an idle code block reads as plain code. */}

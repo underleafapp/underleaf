@@ -1,28 +1,33 @@
 #!/usr/bin/env bun
-// Builds the Underleaf desktop app (apps/desktop, Electron) for this computer's
+// Builds the Underleaf desktop app (apps/tauri, Tauri) for this computer's
 // platform: Underleaf.app on macOS, an Underleaf folder on Windows and Linux,
 // plus the archive the release ships and the app updates itself from
-// (underleaf-desktop-<os>-<cpu>.tar.gz, .zip on Windows). The app runs the
-// installed `underleaf` CLI as its engine (apps/desktop/src/engine.ts); pass
-// --engine to bundle an executable inside it instead (a development build).
+// (underleaf-desktop-<os>-<cpu>.tar.gz, .zip on Windows). The app is one Rust
+// program: the built editor pages are embedded in its executable and it holds the files,
+// history, agents and Typst engine itself. Beside it ships `underleaf-mcp`, the headless
+// MCP server Claude and Codex start (also the one the app gives its own agents), so
+// they work with the app closed and always run the app's version.
+//
+// The layouts are what the install scripts and the updater expect:
+//   macOS    Underleaf.app/Contents/MacOS/Underleaf, .../MacOS/underleaf-mcp
+//   Linux    Underleaf/underleaf-desktop, Underleaf/underleaf-mcp, Underleaf/resources/icon.png
+//   Windows  Underleaf/Underleaf.exe, Underleaf/underleaf-mcp.exe
 //
 // macOS builds are ad-hoc signed, never notarized: install them with --install,
 // the install script or the app's own updater, never as a browser download
-// (see CLAUDE.md, CLI distribution).
+// (see CLAUDE.md, CLI distribution). Linux needs WebKitGTK to build and run
+// (apps/tauri/README.md).
 //
-//   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--engine <underleaf executable>] [--install]
+//   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--install]
 import { execFile } from "node:child_process"
-import { chmod, copyFile, cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseArgs, promisify } from "node:util"
-import { flipFuses, FuseV1Options, FuseVersion } from "@electron/fuses"
-import { packager } from "@electron/packager"
-import { createCanvas, loadImage } from "@napi-rs/canvas"
 
 const run = promisify(execFile)
 const root = path.resolve(import.meta.dir, "..")
-const { values } = parseArgs({ options: { version: { type: "string" }, out: { type: "string" }, engine: { type: "string" }, install: { type: "boolean" } } })
+const { values } = parseArgs({ options: { version: { type: "string" }, out: { type: "string" }, install: { type: "boolean" } } })
 
 const platform = process.platform as "darwin" | "linux" | "win32"
 const arch = process.arch
@@ -30,144 +35,70 @@ if (!["darwin", "linux", "win32"].includes(platform)) throw new Error(`No deskto
 const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8")) as { version: string }
 const version = values.version ?? manifest.version
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a semver version: ${version}`)
-const electronVersion = (JSON.parse(await readFile(path.join(root, "node_modules/electron/package.json"), "utf8")) as { version: string }).version
+
+// 0. The editor pages, embedded in the app.
+const bun = process.execPath
+{
+  const child = Bun.spawn([bun, "run", "build"], { cwd: root, env: process.env, stdout: "inherit", stderr: "inherit" })
+  if ((await child.exited) !== 0) throw new Error("bun run build failed")
+}
+
+// 1. The executables. TAURI_CONFIG sets the version the app reports and the pages it embeds.
+const cargo = process.env.CARGO ?? "cargo"
+const mcpName = process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp"
+await new Promise<void>((resolve, reject) => {
+  const child = Bun.spawn([cargo, "build", "--release", "-p", "underleaf-app", "-p", "underleaf-mcp", "--features", "underleaf-app/custom-protocol"], {
+    cwd: root,
+    env: { ...process.env, UNDERLEAF_VERSION: version, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
+    stdout: "inherit",
+    stderr: "inherit",
+  })
+  void child.exited.then((code) => (code === 0 ? resolve() : reject(new Error(`cargo build failed (${code})`))))
+})
+const mcpFile = path.join(root, "target/release", mcpName)
+const built = path.join(root, "target/release", platform === "win32" ? "underleaf-app.exe" : "underleaf-app")
+const icons = path.join(root, "apps/tauri/src-tauri/icons")
 
 const out = path.resolve(values.out ?? path.join(root, "dist-desktop"))
-const work = path.join(out, ".build")
-const appDir = path.join(work, "app")
-const resources = path.join(work, "resources")
-await rm(work, { recursive: true, force: true })
-await mkdir(appDir, { recursive: true })
-await mkdir(resources, { recursive: true })
-
-// 1. The main process and the preload, bundled by Bun (Electron's main process itself runs on Node).
-for (const [entry, file] of [["main.ts", "main.cjs"], ["preload.ts", "preload.cjs"]]) {
-  const result = await Bun.build({ entrypoints: [path.join(root, "apps/desktop/src", entry)], target: "node", format: "cjs", external: ["electron", "original-fs"], minify: true })
-  if (!result.success) throw new AggregateError(result.logs, `Could not bundle ${entry}`)
-  await Bun.write(path.join(appDir, file), result.outputs[0]!)
-}
-await writeFile(path.join(appDir, "package.json"), JSON.stringify({ name: "underleaf-desktop", productName: "Underleaf", version, main: "main.cjs" }, null, 2))
-
-// 2. Icons: the leaf over two sheets at large sizes, the plain leaf below 128px.
-const largeIcon = path.join(root, "apps/desktop/icons/AppIcon.png")
-const smallIcon = path.join(root, "apps/desktop/icons/AppIconSmall.png")
-async function png(size: number): Promise<Buffer> {
-  const image = await loadImage(await readFile(size < 128 ? smallIcon : largeIcon))
-  const canvas = createCanvas(size, size)
-  canvas.getContext("2d").drawImage(image, 0, 0, size, size)
-  return canvas.encode("png")
-}
-let icon: string | undefined
-if (platform === "darwin") {
-  const iconset = path.join(work, "AppIcon.iconset")
-  await mkdir(iconset)
-  for (const size of [16, 32, 128, 256, 512]) {
-    await writeFile(path.join(iconset, `icon_${size}x${size}.png`), await png(size))
-    await writeFile(path.join(iconset, `icon_${size}x${size}@2x.png`), await png(size * 2))
-  }
-  icon = path.join(work, "AppIcon.icns")
-  await run("iconutil", ["-c", "icns", iconset, "-o", icon])
-} else if (platform === "win32") {
-  // An .ico of PNG images (Windows Vista and later read these).
-  const sizes = [16, 24, 32, 48, 64, 128, 256]
-  const images = await Promise.all(sizes.map(png))
-  const header = Buffer.alloc(6 + 16 * sizes.length)
-  header.writeUInt16LE(0, 0); header.writeUInt16LE(1, 2); header.writeUInt16LE(sizes.length, 4)
-  let offset = header.length
-  sizes.forEach((size, index) => {
-    const entry = 6 + 16 * index
-    header.writeUInt8(size >= 256 ? 0 : size, entry); header.writeUInt8(size >= 256 ? 0 : size, entry + 1)
-    header.writeUInt16LE(1, entry + 4); header.writeUInt16LE(32, entry + 6)
-    header.writeUInt32LE(images[index]!.length, entry + 8); header.writeUInt32LE(offset, entry + 12)
-    offset += images[index]!.length
-  })
-  icon = path.join(work, "AppIcon.ico")
-  await writeFile(icon, Buffer.concat([header, ...images]))
-}
-// Linux windows and launchers read a PNG.
-await writeFile(path.join(resources, "icon.png"), await png(512))
-
-// 3. A bundled engine, for development builds only.
-const extraResource = [path.join(resources, "icon.png")]
-if (values.engine) {
-  const engineDir = path.join(resources, "engine")
-  await mkdir(engineDir)
-  const bundled = path.join(engineDir, platform === "win32" ? "underleaf.exe" : "underleaf")
-  await copyFile(path.resolve(values.engine), bundled)
-  await chmod(bundled, 0o755)
-  extraResource.push(engineDir)
-}
-
-// 4. Package with Electron.
-const documentType = {
-  CFBundleDocumentTypes: [{ CFBundleTypeName: "Underleaf Document", CFBundleTypeRole: "Editor", LSHandlerRank: "Owner", LSItemContentTypes: ["xyz.underleaf.uleaf"] }],
-  UTExportedTypeDeclarations: [{
-    UTTypeIdentifier: "xyz.underleaf.uleaf",
-    UTTypeDescription: "Underleaf Document",
-    UTTypeConformsTo: ["public.zip-archive", "public.data", "public.content"],
-    UTTypeTagSpecification: { "public.filename-extension": ["uleaf"], "public.mime-type": ["application/vnd.underleaf+zip"] },
-  }],
-  LSMinimumSystemVersion: "12.0",
-  NSHumanReadableCopyright: "Underleaf",
-}
-const [packaged] = await packager({
-  dir: appDir,
-  out: work,
-  platform,
-  arch,
-  electronVersion,
-  name: "Underleaf",
-  executableName: platform === "linux" ? "underleaf-desktop" : "Underleaf",
-  appVersion: version,
-  buildVersion: version,
-  appBundleId: "xyz.underleaf.app",
-  appCategoryType: "public.app-category.productivity",
-  appCopyright: "Underleaf",
-  darwinDarkModeSupport: true,
-  extendInfo: documentType,
-  icon,
-  extraResource,
-  asar: true,
-  prune: false,
-  overwrite: true,
-  quiet: true,
-  win32metadata: { CompanyName: "Underleaf", ProductName: "Underleaf", FileDescription: "Underleaf", InternalName: "Underleaf" },
-})
-if (!packaged) throw new Error("Electron Packager made nothing.")
-
-// 5. One predictable name per platform: Underleaf.app, or an Underleaf folder.
 const bundleName = platform === "darwin" ? "Underleaf.app" : "Underleaf"
 const bundle = path.join(out, bundleName)
 await rm(bundle, { recursive: true, force: true })
-await rename(platform === "darwin" ? path.join(packaged, "Underleaf.app") : packaged, bundle)
+await mkdir(out, { recursive: true })
 
-// Fuses switch off what the shipped app never uses, so nothing can turn the
-// executable into a plain Node runtime or load code from outside app.asar.
-await flipFuses(platform === "darwin" ? bundle : path.join(bundle, platform === "win32" ? "Underleaf.exe" : "underleaf-desktop"), {
-  version: FuseVersion.V1,
-  [FuseV1Options.RunAsNode]: false,
-  [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
-  [FuseV1Options.EnableNodeCliInspectArguments]: false,
-  [FuseV1Options.OnlyLoadAppFromAsar]: true,
-  [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
-})
-
-// Ad-hoc signature: required to run on Apple silicon; no Apple account involved.
+// 2. The bundle.
 if (platform === "darwin") {
+  const contents = path.join(bundle, "Contents")
+  await mkdir(path.join(contents, "MacOS"), { recursive: true })
+  await mkdir(path.join(contents, "Resources"), { recursive: true })
+  await copyFile(built, path.join(contents, "MacOS", "Underleaf"))
+  await chmod(path.join(contents, "MacOS", "Underleaf"), 0o755)
+  await copyFile(mcpFile, path.join(contents, "MacOS", mcpName))
+  await chmod(path.join(contents, "MacOS", mcpName), 0o755)
+  await copyFile(path.join(icons, "icon.icns"), path.join(contents, "Resources", "AppIcon.icns"))
+  await writeFile(path.join(contents, "Info.plist"), infoPlist(version))
+  // Ad-hoc signature: required to run on Apple silicon; no Apple account involved.
   await run("codesign", ["--force", "--deep", "--sign", "-", bundle], { maxBuffer: 10_000_000 })
   await run("codesign", ["--verify", "--deep", "--strict", bundle], { maxBuffer: 10_000_000 })
+} else {
+  await mkdir(path.join(bundle, "resources"), { recursive: true })
+  const executable = path.join(bundle, platform === "win32" ? "Underleaf.exe" : "underleaf-desktop")
+  await copyFile(built, executable)
+  await chmod(executable, 0o755)
+  await copyFile(mcpFile, path.join(bundle, mcpName))
+  await chmod(path.join(bundle, mcpName), 0o755)
+  // Linux windows and launchers read a PNG (the Windows icon is compiled into the .exe).
+  await copyFile(path.join(icons, "icon.png"), path.join(bundle, "resources", "icon.png"))
 }
 
-// 6. The release archive (also what the updater downloads).
+// 3. The release archive (also what the updater downloads).
 const archive = path.join(out, `underleaf-desktop-${platform}-${arch}.${platform === "win32" ? "zip" : "tar.gz"}`)
 await rm(archive, { force: true })
 // Windows: the system's bsdtar writes .zip (a GNU tar from Git can come first on PATH).
 const tar = platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar"
 await run(tar, platform === "win32" ? ["-a", "-cf", archive, "-C", out, bundleName] : ["-czf", archive, "-C", out, bundleName], { maxBuffer: 10_000_000 })
-await rm(work, { recursive: true, force: true })
 process.stdout.write(`Built ${bundle}\nArchived ${archive}\n`)
 
-// 7. Install on this computer, the way the install scripts do.
+// 4. Install on this computer, the way the install scripts do.
 if (values.install) {
   if (platform === "darwin") {
     const applications = path.join(os.homedir(), "Applications")
@@ -187,4 +118,48 @@ if (values.install) {
   } else {
     process.stdout.write("On Windows, install with public/install.ps1 (it adds the Start menu entry).\n")
   }
+}
+
+function infoPlist(appVersion: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Underleaf</string>
+  <key>CFBundleDisplayName</key><string>Underleaf</string>
+  <key>CFBundleIdentifier</key><string>xyz.underleaf.app</string>
+  <key>CFBundleExecutable</key><string>Underleaf</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${appVersion}</string>
+  <key>CFBundleVersion</key><string>${appVersion}</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Underleaf</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Underleaf Document</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>xyz.underleaf.uleaf</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>xyz.underleaf.uleaf</string>
+      <key>UTTypeDescription</key><string>Underleaf Document</string>
+      <key>UTTypeConformsTo</key><array><string>public.zip-archive</string><string>public.data</string><string>public.content</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key><array><string>uleaf</string></array>
+        <key>public.mime-type</key><array><string>application/vnd.underleaf+zip</string></array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>
+`
 }

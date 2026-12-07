@@ -112,4 +112,75 @@ describe("paginate", () => {
     const layout = paginate([block("a", 800, { gapBefore: 0 }), block("t", 500)], metrics, () => rows)
     expect(layout.placements.get("t")).toMatchObject({ page: 1, top: 1200, splits: [] })
   })
+
+  describe("with the engine's pages", () => {
+    const lines = (count: number, height = 20) => Array.from({ length: count }, (_, index) => (index + 1) * height)
+
+    it("starts a block on the engine's page even when it would fit on this one", () => {
+      const layout = paginate([block("a", 300, { gapBefore: 0 }), block("b", 100)], metrics, undefined, 0, (id) => (id === "b" ? { page: 1 } : undefined))
+      expect(layout.placements.get("b")).toMatchObject({ page: 1, top: 1200 })
+    })
+
+    it("keeps a heading where the engine kept it instead of moving it with what follows", () => {
+      const blocks = [block("a", 900, { gapBefore: 0 }), block("h", 40, { kind: "heading" }), block("p", 200, { kind: "text" })]
+      const layout = paginate(blocks, metrics, () => lines(10), 0, (id) => ({ page: id === "p" ? 1 : 0 }))
+      expect(layout.placements.get("h")!.page).toBe(0)
+      expect(layout.placements.get("p")!.page).toBe(1)
+    })
+
+    it("breaks a paragraph after the line where the engine broke it", () => {
+      const blocks = [block("a", 700, { gapBefore: 0 }), block("p", 400, { kind: "text" })]
+      // By height, 14 of the 20 lines fit; the engine put only 12 on the first page.
+      const layout = paginate(blocks, metrics, () => lines(20), 0, (id) => (id === "p" ? { page: 0, lineCount: 20, breaks: [12] } : undefined))
+      const split = layout.placements.get("p")!.splits
+      expect(split).toHaveLength(1)
+      expect(split[0]!.offset).toBe(240)
+      expect(split[0]!.size).toBe(1200 - (710 + 240))
+    })
+
+    it("decides by itself while the screen's lines differ from the engine's", () => {
+      const blocks = [block("a", 700, { gapBefore: 0 }), block("p", 400, { kind: "text" })]
+      const layout = paginate(blocks, metrics, () => lines(20), 0, () => ({ page: 0, lineCount: 19, breaks: [12] }))
+      expect(layout.placements.get("p")!.splits[0]!.offset).toBe(280)
+    })
+
+    it("skips readLines for non-overflowing paragraphs when the engine has no page break", () => {
+      const blocks = [
+        block("p1", 120, { gapBefore: 0, kind: "text" }),
+        block("p2", 140, { gapBefore: 10, kind: "text" }),
+        block("h1", 40, { gapBefore: 20, kind: "heading" }),
+        block("p3", 100, { gapBefore: 10, kind: "text" }),
+      ]
+      let readCount = 0
+      const layout = paginate(
+        blocks,
+        metrics,
+        () => {
+          readCount += 1
+          return lines(5)
+        },
+        0,
+        () => ({ page: 0, lineCount: 5, breaks: [] }),
+      )
+      expect(readCount).toBe(0)
+      expect(layout.pageCount).toBe(1)
+    })
+
+    it("reads lines when the engine reports a break even if DOM heights seem to fit", () => {
+      const blocks = [block("p1", 700, { gapBefore: 0 }), block("p2", 250, { kind: "text" })]
+      let readCount = 0
+      const layout = paginate(
+        blocks,
+        metrics,
+        () => {
+          readCount += 1
+          return lines(10)
+        },
+        0,
+        (id) => (id === "p2" ? { page: 0, lineCount: 10, breaks: [6] } : { page: 0, lineCount: 20, breaks: [] }),
+      )
+      expect(readCount).toBe(1)
+      expect(layout.placements.get("p2")!.splits).toHaveLength(1)
+    })
+  })
 })

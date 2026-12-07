@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
+import { chatFilePath, chatTitle, newestFirst, parseChatFile, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { modelKey, useEnabledAgents } from './enabled-agents';
+import { desktopApp } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
+import { getDocumentBridge, settledDocument } from './document-bridge';
+import { diffBlocks, keepable, planUndo, reviewAfterUndo, type BlockChange, type BlockNode, type TurnReview } from './turn-changes';
 
 const AGENT_KEY = 'underleaf:local-agent';
 const MODELS_KEY = 'underleaf:local-agent-models';
@@ -32,6 +37,19 @@ export interface AgentTurn {
   /** When the request was sent and when it settled (ms since the epoch). */
   startedAt?: number;
   endedAt?: number;
+  /** The blocks this turn changed, for Accept and Undo. Absent when it changed nothing (or too much to keep). */
+  changes?: BlockChange[];
+  review?: TurnReview;
+  /** Why the turn cannot be undone here, or what an undo left alone. */
+  reviewNote?: string;
+}
+
+/** A message sent while the agent was busy, waiting its turn. */
+export interface QueuedMessage {
+  id: string;
+  sessionId: string;
+  prompt: string;
+  selection?: NonNullable<LocalAgentRunRequest['selection']>;
 }
 
 /** Fold one event from the run stream into its turn. */
@@ -70,6 +88,17 @@ interface LocalAgentState {
   /** The agent's conversation id, sent back so a follow-up keeps its context. */
   resume?: string;
   turns: AgentTurn[];
+  /** The open conversation's id, name and start; it is saved under these beside the document. */
+  chatId: string;
+  chatCreatedAt: number;
+  /** The document's other saved conversations, newest first. */
+  chats: SavedChat[];
+  /** True while the open conversation was reopened from the saved list and the agent has not answered in it yet. */
+  restored: boolean;
+  /** Messages waiting for the agent, in the order they will run. */
+  queue: QueuedMessage[];
+  /** Stopping a run holds the queue until the person resumes it. */
+  queuePaused: boolean;
   running: boolean;
   controller?: AbortController;
   /** Bumped to ask the composer to take focus. */
@@ -80,6 +109,19 @@ interface LocalAgentState {
   setEffort(effort: string): void;
   send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'>): Promise<void>;
   stop(): void;
+  editQueued(id: string, prompt: string): void;
+  removeQueued(id: string): void;
+  resumeQueue(): void;
+  /** Keeps what the turn changed and puts its buttons away. */
+  acceptTurn(id: string): void;
+  /** Rolls the turn's changes back on the page as it is now. */
+  undoTurn(id: string): void;
+  /** Loads the document's saved conversations when the panel opens on a file. */
+  openSession(sessionId: string): Promise<void>;
+  /** Reopens a saved conversation to read or carry on. */
+  openChat(id: string): void;
+  deleteChat(id: string): void;
+  /** Starts a fresh conversation; the one that was open stays in the list. */
   reset(): void;
   requestFocus(): void;
 }
@@ -110,23 +152,148 @@ function remember(key: string, picks: AgentModels) {
   try { window.localStorage.setItem(key, JSON.stringify(picks)); } catch { /* remembered for this visit only */ }
 }
 
+let queued = 0;
+
+/** The open conversation as it is saved, or nothing before the first request. */
+export function currentChat(state: LocalAgentState): SavedChat | undefined {
+  const first = state.turns[0];
+  if (!first) return undefined;
+  const last = state.turns[state.turns.length - 1]!;
+  return {
+    id: state.chatId, title: chatTitle(first.prompt), agent: state.agent,
+    ...(state.resume ? { resume: state.resume } : {}),
+    createdAt: state.chatCreatedAt, updatedAt: last.endedAt ?? last.startedAt ?? Date.now(), turns: state.turns,
+  };
+}
+
+let saving: Promise<void> = Promise.resolve();
+
+/** Writes the conversations beside the document (the desktop app only). Writes go one at a time, in order. */
+function persist(state: LocalAgentState): void {
+  const editor = desktopApp()?.editor;
+  const path = state.liveSessionId ? chatFilePath(state.liveSessionId) : undefined;
+  if (!editor?.saveChats || !path) return;
+  const current = currentChat(state);
+  const file = toChatFile(current ? [current, ...state.chats] : state.chats);
+  saving = saving.then(() => editor.saveChats(path, file)).catch(() => { /* the conversation stays on the page; the next change tries again */ });
+}
+
+function freshChat(): Pick<LocalAgentState, 'chatId' | 'chatCreatedAt' | 'restored'> {
+  return { chatId: crypto.randomUUID(), chatCreatedAt: Date.now(), restored: false };
+}
+
+/** The saved list with the open conversation put away in it. */
+function archived(state: LocalAgentState): SavedChat[] {
+  const current = currentChat(state);
+  return newestFirst(current ? [current, ...state.chats.filter((chat) => chat.id !== current.id)] : state.chats);
+}
+
+type StoreSet = (partial: Partial<LocalAgentState> | ((state: LocalAgentState) => Partial<LocalAgentState>)) => void;
+
+/** Run the queued messages one after another until it is empty, or paused by a stop. */
+async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (get().running) return;
+  set({ running: true });
+  try {
+    for (;;) {
+      const { queue, queuePaused } = get();
+      const next = queue[0];
+      if (!next || queuePaused) return;
+      set({ queue: queue.slice(1) });
+      await runMessage(next, set, get);
+    }
+  } finally {
+    set({ running: false, controller: undefined });
+  }
+}
+
+async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], ...freshChat() });
+  const { agent, resume, models, efforts, restored } = get();
+  // A model hidden in Settings is not sent, even if it was picked earlier.
+  const hidden = models[agent] && useEnabledAgents.getState().modelsOff.includes(modelKey(agent, models[agent]));
+  const model = hidden ? LOCAL_AGENT_DEFAULT_MODEL : models[agent];
+  const effort = hidden ? LOCAL_AGENT_DEFAULT_MODEL : efforts[agent];
+  // A reopened conversation the agent cannot pick back up is replayed to it as text.
+  const replay = restored ? replayContext(get().turns) : '';
+  const controller = new AbortController();
+  const id = crypto.randomUUID();
+  const documentBefore = getDocumentBridge()?.read();
+  const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
+  set((state) => ({ turns: [...state.turns, turn], controller, restored: false }));
+  persist(get());
+  const update = (event: LocalAgentEvent) => {
+    if (event.type === 'session') { set({ resume: event.id }); return; }
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
+    if (event.type === 'done') persist(get());
+  };
+  /** One run. With `holdFailure`, a failure before the agent said or did anything is returned instead of shown. */
+  const attempt = async (resumeId: string | undefined, prefix: string, holdFailure: boolean): Promise<LocalAgentEvent | undefined> => {
+    let produced = false;
+    let held: LocalAgentEvent | undefined;
+    await runLocalAgent({ agent, sessionId, prompt: prefix + prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resumeId ? { resume: resumeId } : {}), ...(selection ? { selection } : {}) }, (event) => {
+      if (event.type === 'text' || event.type === 'tool') produced = true;
+      if (event.type === 'done' && !event.ok && !event.cancelled && !produced && holdFailure) { held = event; return; }
+      update(event);
+    }, controller.signal);
+    return held;
+  };
+  try {
+    // Reopened with the agent's own thread id: try it first, and fall back to the replay if the agent has forgotten it.
+    const failure = await attempt(resume, resume ? '' : replay, Boolean(restored && resume && replay));
+    if (failure) {
+      set({ resume: undefined });
+      const retry = await attempt(undefined, replay, false);
+      if (retry) update(retry);
+    }
+    // A stream cut short without a `done` (the editor server stopped).
+    update({ type: 'done', ok: false, error: 'The connection to the editor closed before the agent finished.' });
+  } catch (error) {
+    update(controller.signal.aborted
+      ? { type: 'done', ok: false, cancelled: true }
+      : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+  await recordChanges(id, documentBefore, set, get);
+}
+
+/** Notes what the turn changed on the page, once the agent's last write has arrived. */
+async function recordChanges(id: string, before: BlockNode[] | undefined, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (!before) return;
+  const after = await settledDocument();
+  if (!after) return;
+  const changes = diffBlocks(before, after);
+  if (changes.length === 0) return;
+  const kept = keepable(changes);
+  set((state) => ({
+    turns: state.turns.map((turn) => turn.id !== id ? turn : kept
+      ? { ...turn, changes, review: 'pending' }
+      : { ...turn, reviewNote: 'This turn changed too much to undo here. Restore an earlier version from History.' }),
+  }));
+  persist(get());
+}
+
 /**
  * The agent panel's conversation. It lives outside the panel so a run keeps
- * going while another tab is open. Nothing is stored: the agents keep their
- * own transcripts, and the document's history records every change they make.
+ * going while another tab is open. Conversations are saved beside the
+ * document (the desktop app), so they can be reopened later and travel with
+ * the file; the document's history records every change the agents make.
  */
 export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   agent: storedAgent(),
   models: storedPicks(MODELS_KEY, LOCAL_AGENT_MODEL_ID),
   efforts: storedPicks(EFFORTS_KEY, LOCAL_AGENT_EFFORT_ID),
   turns: [],
+  chats: [],
+  ...freshChat(),
+  queue: [],
+  queuePaused: false,
   running: false,
   focusRequest: 0,
   setAgent(agent) {
     if (get().running || agent === get().agent) return;
     try { window.localStorage.setItem(AGENT_KEY, agent); } catch { /* remembered for this visit only */ }
     // Each agent has its own conversation; switching starts a new one.
-    set({ agent, resume: undefined, turns: [] });
+    set({ agent, resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat(), chats: archived(get()) });
   },
   setModel(model) {
     const { agent, models, efforts } = get();
@@ -146,37 +313,80 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     set({ efforts: next });
   },
   async send({ sessionId, prompt, selection }) {
-    if (get().running) return;
-    if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [] });
-    const { agent, resume, models, efforts } = get();
-    const model = models[agent];
-    const effort = efforts[agent];
-    const controller = new AbortController();
-    const id = crypto.randomUUID();
-    const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
-    set((state) => ({ turns: [...state.turns, turn], running: true, controller }));
-    const update = (event: LocalAgentEvent) => {
-      if (event.type === 'session') { set({ resume: event.id }); return; }
-      set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
-    };
-    try {
-      await runLocalAgent({ agent, sessionId, prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resume ? { resume } : {}), ...(selection ? { selection } : {}) }, update, controller.signal);
-      // A stream cut short without a `done` (the editor server stopped).
-      update({ type: 'done', ok: false, error: 'The connection to the editor closed before the agent finished.' });
-    } catch (error) {
-      update(controller.signal.aborted
-        ? { type: 'done', ok: false, cancelled: true }
-        : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      set({ running: false, controller: undefined });
-    }
+    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(selection ? { selection } : {}) };
+    // Another file's leftovers never run on this one.
+    const stale = !get().running && get().queue.some((queued) => queued.sessionId !== sessionId);
+    set((state) => ({ queue: [...(stale ? [] : state.queue), message], queuePaused: false }));
+    await drain(set, get);
   },
   stop() {
+    // What was waiting stays waiting: stopping one request is not cancelling the rest.
+    set((state) => ({ queuePaused: state.queue.length > 0 }));
     get().controller?.abort();
+  },
+  editQueued(id, prompt) {
+    const text = prompt.trim();
+    if (!text) return;
+    set((state) => ({ queue: state.queue.map((queued) => queued.id === id ? { ...queued, prompt: text } : queued) }));
+  },
+  removeQueued(id) {
+    set((state) => ({ queue: state.queue.filter((queued) => queued.id !== id) }));
+  },
+  resumeQueue() {
+    set({ queuePaused: false });
+    void drain(set, get);
+  },
+  acceptTurn(id) {
+    set((state) => ({ turns: state.turns.map((turn) => turn.id === id && turn.review === 'pending' ? { ...turn, review: 'accepted' } : turn) }));
+    persist(get());
+  },
+  undoTurn(id) {
+    const turn = get().turns.find((candidate) => candidate.id === id);
+    const bridge = getDocumentBridge();
+    if (!turn?.changes || turn.review !== 'pending' || !bridge) return;
+    const plan = planUndo(bridge.read(), turn.changes);
+    if (plan.ops.length > 0) bridge.apply(plan.ops);
+    const note = plan.kept > 0
+      ? `${plan.kept === 1 ? '1 block was' : `${plan.kept} blocks were`} edited since, so ${plan.kept === 1 ? 'it was' : 'they were'} left as is.`
+      : undefined;
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id ? { ...candidate, review: reviewAfterUndo(plan), ...(note ? { reviewNote: note } : {}) } : candidate) }));
+    persist(get());
+  },
+  async openSession(sessionId) {
+    if (get().liveSessionId === sessionId || get().running) return;
+    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], queue: [], queuePaused: false, ...freshChat() });
+    const path = chatFilePath(sessionId);
+    const editor = desktopApp()?.editor;
+    if (!path || !editor?.chats) return;
+    let saved: SavedChat[] = [];
+    try { saved = parseChatFile(await editor.chats(path)); } catch { /* none to show */ }
+    // Another file may have been opened while this one loaded.
+    if (get().liveSessionId === sessionId) set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)] }));
+  },
+  openChat(id) {
+    const state = get();
+    if (state.running) return;
+    const chat = state.chats.find((candidate) => candidate.id === id);
+    if (!chat) return;
+    set({
+      agent: chat.agent, resume: chat.resume, turns: chat.turns, chatId: chat.id, chatCreatedAt: chat.createdAt, restored: true,
+      queue: [], queuePaused: false,
+      chats: newestFirst([...archived(state), ].filter((other) => other.id !== chat.id)),
+    });
+  },
+  deleteChat(id) {
+    const state = get();
+    if (id === state.chatId) {
+      if (state.running) return;
+      set({ resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat() });
+    } else {
+      set({ chats: state.chats.filter((chat) => chat.id !== id) });
+    }
+    persist(get());
   },
   reset() {
     if (get().running) return;
-    set({ resume: undefined, turns: [] });
+    set({ resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat(), chats: archived(get()) });
   },
   requestFocus() {
     set((state) => ({ focusRequest: state.focusRequest + 1 }));

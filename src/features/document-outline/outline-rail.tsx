@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { HEADER_PX } from '@/components/progressive-fade';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { useEditorRef, useEditorSelector, type PlateEditor } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
 import { extractStructuredOutline, findOutlineTarget, normalizedOutlineId, scrollToOutlineTarget, type StructuredOutlineItem } from './outline';
+import { DragGhost, DropIndicator } from '@/features/drag-drop/drop-indicator';
+import { OutlinePreview, type OutlinePreviewAnchor } from './outline-preview';
 import { outlineEntryRange, planOutlineMove } from './outline-move';
-
-const OUTLINE_DRAG_TYPE = 'application/x-underleaf-outline';
 
 /** Moves an outline entry (a heading with its section, or one object) to before another, or to the end. */
 export function moveOutlineEntry(editor: PlateEditor, fromId: string, beforeId: string | null): boolean {
@@ -71,6 +72,8 @@ export function useOutlineRailFits(): boolean {
   return useMediaQuery(OUTLINE_RAIL_QUERY);
 }
 
+const OUTLINE_EDGE_MASK = 'linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 18px), transparent 100%)';
+
 /**
  * The document outline on the desk beside the page: plain labels on the desk
  * itself, level with the top of the page. It stays while you write, and a
@@ -81,9 +84,16 @@ export function OutlineRail({ children }: { children: ReactNode }) {
   return (
     <aside
       aria-label="Document outline"
-      className="absolute top-16 left-5 z-30 flex max-h-[calc(100%-10rem)] w-56 flex-col print:hidden"
+      className="absolute left-5 z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden"
+      style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">{children}</div>
+      {/* A short, light fade at both ends (no blur) so the list is not cut off hard as it scrolls. */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 [scrollbar-width:none]"
+        style={{ maskImage: OUTLINE_EDGE_MASK, WebkitMaskImage: OUTLINE_EDGE_MASK }}
+      >
+        {children}
+      </div>
     </aside>
   );
 }
@@ -113,6 +123,11 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
   // The entry being dragged, the entries that go with it (a heading's section) and the gap it would drop into.
   const [dragUrl, setDragUrl] = useState<string | undefined>(undefined);
   const [dropGap, setDropGap] = useState<number | undefined>(undefined);
+  const [ghost, setGhost] = useState<{ x: number; y: number; title: string } | undefined>(undefined);
+  const [preview, setPreview] = useState<OutlinePreviewAnchor | undefined>(undefined);
+  const listRef = useRef<HTMLUListElement>(null);
+  const suppressClick = useRef(false);
+  const previewTimer = useRef(0);
   const draggedUrls = useMemo(() => {
     if (!dragUrl) return new Set<string>();
     const range = outlineEntryRange(editor.children, normalizedOutlineId(dragUrl));
@@ -165,48 +180,86 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
     return <p className="border-border border-l py-0.5 pl-3 text-muted-foreground/80 text-xs leading-relaxed">Headings, tables and figures appear here as you add them.</p>;
   }
 
+  /** The gap (0..items.length) the pointer is closest to. */
+  const gapAt = (clientY: number): number => {
+    const rows = Array.from(listRef.current?.children ?? []) as HTMLElement[];
+    for (const [index, row] of rows.entries()) {
+      const box = row.getBoundingClientRect();
+      if (clientY < box.top + box.height / 2) return index;
+    }
+    return rows.length;
+  };
+  const beforeIdOf = (gap: number) => {
+    const before = items[gap];
+    return before ? normalizedOutlineId(before.url) : null;
+  };
+  const endDrag = () => {
+    setDragUrl(undefined);
+    setDropGap(undefined);
+    setGhost(undefined);
+  };
+
+  // Dragging follows the pointer rather than the browser's drag and drop, which the desktop webview renders
+  // as a faded snapshot and which the editor's own block dragging competes for.
+  const onRowPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, item: StructuredOutlineItem) => {
+    if (event.button !== 0) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const target = event.currentTarget;
+    const pointerId = event.pointerId;
+    let dragging = false;
+    const move = (e: PointerEvent) => {
+      if (!dragging) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return;
+        dragging = true;
+        suppressClick.current = true;
+        setPreview(undefined);
+        setDragUrl(item.url);
+        try {
+          target.setPointerCapture(pointerId);
+        } catch {
+          // The pointer is already gone; the drag ends on its own.
+        }
+      }
+      const gap = gapAt(e.clientY);
+      const plan = planOutlineMove(editor.children, normalizedOutlineId(item.url), beforeIdOf(gap));
+      setDropGap(plan ? gap : undefined);
+      setGhost({ x: e.clientX, y: e.clientY, title: item.title });
+    };
+    const finish = (e: PointerEvent | null) => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', key, true);
+      if (dragging) {
+        if (e) {
+          const gap = gapAt(e.clientY);
+          moveOutlineEntry(editor, normalizedOutlineId(item.url), beforeIdOf(gap));
+        }
+        endDrag();
+        // The click that follows a drag must not scroll the page.
+        setTimeout(() => {
+          suppressClick.current = false;
+        }, 0);
+      }
+    };
+    const up = (e: PointerEvent) => finish(e);
+    const cancel = () => finish(null);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      finish(null);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', key, true);
+  };
+
   return (
     <nav aria-label="Document outline">
       {/* One rule down the side; the entry at the top of the window darkens its stretch of it. */}
-      <ul
-        className="relative flex flex-col border-border border-l"
-        onDragEnter={(event) => {
-          if (!dragUrl) return;
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-        onDragOver={(event) => {
-          if (!dragUrl || !event.dataTransfer.types.includes(OUTLINE_DRAG_TYPE)) return;
-          // The editor's block drag-and-drop refuses drags it did not start, from the window; keep this one to the list.
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = 'move';
-          const rows = Array.from(event.currentTarget.children) as HTMLElement[];
-          let gap = rows.length;
-          for (const [index, row] of rows.entries()) {
-            const box = row.getBoundingClientRect();
-            if (event.clientY < box.top + box.height / 2) {
-              gap = index;
-              break;
-            }
-          }
-          const before = items[gap];
-          const moves = planOutlineMove(editor.children, normalizedOutlineId(dragUrl), before ? normalizedOutlineId(before.url) : null);
-          setDropGap(moves ? gap : undefined);
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropGap(undefined);
-        }}
-        onDrop={(event) => {
-          if (!dragUrl || dropGap === undefined) return;
-          event.preventDefault();
-          event.stopPropagation();
-          const before = items[dropGap];
-          moveOutlineEntry(editor, normalizedOutlineId(dragUrl), before ? normalizedOutlineId(before.url) : null);
-          setDragUrl(undefined);
-          setDropGap(undefined);
-        }}
-      >
+      <ul ref={listRef} className="relative flex flex-col border-border border-l" onPointerLeave={() => setPreview(undefined)}>
         {items.map((item, index) => {
           const active = item.url === activeUrl;
           const dragged = draggedUrls.has(item.url);
@@ -216,26 +269,28 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
               {dropGap === items.length && index === items.length - 1 && <DropLine level={0} edge="bottom" />}
               <button
                 type="button"
-                draggable
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData(OUTLINE_DRAG_TYPE, item.url);
-                  setDragUrl(item.url);
+                onPointerDown={(event) => onRowPointerDown(event, item)}
+                onPointerEnter={(event) => {
+                  if (!item.preview || dragUrl) return;
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const right = event.currentTarget.closest('aside')?.getBoundingClientRect().right ?? box.right;
+                  previewTimer.current = window.setTimeout(() => setPreview({ url: item.url, top: box.top, height: box.height, right }), 120);
                 }}
-                onDragEnd={() => {
-                  setDragUrl(undefined);
-                  setDropGap(undefined);
+                onPointerLeave={() => {
+                  window.clearTimeout(previewTimer.current);
+                  setPreview((current) => (current?.url === item.url ? undefined : current));
                 }}
                 aria-current={active ? 'location' : undefined}
                 onClick={() => {
+                  if (suppressClick.current) return;
                   scrollToOutlineTarget(item.url);
                   pinned.current = item.url;
                   setActiveUrl(item.url);
                   onItemClick?.();
                 }}
-                style={{ paddingLeft: `${0.75 + Math.min(item.level, 4) * 0.75}rem` }}
+                style={{ paddingLeft: `${0.75 + Math.min(item.level, 4) * 0.75}rem`, touchAction: 'none' }}
                 className={cn(
-                  '-ml-px block w-full cursor-pointer truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
+                  '-ml-px block w-full cursor-pointer select-none truncate border-transparent border-l py-[3px] pr-2 text-left text-ui leading-5 transition-[color,opacity] hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
                   item.kind === 'heading' ? 'text-muted-foreground' : 'text-muted-foreground/70 text-xs',
                   active && 'border-foreground text-foreground',
                   dragged && 'opacity-40'
@@ -247,17 +302,13 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
           );
         })}
       </ul>
+      {preview && !dragUrl && <OutlinePreview anchor={preview} />}
+      {ghost && <DragGhost x={ghost.x} y={ghost.y} label={ghost.title} />}
     </nav>
   );
 }
 
 /** Where a dragged entry would land, indented to the entry it would sit before. */
 function DropLine({ level, edge }: { level: number; edge: 'top' | 'bottom' }) {
-  return (
-    <span
-      aria-hidden
-      style={{ left: `${0.75 + Math.min(level, 4) * 0.75}rem` }}
-      className={cn('pointer-events-none absolute right-2 h-0.5 rounded-full bg-brand', edge === 'top' ? '-top-px' : '-bottom-px')}
-    />
-  );
+  return <DropIndicator className={cn('absolute right-2', edge === 'top' ? '-top-px' : '-bottom-px')} style={{ left: `${0.75 + Math.min(level, 4) * 0.75}rem` }} />;
 }

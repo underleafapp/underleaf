@@ -313,16 +313,17 @@ const InlineComboboxInput = ({
 
       <span className="relative min-h-[1lh]">
         <span
-          className="invisible overflow-hidden text-nowrap"
+          // Room for the caret: an input exactly as wide as its text scrolls the first character out of view in WebKit.
+          className="invisible overflow-hidden pr-[3px] text-nowrap"
           aria-hidden="true"
         >
           {value || '\u200B'}
         </span>
 
-        <Combobox.Input
+        <Combobox.Input // same face as the sizing span, a little wider than the text so nothing scrolls out of view
           ref={ref}
           className={cn(
-            'absolute top-0 left-0 size-full bg-transparent outline-none',
+            'absolute top-0 left-0 h-full w-[calc(100%+6px)] bg-transparent p-0 outline-none [font:inherit] [font-kerning:inherit] [letter-spacing:inherit] [word-spacing:inherit]',
             className
           )}
           {...inputProps}
@@ -336,7 +337,6 @@ const InlineComboboxInput = ({
 InlineComboboxInput.displayName = 'InlineComboboxInput';
 
 const MENU_MAX_HEIGHT = 340;
-
 const InlineComboboxContent = ({
   align = 'center',
   className,
@@ -351,7 +351,7 @@ const InlineComboboxContent = ({
   React.useLayoutEffect(() => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const below = window.innerHeight - rect.bottom;
+    const below = window.innerHeight - rect.bottom - 88; // the bottom toolbar floats over the page: clear it
     if (below < MENU_MAX_HEIGHT + 16 && rect.top > below) setSide('top');
   }, [anchorRef]);
 
