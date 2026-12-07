@@ -6739,6 +6739,7 @@ dependencies = [
  "underleaf-render",
  "underleaf-service",
  "underleaf-store",
+ "underleaf-typst",
  "uuid",
 ]
 
