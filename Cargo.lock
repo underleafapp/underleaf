@@ -6749,6 +6749,7 @@ dependencies = [
  "base64 0.22.1",
  "image",
  "mermaid-rs-renderer",
+ "regex",
  "serde_json",
  "underleaf-document",
  "underleaf-store",

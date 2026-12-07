@@ -1,7 +1,10 @@
 //! Renders a document to PDF or page images: captures its images, draws its figures and hands the
 //! result to the Typst engine (`crates/underleaf-typst`). Nothing here touches a browser.
 
+pub mod charts;
+pub mod color;
 pub mod figures;
+pub mod jsnum;
 pub mod media;
 
 use std::collections::HashMap;
