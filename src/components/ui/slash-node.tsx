@@ -31,10 +31,8 @@ import {
   Table,
   TableOfContentsIcon,
 } from "@/components/ui/icons";
-import { BookOpenIcon } from "@phosphor-icons/react";
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
-import { useDocumentStore } from '@/editor/document/store';
 import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
 import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
 import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_INSERT_KEYWORDS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
@@ -251,21 +249,9 @@ const itemSets: SlashItemSet[] = [
         label: 'New page',
         value: 'pagebreak',
       },
-      {
-        icon: <BookOpenIcon className="size-4" />,
-        keywords: ['cover', 'cover page', 'title page', 'front page'],
-        label: 'Cover page',
-        value: 'cover',
-      },
     ].map((item) => ({
       ...item,
       onSelect: (editor, value) => {
-        if (value === 'cover') {
-          // The cover is a document setting that prints first: choosing it turns it on and shows it.
-          useDocumentStore.getState().setPublishing((prev) => ({ ...prev, coverPage: { ...prev.coverPage, enabled: true } }));
-          requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.ul-sheet .ul-cover')?.scrollIntoView({ block: 'start', behavior: 'smooth' })));
-          return;
-        }
         insertBlock(editor, value, { upsert: true });
       },
     })),
@@ -355,7 +341,7 @@ export function isTopLevelOnlyBlock(value: string): boolean {
   return (
     value === KEYS.table || value === KEYS.codeBlock || value === KEYS.toc ||
     value === 'mermaid' || value === 'barchart' || value === 'plot' || value === 'drawing' || value === 'terminal' ||
-    value === 'cover' || value === 'bibliography' || value === 'action_three_columns' || value === 'pagebreak' ||
+    value === 'bibliography' || value === 'action_three_columns' || value === 'pagebreak' ||
     value.startsWith('entry:')
   );
 }

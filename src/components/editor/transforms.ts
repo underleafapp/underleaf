@@ -144,6 +144,14 @@ const insertBlockMap: Record<
       insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
       return;
     }
+    if (kind === 'cover') {
+      // The cover opens the document, ahead of whatever is there; it is an ordinary block, so it can be dragged anywhere.
+      const first = editor.children[0];
+      const beforeId = first && typeof first.id === 'string' ? first.id : undefined;
+      if (beforeId) insertDocumentNodes(editor, [node], { select: true, beforeId });
+      else insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+      return;
+    }
     // A whole-page block starts its own page: in an empty document it takes the place of the
     // empty paragraph, otherwise a page break goes before it.
     const only = editor.children.length === 1 ? editor.children[0] : undefined;

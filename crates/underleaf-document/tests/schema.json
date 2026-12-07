@@ -308,7 +308,7 @@
    "path": [
     "kind"
    ],
-   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
   }
  },
  {
@@ -320,7 +320,7 @@
    "path": [
     "kind"
    ],
-   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\""
+   "message": "Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\""
   }
  },
  {
