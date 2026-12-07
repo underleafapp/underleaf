@@ -110,3 +110,14 @@ fn the_vit_assignment_prints_a_cover_a_contents_page_and_its_section() {
         std::fs::write(out, underleaf_typst::pdf(&rendered).unwrap()).unwrap();
     }
 }
+
+#[test]
+fn the_resume_template_makes_a_valid_resume_block_in_latin_modern() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::new(dir.path());
+    let path = library.create("", Some("resume")).unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join(path)).unwrap()).unwrap();
+    assert_eq!(document["publishing"]["theme"], "classic");
+    assert_eq!(document["content"][0]["type"], "entry");
+    assert_eq!(document["content"][0]["kind"], "resume");
+}
