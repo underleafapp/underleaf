@@ -78,7 +78,7 @@ export interface DesktopApp {
     /** Saves the document as .uleaf where the person chooses; false when they cancel. */
     export(path: string): Promise<boolean>
   }
-  /** The Agent panel and inline AI: the app runs Claude, Codex or Antigravity itself (the Tauri app). */
+  /** The Agent panel and inline AI: the app runs Claude, Codex, Antigravity or OpenCode itself (the Tauri app). */
   agents?: {
     list(): Promise<{ enabled: boolean, agents: import("@underleaf/contracts/agent/local-agent").LocalAgentInfo[] }>
     /** Streams a run's events; resolves when it ends. `sessionId` is the open file's `file:<path>` id. */

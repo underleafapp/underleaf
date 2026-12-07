@@ -76,7 +76,11 @@ pub fn agent_arguments(agent: Agent, mcp: &McpCommand, options: &ArgumentOptions
 
 fn model_arguments(agent: Agent, model: Option<&str>, effort: Option<&str>) -> Vec<String> {
     if agent == Agent::Claude {
-        return model.map(|m| vec!["--model".to_string(), m.to_string()]).unwrap_or_default();
+        let mut args: Vec<String> = model.map(|m| vec!["--model".to_string(), m.to_string()]).unwrap_or_default();
+        if let Some(effort) = effort {
+            args.extend(["--effort".to_string(), effort.to_string()]);
+        }
+        return args;
     }
     let mut args = Vec::new();
     if let Some(model) = model {

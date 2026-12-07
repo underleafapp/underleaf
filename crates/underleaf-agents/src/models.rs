@@ -12,6 +12,7 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::acp::{ConfigKind, ConfigSelect};
 use crate::Agent;
 
 pub const DEFAULT_MODEL: &str = "default";
@@ -21,6 +22,9 @@ pub struct Choice {
     pub id: String,
     pub label: String,
     pub description: String,
+    /// The header the menu lists it under, when the agent has several providers (OpenCode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -33,7 +37,7 @@ pub struct Model {
 }
 
 fn choice(id: &str, label: &str, description: &str) -> Choice {
-    Choice { id: id.into(), label: label.into(), description: description.into() }
+    Choice { id: id.into(), label: label.into(), description: description.into(), group: None }
 }
 
 fn plain(id: &str, label: &str, description: &str) -> Model {
@@ -61,11 +65,42 @@ impl Env {
     }
 }
 
-pub fn agent_models(agent: Agent, env: &Env) -> Vec<Model> {
+/// `selects` are the model and thinking-level options an ACP agent reported on opening a session.
+pub fn agent_models(agent: Agent, env: &Env, selects: &[ConfigSelect]) -> Vec<Model> {
     match agent {
-        Agent::Antigravity => vec![plain(DEFAULT_MODEL, "Default", "Whatever Antigravity is set to")],
+        Agent::Antigravity | Agent::OpenCode => acp_models(agent, selects),
         Agent::Claude => claude_models(env),
         Agent::Codex => codex_models(env),
+    }
+}
+
+/// The agent's own list: its `model` option, each model taking the thinking levels the agent offered. The
+/// levels are those of the model it opened on, so a pick the model does not take is dropped when it runs.
+fn acp_models(agent: Agent, selects: &[ConfigSelect]) -> Vec<Model> {
+    let name = agent.name();
+    let model = selects.iter().find(|s| s.kind == ConfigKind::Model);
+    let efforts: Vec<Choice> = selects.iter().find(|s| s.kind == ConfigKind::Effort).map(|s| s.values.iter().map(|v| choice(&v.id, &v.name, &v.description)).collect()).unwrap_or_default();
+    let with_efforts = |description: &str| (!efforts.is_empty()).then(|| with_default(efforts.clone(), description));
+    let current = model.and_then(|m| m.values.iter().find(|v| v.id == m.current)).map(|v| v.name.clone());
+    let mut all = vec![Model {
+        choice: choice(DEFAULT_MODEL, "Default", &current.map(|n| format!("Your {name} setting: {n}")).unwrap_or_else(|| format!("Whatever {name} is set to"))),
+        efforts: with_efforts(&format!("Whatever {name} is set to")),
+    }];
+    if let Some(model) = model {
+        all.extend(model.values.iter().filter(|v| v.id.len() <= 128 && !v.id.is_empty()).map(|v| {
+            let mut c = choice(&v.id, &v.name, &v.description);
+            c.group = v.group.clone().or_else(|| provider_of(agent, &v.id, &v.name));
+            Model { choice: c, efforts: with_efforts(&format!("Whatever {name} is set to")) }
+        }));
+    }
+    all
+}
+
+/// OpenCode ids read `provider/model`; Antigravity names start with the family.
+fn provider_of(agent: Agent, id: &str, name: &str) -> Option<String> {
+    match agent {
+        Agent::OpenCode => id.split_once('/').map(|(provider, _)| provider.to_string()),
+        _ => name.split_whitespace().next().filter(|w| matches!(*w, "Gemini" | "Claude" | "GPT")).map(String::from),
     }
 }
 
@@ -120,13 +155,23 @@ fn claude_models(env: &Env) -> Vec<Model> {
     let settings = read_json(&config.join("settings.json"));
     let state = read_json(&if env.claude_config_dir.is_some() { config.join(".claude.json") } else { home.join(".claude.json") });
     let versions = state.as_ref().map(claude_versions).unwrap_or_default();
-    let aliases: Vec<Model> = [("opus", "Opus", "Most capable, for hard edits"), ("sonnet", "Sonnet", "Fast and capable"), ("haiku", "Haiku", "Quickest, for small changes")]
+    // `claude --effort` takes these; Haiku has no thinking level to pick.
+    let levels = || with_default(["low", "medium", "high", "xhigh", "max"].iter().map(|e| choice(e, &effort_label(e), "")).collect(), "Whatever Claude is set to");
+    let mut families = vec![("opus", "Opus", "Most capable, for hard edits", true), ("sonnet", "Sonnet", "Fast and capable", true), ("haiku", "Haiku", "Quickest, for small changes", false)];
+    // The newest family is only offered once this Claude knows it.
+    if versions.contains_key("fable") {
+        families.insert(0, ("fable", "Fable", "The newest and most capable", true));
+    }
+    let aliases: Vec<Model> = families
         .iter()
-        .map(|(id, label, description)| plain(id, &versions.get(*id).map(|v| format!("{label} {v}")).unwrap_or_else(|| label.to_string()), description))
+        .map(|(id, label, description, thinks)| Model {
+            choice: choice(id, &versions.get(*id).map(|v| format!("{label} {v}")).unwrap_or_else(|| label.to_string()), description),
+            efforts: thinks.then(levels),
+        })
         .collect();
     let configured = env.anthropic_model.clone().or_else(|| settings.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str).map(String::from));
     let name = configured.as_ref().map(|c| claude_model_name(c).or_else(|| aliases.iter().find(|a| c.starts_with(&a.choice.id)).map(|a| a.choice.label.clone())).unwrap_or_else(|| c.clone()));
-    let mut models = vec![plain(DEFAULT_MODEL, "Default", &name.map(|n| format!("Your Claude setting: {n}")).unwrap_or_else(|| "Whatever Claude is set to".into()))];
+    let mut models = vec![Model { efforts: Some(levels()), ..plain(DEFAULT_MODEL, "Default", &name.map(|n| format!("Your Claude setting: {n}")).unwrap_or_else(|| "Whatever Claude is set to".into())) }];
     models.extend(aliases);
     models
 }
