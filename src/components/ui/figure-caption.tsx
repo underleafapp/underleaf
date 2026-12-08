@@ -31,7 +31,7 @@ export function FigureCaption({ value, onValueChange, readOnly, name, placeholde
     <figcaption
       contentEditable={false}
       data-plate-prevent-deselect
-      className={cn(!shown && 'absolute inset-x-0 top-full opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100')}
+      className={cn(!shown && 'absolute inset-x-0 top-full z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100')}
     >
       <CaptionTextarea
         value={value}

@@ -26,6 +26,13 @@ function expectRoundTrip(content: unknown[], expectFenced = 0) {
 }
 
 describe("Underleaf Markdown grammar", () => {
+  it("reads a {pagebreak} line as a page break between blocks", () => {
+    const content = nodes("Para one.\n\n{pagebreak}\n\n## Second {#sec2}\n\nText after.")
+    expect(content.map((node) => node.type)).toEqual(["p", "pagebreak", "h2", "p"])
+    expect(content[2]!.id).toBe("sec2")
+    expect(nodes("Before.\n\n\\newpage\n\nAfter.").map((node) => node.type)).toEqual(["p", "pagebreak", "p"])
+  })
+
   it("assigns stable IDs from {#id} on headings, math, images, tables, code and hr", () => {
     const content = nodes([
       "# Title {#title}",
