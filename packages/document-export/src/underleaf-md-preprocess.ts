@@ -38,6 +38,8 @@ const ID = `[^\\s{}\\\\]{1,${MAX_ID_LENGTH}}`
 const STANDALONE_ID = new RegExp(`^ {0,3}\\{#(${ID})\\}[ \\t]*$`)
 const MATH_FENCE = new RegExp(`^ {0,3}\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
 const MATH_ONE_LINE = new RegExp(`^ {0,3}\\$\\$([^$]+)\\$\\$[ \\t]*(?:\\{#(${ID})\\}[ \\t]*)?$`)
+/** A line holding only `{pagebreak}` (or LaTeX's `\\newpage`) is a page break. */
+const PAGE_BREAK_LINE = /^ {0,3}(?:\{pagebreak\}|\\newpage|\\pagebreak)[ \t]*$/
 const SOLE_IMAGE = /^ {0,3}!\[.*\]\(.*\)$/
 const FENCE_OPENER = /^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$/
 const CAPTURED_LANGUAGE = /^(underleaf|bibtex|chart|plot|drawing|mermaid|terminal|entry)(?=\s|$|\{)\s*(.*)$/i
@@ -202,6 +204,11 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       math = true
       mathId = mathOpen[1] ? declare(mathOpen[1]) : undefined
       out.push("$$")
+      continue
+    }
+    if (PAGE_BREAK_LINE.test(line)) {
+      fences.push({ kind: "underleaf", info: "", body: JSON.stringify({ type: "pagebreak", children: [{ text: "" }] }) })
+      out.push("", `${FENCE_OPEN}${fences.length - 1}${FENCE_CLOSE}`, "")
       continue
     }
     const standalone = STANDALONE_ID.exec(line)
