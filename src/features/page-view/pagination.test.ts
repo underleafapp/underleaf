@@ -144,6 +144,22 @@ describe("paginate", () => {
       expect(layout.placements.get("p")!.splits[0]!.offset).toBe(280)
     })
 
+    it("does not let a paragraph the engine kept whole run into the bottom margin when the screen's lines are taller", () => {
+      const blocks = [block("a", 900, { gapBefore: 0 }), block("p", 100, { kind: "text" })]
+      const layout = paginate(blocks, metrics, () => lines(5), 0, (id) => (id === "p" ? { page: 0, lineCount: 5, breaks: [] } : undefined))
+      const placed = layout.placements.get("p")!
+      // Three lines stay on the page (910 + 60), two go over; none passes 1000.
+      expect(placed.splits).toHaveLength(1)
+      expect(placed.splits[0]!.offset).toBe(60)
+    })
+
+    it("moves a heading with its paragraph when the paragraph would run past the page on screen", () => {
+      const blocks = [block("a", 930, { gapBefore: 0 }), block("h", 40, { kind: "heading" }), block("p", 100, { kind: "text" })]
+      const layout = paginate(blocks, metrics, () => lines(5), 0, () => ({ page: 0, lineCount: 5, breaks: [] }))
+      expect(layout.placements.get("h")!.page).toBe(1)
+      expect(layout.placements.get("p")!.page).toBe(1)
+    })
+
     it("skips readLines for non-overflowing paragraphs when the engine has no page break", () => {
       const blocks = [
         block("p1", 120, { gapBefore: 0, kind: "text" }),

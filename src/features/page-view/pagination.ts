@@ -160,9 +160,11 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
 
     const hasEngineBreaks = Boolean(hint?.breaks && hint.breaks.length > 0)
     const engineSplits = hint && block.kind === "text"
-      ? (hasEngineBreaks || top + block.height > pageLimit(page) + EPSILON
+      ? (hasEngineBreaks
           ? hintedSplits(hint, readLines?.(block.id), top, page, pageTop)
-          : [])
+          // The engine kept it whole on this page, but the screen's lines run taller (inline math, say) and it would
+          // reach into the bottom margin and the page number: the screen's own rules split or move it.
+          : top + block.height > pageLimit(page) + EPSILON ? undefined : [])
       : undefined
     if (block.kind === "break") {
       fill = Math.max(0, pageLimit(page) - top)
@@ -172,9 +174,12 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       extra = engineSplits.reduce((sum, split) => sum + split.size, 0)
     } else {
       let need = block.height
-      // The engine already kept this heading with what follows it.
-      if (block.kind === "heading" && !hint) {
-        const next = blocks[index + 1]
+      // The engine already kept this heading with what follows it, unless the screen's taller lines would push that
+      // paragraph (which the engine kept on this page) off it: then the heading goes along.
+      const next = blocks[index + 1]
+      const nextHint = next ? hints?.(next.id) : undefined
+      const nextMovesOff = Boolean(hint && next?.kind === "text" && nextHint && nextHint.page === hint.page && !(nextHint.breaks && nextHint.breaks.length > 0))
+      if (block.kind === "heading" && (!hint || nextMovesOff)) {
         if (next && next.kind !== "break" && top + block.height + next.gapBefore + next.height > pageLimit(page) + EPSILON) {
           need = block.height + next.gapBefore + minimumNeed(next)
         }
