@@ -17,6 +17,23 @@ function blockId(node: unknown): string | undefined {
 }
 
 /**
+ * Slate learns of a caret move (End, an arrow key, a click) from the browser's
+ * asynchronous `selectionchange`. A shortcut pressed right after one would act
+ * on the old caret, so read the caret from the page itself first.
+ */
+export function syncSelectionFromDom(editor: PlateEditor): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const dom = window.getSelection();
+    if (!dom || dom.rangeCount === 0 || !editor.api.isFocused()) return;
+    const range = editor.api.toSlateRange(dom, { exactMatch: false, suppressThrow: true });
+    if (range) editor.tf.select(range);
+  } catch {
+    // The page has no usable selection; keep Slate's own.
+  }
+}
+
+/**
  * Start a new page at the caret, the way Ctrl/Cmd+Enter does in a word
  * processor: text after the caret moves to the next page and the caret goes
  * with it. A page break is stored as its own node, but the editor never
@@ -26,6 +43,7 @@ function blockId(node: unknown): string | undefined {
  * block, a callout...), where a page cannot start.
  */
 export function insertPageBreakAtCaret(editor: PlateEditor): boolean {
+  syncSelectionFromDom(editor);
   if (!editor.selection) return false;
   const entry = editor.api.block();
   if (!entry || entry[1].length !== 1 || !BREAKABLE_TYPES.has(entry[0].type)) return false;
