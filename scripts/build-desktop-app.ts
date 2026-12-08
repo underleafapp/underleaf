@@ -39,7 +39,7 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`Not a s
 // 0. The editor pages, embedded in the app.
 const bun = process.execPath
 {
-  const child = Bun.spawn([bun, "run", "build"], { cwd: root, env: process.env, stdout: "inherit", stderr: "inherit" })
+  const child = Bun.spawn([bun, "run", "build"], { cwd: root, env: { ...process.env, VITE_APP_VERSION: process.env.VITE_APP_VERSION ?? version }, stdout: "inherit", stderr: "inherit" })
   if ((await child.exited) !== 0) throw new Error("bun run build failed")
 }
 

@@ -26,6 +26,8 @@
     "allow-open-settings",
     "allow-restart-to-update",
     "allow-close-window",
+    "allow-telemetry-status",
+    "allow-telemetry-set-enabled",
     "allow-print-document",
     "allow-pdf-sizes",
     "allow-typst-set-image",

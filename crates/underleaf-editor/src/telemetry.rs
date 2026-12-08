@@ -16,12 +16,23 @@ struct Settings {
     notice_shown: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     pub enabled: bool,
     /// True when `DO_NOT_TRACK`, `UNDERLEAF_TELEMETRY` or `CI` decided it.
     pub locked: bool,
     pub install_id: String,
+}
+
+/// Settings directory shared between the desktop app and the CLI: `UNDERLEAF_CONFIG_DIR`, else `~/.config/underleaf`.
+pub fn config_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("UNDERLEAF_CONFIG_DIR") {
+        if !dir.is_empty() {
+            return dir.into();
+        }
+    }
+    dirs::home_dir().unwrap_or_else(std::env::temp_dir).join(".config").join("underleaf")
 }
 
 fn file(directory: &Path) -> PathBuf {

@@ -23,6 +23,7 @@ base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 underleaf-check = { path = "../underleaf-check" }
 underleaf-document = { path = "../underleaf-document" }
+underleaf-editor = { path = "../underleaf-editor" }
 underleaf-markdown = { path = "../underleaf-markdown" }
 underleaf-render = { path = "../underleaf-render" }
 time = { version = "0.3", features = ["formatting"] }

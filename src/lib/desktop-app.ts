@@ -133,6 +133,11 @@ export interface DesktopApp {
   markdown?: {
     parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
   }
+  /** Anonymous usage-analytics choice stored in the app's config directory (the Tauri app). */
+  telemetry?: {
+    status(): Promise<{ enabled: boolean; locked: boolean; telemetry?: { installId: string; version: string } }>
+    setEnabled(enabled: boolean): Promise<{ enabled: boolean; locked: boolean; telemetry?: { installId: string; version: string } }>
+  }
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */

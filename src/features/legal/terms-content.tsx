@@ -154,7 +154,7 @@ function TermsOfServiceContent() {
           <li><strong>Dodo Payments</strong>: subscription billing and payment processing (see Section 9)</li>
           <li><strong>Axiom</strong>: server-side logging and performance analytics</li>
           <li><strong>Sentry</strong>: client-side error and crash reporting</li>
-          <li><strong>PostHog</strong>: product analytics (opt-out available in Settings, Privacy)</li>
+          <li><strong>PostHog</strong>: product analytics (opt-out available on the Privacy Policy page and in app Settings)</li>
           <li><strong>npm</strong>: distribution and updates of the command line tool</li>
         </ul>
         <p>

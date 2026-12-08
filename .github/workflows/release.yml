@@ -78,6 +78,11 @@ jobs:
       # The same build produces the `underleaf` command line in target/release.
       - name: Build the desktop app
         shell: bash
+        env:
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          VITE_APP_ENV: production
         run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
       - name: Launch the desktop app
         shell: bash

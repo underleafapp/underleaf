@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { isAnalyticsOptedOut, setAnalyticsOptOut } from "@/lib/consent-manager"
 
 type PostHogModule = typeof import("posthog-js")
@@ -16,6 +16,12 @@ function getPosthog(): Promise<PostHogModule | null> {
 
 export function useAnalyticsConsent() {
   const [optedOut, setOptedOut] = useState(isAnalyticsOptedOut)
+
+  useEffect(() => {
+    const sync = () => setOptedOut(isAnalyticsOptedOut())
+    window.addEventListener("underleaf:analytics-consent", sync)
+    return () => window.removeEventListener("underleaf:analytics-consent", sync)
+  }, [])
 
   const toggleOptOut = useCallback((value: boolean) => {
     setAnalyticsOptOut(value)

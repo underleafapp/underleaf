@@ -30,22 +30,36 @@ const COMMAND_MENU_OPEN_EVENT = "underleaf:command-menu-open"
 
 function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
   const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode }> | null>(null)
+  const [optedOut, setOptedOut] = useState(isAnalyticsOptedOut)
 
   useEffect(() => {
     let active = true
+    let previousOptedOut = isAnalyticsOptedOut()
     const load = () => {
       if (isAnalyticsOptedOut()) return
       void import("@/components/analytics-provider").then((module) => {
         if (active) setProvider(() => module.AnalyticsProvider)
       })
+      void import("@/lib/sentry").then(({ initSentry }) => {
+        if (active) initSentry()
+      })
+    }
+    const onConsentChange = () => {
+      const nextOptedOut = isAnalyticsOptedOut()
+      setOptedOut(nextOptedOut)
+      if (nextOptedOut === previousOptedOut) return
+      previousOptedOut = nextOptedOut
+      void import("@/lib/analytics").then(({ setAnalyticsCapturing }) => setAnalyticsCapturing(!nextOptedOut))
+      void import("@/lib/sentry").then(({ syncSentryConsent }) => syncSentryConsent())
+      if (!nextOptedOut) load()
     }
     const idle = "requestIdleCallback" in window
       ? window.requestIdleCallback(load, { timeout: 3000 })
       : globalThis.setTimeout(load, 1500)
-    window.addEventListener("underleaf:analytics-consent", load)
+    window.addEventListener("underleaf:analytics-consent", onConsentChange)
     return () => {
       active = false
-      window.removeEventListener("underleaf:analytics-consent", load)
+      window.removeEventListener("underleaf:analytics-consent", onConsentChange)
       if (typeof idle === "number") {
         if ("cancelIdleCallback" in window) window.cancelIdleCallback(idle)
         else globalThis.clearTimeout(idle)
@@ -53,7 +67,7 @@ function DeferredAnalyticsProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  return <>{children}{Provider ? <Provider>{null}</Provider> : null}</>
+  return <>{children}{!optedOut && Provider ? <Provider>{null}</Provider> : null}</>
 }
 
 function DeferredCommandMenuProvider({ children }: { children: ReactNode }) {

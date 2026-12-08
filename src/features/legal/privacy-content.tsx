@@ -1,3 +1,4 @@
+import { AnalyticsPreference } from "./analytics-preference"
 import { LegalSection, type LegalDocument } from "./legal-document"
 
 function PrivacyPolicyContent() {
@@ -112,8 +113,9 @@ function PrivacyPolicyContent() {
           <li>Browser, device type and approximate country from your IP address</li>
         </ul>
         <p>
-          You can turn analytics off at any time in <strong>Settings → Privacy</strong>; nothing is collected after that. The local editor and the CLI never send analytics. We do not sell data or share it for advertising.
+          You can turn analytics off at any time below (on the website) or in <strong>Settings → General → Usage analytics</strong> (in the desktop app); nothing is collected after that. We do not sell data or share it for advertising.
         </p>
+        <AnalyticsPreference />
       </LegalSection>
 
       <LegalSection id="billing" title="Billing">
@@ -159,7 +161,7 @@ function PrivacyPolicyContent() {
           <strong>Use Underleaf without AI.</strong> Every core feature works without the AI features, and nothing is sent to an AI provider unless you use one.
         </p>
         <p>
-          <strong>Turn off analytics</strong> in <strong>Settings → Privacy</strong>, and <strong>revoke agent connections</strong> in <strong>Settings → Agent connections</strong>.
+          <strong>Turn off analytics</strong> on the <a href="#analytics">Product Analytics</a> section of this page (website) or in <strong>Settings → General → Usage analytics</strong> (desktop app), and <strong>revoke agent connections</strong> in <strong>Settings → AI agents</strong>.
         </p>
         <p>
           Depending on where you live, you may have the right to access, correct, export or erase your personal data, or to object to its processing. Contact us to make a request.

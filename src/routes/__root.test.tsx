@@ -66,3 +66,16 @@ it('B01: deferred shell providers preserve the mounted route and its input state
   })
   expect(screen.getByTestId('route-state')).toHaveValue('unsaved editor state')
 })
+
+it('reacts to runtime analytics consent toggles without losing mounted state', async () => {
+  localStorage.setItem('underleaf:analytics-opt-out', 'true')
+  render(<RootLayout />)
+  fireEvent.change(screen.getByTestId('route-state'), { target: { value: 'draft' } })
+  await act(async () => {
+    localStorage.removeItem('underleaf:analytics-opt-out')
+    window.dispatchEvent(new Event('underleaf:analytics-consent'))
+    await vi.dynamicImportSettled()
+  })
+  expect(screen.getByTestId('route-state')).toHaveValue('draft')
+  localStorage.clear()
+})

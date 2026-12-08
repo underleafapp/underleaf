@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -198,8 +198,22 @@ fn bridge_script(app_version: &str) -> String {
     markdown: {{
       parsePaste: (request) => invoke("markdown_parse_paste", {{ request }}),
     }},
+    telemetry: {{
+      status: () => invoke("telemetry_status"),
+      setEnabled: (enabled) => invoke("telemetry_set_enabled", {{ enabled }}),
+    }},
     onUpdateReady: (listener) => {{ listeners.add(listener); return () => listeners.delete(listener) }},
   }}
+  const syncTelemetry = (payload) => {{
+    const local = window.__UNDERLEAF_LOCAL__
+    if (local && typeof local === "object") {{
+      if (payload && payload.telemetry) local.telemetry = payload.telemetry
+      else delete local.telemetry
+    }}
+    window.dispatchEvent(new Event("underleaf:analytics-consent"))
+  }}
+  const telemetryHandler = window.__TAURI_INTERNALS__.transformCallback((event) => syncTelemetry(event.payload))
+  invoke("plugin:event|listen", {{ event: "telemetry-changed", target: {{ kind: "Any" }}, handler: telemetryHandler }}).catch(() => {{}})
   Object.defineProperty(window, "__underleafUpdateReady", {{ value: (version) => listeners.forEach((l) => l(version)) }})
   // Empty space marked data-app-drag moves the window like a title bar (WebKit has no app regions);
   // a double click zooms the editor window, as a title bar does. Controls and popovers opt out.
@@ -371,6 +385,21 @@ async fn mcp_connect(agent: String, enable: bool) -> Result<serde_json::Value, S
 #[tauri::command]
 fn restart_to_update(app: AppHandle) {
     restart(&app);
+}
+
+#[tauri::command]
+fn telemetry_status(app: AppHandle) -> serde_json::Value {
+    let status = underleaf_editor::telemetry::status(&locations::config_dir(), &|name| std::env::var(name).ok());
+    pages::telemetry_choice(&app.package_info().version.to_string(), &status)
+}
+
+#[tauri::command]
+fn telemetry_set_enabled(app: AppHandle, enabled: bool) -> Result<serde_json::Value, String> {
+    let status = underleaf_editor::telemetry::set_enabled(&locations::config_dir(), enabled, &|name| std::env::var(name).ok())
+        .map_err(|e| e.to_string())?;
+    let payload = pages::telemetry_choice(&app.package_info().version.to_string(), &status);
+    let _ = app.emit("telemetry-changed", &payload);
+    Ok(payload)
 }
 
 /// Runs a script in the window the person is in.
@@ -733,7 +762,7 @@ pub fn run() {
         .manage(agents::Agents::default())
         .manage(approvals::Approvals::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, telemetry_status, telemetry_set_enabled, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
