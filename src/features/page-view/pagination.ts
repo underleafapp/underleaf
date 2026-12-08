@@ -52,6 +52,8 @@ export type LineReader = (id: string) => readonly number[] | undefined
 export interface PageHint {
   /** Page the block starts on, from 0. */
   page: number
+  /** Where the engine put the block's top on that page, from the top of the text area, in screen px. */
+  top?: number
   /** For a text block: how many lines it has, and the lines that start a new page (from 0). */
   lineCount?: number
   breaks?: readonly number[]
@@ -77,6 +79,8 @@ export interface BlockPlacement {
   page: number
   /** Top of the block after placement. */
   top: number
+  /** Placed where the engine put it (`before` may then be negative: the screen's flow ran ahead of the PDF's). */
+  anchored?: boolean
 }
 
 export interface PageLayout {
@@ -87,6 +91,8 @@ export interface PageLayout {
 const EPSILON = 0.5
 const ORPHANS = 2
 const WIDOWS = 2
+/** How far a paragraph the engine kept whole on a page may run past it on screen before the screen decides. */
+const OVERFLOW_SLACK = 8
 
 /**
  * With `hints`, a block the engine has placed starts on the engine's page and
@@ -153,16 +159,28 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
     } else if (forced || (block.breakBefore && index > 0 && cursor > pageTop(pageOf(cursor - EPSILON * 2)) + EPSILON)) {
       moveToNextPage()
       forced = false
-    } else if (natural > pageLimit(page) + EPSILON) {
+    } else if (natural > pageLimit(page) + EPSILON && !(hint?.top !== undefined && hint.page === page)) {
       // The flow carried it into a margin or the gap between sheets.
       moveToNextPage()
     }
 
+    // The engine's own position: the screen's blocks and spacings differ from the PDF's by a few pixels each, and left
+    // to flow they drift off the PDF's pages (a figure that fits by a hair in the PDF moves a page on the screen).
+    // The block goes where the PDF has it, but never up into the block above.
+    let anchored = false
+    if (hint?.top !== undefined && hint.page === page && block.kind !== "break") {
+      top = Math.max(pageTop(page) + hint.top, cursor)
+      before = top - natural
+      anchored = true
+    }
+
     const hasEngineBreaks = Boolean(hint?.breaks && hint.breaks.length > 0)
     const engineSplits = hint && block.kind === "text"
-      ? (hasEngineBreaks || top + block.height > pageLimit(page) + EPSILON
+      ? (hasEngineBreaks
           ? hintedSplits(hint, readLines?.(block.id), top, page, pageTop)
-          : [])
+          // The engine kept it whole on this page, but the screen's lines run taller (inline math, say) and it would
+          // reach into the bottom margin and the page number: the screen's own rules split or move it.
+          : top + block.height > pageLimit(page) + OVERFLOW_SLACK ? undefined : [])
       : undefined
     if (block.kind === "break") {
       fill = Math.max(0, pageLimit(page) - top)
@@ -172,9 +190,12 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       extra = engineSplits.reduce((sum, split) => sum + split.size, 0)
     } else {
       let need = block.height
-      // The engine already kept this heading with what follows it.
-      if (block.kind === "heading" && !hint) {
-        const next = blocks[index + 1]
+      // The engine already kept this heading with what follows it, unless the screen's taller lines would push that
+      // paragraph (which the engine kept on this page) off it: then the heading goes along.
+      const next = blocks[index + 1]
+      const nextHint = next ? hints?.(next.id) : undefined
+      const nextMovesOff = Boolean(hint && next?.kind === "text" && nextHint && nextHint.page === hint.page && !(nextHint.breaks && nextHint.breaks.length > 0))
+      if (block.kind === "heading" && (!hint || nextMovesOff)) {
         if (next && next.kind !== "break" && top + block.height + next.gapBefore + next.height > pageLimit(page) + EPSILON) {
           need = block.height + next.gapBefore + minimumNeed(next)
         }
@@ -189,9 +210,11 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
         if (planned) {
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
-        } else if (!atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
+        } else if (!atPageTop && !(anchored && block.kind !== "text") && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
           moveToNextPage()
         }
+      } else if (anchored) {
+        // The engine fits it here: a few pixels past the limit are the screen's, not a reason to move it.
       } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {
         moveToNextPage()
       } else if (!fits && !atPageTop && block.kind !== "heading") {
@@ -200,7 +223,7 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       }
     }
 
-    placements.set(block.id, { before, splits, fill, page, top })
+    placements.set(block.id, { before, splits, fill, page, top, ...(anchored ? { anchored } : {}) })
     cursor = top + block.height + extra + fill
     lastBottom = cursor
   }
