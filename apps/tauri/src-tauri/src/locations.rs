@@ -24,10 +24,7 @@ pub fn library_dir() -> std::io::Result<PathBuf> {
 
 /// Settings and state shared with the headless MCP server: `UNDERLEAF_CONFIG_DIR`, else `~/.config/underleaf`.
 pub fn config_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("UNDERLEAF_CONFIG_DIR") {
-        return dir.into();
-    }
-    dirs::home_dir().unwrap_or_else(std::env::temp_dir).join(".config").join("underleaf")
+    underleaf_editor::telemetry::config_dir()
 }
 
 /// Apps opened from Finder or a desktop launcher get a bare PATH; agents

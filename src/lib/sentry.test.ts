@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+
+let mockEnabled = true
+const mockClient = {
+  getOptions: vi.fn(() => ({
+    get enabled() { return mockEnabled },
+    set enabled(value: boolean) { mockEnabled = value },
+  })),
+}
 
 const mockScope = {
   setExtras: vi.fn(),
@@ -10,6 +18,7 @@ const mockSentry = {
   setUser: vi.fn(),
   withScope: vi.fn((cb: any) => cb(mockScope)),
   captureException: vi.fn(),
+  getClient: vi.fn(() => mockClient),
   browserTracingIntegration: vi.fn(() => ({ name: "browserTracing" })),
   replayIntegration: vi.fn(() => ({ name: "replay" })),
 }
@@ -19,19 +28,39 @@ vi.mock("@sentry/react", () => mockSentry)
 describe("sentry", () => {
   beforeEach(() => {
     vi.resetModules()
+    localStorage.clear()
+    delete window.__UNDERLEAF_LOCAL__
+    delete (window as { __UNDERLEAF_APP__?: unknown }).__UNDERLEAF_APP__
+    mockEnabled = true
     import.meta.env.VITE_SENTRY_DSN = ""
     import.meta.env.VITE_APP_ENV = "development"
+    import.meta.env.VITE_APP_VERSION = ""
     mockSentry.init.mockClear()
     mockSentry.setUser.mockClear()
     mockSentry.withScope.mockClear()
     mockSentry.captureException.mockClear()
+    mockSentry.getClient.mockClear()
+    mockClient.getOptions.mockClear()
     mockScope.setExtras.mockClear()
     mockScope.setFingerprint.mockClear()
+  })
+
+  afterEach(() => {
+    delete window.__UNDERLEAF_LOCAL__
+    delete (window as { __UNDERLEAF_APP__?: unknown }).__UNDERLEAF_APP__
   })
 
   describe("initSentry", () => {
     it("does not initialize when DSN is missing", async () => {
       import.meta.env.VITE_SENTRY_DSN = ""
+      const { initSentry } = await import("./sentry")
+      initSentry()
+      expect(mockSentry.init).not.toHaveBeenCalled()
+    })
+
+    it("does not initialize when analytics are opted out", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      localStorage.setItem("underleaf:analytics-opt-out", "true")
       const { initSentry } = await import("./sentry")
       initSentry()
       expect(mockSentry.init).not.toHaveBeenCalled()
@@ -52,6 +81,7 @@ describe("sentry", () => {
         integrations: [
           { name: "browserTracing" },
         ],
+        beforeSend: expect.any(Function),
       })
     })
 
@@ -68,22 +98,68 @@ describe("sentry", () => {
         replaysSessionSampleRate: 0,
         replaysOnErrorSampleRate: 0,
         integrations: [],
+        beforeSend: expect.any(Function),
       })
+    })
+
+    it("uses the desktop app version for release when available", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      window.__UNDERLEAF_LOCAL__ = { apiVersion: 1, telemetry: { installId: "id-1", version: "0.4.5" } }
+      const { initSentry } = await import("./sentry")
+      initSentry()
+      expect(mockSentry.init).toHaveBeenCalledWith(expect.objectContaining({
+        release: "underleaf@0.4.5",
+      }))
+    })
+
+    it("drops events in beforeSend when opted out", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      const { initSentry } = await import("./sentry")
+      initSentry()
+      const beforeSend = mockSentry.init.mock.calls[0][0].beforeSend
+      const event = { message: "boom" }
+      expect(beforeSend(event)).toBe(event)
+      localStorage.setItem("underleaf:analytics-opt-out", "true")
+      expect(beforeSend(event)).toBeNull()
+    })
+  })
+
+  describe("syncSentryConsent", () => {
+    it("disables the client and clears user on opt-out, then re-enables on opt-in", async () => {
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      const { initSentry, syncSentryConsent } = await import("./sentry")
+      initSentry()
+      expect(mockEnabled).toBe(true)
+
+      localStorage.setItem("underleaf:analytics-opt-out", "true")
+      syncSentryConsent()
+      expect(mockEnabled).toBe(false)
+      expect(mockSentry.setUser).toHaveBeenCalledWith(null)
+
+      localStorage.removeItem("underleaf:analytics-opt-out")
+      syncSentryConsent()
+      expect(mockEnabled).toBe(true)
+      expect(mockSentry.init).toHaveBeenCalledTimes(1)
     })
   })
 
   describe("setSentryUser", () => {
-    it("sets user when userId is provided", async () => {
+    it("sets user when userId is provided and opted in", async () => {
       import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
       const { setSentryUser } = await import("./sentry")
       setSentryUser("user-123")
       expect(mockSentry.setUser).toHaveBeenCalledWith({ id: "user-123" })
     })
 
-    it("clears user when userId is null", async () => {
+    it("clears user when userId is null or opted out", async () => {
       import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
       const { setSentryUser } = await import("./sentry")
       setSentryUser(null)
+      expect(mockSentry.setUser).toHaveBeenCalledWith(null)
+
+      mockSentry.setUser.mockClear()
+      localStorage.setItem("underleaf:analytics-opt-out", "true")
+      setSentryUser("user-123")
       expect(mockSentry.setUser).toHaveBeenCalledWith(null)
     })
 
@@ -96,7 +172,7 @@ describe("sentry", () => {
   })
 
   describe("captureSentryException", () => {
-    it("captures exception with context", async () => {
+    it("lazily initializes Sentry and captures exception with context", async () => {
       import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
       const { captureSentryException } = await import("./sentry")
       const error = new Error("test error")
@@ -104,6 +180,7 @@ describe("sentry", () => {
 
       captureSentryException(error, context)
 
+      expect(mockSentry.init).toHaveBeenCalledTimes(1)
       expect(mockSentry.withScope).toHaveBeenCalled()
       expect(mockSentry.captureException).toHaveBeenCalledWith(error)
     })
@@ -141,10 +218,17 @@ describe("sentry", () => {
       expect(mockScope.setFingerprint).not.toHaveBeenCalled()
     })
 
-    it("is no-op when DSN is missing", async () => {
+    it("is no-op when DSN is missing or analytics are opted out", async () => {
       import.meta.env.VITE_SENTRY_DSN = ""
       const { captureSentryException } = await import("./sentry")
       captureSentryException(new Error("test"))
+      expect(mockSentry.withScope).not.toHaveBeenCalled()
+
+      vi.resetModules()
+      import.meta.env.VITE_SENTRY_DSN = "https://key@sentry.io/project"
+      localStorage.setItem("underleaf:analytics-opt-out", "true")
+      const mod = await import("./sentry")
+      mod.captureSentryException(new Error("test"))
       expect(mockSentry.withScope).not.toHaveBeenCalled()
     })
   })

@@ -1,4 +1,5 @@
 import { logger } from "@/lib/client-logger"
+import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 
 interface ErrorReport {
   message: string
@@ -80,6 +81,7 @@ export function captureSentryExceptionDeferred(
   context?: Record<string, unknown>,
   fingerprint?: string[],
 ): void {
+  if (isAnalyticsOptedOut()) return
   void import("@/lib/sentry")
     .then(({ captureSentryException }) => captureSentryException(error, context, fingerprint))
     .catch(() => undefined)

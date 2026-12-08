@@ -1,7 +1,9 @@
 import { logger } from "@/lib/client-logger"
+import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 
 type PostHog = typeof import("posthog-js").default
 let posthogPromise: Promise<PostHog> | null = null
+let initialized = false
 
 function loadPostHog(): Promise<PostHog> {
   return posthogPromise ??= import("posthog-js").then((module) => module.default)
@@ -18,23 +20,28 @@ const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST
 const APP_ENV = import.meta.env.VITE_APP_ENV || "development"
 
 /**
- * Anonymous analytics. In the app, events go under the install id the CLI
+ * Anonymous analytics. In the app, events go under the install id the app
  * passes in (no person profiles, no session recording, nothing stored in the
  * browser); on the website, under PostHog's anonymous id.
  */
 export function initAnalytics(options: { distinctId?: string; properties?: Record<string, unknown> } = {}): void {
-  if (!POSTHOG_KEY) return
+  if (!POSTHOG_KEY || isAnalyticsOptedOut()) return
   withPostHog((posthog) => {
     try {
-      posthog.init(POSTHOG_KEY, {
-        api_host: POSTHOG_HOST,
-        person_profiles: "never",
-        capture_pageview: false,
-        capture_pageleave: true,
-        autocapture: false,
-        disable_session_recording: true,
-        ...(options.distinctId ? { bootstrap: { distinctID: options.distinctId }, persistence: "memory" as const } : {}),
-      })
+      if (!initialized) {
+        posthog.init(POSTHOG_KEY, {
+          ...(POSTHOG_HOST ? { api_host: POSTHOG_HOST } : {}),
+          person_profiles: "never",
+          capture_pageview: false,
+          capture_pageleave: true,
+          autocapture: false,
+          disable_session_recording: true,
+          ...(options.distinctId ? { bootstrap: { distinctID: options.distinctId }, persistence: "memory" as const } : {}),
+        })
+        initialized = true
+      } else {
+        posthog.opt_in_capturing()
+      }
       if (options.properties) posthog.register(options.properties)
     } catch (error) {
       logger.warn("[Analytics] init failed", { error: String(error) })
@@ -45,6 +52,7 @@ export function initAnalytics(options: { distinctId?: string; properties?: Recor
 /** Stop (or resume) sending events from this page, e.g. when Settings switches analytics off. */
 export function setAnalyticsCapturing(enabled: boolean): void {
   if (!POSTHOG_KEY) return
+  if (!enabled && !posthogPromise) return
   withPostHog((posthog) => {
     try { if (enabled) posthog.opt_in_capturing(); else posthog.opt_out_capturing() }
     catch (error) { logger.warn("[Analytics] failed to change capturing", { error: String(error) }) }
@@ -52,7 +60,7 @@ export function setAnalyticsCapturing(enabled: boolean): void {
 }
 
 export function capturePageView(): void {
-  if (!POSTHOG_KEY) return
+  if (!POSTHOG_KEY || isAnalyticsOptedOut()) return
   withPostHog((posthog) => {
     try { posthog.capture("$pageview") }
     catch (error) { logger.warn("[Analytics] failed to capture pageview", { error: String(error) }) }
@@ -64,7 +72,7 @@ export function capturePageView(): void {
 // Fire it manually for the route being left, passing the left URL explicitly
 // since window.location has already moved on by the time this runs.
 export function capturePageLeave(url?: string): void {
-  if (!POSTHOG_KEY) return
+  if (!POSTHOG_KEY || isAnalyticsOptedOut()) return
   withPostHog((posthog) => {
     try { posthog.capture("$pageleave", url ? { $current_url: url } : {}) }
     catch (error) { logger.warn("[Analytics] failed to capture pageleave", { error: String(error) }) }
@@ -72,6 +80,7 @@ export function capturePageLeave(url?: string): void {
 }
 
 export function trackEvent(event: string, properties?: Record<string, unknown>): void {
+  if (isAnalyticsOptedOut()) return
   if (import.meta.env.DEV) {
     logger.debug(`[Analytics] ${event}`, properties ?? undefined)
   }

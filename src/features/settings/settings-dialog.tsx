@@ -41,7 +41,7 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   )
 }
 
-/** The usage-analytics choice, kept by the local server in the same file `underleaf telemetry` writes. */
+/** The usage-analytics choice, kept by the desktop app in the same file `underleaf telemetry` writes. */
 function useAnalyticsChoice() {
   const [state, setState] = useState<AnalyticsChoice | null>(null)
   useEffect(() => {
@@ -76,7 +76,7 @@ function General() {
         </Row>
       ) : null}
       {analytics.state ? (
-        <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
+        <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous usage and crash reports, never your documents."}>
           <div className="flex justify-end"><Switch checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
         </Row>
       ) : null}

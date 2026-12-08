@@ -141,6 +141,18 @@ describe("error transport", () => {
     consoleSpy.mockRestore()
   })
 
+  it("does not report to Sentry when analytics are opted out", async () => {
+    localStorage.setItem("underleaf:analytics-opt-out", "true")
+    const { reportError } = await import("@/lib/report-error")
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    reportError(new Error("opted out"))
+
+    expect(await sent()).toHaveLength(0)
+    localStorage.removeItem("underleaf:analytics-opt-out")
+    consoleSpy.mockRestore()
+  })
+
   it("falls back to String(error) when the error message is empty", async () => {
     const { reportError } = await import("@/lib/report-error")
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {})

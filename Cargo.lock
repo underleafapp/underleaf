@@ -6689,6 +6689,7 @@ dependencies = [
 name = "underleaf-editor"
 version = "0.0.0"
 dependencies = [
+ "dirs 6.0.0",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -6729,6 +6730,7 @@ dependencies = [
  "tokio",
  "underleaf-check",
  "underleaf-document",
+ "underleaf-editor",
  "underleaf-markdown",
  "underleaf-render",
  "underleaf-service",

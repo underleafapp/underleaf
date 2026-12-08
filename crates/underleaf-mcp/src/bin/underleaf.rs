@@ -5,16 +5,18 @@
 //!   underleaf read <file> [--compact]          the document's blocks
 //!   underleaf check <file> [--against <spec>] [--no-render]
 //!   underleaf render <file> --out <path> [--format pdf|png]
+//!   underleaf telemetry [status|on|off]        show or change anonymous usage analytics
 //!
 //! Paths are relative to `--root` (default: the current folder). The exit status is 1 when a tool fails.
 
 use std::io::Read;
+use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file> [--against <spec>] [--no-render]\nunderleaf render <file> --out <path> [--format pdf|png]\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file> [--against <spec>] [--no-render]\nunderleaf render <file> --out <path> [--format pdf|png]\nunderleaf telemetry [status|on|off]\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -113,6 +115,9 @@ fn main() -> ExitCode {
             };
             run(&Runtime::new(args.root.clone()), "underleaf_render", json!({ "target": target(file), "format": format, "out": out }))
         }
+        ["telemetry"] | ["telemetry", "status"] => run_telemetry(None, &underleaf_editor::telemetry::config_dir(), &|k| std::env::var(k).ok()),
+        ["telemetry", "on"] => run_telemetry(Some(true), &underleaf_editor::telemetry::config_dir(), &|k| std::env::var(k).ok()),
+        ["telemetry", "off"] => run_telemetry(Some(false), &underleaf_editor::telemetry::config_dir(), &|k| std::env::var(k).ok()),
         ["version"] | ["--version"] => {
             println!("underleaf {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
@@ -121,5 +126,47 @@ fn main() -> ExitCode {
             eprintln!("{USAGE}");
             if words.is_empty() && (args.flag("--help").is_some() || args.flag("-h").is_some()) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
+    }
+}
+
+fn telemetry_output(enable: Option<bool>, dir: &Path, env: &dyn Fn(&str) -> Option<String>) -> Result<Value, String> {
+    let status = match enable {
+        Some(value) => underleaf_editor::telemetry::set_enabled(dir, value, env).map_err(|e| e.to_string())?,
+        None => underleaf_editor::telemetry::status(dir, env),
+    };
+    Ok(json!({ "enabled": status.enabled, "locked": status.locked }))
+}
+
+fn run_telemetry(enable: Option<bool>, dir: &Path, env: &dyn Fn(&str) -> Option<String>) -> ExitCode {
+    match telemetry_output(enable, dir, env) {
+        Ok(value) => {
+            println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("Could not update telemetry setting: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn none(_: &str) -> Option<String> {
+        None
+    }
+
+    #[test]
+    fn telemetry_command_reads_and_updates_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(telemetry_output(None, dir.path(), &none).unwrap(), json!({ "enabled": true, "locked": false }));
+        assert_eq!(telemetry_output(Some(false), dir.path(), &none).unwrap(), json!({ "enabled": false, "locked": false }));
+        assert_eq!(telemetry_output(None, dir.path(), &none).unwrap(), json!({ "enabled": false, "locked": false }));
+        assert_eq!(
+            telemetry_output(Some(true), dir.path(), &|k| (k == "DO_NOT_TRACK").then(|| "1".to_string())).unwrap(),
+            json!({ "enabled": false, "locked": true })
+        );
     }
 }

@@ -68,14 +68,27 @@ fn mime_of(file: &std::path::Path) -> &'static str {
     }
 }
 
+/// The analytics payload placed in `__UNDERLEAF_LOCAL__.telemetry` when enabled.
+pub fn telemetry_marker(version: &str, status: &underleaf_editor::telemetry::Status) -> Option<serde_json::Value> {
+    status.enabled.then(|| serde_json::json!({ "installId": status.install_id, "version": version }))
+}
+
+/// The full analytics state returned to Settings and broadcast when the choice changes.
+pub fn telemetry_choice(version: &str, status: &underleaf_editor::telemetry::Status) -> serde_json::Value {
+    let mut choice = serde_json::json!({ "enabled": status.enabled, "locked": status.locked });
+    if let Some(telemetry) = telemetry_marker(version, status) {
+        choice["telemetry"] = telemetry;
+    }
+    choice
+}
+
 /// The marker the pages read to run without an account, with the analytics choice when it allows them.
 fn local_marker(version: &str) -> String {
     let status = underleaf_editor::telemetry::status(&locations::config_dir(), &|name| std::env::var(name).ok());
-    let marker = if status.enabled {
-        serde_json::json!({ "apiVersion": 1, "telemetry": { "installId": status.install_id, "version": version } })
-    } else {
-        serde_json::json!({ "apiVersion": 1 })
-    };
+    let mut marker = serde_json::json!({ "apiVersion": 1 });
+    if let Some(telemetry) = telemetry_marker(version, &status) {
+        marker["telemetry"] = telemetry;
+    }
     // JSON in a script element: "<" must never close it.
     format!("<script>window.__UNDERLEAF_LOCAL__={}</script>", marker.to_string().replace('<', "\\u003c"))
 }
@@ -164,5 +177,16 @@ mod tests {
         assert!(is_own(&"underleaf://localhost/live/x".parse().unwrap()));
         assert!(is_own(&"http://underleaf.localhost/".parse().unwrap()));
         assert!(!is_own(&"https://underleaf.xyz/".parse().unwrap()));
+    }
+
+    #[test]
+    fn telemetry_choice_omits_marker_when_disabled() {
+        let disabled = underleaf_editor::telemetry::Status { enabled: false, locked: true, install_id: "id-1".into() };
+        assert_eq!(telemetry_choice("0.4.5", &disabled), serde_json::json!({ "enabled": false, "locked": true }));
+        let enabled = underleaf_editor::telemetry::Status { enabled: true, locked: false, install_id: "id-1".into() };
+        assert_eq!(
+            telemetry_choice("0.4.5", &enabled),
+            serde_json::json!({ "enabled": true, "locked": false, "telemetry": { "installId": "id-1", "version": "0.4.5" } })
+        );
     }
 }
