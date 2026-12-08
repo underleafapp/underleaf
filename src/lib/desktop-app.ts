@@ -73,6 +73,8 @@ export interface DesktopApp {
     pdf(document: string, documentPath?: string): Promise<ArrayBuffer>
     png(document: string, page: number, ppi: number, documentPath?: string): Promise<ArrayBuffer>
     pageCount(): Promise<number>
+    /** The SVG the engine drew for a figure block, or null before the first layout. */
+    figure?(id: string): Promise<string | null>
   }
   /** The open document: the app reads, saves and watches the file (the Tauri app). */
   editor?: {

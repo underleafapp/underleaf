@@ -1,5 +1,8 @@
 'use client';
 
+import { diagramMaxWidth } from '@/components/ui/mermaid-size';
+import { engineLayoutStore, freshBlock } from '@/features/typst/typst-layout';
+import { desktopApp } from '@/lib/desktop-app';
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
@@ -139,7 +142,31 @@ function MermaidElementBase({
     }
   };
 
+  // In the app the PDF's own drawing of the diagram replaces the editor's once the engine has laid this block out,
+  // so the page view holds exactly the size and look the PDF has.
+  const [engineSvg, setEngineSvg] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const id = typeof element.id === 'string' ? element.id : undefined;
+    const figure = desktopApp()?.typst?.figure;
+    if (!id || !figure) return;
+    const store = engineLayoutStore(editorRef);
+    let cancelled = false;
+    let last: unknown;
+    const pull = () => {
+      const layout = store.getState();
+      if (!freshBlock(layout, element) || layout === last) return;
+      last = layout;
+      void figure(id).then((svg) => { if (!cancelled) setEngineSvg(svg || null); }).catch(() => undefined);
+    };
+    if (!freshBlock(store.getState(), element)) setEngineSvg(null);
+    pull();
+    const stop = store.subscribe(pull);
+    return () => { cancelled = true; stop(); };
+  }, [editorRef, element]);
+  const shownSvg = engineSvg && localSource.trim() && !renderError ? engineSvg : svgHtml;
+
   const sized = element.width !== undefined && element.width !== null && element.width !== '';
+  const maxWidth = shownSvg ? diagramMaxWidth(shownSvg) : undefined;
 
   return (
     <PlateElement
@@ -204,14 +231,16 @@ function MermaidElementBase({
                   <AlertTriangle className="size-5" />
                   <p className="text-xs font-medium">{renderError}</p>
                 </div>
-              ) : svgHtml ? (
+              ) : shownSvg ? (
                 <div
                   className={cn(
-                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:max-h-[26rem]',
-                    // Unsized diagrams keep their natural size, as print draws them; a resized one fills its frame.
-                    sized ? '[&>svg]:w-full' : '[&>svg]:w-auto',
+                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
+                    // Unsized diagrams keep their natural size, as print draws them (shrunk and capped in height the same way,
+                    // so the page view takes the PDF's room); a resized one fills its frame.
+                    sized ? '[&>svg]:max-h-[26rem] [&>svg]:w-full' : maxWidth === undefined ? '[&>svg]:max-h-[26rem] [&>svg]:w-auto' : '[&>svg]:w-[min(100%,var(--ul-diagram-max))]',
                   )}
-                  dangerouslySetInnerHTML={{ __html: svgHtml }}
+                  style={!sized && maxWidth !== undefined ? ({ '--ul-diagram-max': `${maxWidth}px` } as React.CSSProperties) : undefined}
+                  dangerouslySetInnerHTML={{ __html: shownSvg }}
                 />
               ) : (
                 <div className="text-xs text-muted-foreground">Rendering diagram…</div>

@@ -373,3 +373,13 @@ pub fn typst_page_count(engine: tauri::State<'_, Engine>, window: tauri::Window)
     let count = slot.lock().session.last().map_or(0, |r| r.document.pages().len());
     Ok(count)
 }
+
+/// The SVG the engine laid out for a figure block (Mermaid, drawing, chart), so the editor can show what the PDF shows.
+#[tauri::command]
+pub fn typst_figure(engine: tauri::State<'_, Engine>, window: tauri::Window, id: String) -> Option<String> {
+    let slot = engine.window(window.label());
+    let state = slot.lock();
+    let bytes = state.session.resources.figures.get(&id)?;
+    let text = std::str::from_utf8(bytes.as_slice()).ok()?;
+    text.trim_start().starts_with('<').then(|| text.to_string())
+}
