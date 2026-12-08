@@ -170,6 +170,8 @@ li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-mu
 /* A content-sized table (no stored column widths) is exactly as wide as the block. */
 .slate-table > div.w-full { width: 100%; }
 .slate-table .slate-p { margin: 0; }
+/* Print's cell inset is 0.4em above and below; the editing padding is taller, which made every row taller than the PDF's. */
+.slate-table :is(th, td) > div { padding-block: 0.11rem; }
 /* The bibliography's title field is set as print sets its <h2>. */
 .slate-bibliography input[aria-label="Bibliography title"] { height: auto; color: var(--ul-heading); font-family: var(--ul-heading-font); font-weight: var(--ul-heading-weight); font-size: var(--ul-h2); line-height: 1.22; }
 /* Its title row stands where print's <h2> does, with the heading's margins. */

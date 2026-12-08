@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-typst-figure"
+description = "Enables the typst_figure command without any pre-configured scope."
+commands.allow = ["typst_figure"]
+
+[[permission]]
+identifier = "deny-typst-figure"
+description = "Denies the typst_figure command without any pre-configured scope."
+commands.deny = ["typst_figure"]

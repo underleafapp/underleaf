@@ -35,6 +35,7 @@
     "allow-typst-pdf",
     "allow-typst-png",
     "allow-typst-page-count",
+    "allow-typst-figure",
     "allow-mcp-status",
     "allow-mcp-connect",
     "allow-editor-open",
