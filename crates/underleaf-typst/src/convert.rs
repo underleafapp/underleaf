@@ -309,10 +309,135 @@ const MATH_SYMBOLS: &[&str] = &[
     "integral",
 ];
 
+/// tex2typst-rs writes every matrix-like environment as `mat(delim: #none, ...)`, which drops the brackets of
+/// `pmatrix`/`bmatrix`/`vmatrix` and the brace of `cases`. Give each one the delimiters its LaTeX environment has.
+fn fix_matrix_delimiters(tex: &str, typst: &str) -> String {
+    let mut envs: Vec<&str> = vec![];
+    let mut rest = tex;
+    while let Some(i) = rest.find("\\begin{") {
+        rest = &rest[i + 7..];
+        if let Some(j) = rest.find('}') {
+            let name = &rest[..j];
+            if matches!(name, "matrix" | "pmatrix" | "bmatrix" | "Bmatrix" | "vmatrix" | "Vmatrix" | "smallmatrix" | "cases") {
+                envs.push(name);
+            }
+        }
+    }
+    if envs.is_empty() {
+        return typst.to_string();
+    }
+    let mut it = envs.into_iter();
+    rewrite_matrices(typst, &mut it)
+}
+
+fn rewrite_matrices(s: &str, envs: &mut std::vec::IntoIter<&str>) -> String {
+    const MARK: &str = "mat(delim: #none,";
+    let mut out = String::with_capacity(s.len() + 16);
+    let mut rest = s;
+    while let Some(i) = rest.find(MARK) {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + MARK.len()..];
+        let env = envs.next().unwrap_or("matrix");
+        if env != "cases" {
+            let delim = match env {
+                "pmatrix" => "\"(\"",
+                "bmatrix" => "\"[\"",
+                "Bmatrix" => "\"{\"",
+                "vmatrix" => "\"|\"",
+                "Vmatrix" => "\"||\"",
+                _ => "#none",
+            };
+            out.push_str(&format!("mat(delim: {delim},"));
+            rest = after;
+            continue;
+        }
+        // cases: find the matching close paren, then turn rows (`;`) and cells (`,`) into branches with `&`.
+        let (mut depth, mut in_str, mut end) = (1usize, false, after.len());
+        let bytes = after.as_bytes();
+        let mut k = 0;
+        while k < bytes.len() {
+            match bytes[k] {
+                b'\\' if in_str => k += 1,
+                b'"' => in_str = !in_str,
+                b'(' if !in_str => depth += 1,
+                b')' if !in_str => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = k;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        let body = rewrite_matrices(&after[..end], envs);
+        let (mut rows, mut cells, mut cur) = (vec![], vec![], String::new());
+        let (mut depth, mut in_str) = (0i32, false);
+        let mut chars = body.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if in_str => {
+                    cur.push(c);
+                    if let Some(n) = chars.next() {
+                        cur.push(n);
+                    }
+                    continue;
+                }
+                '"' => in_str = !in_str,
+                '(' if !in_str => depth += 1,
+                ')' if !in_str => depth -= 1,
+                _ => {}
+            }
+            if !in_str && depth == 0 && (c == ',' || c == ';') {
+                cells.push(cur.trim().to_string());
+                cur.clear();
+                if c == ';' {
+                    rows.push(std::mem::take(&mut cells));
+                }
+            } else {
+                cur.push(c);
+            }
+        }
+        cells.push(cur.trim().to_string());
+        rows.push(cells);
+        let joined: Vec<String> = rows.iter().map(|r| r.join(" & ")).collect();
+        out.push_str(&format!("cases({})", joined.join(", ")));
+        rest = if end < after.len() { &after[end + 1..] } else { "" };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Typst never breaks inside a word, so a very long unbroken one (a hash, a path, a pasted blob) runs off the
+/// page. Adds a zero-width space every 16 characters of any word longer than 24 (URLs are left whole).
+pub(crate) fn break_long_words(s: &str) -> String {
+    if s.chars().count() <= 24 {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    for token in s.split_inclusive(char::is_whitespace) {
+        let word = token.trim_end();
+        if word.chars().count() > 24 && !word.contains("://") && !word.contains('\u{200b}') {
+            for (i, c) in word.chars().enumerate() {
+                if i > 0 && i % 16 == 0 {
+                    out.push('\u{200b}');
+                }
+                out.push(c);
+            }
+            out.push_str(&token[word.len()..]);
+        } else {
+            out.push_str(token);
+        }
+    }
+    out
+}
+
 /// LaTeX math as Typst math, or None when it cannot be converted.
 pub fn tex_to_typst(tex: &str) -> Option<String> {
     let converted = tex2typst_rs::tex2typst(tex).ok()?;
-    let converted = converted.trim();
+    let converted = fix_matrix_delimiters(tex, converted.trim());
+    let converted = converted.as_str();
     if converted.is_empty() {
         return None;
     }
@@ -414,7 +539,7 @@ impl<'a> Converter<'a> {
             let mut piece_offset = offset;
             for piece in text.split('\n') {
                 if !piece.is_empty() {
-                    let literal = lit(piece);
+                    let literal = if node.get("code").and_then(Value::as_bool).unwrap_or(false) { lit(piece) } else { lit(&break_long_words(piece)) };
                     if let Some(at) = expr[search..].find(&literal) {
                         let start = base + search + at;
                         self.text.push(TextSpan { file_id: self.current_file_id, range: start..start + literal.len(), block: block.clone(), offset: piece_offset, value: piece.to_string() });
@@ -436,7 +561,7 @@ impl<'a> Converter<'a> {
                 parts.push("linebreak()".to_string());
             }
             if !piece.is_empty() {
-                parts.push(if flag("code") { format!("raw({})", lit(piece)) } else { lit(piece) });
+                parts.push(if flag("code") { format!("raw({})", lit(piece)) } else { lit(&break_long_words(piece)) });
             }
         }
         // A literal handed to a function loses its source span; one embedded in markup keeps it, which
@@ -1507,6 +1632,10 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     writeln!(s, "#set figure(gap: 0.45em)").ok();
     writeln!(s, "#show figure.caption.where(kind: table): set align(left)").ok();
     writeln!(s, "#show figure: set block(above: 1em, below: 1em)").ok();
+    // A table taller than a page must flow onto the next one; a figure is unbreakable unless told otherwise.
+    writeln!(s, "#show figure.where(kind: table): set block(breakable: true)").ok();
+    // A display equation wider than the text is scaled down to fit instead of running off the page.
+    writeln!(s, "#show math.equation.where(block: true): it => layout(size => {{ let m = measure(it); if m.width > size.width {{ scale(size.width / m.width * 100%, reflow: true, it) }} else {{ it }} }})").ok();
     writeln!(s, "#set table(stroke: none)").ok();
     writeln!(s, "#show table: set text(size: 0.94em)").ok();
     writeln!(s, "#show table: set par(leading: 0.38em, justify: false)").ok();
@@ -2259,6 +2388,29 @@ pub fn convert_chunked(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn matrices_and_cases_keep_their_delimiters() {
+        let m = tex_to_typst("\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}").unwrap();
+        assert!(m.contains("delim: \"(\""), "{m}");
+        let c = tex_to_typst("\\begin{cases} 1 & x>0 \\\\ 0 & \\text{otherwise} \\end{cases}").unwrap();
+        assert!(c.starts_with("cases(1 & x > 0, 0 & "), "{c}");
+    }
+
+    #[test]
+    fn long_words_get_break_points_and_urls_do_not() {
+        let long = "a".repeat(40);
+        assert!(break_long_words(&long).contains('\u{200b}'));
+        assert_eq!(break_long_words("short words stay"), "short words stay");
+        let url = format!("https://example.com/{}", "a".repeat(40));
+        assert_eq!(break_long_words(&url), url);
+    }
+
+    #[test]
+    fn tables_may_break_across_pages() {
+        let doc = json!({"title": "T", "content": []});
+        assert!(convert(&doc, &Resources::default()).source.contains("figure.where(kind: table): set block(breakable: true)"));
+    }
 
     #[test]
     fn literals_escape_everything() {

@@ -457,3 +457,13 @@ describe('Browser audit paste regressions', () => {
     expect(editor.children).toHaveLength(1)
   })
 })
+
+describe("normalizeBreakTags", () => {
+  it("turns <br> into a space inside table rows and a hard break elsewhere, and leaves code alone", async () => {
+    const { normalizeBreakTags } = await import("@underleaf/document-export/markdown-paste-heuristics")
+    expect(normalizeBreakTags("| a | b |\n|---|---|\n| x | line<br>two |")).toBe("| a | b |\n|---|---|\n| x | line two |")
+    expect(normalizeBreakTags("one<br/>two<BR />three")).toBe("one  \ntwo  \nthree")
+    expect(normalizeBreakTags("```html\n<br>\n```")).toBe("```html\n<br>\n```")
+    expect(normalizeBreakTags("no tags here")).toBe("no tags here")
+  })
+})

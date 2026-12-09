@@ -4,7 +4,7 @@ import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
 import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
-import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
+import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
 import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
@@ -248,7 +248,7 @@ export async function handleMarkdownPaste(
   const hasExplicitMarkdown = Array.from(clipboard.types).some((type) => isClipboardType(type, "text/markdown"))
   const explicitMarkdown = hasExplicitMarkdown ? getClipboardData(clipboard, "text/markdown") : ""
   const rawText = explicitMarkdown || getClipboardData(clipboard, "text/plain")
-  const text = normalizePastedMathArtifacts(rawText)
+  const text = normalizeBreakTags(normalizePastedMathArtifacts(rawText))
   // Distribute tab-separated values at the logical cell position, expanding
   // the destination and unmerging any cells covered by the rectangle.
   if (!html && !hasExplicitMarkdown && text.includes("\t") && preferredSelection) {
@@ -313,7 +313,7 @@ export async function handleMarkdownPaste(
 
   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
 
-  const markdown = explicitMarkdown || text
+  const markdown = normalizeBreakTags(explicitMarkdown) || text
   // Single-line inline Markdown previously belonged to Plate's native parser.
   // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
   const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
