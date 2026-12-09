@@ -37,6 +37,8 @@ import {
 
 interface Applied {
   before: number
+  /** `before` is a margin this view wrote (it may be zero or negative). */
+  set?: boolean
   splits: BlockSplit[]
   fill: number
   /** Cached unsplit border-box height (in unzoomed CSS px). */
@@ -78,7 +80,7 @@ function sameEngineLineBreaks(a: EngineBlock | undefined, b: EngineBlock | undef
  * changed since the engine laid them out: past an edit the engine's pages are
  * a keystroke old, so the page view decides there until the next answer.
  */
-export function engineHints(children: readonly object[], layout: EngineLayout): Map<string, PageHint> {
+export function engineHints(children: readonly object[], layout: EngineLayout, marginPx: number): Map<string, PageHint> {
   const hints = new Map<string, PageHint>()
   if (!layout.map) return hints
   for (let index = 0; index < children.length; index += 1) {
@@ -91,7 +93,7 @@ export function engineHints(children: readonly object[], layout: EngineLayout): 
     block.lines.forEach((line, lineIndex) => {
       if (lineIndex > 0 && line.page !== block.lines[lineIndex - 1]!.page) breaks.push(lineIndex)
     })
-    hints.set(id, { page: block.page - 1, ...(block.lines.length > 0 ? { lineCount: block.lines.length, breaks } : {}) })
+    hints.set(id, { page: block.page - 1, top: (block.top * 96) / 72 - marginPx, ...(block.lines.length > 0 ? { lineCount: block.lines.length, breaks } : {}) })
   }
   return hints
 }
@@ -212,7 +214,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           const opened = (state?.splits.reduce((sum, split) => sum + split.size, 0) ?? 0) + (state?.fill ?? 0)
           height = Math.max(0, bottom - top - opened)
           const measuredGap = top - previousBottom
-          naturalGap = state && state.before > 0 ? state.naturalGap : measuredGap
+          naturalGap = state && state.set ? state.naturalGap : measuredGap
           marginTop = state && node !== undefined && state.node === node && state.prev === prev && !widthChanged
             ? state.ownMarginTop
             : ownMarginTop(outer, inner, state?.ownMarginTop)
@@ -239,7 +241,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       dirtyElements.clear()
 
       // Phase 2: Pure pagination (line/row bottoms are still read before any Phase 3 DOM writes).
-      const hints = engineHints(editor.children, engineLayout)
+      const hints = engineHints(editor.children, engineLayout, geometry.marginPx)
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
       const freshLines = new Map<string, NonNullable<Applied["lines"]>>()
@@ -297,10 +299,15 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const inner = innersById.get(block.id)
         if (!placement || !outer || !inner) continue
         const previous = applied.get(outer)
-        // The margin collapses with the block's own, so it is the whole distance from the previous block.
-        const marginTop = placement.before > 0 ? placement.top - cursor : 0
-        if (Math.abs((previous?.before ?? 0) - marginTop) >= 0.5) {
-          outer.style.marginTop = marginTop > 0 ? `${marginTop}px` : ""
+        // The distance from the block above. Margins collapse: a larger one wins, so a longer distance is set outright; a
+        // shorter one (the screen ran ahead of the PDF) is a negative margin, which takes that much off the natural gap.
+        // Without a wrapper the block's own margin is what we would replace, so there it only ever opens space.
+        const distance = placement.top - cursor
+        const shorter = distance < block.gapBefore - 0.5
+        const set = placement.anchored ? Math.abs(placement.before) >= 0.5 && !(shorter && outer === inner) : placement.before > 0
+        const marginTop = !set ? 0 : shorter && placement.anchored ? distance - block.gapBefore : distance
+        if (Math.abs((previous?.before ?? 0) - marginTop) >= 0.5 || (set && previous?.set !== true) || (!set && previous?.set === true)) {
+          outer.style.marginTop = set ? `${marginTop}px` : ""
           if (outer === inner) shouldRepass = true
         }
         if (!sameSplits(previous?.splits ?? [], placement.splits)) {
@@ -346,6 +353,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         }
         applied.set(outer, {
           before: marginTop,
+          set,
           splits: placement.splits,
           fill: placement.fill,
           height: block.height,

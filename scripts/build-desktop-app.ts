@@ -20,7 +20,7 @@
 //
 //   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--install]
 import { execFile } from "node:child_process"
-import { chmod, copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseArgs, promisify } from "node:util"
@@ -44,12 +44,16 @@ const bun = process.execPath
 }
 
 // 1. The executables. TAURI_CONFIG sets the version the app reports and the pages it embeds.
+// The pages folder is given relative to src-tauri/ (where tauri.conf.json lives): an absolute
+// Windows path such as D:\a\x\dist reads as a URL with the scheme "d", and then nothing is embedded.
+const tauriDir = path.join(root, "apps/tauri/src-tauri")
+const frontendDist = path.relative(tauriDir, path.join(root, "dist")).split(path.sep).join("/")
 const cargo = process.env.CARGO ?? "cargo"
 const mcpName = process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp"
 await new Promise<void>((resolve, reject) => {
   const child = Bun.spawn([cargo, "build", "--release", "-p", "underleaf-app", "-p", "underleaf-mcp", "--features", "underleaf-app/custom-protocol"], {
     cwd: root,
-    env: { ...process.env, UNDERLEAF_VERSION: version, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist: path.join(root, "dist") } }) },
+    env: { ...process.env, UNDERLEAF_VERSION: version, TAURI_CONFIG: JSON.stringify({ version, build: { frontendDist } }) },
     stdout: "inherit",
     stderr: "inherit",
   })
@@ -57,6 +61,15 @@ await new Promise<void>((resolve, reject) => {
 })
 const mcpFile = path.join(root, "target/release", mcpName)
 const built = path.join(root, "target/release", platform === "win32" ? "underleaf-app.exe" : "underleaf-app")
+
+// The editor is embedded in the executable. A build that lost it (v0.4.7 on Windows) opens to a
+// blank window, so fail here: every built page's name must be inside the binary.
+{
+  const binary = Buffer.from(await Bun.file(built).arrayBuffer())
+  const bundled = (await readdir(path.join(root, "dist/assets"))).filter((name) => name.endsWith(".js")).slice(0, 5)
+  const missing = ["index.html", ...bundled.map((name) => `assets/${name}`)].filter((name) => !binary.includes(Buffer.from(`/${name}`)))
+  if (bundled.length === 0 || missing.length > 0) throw new Error(`The editor is not embedded in ${built} (missing ${missing.join(", ") || "dist/assets"}).`)
+}
 const icons = path.join(root, "apps/tauri/src-tauri/icons")
 
 const out = path.resolve(values.out ?? path.join(root, "dist-desktop"))
