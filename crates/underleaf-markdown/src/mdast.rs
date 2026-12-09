@@ -133,7 +133,7 @@ fn inline_children<'a>(parent: &'a AstNode<'a>, deco: &Deco) -> Vec<Value> {
                     }
                     NodeValue::Math(math) => out.push(json!({ "children": [{ "text": "" }], "texExpression": math.literal, "type": "inline_equation" })),
                     NodeValue::FootnoteReference(r) => out.push(json!({ "children": [{ "text": "" }], "identifier": r.name.to_lowercase(), "type": "footnoteReference" })),
-                    NodeValue::HtmlInline(html) => push_leaf(&mut out, json!({ "text": html.replace("<br />", "\n") })),
+                    NodeValue::HtmlInline(html) => push_leaf(&mut out, json!({ "text": break_tags(&html) })),
                     _ => out.extend(inline_children(child, deco)),
                 }
             }
@@ -331,7 +331,7 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
             }
             vec![node(map)]
         }
-        NodeValue::HtmlBlock(html) => vec![json!({ "type": "p", "children": [{ "text": html.literal.trim_end_matches('\n').replace("<br />", "\n") }] })],
+        NodeValue::HtmlBlock(html) => vec![json!({ "type": "p", "children": [{ "text": break_tags(html.literal.trim_end_matches('\n')) }] })],
         NodeValue::MathBlock(math) => vec![json!({ "children": [{ "text": "" }], "texExpression": math.literal.trim_end_matches('\n'), "type": "equation" })],
         NodeValue::List(_) => list_items(n, 1),
         NodeValue::Table(t) => vec![table(n, &t.alignments)],
@@ -483,3 +483,32 @@ fn canonical_node(value: Value) -> Value {
 
 #[allow(dead_code)]
 fn unused(_: Map<String, Value>) {}
+
+/// `<br>`, `<br/>` and `<br />` (any case) are a line break, as in the page's paste path.
+fn break_tags(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(i) = rest.find('<') {
+        let tail = &rest[i..];
+        let lower = tail.get(..6).unwrap_or(tail).to_ascii_lowercase();
+        let len = if lower.starts_with("<br>") {
+            4
+        } else if lower.starts_with("<br/>") {
+            5
+        } else if lower.starts_with("<br />") {
+            6
+        } else {
+            0
+        };
+        out.push_str(&rest[..i]);
+        if len > 0 {
+            out.push('\n');
+            rest = &rest[i + len..];
+        } else {
+            out.push('<');
+            rest = &rest[i + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
