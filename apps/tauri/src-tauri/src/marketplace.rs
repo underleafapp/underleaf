@@ -13,7 +13,7 @@ use underleaf_editor::library::{marketplace_templates, MARKETPLACE_SEED};
 
 use crate::locations::user_data_dir;
 
-const CATALOG_URL: &str = "https://underleaf.dev/templates/catalog.json";
+const CATALOG_URL: &str = "https://underleaf.xyz/templates/catalog.json";
 const REFRESH_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
 const MAX_CATALOG_BYTES: u64 = 32 * 1024 * 1024;
 

@@ -23,17 +23,36 @@ $appParent = if ($env:UNDERLEAF_APP_DIR) { $env:UNDERLEAF_APP_DIR } else { Join-
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 if ($arch -ne "X64") { throw "Underleaf has no Windows build for $arch yet." }
 
-if ($env:UNDERLEAF_VERSION) { $version = $env:UNDERLEAF_VERSION } else {
-  # /releases/latest redirects to /releases/tag/v<version>. Windows PowerShell 5.1 and
-  # PowerShell 7 expose the final address differently (ResponseUri vs RequestMessage).
-  $response = Invoke-WebRequest -Uri "$releases/latest" -UseBasicParsing -Method Head
-  $base0 = $response.BaseResponse
-  $final = $null
-  if ($base0.ResponseUri) { $final = $base0.ResponseUri.AbsoluteUri }
-  elseif ($base0.RequestMessage -and $base0.RequestMessage.RequestUri) { $final = $base0.RequestMessage.RequestUri.AbsoluteUri }
-  $version = if ($final -and $final -match "/tag/v?([^/?#]+)") { $Matches[1] } else { $null }
+# The latest version, read two independent ways so one failing does not stop the install: the
+# GitHub API (no redirects involved), then the Location header of /releases/latest. Neither
+# depends on how Windows PowerShell 5.1 or PowerShell 7 expose the final address of a redirect.
+function Get-LatestVersion($releases) {
+  $version = $null
+  $repo = ($releases -replace "^https?://github\.com/", "") -replace "/releases$", ""
+  try {
+    $api = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -UseBasicParsing -Headers @{ "User-Agent" = "underleaf-installer"; "Accept" = "application/vnd.github+json" }
+    if ($api.tag_name) { $version = ([string]$api.tag_name).TrimStart("v") }
+  } catch {}
+  if ($version) { return $version }
+  try {
+    $location = $null
+    try {
+      $r = Invoke-WebRequest -Uri "$releases/latest" -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop
+      $location = $r.Headers["Location"]
+    } catch {
+      $resp = $_.Exception.Response
+      if ($resp) {
+        if ($resp.Headers -and $resp.Headers.Location) { $location = [string]$resp.Headers.Location }
+        elseif ($resp.Headers) { $location = [string]$resp.Headers["Location"] }
+      }
+    }
+    if ($location -is [array]) { $location = $location[0] }
+    if ($location -and ([string]$location) -match "/tag/v?([^/?#]+)") { $version = $Matches[1] }
+  } catch {}
+  return $version
 }
-if (-not $version -or $version -like "*/*") { throw "Could not read the latest Underleaf version from $releases." }
+$version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION } else { Get-LatestVersion $releases }
+if (-not $version -or $version -like "*/*") { throw "Could not read the latest Underleaf version from $releases. Set UNDERLEAF_VERSION (for example 0.4.7) to install a specific one." }
 $base = "$releases/download/v$version"
 
 $sumsText = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing).Content
