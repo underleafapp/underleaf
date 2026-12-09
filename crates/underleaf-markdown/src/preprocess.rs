@@ -46,6 +46,8 @@ fn re(pattern: String) -> Regex {
 
 static STANDALONE_ID: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^ {{0,3}}\{{#({ID})\}}[ \t]*$")));
 static MATH_FENCE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^ {{0,3}}\$\$[ \t]*(?:\{{#({ID})\}}[ \t]*)?$")));
+/// A line holding only `{pagebreak}` (or LaTeX's `\newpage` / `\pagebreak`) is a page break.
+static PAGE_BREAK_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(?:\{pagebreak\}|\\newpage|\\pagebreak)[ \t]*$").unwrap());
 static MATH_ONE_LINE: LazyLock<Regex> = LazyLock::new(|| re(format!(r"^ {{0,3}}\$\$([^$]+)\$\$[ \t]*(?:\{{#({ID})\}}[ \t]*)?$")));
 static SOLE_IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}!\[.*\]\(.*\)$").unwrap());
 static FENCE_OPENER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$").unwrap());
@@ -282,6 +284,12 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
             math = true;
             math_id = open.get(1).map(|m| declare!(m.as_str()));
             out.push("$$".into());
+            index += 1;
+            continue;
+        }
+        if PAGE_BREAK_LINE.is_match(line) {
+            fences.push(CapturedFence { kind: "underleaf".into(), info: String::new(), body: r#"{"type":"pagebreak","children":[{"text":""}]}"#.to_string() });
+            out.extend([String::new(), format!("{FENCE_OPEN}{}{FENCE_CLOSE}", fences.len() - 1), String::new()]);
             index += 1;
             continue;
         }
