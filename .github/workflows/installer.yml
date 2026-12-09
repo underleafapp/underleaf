@@ -1,0 +1,45 @@
+name: Windows installer
+
+# Runs public/install.ps1 for real on stock Windows PowerShell 5.1 and on PowerShell 7,
+# against the latest published release, and checks the command line it installed runs.
+# Reading the script is not enough: it has failed on both shells for different reasons.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'public/install.ps1'
+      - '.github/workflows/installer.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the latest release (version read from GitHub)
+        env:
+          UNDERLEAF_INSTALL_DIR: ${{ runner.temp }}\ul-bin
+          UNDERLEAF_APP_DIR: ${{ runner.temp }}\ul-app
+        run: |
+          Get-Content -Raw public/install.ps1 | Invoke-Expression
+          & "$env:UNDERLEAF_INSTALL_DIR\underleaf.exe" version
+          if (-not (Test-Path "$env:UNDERLEAF_APP_DIR\Underleaf\Underleaf.exe")) { throw "The app was not installed." }
+      - name: Install a pinned version (skips the version lookup)
+        env:
+          UNDERLEAF_VERSION: '0.4.7'
+          UNDERLEAF_NO_APP: '1'
+          UNDERLEAF_NO_MODIFY_PATH: '1'
+          UNDERLEAF_INSTALL_DIR: ${{ runner.temp }}\ul-bin2
+        run: |
+          Get-Content -Raw public/install.ps1 | Invoke-Expression
+          & "$env:UNDERLEAF_INSTALL_DIR\underleaf.exe" version

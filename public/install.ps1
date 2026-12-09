@@ -57,6 +57,7 @@ $base = "$releases/download/v$version"
 
 $sumsText = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing).Content
 if ($sumsText -is [byte[]]) { $sumsText = [System.Text.Encoding]::UTF8.GetString($sumsText) }
+$sumsText = [string]$sumsText
 function Get-Expected($name) {
   foreach ($line in ($sumsText -split "`n")) {
     $parts = $line.Trim() -split "\s+"
@@ -76,7 +77,7 @@ if ($env:UNDERLEAF_NO_CLI -ne "1") {
       Write-Host "Downloading the underleaf command line $version..."
       $file = Join-Path $tmp $name
       Invoke-WebRequest -Uri "$base/$name" -OutFile $file -UseBasicParsing
-      if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "The download does not match its checksum." }
+      if (([string](Get-FileHash $file -Algorithm SHA256).Hash).ToLower() -ne $expected) { throw "The download does not match its checksum." }
       New-Item -ItemType Directory -Force -Path $installDir | Out-Null
       $target = Join-Path $installDir "underleaf.exe"
       if (Test-Path $target) {
@@ -95,9 +96,10 @@ if ($env:UNDERLEAF_NO_CLI -ne "1") {
 }
 
 if ($cliInstalled -and $env:UNDERLEAF_NO_MODIFY_PATH -ne "1") {
-  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  # A user with no PATH of their own has none to read: that comes back as null, not "".
+  $userPath = [string][Environment]::GetEnvironmentVariable("Path", "User")
   if (-not (($userPath -split ";") -contains $installDir)) {
-    [Environment]::SetEnvironmentVariable("Path", (($userPath.TrimEnd(";"), $installDir) -join ";").TrimStart(";"), "User")
+    [Environment]::SetEnvironmentVariable("Path", ((@($userPath.TrimEnd(";"), $installDir) | Where-Object { $_ }) -join ";"), "User")
     Write-Host "Added $installDir to your user PATH; open a new terminal to use 'underleaf'."
   }
   $env:Path = "$installDir;$env:Path"
@@ -116,7 +118,7 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
       Write-Host "Downloading the Underleaf app..."
       $zip = Join-Path $appTmp $asset
       Invoke-WebRequest -Uri "$base/$asset" -OutFile $zip -UseBasicParsing
-      if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "The app download does not match its checksum." }
+      if (([string](Get-FileHash $zip -Algorithm SHA256).Hash).ToLower() -ne $expected) { throw "The app download does not match its checksum." }
       & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $zip -C $appTmp
       if ($LASTEXITCODE -ne 0) { throw "Could not unpack the Underleaf app." }
 
