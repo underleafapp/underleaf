@@ -99,6 +99,21 @@ function isAllowedExtension(node: AstNode): boolean {
   )
 }
 
+/**
+ * `<br>` is how other tools write a line break inside a table cell or a paragraph. Left as raw HTML it makes
+ * the whole paste literal text (a table would arrive as `| a | b |` lines), so it becomes a space inside a
+ * table row, where a cell cannot hold a break, and a Markdown hard break elsewhere. Code and math are untouched.
+ */
+export function normalizeBreakTags(markdown: string): string {
+  if (!/<br\s*\/?>/i.test(markdown)) return markdown
+  return mapMarkdownProse(markdown, (prose) =>
+    prose
+      .split("\n")
+      .map((line) => (line.trimStart().startsWith("|") ? line.replace(/<br\s*\/?>/gi, " ") : line.replace(/<br\s*\/?>/gi, "  \n")))
+      .join("\n"),
+  )
+}
+
 /** A conservative detector for Markdown that contains real document structure. */
 export function isClearlyStructuredMarkdown(markdown: string): boolean {
   const text = markdown.replace(/\r\n?/g, "\n").trim()

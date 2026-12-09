@@ -1005,3 +1005,9 @@ html.mac-app.window-translucent .desk-fade {
     opacity: var(--dt-still, 0.5);
   }
 }
+
+/* KaTeX draws radicals, braces and wide accents as an SVG sized by `height: inherit`. In the editor that
+   resolved to almost nothing, so square roots lost their radical sign; take the parent's height instead. */
+.katex span > svg {
+  height: 100%;
+}

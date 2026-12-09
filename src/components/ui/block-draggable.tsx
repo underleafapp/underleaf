@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils';
 import { BlockSelection } from './block-selection';
 
 // A page break is the edge of a page, not a block: it gets no handle.
-const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td, 'pagebreak'];
+const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td, KEYS.th, 'pagebreak'];
 
 export const BlockDraggable: RenderNodeWrapper = (props) => {
   const { editor, element, path } = props;
