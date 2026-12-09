@@ -160,7 +160,13 @@ pub fn prepare_raw(document: &UnderleafDocument, directory: &Path, root: &Path) 
     let mut images = FxHashMap::default();
     let mut total = 0usize;
     for item in results {
-        let (id, bytes) = item?;
+        // One image that cannot be read (a missing file, a remote URL) must not stop the whole export: it is
+        // left out, and the layout prints an "Image unavailable" placeholder with an `image-missing` warning.
+        let (id, bytes) = match item {
+            Ok(found) => found,
+            Err(e) if e.code == "ASSET_MISSING" => continue,
+            Err(e) => return Err(e),
+        };
         total += bytes.len();
         if total > MAX_TOTAL_BYTES {
             return Err(RenderError::new("INVALID_INPUT", "Captured images exceed the 128 MiB render limit."));
