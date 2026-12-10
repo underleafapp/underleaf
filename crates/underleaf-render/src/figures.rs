@@ -218,7 +218,12 @@ fn render_job(
             Some(crate::charts::render_chart_svg(job.map, chart_theme, resolved.body_family).svg)
         }
         "drawing" => {
-            let strokes = job.map.get("strokes").and_then(Value::as_array).filter(|s| !s.is_empty())?;
+            // A drawing saved with shapes but no compiled strokes (an older engine did not compile them) still draws.
+            let mut node = Value::Object(job.map.clone());
+            if node.get("shapes").is_some_and(Value::is_array) && !node.get("strokes").and_then(Value::as_array).is_some_and(|s| s.iter().any(underleaf_document::drawing_shapes::is_shape_stroke)) {
+                underleaf_document::drawing_shapes::with_compiled_shapes(&mut node);
+            }
+            let strokes = node.get("strokes").and_then(Value::as_array).filter(|s| !s.is_empty())?;
             let ink = resolved.surface.ink;
             let ink = if ink.len() == 7 && ink.starts_with('#') && ink[1..].chars().all(|c| c.is_ascii_hexdigit()) { ink } else { "#333333" };
             crate::drawing::render_drawing_svg(strokes, Some(ink)).ok()
