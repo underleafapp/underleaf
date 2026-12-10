@@ -659,6 +659,19 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
             for (k, v) in properties {
                 node.insert(k.clone(), v.clone());
             }
+            // Shapes are the drawing's source: rebuild their strokes, or drop them when shapes are unset.
+            if node.get("type").and_then(Value::as_str) == Some("drawing") && (properties.contains_key("shapes") || unset.iter().any(|f| f == "shapes")) {
+                if !node.get("shapes").is_some_and(Value::is_array) {
+                    if let Some(strokes) = node.get_mut("strokes").and_then(Value::as_array_mut) {
+                        strokes.retain(|s| !crate::drawing_shapes::is_shape_stroke(s));
+                    }
+                }
+                let mut value = Value::Object(std::mem::take(node));
+                crate::drawing_shapes::with_compiled_shapes(&mut value);
+                if let Value::Object(map) = value {
+                    *node = map;
+                }
+            }
         }
         Extended::WrapTextInLink { node_id, path, start, end, link_id, url, target } => {
             let root = find_node_mut(&mut next.content, node_id)?;

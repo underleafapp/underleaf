@@ -11,6 +11,8 @@ pub mod bibtex_text;
 pub mod delta;
 pub mod design_policy;
 pub mod diff;
+pub mod drawing_glyphs;
+pub mod drawing_shapes;
 pub mod extended;
 pub mod function_expression;
 pub mod import_bibtex;

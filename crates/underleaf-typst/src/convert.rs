@@ -179,6 +179,9 @@ fn is_text(node: &Value) -> bool {
     node.get("text").is_some_and(Value::is_string)
 }
 
+/// Print keeps a table of at most this many rows on one page (`TABLE_KEEP_ROWS` in `src/features/page-view/block-kind.ts`).
+const TABLE_KEEP_ROWS: usize = 12;
+
 const INLINE_TYPES: &[&str] =
     &["a", "inline_equation", "footnoteReference", "footnoteInput", "date", "ref", "cite", "mention", "kbd"];
 
@@ -1110,6 +1113,12 @@ impl<'a> Converter<'a> {
             _ => String::new(),
         }).filter(|s| !s.is_empty());
         let table_align = align_of(node).unwrap_or("center");
+        // The editor and the print stylesheet keep a table of at most TABLE_KEEP_ROWS rows on one page (a longer one
+        // flows between rows), so the page view's breaks and the PDF's agree.
+        let keep = rows.len() <= TABLE_KEEP_ROWS;
+        if keep {
+            self.out.push_str("#[#show figure.where(kind: table): set block(breakable: false)\n");
+        }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
         write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
         for (ri, row) in rows.iter().enumerate() {
@@ -1157,7 +1166,8 @@ impl<'a> Converter<'a> {
         } else {
             self.out.push(')');
         }
-        write!(self.out, "{}\n\n", self.label(node)).ok();
+        write!(self.out, "{}", self.label(node)).ok();
+        self.out.push_str(if keep { "]\n\n" } else { "\n\n" });
     }
 
     /// The table of contents: Typst's outline with entries drawn as `style` says (classic, minimal, compact or
@@ -2436,6 +2446,16 @@ mod tests {
         assert!(out.source.contains("set math.equation(numbering: none)"));
         assert_eq!(out.source.matches("<b-e1>").count(), 0);
         assert_eq!(out.source.matches("<b-e2>").count(), 1);
+    }
+
+    #[test]
+    fn short_tables_stay_whole_and_long_ones_flow() {
+        let row = |n: usize| json!({"type": "tr", "children": [{"type": "td", "children": [{"type": "p", "children": [{"text": format!("r{n}")}]}]}]});
+        let table = |id: &str, rows: usize| json!({"type": "table", "id": id, "children": (0..rows).map(row).collect::<Vec<_>>()});
+        let doc = json!({"title": "T", "content": [table("short", 7), table("long", 20)]});
+        let source = convert(&doc, &Resources::default()).source;
+        assert_eq!(source.matches("set block(breakable: false)").count(), 1, "{source}");
+        assert!(source.find("set block(breakable: false)").unwrap() < source.find("<b-long>").unwrap());
     }
 
     #[test]
