@@ -24,6 +24,25 @@ pub fn unix_extra_folders(home: Option<&str>) -> Vec<PathBuf> {
     folders
 }
 
+/// Where the vendors' installers put commands on Windows: Antigravity in `%LOCALAPPDATA%\agy\bin`, Claude in
+/// `~\.local\bin`, npm's global commands (Codex, OpenCode) in `%APPDATA%\npm`.
+pub fn windows_extra_folders(var: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
+    if let Some(local) = var("LOCALAPPDATA") {
+        folders.push(PathBuf::from(&local).join("agy").join("bin"));
+        folders.push(PathBuf::from(local).join("Programs").join("agy").join("bin"));
+    }
+    if let Some(roaming) = var("APPDATA") {
+        folders.push(PathBuf::from(roaming).join("npm"));
+    }
+    if let Some(home) = var("USERPROFILE") {
+        for f in [".local/bin", ".claude/local", ".opencode/bin", ".bun/bin"] {
+            folders.push(PathBuf::from(&home).join(f));
+        }
+    }
+    folders
+}
+
 fn shell(windows: bool, script: &str) -> CommandLine {
     if windows { line(&["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]) } else { line(&["bash", "-c", script]) }
 }
@@ -99,4 +118,23 @@ static URL_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https://[^\
 /// The `https://` addresses in a line of installer or sign-in output, trailing punctuation removed.
 pub fn links_in(text: &str) -> Vec<String> {
     URL_PATTERN.find_iter(text).map(|m| m.as_str().trim_end_matches(['.', ',', ';', ':']).to_string()).collect()
+}
+
+#[cfg(test)]
+mod windows_folder_tests {
+    use super::*;
+
+    #[test]
+    fn windows_folders_cover_the_installers() {
+        let var = |name: &str| match name {
+            "LOCALAPPDATA" => Some("C:/Users/a/AppData/Local".to_string()),
+            "APPDATA" => Some("C:/Users/a/AppData/Roaming".to_string()),
+            "USERPROFILE" => Some("C:/Users/a".to_string()),
+            _ => None,
+        };
+        let folders = windows_extra_folders(var);
+        assert!(folders.contains(&PathBuf::from("C:/Users/a/AppData/Local/agy/bin")));
+        assert!(folders.contains(&PathBuf::from("C:/Users/a/AppData/Roaming/npm")));
+        assert!(folders.contains(&PathBuf::from("C:/Users/a/.local/bin")));
+    }
 }
