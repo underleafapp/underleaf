@@ -137,6 +137,37 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
         }
     }
     for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("drawing") {
+            continue;
+        }
+        let empty = |field: &str| !node.get(field).and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        if empty("strokes") && empty("shapes") {
+            add_once(&mut issues, Diagnostic {
+                code: "drawing-empty".into(),
+                severity: "error",
+                message: "This drawing has no shapes or strokes, so it prints as an empty frame. Give it shapes (boxes, arrows, curves, labels) or remove it.".into(),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("mermaid") {
+            continue;
+        }
+        let source = node.get("source").and_then(Value::as_str).unwrap_or("");
+        let first = source.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("%%")).unwrap_or("").to_lowercase();
+        let sideways = first.split_whitespace().next().is_some_and(|w| matches!(w, "flowchart" | "graph")) && first.split_whitespace().nth(1).is_some_and(|d| matches!(d, "lr" | "rl"));
+        let steps = source.matches("-->").count() + source.matches("---").count() + source.matches("==>").count();
+        if sideways && steps >= 6 {
+            add_once(&mut issues, Diagnostic {
+                code: "diagram-too-wide".into(),
+                severity: "warning",
+                message: "This flowchart runs left to right with many steps, so it is scaled down to fit the page width and its text prints very small. Use `flowchart TD` (top to bottom) or split it into two diagrams.".into(),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    for (node, top_id) in &nodes {
         let Some(kind) = node.get("type").and_then(Value::as_str) else { continue };
         if RETIRED_TYPES.contains(&kind) {
             add_once(&mut issues, Diagnostic {

@@ -188,7 +188,8 @@ impl Reporter {
                 self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(&call.title, Some(&call.kind)), action });
                 // A call can arrive already finished.
                 if matches!(call.status, ToolCallStatus::Completed | ToolCallStatus::Failed) {
-                    self.send(tool_result(id, call.status == ToolCallStatus::Failed));
+                    let detail = serde_json::to_value(&call).ok().and_then(|v| failure_text(&v));
+                    self.send(tool_result(id, call.status == ToolCallStatus::Failed, detail));
                 }
             }
             SessionUpdate::ToolCallUpdate(update) => {
@@ -200,7 +201,8 @@ impl Reporter {
                         self.flush();
                         self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(update.fields.title.as_deref().unwrap_or_default(), update.fields.kind.as_ref()), action: None });
                     }
-                    self.send(tool_result(id, status == Some(ToolCallStatus::Failed)));
+                    let detail = serde_json::to_value(&update.fields).ok().and_then(|v| failure_text(&v));
+                    self.send(tool_result(id, status == Some(ToolCallStatus::Failed), detail));
                 }
             }
             _ => {}
@@ -218,8 +220,26 @@ impl Reporter {
     }
 }
 
-fn tool_result(id: String, failed: bool) -> AgentEvent {
-    AgentEvent::ToolResult { id, ok: !failed, error: failed.then(|| "The step failed.".to_string()) }
+fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
+    AgentEvent::ToolResult { id, ok: !failed, error: failed.then(|| detail.map(|d| clip(&d, ERROR_TEXT_MAX)).unwrap_or_else(|| "The step failed.".to_string())) }
+}
+
+/// The reason a tool call gave for failing: the first text in its content, else its raw output or error.
+pub fn failure_text(call: &serde_json::Value) -> Option<String> {
+    let from_content = call.get("content").and_then(|c| c.as_array()).and_then(|items| {
+        items.iter().find_map(|item| {
+            let text = item.pointer("/content/text").or_else(|| item.get("text")).and_then(|t| t.as_str())?;
+            (!text.trim().is_empty()).then(|| text.to_string())
+        })
+    });
+    from_content.or_else(|| {
+        let raw = call.get("rawOutput").or_else(|| call.get("raw_output"))?;
+        match raw {
+            serde_json::Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
+            serde_json::Value::Null => None,
+            other => other.get("error").or_else(|| other.get("message")).and_then(|t| t.as_str()).map(str::to_string),
+        }
+    })
 }
 
 /// Normalizes an ACP tool call to the names the other agents report. The title is free text ("Run

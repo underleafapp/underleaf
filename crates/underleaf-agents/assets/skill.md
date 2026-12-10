@@ -36,6 +36,8 @@ When asked to make a document "visual", pick the block that fits each piece of c
 
 ## Replying
 
+Before you answer, check your work: run `document_check` and fix every error, read back what you wrote, and make sure every drawing, diagram and chart really draws something. If a tool call failed or part of the request is unfinished, retry or say plainly what is missing; never call it done.
+
 Answer in two to five short plain sentences: what changed, section by section, naming sections by heading and the document by its title. Never mention block or figure ids (`#fig-…`), file names or paths, tool names, `diagnostics` or other internal fields, raw LaTeX or JSON.
 - ```entry: `{"kind": "stats", "figures": [{"value": "8", "label": "experts"}]}` or `{"kind": "timeline", "milestones": [{"date": "Q1", "event": "Ship"}]}`.
 

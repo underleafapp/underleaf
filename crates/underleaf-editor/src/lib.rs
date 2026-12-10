@@ -36,7 +36,10 @@ pub struct Editor {
 }
 
 fn document_value(document: &UnderleafDocument) -> Value {
-    serde_json::to_value(document).unwrap_or(Value::Null)
+    let mut value = serde_json::to_value(document).unwrap_or(Value::Null);
+    // Drawings an older engine saved as shapes only are rebuilt, so the page draws them.
+    underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
+    value
 }
 
 impl Editor {

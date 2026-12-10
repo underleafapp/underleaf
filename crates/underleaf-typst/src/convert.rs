@@ -179,6 +179,9 @@ fn is_text(node: &Value) -> bool {
     node.get("text").is_some_and(Value::is_string)
 }
 
+/// Print keeps a table of at most this many rows on one page (`TABLE_KEEP_ROWS` in `src/features/page-view/block-kind.ts`).
+const TABLE_KEEP_ROWS: usize = 12;
+
 const INLINE_TYPES: &[&str] =
     &["a", "inline_equation", "footnoteReference", "footnoteInput", "date", "ref", "cite", "mention", "kbd"];
 
@@ -431,6 +434,13 @@ pub(crate) fn break_long_words(s: &str) -> String {
         }
     }
     out
+}
+
+/// Whether a display equation typesets. One that falls back to its LaTeX source is neither numbered nor a
+/// reference target, as in the editor, so equation numbers match between the page and the PDF.
+fn equation_prints(node: &Value) -> bool {
+    let tex = node.get("texExpression").and_then(Value::as_str).unwrap_or("").trim();
+    !tex.is_empty() && tex_to_typst(tex).is_some()
 }
 
 /// LaTeX math as Typst math, or None when it cannot be converted.
@@ -972,9 +982,8 @@ impl<'a> Converter<'a> {
                     }
                     _ => {
                         self.diag("math-unsupported", format!("This formula could not be converted and prints as LaTeX: {tex}"), Some(node));
-                        // Still a block equation, so numbering and `@` references to it keep working.
-                        write!(self.out, "$ #raw({}) $", lit(&tex)).ok();
-                        write!(self.out, "{}\n\n", self.label(node)).ok();
+                        // Unnumbered and not referenceable, as in the editor (see `equation_prints`).
+                        write!(self.out, "#[#set math.equation(numbering: none)\n$ #raw({}) $]\n\n", lit(&tex)).ok();
                     }
                 }
             }
@@ -1104,6 +1113,12 @@ impl<'a> Converter<'a> {
             _ => String::new(),
         }).filter(|s| !s.is_empty());
         let table_align = align_of(node).unwrap_or("center");
+        // The editor and the print stylesheet keep a table of at most TABLE_KEEP_ROWS rows on one page (a longer one
+        // flows between rows), so the page view's breaks and the PDF's agree.
+        let keep = rows.len() <= TABLE_KEEP_ROWS;
+        if keep {
+            self.out.push_str("#[#show figure.where(kind: table): set block(breakable: false)\n");
+        }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
         write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
         for (ri, row) in rows.iter().enumerate() {
@@ -1151,7 +1166,8 @@ impl<'a> Converter<'a> {
         } else {
             self.out.push(')');
         }
-        write!(self.out, "{}\n\n", self.label(node)).ok();
+        write!(self.out, "{}", self.label(node)).ok();
+        self.out.push_str(if keep { "]\n\n" } else { "\n\n" });
     }
 
     /// The table of contents: Typst's outline with entries drawn as `style` says (classic, minimal, compact or
@@ -1215,10 +1231,21 @@ impl<'a> Converter<'a> {
             self.theme.radius
         )
         .ok();
-        if let Some(title) = str_of(node, "title") {
-            write!(self.out, "#strong({})#parbreak()", lit(title)).ok();
+        // The icon the editor shows: in a narrow first column beside the body, or, with a title, in the title line.
+        let icon_id = crate::callout_icons::resolve(str_of(node, "icon"));
+        let icon_path = format!("/icons/callout-{icon_id}-{}.svg", accent.trim_start_matches('#'));
+        self.files.push((icon_path.clone(), Bytes::new(crate::callout_icons::svg(icon_id, accent).into_bytes())));
+        let icon = format!("box(height: 1.15em, image({}, width: 1.15em))", lit(&icon_path));
+        let title = str_of(node, "title");
+        if let Some(title) = title {
+            write!(self.out, "#{icon}#h(0.4em)#strong({})#parbreak()", lit(title)).ok();
+        } else {
+            write!(self.out, "#grid(columns: (1.15em, 1fr), column-gutter: 0.4em, {icon}, [").ok();
         }
         if children(node).iter().all(is_inline) { self.inlines(children(node)) } else { self.blocks(children(node)) }
+        if title.is_none() {
+            self.out.push_str("])");
+        }
         write!(self.out, "]{}\n\n", self.label(node)).ok();
     }
 
@@ -1417,7 +1444,7 @@ impl<'a> Converter<'a> {
                 let kind = match t {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if self.collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                     "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
-                    "equation" if self.equation_numbering => Some("equation"),
+                    "equation" if self.equation_numbering && equation_prints(node) => Some("equation"),
                     _ => None,
                 };
                 if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && self.collecting_box == 0) {
@@ -1905,7 +1932,7 @@ fn scan_block_meta(
             let kind = match t {
                 "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                 "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
-                "equation" if equation_numbering => Some("equation"),
+                "equation" if equation_numbering && equation_prints(node) => Some("equation"),
                 _ => None,
             };
             if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && collecting_box == 0) {
@@ -2404,6 +2431,31 @@ mod tests {
         assert_eq!(break_long_words("short words stay"), "short words stay");
         let url = format!("https://example.com/{}", "a".repeat(40));
         assert_eq!(break_long_words(&url), url);
+    }
+
+    #[test]
+    fn callouts_draw_their_icon_and_a_failed_formula_is_not_numbered() {
+        let doc = json!({"title": "T", "content": [
+            {"id": "c1", "type": "callout", "variant": "warning", "icon": "warning", "children": [{"text": "Careful"}]},
+            {"id": "e1", "type": "equation", "texExpression": "\\frac{1}{", "children": [{"text": ""}]},
+            {"id": "e2", "type": "equation", "texExpression": "x^2", "children": [{"text": ""}]},
+        ]});
+        let out = convert(&doc, &Resources::default());
+        assert!(out.source.contains("/icons/callout-warning-d97706.svg"), "{}", out.source);
+        assert!(out.files.iter().any(|(path, _)| path.starts_with("/icons/")));
+        assert!(out.source.contains("set math.equation(numbering: none)"));
+        assert_eq!(out.source.matches("<b-e1>").count(), 0);
+        assert_eq!(out.source.matches("<b-e2>").count(), 1);
+    }
+
+    #[test]
+    fn short_tables_stay_whole_and_long_ones_flow() {
+        let row = |n: usize| json!({"type": "tr", "children": [{"type": "td", "children": [{"type": "p", "children": [{"text": format!("r{n}")}]}]}]});
+        let table = |id: &str, rows: usize| json!({"type": "table", "id": id, "children": (0..rows).map(row).collect::<Vec<_>>()});
+        let doc = json!({"title": "T", "content": [table("short", 7), table("long", 20)]});
+        let source = convert(&doc, &Resources::default()).source;
+        assert_eq!(source.matches("set block(breakable: false)").count(), 1, "{source}");
+        assert!(source.find("set block(breakable: false)").unwrap() < source.find("<b-long>").unwrap());
     }
 
     #[test]

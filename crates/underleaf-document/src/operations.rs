@@ -66,6 +66,8 @@ fn anchor(args: &Map<String, Value>) -> Result<(Option<String>, Option<String>),
 
 /// Media captions are stored as text runs: a string becomes `[{text}]`, an empty one goes away.
 fn normalize_node(mut node: Value) -> Value {
+    // Drawings carry agent shapes as their source: rebuild the strokes they produce, at any depth.
+    crate::drawing_shapes::compile_nested_drawings(&mut node);
     let media = matches!(node.get("type").and_then(Value::as_str), Some("img" | "video" | "audio" | "file" | "media_embed" | "image"));
     if let (true, Some(map)) = (media, node.as_object_mut()) {
         match map.get("caption").cloned() {

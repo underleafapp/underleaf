@@ -362,10 +362,7 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
         node.insert("children".into(), json!([{ "text": "" }]));
         return VisualFence { node, id, diagnostics: notes };
     }
-    if kind == "drawing" {
-        return reject("The drawing fence is not supported by this engine yet; it was kept as a code block.".into(), "json");
-    }
-    if !matches!(kind, "chart" | "plot" | "entry") {
+    if !matches!(kind, "chart" | "plot" | "entry" | "drawing") {
         return reject(format!("The {kind} fence is not supported by this engine yet; it was kept as a code block."), "json");
     }
 
@@ -382,6 +379,36 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
     };
 
     match kind {
+        "drawing" => {
+            // A bare array is shorthand for { "shapes": [...] }.
+            let fields = match &body {
+                Value::Array(_) => Json::from_iter([("shapes".to_string(), body.clone())]),
+                Value::Object(o) => o.clone(),
+                _ => return reject("The drawing fence must hold a shapes array or an object with \"shapes\"; it was kept as a code block.".into(), "json"),
+            };
+            let mut fields = fields;
+            if let Some(found) = take_writable_id(&mut fields) {
+                id.get_or_insert(found);
+            }
+            if fields.contains_key("strokes") || is_structural(&fields) {
+                return reject("The drawing fence holds shapes, not strokes or node structure; it was kept as a code block.".into(), "json");
+            }
+            let Some(shapes) = fields.get("shapes").and_then(Value::as_array) else {
+                return reject("The drawing fence is invalid: shapes is required; it was kept as a code block.".into(), "json");
+            };
+            if let Some(issue) = check(&underleaf_document::node_schemas::drawing_shapes(), &Value::Array(shapes.clone())) {
+                return reject(invalid_message("drawing", &issue), "json");
+            }
+            let mut node = Json::new();
+            node.insert("type".into(), "drawing".into());
+            node.extend(defaults);
+            node.extend(fields);
+            node.insert("strokes".into(), json!([]));
+            let mut value = Value::Object(node);
+            underleaf_document::drawing_shapes::with_compiled_shapes(&mut value);
+            let Value::Object(node) = value else { unreachable!() };
+            with_id(node, id, notes)
+        }
         "plot" => {
             let Value::Object(object) = &body else { return reject("The plot fence must hold one JSON object with \"functions\"; it was kept as a code block.".into(), "json") };
             let mut fields = object.clone();
