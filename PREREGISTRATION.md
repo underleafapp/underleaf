@@ -67,3 +67,11 @@ Ayush chose Codex for all replicates. The Antigravity runs are discarded. Everyt
 - Context: what Codex loads natively (AGENTS.md; the user's global ~/.codex/AGENTS.md and skills, if any, are constant across conditions). One context check per condition, not scored.
 - A run whose transcript reports a usage or rate limit is a failure: the runner stops, nothing is graded from it, and it is re-run once the limit resets.
 - Leak audit: every shell command is in the transcript; any that reads a path outside the run's workspace discards and re-runs that run once.
+
+## Amendment 5 (Codex smoke test, before any context check or run)
+
+- codex-cli 0.174.0, model gpt-6-luna at medium effort (Ayush's own defaults), passed explicitly because the runs use `--ignore-user-config`: no user config, connectors, plugins, web search or browser/computer use. `--ephemeral`, approval never.
+- The shell's PATH is the system folders only, with no login shell or zsh startup files (the user's ~/.zshenv had put ~/.cargo/bin back), so cargo, bun and node are not found. macOS's own python3, swift and clang remain, and a full path could still reach cargo; the audit flags any such command.
+- Codex's collaboration (subagent) tools could not be switched off; their use is recorded.
+- 40-minute cap per run. A usage limit is detected only from Codex's own error events.
+- Leak audit caveat: the sandbox blocks writes outside the workspace but not reads, and a refused command may be missing from the transcript. Run folders live in /tmp/ulx-work, away from the harness folder (which holds runs.txt with the condition labels); the audit flags any command naming a path outside the run's folder.

@@ -6,7 +6,7 @@
 # leaves results/<run>/{transcript.jsonl,diff.patch,stderr.log,meta.json}.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WORK="${EVAL_WORK:-/tmp/underleaf-eval/codex}"
+WORK="${EVAL_WORK:-/tmp/ulx-work}"  # away from the harness folder, which holds runs.txt
 REPO="${EVAL_REPO:-https://github.com/underleafapp/underleaf.git}"
 MODEL="${EVAL_MODEL:-}"  # empty: agy's default model, recorded in the transcript
 PAR="${1:-3}"
