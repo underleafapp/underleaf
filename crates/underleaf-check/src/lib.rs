@@ -1,0 +1,239 @@
+//! One fast, deterministic, compile-free check of a document, in a fixed order:
+//! schema problems, broken refs and citations, equations that fall back to raw
+//! text, blocks the academic profile says to avoid, front matter, then design
+//! lint (`packages/document-export/src/{document-check,validation}.ts`).
+//! Every diagnostic is scoped to its top-level block id, except publishing-level
+//! problems (front matter), which have no block.
+
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde_json::{Map, Value};
+use underleaf_document::design_policy::design_issues;
+use underleaf_document::publishing::front_matter_issues;
+use underleaf_document::references::reference_issues;
+use underleaf_document::validate::content_error;
+
+pub const MAX_CHECK_DIAGNOSTICS: usize = 500;
+/// Block types that print only a file name.
+const AVOIDED_TYPES: &[&str] = &["file"];
+/// Block types that are no longer part of Underleaf.
+const RETIRED_TYPES: &[&str] = &["video", "audio", "media_embed", "toggle"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Diagnostic {
+    pub code: String,
+    pub severity: &'static str,
+    pub message: String,
+    pub path: Option<Vec<String>>,
+}
+
+impl Diagnostic {
+    pub fn to_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("code".into(), self.code.clone().into());
+        map.insert("severity".into(), self.severity.into());
+        map.insert("message".into(), self.message.clone().into());
+        if let Some(path) = &self.path {
+            map.insert("path".into(), path.clone().into());
+        }
+        Value::Object(map)
+    }
+}
+
+static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\tag(\*)?\s*\{").unwrap());
+
+/// The part of a display equation the math converter sees: `\tag{...}` is numbered by the renderer.
+pub fn split_equation_tag(source: &str) -> String {
+    let Some(found) = TAG.find(source) else { return source.to_string() };
+    let bytes = source.as_bytes();
+    let mut depth = 1;
+    let mut end = found.end();
+    while end < bytes.len() && depth > 0 {
+        match bytes[end] {
+            b'\\' => end += 1,
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        end += 1;
+    }
+    if depth > 0 {
+        return source.to_string();
+    }
+    let mut end = end.min(source.len());
+    while !source.is_char_boundary(end) {
+        end += 1;
+    }
+    format!("{}{}", &source[..found.start()], &source[end..])
+}
+
+/// Why a LaTeX expression won't typeset, or `None` when the Typst engine converts it.
+pub fn latex_math_error(tex: &str) -> Option<String> {
+    match tex2typst_rs::tex2typst(tex) {
+        Ok(converted) if converted.trim().is_empty() => Some("the expression converts to nothing".into()),
+        Ok(_) => None,
+        Err(error) => Some(error.to_string()),
+    }
+}
+
+/// The message render and check share for LaTeX that falls back to raw text.
+pub fn equation_conversion_problem(tex: &str, display: bool) -> Option<String> {
+    if tex.trim().is_empty() {
+        return None;
+    }
+    let source = if display { split_equation_tag(tex) } else { tex.to_string() };
+    let error = latex_math_error(&source)?;
+    Some(format!("{} LaTeX could not be typeset, so the PDF shows the raw source: {error}. Rewrite the expression with supported commands.", if display { "Equation" } else { "Inline equation" }))
+}
+
+/// Every node with its top-level block id, in document order.
+fn nodes_of(content: &[Value]) -> Vec<(&Value, Option<&str>)> {
+    let mut found = Vec::new();
+    for top in content {
+        if !top.is_object() {
+            continue;
+        }
+        let top_id = top.get("id").and_then(Value::as_str);
+        let mut pending = vec![top];
+        while let Some(node) = pending.pop() {
+            found.push((node, top_id));
+            if let Some(children) = node.get("children").and_then(Value::as_array) {
+                pending.extend(children.iter().rev().filter(|c| c.is_object()));
+            }
+        }
+    }
+    found
+}
+
+fn block_path(id: Option<&str>) -> Option<Vec<String>> {
+    id.map(|id| vec![id.to_string()])
+}
+
+/// Reference, equation, academic-profile, front matter and design problems, in a fixed order.
+pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
+    let mut issues: Vec<Diagnostic> = reference_issues(content)
+        .into_iter()
+        .map(|i| Diagnostic { code: i.code.to_string(), severity: i.severity, message: i.message, path: block_path(i.block_id.as_deref()) })
+        .collect();
+    let nodes = nodes_of(content);
+    // One issue per block and message: forty inline equations with the same unsupported command are one problem.
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut add_once = |issues: &mut Vec<Diagnostic>, issue: Diagnostic| {
+        let key = format!("{}\u{0}{}\u{0}{}", issue.code, issue.path.as_ref().map_or("", |p| p[0].as_str()), issue.message);
+        if seen.insert(key) {
+            issues.push(issue);
+        }
+    };
+    for (node, top_id) in &nodes {
+        let kind = node.get("type").and_then(Value::as_str);
+        if !matches!(kind, Some("equation" | "inline_equation")) {
+            continue;
+        }
+        let Some(tex) = node.get("texExpression").and_then(Value::as_str) else { continue };
+        if let Some(message) = equation_conversion_problem(tex, kind == Some("equation")) {
+            add_once(&mut issues, Diagnostic { code: "equation-unconvertible".into(), severity: "error", message, path: block_path(*top_id) });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("drawing") {
+            continue;
+        }
+        let empty = |field: &str| !node.get(field).and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        if empty("strokes") && empty("shapes") {
+            add_once(&mut issues, Diagnostic {
+                code: "drawing-empty".into(),
+                severity: "error",
+                message: "This drawing has no shapes or strokes, so it prints as an empty frame. Give it shapes (boxes, arrows, curves, labels) or remove it.".into(),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("mermaid") {
+            continue;
+        }
+        let source = node.get("source").and_then(Value::as_str).unwrap_or("");
+        let first = source.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("%%")).unwrap_or("").to_lowercase();
+        let sideways = first.split_whitespace().next().is_some_and(|w| matches!(w, "flowchart" | "graph")) && first.split_whitespace().nth(1).is_some_and(|d| matches!(d, "lr" | "rl"));
+        let steps = source.matches("-->").count() + source.matches("---").count() + source.matches("==>").count();
+        if sideways && steps >= 6 {
+            add_once(&mut issues, Diagnostic {
+                code: "diagram-too-wide".into(),
+                severity: "warning",
+                message: "This flowchart runs left to right with many steps, so it is scaled down to fit the page width and its text prints very small. Use `flowchart TD` (top to bottom) or split it into two diagrams.".into(),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    for (node, top_id) in &nodes {
+        let Some(kind) = node.get("type").and_then(Value::as_str) else { continue };
+        if RETIRED_TYPES.contains(&kind) {
+            add_once(&mut issues, Diagnostic {
+                code: "block-retired".into(),
+                severity: "warning",
+                message: format!("{kind} blocks are no longer part of Underleaf and don't print. Replace this one with text, a link or a figure."),
+                path: block_path(*top_id),
+            });
+            continue;
+        }
+        if !AVOIDED_TYPES.contains(&kind) {
+            continue;
+        }
+        add_once(&mut issues, Diagnostic {
+            code: "block-avoid".into(),
+            severity: "info",
+            message: format!("{kind} blocks print only the file's name. Use paragraphs, lists, figures and tables."),
+            path: block_path(*top_id),
+        });
+    }
+    for issue in front_matter_issues(publishing.and_then(|p| p.get("frontMatter"))) {
+        issues.push(Diagnostic { code: issue.code.to_string(), severity: issue.severity, message: issue.message, path: None });
+    }
+    for issue in design_issues(content, publishing) {
+        let path = issue.path.as_ref().and_then(|p| p.first()).filter(|p| !p.is_empty()).map(|p| vec![p.clone()]);
+        issues.push(Diagnostic { code: issue.code, severity: issue.severity, message: issue.message, path });
+    }
+    issues.truncate(500);
+    issues
+}
+
+/// The schema problems of `content`, one per top-level block that fails (the first problem found in it).
+fn schema_diagnostics(content: &[Value]) -> Vec<Diagnostic> {
+    let mut seen = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::new();
+    let mut out = Vec::new();
+    for top in content {
+        let block_id = top.get("id").and_then(Value::as_str);
+        // An id used by an earlier block is a duplicate even though each block is fine alone.
+        let mut pending = vec![top];
+        let mut repeated = false;
+        while let Some(node) = pending.pop() {
+            if let Some(id) = node.get("id").and_then(Value::as_str) {
+                repeated |= !ids.insert(id);
+            }
+            if let Some(children) = node.get("children").and_then(Value::as_array) {
+                pending.extend(children.iter().rev());
+            }
+        }
+        let message = content_error(std::slice::from_ref(top)).or_else(|| repeated.then(|| "Duplicate node id".to_string()));
+        let Some(message) = message else { continue };
+        let message: String = message.chars().take(1500).collect();
+        if seen.insert(format!("{}\u{0}{message}", block_id.unwrap_or(""))) {
+            out.push(Diagnostic { code: "schema-invalid".into(), severity: "error", message, path: block_path(block_id) });
+        }
+    }
+    out
+}
+
+/// The check `underleaf check` and the MCP `document_check` action return.
+pub fn check_document(content: &Value, publishing: Option<&Value>) -> Vec<Diagnostic> {
+    let Some(blocks) = content.as_array() else {
+        return vec![Diagnostic { code: "schema-invalid".into(), severity: "error", message: "Invalid input: expected array, received object".into(), path: None }];
+    };
+    let mut diagnostics = schema_diagnostics(blocks);
+    diagnostics.extend(validation_issues(blocks, publishing.and_then(Value::as_object)));
+    diagnostics.truncate(MAX_CHECK_DIAGNOSTICS);
+    diagnostics
+}

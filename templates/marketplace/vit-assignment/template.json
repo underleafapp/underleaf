@@ -1,0 +1,26 @@
+{
+  "id": "vit-assignment",
+  "name": "VIT Assignment",
+  "description": "Vellore Institute of Technology cover page, a contents page, then your answer with code.",
+  "category": "Assignments",
+  "author": "Underleaf",
+  "credits": "VIT logo: Vellore Institute of Technology, from https://en.wikipedia.org/wiki/File:Vellore_Institute_of_Technology_logo.svg",
+  "publishing": {
+    "theme": "classic",
+    "headingNumbering": "1",
+    "coverPage": {
+      "enabled": true,
+      "variant": "centered",
+      "logo": "cover-logo.png",
+      "subject": "Course Code – Course Title",
+      "author": "Your Name",
+      "registrationNumber": "Registration No. 23BCE0000",
+      "college": "School of Computer Science and Engineering",
+      "lines": [
+        { "label": "Faculty", "value": "Prof. Faculty Name" },
+        { "label": "Slot", "value": "A1 + TA1" }
+      ],
+      "date": "Date of submission"
+    }
+  }
+}

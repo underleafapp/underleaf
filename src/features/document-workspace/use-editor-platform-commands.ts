@@ -1,0 +1,162 @@
+import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react"
+import type { PlateEditor } from "platejs/react"
+import { BlockSelectionPlugin } from "@platejs/selection/react"
+import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
+import type { UseDocumentAutosaveResult } from "@/editor/document/use-document-persistence"
+import { toast } from "sonner"
+import { currentMatches, useFindStore } from "@/features/find/find-store"
+import { EDITOR_ACTIONS } from "@/editor/action-registry"
+import { moveSelectedBlocks } from "@/components/editor/transforms"
+import { createCommandBus, PLATFORM_COMMAND_IDS } from "@/features/commands/command-bus"
+import { installKeyboardCommandAdapter, type KeyboardCommandBinding } from "@/features/commands/keyboard-adapter"
+
+interface EditorPlatformCommandsOptions {
+  editor: PlateEditor
+  saveNow: UseDocumentAutosaveResult["saveNow"]
+  setExportOpen: Dispatch<SetStateAction<boolean>>
+  setVersionHistoryOpen: Dispatch<SetStateAction<boolean>>
+  setPageSettingsOpen?: Dispatch<SetStateAction<boolean>>
+}
+
+/** Register the same editing actions for keyboard shortcuts and desktop menus. */
+export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen }: EditorPlatformCommandsOptions) {
+  const commandBus = useMemo(() => createCommandBus(), [])
+  useEffect(() => {
+    const isLocked = () => isDocumentEditingLocked(useDocumentStore.getState());
+    const registrations = [
+      commandBus.register({
+        id: PLATFORM_COMMAND_IDS.save,
+        execute: () => {
+          // Edits save as you type; Save makes a version and says so, so the key never feels dead.
+          if (isLocked()) return true;
+          void saveNow({ manualSnapshot: true }).then(() => toast.success("All changes saved", { id: "manual-save", duration: 1500 }));
+          return true;
+        },
+      }),
+      commandBus.register({ id: 'editor.find', execute: () => { useFindStore.getState().show(false); return true; } }),
+      commandBus.register({ id: 'editor.find-replace', execute: () => { if (isLocked()) return false; useFindStore.getState().show(true); return true; } }),
+      commandBus.register({ id: 'editor.find-next', execute: () => stepFind(editor, 1) }),
+      commandBus.register({ id: 'editor.find-previous', execute: () => stepFind(editor, -1) }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.undo, execute: () => { if (!isLocked()) editor.undo(); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.redo, execute: () => { if (!isLocked()) editor.redo(); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.exportPdf, execute: () => { setExportOpen(true); return true; } }),
+      commandBus.register({ id: PLATFORM_COMMAND_IDS.versionHistory, execute: () => { setVersionHistoryOpen(true); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.focusEditor.id, execute: () => { editor.tf.focus(); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.togglePageSettings.id, execute: () => { if (isLocked() || !setPageSettingsOpen) return false; setPageSettingsOpen((current) => !current); return true; } }),
+      commandBus.register({
+        id: EDITOR_ACTIONS.duplicateBlocks.id,
+        execute: () => {
+          if (isLocked()) return true;
+          const selection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          if (selection.getNodes({ sort: true }).length === 0) return false;
+          editor.getTransforms(BlockSelectionPlugin).blockSelection.duplicate();
+          editor.tf.focus();
+          return true;
+        },
+      }),
+      commandBus.register({ id: EDITOR_ACTIONS.moveBlockUp.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'up'); return true; } }),
+      commandBus.register({ id: EDITOR_ACTIONS.moveBlockDown.id, execute: () => { if (!isLocked()) moveSelectedBlocks(editor, 'down'); return true; } }),
+      commandBus.register({
+        id: 'editor.select-current-block',
+        execute: () => {
+          if (isLocked()) return true;
+          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          if (blockSelection.getNodes({ sort: true }).length > 0 || !editor.selection) return false;
+          const topLevelIndex = editor.selection.anchor.path[0];
+          const activeNode = editor.children[topLevelIndex] as { id?: string } | undefined;
+          if (!activeNode?.id) return false;
+          blockSelection.set(activeNode.id);
+          return true;
+        },
+      }),
+      commandBus.register({
+        id: 'editor.edit-selected-block',
+        execute: () => {
+          if (isLocked()) return true;
+          const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
+          const selectedNodes = blockSelection.getNodes({ sort: true });
+          if (selectedNodes.length === 0) return false;
+          const firstPath = selectedNodes[0][1];
+          blockSelection.unselect();
+          const startPoint = editor.api.start(firstPath);
+          if (startPoint) editor.tf.select(startPoint);
+          editor.tf.focus();
+          return true;
+        },
+      }),
+    ];
+    return () => registrations.forEach((dispose) => dispose());
+  }, [commandBus, editor, saveNow, setExportOpen, setVersionHistoryOpen, setPageSettingsOpen]);
+
+  // The desktop app's menus (File > Save, Format > Bold, ...) call these; see apps/tauri/src-tauri/src/menu.rs.
+  useEffect(() => {
+    const target = window as { underleafEditor?: { run(id: string): boolean; mark(key: string): boolean } };
+    target.underleafEditor = {
+      run: (id) => commandBus.execute(id),
+      mark: (key) => {
+        if (isDocumentEditingLocked(useDocumentStore.getState())) return false;
+        editor.tf.toggleMark(key);
+        editor.tf.focus();
+        return true;
+      },
+    };
+    return () => { delete target.underleafEditor; };
+  }, [commandBus, editor]);
+
+  const keyboardBindings = useMemo<KeyboardCommandBinding[]>(() => [
+    { id: PLATFORM_COMMAND_IDS.save, key: 's', mod: true, alt: false, shift: false },
+    { id: 'editor.find', key: 'f', mod: true, alt: false, shift: false },
+    { id: 'editor.find-replace', key: 'f', mod: true, alt: true, shift: false },
+    { id: 'editor.find-next', key: 'g', mod: true, alt: false, shift: false },
+    { id: 'editor.find-previous', key: 'g', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.duplicateBlocks.id, key: 'd', mod: true, alt: false, shift: false },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: false, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: false, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: false, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockUp.id, key: 'ArrowUp', mod: true, alt: true, shift: true },
+    { id: EDITOR_ACTIONS.moveBlockDown.id, key: 'ArrowDown', mod: true, alt: true, shift: true },
+  ], []);
+
+  useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
+  useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
+
+  return commandBus
+}
+
+/** Cmd+G and Cmd+Shift+G: the next or previous match while the find bar is open. */
+function stepFind(editor: PlateEditor, direction: 1 | -1): boolean {
+  const state = useFindStore.getState();
+  if (!state.open) return false;
+  state.step(direction, currentMatches(editor).length);
+  return true;
+}
+
+/** Text fields keep their own Cmd+Z; everything else on the page undoes the document. */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false
+  if (target.closest("[data-slate-editor]")) return true
+  if (target.closest("input, textarea, select, [role=dialog]")) return true
+  return target instanceof HTMLElement && target.isContentEditable
+}
+
+/**
+ * Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z (Ctrl+Y) undo the document when focus is
+ * not in the editor: after a click on a button that removed the cover page,
+ * a logo or a block, focus is on that button or on nothing, and the
+ * keystroke would otherwise reach no editor at all (in the Mac app, the
+ * menu's Undo then has nothing to undo). The editor handles its own.
+ */
+function installDocumentUndoShortcut(bus: ReturnType<typeof createCommandBus>): () => void {
+  if (typeof document === "undefined") return () => undefined
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || !(event.metaKey || event.ctrlKey)) return
+    const key = event.key.toLowerCase()
+    const redo = (key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.shiftKey)
+    if (!redo && !(key === "z" && !event.shiftKey)) return
+    if (isTextEntry(event.target)) return
+    if (bus.execute(redo ? PLATFORM_COMMAND_IDS.redo : PLATFORM_COMMAND_IDS.undo, event)) event.preventDefault()
+  }
+  document.addEventListener("keydown", handleKeyDown)
+  return () => document.removeEventListener("keydown", handleKeyDown)
+}

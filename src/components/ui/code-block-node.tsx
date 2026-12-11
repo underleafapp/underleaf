@@ -1,0 +1,220 @@
+'use client';
+
+import * as React from 'react';
+
+import { formatCodeBlock, isLangSupported } from '@platejs/code-block';
+import { CodeBlockPlugin } from '@platejs/code-block/react';
+import { BracesIcon, Check } from "@/components/ui/icons";
+import { type TCodeBlockElement, type TCodeSyntaxLeaf } from 'platejs';
+import {
+  type PlateElementProps,
+  type PlateLeafProps,
+  PlateElement,
+  PlateLeaf,
+} from 'platejs/react';
+import { useEditorRef, useElement, useReadOnly } from 'platejs/react';
+
+import { Button } from '@/components/ui/plate/button';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/plate/command';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/plate/popover';
+import {
+  codeBlockLanguages,
+  getCodeBlockLanguageLabel,
+  matchesCodeLanguage,
+  normalizeCodeLanguage,
+} from '@/components/ui/code-block-languages';
+import { CodeCopyButton } from './code-copy-button';
+import { cn } from '@/lib/utils';
+import { codeBlockContent, codeBlockLanguage } from './code-block-content';
+import { detectCodeLanguage } from '@underleaf/document-core/code-language';
+
+type CodeBlockElementProps = PlateElementProps<TCodeBlockElement> & {
+  showLanguageLabel?: boolean;
+};
+
+export function CodeBlockElement({
+  showLanguageLabel = true,
+  ...props
+}: CodeBlockElementProps) {
+  const { editor, element } = props;
+  const readOnly = useReadOnly();
+  React.useEffect(() => {
+    let active = true;
+    if (!editor.getOptions(CodeBlockPlugin).lowlight) {
+      void import('@/components/editor/plugins/lowlight').then(({ lowlight }) => {
+        if (!active || editor.getOptions(CodeBlockPlugin).lowlight) return;
+        editor.setOptions(CodeBlockPlugin, { lowlight });
+        editor.api.redecorate();
+      }).catch(() => { /* Keep source editable if the optional grammar chunk fails. */ });
+    }
+    return () => { active = false; };
+  }, [editor]);
+  const code = codeBlockContent(element);
+
+  return (
+    <PlateElement
+      // Token colors come from the print stylesheet (syntaxCss), so code reads the same on the page and in the PDF.
+      className="py-1"
+      {...props}
+      attributes={{ ...props.attributes, ...((props.element as { highlight?: unknown }).highlight === false ? { 'data-highlight': 'off' } : {}) }}
+    >
+      <div className="group/code relative my-2 rounded-lg border border-border/60 bg-muted/35">
+        {/* Language and copy controls appear on hover or focus, so an idle code block reads as plain code. */}
+        <div
+          className="absolute top-1.5 right-1.5 z-10 flex select-none items-center gap-0.5 rounded-md border border-border/50 bg-background/85 px-1 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-150 focus-within:opacity-100 group-hover/code:opacity-100 group-focus-within/code:opacity-100 max-md:opacity-100 motion-reduce:transition-none"
+          contentEditable={false}
+          data-underleaf-ui
+        >
+          {!readOnly && isLangSupported(element.lang) && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-5.5 text-xs"
+              onClick={() => formatCodeBlock(editor, { element })}
+              title="Format code"
+            >
+              <BracesIcon className="!size-3 text-muted-foreground" />
+            </Button>
+          )}
+
+          <CodeBlockCombobox showLanguageLabel={showLanguageLabel} />
+
+          <CodeCopyButton
+            size="icon"
+            variant="ghost"
+            className="size-5.5 gap-1 text-muted-foreground text-xs"
+            value={code}
+          />
+        </div>
+
+        <pre className="overflow-x-auto px-4 py-3 max-md:pt-9 font-mono text-ui leading-relaxed [tab-size:2] print:break-inside-avoid">
+          <code>{props.children}</code>
+        </pre>
+      </div>
+    </PlateElement>
+  );
+}
+
+function CodeBlockCombobox({
+  showLanguageLabel,
+}: {
+  showLanguageLabel: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const readOnly = useReadOnly();
+  const editor = useEditorRef();
+  const element = useElement<TCodeBlockElement>();
+  // Code blocks without an explicit language use the plugin's auto-detection
+  // default. Keep the control in sync with that effective language.
+  const value = normalizeCodeLanguage(codeBlockLanguage(element.lang));
+  // With no language picked, name the one the block looks like, so "Auto" is never a mystery.
+  const detected = value === 'auto' ? detectCodeLanguage(codeBlockContent(element)) : undefined;
+  const label = detected ? getCodeBlockLanguageLabel(detected) : getCodeBlockLanguageLabel(value);
+  const [searchValue, setSearchValue] = React.useState('');
+
+  const items = React.useMemo(
+    () =>
+      codeBlockLanguages.filter(
+        (language) =>
+          matchesCodeLanguage(language, searchValue)
+      ),
+    [searchValue]
+  );
+
+  if (readOnly) {
+    if (!showLanguageLabel) return null;
+
+    return <CodeBlockLanguageLabel lang={detected ?? value} />;
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 select-none justify-between gap-1 px-2 text-muted-foreground text-xs"
+          aria-expanded={open}
+          role="combobox"
+          title={detected ? 'Detected automatically. Pick a language to set it.' : undefined}
+        >
+          {label ?? 'Plain Text'}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-[200px] p-0"
+        onCloseAutoFocus={() => setSearchValue('')}
+      >
+        <Command shouldFilter={false}>
+          <CommandInput
+            className="h-9"
+            value={searchValue}
+            onValueChange={(value) => setSearchValue(value)}
+            placeholder="Search language…"
+          />
+          <CommandEmpty>No language found.</CommandEmpty>
+
+          <CommandList className="h-[344px] overflow-y-auto">
+            <CommandGroup>
+              {items.map((language) => (
+                <CommandItem
+                  key={language.label}
+                  className="cursor-pointer"
+                  value={language.value}
+                  onSelect={(value) => {
+                    editor.tf.setNodes<TCodeBlockElement>(
+                      { lang: value },
+                      { at: element }
+                    );
+                    setSearchValue(value);
+                    setOpen(false);
+                  }}
+                >
+                  <Check
+                    className={cn(
+                      value === language.value ? 'opacity-100' : 'opacity-0'
+                    )}
+                  />
+                  {language.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function CodeBlockLanguageLabel({ lang }: { lang?: string | null }) {
+  const label = getCodeBlockLanguageLabel(lang);
+
+  if (!label) return null;
+
+  return (
+    <span className="flex h-6 select-none items-center px-2 text-muted-foreground text-xs">
+      {label}
+    </span>
+  );
+}
+
+export function CodeLineElement(props: PlateElementProps) {
+  return <PlateElement {...props} />;
+}
+
+export function CodeSyntaxLeaf(props: PlateLeafProps<TCodeSyntaxLeaf>) {
+  const tokenClassName = props.leaf.className as string;
+
+  return <PlateLeaf className={tokenClassName} {...props} />;
+}

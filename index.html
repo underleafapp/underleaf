@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/underleaf-icon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      (function () {
+        try {
+          var theme = "system"
+          try {
+            var stored = localStorage.getItem("theme")
+            if (stored === "light" || stored === "dark" || stored === "system") theme = stored
+          } catch (e) {}
+          var dark = theme === "dark" ||
+            (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+          document.documentElement.classList.toggle("dark", dark)
+        } catch (e) {}
+      })()
+    </script>
+    <title>Underleaf · The visual workspace for beautiful documents</title>
+    
+    <meta name="description" content="A visual workspace for turning rough ideas, notes, and existing files into polished academic documents with AI." />
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://underleaf.xyz/" />
+    <meta property="og:title" content="Underleaf · The visual workspace for beautiful documents" />
+    <meta property="og:description" content="Compose, improve, and publish polished academic documents with a visual editor and AI co-pilot." />
+    <meta property="og:image" content="https://underleaf.xyz/underleafthumb.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="712" />
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://underleaf.xyz/" />
+    <meta property="twitter:title" content="Underleaf · The visual workspace for beautiful documents" />
+    <meta property="twitter:description" content="Compose, improve, and publish polished academic documents with a visual editor and AI co-pilot." />
+    <meta property="twitter:image" content="https://underleaf.xyz/underleafthumb.jpg" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

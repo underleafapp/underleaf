@@ -1,0 +1,294 @@
+//! The agents' command lines, the message sent to them, and the parsers that turn what they print into
+//! editor events (`agent-host/agent-commands.ts`). The prompt goes on stdin, never in argv: both CLIs
+//! take variadic flags that would swallow a trailing argument.
+
+use serde_json::{json, Value};
+
+use crate::events::AgentEvent;
+use crate::Agent;
+
+const ERROR_TEXT_MAX: usize = 500;
+const ACTION_TEXT_MAX: usize = 120;
+
+/// How the agent starts the Underleaf MCP server: a command and its arguments.
+#[derive(Clone, Debug)]
+pub struct McpCommand {
+    pub command: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct ArgumentOptions<'a> {
+    pub resume: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub effort: Option<&'a str>,
+}
+
+/// A TOML basic string. JSON's escapes (`\"`, `\\`, `\uXXXX`) are all valid TOML.
+fn toml(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+/// Both agents are limited to the Underleaf MCP tools for this folder. Claude loads only this MCP server
+/// and none of its built-in tools. Codex keeps its read-only shell (it has no switch for that) and gets
+/// the Underleaf tools pre-approved, since `codex exec` cannot ask the person.
+pub fn agent_arguments(agent: Agent, mcp: &McpCommand, options: &ArgumentOptions) -> Vec<String> {
+    let model = model_arguments(agent, options.model, options.effort);
+    match agent {
+        Agent::Claude => {
+            let config = json!({ "mcpServers": { "underleaf": { "type": "stdio", "command": mcp.command, "args": mcp.args } } }).to_string();
+            let mut args = strings(&["-p", "--output-format", "stream-json", "--verbose", "--mcp-config"]);
+            args.push(config);
+            args.extend(strings(&["--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__underleaf"]));
+            args.extend(model);
+            if let Some(resume) = options.resume {
+                args.extend(strings(&["--resume", resume]));
+            }
+            args
+        }
+        // `codex exec resume` has no --sandbox or --cd: the sandbox is set as config and the folder is the process's.
+        _ => {
+            let mut args = strings(&["exec"]);
+            if options.resume.is_some() {
+                args.push("resume".into());
+            }
+            args.extend(strings(&["--json", "--skip-git-repo-check", "-c"]));
+            args.push(format!("sandbox_mode={}", toml("read-only")));
+            args.push("-c".into());
+            args.push(format!("mcp_servers.underleaf.command={}", toml(&mcp.command)));
+            args.push("-c".into());
+            args.push(format!("mcp_servers.underleaf.args=[{}]", mcp.args.iter().map(|a| toml(a)).collect::<Vec<_>>().join(",")));
+            args.push("-c".into());
+            args.push(format!("mcp_servers.underleaf.default_tools_approval_mode={}", toml("approve")));
+            args.extend(model);
+            if let Some(resume) = options.resume {
+                args.push(resume.into());
+            }
+            args.push("-".into());
+            args
+        }
+    }
+}
+
+fn model_arguments(agent: Agent, model: Option<&str>, effort: Option<&str>) -> Vec<String> {
+    if agent == Agent::Claude {
+        let mut args: Vec<String> = model.map(|m| vec!["--model".to_string(), m.to_string()]).unwrap_or_default();
+        if let Some(effort) = effort {
+            args.extend(["--effort".to_string(), effort.to_string()]);
+        }
+        return args;
+    }
+    let mut args = Vec::new();
+    if let Some(model) = model {
+        args.push("-c".into());
+        args.push(format!("model={}", toml(model)));
+    }
+    if let Some(effort) = effort {
+        args.push("-c".into());
+        args.push(format!("model_reasoning_effort={}", toml(effort)));
+    }
+    args
+}
+
+/// The command line for a one-shot answer (inline AI): no tools, no MCP servers, prompt on stdin.
+pub fn completion_arguments(agent: Agent) -> Vec<String> {
+    match agent {
+        Agent::Claude => strings(&["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config"]),
+        _ => {
+            let mut args = strings(&["exec", "--json", "--skip-git-repo-check", "-c"]);
+            args.push(format!("sandbox_mode={}", toml("read-only")));
+            args.push("-".into());
+            args
+        }
+    }
+}
+
+fn record(value: &Value) -> Option<&serde_json::Map<String, Value>> {
+    value.as_object()
+}
+
+/// The final answer in a completion run's output; the error is the agent's own.
+pub fn completion_result(agent: Agent, output: &str, name: &str) -> Result<String, String> {
+    let (mut answer, mut failure): (Option<String>, Option<String>) = (None, None);
+    for line in output.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        let Some(map) = record(&value) else { continue };
+        if agent == Agent::Claude && map.get("type").and_then(Value::as_str) == Some("result") {
+            if map.get("is_error") == Some(&Value::Bool(true)) {
+                failure = Some(map.get("result").and_then(Value::as_str).filter(|r| !r.trim().is_empty()).map(String::from).unwrap_or_else(|| format!("{name} stopped with an error.")));
+            } else if let Some(result) = map.get("result").and_then(Value::as_str) {
+                answer = Some(result.to_string());
+            }
+        }
+        if agent == Agent::Codex {
+            if map.get("type").and_then(Value::as_str) == Some("turn.failed") {
+                failure = Some(map.get("error").and_then(|e| e.get("message")).and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("{name} stopped with an error.")));
+            }
+            let item = map.get("item").and_then(record);
+            if map.get("type").and_then(Value::as_str) == Some("item.completed") && item.and_then(|i| i.get("type")).and_then(Value::as_str) == Some("agent_message") {
+                if let Some(text) = item.and_then(|i| i.get("text")).and_then(Value::as_str) {
+                    answer = Some(text.to_string());
+                }
+            }
+        }
+    }
+    if let Some(failure) = failure {
+        return Err(clip(&failure, ERROR_TEXT_MAX));
+    }
+    answer.ok_or_else(|| format!("{name} returned no answer."))
+}
+
+/// What the agent does with a selection: edit that passage only, in the passage's own style.
+const SELECTION_RULE: &str = "Change only the selected text: leave every other block exactly as it is and keep the formatting of what you change (replace the passage in place rather than rewriting whole blocks). If the request is a question, or is about something else, ignore this.";
+
+pub struct Selection {
+    pub text: String,
+    pub block_ids: Vec<String>,
+}
+
+/// The message sent to the agent. The first turn of a conversation says where it is working; every turn
+/// carries what the person had selected.
+pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, file: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !resume {
+        parts.push(
+            [
+                "You are working inside the Underleaf editor. The person has this document open and watches it as you work:".to_string(),
+                json!({ "kind": "local", "path": file }).to_string(),
+                "Read and change it only with the Underleaf MCP tools (read it with document_read, format \"compact\", before changing it). Work on this document unless the person names another one, and do not create other files.".to_string(),
+                "Each write shows up in the person's editor straight away, so do not hand out editor or preview links and do not run `underleaf open` or `underleaf preview`.".to_string(),
+                "Check your work before you reply: run document_check and fix every error it reports, read back what you wrote, and make sure every drawing, diagram and chart you added really draws something (a drawing needs shapes). If a tool call failed or part of the request is not done, retry or fix it; if you cannot, say plainly what is missing instead of saying it is done.".to_string(),
+                "Reply in two to five short sentences of plain language, as you would to a colleague: say what you changed, section by section, or answer the question. Name sections by their headings and the document by its title. Never write block or figure ids (#fig-…) in your words, nor file names or paths, tool names, diagnostics or other internal fields, raw LaTeX or Markdown syntax, or JSON. When you answer a question about the document, cite where the answer is: link a heading or short phrase to its block id, as [Liability cap](#block-b12), with the ids from document_read. Only a link target may hold an id.".to_string(),
+            ]
+            .join("\n"),
+        );
+    }
+    if let Some(selection) = selection.filter(|s| !s.text.trim().is_empty() || !s.block_ids.is_empty()) {
+        let blocks = if selection.block_ids.is_empty() { String::new() } else { format!(" (in {})", selection.block_ids.iter().map(|id| format!("{{#{id}}}")).collect::<Vec<_>>().join(", ")) };
+        let quoted = if selection.text.trim().is_empty() { String::new() } else { format!("\n{}", selection.text.trim().split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")) };
+        parts.push(format!("The person has selected this{blocks}:{quoted}\n{SELECTION_RULE}"));
+    }
+    parts.push(prompt.to_string());
+    parts.join("\n\n")
+}
+
+pub fn clip(text: &str, max: usize) -> String {
+    let single = text.trim();
+    if single.chars().count() <= max {
+        return single.to_string();
+    }
+    format!("{}…", single.chars().take(max - 1).collect::<String>())
+}
+
+/// Turns one line of an agent's JSON output into editor events.
+pub fn parse_line(agent: Agent, line: &str) -> Vec<AgentEvent> {
+    let Ok(value) = serde_json::from_str::<Value>(line) else { return vec![] };
+    let Some(map) = record(&value) else { return vec![] };
+    if agent == Agent::Claude { claude_events(map) } else { codex_events(map) }
+}
+
+fn str_of<'a>(map: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
+    map.get(key).and_then(Value::as_str)
+}
+
+fn claude_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
+    let kind = str_of(event, "type");
+    if kind == Some("system") && str_of(event, "subtype") == Some("init") {
+        if let Some(id) = str_of(event, "session_id") {
+            return vec![AgentEvent::Session { id: id.into() }];
+        }
+    }
+    if kind == Some("result") {
+        if event.get("is_error") != Some(&Value::Bool(true)) {
+            return vec![AgentEvent::done_ok()];
+        }
+        let errors: Vec<&str> = event.get("errors").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let detail = str_of(event, "result").filter(|r| !r.trim().is_empty()).map(String::from).or_else(|| errors.first().map(|e| e.to_string())).unwrap_or_else(|| format!("Claude stopped ({}).", str_of(event, "subtype").unwrap_or("error")));
+        return vec![AgentEvent::failed(clip(&detail, ERROR_TEXT_MAX))];
+    }
+    if kind != Some("assistant") && kind != Some("user") {
+        return vec![];
+    }
+    let content: Vec<&serde_json::Map<String, Value>> = event.get("message").and_then(record).and_then(|m| m.get("content")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_object).collect()).unwrap_or_default();
+    let mut events = Vec::new();
+    for block in content {
+        let block_kind = str_of(block, "type");
+        if kind == Some("assistant") && block_kind == Some("text") && str_of(block, "text").is_some_and(|t| !t.trim().is_empty()) {
+            events.push(AgentEvent::Text { text: str_of(block, "text").unwrap_or_default().into() });
+        } else if kind == Some("assistant") && block_kind == Some("tool_use") {
+            if let (Some(id), Some(name)) = (str_of(block, "id"), str_of(block, "name")) {
+                let action = block.get("input").and_then(record).and_then(|i| i.get("action")).and_then(Value::as_str).map(|a| clip(a, ACTION_TEXT_MAX));
+                events.push(AgentEvent::Tool { id: id.into(), name: name.strip_prefix("mcp__underleaf__").unwrap_or(name).into(), action });
+            }
+        } else if kind == Some("user") && block_kind == Some("tool_result") {
+            if let Some(id) = str_of(block, "tool_use_id") {
+                let ok = block.get("is_error") != Some(&Value::Bool(true));
+                events.push(AgentEvent::ToolResult { id: id.into(), ok, error: (!ok).then(|| clip(&result_text(block.get("content")), ERROR_TEXT_MAX)) });
+            }
+        }
+    }
+    events
+}
+
+fn codex_events(event: &serde_json::Map<String, Value>) -> Vec<AgentEvent> {
+    let kind = str_of(event, "type");
+    if kind == Some("thread.started") {
+        if let Some(id) = str_of(event, "thread_id") {
+            return vec![AgentEvent::Session { id: id.into() }];
+        }
+    }
+    if kind == Some("turn.completed") {
+        return vec![AgentEvent::done_ok()];
+    }
+    if kind == Some("turn.failed") {
+        let error = event.get("error").and_then(record).and_then(|e| str_of(e, "message")).unwrap_or("Codex stopped with an error.");
+        return vec![AgentEvent::failed(clip(error, ERROR_TEXT_MAX))];
+    }
+    if kind != Some("item.started") && kind != Some("item.completed") {
+        return vec![];
+    }
+    let Some(item) = event.get("item").and_then(record) else { return vec![] };
+    let Some(id) = str_of(item, "id") else { return vec![] };
+    if str_of(item, "type") == Some("agent_message") {
+        return match str_of(item, "text") {
+            Some(text) if kind == Some("item.completed") && !text.trim().is_empty() => vec![AgentEvent::Text { text: text.into() }],
+            _ => vec![],
+        };
+    }
+    let Some((name, action)) = codex_tool(item) else { return vec![] };
+    if kind == Some("item.started") {
+        return vec![AgentEvent::Tool { id: id.into(), name, action }];
+    }
+    let error = item.get("error").and_then(record).and_then(|e| str_of(e, "message"));
+    let ok = str_of(item, "status") != Some("failed") && error.is_none() && item.get("exit_code").and_then(Value::as_i64).is_none_or(|c| c == 0);
+    vec![AgentEvent::ToolResult { id: id.into(), ok, error: (!ok).then(|| clip(error.unwrap_or("The step failed."), ERROR_TEXT_MAX)) }]
+}
+
+fn codex_tool(item: &serde_json::Map<String, Value>) -> Option<(String, Option<String>)> {
+    match str_of(item, "type")? {
+        "mcp_tool_call" => {
+            let tool = str_of(item, "tool")?;
+            Some((tool.into(), item.get("arguments").and_then(record).and_then(|a| str_of(a, "action")).map(|a| clip(a, ACTION_TEXT_MAX))))
+        }
+        "command_execution" => Some(("shell".into(), str_of(item, "command").map(|c| clip(c, ACTION_TEXT_MAX)))),
+        "web_search" => Some(("web_search".into(), str_of(item, "query").map(|q| clip(q, ACTION_TEXT_MAX)))),
+        "file_change" => Some(("file_change".into(), None)),
+        _ => None,
+    }
+}
+
+fn result_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => {
+            let text = parts.iter().filter_map(Value::as_object).map(|p| str_of(p, "text").unwrap_or_default().to_string()).collect::<Vec<_>>().join("\n");
+            let text = text.trim();
+            if text.is_empty() { "The tool call failed.".into() } else { text.into() }
+        }
+        _ => "The tool call failed.".into(),
+    }
+}

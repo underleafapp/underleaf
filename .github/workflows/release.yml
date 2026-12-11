@@ -1,0 +1,142 @@
+name: Release
+
+# Push a tag like `v1.2.3` (or run manually) to build the desktop app and the
+# `underleaf` command line on every platform, launch the app as a smoke test,
+# and publish them as a GitHub release `v<version>` with SHA256SUMS. The install
+# scripts (public/install.sh, public/install.ps1) and the app's own updater
+# download from that release. Nothing is published to npm.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 1.2.3'
+        required: true
+      dry_run:
+        description: 'Build everything but do not create the release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          version="${{ github.event.inputs.version }}"
+          if [ -z "$version" ]; then version="${GITHUB_REF_NAME#v}"; fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Not a semver version: $version" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, platform: darwin-arm64, exe: underleaf }
+          - { runner: macos-15-intel, platform: darwin-x64, exe: underleaf }
+          - { runner: ubuntu-24.04, platform: linux-x64, exe: underleaf }
+          - { runner: ubuntu-24.04-arm, platform: linux-arm64, exe: underleaf }
+          - { runner: windows-2025, platform: win32-x64, exe: underleaf.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - run: bun install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      # Without this every release compiled all dependencies from scratch (about 47 minutes on
+      # the Mac runners). Release runs build from main, so their cache is readable by the next one.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.platform }}
+          cache-on-failure: true
+      - name: WebKitGTK and a display for the desktop app (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
+      # The release link (fat LTO, one codegen unit) needs more memory than the Linux runners have:
+      # the arm64 runner was shut down mid-link (exit 143). Swap gives it room. (A runner can
+      # already have /swapfile in use, so this one has its own name.)
+      - name: Add swap (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo fallocate -l 8G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -h
+      # The desktop app is one Rust program with the pages embedded (macOS: ad-hoc signed).
+      # The same build produces the `underleaf` command line in target/release.
+      - name: Build the desktop app
+        shell: bash
+        run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+      - name: Launch the desktop app
+        shell: bash
+        run: |
+          app=desktop/Underleaf
+          if [ "$RUNNER_OS" = macOS ]; then app=desktop/Underleaf.app; fi
+          launcher=""
+          if [ "$RUNNER_OS" = Linux ]; then launcher="xvfb-run -a"; fi
+          $launcher bun scripts/smoke-desktop-app.ts --app "$app"
+      - name: Collect the command line
+        shell: bash
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          cp "target/release/${{ matrix.exe }}" "desktop/underleaf-cli-${{ matrix.platform }}$ext"
+          if [ "$RUNNER_OS" = macOS ]; then codesign --force --sign - "desktop/underleaf-cli-${{ matrix.platform }}$ext"; fi
+          "desktop/underleaf-cli-${{ matrix.platform }}$ext" version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            desktop/underleaf-desktop-*
+            desktop/underleaf-cli-*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: Publish the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
+        run: |
+          version="${{ needs.version.outputs.version }}"
+          cd release
+          sha256sum underleaf-desktop-* underleaf-cli-* > SHA256SUMS
+          cat SHA256SUMS
+          if [ -n "$DRY_RUN" ]; then echo "Dry run: not creating the release."; exit 0; fi
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          # Re-running a release replaces its assets.
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$version" underleaf-desktop-* underleaf-cli-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$version" underleaf-desktop-* underleaf-cli-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Underleaf $version" --notes "Underleaf $version" $prerelease
+          fi

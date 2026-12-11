@@ -1,0 +1,21 @@
+{
+  "id": "lab-report",
+  "name": "Lab Report",
+  "description": "Cover page, then aim, method, observations and conclusion, with a results table.",
+  "category": "Assignments",
+  "author": "Underleaf",
+  "publishing": {
+    "theme": "classic",
+    "headingNumbering": "1",
+    "coverPage": {
+      "enabled": true,
+      "variant": "academic",
+      "subject": "Course Code – Lab Title",
+      "author": "Your Name",
+      "registrationNumber": "Registration No.",
+      "college": "Your Institution",
+      "lines": [{ "label": "Experiment", "value": "No. 1" }, { "label": "Instructor", "value": "Instructor Name" }],
+      "date": "Date of submission"
+    }
+  }
+}

@@ -1,0 +1,1013 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./typeset.css";
+@import "./fonts.css";
+@plugin "@tailwindcss/typography";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/eb-garamond";
+
+@font-face {
+  font-family: 'Geist Pixel Circle';
+  src: url('/fonts/GeistPixel-Circle.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Light paper inside the dark app keeps light styling (see the palette blocks below). */
+@custom-variant dark (&:is(.dark *):where(:not(.ul-sheet:not([data-dark-paper]) *)));
+@custom-variant mac (&:where(html.mac, html.mac *));
+/* The macOS desktop app with its transparent title bar (not in full screen): leave room for the traffic lights. */
+@custom-variant mac-app (&:where(html.mac-app:not(.mac-fullscreen), html.mac-app:not(.mac-fullscreen) *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    /* Titles in the product's own chrome (document names, dialog and page titles). Never for controls. */
+    --font-title: 'Source Serif 4', ui-serif, Georgia, serif;
+    --font-display: 'EB Garamond Variable', Georgia, serif;
+    --font-geist-mono: 'Geist Mono Variable', monospace;
+    --font-pixel: 'Geist Pixel Circle', monospace;
+    --breakpoint-wide: 75rem;
+    /* Motion curves (docs/design-system.md, Motion): strong ease-out for anything entering or leaving, ease-in-out for things that move on screen. */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --default-transition-duration: 140ms;
+    --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-down: accordion-down 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-accordion-up: accordion-up 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-fade-in-up: fade-in-up 260ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-panel-in: panel-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-fade-in: fade-in 160ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-scale-in: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+    --animate-step-ripple: step-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    /*
+     * Type scale (docs/design-system.md). Seven steps; 13px (text-ui) is the
+     * default for menus and controls. No arbitrary px sizes in app code.
+     */
+    --text-2xs: 11px;
+    --text-2xs--line-height: 14px;
+    --text-xs: 12px;
+    --text-xs--line-height: 16px;
+    --text-ui: 13px;
+    --text-ui--line-height: 18px;
+    --text-ui--letter-spacing: -0.003em;
+    --text-sm: 14px;
+    --text-sm--line-height: 20px;
+    --text-sm--letter-spacing: -0.006em;
+    --text-base: 16px;
+    --text-base--line-height: 24px;
+    --text-base--letter-spacing: -0.01em;
+    --text-lg: 18px;
+    --text-lg--line-height: 26px;
+    --text-lg--letter-spacing: -0.012em;
+    --text-xl: 20px;
+    --text-xl--line-height: 28px;
+    --text-xl--letter-spacing: -0.016em;
+    --text-2xl: 24px;
+    --text-2xl--line-height: 30px;
+    --text-2xl--letter-spacing: -0.02em;
+    --text-3xl: 28px;
+    --text-3xl--line-height: 34px;
+    --text-3xl--letter-spacing: -0.022em;
+    /* Semantic fills and lines: one hover, one pressed, one selected state everywhere. */
+    --color-ink-faint: var(--ink-faint);
+    --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
+    --color-fill-hover: var(--fill-hover);
+    --color-fill-pressed: var(--fill-pressed);
+    --color-fill-selected: var(--fill-selected);
+    --color-desk: var(--desk);
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --max-width-container: 80rem;
+    /* Elevation scale: every shadow-* utility reads a layered token defined per theme below. */
+    --shadow-2xs: var(--elevation-2xs);
+    --shadow-xs: var(--elevation-xs);
+    --shadow-sm: var(--elevation-sm);
+    --shadow-md: var(--elevation-md);
+    --shadow-lg: var(--elevation-lg);
+    --shadow-xl: var(--elevation-xl);
+    --shadow-2xl: var(--elevation-2xl);
+    --shadow-page: var(--elevation-page);
+    --shadow-glow: 0 -16px 128px 0 color-mix(in srgb, var(--brand-foreground) 50%, transparent) inset, 0 -16px 32px 0 color-mix(in srgb, var(--brand) 50%, transparent) inset;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    /* Radius: 6 controls and rows, 10 cards, 12 floating menus, 16 panels and dialogs. */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 6px;
+    --radius-lg: 10px;
+    --radius-xl: 12px;
+    --radius-2xl: 16px;
+    --radius-3xl: 20px;
+    --radius-4xl: 24px;
+}
+
+@keyframes accordion-down {
+  from { height: 0; }
+  to { height: var(--accordion-panel-height); }
+}
+
+@keyframes accordion-up {
+  from { height: var(--accordion-panel-height); }
+  to { height: 0; }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* A block the Agent's answer points at: a soft accent wash that fades out. */
+@keyframes block-flash {
+  0%, 35% { background-color: color-mix(in oklab, var(--color-brand) 22%, transparent); }
+  100% { background-color: transparent; }
+}
+
+.ul-block-flash {
+  animation: block-flash 1.6s cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 4px;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* A highlight that sweeps across live status text (the Agent panel's "working on…" line). */
+@keyframes text-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+@utility text-shimmer {
+  color: transparent;
+  background-image: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%, var(--muted-foreground) 100%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: text-shimmer 2.2s linear infinite;
+}
+
+/* The Agent panel's empty-state nib: a short stroke, then rest. */
+@keyframes nib-write {
+  0%, 70%, 100% { transform: rotate(0) translate(0, 0); }
+  76% { transform: rotate(-10deg) translate(-1px, 1px); }
+  82% { transform: rotate(4deg) translate(2px, 0); }
+  88% { transform: rotate(-6deg) translate(1px, 1px); }
+}
+
+/* A ring that breathes out of the step the agent is on. */
+@keyframes step-ripple {
+  from { transform: scale(1); opacity: 0.45; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+
+@keyframes attachment-upload-shimmer {
+  from { transform: translateX(-160%); }
+  to { transform: translateX(320%); }
+}
+
+/*
+ * Layout motion (src/lib/layout-transition.ts).
+ * Big movements only: side panels, the app sidebar, list reordering.
+ * Elements opt in with data-vt; names exist only while a transition runs.
+ */
+:root {
+  --motion-layout: 200ms;
+  --motion-exit: 120ms;
+  --ease-layout: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html.vt-layout [data-vt="workspace-left"] { view-transition-name: workspace-left; }
+html.vt-layout [data-vt="workspace-main"] { view-transition-name: workspace-main; }
+html.vt-layout [data-vt="workspace-right"] { view-transition-name: workspace-right; }
+html.vt-layout [data-vt="app-sidebar"] { view-transition-name: app-sidebar; }
+html.vt-layout [data-vt="app-main"] { view-transition-name: app-main; }
+html.vt-reorder [data-vt-item] { view-transition-name: match-element; view-transition-class: vt-item; }
+
+::view-transition-group(*) {
+  animation-duration: var(--motion-layout);
+  animation-timing-function: var(--ease-layout);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-exit);
+}
+
+/*
+ * The resizing main area shows only its final layout, pinned to the edge that
+ * stays put, and the growing or shrinking box reveals it. No stretched text and
+ * no ghosted crossfade of reflowed paragraphs.
+ */
+::view-transition-old(workspace-main),
+::view-transition-old(app-main) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(workspace-main),
+::view-transition-new(app-main) {
+  animation: none;
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+html.vt-anchor-end::view-transition-new(workspace-main),
+html.vt-anchor-end::view-transition-new(app-main) {
+  object-position: right top;
+}
+
+/* Side panels keep their size; only their position changes. */
+::view-transition-old(workspace-left),
+::view-transition-new(workspace-left),
+::view-transition-old(app-sidebar),
+::view-transition-new(app-sidebar) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(workspace-right),
+::view-transition-new(workspace-right) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: right top;
+}
+
+/* Panels that appear or disappear slide from their own edge. */
+::view-transition-new(workspace-right):only-child {
+  animation: vt-slide-from-right var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-old(workspace-right):only-child {
+  animation: vt-slide-to-right var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-new(workspace-left):only-child,
+::view-transition-new(app-sidebar):only-child {
+  animation: vt-slide-from-left var(--motion-layout) var(--ease-layout) both;
+}
+::view-transition-old(workspace-left):only-child,
+::view-transition-old(app-sidebar):only-child {
+  animation: vt-slide-to-left var(--motion-layout) var(--ease-layout) both;
+}
+
+/* Reordered cards glide to their new slots; the crossfade stays short. */
+::view-transition-group(*.vt-item) {
+  animation-duration: 240ms;
+}
+
+@keyframes vt-slide-from-right { from { transform: translateX(100%); } }
+@keyframes vt-slide-to-right { to { transform: translateX(100%); } }
+@keyframes vt-slide-from-left { from { transform: translateX(-100%); } }
+@keyframes vt-slide-to-left { to { transform: translateX(-100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The hover-peek sidebar slides out from the edge instead of popping. */
+@keyframes sidebar-peek-in {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+.sidebar-peek-in {
+  animation: sidebar-peek-in 150ms var(--ease-layout) both;
+}
+
+.attachment-upload-shimmer {
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 18%, transparent), transparent);
+  animation: attachment-upload-shimmer 1.35s ease-in-out infinite;
+}
+
+/*
+ * Elevation. Each level is a tight contact shadow plus a wide, soft ambient
+ * one with a negative spread, so surfaces lift without a gray halo. Light
+ * mode tints toward cool ink rather than pure black; dark mode needs deeper
+ * shadows and adds a hairline top highlight so raised surfaces still read.
+ */
+:root {
+    --elevation-ink: 16 18 27;
+    --elevation-2xs: 0 1px 0 rgb(var(--elevation-ink) / 0.04);
+    --elevation-xs: 0 1px 1px rgb(var(--elevation-ink) / 0.04), 0 1px 2px -1px rgb(var(--elevation-ink) / 0.06);
+    --elevation-sm: 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 2px 4px -1px rgb(var(--elevation-ink) / 0.04), 0 4px 10px -4px rgb(var(--elevation-ink) / 0.06);
+    --elevation-md: 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 3px 6px -2px rgb(var(--elevation-ink) / 0.05), 0 10px 20px -8px rgb(var(--elevation-ink) / 0.08);
+    --elevation-lg: 0 1px 2px rgb(var(--elevation-ink) / 0.04), 0 6px 12px -4px rgb(var(--elevation-ink) / 0.05), 0 18px 36px -12px rgb(var(--elevation-ink) / 0.10);
+    --elevation-xl: 0 1px 2px rgb(var(--elevation-ink) / 0.04), 0 10px 20px -6px rgb(var(--elevation-ink) / 0.06), 0 28px 52px -16px rgb(var(--elevation-ink) / 0.14);
+    --elevation-2xl: 0 2px 4px rgb(var(--elevation-ink) / 0.04), 0 16px 32px -8px rgb(var(--elevation-ink) / 0.08), 0 44px 80px -24px rgb(var(--elevation-ink) / 0.20);
+    /* Paper on the desk: an edge you can feel, a shadow you barely see. */
+    --elevation-page: 0 0 0 0.5px rgb(var(--elevation-ink) / 0.08), 0 1px 1px rgb(var(--elevation-ink) / 0.03), 0 4px 12px -4px rgb(var(--elevation-ink) / 0.06), 0 24px 48px -24px rgb(var(--elevation-ink) / 0.10);
+}
+
+.dark {
+    --elevation-highlight: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --elevation-2xs: 0 1px 0 rgb(0 0 0 / 0.2);
+    --elevation-xs: 0 1px 1px rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+    --elevation-sm: var(--elevation-highlight), 0 1px 1px rgb(0 0 0 / 0.2), 0 4px 10px -4px rgb(0 0 0 / 0.35);
+    --elevation-md: var(--elevation-highlight), 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 20px -8px rgb(0 0 0 / 0.45);
+    --elevation-lg: var(--elevation-highlight), 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 36px -12px rgb(0 0 0 / 0.55);
+    --elevation-xl: var(--elevation-highlight), 0 2px 4px rgb(0 0 0 / 0.3), 0 28px 52px -16px rgb(0 0 0 / 0.6);
+    --elevation-2xl: var(--elevation-highlight), 0 2px 4px rgb(0 0 0 / 0.3), 0 44px 80px -24px rgb(0 0 0 / 0.7);
+    --elevation-page: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3), 0 24px 48px -24px rgb(0 0 0 / 0.5);
+}
+
+/* The page is paper, not app chrome: a sheet takes the palette of its own paper, whatever the app theme. */
+:root,
+:where(.ul-sheet:not([data-dark-paper])) {
+    color-scheme: light;
+    /* Neutral inks for charts drawn in the editor (series colors are fixed). */
+    --chart-ink: #1f2937;
+    --chart-muted: #6b7280;
+    --chart-grid: #eceef1;
+    --chart-axis: #b6bbc3;
+    --chart-surface: var(--background);
+    --font-geist: 'Geist Variable', sans-serif;
+    /*
+     * Palette (docs/design-system.md). Neutral ink on white; one accent,
+     * --brand, used like a proofreader's pen: caret, selection, focus,
+     * the active item and the main call to action. Nothing else is colored.
+     * Lines and fills are ink at low alpha so they read on any surface.
+     */
+    --brand: oklch(0.64 0.19 45);
+    --brand-foreground: oklch(0.99 0 0);
+    --desk: oklch(0.972 0 0);
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.2 0 0);
+    --ink-faint: oklch(0.64 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.2 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.2 0 0);
+    --primary: oklch(0.2 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0 0 0 / 5%);
+    --secondary-foreground: oklch(0.2 0 0);
+    --muted: oklch(0.972 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --accent: oklch(0 0 0 / 5%);
+    --accent-foreground: oklch(0.2 0 0);
+    --fill-hover: oklch(0 0 0 / 4.5%);
+    --fill-pressed: oklch(0 0 0 / 8%);
+    --fill-selected: color-mix(in oklch, var(--brand) 12%, transparent);
+    --destructive: oklch(0.577 0.245 27.325);
+    --dt-ok: oklch(0.55 0.14 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 12%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 11%, transparent);
+    --line: oklch(0 0 0 / 7%);
+    --line-strong: oklch(0 0 0 / 12%);
+    --border: var(--line);
+    --input: var(--line-strong);
+    --ring: var(--brand);
+    --highlight: oklch(0.88 0.16 92);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    /* macOS system accent color (default = macOS blue). The desktop renderer
+       overrides this inline from systemPreferences.getAccentColor(). */
+    --mac-accent: #0a84ff;
+    --sidebar: var(--desk);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--fill-pressed);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--ring);
+}
+
+.dark,
+:where(.ul-sheet[data-dark-paper]) {
+    color-scheme: dark;
+    --chart-ink: oklch(0.92 0 0);
+    --chart-muted: oklch(0.68 0 0);
+    --chart-grid: oklch(0.3 0 0);
+    --chart-axis: oklch(0.42 0 0);
+    --chart-surface: var(--background);
+    --brand: oklch(0.72 0.16 50);
+    --brand-foreground: oklch(0.18 0 0);
+    --desk: oklch(0.195 0 0);
+    --background: oklch(0.215 0 0);
+    --foreground: oklch(0.95 0 0);
+    --ink-faint: oklch(0.52 0 0);
+    --card: oklch(0.24 0 0);
+    --card-foreground: oklch(0.95 0 0);
+    --popover: oklch(0.25 0 0);
+    --popover-foreground: oklch(0.95 0 0);
+    --primary: oklch(0.93 0 0);
+    --primary-foreground: oklch(0.18 0 0);
+    --secondary: oklch(1 0 0 / 7%);
+    --secondary-foreground: oklch(0.95 0 0);
+    --muted: oklch(0.26 0 0);
+    --muted-foreground: oklch(0.68 0 0);
+    --accent: oklch(1 0 0 / 7%);
+    --accent-foreground: oklch(0.95 0 0);
+    --fill-hover: oklch(1 0 0 / 6%);
+    --fill-pressed: oklch(1 0 0 / 10%);
+    --fill-selected: color-mix(in oklch, var(--brand) 16%, transparent);
+    --destructive: oklch(0.704 0.191 22.216);
+    --dt-ok: oklch(0.72 0.13 152);
+    --dt-ok-surface: color-mix(in oklch, var(--dt-ok) 18%, transparent);
+    --dt-danger-surface: color-mix(in oklch, var(--destructive) 16%, transparent);
+    --line: oklch(1 0 0 / 8%);
+    --line-strong: oklch(1 0 0 / 13%);
+    --border: var(--line);
+    --input: var(--line-strong);
+    --ring: var(--brand);
+    --highlight: oklch(0.48 0.13 88);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: var(--desk);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--fill-pressed);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--line);
+    --sidebar-ring: var(--ring);
+}
+
+/*
+ * Surfaces. A floating surface (menus, popovers, the command palette,
+ * tooltips with content) and a panel (dialogs, sheets, docked panels) are
+ * each one utility, so every one of them has the same edge, fill and lift.
+ */
+@utility surface-floating {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-lg);
+}
+@utility surface-panel {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-radius: var(--radius-2xl);
+  box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-xl);
+}
+/* A row in a menu, list or palette: 28px, 13px type, the shared hover. */
+@utility menu-row {
+  display: flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-md);
+  padding-inline: 0.5rem;
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
+  letter-spacing: var(--text-ui--letter-spacing);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  /* macOS desktop: transparent so the window material (vibrancy) shows through */
+  html.mac body {
+    @apply bg-transparent;
+    }
+  /* The desktop app's window is the app, not a page: no rubber-band bounce of the
+     whole window when a scroll runs past an edge (the outline, a panel) or
+     reaches a part of the page that does not scroll at all. */
+  html.desktop-app,
+  html.desktop-app body {
+    overscroll-behavior: none;
+    }
+  /* The macOS app's title bar is the page's header: empty space marked
+     data-app-drag moves the window (Electron app regions). App regions ignore
+     stacking, so controls, popovers and dialogs over a header opt out. */
+  html.mac-app:not(.mac-fullscreen) [data-app-drag] {
+    -webkit-app-region: drag;
+    }
+  html.mac-app [data-app-drag] :is(button, a, input, textarea, select, label, [contenteditable=''], [contenteditable='true'], [role='button'], [role='menuitem'], [role='tab'], [data-no-drag]),
+  html.mac-app :is([role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [role='tooltip'], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    }
+  html {
+    @apply font-sans;
+    interactive-widget: resizes-content;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    }
+  
+  /* Custom scrollbar styling for premium UI look */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+/* macOS desktop: prefer the system font (SF Pro) over Geist for a native feel */
+html.mac,
+html.mac body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+html.mac .font-heading {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+}
+
+/* macOS desktop: native control geometry */
+html.mac button[data-slot].rounded-r-none,
+html.mac a[data-slot].rounded-r-none {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+html.mac button[data-slot].rounded-l-none,
+html.mac a[data-slot].rounded-l-none {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* macOS desktop: native sidebar chrome.
+   Scoped to html.mac (inert on web and other platforms). These unlayered rules
+   deterministically override the web card styling in @layer utilities.
+   --mac-accent is set by the renderer from the system accent color. */
+html.mac .mac-sb-row {
+  min-height: 28px;
+  padding-inline: 10px;
+  padding-block: 0;
+  border-radius: 6px;
+  gap: 10px;
+  font-size: 13px;
+  transition: background-color 120ms ease;
+}
+html.mac .mac-sb-row:hover {
+  background: rgb(0 0 0 / 0.06);
+}
+html.mac.dark .mac-sb-row:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+html.mac .mac-sb-row:active {
+  background: rgb(0 0 0 / 0.1);
+}
+html.mac.dark .mac-sb-row:active {
+  background: rgb(255 255 255 / 0.16);
+}
+html.mac .mac-sb-row-active,
+html.mac .mac-sb-row-active:hover {
+  background: color-mix(in srgb, var(--mac-accent) 18%, transparent);
+}
+html.mac .mac-sb-row-active:active {
+  background: color-mix(in srgb, var(--mac-accent) 26%, transparent);
+}
+html.mac .mac-sb-row-active .mac-sb-icon {
+  color: var(--mac-accent);
+}
+/* Dark-mode row states carry extra specificity, so redeclare the active
+   selection after them to keep the accent pill on selected rows. */
+html.mac.dark .mac-sb-row-active,
+html.mac.dark .mac-sb-row-active:hover {
+  background: color-mix(in srgb, var(--mac-accent) 18%, transparent);
+}
+html.mac.dark .mac-sb-row-active:active {
+  background: color-mix(in srgb, var(--mac-accent) 26%, transparent);
+}
+
+/* macOS desktop: native search field (capsule, subtle material) */
+html.mac .mac-sb-search {
+  height: 22px;
+  border-radius: 9999px;
+  font-size: 12px;
+  background: rgb(0 0 0 / 0.05);
+  border: 1px solid rgb(0 0 0 / 0.08);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+html.mac.dark .mac-sb-search {
+  background: rgb(255 255 255 / 0.1);
+  border-color: rgb(255 255 255 / 0.12);
+}
+html.mac .mac-sb-search:focus-visible {
+  border-color: color-mix(in srgb, var(--mac-accent) 60%, transparent);
+}
+
+/* macOS desktop: segmented control for the editor's Blocks/Chats switcher */
+html.mac .mac-sb-tabs {
+  background: rgb(0 0 0 / 0.05);
+  border-radius: 7px;
+}
+html.mac.dark .mac-sb-tabs {
+  background: rgb(255 255 255 / 0.1);
+}
+html.mac .mac-sb-tabs [data-slot="tabs-trigger"] {
+  border-radius: 5px;
+}
+html.mac .mac-sb-tabs [data-slot="tabs-trigger"][data-active] {
+  background: rgb(255 255 255 / 0.85);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+}
+html.mac.dark .mac-sb-tabs [data-slot="tabs-trigger"][data-active] {
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
+}
+
+/* macOS desktop: overlay-style translucent scrollbar thumb */
+html.mac ::-webkit-scrollbar-thumb {
+  background: rgb(0 0 0 / 0.25);
+}
+html.mac.dark ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.25);
+}
+html.mac ::-webkit-scrollbar-thumb:hover {
+  background: rgb(0 0 0 / 0.4);
+}
+html.mac.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.4);
+}
+
+@layer utilities {
+  .delay-100 {
+    animation-delay: 100ms;
+  }
+  .delay-200 {
+    animation-delay: 200ms;
+  }
+  .delay-300 {
+    animation-delay: 300ms;
+  }
+  .delay-500 {
+    animation-delay: 500ms;
+  }
+  .delay-700 {
+    animation-delay: 700ms;
+  }
+
+  .fade-top-lg {
+    mask-image: linear-gradient(to bottom,
+      transparent,
+      rgba(0, 0, 0, 1) 8rem
+    );
+  }
+}
+
+.typeset-docs {
+  --typeset-font-body: var(--font-geist);
+  --typeset-font-heading: var(--font-geist);
+  --typeset-font-mono: var(--font-geist-mono);
+  --typeset-size: 15px;
+  --typeset-leading: 1.75;
+  --typeset-flow: 1.25em;
+}
+
+/* Agent panel replies: the panel's own 13px UI type, a tight rhythm. */
+.typeset-chat {
+  --typeset-font-body: var(--font-geist);
+  --typeset-font-heading: var(--font-geist);
+  --typeset-font-mono: var(--font-geist-mono);
+  --typeset-size: 1em;
+  --typeset-leading: 1.6;
+  --typeset-flow: 0.75em;
+}
+
+.typeset-chat .chat-token {
+  color: oklch(0.52 0.16 205);
+}
+
+.dark .typeset-chat .chat-token {
+  color: oklch(0.76 0.13 205);
+}
+
+/* Override PrismJS default operator background */
+.token.operator,
+.token.entity,
+.token.url,
+.language-css .token.string,
+.style .token.string {
+  background: none !important;
+}
+
+/* Fix code text color in dark mode */
+.dark .prose code,
+.dark .prose pre code,
+.dark .typeset code,
+.dark .typeset pre code {
+  color: var(--foreground) !important;
+}
+
+span[data-dynamic-variable] {
+  color: oklch(0.48 0.16 265);
+  font-weight: 500;
+}
+
+.dark span[data-dynamic-variable] {
+  color: oklch(0.72 0.12 265);
+}
+
+/* Desktop window drag region (Electron-only; ignored by browsers) */
+[data-drag-region] {
+  -webkit-app-region: drag;
+}
+[data-drag-region] button,
+[data-drag-region] a,
+[data-drag-region] input,
+[data-drag-region] [role="button"] {
+  -webkit-app-region: no-drag;
+}
+
+/* Mermaid renders SVGs with fixed pixel sizes; stretch them to the container. */
+.svg-fit svg {
+  width: 100% !important;
+  height: auto !important;
+  max-width: none !important;
+}
+
+.drawing-canvas {
+  container-name: drawing-canvas;
+  container-type: inline-size;
+}
+
+/* The pen's default ink (DEFAULT_DRAWING_INK) is the page's ink, so a drawing
+   stays readable on a dark page. Print and export do the same in renderDrawingSvg. */
+.ul-drawing [fill="#111111"],
+.drawing-canvas .Draw_surface [fill="#111111"] {
+  fill: var(--ul-ink, #111111);
+}
+
+/* The drawing tools hang below the block, over the page, never on the
+   drawing: what is inside the block is only what prints. */
+.drawing-canvas.Draw_root {
+  overflow: visible;
+}
+.drawing-canvas .Draw_toolbar {
+  top: calc(100% + 12px) !important;
+  bottom: auto !important;
+}
+
+/* The editor canvas can be narrow even in a wide desktop window. Let
+   Drawesome's toolbar wrap to the actual block width so its pill grows with
+   the tools instead of getting cut off by the canvas. */
+@container drawing-canvas (max-width: 767px) {
+  .drawing-canvas .Draw_toolbar {
+    width: 100%;
+    --sd-inset: 0.5rem;
+  }
+  .drawing-canvas .MorphBar_bar {
+    width: 100% !important;
+    height: auto;
+    min-height: 60px;
+    border-radius: 22px;
+  }
+  .drawing-canvas .MorphBar_clip {
+    position: static;
+  }
+  .drawing-canvas .MorphBar_panel {
+    position: static;
+    width: 100%;
+    padding: 0.375rem 0.625rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+  .drawing-canvas .MorphBar_panel:not([data-active]) {
+    display: none;
+  }
+  .drawing-canvas .Toolbar_row {
+    flex-wrap: wrap;
+    justify-content: center;
+    height: auto;
+  }
+  .drawing-canvas .Toolbar_tool {
+    width: 20px;
+    margin-bottom: 0;
+    transform: none;
+  }
+  .drawing-canvas .Toolbar_tool[data-active] {
+    transform: none;
+  }
+  .drawing-canvas .Toolbar_tool svg {
+    width: 20px;
+    height: auto;
+  }
+  .drawing-canvas .Toolbar_round {
+    width: 32px;
+    height: 32px;
+  }
+  .drawing-canvas .Toolbar_divider {
+    display: none;
+  }
+  .drawing-canvas .Toolbar_chip,
+  .drawing-canvas .Toolbar_custom {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Apple Design — Accessible System Signals & Fallbacks */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  header[data-translucent],
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="command"] {
+    background-color: var(--background) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(0 0 0 / 25%);
+  }
+  .dark {
+    --border: oklch(1 0 0 / 30%);
+  }
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid currentColor !important;
+  }
+}
+
+/* The desktop app's home screen is a launcher window. On macOS the window is a
+   translucent sidebar material, so the page leaves the root clear and the left
+   pane paints nothing (`local-launcher.tsx`). */
+html.launcher-window {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+html.mac-app.launcher-window,
+html.mac-app.launcher-window body {
+  background: transparent;
+}
+
+/* A translucent window (the macOS app, chosen in the welcome flow): the root and
+   the desk around the page leave the window's material clear. Pages, panels and
+   menus keep their own opaque fills. The launcher's own rules come first. */
+html.mac-app.window-translucent,
+html.mac-app.window-translucent body,
+html.mac-app.window-translucent .bg-desk,
+html.mac-app.window-translucent [data-app-root],
+html.mac-app.launcher-window [data-app-root] {
+  background-color: transparent;
+}
+/* The fade under the header is a gradient to the desk color, not `.bg-desk`:
+   on glass it would show as a band of solid color, so only its blur stays. */
+.desk-fade {
+  background-image: var(--desk-fade-image);
+}
+html.mac-app.window-translucent .desk-fade {
+  background-image: none;
+}
+
+/*
+ * Native-feel motion defaults (docs/design-system.md, Motion).
+ * Entrances and exits use the strong ease-out and leave faster than they arrive;
+ * menus and popovers grow from their anchor with no slide; controls give a
+ * small press response; hover effects only run where a real pointer hovers.
+ */
+.animate-in { animation-timing-function: var(--ease-out); }
+.animate-out { animation-timing-function: var(--ease-out); animation-duration: 100ms; }
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"],
+[data-slot="popover-content"] { --tw-enter-translate-x: 0; --tw-enter-translate-y: 0; --tw-exit-translate-x: 0; --tw-exit-translate-y: 0; }
+
+/* A block the Agent is writing breathes quietly until the finished render swaps in. */
+@keyframes agent-editing-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.agent-editing-pulse { animation: agent-editing-pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-editing-pulse { animation: none; }
+}
+
+/* Detent Agent Panel primitives (detentui.com): 5x5 dot matrix thinking glyph & diff tokens. */
+.dt-ok { color: var(--dt-ok); }
+.dt-ok-chip {
+  color: var(--dt-ok);
+  background: var(--dt-ok-surface);
+}
+.dt-diff-add {
+  background: var(--dt-ok-surface);
+  color: var(--foreground);
+}
+.dt-diff-del {
+  background: var(--dt-danger-surface);
+  color: var(--destructive);
+}
+.dt-tnum { font-variant-numeric: tabular-nums; }
+
+@keyframes dt-dot-wave {
+  0%, 100% { opacity: 0.16; }
+  22% { opacity: 0.9; }
+  48% { opacity: 0.16; }
+}
+.dt-dot-matrix {
+  display: grid;
+  grid-template-columns: repeat(5, 1.5px);
+  grid-auto-rows: 1.5px;
+  gap: 1.5px;
+  width: 13.5px;
+  flex: none;
+}
+.dt-dot-matrix i {
+  border-radius: 0.4px;
+  background: currentColor;
+  opacity: 0;
+}
+.dt-dot-matrix i.on {
+  opacity: 0.16;
+  animation: dt-dot-wave 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation-delay: var(--dt-d, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-dot-matrix i.on {
+    animation: none;
+    opacity: var(--dt-still, 0.5);
+  }
+}
+
+/* KaTeX draws radicals, braces and wide accents as an SVG sized by `height: inherit`. In the editor that
+   resolved to almost nothing, so square roots lost their radical sign; take the parent's height instead. */
+.katex span > svg {
+  height: 100%;
+}

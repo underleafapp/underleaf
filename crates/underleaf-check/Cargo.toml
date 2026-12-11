@@ -1,0 +1,12 @@
+[package]
+name = "underleaf-check"
+version = "0.0.0"
+description = "One fast, compile-free check of an Underleaf document (what `underleaf check` and renders report)"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+tex2typst-rs = "0.4.1"
+underleaf-document = { path = "../underleaf-document" }

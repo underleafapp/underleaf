@@ -1,0 +1,22 @@
+{
+  "id": "internship-report",
+  "name": "Internship Report",
+  "description": "Cover page, contents, then organisation, work done, learning and conclusion.",
+  "category": "Assignments",
+  "author": "Underleaf",
+  "publishing": {
+    "theme": "classic",
+    "headingNumbering": "1",
+    "coverPage": {
+      "enabled": true,
+      "variant": "centered",
+      "title": "Internship Report",
+      "subject": "Internship at Company Name",
+      "author": "Your Name",
+      "registrationNumber": "Registration No.",
+      "college": "Your Institution",
+      "lines": [{ "label": "Duration", "value": "Start date – End date" }, { "label": "Mentor", "value": "Mentor Name" }],
+      "date": "Date of submission"
+    }
+  }
+}

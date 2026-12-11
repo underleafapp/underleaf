@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from "vitest"
+import { useState } from "react"
+import { fireEvent, render, screen } from "@testing-library/react"
+
+import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
+import { PageSettingsPanel, type PanelTab } from "./page-settings-panel"
+
+function Panel({ initialTab }: { initialTab: PanelTab }) {
+  const [tab, setTab] = useState<PanelTab>(initialTab)
+  return <PageSettingsPanel tab={tab} onTabChange={setTab} />
+}
+
+const publishing = () => useDocumentStore.getState().publishing as Record<string, unknown>
+
+describe("PageSettingsPanel", () => {
+  afterEach(() => resetDocumentStore())
+
+  it("has Block and Document tabs and no styles", () => {
+    render(<Panel initialTab="document" />)
+    expect(screen.getByRole("tab", { name: "Block" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Document" })).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "Style" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Style:/ })).toBeNull()
+  })
+
+  it("changes text size as a document setting", () => {
+    useDocumentStore.setState({ publishing: { fontSize: 12 } })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("button", { name: "Increase font size" }))
+    expect(publishing().fontSize).toBe(13)
+  })
+
+  it("stores the accent as a style token", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "#059669" }))
+    expect(publishing().style).toMatchObject({ accent: "#059669" })
+  })
+
+  it("exposes heading color and a line under headings", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Accent" }))
+    fireEvent.click(screen.getByRole("switch", { name: "Line under headings" }))
+    expect(publishing().style).toMatchObject({ headingColor: "accent", headingStyle: "rule" })
+  })
+
+  it("keeps an override on a preset document as a difference from it", () => {
+    useDocumentStore.setState({ publishing: { theme: "humanities" } })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Text" }))
+    expect(publishing()).toMatchObject({ theme: "humanities", style: { headingColor: "ink" } })
+  })
+
+  it("shows header, footer and watermark in view", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    const field = screen.getByLabelText("Watermark")
+    fireEvent.change(field, { target: { value: "DRAFT" } })
+    fireEvent.blur(field)
+    expect(publishing().watermark).toBe("DRAFT")
+  })
+
+  it("sets page layout without touching the look", () => {
+    useDocumentStore.setState({ publishing: {} })
+    render(<Panel initialTab="document" />)
+    fireEvent.click(screen.getByRole("radio", { name: "Two" }))
+    expect(publishing().columns).toBe(2)
+    expect(publishing()).not.toHaveProperty("style")
+  })
+})
