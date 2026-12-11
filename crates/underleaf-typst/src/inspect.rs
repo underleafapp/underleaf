@@ -140,6 +140,17 @@ pub fn png(rendered: &Rendered, page: usize, ppi: f64) -> Result<(Vec<u8>, u32, 
     pixmap.encode_png().map(|bytes| (bytes, w, h)).map_err(|e| e.to_string())
 }
 
+/// A hash of each laid-out page. Frames hash lazily, so this is cheap; a page whose hash is unchanged looks the same.
+pub fn page_hashes(rendered: &Rendered) -> Vec<String> {
+    rendered.document.pages().iter().map(|page| format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))).collect()
+}
+
+/// One page (0-based) as SVG, exactly as the PDF draws it: the editor shows these pages.
+pub fn svg(rendered: &Rendered, page: usize) -> Result<String, String> {
+    let page = rendered.document.pages().get(page).ok_or("no such page")?;
+    Ok(typst_svg::svg(page, &typst_svg::SvgOptions::default()))
+}
+
 // ---- Page map: where every block and line sits, for the editor's page view ----
 
 /// A line of a top-level text block, in points from the page's top-left corner.
@@ -155,6 +166,8 @@ pub struct LinePos {
     pub bottom: f64,
     /// Typst hyphenated the word at the end of this line.
     pub hyphen: bool,
+    /// Left edge of the line's first glyph, in points from the page's left edge.
+    pub left: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -177,6 +190,8 @@ pub struct PageMap {
     pub page_height: f64,
     /// Blocks in the order Typst placed them.
     pub blocks: Vec<BlockPos>,
+    /// A hash of each page as laid out: the editor fetches a page's drawing (`svg`) again only when it changes.
+    pub pages: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -191,6 +206,8 @@ pub struct PageMapDelta {
     pub updated: Vec<BlockPos>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
+    /// Every page's hash (see `PageMap::pages`).
+    pub pages: Vec<String>,
 }
 
 /// Per-session cache for `page_map`: reuses unchanged pages, subframes, and block lines.
@@ -226,6 +243,7 @@ fn value_offset(value: &str, byte: usize) -> usize {
 struct LineFrag {
     page: usize,
     x: f64,
+    left: f64,
     baseline: f64,
     top: f64,
     bottom: f64,
@@ -237,6 +255,7 @@ struct LineFrag {
 struct CachedFrag {
     block_id: Arc<str>,
     x: Abs,
+    left: Abs,
     baseline: Abs,
     top: Abs,
     bottom: Abs,
@@ -262,6 +281,7 @@ struct LitRun {
 struct BlockRun {
     block_idx: usize,
     max_x: f64,
+    min_x: f64,
     max_glyph_idx: usize,
     max_lit_idx: usize,
     max_byte: usize,
@@ -413,6 +433,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
             self.frags.push(CachedFrag {
                 block_id: Arc::clone(&f.block_id),
                 x: f.x + tx,
+                left: f.left + tx,
                 baseline: f.baseline + ty,
                 top: f.top + ty,
                 bottom: f.bottom + ty,
@@ -498,6 +519,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                 let point_x = at(Point::with_x(x)).x;
                                 let point_x_pt = point_x.to_pt();
                                 if let Some(br) = self.block_runs.iter_mut().find(|r| r.block_idx == block_idx) {
+                                    br.min_x = br.min_x.min(point_x_pt);
                                     if point_x_pt >= br.max_x {
                                         br.max_x = point_x_pt;
                                         br.max_glyph_idx = gi;
@@ -508,6 +530,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                     self.block_runs.push(BlockRun {
                                         block_idx,
                                         max_x: point_x_pt,
+                                        min_x: point_x_pt,
                                         max_glyph_idx: gi,
                                         max_lit_idx: lit_idx,
                                         max_byte: byte,
@@ -538,6 +561,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                             self.frags.push(CachedFrag {
                                 block_id: Arc::clone(&self.index.block_arcs[br.block_idx]),
                                 x: Abs::pt(br.max_x),
+                                left: Abs::pt(br.min_x),
                                 baseline,
                                 top,
                                 bottom,
@@ -561,6 +585,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                 self.frags.push(CachedFrag {
                                     block_id: Arc::clone(&self.index.block_arcs[block_idx]),
                                     x: point.x,
+                                    left: point.x,
                                     baseline,
                                     top: baseline - ascent,
                                     bottom: baseline - descent,
@@ -605,6 +630,7 @@ fn cached_to_page_out(cached: &CachedFrameWalk, index: &SpanIndex<'_>, page_num:
                 LineFrag {
                     page: page_num,
                     x: f.x.to_pt(),
+                    left: f.left.to_pt(),
                     baseline: f.baseline.to_pt(),
                     top: f.top.to_pt(),
                     bottom: f.bottom.to_pt(),
@@ -623,6 +649,7 @@ fn hash_frags(frags: &[LineFrag]) -> u64 {
     for f in frags {
         f.page.hash(&mut h);
         f.x.to_bits().hash(&mut h);
+        f.left.to_bits().hash(&mut h);
         f.baseline.to_bits().hash(&mut h);
         f.top.to_bits().hash(&mut h);
         f.bottom.to_bits().hash(&mut h);
@@ -641,6 +668,7 @@ fn lines_of(mut frags: Vec<LineFrag>) -> Vec<LinePos> {
                 line.start = line.start.min(g.offset);
                 line.top = line.top.min(g.top);
                 line.bottom = line.bottom.max(g.bottom);
+                line.left = line.left.min(g.left);
                 if g.x >= *right {
                     *right = g.x;
                     line.hyphen = g.added_hyphen;
@@ -648,7 +676,7 @@ fn lines_of(mut frags: Vec<LineFrag>) -> Vec<LinePos> {
             }
             _ => {
                 let right = g.x;
-                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen }, right));
+                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen, left: g.left }, right));
             }
         }
     }
@@ -679,6 +707,7 @@ pub fn page_map_delta(rendered: &Rendered, cache: &mut InspectCache) -> PageMapD
             order: Some(order),
             updated: map.blocks,
             removed: Vec::new(),
+            pages: map.pages,
         };
     };
 
@@ -712,6 +741,7 @@ pub fn page_map_delta(rendered: &Rendered, cache: &mut InspectCache) -> PageMapD
         order,
         updated,
         removed,
+        pages: map.pages.clone(),
     };
     cache.last_map = Some(map);
     delta
@@ -900,7 +930,7 @@ fn page_map_inner(rendered: &Rendered, mut cache: Option<&mut InspectCache>) -> 
 
     blocks.sort_by(|a, b| (a.page, a.top).partial_cmp(&(b.page, b.top)).unwrap_or(std::cmp::Ordering::Equal));
     let (page_width, page_height) = pages.first().map(|p| (p.frame.width().to_pt(), p.frame.height().to_pt())).unwrap_or((595.0, 842.0));
-    PageMap { page_count: pages.len(), page_width, page_height, blocks }
+    PageMap { page_count: pages.len(), page_width, page_height, blocks, pages: page_hashes(rendered) }
 }
 
 #[cfg(test)]
@@ -1030,6 +1060,7 @@ mod map_tests {
                 page_width: delta.page_width,
                 page_height: delta.page_height,
                 blocks: delta.updated.clone(),
+                pages: delta.pages.clone(),
             };
         }
         let mut by_id: FxHashMap<String, BlockPos> =
@@ -1049,6 +1080,7 @@ mod map_tests {
             page_width: delta.page_width,
             page_height: delta.page_height,
             blocks: order.into_iter().filter_map(|id| by_id.remove(&id)).collect(),
+            pages: delta.pages.clone(),
         }
     }
 
@@ -1065,7 +1097,7 @@ mod map_tests {
         let first_delta = session.page_map_delta().unwrap();
         assert!(first_delta.reset);
         let mut current = apply_delta(
-            &PageMap { page_count: 0, page_width: 0.0, page_height: 0.0, blocks: vec![] },
+            &PageMap { page_count: 0, page_width: 0.0, page_height: 0.0, blocks: vec![], pages: vec![] },
             &first_delta,
         );
         let full = page_map(session.last().unwrap());
@@ -1107,4 +1139,157 @@ mod map_tests {
         assert_eq!(session.page_map().unwrap(), full_after_struct);
         assert_eq!(current, full_after_struct);
     }
+}
+
+// ---- Caret stops: where each character of a text element was set ----
+
+/// One line of a text element, with a caret stop before each character Typst set and after the last.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaretLine {
+    /// 1-based page.
+    pub page: usize,
+    pub top: f64,
+    pub baseline: f64,
+    pub bottom: f64,
+    /// `(UTF-16 offset in the element's text, x in points from the page's left edge)`, left to right.
+    /// Offsets Typst did not set (a space at a line break, text hidden by a fallback) have no stop.
+    pub stops: Vec<(usize, f64)>,
+}
+
+struct Glyph {
+    block: usize,
+    page: usize,
+    x: f64,
+    right: f64,
+    baseline: f64,
+    top: f64,
+    bottom: f64,
+    start: usize,
+    end: usize,
+}
+
+fn walk_glyphs(index: &SpanIndex<'_>, frame: &Frame, ts: Transform, page: usize, spans: &mut FxHashMap<Span, Option<usize>>, seen: &mut FxHashSet<FileId>, out: &mut Vec<Glyph>) {
+    for (pos, item) in frame.items() {
+        let at = |p: Point| (p + *pos).transform(ts);
+        match item {
+            FrameItem::Group(group) => {
+                let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
+                walk_glyphs(index, &group.frame, inner, page, spans, seen, out);
+            }
+            FrameItem::Text(text) => {
+                let metrics = text.font.metrics();
+                let ascent = metrics.ascender.at(text.size).to_pt();
+                let descent = metrics.descender.at(text.size).to_pt();
+                let mut x = Abs::zero();
+                let mut prev = (Span::detached(), None);
+                for glyph in &text.glyphs {
+                    let advance = glyph.x_advance.at(text.size);
+                    let (span, offset) = glyph.span;
+                    if let Some(lit_idx) = resolve_span_with(index, spans, seen, span, &mut prev) {
+                        let literal = index.spans[lit_idx];
+                        let byte = offset as usize;
+                        let shown = &text.text[glyph.range()];
+                        let start = literal.offset + value_offset(&literal.value, byte);
+                        // A glyph stands for the source characters it was shaped from (ligatures cover several).
+                        let end = start + crate::convert::utf16_len(shown).max(1);
+                        let left = at(Point::with_x(x));
+                        let right = at(Point::with_x(x + advance));
+                        let baseline = left.y.to_pt();
+                        out.push(Glyph { block: index.span_block[lit_idx], page, x: left.x.to_pt(), right: right.x.to_pt(), baseline, top: baseline - ascent, bottom: baseline - descent, start, end });
+                    }
+                    x += advance;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn glyphs_of(rendered: &Rendered, index: &SpanIndex<'_>, block: Option<usize>, page: Option<usize>) -> Vec<Glyph> {
+    let mut out = Vec::new();
+    let mut spans = FxHashMap::default();
+    let mut seen = FxHashSet::default();
+    for (i, p) in rendered.document.pages().iter().enumerate() {
+        if page.is_some_and(|want| want != i + 1) {
+            continue;
+        }
+        walk_glyphs(index, &p.frame, Transform::identity(), i + 1, &mut spans, &mut seen, &mut out);
+    }
+    if let Some(block) = block {
+        out.retain(|g| g.block == block);
+    }
+    out
+}
+
+fn caret_lines_of(mut glyphs: Vec<Glyph>) -> Vec<CaretLine> {
+    glyphs.sort_by(|a, b| (a.page, (a.baseline * 4.0).round() as i64).cmp(&(b.page, (b.baseline * 4.0).round() as i64)).then(a.x.total_cmp(&b.x)));
+    let mut lines: Vec<CaretLine> = Vec::new();
+    for g in glyphs {
+        let same = lines.last().is_some_and(|l| l.page == g.page && (l.baseline - g.baseline).abs() < 0.75 * (g.bottom - g.top).max(1.0));
+        if !same {
+            lines.push(CaretLine { page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, stops: Vec::new() });
+        }
+        let line = lines.last_mut().expect("a line");
+        line.top = line.top.min(g.top);
+        line.bottom = line.bottom.max(g.bottom);
+        // Before this glyph's first character, unless the previous glyph already ended there.
+        if line.stops.last().is_none_or(|&(offset, _)| offset != g.start) {
+            line.stops.push((g.start, g.x));
+        } else if let Some(last) = line.stops.last_mut() {
+            last.1 = g.x;
+        }
+        line.stops.push((g.end, g.right));
+    }
+    lines
+}
+
+/// Every line of a text element (a top-level block, or a paragraph in a table cell, callout or column)
+/// with a caret stop at each character, as Typst set them. Empty when the element has no text on the pages.
+pub fn caret_lines(rendered: &Rendered, block_id: &str) -> Vec<CaretLine> {
+    let index = SpanIndex::build(rendered);
+    let Some(&block) = index.block_to_idx.get(block_id) else { return Vec::new() };
+    caret_lines_of(glyphs_of(rendered, &index, Some(block), None))
+}
+
+/// Where the caret goes for a character offset in a text element: `(page, x, top, bottom)` in points.
+/// An offset Typst did not set (a space swallowed by a line break) takes the nearest stop before it.
+pub fn caret_rect(rendered: &Rendered, block_id: &str, offset: usize) -> Option<(usize, f64, f64, f64)> {
+    let lines = caret_lines(rendered, block_id);
+    let rect = |line: &CaretLine, x: f64| (line.page, x, line.top, line.bottom);
+    // At a line break the same offset ends one line and starts the next: the start of the next wins.
+    if let Some(line) = lines.iter().find(|line| line.stops.first().is_some_and(|s| s.0 == offset)) {
+        return Some(rect(line, line.stops[0].1));
+    }
+    if let Some((line, x)) = lines.iter().find_map(|line| line.stops.iter().find(|s| s.0 == offset).map(|s| (line, s.1))) {
+        return Some(rect(line, x));
+    }
+    lines.iter().flat_map(|line| line.stops.iter().filter(|s| s.0 <= offset).map(move |s| (s.0, rect(line, s.1)))).max_by_key(|(stop, _)| *stop).map(|(_, r)| r)
+}
+
+/// The text element and character offset under a point on a page (1-based page, points from the
+/// top-left corner): the nearest line on that page, then the nearest stop on it.
+pub fn hit_test(rendered: &Rendered, page: usize, x: f64, y: f64) -> Option<(String, usize)> {
+    let index = SpanIndex::build(rendered);
+    let glyphs = glyphs_of(rendered, &index, None, Some(page));
+    let mut by_block: FxHashMap<usize, Vec<Glyph>> = FxHashMap::default();
+    for g in glyphs {
+        by_block.entry(g.block).or_default().push(g);
+    }
+    let mut best: Option<(f64, String, usize)> = None;
+    for (block, glyphs) in by_block {
+        for line in caret_lines_of(glyphs) {
+            let dy = if y < line.top { line.top - y } else if y > line.bottom { y - line.bottom } else { 0.0 };
+            let Some(&(offset, _)) = line.stops.iter().min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs())) else { continue };
+            let first = line.stops.first().map_or(x, |s| s.1);
+            let last = line.stops.last().map_or(x, |s| s.1);
+            let dx = if x < first { first - x } else if x > last { x - last } else { 0.0 };
+            // Distance to the line's box, rows first: a click beside a line belongs to that line.
+            let distance = dy * 1000.0 + dx;
+            if best.as_ref().is_none_or(|(d, ..)| distance < *d) {
+                best = Some((distance, index.block_ids[block].to_string(), offset));
+            }
+        }
+    }
+    best.map(|(_, id, offset)| (id, offset))
 }

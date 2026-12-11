@@ -40,7 +40,7 @@ fn main() {
         let t = Instant::now(); s.update_delta(&doc, Some(&dirty)).unwrap(); times.push(t.elapsed().as_secs_f64() * 1e3);
         let t = Instant::now(); let _ = s.page_map_delta(); maps.push(t.elapsed().as_secs_f64() * 1e3);
         let r = s.last().unwrap();
-        let t = Instant::now(); let _ = underleaf_typst::inspect::png(r, pages / 2, 144.0); pngs.push(t.elapsed().as_secs_f64() * 1e3);
+        let t = Instant::now(); let svg = underleaf_typst::inspect::svg(r, pages / 2).unwrap(); pngs.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("svg bytes {}", svg.len()) }
     }
     first_text(&mut doc["content"][idx]).unwrap().push('y');
     let mut dirty = FxHashSet::default(); dirty.insert(id.clone());
@@ -51,5 +51,5 @@ fn main() {
     let med = |v: &mut Vec<f64>| { v.sort_by(|a, b| a.partial_cmp(b).unwrap()); (v[v.len() / 2], v[v.len() * 9 / 10]) };
     println!("keystroke layout median/p90 ms {:?}", med(&mut times));
     println!("page_map_delta median/p90 ms {:?}", med(&mut maps));
-    println!("one page png@2x median/p90 ms {:?}", med(&mut pngs));
+    println!("one page svg median/p90 ms {:?}", med(&mut pngs));
 }

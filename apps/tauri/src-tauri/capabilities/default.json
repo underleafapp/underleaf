@@ -36,6 +36,7 @@
     "allow-typst-png",
     "allow-typst-page-count",
     "allow-typst-figure",
+    "allow-typst-page-svg",
     "allow-mcp-status",
     "allow-mcp-connect",
     "allow-editor-open",

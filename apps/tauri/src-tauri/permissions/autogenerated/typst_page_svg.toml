@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-typst-page-svg"
+description = "Enables the typst_page_svg command without any pre-configured scope."
+commands.allow = ["typst_page_svg"]
+
+[[permission]]
+identifier = "deny-typst-page-svg"
+description = "Denies the typst_page_svg command without any pre-configured scope."
+commands.deny = ["typst_page_svg"]
