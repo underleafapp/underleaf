@@ -138,6 +138,8 @@ struct Shared {
     answer: String,
     replaying: bool,
     tools: std::collections::HashSet<String>,
+    /// The agent gave up inside this turn (see `EXECUTOR_ERROR`).
+    broke_down: bool,
 }
 
 struct Reporter {
@@ -174,7 +176,12 @@ impl Reporter {
             SessionUpdate::AgentMessageChunk(chunk) => {
                 if let ContentBlock::Text(text) = chunk.content {
                     if let Ok(mut shared) = self.shared.lock() {
-                        shared.message.push_str(&text.text);
+                        if text.text.trim_start().starts_with(EXECUTOR_ERROR) {
+                            // Pages of the rejected call's raw source; not something to read.
+                            shared.broke_down = true;
+                        } else {
+                            shared.message.push_str(&text.text);
+                        }
                     }
                 }
             }
@@ -215,10 +222,21 @@ impl Reporter {
         }
     }
 
+    fn take_breakdown(&self) -> bool {
+        self.shared.lock().map(|mut s| std::mem::take(&mut s.broke_down)).unwrap_or(false)
+    }
+
     fn answer(&self) -> String {
         self.shared.lock().map(|s| s.answer.clone()).unwrap_or_default()
     }
 }
+
+/// How `agy` reports that it gave up on a turn (a tool call it could not write): it
+/// says so as part of its answer and then ends the turn as if all had gone well.
+const EXECUTOR_ERROR: &str = "\u{26a0} agent executor error:";
+
+/// Sent once after a breakdown, so the work gets finished or honestly reported.
+const RETRY_PROMPT: &str = "Your last tool call was malformed and was discarded, so that change was not made. Send it again as several smaller calls, one change at a time. Then say what was done and what was not.";
 
 fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
     AgentEvent::ToolResult { id, ok: !failed, error: failed.then(|| detail.map(|d| clip(&d, ERROR_TEXT_MAX)).unwrap_or_else(|| "The step failed.".to_string())) }
@@ -226,20 +244,21 @@ fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
 
 /// The reason a tool call gave for failing: the first text in its content, else its raw output or error.
 pub fn failure_text(call: &serde_json::Value) -> Option<String> {
-    let from_content = call.get("content").and_then(|c| c.as_array()).and_then(|items| {
-        items.iter().find_map(|item| {
-            let text = item.pointer("/content/text").or_else(|| item.get("text")).and_then(|t| t.as_str())?;
-            (!text.trim().is_empty()).then(|| text.to_string())
-        })
-    });
-    from_content.or_else(|| {
-        let raw = call.get("rawOutput").or_else(|| call.get("raw_output"))?;
-        match raw {
-            serde_json::Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
-            serde_json::Value::Null => None,
-            other => other.get("error").or_else(|| other.get("message")).and_then(|t| t.as_str()).map(str::to_string),
+    ["content", "rawOutput", "raw_output"].iter().find_map(|key| reason(call.get(key)?))
+}
+
+/// The sentence in a failure. Tools nest it (`{"error": {"message": ..}}`), often as JSON inside a string.
+fn reason(value: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+    match value {
+        Value::String(text) if !text.trim().is_empty() => {
+            let nested = text.find('{').and_then(|at| serde_json::from_str::<Value>(text[at..].trim()).ok());
+            nested.as_ref().and_then(reason).or_else(|| Some(text.clone()))
         }
-    })
+        Value::Array(items) => items.iter().find_map(reason),
+        Value::Object(map) => ["error", "message", "content", "text", "output"].iter().find_map(|key| reason(map.get(*key)?)),
+        _ => None,
+    }
 }
 
 /// Normalizes an ACP tool call to the names the other agents report. The title is free text ("Run
@@ -372,6 +391,28 @@ async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, 
     }
     reporter.send(AgentEvent::Session { id: session.to_string() });
     let Some(prompt) = prompt else { return Ok(AcpResult { ok: true, selects, ..Default::default() }) };
+    let mut prompt = prompt;
+    let mut retried = false;
+    loop {
+        let stop = send_prompt(&connection, &session, &cancel, prompt).await?;
+        reporter.flush();
+        let broke_down = reporter.take_breakdown();
+        return Ok(match stop {
+            None | Some(StopReason::Cancelled) => AcpResult { cancelled: true, ..Default::default() },
+            Some(StopReason::Refusal) => AcpResult { ok: false, error: Some(format!("{name} declined the request.")), ..Default::default() },
+            Some(_) if broke_down && !retried => {
+                retried = true;
+                prompt = RETRY_PROMPT.to_string();
+                continue;
+            }
+            Some(_) if broke_down => AcpResult { ok: false, error: Some(format!("{name} stopped before finishing: it could not send one of its changes. Some of what you asked may not be done.")), ..Default::default() },
+            Some(_) => AcpResult { ok: true, ..Default::default() },
+        });
+    }
+}
+
+/// One turn. `None` when the person cancelled it.
+async fn send_prompt(connection: &ConnectionTo<Agent>, session: &SessionId, cancel: &Cancel, prompt: String) -> Result<Option<StopReason>, agent_client_protocol::Error> {
     let request = connection.send_request(PromptRequest::new(session.clone(), vec![ContentBlock::Text(TextContent::new(prompt))])).block_task();
     futures::pin_mut!(request);
     let finished = loop {
@@ -385,16 +426,11 @@ async fn conversation(connection: ConnectionTo<Agent>, reporter: Arc<Reporter>, 
                 let grace = async_io::Timer::after(Duration::from_secs(2));
                 futures::pin_mut!(grace);
                 return match select(&mut request, grace).await {
-                    Either::Left(_) | Either::Right(_) => Ok(AcpResult { cancelled: true, ..Default::default() }),
+                    Either::Left(_) | Either::Right(_) => Ok(None),
                 };
             }
             Either::Right(_) => {}
         }
     };
-    reporter.flush();
-    Ok(match finished.stop_reason {
-        StopReason::Cancelled => AcpResult { cancelled: true, ..Default::default() },
-        StopReason::Refusal => AcpResult { ok: false, error: Some(format!("{name} declined the request.")), ..Default::default() },
-        _ => AcpResult { ok: true, ..Default::default() },
-    })
+    Ok(Some(finished.stop_reason))
 }

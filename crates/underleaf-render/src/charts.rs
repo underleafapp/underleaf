@@ -389,8 +389,11 @@ fn plot_frame(model: &Model, legend_rows: f64, horizontal: bool, longest: f64) -
     let top = (if model.title.is_empty() { 22.0 } else { 52.0 }) + legend_rows * 20.0 + 6.0;
     let y_room = if model.y_axis_label.is_empty() { 0.0 } else { 18.0 };
     let left = PAD + (if horizontal { 140f64.min(12.0 + longest * 5.8) } else { 34.0 }) + y_room;
-    let bottom = HEIGHT - PAD - 22.0 - if model.x_axis_label.is_empty() { 0.0 } else { 18.0 };
-    Frame { left, top, right: WIDTH - PAD - 6.0, bottom }
+    let right = WIDTH - PAD - 6.0;
+    let bar = matches!(model.chart_type.as_str(), "bar" | "stackedBar");
+    let slant = if bar && !horizontal && labels_collide(&model.labels, right - left) { SLANT_ROOM } else { 0.0 };
+    let bottom = HEIGHT - PAD - 22.0 - slant - if model.x_axis_label.is_empty() { 0.0 } else { 18.0 };
+    Frame { left, top, right, bottom }
 }
 
 struct Entry {
@@ -476,6 +479,15 @@ fn value_axis(svg: &mut Svg, scale: &Scale, frame: Frame, horizontal: bool, show
     Box::new(y)
 }
 
+/// Room under a bar chart for category names written on a slant.
+const SLANT_ROOM: f64 = 52.0;
+
+/// Many names too long for their own bar would all be cut to a few letters.
+fn labels_collide(labels: &[String], width: f64) -> bool {
+    let fits = 3f64.max((width / labels.len() as f64 / 6.0).floor());
+    labels.len() >= 8 && labels.iter().any(|l| utf16_len(l) as f64 > fits)
+}
+
 fn category_labels(svg: &mut Svg, labels: &[String], frame: Frame, horizontal: bool) {
     let count = labels.len() as f64;
     if horizontal {
@@ -487,6 +499,13 @@ fn category_labels(svg: &mut Svg, labels: &[String], frame: Frame, horizontal: b
         return;
     }
     let band = (frame.right - frame.left) / count;
+    if labels_collide(labels, frame.right - frame.left) && count <= 24.0 {
+        for (index, label) in labels.iter().enumerate() {
+            let x = frame.left + band * (index as f64 + 0.5) + 4.0;
+            svg.text(x, frame.bottom + 14.0, &truncate(label, 16.0), Text { size: Some(10.0), anchor: Some("end"), rotate: Some(-35.0), ..Default::default() });
+        }
+        return;
+    }
     let max = 3f64.max((band / 6.0).floor());
     let step = 1f64.max((count / 24.0).ceil()) as usize;
     for (index, label) in labels.iter().enumerate() {

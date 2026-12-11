@@ -196,7 +196,55 @@ impl Updater {
     }
 }
 
+/// The app is some 80 MB: a time limit on the whole request (as `documents::http` has) fails every
+/// update on a slow connection. Only connecting and the first answer are held to a short one.
+fn downloads() -> ureq::Agent {
+    use std::time::Duration;
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(Duration::from_secs(30 * 60)))
+        .build()
+        .into()
+}
+
+/// GitHub's API answers 60 requests an hour from one network address, which a shared one uses up.
+/// The release page redirects to the newest tag with no such limit.
 fn latest_version() -> Result<String, String> {
+    latest_from_api().or_else(|error| {
+        if std::env::var_os("UNDERLEAF_LATEST_RELEASE_URL").is_some() {
+            return Err(error);
+        }
+        latest_from_redirect().ok_or(error)
+    })
+}
+
+fn latest_from_redirect() -> Option<String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .build()
+        .into();
+    let response = agent.get("https://github.com/underleafapp/underleaf/releases/latest").header("User-Agent", "underleaf-updater").call().ok()?;
+    let location = response.headers().get("location")?.to_str().ok()?;
+    version_of(location.rsplit_once("/tag/")?.1)
+}
+
+/// A release tag (`v1.2.3`, `v1.2.3-beta.1`) as its version.
+fn version_of(tag: &str) -> Option<String> {
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let (core, pre) = version.split_once('-').unwrap_or((version, ""));
+    let parts: Vec<&str> = core.split('.').collect();
+    let valid = parts.len() == 3
+        && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+        && pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    valid.then(|| version.to_string())
+}
+
+fn latest_from_api() -> Result<String, String> {
     let mut response = http()
         .get(latest_release_api())
         .header("Accept", "application/vnd.github+json")
@@ -208,15 +256,7 @@ fn latest_version() -> Result<String, String> {
     }
     let body: serde_json::Value = response.body_mut().read_json().map_err(|e| e.to_string())?;
     let tag = body.get("tag_name").and_then(|v| v.as_str()).unwrap_or_default();
-    let version = tag.strip_prefix('v').unwrap_or(tag);
-    let valid = {
-        let (core, pre) = version.split_once('-').unwrap_or((version, ""));
-        let parts: Vec<&str> = core.split('.').collect();
-        parts.len() == 3
-            && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
-            && pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-    };
-    if valid { Ok(version.to_string()) } else { Err("The latest release has no version.".into()) }
+    version_of(tag).ok_or_else(|| "The latest release has no version.".into())
 }
 
 /// Downloads, verifies and unpacks the app for this platform; on macOS and
@@ -229,7 +269,7 @@ fn stage_app(version: &str) -> Result<Option<PathBuf>, String> {
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let result = (|| -> Result<Option<PathBuf>, String> {
         let base = format!("{}/v{version}", releases());
-        let mut sums = http().get(format!("{base}/SHA256SUMS")).call().map_err(|e| e.to_string())?;
+        let mut sums = downloads().get(format!("{base}/SHA256SUMS")).call().map_err(|e| e.to_string())?;
         if !sums.status().is_success() {
             return Err(format!("No checksums for {version} ({}).", sums.status()));
         }
@@ -245,7 +285,7 @@ fn stage_app(version: &str) -> Result<Option<PathBuf>, String> {
             .ok_or_else(|| format!("The {version} release has no {asset}."))?;
 
         let archive = staging.join(&asset);
-        let mut response = http().get(format!("{base}/{asset}")).call().map_err(|e| e.to_string())?;
+        let mut response = downloads().get(format!("{base}/{asset}")).call().map_err(|e| e.to_string())?;
         if !response.status().is_success() {
             return Err(format!("Could not download {asset} ({}).", response.status()));
         }
@@ -313,6 +353,13 @@ fn stage_app(version: &str) -> Result<Option<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_version_from_a_release_tag() {
+        assert_eq!(version_of("v0.4.10").as_deref(), Some("0.4.10"));
+        assert_eq!(version_of("v1.0.0-beta.1").as_deref(), Some("1.0.0-beta.1"));
+        assert_eq!(version_of("nightly"), None);
+    }
 
     #[test]
     fn orders_versions() {
