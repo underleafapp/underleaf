@@ -217,6 +217,7 @@ fn check_fast_path(mut doc: Value) -> (usize, usize) {
             };
             doc["content"][at]["children"][k]["text"] = json!(next);
             total += 1;
+            let before: Vec<Vec<u8>> = (0..session.last().unwrap().document.pages().len()).map(|p| inspect::png(session.last().unwrap(), p, 72.0).unwrap().0).collect();
             let quick = session.fast_edit(&doc, &id);
             let mut dirty = rustc_hash::FxHashSet::default();
             dirty.insert(id.clone());
@@ -230,6 +231,14 @@ fn check_fast_path(mut doc: Value) -> (usize, usize) {
                     std::fs::write("/tmp/fast.png", &drawn).unwrap();
                 }
                 assert!(full == drawn, "fast page {} differs from the full layout after edit {step} of {id}", quick.page);
+                let mut composed = image::load_from_memory(&before[quick.page - 1]).unwrap().to_rgba8();
+                let band = image::load_from_memory(&inspect::page_png(&quick.band.page, 72.0).unwrap().0).unwrap().to_rgba8();
+                image::imageops::replace(&mut composed, &band, 0, quick.band.top as i64);
+                let fullimg = image::load_from_memory(&full).unwrap().to_rgba8();
+                let diffs: Vec<_> = fullimg.enumerate_pixels().filter(|(x, y, p)| composed.get_pixel(*x, *y).0.iter().zip(p.0).any(|(a, b)| a.abs_diff(b) > 2)).map(|(x, y, p)| (x, y, p.0, composed.get_pixel(x, y).0)).take(6).collect();
+                if !diffs.is_empty() { eprintln!("band {} +{} diffs {:?}", quick.band.top, quick.band.height, diffs); }
+                let differing = diffs.len();
+                assert!(differing == 0, "{differing} pixels differ with the band laid over the old page after edit {step} of {id}");
                 assert!(underleaf_typst::fast::same_drawing(&quick.drawn, &session.last().unwrap().document.pages()[quick.page - 1]), "fast page {} is not the same drawing after edit {step} of {id}", quick.page);
                 let carets = inspect::page_carets(session.last().unwrap(), quick.page);
                 let near = |a: &[(String, Vec<inspect::CaretLine>)], b: &[(String, Vec<inspect::CaretLine>)]| {
@@ -295,4 +304,44 @@ fn the_fast_path_holds_for_marks_links_and_two_columns() {
     }
     let (fast, total) = check_fast_path(doc);
     assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
+}
+
+/// Typing a sentence a character at a time, as the editor sends it: every fast page is the page the
+/// full layout then draws.
+#[test]
+fn typing_a_sentence_keeps_every_fast_page_true() {
+    let mut doc: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    let at = doc["content"].as_array().unwrap().iter().position(|n| n["children"][0]["text"] == "Our contributions:").unwrap();
+    let id = doc["content"][at]["id"].as_str().unwrap().to_string();
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let mut fast = 0;
+    for ch in " and more words typed fast, then a few more to wrap the line onto the next one".chars() {
+        let text = format!("{}{ch}", doc["content"][at]["children"][0]["text"].as_str().unwrap());
+        doc["content"][at]["children"][0]["text"] = json!(text);
+        let mut dirty = rustc_hash::FxHashSet::default();
+        dirty.insert(id.clone());
+        let before = inspect::png(session.last().unwrap(), 0, 72.0).unwrap().0;
+        let mut quick = None;
+        session.update_delta_fast(&doc, Some(&dirty), |page| quick = Some(page)).unwrap();
+        if let Some(quick) = quick {
+            fast += 1;
+            let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
+            let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+            if full != drawn {
+                std::fs::write("/tmp/full.png", &full).unwrap();
+                std::fs::write("/tmp/fast.png", &drawn).unwrap();
+            }
+            assert!(full == drawn, "fast page differs after typing {text:?}");
+            // The band laid over the page as it was is the new page.
+            let mut composed = image::load_from_memory(&before).unwrap().to_rgba8();
+            let band = image::load_from_memory(&inspect::page_png(&quick.band.page, 72.0).unwrap().0).unwrap().to_rgba8();
+            image::imageops::replace(&mut composed, &band, 0, quick.band.top as i64);
+            let full = image::load_from_memory(&full).unwrap().to_rgba8();
+            // Antialiasing may round a level apart where the band's placement sums differ by a hair.
+            let differing = full.pixels().zip(composed.pixels()).filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 2)).count();
+            assert!(differing == 0, "{differing} pixels differ between the page and its old drawing with the band over it, typing {text:?}");
+        }
+    }
+    assert!(fast > 40, "the fast path took {fast} keystrokes");
 }

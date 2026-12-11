@@ -42,7 +42,7 @@ fn main() {
         let t = Instant::now(); s.update_delta(&doc, Some(&dirty)).unwrap(); times.push(t.elapsed().as_secs_f64() * 1e3);
         let t = Instant::now(); let _ = s.page_map_delta(); maps.push(t.elapsed().as_secs_f64() * 1e3);
         let r = s.last().unwrap();
-        let t = Instant::now(); let svg = underleaf_typst::inspect::svg(r, pages / 2).unwrap(); pngs.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("svg bytes {}", svg.len()) }
+        let t = Instant::now(); let svg = underleaf_typst::inspect::svg(r, pages / 2).unwrap(); pngs.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("svg bytes {}", svg.len()); std::fs::write("/tmp/page.svg", &svg).unwrap(); }
         let t = Instant::now(); let c = underleaf_typst::inspect::page_carets(r, pages / 2 + 1); carets.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("carets json bytes {}", serde_json::to_string(&c).unwrap().len()) }
     }
     first_text(&mut doc["content"][idx]).unwrap().push('y');

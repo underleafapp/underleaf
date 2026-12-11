@@ -38,10 +38,11 @@ export interface LayoutResult {
 
 type LayoutListener = (result: LayoutResult) => void
 
-/** The edited paragraph's page, drawn before the full layout (`page` is 1-based). */
+/** The edited paragraph's page, drawn before the full layout (`page` is 1-based): laid over the page's last drawing, the band is the new page. */
 export interface FastPage {
   page: number
-  svg: string
+  /** The band of the page that changed, in points from its top edge, as SVG. */
+  band: { top: number; height: number; svg: string }
   carets: PageCarets
 }
 
@@ -306,7 +307,7 @@ export class TypstEngine {
   private readonly onFast = (event: FastPageEvent) => {
     for (const listener of this.fastListeners) {
       if ("hash" in event) listener({ kind: "same", page: event.page, hash: event.hash })
-      else listener({ kind: "page", page: { page: event.page, svg: event.svg, carets: event.carets as PageCarets } })
+      else listener({ kind: "page", page: { page: event.page, band: event.band, carets: event.carets as PageCarets } })
     }
   }
 

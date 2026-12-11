@@ -28,11 +28,65 @@ use crate::{Rendered, Session};
 pub struct FastPage {
     /// 1-based.
     pub page: usize,
-    pub svg: String,
+    /// The only part of the page that changed: a band across the page around the paragraph.
+    pub band: Band,
     /// `inspect::page_carets` for the drawn page.
     pub carets: Vec<(String, Vec<CaretLine>)>,
     /// The page itself (tests compare it with the full layout's).
     pub drawn: typst_layout::Page,
+}
+
+/// A full-width band of a page, drawn as SVG: laid over the page's old drawing, the two are the new page.
+pub struct Band {
+    /// Points from the page's top edge.
+    pub top: f64,
+    pub height: f64,
+    pub svg: String,
+    /// The band as a page of its own (tests draw it).
+    pub page: typst_layout::Page,
+}
+
+/// The band `[top, top + height)` of a page as SVG: every item of the page that reaches into it, in a
+/// page as tall as the band, so the drawing is the page's own pixels there.
+fn band(page: &typst_layout::Page, top: f64, height: f64) -> Band {
+    fn reaches(pos: Point, item: &FrameItem, top: f64, bottom: f64) -> bool {
+        let (a, b) = match item {
+            FrameItem::Text(text) => {
+                let size = text.size.to_pt();
+                (pos.y.to_pt() - size, pos.y.to_pt() + size * 0.5)
+            }
+            _ => extent(pos, item),
+        };
+        a <= bottom && b >= top
+    }
+    // The page's own groups are kept, only emptied of what lies outside the band, so every item is
+    // placed by the same sums as on the page and draws the same pixels.
+    fn prune(frame: &Frame, offset: Point, top: f64, bottom: f64) -> Frame {
+        let mut out = Frame::new(frame.size(), frame.kind());
+        for (pos, item) in frame.items() {
+            let at = offset + *pos;
+            match item {
+                FrameItem::Tag(_) | FrameItem::Link(..) => {}
+                // Ink may overflow a group's frame (a line's ascenders): look inside every group.
+                FrameItem::Group(group) if group.transform.is_identity() && group.clip.is_none() => {
+                    let inner = prune(&group.frame, at, top, bottom);
+                    if inner.items().next().is_some() {
+                        out.push(*pos, FrameItem::Group(typst::layout::GroupItem { frame: inner, ..group.clone() }));
+                    }
+                }
+                // Turned or clipped: the whole group.
+                FrameItem::Group(_) => out.push(*pos, item.clone()),
+                _ if reaches(at, item, top, bottom) => out.push(*pos, item.clone()),
+                _ => {}
+            }
+        }
+        out
+    }
+    let mut frame = Frame::hard(typst::layout::Size::new(page.frame.width(), Abs::pt(height)));
+    frame.push_frame(Point::with_y(Abs::pt(-top)), prune(&page.frame, Point::zero(), top, top + height));
+    let mut strip = page.clone();
+    strip.frame = frame;
+    Band { top, height, svg: typst_svg::svg(&strip, &typst_svg::SvgOptions::default()), page: strip }
 }
 
 /// The document's world with another main file: the edited paragraph alone, under the preamble.
@@ -326,9 +380,15 @@ impl Session {
         let items = drawn_items(&single.frame, &new_run).into_iter().map(|(pos, item)| (pos + shift, item)).collect();
         let mut drawn = last.document.pages()[page - 1].clone();
         splice(&mut drawn.frame, &old_run, &old_run.path.clone(), items);
-        let svg = typst_svg::svg(&drawn, &typst_svg::SvgOptions::default());
+        if !drawn.bleed.is_zero() {
+            return None;
+        }
+        // The paragraph's lines, ink and all (accents above the line, a little room below).
+        let top = (old_lines.first()?.top.min(old_run.top) - 3.0).max(0.0).floor();
+        let bottom = (old_lines.last()?.bottom.max(old_run.bottom) + 3.0).min(drawn.frame.height().to_pt()).ceil();
+        let band = band(&drawn, top, bottom - top);
         let carets = inspect::frame_carets(&index, &drawn.frame, page);
-        Some(FastPage { page, svg, carets, drawn })
+        Some(FastPage { page, band, carets, drawn })
     }
 }
 

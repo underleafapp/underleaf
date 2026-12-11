@@ -9,7 +9,7 @@
 /** A document as the app reads it from its file. */
 /** The edited paragraph's page drawn before the full layout, or word that the full layout drew it the same. */
 export type FastPageEvent =
-  | { page: number; svg: string; carets: Array<[string, unknown[]]> }
+  | { page: number; band: { top: number; height: number; svg: string }; carets: Array<[string, unknown[]]> }
   | { page: number; hash: string }
 
 export interface EditorDocument {
@@ -76,7 +76,7 @@ export interface DesktopApp {
     layout(document: string): Promise<string>
     /**
      * Lays the document out after an edit. When one paragraph changed and its lines kept their shape,
-     * `onFast` first gets its page (`{page, svg, carets}`), then, once the full layout draws that page
+     * `onFast` first gets the band of its page that changed (`{page, band, carets}`), then, once the full layout draws that page
      * the same, `{page, hash}`.
      */
     layoutDelta?(delta: DocumentDeltaRequest, onFast?: (event: FastPageEvent) => void): Promise<string>

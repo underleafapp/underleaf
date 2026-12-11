@@ -101,7 +101,8 @@ impl WindowEngine {
     }
 
     /// Lays the document out again after an edit. When one paragraph changed and its lines keep
-    /// their shape, its page is drawn first and sent over `fast` (`{"page", "svg", "carets"}`), so
+    /// their shape, the band of its page that changed is drawn first and sent over `fast` (`{"page",
+    /// "band": {"top", "height", "svg"}, "carets"}`, laid over the page's last drawing), so
     /// the editor shows the keystroke before the full layout is done; once it is, `{"page",
     /// "hash"}` follows if the full layout draws that page the same, so the editor need not fetch it.
     fn layout_current_delta(&mut self, dirty_ids: Option<&FxHashSet<String>>, fast: Option<&Channel<Value>>) -> Result<String, String> {
@@ -111,7 +112,7 @@ impl WindowEngine {
         match fast {
             Some(channel) => {
                 let rendered = self.session.update_delta_fast(&self.doc.value, dirty_ids, |page| {
-                    let _ = channel.send(json!({ "page": page.page, "svg": page.svg, "carets": page.carets }));
+                    let _ = channel.send(json!({ "page": page.page, "band": { "top": page.band.top, "height": page.band.height, "svg": page.band.svg }, "carets": page.carets }));
                     if let Some(start) = timing {
                         eprintln!("typst: fast page {} sent after {:?}", page.page, start.elapsed());
                     }
