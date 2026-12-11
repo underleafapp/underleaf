@@ -1,6 +1,9 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { watermarkDataUri } from "@underleaf/document-export/print/print-css"
 import { coverBleedColor, marginBoxesFor, type SheetGeometry } from "./sheet-css"
+import type { PageDrawing } from "./typst-pages"
+
+const PT = 96 / 72
 
 interface PageSheetsProps {
   count: number
@@ -12,8 +15,8 @@ interface PageSheetsProps {
   coverPages?: ReadonlySet<number>
   /** The running section each sheet shows, by sheet index. */
   sections?: ReadonlyArray<string | undefined>
-  /** Typst's drawing of each page (an image URL), by sheet index: where there is one, the sheet is that page. */
-  drawings?: ReadonlyArray<string | undefined>
+  /** Typst's drawing of each page, by sheet index: where there is one, the sheet is that page. */
+  drawings?: ReadonlyArray<PageDrawing | undefined>
 }
 
 /**
@@ -36,7 +39,11 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
           // Typst's page: paper, margins, header, footer, footnotes and watermark exactly as the PDF prints them.
           return (
             <div key={index} data-page-sheet={index + 1} data-typst-page="" className="absolute inset-x-0 overflow-hidden rounded-xl shadow-page" style={{ top: index * geometry.periodPx, height: geometry.heightPx, background: "var(--ul-bg)" }}>
-              <img src={drawing} alt="" draggable={false} decoding="sync" className="block size-full" />
+              <img src={drawing.url} alt="" draggable={false} decoding="sync" className="block size-full" />
+              {/* Bands redrawn since, each the page's own pixels across its width. */}
+              {drawing.bands.map((band) => (
+                <img key={band.url} src={band.url} alt="" draggable={false} decoding="sync" className="absolute inset-x-0 block w-full" style={{ top: band.top * PT, height: band.height * PT }} />
+              ))}
             </div>
           )
         }

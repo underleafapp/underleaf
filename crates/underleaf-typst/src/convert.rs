@@ -1995,6 +1995,8 @@ pub struct ChunkSourceData {
 
 pub struct ChunkedConverted {
     pub main_source: String,
+    /// How much of `main_source` is the preamble (page, type and look rules), before any content.
+    pub preamble_len: usize,
     pub chunks: Vec<Arc<ChunkSourceData>>,
     pub active_chunk_ids: FxHashSet<FileId>,
     pub files: Vec<(String, Bytes)>,
@@ -2538,6 +2540,7 @@ pub fn convert_chunked(
     let metas = resolve_metas(ctx.content, cache, dirty_ids, ctx.numbered, ctx.equation_numbering);
     let mut c = new_converter(&ctx, resources, main_id);
     apply_metas(&mut c, &metas);
+    let preamble_len = c.out.len();
     emit_cover_and_front_matter(&mut c, &ctx);
 
     let mut main_source = std::mem::take(&mut c.out);
@@ -2578,6 +2581,7 @@ pub fn convert_chunked(
 
     ChunkedConverted {
         main_source,
+        preamble_len,
         chunks,
         active_chunk_ids,
         files,

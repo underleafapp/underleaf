@@ -134,7 +134,11 @@ pub fn overflow(rendered: &Rendered, publishing: &Value) -> Vec<Diagnostic> {
 
 /// One page as a PNG at `ppi` pixels per inch.
 pub fn png(rendered: &Rendered, page: usize, ppi: f64) -> Result<(Vec<u8>, u32, u32), String> {
-    let page = rendered.document.pages().get(page).ok_or("no such page")?;
+    page_png(rendered.document.pages().get(page).ok_or("no such page")?, ppi)
+}
+
+/// Any page as PNG.
+pub fn page_png(page: &typst_layout::Page, ppi: f64) -> Result<(Vec<u8>, u32, u32), String> {
     let pixmap = typst_render::render(page, &typst_render::RenderOptions { pixel_per_pt: typst_utils::Scalar::new(ppi / 72.0), ..Default::default() });
     let (w, h) = (pixmap.width(), pixmap.height());
     pixmap.encode_png().map(|bytes| (bytes, w, h)).map_err(|e| e.to_string())
@@ -142,7 +146,12 @@ pub fn png(rendered: &Rendered, page: usize, ppi: f64) -> Result<(Vec<u8>, u32, 
 
 /// A hash of each laid-out page. Frames hash lazily, so this is cheap; a page whose hash is unchanged looks the same.
 pub fn page_hashes(rendered: &Rendered) -> Vec<String> {
-    rendered.document.pages().iter().map(|page| format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))).collect()
+    rendered.document.pages().iter().map(page_hash).collect()
+}
+
+/// One page's hash, as `page_hashes` gives it.
+pub fn page_hash(page: &typst_layout::Page) -> String {
+    format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))
 }
 
 /// One page (0-based) as SVG, exactly as the PDF draws it: the editor shows these pages.
@@ -296,8 +305,11 @@ struct PageWalkOut {
     new_frames: Vec<(u128, Arc<CachedFrameWalk>)>,
 }
 
-struct SpanIndex<'r> {
-    rendered: &'r Rendered,
+pub(crate) struct SpanIndex<'r> {
+    /// The layout the spans belong to (the page map's frame cache checks its sources' generations).
+    rendered: Option<&'r Rendered>,
+    /// Resolves a glyph's span to its file and byte range.
+    world: &'r dyn typst::World,
     spans: Vec<&'r TextSpan>,
     by_file: FxHashMap<FileId, FxHashMap<usize, usize>>,
     span_block: Vec<usize>,
@@ -323,6 +335,11 @@ impl<'r> SpanIndex<'r> {
                 spans.extend(chunk.text.iter());
             }
         }
+        Self::from_spans(spans, rendered.world(), Some(rendered))
+    }
+
+    /// An index over any set of text spans, resolved through `world`.
+    pub(crate) fn from_spans(spans: Vec<&'r TextSpan>, world: &'r dyn typst::World, rendered: Option<&'r Rendered>) -> Self {
         let mut by_file: FxHashMap<FileId, FxHashMap<usize, usize>> = FxHashMap::default();
         let mut block_ids: Vec<&'r str> = Vec::new();
         let mut block_arcs: Vec<Arc<str>> = Vec::new();
@@ -342,6 +359,7 @@ impl<'r> SpanIndex<'r> {
         }
         Self {
             rendered,
+            world,
             spans,
             by_file,
             span_block,
@@ -386,7 +404,7 @@ fn resolve_span_with<'r>(
         let fid = span.id()?;
         seen_files.insert(fid);
         let file_lits = index.by_file.get(&fid)?;
-        let (_, range) = index.rendered.span_file_and_range(span)?;
+        let range = typst::WorldExt::range(index.world, span)?;
         file_lits.get(&range.start).copied()
     });
     *prev = (span, found);
@@ -463,14 +481,14 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                     {
                         let frame_hash = typst_utils::hash128(&group.frame);
                         let origin = Point::zero().transform(inner);
-                        if let Some(cached) = prev_frames.get(&frame_hash).filter(|c| deps_current(self.index.rendered, &c.file_deps)) {
+                        if let Some(cached) = prev_frames.get(&frame_hash).filter(|c| self.index.rendered.is_some_and(|r| deps_current(r, &c.file_deps))) {
                             self.replay_cached(cached, origin.x, origin.y);
                             self.new_frames.push((frame_hash, Arc::clone(cached)));
                             continue;
                         }
                         let mut child = FrameWalker::new(self.index, self.prev_frames, self.new_frames);
                         child.frame(&group.frame, Transform::identity());
-                        let cached = Arc::new(child.into_cached(self.index.rendered));
+                        let cached = Arc::new(child.into_cached(self.index.rendered.expect("the page map walks a layout")));
                         self.replay_cached(&cached, origin.x, origin.y);
                         self.new_frames.push((frame_hash, cached));
                         continue;
@@ -1303,8 +1321,18 @@ pub fn caret_rect(rendered: &Rendered, block_id: &str, offset: usize) -> Option<
 /// caret and selection from, and hit-tests clicks against. Elements come in the order of their first line.
 pub fn page_carets(rendered: &Rendered, page: usize) -> Vec<(String, Vec<CaretLine>)> {
     let index = SpanIndex::build(rendered);
+    let Some(p) = rendered.document.pages().get(page.wrapping_sub(1)) else { return Vec::new() };
+    frame_carets(&index, &p.frame, page)
+}
+
+/// `page_carets` for any frame standing in for page `page`.
+pub(crate) fn frame_carets(index: &SpanIndex<'_>, frame: &Frame, page: usize) -> Vec<(String, Vec<CaretLine>)> {
+    let mut glyphs = Vec::new();
+    let mut spans = FxHashMap::default();
+    let mut seen = FxHashSet::default();
+    walk_glyphs(index, frame, Transform::identity(), page, &mut spans, &mut seen, &mut None, &mut glyphs);
     let mut by_block: FxHashMap<usize, Vec<Glyph>> = FxHashMap::default();
-    for g in glyphs_of(rendered, &index, None, Some(page)) {
+    for g in glyphs {
         by_block.entry(g.block).or_default().push(g);
     }
     let mut out: Vec<(String, Vec<CaretLine>)> = by_block.into_iter().map(|(block, glyphs)| (index.block_ids[block].to_string(), caret_lines_of(glyphs))).collect();
@@ -1314,6 +1342,25 @@ pub fn page_carets(rendered: &Rendered, page: usize) -> Vec<(String, Vec<CaretLi
         a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
     });
     out
+}
+
+/// Whether every glyph of a text item belongs to text element `block` (by its literal spans).
+fn text_of_block(index: &SpanIndex<'_>, text: &typst::text::TextItem, block: usize, spans: &mut FxHashMap<Span, Option<usize>>, seen: &mut FxHashSet<FileId>) -> bool {
+    let mut prev = (Span::detached(), None);
+    !text.glyphs.is_empty() && text.glyphs.iter().all(|g| resolve_span_with(index, spans, seen, g.span.0, &mut prev).is_some_and(|lit| index.span_block[lit] == block))
+}
+
+/// Indices of a frame's own text items (not those inside groups) that set element `block`'s text.
+pub(crate) fn block_text_indices(index: &SpanIndex<'_>, frame: &Frame, block: &str) -> Vec<usize> {
+    let Some(&block) = index.block_to_idx.get(block) else { return Vec::new() };
+    let mut spans = FxHashMap::default();
+    let mut seen = FxHashSet::default();
+    frame
+        .items()
+        .enumerate()
+        .filter(|(_, (_, item))| matches!(item, FrameItem::Text(text) if text_of_block(index, text, block, &mut spans, &mut seen)))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The text element and character offset under a point on a page (1-based page, points from the

@@ -7,6 +7,11 @@
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
 /** A document as the app reads it from its file. */
+/** The edited paragraph's page drawn before the full layout, or word that the full layout drew it the same. */
+export type FastPageEvent =
+  | { page: number; band: { top: number; height: number; svg: string }; carets: Array<[string, unknown[]]> }
+  | { page: number; hash: string }
+
 export interface EditorDocument {
   id: string
   createdAt: string
@@ -69,7 +74,12 @@ export interface DesktopApp {
     setImage(key: string, bytes: Uint8Array): Promise<void>
     setFigures(assets: { figures: Record<string, string>; removedFigures: string[] }): Promise<void>
     layout(document: string): Promise<string>
-    layoutDelta?(delta: DocumentDeltaRequest): Promise<string>
+    /**
+     * Lays the document out after an edit. When one paragraph changed and its lines kept their shape,
+     * `onFast` first gets the band of its page that changed (`{page, band, carets}`), then, once the full layout draws that page
+     * the same, `{page, hash}`.
+     */
+    layoutDelta?(delta: DocumentDeltaRequest, onFast?: (event: FastPageEvent) => void): Promise<string>
     pdf(document: string, documentPath?: string): Promise<ArrayBuffer>
     png(document: string, page: number, ppi: number, documentPath?: string): Promise<ArrayBuffer>
     pageCount(): Promise<number>

@@ -212,7 +212,7 @@ export function DocumentEditorCanvas({
   // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
   useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   // Typst draws the pages: every sheet is the page the PDF prints, and the editable content above it draws nothing a page shows.
-  const { urls: drawings, carets } = useTypstPages(editor, true);
+  const { drawings, carets } = useTypstPages(editor, true);
   const painted = drawings.some(Boolean);
   const pageCount = usePageLayout({
     editor,

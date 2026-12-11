@@ -191,3 +191,157 @@ fn title_block_fields_get_caret_stops() {
     // The second paragraph's offsets count from the start of the whole abstract.
     assert_eq!(abstract_lines.last().unwrap().stops[0].0, "First part.\n\n".len());
 }
+
+/// Types into every paragraph the fast path may take and checks each fast page against the page
+/// the full layout then gives, pixel for pixel, and its caret stops. Returns (fast, total) edits.
+fn check_fast_path(mut doc: Value) -> (usize, usize) {
+    let content = doc["content"].as_array().unwrap().clone();
+    let self_contained = |c: &Value| c.get("text").is_some() || matches!(c["type"].as_str(), Some("inline_equation" | "a"));
+    let targets: Vec<usize> = content.iter().enumerate().filter(|(_, n)| n["type"] == "p" && n.get("listStyleType").is_none() && n["children"].as_array().is_some_and(|k| k.iter().all(self_contained))).map(|(i, _)| i).collect();
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let (mut fast, mut total) = (0, 0);
+    for &at in &targets {
+        let id = doc["content"][at]["id"].as_str().unwrap().to_string();
+        for step in 0..6 {
+            let Some(k) = doc["content"][at]["children"].as_array().unwrap().iter().position(|c| c["text"].as_str().is_some_and(|t| t.len() > 1)) else { break };
+            let leaf = doc["content"][at]["children"][k]["text"].as_str().unwrap().to_string();
+            let mid = leaf.char_indices().nth(leaf.chars().count() / 2).map_or(leaf.len(), |(i, _)| i);
+            let next = match step {
+                0 => format!("{leaf}x"),
+                1 => format!("{}y{}", &leaf[..mid], &leaf[mid..]),
+                2 => format!("{} ", leaf),
+                3 => leaf[..leaf.len() - 1].to_string(),
+                4 => format!("Wide{leaf}"),
+                _ => format!("{leaf} and a few more words to push the line"),
+            };
+            doc["content"][at]["children"][k]["text"] = json!(next);
+            total += 1;
+            let before: Vec<Vec<u8>> = (0..session.last().unwrap().document.pages().len()).map(|p| inspect::png(session.last().unwrap(), p, 72.0).unwrap().0).collect();
+            let quick = session.fast_edit(&doc, &id);
+            let mut dirty = rustc_hash::FxHashSet::default();
+            dirty.insert(id.clone());
+            session.update_delta(&doc, Some(&dirty)).unwrap();
+            if let Some(quick) = quick {
+                fast += 1;
+                let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
+                let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+                if full != drawn {
+                    std::fs::write("/tmp/full.png", &full).unwrap();
+                    std::fs::write("/tmp/fast.png", &drawn).unwrap();
+                }
+                assert!(full == drawn, "fast page {} differs from the full layout after edit {step} of {id}", quick.page);
+                let mut composed = image::load_from_memory(&before[quick.page - 1]).unwrap().to_rgba8();
+                let band = image::load_from_memory(&inspect::page_png(&quick.band.page, 72.0).unwrap().0).unwrap().to_rgba8();
+                image::imageops::replace(&mut composed, &band, 0, quick.band.top as i64);
+                let fullimg = image::load_from_memory(&full).unwrap().to_rgba8();
+                let diffs: Vec<_> = fullimg.enumerate_pixels().filter(|(x, y, p)| composed.get_pixel(*x, *y).0.iter().zip(p.0).any(|(a, b)| a.abs_diff(b) > 2)).map(|(x, y, p)| (x, y, p.0, composed.get_pixel(x, y).0)).take(6).collect();
+                if !diffs.is_empty() { eprintln!("band {} +{} diffs {:?}", quick.band.top, quick.band.height, diffs); }
+                let differing = diffs.len();
+                assert!(differing == 0, "{differing} pixels differ with the band laid over the old page after edit {step} of {id}");
+                assert!(underleaf_typst::fast::same_drawing(&quick.drawn, &session.last().unwrap().document.pages()[quick.page - 1]), "fast page {} is not the same drawing after edit {step} of {id}", quick.page);
+                let carets = inspect::page_carets(session.last().unwrap(), quick.page);
+                let near = |a: &[(String, Vec<inspect::CaretLine>)], b: &[(String, Vec<inspect::CaretLine>)]| {
+                    let close = |x: f64, y: f64| (x - y).abs() < 1e-6;
+                    a.len() == b.len()
+                        && a.iter().zip(b).all(|((ia, la), (ib, lb))| {
+                            ia == ib
+                                && la.len() == lb.len()
+                                && la.iter().zip(lb).all(|(p, q)| {
+                                    p.page == q.page && close(p.top, q.top) && close(p.baseline, q.baseline) && close(p.bottom, q.bottom)
+                                        && p.stops.len() == q.stops.len()
+                                        && p.stops.iter().zip(&q.stops).all(|(s, t)| s.0 == t.0 && close(s.1, t.1))
+                                })
+                        })
+                };
+                if !near(&quick.carets, &carets) {
+                    let full: std::collections::BTreeMap<_, _> = carets.iter().cloned().collect();
+                    let fast: std::collections::BTreeMap<_, _> = quick.carets.iter().cloned().collect();
+                    let keys: std::collections::BTreeSet<_> = full.keys().chain(fast.keys()).collect();
+                    for key in keys {
+                        if full.get(key) != fast.get(key) {
+                            panic!("caret stops of {key} differ after edit {step} of {id}:\nfull {:?}\nfast {:?}", full.get(key), fast.get(key));
+                        }
+                    }
+                    panic!("caret order differs after edit {step} of {id}");
+                }
+            }
+        }
+    }
+    eprintln!("fast path took {fast} of {total} edits");
+    (fast, total)
+}
+
+#[test]
+fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
+    let sample: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    let (fast, total) = check_fast_path(sample);
+    assert!(total >= 24, "sample has plain paragraphs and one with inline math");
+    assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
+}
+
+#[test]
+fn the_fast_path_holds_for_marks_links_and_two_columns() {
+    let mut doc: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    doc["publishing"]["columns"] = json!(2);
+    doc["publishing"]["theme"] = json!("humanities");
+    let words = "Sparse patterns keep the memory small while the model still reads the whole context window";
+    let marked = |i: usize| -> Value {
+        json!({"id": format!("marked-{i}"), "type": "p", "children": [
+            {"text": format!("{words} {i}. ")},
+            {"text": "underlined", "underline": true}, {"text": " and "},
+            {"text": "highlighted", "highlight": true}, {"text": " with "},
+            {"text": "code", "code": true}, {"text": ", "},
+            {"text": "struck", "strikethrough": true}, {"text": ", x"},
+            {"text": "2", "superscript": true}, {"text": " and a "},
+            {"type": "a", "url": "https://example.org", "children": [{"text": "link"}]},
+            {"text": format!(" then {words}.")},
+        ]})
+    };
+    let content = doc["content"].as_array_mut().unwrap();
+    for i in 0..8 {
+        content.insert(2 + i * 3, marked(i));
+    }
+    let (fast, total) = check_fast_path(doc);
+    assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
+}
+
+/// Typing a sentence a character at a time, as the editor sends it: every fast page is the page the
+/// full layout then draws.
+#[test]
+fn typing_a_sentence_keeps_every_fast_page_true() {
+    let mut doc: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    let at = doc["content"].as_array().unwrap().iter().position(|n| n["children"][0]["text"] == "Our contributions:").unwrap();
+    let id = doc["content"][at]["id"].as_str().unwrap().to_string();
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let mut fast = 0;
+    for ch in " and more words typed fast, then a few more to wrap the line onto the next one".chars() {
+        let text = format!("{}{ch}", doc["content"][at]["children"][0]["text"].as_str().unwrap());
+        doc["content"][at]["children"][0]["text"] = json!(text);
+        let mut dirty = rustc_hash::FxHashSet::default();
+        dirty.insert(id.clone());
+        let before = inspect::png(session.last().unwrap(), 0, 72.0).unwrap().0;
+        let mut quick = None;
+        session.update_delta_fast(&doc, Some(&dirty), |page| quick = Some(page)).unwrap();
+        if let Some(quick) = quick {
+            fast += 1;
+            let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
+            let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+            if full != drawn {
+                std::fs::write("/tmp/full.png", &full).unwrap();
+                std::fs::write("/tmp/fast.png", &drawn).unwrap();
+            }
+            assert!(full == drawn, "fast page differs after typing {text:?}");
+            // The band laid over the page as it was is the new page.
+            let mut composed = image::load_from_memory(&before).unwrap().to_rgba8();
+            let band = image::load_from_memory(&inspect::page_png(&quick.band.page, 72.0).unwrap().0).unwrap().to_rgba8();
+            image::imageops::replace(&mut composed, &band, 0, quick.band.top as i64);
+            let full = image::load_from_memory(&full).unwrap().to_rgba8();
+            // Antialiasing may round a level apart where the band's placement sums differ by a hair.
+            let differing = full.pixels().zip(composed.pixels()).filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 2)).count();
+            assert!(differing == 0, "{differing} pixels differ between the page and its old drawing with the band over it, typing {text:?}");
+        }
+    }
+    assert!(fast > 40, "the fast path took {fast} keystrokes");
+}
