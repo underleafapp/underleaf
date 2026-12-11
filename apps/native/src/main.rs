@@ -4,7 +4,9 @@
 //!
 //! `underleaf-native path/to/document.underleaf`
 
+mod caret;
 mod document;
+mod editing;
 mod glass;
 mod pages;
 mod viewer;
@@ -61,6 +63,17 @@ fn main() {
             KeyBinding::new("cmd-\\", viewer::ToggleSidebar, None),
             KeyBinding::new("ctrl-\\", viewer::ToggleSidebar, None),
             KeyBinding::new("cmd-q", viewer::Quit, None),
+            KeyBinding::new("backspace", viewer::Backspace, Some("Viewer")),
+            KeyBinding::new("delete", viewer::Delete, Some("Viewer")),
+            KeyBinding::new("left", viewer::Left, Some("Viewer")),
+            KeyBinding::new("right", viewer::Right, Some("Viewer")),
+            KeyBinding::new("up", viewer::Up, Some("Viewer")),
+            KeyBinding::new("down", viewer::Down, Some("Viewer")),
+            KeyBinding::new("cmd-z", viewer::Undo, Some("Viewer")),
+            KeyBinding::new("cmd-shift-z", viewer::Redo, Some("Viewer")),
+            KeyBinding::new("ctrl-z", viewer::Undo, Some("Viewer")),
+            KeyBinding::new("ctrl-y", viewer::Redo, Some("Viewer")),
+            KeyBinding::new("ctrl-shift-z", viewer::Redo, Some("Viewer")),
             KeyBinding::new("ctrl-q", viewer::Quit, None),
         ]);
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());

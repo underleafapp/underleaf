@@ -1,19 +1,26 @@
 //! The document window: Typst pages on a desk, scrolled with a virtual list so
 //! only the pages in view are drawn, a toolbar and a right sidebar.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, Focusable, ListAlignment, ListState, ObjectFit, Pixels, Render,
+    App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, ListAlignment,
+    ListState, MouseButton, MouseDownEvent, ObjectFit, Pixels, Render, UTF16Selection, canvas,
     ScrollEvent, SharedString, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
+use crate::caret::Editor;
 use crate::document::Document;
+use crate::editing;
 use crate::pages::{Density, PageImages, Slot, rasterize};
 
-actions!(underleaf, [ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit]);
+actions!(underleaf, [ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, Undo, Redo]);
 
 /// Points to logical pixels at 100 percent: 96 pixels per inch over 72 points per inch.
 const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -60,6 +67,9 @@ pub struct Viewer {
     opened_ms: f64,
     /// The system glass under the sidebar (macOS 26 and later).
     glass: Option<gpui::NativeView>,
+    editor: Editor,
+    /// Where each visible page was drawn in the window this frame, for clicks and the IME.
+    page_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
 }
 
 impl Viewer {
@@ -88,6 +98,8 @@ impl Viewer {
             focus: cx.focus_handle(),
             opened_ms: started.elapsed().as_secs_f64() * 1e3,
             glass: crate::glass::sidebar_glass(window, cx),
+            editor: Editor::default(),
+            page_bounds: Rc::default(),
         }
     }
 
@@ -108,24 +120,25 @@ impl Viewer {
 
     /// The page's image at the window's density, rendered in the background on first sight.
     fn page_image(&mut self, index: usize, density: Density, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
-        match self.images.get(index, density) {
+        let document = self.document.as_ref()?;
+        let hash = *document.hashes.get(index)?;
+        match self.images.get(hash, density) {
             Some(Slot::Ready(image)) => return Some(image.clone()),
-            Some(Slot::Pending) => return self.images.nearest(index),
+            Some(Slot::Pending) => return self.images.nearest(hash),
             None => {}
         }
-        let page = self.document.as_ref()?.pages.get(index)?.clone();
-        let generation = self.images.generation();
-        self.images.start(index, density);
+        let page = document.pages.get(index)?.clone();
+        self.images.start(hash, density);
         let task = cx.background_executor().spawn(async move { rasterize(&page, density) });
         cx.spawn(async move |this, cx| {
             let image = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.images.finish(generation, index, density, image);
+                this.images.finish(hash, density, image);
                 cx.notify();
             });
         })
         .detach();
-        self.images.nearest(index)
+        self.images.nearest(hash)
     }
 
     fn render_page(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -137,6 +150,14 @@ impl Viewer {
         let (width, height) = (page_size.x.to_pt() as f32 * scale, page_size.y.to_pt() as f32 * scale);
         let density = Density::new(scale * window.scale_factor());
         let image = self.page_image(index, density, cx);
+        let caret = self
+            .document
+            .as_ref()
+            .and_then(|d| self.editor.caret_line(d))
+            .filter(|line| line.page == index)
+            .map(|line| (line.top * scale, (line.bottom - line.top).max(4.0) * scale));
+        let bounds_store = self.page_bounds.clone();
+        let focus = self.focus.clone();
         div()
             .w_full()
             .flex()
@@ -150,9 +171,61 @@ impl Viewer {
                     .flex_shrink_0()
                     .bg(rgb(0xffffff))
                     .shadow_md()
-                    .when_some(image, |page, image| page.child(img(image).size_full().object_fit(ObjectFit::Fill))),
+                    .relative()
+                    .when_some(image, |page, image| page.child(img(image).size_full().object_fit(ObjectFit::Fill)))
+                    // Records where the page sits in the window this frame.
+                    .child(
+                        canvas(move |bounds, _, _| { bounds_store.borrow_mut().insert(index, bounds); }, |_, _, _, _| {})
+                            .absolute()
+                            .inset_0(),
+                    )
+                    // The caret's line, marked in the margin until glyph positions arrive.
+                    .when_some(caret, |page, (top, height)| {
+                        page.child(div().absolute().left(px(10.0 * scale)).top(px(top)).w(px(3.0)).h(px(height)).rounded_full().bg(rgb(0x2f6fec)))
+                    })
+                    .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        window.focus(&focus, cx);
+                        this.click(index, event, cx);
+                    })),
             )
             .into_any_element()
+    }
+
+    fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let Some(bounds) = self.page_bounds.borrow().get(&page).copied() else { return };
+        let Some(document) = &self.document else { return };
+        let scale = PX_PER_PT * self.zoom();
+        let y = (event.position.y - bounds.top()).as_f32() / scale;
+        self.editor.place(document, page, y);
+        cx.notify();
+    }
+
+    /// After an edit: drop images of pages that changed and re-measure if the page count did.
+    fn edited(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        self.images.retain(&document.hashes);
+        if self.list.item_count() != document.pages.len() {
+            self.list.reset(document.pages.len());
+        }
+        cx.notify();
+    }
+
+    fn edit(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Editor, &mut Document)) {
+        let Some(document) = self.document.as_mut() else { return };
+        change(&mut self.editor, document);
+        self.edited(cx);
+    }
+
+    /// The caret line's rectangle in the window, for the input method's candidate window.
+    fn caret_bounds(&self) -> Option<Bounds<Pixels>> {
+        let document = self.document.as_ref()?;
+        let line = self.editor.caret_line(document)?;
+        let page = self.page_bounds.borrow().get(&line.page).copied()?;
+        let scale = PX_PER_PT * self.zoom();
+        Some(Bounds::new(
+            point(page.left() + px(72.0 * scale), page.top() + px(line.top * scale)),
+            size(px(2.0), px((line.bottom - line.top) * scale)),
+        ))
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -195,7 +268,7 @@ impl Viewer {
         let info = self.document.as_ref().map(|d| {
             vec![
                 format!("{} pages", d.pages.len()),
-                format!("Laid out in {:.0} ms", d.layout_ms),
+                format!("Last layout {:.1} ms", d.layout_ms),
                 format!("Window ready in {:.0} ms", self.opened_ms),
                 d.path.display().to_string(),
             ]
@@ -214,6 +287,7 @@ impl Viewer {
             .border_color(rgba(0x0000_0014))
             .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
             .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
+            .child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Click a line to put the caret there and type."))
             .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
     }
 }
@@ -263,6 +337,14 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.set_zoom_step(this.zoom_step + 1, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx)))
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.set_zoom_step(5, cx)))
+            .on_action(cx.listener(|this, _: &Backspace, _, cx| this.edit(cx, |e, d| e.backspace(d))))
+            .on_action(cx.listener(|this, _: &Delete, _, cx| this.edit(cx, |e, d| e.delete(d))))
+            .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false))))
+            .on_action(cx.listener(|this, _: &Right, _, cx| this.edit(cx, |e, d| e.horizontal(d, true))))
+            .on_action(cx.listener(|this, _: &Up, _, cx| this.edit(cx, |e, d| e.vertical(d, false))))
+            .on_action(cx.listener(|this, _: &Down, _, cx| this.edit(cx, |e, d| e.vertical(d, true))))
+            .on_action(cx.listener(|this, _: &Undo, _, cx| this.edit(cx, |e, d| e.undo(d))))
+            .on_action(cx.listener(|this, _: &Redo, _, cx| this.edit(cx, |e, d| e.redo(d))))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
                 this.sidebar = !this.sidebar;
                 cx.notify();
@@ -271,7 +353,68 @@ impl Render for Viewer {
             .flex()
             .flex_col()
             .text_color(rgb(0x1f1f1f))
+            .child({
+                // Text input (typing and input methods) goes to the caret while the window has focus.
+                let entity = cx.entity();
+                let focus = self.focus.clone();
+                canvas(|_, _, _| {}, move |bounds, _, window, cx| {
+                    window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+                })
+                .absolute()
+                .size_0()
+            })
             .child(self.toolbar(cx))
             .child(div().flex_1().min_h_0().flex().flex_row().child(desk).when(self.sidebar, |row| row.child(self.sidebar())))
+    }
+}
+
+impl EntityInputHandler for Viewer {
+    fn text_for_range(&mut self, range: Range<usize>, adjusted: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
+        let caret = self.editor.caret.as_ref()?;
+        let text = editing::block_text(&self.document.as_ref()?.value, &caret.block)?;
+        let length = editing::utf16_len(&text);
+        let range = range.start.min(length)..range.end.min(length);
+        adjusted.replace(range.clone());
+        Some(text[editing::byte_offset(&text, range.start)..editing::byte_offset(&text, range.end)].to_string())
+    }
+
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+        let caret = self.editor.caret.as_ref()?;
+        Some(UTF16Selection { range: caret.offset..caret.offset, reversed: false })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.editor.caret.as_ref()?.marked.clone()
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(caret) = self.editor.caret.as_mut() {
+            caret.marked = None;
+        }
+        cx.notify();
+    }
+
+    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(caret) = self.editor.caret.clone() else { return };
+        let range = range.or(caret.marked.clone()).unwrap_or(caret.offset..caret.offset);
+        self.edit(cx, |editor, document| {
+            editor.replace(document, range, text, false);
+        });
+    }
+
+    fn replace_and_mark_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _selected: Option<Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(caret) = self.editor.caret.clone() else { return };
+        let range = range.or(caret.marked.clone()).unwrap_or(caret.offset..caret.offset);
+        self.edit(cx, |editor, document| {
+            editor.replace(document, range, text, true);
+        });
+    }
+
+    fn bounds_for_range(&mut self, _: Range<usize>, _: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+        self.caret_bounds()
+    }
+
+    fn character_index_for_point(&mut self, _: gpui::Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
     }
 }

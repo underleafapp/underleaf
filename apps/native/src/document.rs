@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use typst_layout::Page;
+use underleaf_typst::inspect::PageMap;
 use underleaf_typst::{Fonts, Session};
 
 /// A document file and its laid-out pages.
@@ -13,6 +14,10 @@ pub struct Document {
     pub value: Value,
     session: Session,
     pub pages: Vec<Page>,
+    /// Each page's content hash (`pages::page_hash`).
+    pub hashes: Vec<u128>,
+    /// Where each text block's lines sit on the pages (points), for the caret and clicks.
+    pub map: Option<PageMap>,
     /// Milliseconds the last layout took, for the status line.
     pub layout_ms: f64,
 }
@@ -31,15 +36,19 @@ impl Document {
         collect_images(&value, path.parent().unwrap_or(Path::new(".")), &mut session);
         let started = std::time::Instant::now();
         let pages = session.update(&value).map_err(anyhow::Error::msg)?.document.pages().to_vec();
-        Ok(Document { path: path.to_path_buf(), title, value, session, pages, layout_ms: started.elapsed().as_secs_f64() * 1e3 })
+        let hashes = pages.iter().map(crate::pages::page_hash).collect();
+        let layout_ms = started.elapsed().as_secs_f64() * 1e3;
+        let map = session.page_map();
+        Ok(Document { path: path.to_path_buf(), title, value, session, pages, hashes, map, layout_ms })
     }
 
     /// Lays the document out again after `value` changed (phase 2 calls this per keystroke).
-    #[allow(dead_code)]
     pub fn relayout(&mut self, dirty: Option<&rustc_hash::FxHashSet<String>>) -> anyhow::Result<()> {
         let started = std::time::Instant::now();
         self.pages = self.session.update_delta(&self.value, dirty).map_err(anyhow::Error::msg)?.document.pages().to_vec();
+        self.hashes = self.pages.iter().map(crate::pages::page_hash).collect();
         self.layout_ms = started.elapsed().as_secs_f64() * 1e3;
+        self.map = self.session.page_map();
         Ok(())
     }
 }

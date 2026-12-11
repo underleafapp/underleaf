@@ -31,46 +31,46 @@ pub enum Slot {
     Ready(Arc<RenderImage>),
 }
 
-/// Images by page index and density. A new layout clears it.
+/// Images by page content hash and density. A page that a new layout leaves
+/// unchanged keeps its hash, so typing re-rasterizes only the pages it moved.
 #[derive(Default)]
 pub struct PageImages {
-    images: HashMap<(usize, Density), Slot>,
-    generation: u64,
+    images: HashMap<(u128, Density), Slot>,
 }
 
 impl PageImages {
-    #[allow(dead_code)]
-    pub fn clear(&mut self) {
-        self.images.clear();
-        self.generation += 1;
+    pub fn get(&self, hash: u128, density: Density) -> Option<&Slot> {
+        self.images.get(&(hash, density))
     }
 
-    pub fn generation(&self) -> u64 {
-        self.generation
+    pub fn start(&mut self, hash: u128, density: Density) {
+        self.images.insert((hash, density), Slot::Pending);
     }
 
-    pub fn get(&self, page: usize, density: Density) -> Option<&Slot> {
-        self.images.get(&(page, density))
-    }
-
-    pub fn start(&mut self, page: usize, density: Density) {
-        self.images.insert((page, density), Slot::Pending);
-    }
-
-    /// Stores a finished image unless the document was laid out again meanwhile.
-    pub fn finish(&mut self, generation: u64, page: usize, density: Density, image: Arc<RenderImage>) {
-        if generation == self.generation {
-            self.images.insert((page, density), Slot::Ready(image));
+    pub fn finish(&mut self, hash: u128, density: Density, image: Arc<RenderImage>) {
+        if self.images.contains_key(&(hash, density)) {
+            self.images.insert((hash, density), Slot::Ready(image));
         }
     }
 
-    /// The best image already made for a page at any density, shown while the exact one renders.
-    pub fn nearest(&self, page: usize) -> Option<Arc<RenderImage>> {
-        self.images.iter().find_map(|((p, _), slot)| match slot {
-            Slot::Ready(image) if *p == page => Some(image.clone()),
+    /// Drops images of pages no longer in the document.
+    pub fn retain(&mut self, hashes: &[u128]) {
+        let live: std::collections::HashSet<u128> = hashes.iter().copied().collect();
+        self.images.retain(|(hash, _), _| live.contains(hash));
+    }
+
+    /// An image already made for this page at another density, shown while the exact one renders.
+    pub fn nearest(&self, hash: u128) -> Option<Arc<RenderImage>> {
+        self.images.iter().find_map(|((h, _), slot)| match slot {
+            Slot::Ready(image) if *h == hash => Some(image.clone()),
             _ => None,
         })
     }
+}
+
+/// A page's identity for the image cache.
+pub fn page_hash(page: &Page) -> u128 {
+    typst_utils::hash128(page)
 }
 
 /// Rasterizes one page. GPUI wants BGRA; tiny-skia gives premultiplied RGBA.
