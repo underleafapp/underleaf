@@ -5,6 +5,7 @@
 //! `underleaf-native path/to/document.underleaf`
 
 mod document;
+mod glass;
 mod pages;
 mod viewer;
 

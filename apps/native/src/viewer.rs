@@ -58,6 +58,8 @@ pub struct Viewer {
     list: ListState,
     focus: FocusHandle,
     opened_ms: f64,
+    /// The system glass under the sidebar (macOS 26 and later).
+    glass: Option<gpui::NativeView>,
 }
 
 impl Viewer {
@@ -85,6 +87,7 @@ impl Viewer {
             list: ListState::new(count, ListAlignment::Top, px(800.0)),
             focus: cx.focus_handle(),
             opened_ms: started.elapsed().as_secs_f64() * 1e3,
+            glass: crate::glass::sidebar_glass(window, cx),
         }
     }
 
@@ -197,8 +200,9 @@ impl Viewer {
                 d.path.display().to_string(),
             ]
         });
-        // Clear on purpose: the window's system material is the sidebar's background.
+        // Clear on purpose: the system material (glass, blur or Mica) is the sidebar's background.
         div()
+            .relative()
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_shrink_0()
@@ -208,6 +212,7 @@ impl Viewer {
             .p_4()
             .border_l_1()
             .border_color(rgba(0x0000_0014))
+            .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
             .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
             .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
     }
