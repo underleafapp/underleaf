@@ -179,6 +179,8 @@ fn is_text(node: &Value) -> bool {
     node.get("text").is_some_and(Value::is_string)
 }
 
+/// A table with this many columns is set in smaller type.
+const CROWDED_TABLE_COLUMNS: usize = 8;
 /// In a two-column document, a table with this many columns spans the page.
 const WIDE_TABLE_COLUMNS: usize = 6;
 
@@ -418,13 +420,17 @@ fn rewrite_matrices(s: &str, envs: &mut std::vec::IntoIter<&str>) -> String {
 /// Typst never breaks inside a word, so a very long unbroken one (a hash, a path, a pasted blob) runs off the
 /// page. Adds a zero-width space every 16 characters of any word longer than 24 (URLs are left whole).
 pub(crate) fn break_long_words(s: &str) -> String {
-    if s.chars().count() <= 24 {
+    break_words_over(s, 24)
+}
+
+fn break_words_over(s: &str, longest: usize) -> String {
+    if s.chars().count() <= longest {
         return s.to_string();
     }
     let mut out = String::with_capacity(s.len() + 8);
     for token in s.split_inclusive(char::is_whitespace) {
         let word = token.trim_end();
-        if word.chars().count() > 24 && !word.contains("://") && !word.contains('\u{200b}') {
+        if word.chars().count() > longest && !word.contains("://") && !word.contains('\u{200b}') {
             for (i, c) in word.chars().enumerate() {
                 if i > 0 && i % 16 == 0 {
                     out.push('\u{200b}');
@@ -437,6 +443,52 @@ pub(crate) fn break_long_words(s: &str) -> String {
         }
     }
     out
+}
+
+/// How wide each column of a table with no stored widths is, as shares: at least its longest word,
+/// and more for a column of long text (by the root of its length, so it does not starve the others).
+fn column_weights(rows: &[&Value], columns: usize) -> Vec<f64> {
+    let mut word = vec![1.0_f64; columns];
+    let mut text = vec![1.0_f64; columns];
+    // Cells a row span covers from an earlier row, so later cells land in their own column.
+    let mut covered = vec![0_u64; columns];
+    for row in rows {
+        let mut at = 0;
+        for cell in children(row) {
+            while at < columns && covered[at] > 0 {
+                covered[at] -= 1;
+                at += 1;
+            }
+            if at >= columns {
+                break;
+            }
+            let span = |k: &str| cell.get(k).and_then(Value::as_u64).unwrap_or(1).max(1);
+            let across = span("colSpan") as usize;
+            if across == 1 {
+                let content = cell_measure_text(cell);
+                word[at] = word[at].max(content.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0).min(20) as f64);
+                text[at] = text[at].max(content.chars().count() as f64);
+            }
+            for column in covered.iter_mut().skip(at).take(across) {
+                *column = span("rowSpan") - 1;
+            }
+            at += across;
+        }
+    }
+    word.iter().zip(&text).map(|(w, t)| (w + 2.0).max((3.0 * t.sqrt()).min(36.0))).collect()
+}
+
+/// A cell's words for sizing its column; a formula counts as one word of about half its source.
+fn cell_measure_text(node: &Value) -> String {
+    if let Some(tex) = node.get("texExpression").and_then(Value::as_str) {
+        return "x".repeat((tex.chars().count() / 2).clamp(1, 12));
+    }
+    if let Some(t) = node.get("text").and_then(Value::as_str) {
+        return t.to_string();
+    }
+    // Paragraphs and list items in one cell are separate words; runs of text in one of them are not.
+    let blocks = children(node).iter().any(|k| !is_inline(k) && k.get("text").is_none());
+    children(node).iter().map(cell_measure_text).collect::<Vec<_>>().join(if blocks { " " } else { "" })
 }
 
 /// Whether a display equation typesets. One that falls back to its LaTeX source is neither numbered nor a
@@ -981,7 +1033,8 @@ impl<'a> Converter<'a> {
                     color(self.theme.surface.rule),
                     self.theme.radius,
                     lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default(),
-                    lit(&code.join("\n")),
+                    // Code wraps at spaces; only a token too long for most of a line may break inside.
+                    lit(&break_words_over(&code.join("\n"), 48)),
                     self.label(node)
                 )
                 .ok();
@@ -1110,8 +1163,11 @@ impl<'a> Converter<'a> {
         let cols = if sizes.len() == columns {
             format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", "))
         } else {
-            format!("({})", vec!["1fr"; columns].join(", "))
+            format!("({})", column_weights(&rows, columns).iter().map(|w| format!("{w:.1}fr")).collect::<Vec<_>>().join(", "))
         };
+        // Many columns leave little room each: smaller type keeps their words apart.
+        let crowded = columns >= CROWDED_TABLE_COLUMNS;
+        let inset = if crowded { "0.35em" } else { "0.55em" };
         let rule = color(self.theme.surface.rule);
         let ink = color(self.theme.surface.ink);
         let style = self.theme.tokens.table_style.as_str();
@@ -1143,8 +1199,11 @@ impl<'a> Converter<'a> {
         if spans {
             self.out.push_str("#place(auto, scope: \"parent\", float: true, block(width: 100%)[\n");
         }
+        if crowded {
+            self.out.push_str("#[#show table: set text(size: 0.8em, hyphenate: true)\n");
+        }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
-        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
+        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: {inset}, y: 0.4em), align: left").ok();
         for (ri, row) in rows.iter().enumerate() {
             if ri == 0 && header {
                 self.out.push_str(", table.header(");

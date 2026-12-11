@@ -562,7 +562,7 @@ mod tests {
         for (_, item) in frame.items() {
             match item {
                 typst::layout::FrameItem::Text(text) => {
-                    out.insert(text.font.info().family.clone());
+                    out.insert(text.font.info().family.to_string());
                 }
                 typst::layout::FrameItem::Group(group) => collect_families(&group.frame, out),
                 _ => {}
