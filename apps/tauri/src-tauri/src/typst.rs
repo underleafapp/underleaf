@@ -7,8 +7,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
-use serde_json::{Map, Value};
-use tauri::ipc::{InvokeBody, Request, Response};
+use serde_json::{json, Map, Value};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
 use underleaf_document::state::{node_id, Variable};
 use underleaf_render::{figures, media, Bytes};
@@ -100,9 +100,30 @@ impl WindowEngine {
         serde_json::to_string(&map).map_err(|e| e.to_string())
     }
 
-    fn layout_current_delta(&mut self, dirty_ids: Option<&FxHashSet<String>>) -> Result<String, String> {
+    /// Lays the document out again after an edit. When one paragraph changed and its lines keep
+    /// their shape, its page is drawn first and sent over `fast` (`{"page", "svg", "carets"}`), so
+    /// the editor shows the keystroke before the full layout is done; once it is, `{"page",
+    /// "hash"}` follows if the full layout draws that page the same, so the editor need not fetch it.
+    fn layout_current_delta(&mut self, dirty_ids: Option<&FxHashSet<String>>, fast: Option<&Channel<Value>>) -> Result<String, String> {
         self.sync_resources();
-        self.session.update_delta(&self.doc.value, dirty_ids)?;
+        let mut sent: Option<underleaf_typst::fast::FastPage> = None;
+        match fast {
+            Some(channel) => {
+                let rendered = self.session.update_delta_fast(&self.doc.value, dirty_ids, |page| {
+                    let _ = channel.send(json!({ "page": page.page, "svg": page.svg, "carets": page.carets }));
+                    sent = Some(page);
+                })?;
+                if let Some(page) = sent
+                    && let Some(full) = rendered.document.pages().get(page.page - 1)
+                    && underleaf_typst::fast::same_drawing(&page.drawn, full)
+                {
+                    let _ = channel.send(json!({ "page": page.page, "hash": underleaf_typst::inspect::page_hash(full) }));
+                }
+            }
+            None => {
+                self.session.update_delta(&self.doc.value, dirty_ids)?;
+            }
+        }
         let delta = self.session.page_map_delta().ok_or_else(|| "Missing rendered layout".to_string())?;
         serde_json::to_string(&delta).map_err(|e| e.to_string())
     }
@@ -232,6 +253,7 @@ pub async fn typst_layout_delta(
     engine: tauri::State<'_, Engine>,
     window: tauri::Window,
     delta: LayoutDeltaRequest,
+    fast: Channel<Value>,
 ) -> Result<String, String> {
     let slot = engine.window(window.label());
     tauri::async_runtime::spawn_blocking(move || {
@@ -298,7 +320,7 @@ pub async fn typst_layout_delta(
             state.rebuild_resource_block_ids();
         }
         let dirty_ref = if all_dirty_have_ids { Some(&dirty_ids) } else { None };
-        state.layout_current_delta(dirty_ref)
+        state.layout_current_delta(dirty_ref, Some(&fast))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -31,12 +31,14 @@ fn main() {
     let t = Instant::now(); s.update_delta(&doc, Some(&FxHashSet::default())).unwrap(); println!("no-change relayout {:?}", t.elapsed());
     // edit a paragraph near the middle, one char at a time
     let n = doc["content"].as_array().unwrap().len();
-    let frac: f64 = std::env::var("AT").ok().and_then(|s| s.parse().ok()).unwrap_or(0.5); let idx = ((n as f64 * frac) as usize..n).find(|&i| doc["content"][i]["type"] == "p").unwrap();
+    let frac: f64 = std::env::var("AT").ok().and_then(|s| s.parse().ok()).unwrap_or(0.5); let idx = ((n as f64 * frac) as usize..n).find(|&i| doc["content"][i]["type"] == "p" && doc["content"][i].get("listStyleType").is_none() && doc["content"][i]["children"].as_array().unwrap().iter().all(|c| c.get("text").is_some() || c["type"] == "inline_equation")).unwrap();
     let id = doc["content"][idx]["id"].as_str().unwrap().to_string();
+    let mut fasts = vec![]; let mut fast_hits = 0;
     let mut times = vec![]; let mut maps = vec![]; let mut pngs = vec![]; let mut carets = vec![];
     for k in 0..30 {
         first_text(&mut doc["content"][idx]).unwrap().push(if k % 6 == 5 { ' ' } else { 'x' });
         let mut dirty = FxHashSet::default(); dirty.insert(id.clone());
+        let t = Instant::now(); if s.fast_edit(&doc, &id).is_some() { fast_hits += 1 } fasts.push(t.elapsed().as_secs_f64() * 1e3);
         let t = Instant::now(); s.update_delta(&doc, Some(&dirty)).unwrap(); times.push(t.elapsed().as_secs_f64() * 1e3);
         let t = Instant::now(); let _ = s.page_map_delta(); maps.push(t.elapsed().as_secs_f64() * 1e3);
         let r = s.last().unwrap();
@@ -50,6 +52,7 @@ fn main() {
     typst_timing::disable();
     typst_timing::export_json(std::fs::File::create("/tmp/trace.json").unwrap(), |_| (String::new(), 0)).unwrap();
     let med = |v: &mut Vec<f64>| { v.sort_by(|a, b| a.partial_cmp(b).unwrap()); (v[v.len() / 2], v[v.len() * 9 / 10]) };
+    println!("fast page median/p90 ms {:?} (hits {fast_hits}/30)", med(&mut fasts));
     println!("keystroke layout median/p90 ms {:?}", med(&mut times));
     println!("page_map_delta median/p90 ms {:?}", med(&mut maps));
     println!("one page svg median/p90 ms {:?}", med(&mut pngs));

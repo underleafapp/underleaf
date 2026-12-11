@@ -192,20 +192,20 @@ fn title_block_fields_get_caret_stops() {
     assert_eq!(abstract_lines.last().unwrap().stops[0].0, "First part.\n\n".len());
 }
 
-#[test]
-fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
-    let sample: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
-    let mut doc = sample.clone();
+/// Types into every paragraph the fast path may take and checks each fast page against the page
+/// the full layout then gives, pixel for pixel, and its caret stops. Returns (fast, total) edits.
+fn check_fast_path(mut doc: Value) -> (usize, usize) {
     let content = doc["content"].as_array().unwrap().clone();
-    let targets: Vec<usize> = content.iter().enumerate().filter(|(_, n)| n["type"] == "p" && n.get("listStyleType").is_none() && n["children"].as_array().is_some_and(|k| k.iter().all(|c| c.get("text").is_some() && c.as_object().unwrap().keys().all(|k| matches!(k.as_str(), "text" | "bold" | "italic"))))).map(|(i, _)| i).collect();
-    assert!(targets.len() >= 3, "sample has plain paragraphs");
+    let self_contained = |c: &Value| c.get("text").is_some() || matches!(c["type"].as_str(), Some("inline_equation" | "a"));
+    let targets: Vec<usize> = content.iter().enumerate().filter(|(_, n)| n["type"] == "p" && n.get("listStyleType").is_none() && n["children"].as_array().is_some_and(|k| k.iter().all(self_contained))).map(|(i, _)| i).collect();
     let mut session = Session::new(fonts());
     session.update(&doc).unwrap();
     let (mut fast, mut total) = (0, 0);
     for &at in &targets {
         let id = doc["content"][at]["id"].as_str().unwrap().to_string();
         for step in 0..6 {
-            let leaf = doc["content"][at]["children"][0]["text"].as_str().unwrap().to_string();
+            let Some(k) = doc["content"][at]["children"].as_array().unwrap().iter().position(|c| c["text"].as_str().is_some_and(|t| t.len() > 1)) else { break };
+            let leaf = doc["content"][at]["children"][k]["text"].as_str().unwrap().to_string();
             let mid = leaf.char_indices().nth(leaf.chars().count() / 2).map_or(leaf.len(), |(i, _)| i);
             let next = match step {
                 0 => format!("{leaf}x"),
@@ -215,7 +215,7 @@ fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
                 4 => format!("Wide{leaf}"),
                 _ => format!("{leaf} and a few more words to push the line"),
             };
-            doc["content"][at]["children"][0]["text"] = json!(next);
+            doc["content"][at]["children"][k]["text"] = json!(next);
             total += 1;
             let quick = session.fast_edit(&doc, &id);
             let mut dirty = rustc_hash::FxHashSet::default();
@@ -225,11 +225,74 @@ fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
                 fast += 1;
                 let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
                 let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+                if full != drawn {
+                    std::fs::write("/tmp/full.png", &full).unwrap();
+                    std::fs::write("/tmp/fast.png", &drawn).unwrap();
+                }
                 assert!(full == drawn, "fast page {} differs from the full layout after edit {step} of {id}", quick.page);
+                assert!(underleaf_typst::fast::same_drawing(&quick.drawn, &session.last().unwrap().document.pages()[quick.page - 1]), "fast page {} is not the same drawing after edit {step} of {id}", quick.page);
                 let carets = inspect::page_carets(session.last().unwrap(), quick.page);
-                assert_eq!(quick.carets, carets, "caret stops after edit {step} of {id}");
+                let near = |a: &[(String, Vec<inspect::CaretLine>)], b: &[(String, Vec<inspect::CaretLine>)]| {
+                    let close = |x: f64, y: f64| (x - y).abs() < 1e-6;
+                    a.len() == b.len()
+                        && a.iter().zip(b).all(|((ia, la), (ib, lb))| {
+                            ia == ib
+                                && la.len() == lb.len()
+                                && la.iter().zip(lb).all(|(p, q)| {
+                                    p.page == q.page && close(p.top, q.top) && close(p.baseline, q.baseline) && close(p.bottom, q.bottom)
+                                        && p.stops.len() == q.stops.len()
+                                        && p.stops.iter().zip(&q.stops).all(|(s, t)| s.0 == t.0 && close(s.1, t.1))
+                                })
+                        })
+                };
+                if !near(&quick.carets, &carets) {
+                    let full: std::collections::BTreeMap<_, _> = carets.iter().cloned().collect();
+                    let fast: std::collections::BTreeMap<_, _> = quick.carets.iter().cloned().collect();
+                    let keys: std::collections::BTreeSet<_> = full.keys().chain(fast.keys()).collect();
+                    for key in keys {
+                        if full.get(key) != fast.get(key) {
+                            panic!("caret stops of {key} differ after edit {step} of {id}:\nfull {:?}\nfast {:?}", full.get(key), fast.get(key));
+                        }
+                    }
+                    panic!("caret order differs after edit {step} of {id}");
+                }
             }
         }
     }
+    eprintln!("fast path took {fast} of {total} edits");
+    (fast, total)
+}
+
+#[test]
+fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
+    let sample: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    let (fast, total) = check_fast_path(sample);
+    assert!(total >= 24, "sample has plain paragraphs and one with inline math");
+    assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
+}
+
+#[test]
+fn the_fast_path_holds_for_marks_links_and_two_columns() {
+    let mut doc: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    doc["publishing"]["columns"] = json!(2);
+    doc["publishing"]["theme"] = json!("humanities");
+    let words = "Sparse patterns keep the memory small while the model still reads the whole context window";
+    let marked = |i: usize| -> Value {
+        json!({"id": format!("marked-{i}"), "type": "p", "children": [
+            {"text": format!("{words} {i}. ")},
+            {"text": "underlined", "underline": true}, {"text": " and "},
+            {"text": "highlighted", "highlight": true}, {"text": " with "},
+            {"text": "code", "code": true}, {"text": ", "},
+            {"text": "struck", "strikethrough": true}, {"text": ", x"},
+            {"text": "2", "superscript": true}, {"text": " and a "},
+            {"type": "a", "url": "https://example.org", "children": [{"text": "link"}]},
+            {"text": format!(" then {words}.")},
+        ]})
+    };
+    let content = doc["content"].as_array_mut().unwrap();
+    for i in 0..8 {
+        content.insert(2 + i * 3, marked(i));
+    }
+    let (fast, total) = check_fast_path(doc);
     assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
 }

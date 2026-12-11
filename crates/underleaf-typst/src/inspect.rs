@@ -146,7 +146,12 @@ pub fn page_png(page: &typst_layout::Page, ppi: f64) -> Result<(Vec<u8>, u32, u3
 
 /// A hash of each laid-out page. Frames hash lazily, so this is cheap; a page whose hash is unchanged looks the same.
 pub fn page_hashes(rendered: &Rendered) -> Vec<String> {
-    rendered.document.pages().iter().map(|page| format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))).collect()
+    rendered.document.pages().iter().map(page_hash).collect()
+}
+
+/// One page's hash, as `page_hashes` gives it.
+pub fn page_hash(page: &typst_layout::Page) -> String {
+    format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))
 }
 
 /// One page (0-based) as SVG, exactly as the PDF draws it: the editor shows these pages.
@@ -1291,11 +1296,6 @@ fn caret_lines_of(mut glyphs: Vec<Glyph>) -> Vec<CaretLine> {
 
 /// Every line of a text element (a top-level block, or a paragraph in a table cell, callout or column)
 /// with a caret stop at each character, as Typst set them. Empty when the element has no text on the pages.
-pub(crate) fn caret_lines_with(index: &SpanIndex<'_>, rendered: &Rendered, block_id: &str) -> Vec<CaretLine> {
-    let Some(&block) = index.block_to_idx.get(block_id) else { return Vec::new() };
-    caret_lines_of(glyphs_of(rendered, index, Some(block), None))
-}
-
 pub fn caret_lines(rendered: &Rendered, block_id: &str) -> Vec<CaretLine> {
     let index = SpanIndex::build(rendered);
     let Some(&block) = index.block_to_idx.get(block_id) else { return Vec::new() };
@@ -1350,61 +1350,17 @@ fn text_of_block(index: &SpanIndex<'_>, text: &typst::text::TextItem, block: usi
     !text.glyphs.is_empty() && text.glyphs.iter().all(|g| resolve_span_with(index, spans, seen, g.span.0, &mut prev).is_some_and(|lit| index.span_block[lit] == block))
 }
 
-/// Removes the text items of element `block` from a frame, at any depth of plain groups. Returns
-/// how many were removed, or None when one sits in a transformed group (not plainly placed).
-pub(crate) fn strip_block_text(index: &SpanIndex<'_>, frame: &mut Frame, block: &str) -> Option<usize> {
-    let &block = index.block_to_idx.get(block)?;
+/// Indices of a frame's own text items (not those inside groups) that set element `block`'s text.
+pub(crate) fn block_text_indices(index: &SpanIndex<'_>, frame: &Frame, block: &str) -> Vec<usize> {
+    let Some(&block) = index.block_to_idx.get(block) else { return Vec::new() };
     let mut spans = FxHashMap::default();
     let mut seen = FxHashSet::default();
-    fn strip(index: &SpanIndex<'_>, frame: &mut Frame, block: usize, plain: bool, spans: &mut FxHashMap<Span, Option<usize>>, seen: &mut FxHashSet<FileId>, removed: &mut usize, bad: &mut bool) {
-        frame.retain(|item| match item {
-            FrameItem::Group(group) => {
-                let inner_plain = plain && is_pure_translation(group.transform);
-                strip(index, &mut group.frame, block, inner_plain, spans, seen, removed, bad);
-                true
-            }
-            FrameItem::Text(text) if text_of_block(index, text, block, spans, seen) => {
-                if !plain {
-                    *bad = true;
-                }
-                *removed += 1;
-                false
-            }
-            _ => true,
-        });
-    }
-    let (mut removed, mut bad) = (0, false);
-    strip(index, frame, block, true, &mut spans, &mut seen, &mut removed, &mut bad);
-    (!bad).then_some(removed)
-}
-
-/// The text items of element `block` in a frame, at their positions in the frame; None when one sits
-/// in a transformed group or the element has anything but text (a shape, an image, a box of math).
-pub(crate) fn block_text_items(index: &SpanIndex<'_>, frame: &Frame, block: &str) -> Option<Vec<(Point, FrameItem)>> {
-    let &block = index.block_to_idx.get(block)?;
-    let mut spans = FxHashMap::default();
-    let mut seen = FxHashSet::default();
-    let mut out = Vec::new();
-    fn collect(index: &SpanIndex<'_>, frame: &Frame, offset: Point, plain: bool, block: usize, spans: &mut FxHashMap<Span, Option<usize>>, seen: &mut FxHashSet<FileId>, out: &mut Vec<(Point, FrameItem)>) -> bool {
-        for (pos, item) in frame.items() {
-            match item {
-                FrameItem::Group(group) => {
-                    if !collect(index, &group.frame, offset + *pos, plain && is_pure_translation(group.transform), block, spans, seen, out) {
-                        return false;
-                    }
-                }
-                FrameItem::Text(text) if text_of_block(index, text, block, spans, seen) => {
-                    if !plain {
-                        return false;
-                    }
-                    out.push((offset + *pos, item.clone()));
-                }
-                _ => {}
-            }
-        }
-        true
-    }
-    collect(index, frame, Point::zero(), true, block, &mut spans, &mut seen, &mut out).then_some(out)
+    frame
+        .items()
+        .enumerate()
+        .filter(|(_, (_, item))| matches!(item, FrameItem::Text(text) if text_of_block(index, text, block, &mut spans, &mut seen)))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The text element and character offset under a point on a page (1-based page, points from the

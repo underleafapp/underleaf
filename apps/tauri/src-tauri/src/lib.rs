@@ -136,7 +136,8 @@ fn bridge_script(app_version: &str) -> String {
       setImage: (key, bytes) => invoke("typst_set_image", bytes, {{ headers: {{ key: encodeURIComponent(key) }} }}),
       setFigures: (assets) => invoke("typst_set_figures", {{ assets }}),
       layout: (document) => invoke("typst_layout", {{ document }}),
-      layoutDelta: (delta) => invoke("typst_layout_delta", {{ delta }}),
+      // `onFast` gets the edited paragraph's page before the full layout is done (see `typst_layout_delta`).
+      layoutDelta: (delta, onFast) => stream((fast) => invoke("typst_layout_delta", {{ delta, fast }}), onFast ?? (() => {{}})),
       pdf: (document, documentPath) => invoke("typst_pdf", {{ document, documentPath }}),
       png: (document, page, ppi, documentPath) => invoke("typst_png", {{ document, page, ppi, documentPath }}),
       pageCount: () => invoke("typst_page_count"),

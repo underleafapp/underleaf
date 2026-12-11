@@ -11,8 +11,8 @@ use rustc_hash::FxHashSet;
 use serde_json::Value;
 use typst::diag::FileResult;
 use typst::foundations::{Bytes, Datetime, Duration, Label};
-use typst::introspection::Tag;
-use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::introspection::Introspector;
+use typst::layout::{Abs, Frame, FrameItem, Point};
 use typst_layout::PagedDocument;
 use typst::syntax::{FileId, Source};
 use typst::text::{Font, FontBook};
@@ -65,44 +65,171 @@ impl World for Alone<'_> {
     }
 }
 
-/// Plain text with bold and italic only: no inline element, no mark drawn as a shape.
+/// Elements whose drawing depends on nothing outside themselves.
+const SELF_CONTAINED_INLINES: [&str; 2] = ["inline_equation", "a"];
+
+/// A paragraph whose look depends on nothing but itself and the document's rules: text with any
+/// marks, inline math and links, but no citation, cross-reference, footnote or other element that
+/// reads the rest of the document.
 fn plain_paragraph(node: &Value) -> bool {
+    fn leaf(kid: &Value) -> bool {
+        kid.get("text").and_then(Value::as_str).is_some_and(|t| !t.contains('\n'))
+    }
+    fn inline(kid: &Value) -> bool {
+        leaf(kid)
+            || kid.get("type").and_then(Value::as_str).is_some_and(|t| SELF_CONTAINED_INLINES.contains(&t))
+                && kid.get("children").and_then(Value::as_array).is_some_and(|kids| kids.iter().all(leaf))
+    }
     node.get("type").and_then(Value::as_str) == Some("p")
         && node.get("fontSize").is_none()
         && node.get("listStyleType").is_none()
         && node.get("indent").is_none()
         && node.get("fontFamily").is_none()
+        // Lines that start where the column starts: the paragraph can be moved by its left edge.
+        && node.get("align").and_then(Value::as_str).is_none_or(|a| matches!(a, "left" | "start" | "justify"))
         && node.get("children").and_then(Value::as_array).is_some_and(|kids| {
-            !kids.is_empty()
-                && kids.iter().all(|kid| {
-                    kid.get("text").and_then(Value::as_str).is_some_and(|t| !t.is_empty() && !t.contains('\n'))
-                        && kid.as_object().is_some_and(|o| o.keys().all(|k| matches!(k.as_str(), "text" | "bold" | "italic")))
-                })
+            kids.iter().all(inline) && kids.iter().any(|kid| kid.get("text").and_then(Value::as_str).is_none_or(|t| !t.is_empty()))
         })
 }
 
-/// Where the element labelled `label` starts in a frame.
-fn label_at(frame: &Frame, label: Label) -> Option<Point> {
-    fn find(frame: &Frame, offset: Point, label: Label) -> Option<Point> {
-        for (pos, item) in frame.items() {
-            match item {
-                FrameItem::Tag(Tag::Start(content, _)) if content.label() == Some(label) => return Some(offset + *pos),
-                FrameItem::Group(group) if group.transform == Transform::identity() => {
-                    if let Some(found) = find(&group.frame, offset + *pos, label) {
-                        return Some(found);
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-    find(frame, Point::zero(), label)
+/// A paragraph's run in a page's own item list: from its first to its last text item, widened over
+/// the items beside them that sit on its lines (inline math, marks drawn as shapes, links, tags), up
+/// to any other element's text.
+struct Run {
+    /// The groups down to the frame that holds the run, and that frame's offset on the page.
+    path: Vec<usize>,
+    offset: Point,
+    start: usize,
+    end: usize,
+    /// The leftmost item's x, the run's top and bottom.
+    left: f64,
+    top: f64,
+    bottom: f64,
 }
 
-/// Each line's top, baseline and bottom, from the element's start.
-fn shape(lines: &[CaretLine], origin: Point) -> Vec<[f64; 3]> {
-    let y = origin.y.to_pt();
+/// An item's vertical extent on its frame: text sits on its baseline.
+fn extent(pos: Point, item: &FrameItem) -> (f64, f64) {
+    let y = pos.y.to_pt();
+    match item {
+        FrameItem::Group(group) => (y, y + group.frame.height().to_pt()),
+        FrameItem::Shape(shape, _) => {
+            let bbox = shape.geometry.bbox(shape.stroke.as_ref());
+            (y + bbox.min.y.to_pt(), y + bbox.max.y.to_pt())
+        }
+        FrameItem::Image(_, size, _) | FrameItem::Link(_, size) => (y, y + size.y.to_pt()),
+        _ => (y, y),
+    }
+}
+
+/// The frame (down untransformed groups) whose own items hold element `id`'s text.
+fn holder<'f>(index: &SpanIndex<'_>, frame: &'f Frame, id: &str, path: &mut Vec<usize>, offset: Point) -> Option<(&'f Frame, Point)> {
+    if !inspect::block_text_indices(index, frame, id).is_empty() {
+        return Some((frame, offset));
+    }
+    for (i, (pos, item)) in frame.items().enumerate() {
+        if let FrameItem::Group(group) = item
+            && group.transform.is_identity()
+        {
+            path.push(i);
+            if let Some(found) = holder(index, &group.frame, id, path, offset + *pos) {
+                return Some(found);
+            }
+            path.pop();
+        }
+    }
+    None
+}
+
+fn run(index: &SpanIndex<'_>, page: &Frame, id: &str, lines: &[CaretLine]) -> Option<Run> {
+    let mut path = Vec::new();
+    let (frame, offset) = holder(index, page, id, &mut path, Point::zero())?;
+    let ours = inspect::block_text_indices(index, frame, id);
+    let (&first, &last) = (ours.first()?, ours.last()?);
+    let items: Vec<&(Point, FrameItem)> = frame.items().collect();
+    let on_lines = |(pos, item): &(Point, FrameItem)| {
+        let (a, b) = extent(*pos + offset, item);
+        lines.iter().any(|l| a <= l.bottom + 0.01 && b >= l.top - 0.01)
+    };
+    // Between its first and last text, every item but a tag is the paragraph's.
+    if (first..=last).any(|i| matches!(items[i].1, FrameItem::Text(_)) && ours.binary_search(&i).is_err()) {
+        return None;
+    }
+    let (mut start, mut end) = (first, last);
+    let mut j = first;
+    while j > 0 {
+        j -= 1;
+        match &items[j].1 {
+            FrameItem::Tag(_) => {}
+            FrameItem::Text(_) => break,
+            _ if on_lines(items[j]) => start = j,
+            _ => break,
+        }
+    }
+    let mut j = last + 1;
+    while j < items.len() {
+        match &items[j].1 {
+            FrameItem::Tag(_) => {}
+            FrameItem::Text(_) => break,
+            _ if on_lines(items[j]) => end = j,
+            _ => break,
+        }
+        j += 1;
+    }
+    let drawn = || items[start..=end].iter().filter(|e| !matches!(e.1, FrameItem::Tag(_)));
+    let left = drawn().map(|e| (e.0 + offset).x.to_pt()).fold(f64::INFINITY, f64::min);
+    let top = drawn().map(|e| extent(e.0 + offset, &e.1).0).fold(f64::INFINITY, f64::min);
+    let bottom = drawn().map(|e| extent(e.0 + offset, &e.1).1).fold(f64::NEG_INFINITY, f64::max);
+    Some(Run { path, offset, start, end, left, top, bottom })
+}
+
+/// The items of a run that draw something (not its tags), at their positions on the page.
+fn drawn_items(page: &Frame, run: &Run) -> Vec<(Point, FrameItem)> {
+    let mut frame = page;
+    for &i in &run.path {
+        let Some((_, FrameItem::Group(group))) = frame.items().nth(i) else { return Vec::new() };
+        frame = &group.frame;
+    }
+    frame
+        .items()
+        .skip(run.start)
+        .take(run.end + 1 - run.start)
+        .filter(|e| !matches!(e.1, FrameItem::Tag(_)))
+        .map(|(pos, item)| (*pos + run.offset, item.clone()))
+        .collect()
+}
+
+/// Replaces the drawn items of a run (its tags stay) with `items`, given at their page positions.
+fn splice(frame: &mut Frame, run: &Run, path: &[usize], items: Vec<(Point, FrameItem)>) {
+    match path.split_first() {
+        None => {
+            let mut i = 0;
+            frame.retain(|item| {
+                let keep = i < run.start || i > run.end || matches!(item, FrameItem::Tag(_));
+                i += 1;
+                keep
+            });
+            for (k, (pos, item)) in items.into_iter().enumerate() {
+                frame.insert(run.start + k, pos - run.offset, item);
+            }
+        }
+        Some((&first, rest)) => {
+            let (mut i, mut items) = (0, Some(items));
+            frame.retain(|item| {
+                if i == first
+                    && let FrameItem::Group(group) = item
+                    && let Some(items) = items.take()
+                {
+                    splice(&mut group.frame, run, rest, items);
+                }
+                i += 1;
+                true
+            });
+        }
+    }
+}
+
+/// Each line's top, baseline and bottom, from the first baseline.
+fn shape(lines: &[CaretLine], y: f64) -> Vec<[f64; 3]> {
     lines.iter().map(|l| [l.top - y, l.baseline - y, l.bottom - y]).collect()
 }
 
@@ -114,38 +241,59 @@ impl Session {
     /// The page `id` is on, with the edit in `document` applied to it, when the edit leaves every
     /// line box of that paragraph where it was. None when the full layout is needed to know.
     pub fn fast_edit(&mut self, document: &Value, id: &str) -> Option<FastPage> {
+        let mut dirty = FxHashSet::default();
+        dirty.insert(id.to_string());
+        let chunked = convert::convert_chunked(document, &self.resources, &mut self.cache, Some(&dirty));
+        self.fast_page(document, id, &chunked)
+    }
+
+    /// `update_delta`, handing the edited paragraph's page to `on_fast` first when one paragraph
+    /// changed and the fast path can draw it: the editor shows it before the full layout is done.
+    pub fn update_delta_fast(&mut self, document: &Value, dirty_ids: Option<&FxHashSet<String>>, on_fast: impl FnOnce(FastPage)) -> Result<&Rendered, String> {
+        let chunked = convert::convert_chunked(document, &self.resources, &mut self.cache, dirty_ids);
+        if let Some(dirty) = dirty_ids
+            && dirty.len() == 1
+            && let Some(id) = dirty.iter().next()
+            && let Some(page) = self.fast_page(document, id, &chunked)
+        {
+            on_fast(page);
+        }
+        self.update_converted(chunked)
+    }
+
+    fn fast_page(&mut self, document: &Value, id: &str, chunked: &convert::ChunkedConverted) -> Option<FastPage> {
         let content = document.get("content").and_then(Value::as_array)?;
         let position = content.iter().position(|n| n.get("id").and_then(Value::as_str) == Some(id))?;
         if !plain_paragraph(&content[position]) {
             return None;
         }
-        let label = Label::new(typst_utils::PicoStr::intern(&convert::label_name(id)))?;
         let last = self.last.as_mut()?;
 
-        // The paragraph as it is on the page now, and the page without its text.
-        let (page, old_origin, old_shape, mut frame) = {
+        // The paragraph as it is on the page now: the page its label is on, and only that page.
+        let (page, old_lines, old_run) = {
+            let label = Label::new(typst_utils::PicoStr::intern(&convert::label_name(id)))?;
+            let introspector = last.document.introspector();
+            let location = introspector.query_label(label).ok()?.location()?;
+            let page = introspector.page(location)?.get();
             let index = SpanIndex::from_spans(last.spans(), last.world(), Some(last));
-            let lines = inspect::caret_lines_with(&index, last, id);
-            let page = lines.first()?.page;
-            if lines.iter().any(|l| l.page != page) {
+            let pages = last.document.pages();
+            let frame = &pages.get(page - 1)?.frame;
+            let lines = inspect::frame_carets(&index, frame, page).into_iter().find(|(block, _)| block == id)?.1;
+            let elsewhere = |n: usize| n >= 1 && n <= pages.len() && holder(&index, &pages[n - 1].frame, id, &mut Vec::new(), Point::zero()).is_some();
+            if elsewhere(page - 1) || elsewhere(page + 1) {
                 return None;
             }
-            let old = &last.document.pages()[page - 1];
-            let origin = label_at(&old.frame, label)?;
-            let mut frame = old.frame.clone();
-            if inspect::strip_block_text(&index, &mut frame, id)? == 0 {
-                return None;
-            }
-            (page, origin, shape(&lines, origin), frame)
+            let run = run(&index, frame, id, &lines)?;
+            (page, lines, run)
         };
 
         // The paragraph on its own, set by Typst under the document's rules at the column's width.
-        let mut dirty = FxHashSet::default();
-        dirty.insert(id.to_string());
-        let chunked = convert::convert_chunked(document, &self.resources, &mut self.cache, Some(&dirty));
         let chunk = chunked.chunks.iter().find(|c| c.text.iter().any(|t| t.block == id))?;
         last.world_mut().set_chunk(chunk.file_id, &chunk.source);
-        let previous_is_paragraph = position > 0 && content[position - 1].get("type").and_then(Value::as_str) == Some("p");
+        // A list item is stored as a paragraph but set as a list.
+        let previous_is_paragraph = position > 0
+            && content[position - 1].get("type").and_then(Value::as_str) == Some("p")
+            && content[position - 1].get("listStyleType").is_none();
         let preamble = &chunked.main_source[..chunked.preamble_len];
         // A paragraph after a paragraph may indent its first line: an empty hidden one goes first then.
         let lead = if previous_is_paragraph && preamble.contains("first-line-indent") { "#hide[x]\n\n" } else { "" };
@@ -159,17 +307,25 @@ impl Session {
 
         let spans: Vec<&TextSpan> = last.chunks.iter().filter(|c| c.file_id != chunk.file_id).flat_map(|c| c.text.iter()).chain(chunk.text.iter()).collect();
         let index = SpanIndex::from_spans(spans, last.world(), None);
-        let new_origin = label_at(&single.frame, label)?;
         let new_lines = inspect::frame_carets(&index, &single.frame, 1).into_iter().find(|(block, _)| block == id)?.1;
-        if !same_shape(&old_shape, &shape(&new_lines, new_origin)) {
+        let new_run = run(&index, &single.frame, id, &new_lines)?;
+        // Same lines and the same extent: nothing after the paragraph moves.
+        let (old_base, new_base) = (old_lines.first()?.baseline, new_lines.first()?.baseline);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        // Where each line starts, from the run's left edge (a first-line indent shows here).
+        let starts = |lines: &[CaretLine], left: f64| lines.iter().map(|l| l.stops.first().map_or(0.0, |s| s.1 - left)).collect::<Vec<_>>();
+        let (old_starts, new_starts) = (starts(&old_lines, old_run.left), starts(&new_lines, new_run.left));
+        if !same_shape(&shape(&old_lines, old_base), &shape(&new_lines, new_base))
+            || old_starts.iter().zip(&new_starts).any(|(a, b)| !near(*a, *b))
+            || !near(old_run.top - old_base, new_run.top - new_base)
+            || !near(old_run.bottom - old_base, new_run.bottom - new_base)
+        {
             return None;
         }
-        let items = inspect::block_text_items(&index, &single.frame, id)?;
-        let delta = old_origin - new_origin;
-        frame.push_multiple(items.into_iter().map(|(pos, item)| (pos + delta, item)));
-
+        let shift = Point::new(Abs::pt(old_run.left - new_run.left), Abs::pt(old_base - new_base));
+        let items = drawn_items(&single.frame, &new_run).into_iter().map(|(pos, item)| (pos + shift, item)).collect();
         let mut drawn = last.document.pages()[page - 1].clone();
-        drawn.frame = frame;
+        splice(&mut drawn.frame, &old_run, &old_run.path.clone(), items);
         let svg = typst_svg::svg(&drawn, &typst_svg::SvgOptions::default());
         let carets = inspect::frame_carets(&index, &drawn.frame, page);
         Some(FastPage { page, svg, carets, drawn })
@@ -181,4 +337,37 @@ impl Rendered {
     pub(crate) fn spans(&self) -> Vec<&TextSpan> {
         if self.chunks.is_empty() { self.text.iter().collect() } else { self.chunks.iter().flat_map(|c| c.text.iter()).collect() }
     }
+}
+
+/// Whether two pages draw the same: the same items in the same order, tags aside, at the same
+/// places to a millionth of a point (the fast page's places are sums taken in another order).
+pub fn same_drawing(a: &typst_layout::Page, b: &typst_layout::Page) -> bool {
+    fn close(a: Point, b: Point) -> bool {
+        (a.x - b.x).to_pt().abs() < 1e-6 && (a.y - b.y).to_pt().abs() < 1e-6
+    }
+    fn same(a: &Frame, b: &Frame) -> bool {
+        fn drawn(f: &Frame) -> Vec<&(Point, FrameItem)> {
+            f.items().filter(|e| !matches!(e.1, FrameItem::Tag(_))).collect()
+        }
+        let (xs, ys) = (drawn(a), drawn(b));
+        (a.size() - b.size()).to_point().hypot().to_pt() < 1e-6
+            && xs.len() == ys.len()
+            && xs.iter().zip(&ys).all(|((pa, ia), (pb, ib))| {
+                close(*pa, *pb)
+                    && match (ia, ib) {
+                        (FrameItem::Group(ga), FrameItem::Group(gb)) => ga.transform == gb.transform && ga.clip == gb.clip && same(&ga.frame, &gb.frame),
+                        (FrameItem::Text(ta), FrameItem::Text(tb)) => {
+                            ta.font == tb.font
+                                && ta.size == tb.size
+                                && ta.fill == tb.fill
+                                && ta.stroke == tb.stroke
+                                && ta.text == tb.text
+                                && ta.glyphs.len() == tb.glyphs.len()
+                                && ta.glyphs.iter().zip(&tb.glyphs).all(|(x, y)| x.id == y.id && x.x_advance == y.x_advance && x.x_offset == y.x_offset && x.y_advance == y.y_advance && x.y_offset == y.y_offset)
+                        }
+                        _ => typst_utils::hash128(ia) == typst_utils::hash128(ib),
+                    }
+            })
+    }
+    a.fill == b.fill && same(&a.frame, &b.frame)
 }

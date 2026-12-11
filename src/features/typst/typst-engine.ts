@@ -8,7 +8,7 @@ import { resolveImageFile } from "@/editor/export/media/media-fetch"
 import { useDocumentStore } from "@/editor/document/store"
 import { desktopPaths } from "@/features/desktop-editor/desktop-session"
 import { DeltaTracker } from "@/features/desktop-editor/document-delta"
-import { desktopApp } from "@/lib/desktop-app"
+import { desktopApp, type FastPageEvent } from "@/lib/desktop-app"
 import type { EngineAssets, EngineBlock, PageMap, PageMapDelta } from "./protocol"
 
 /**
@@ -37,6 +37,16 @@ export interface LayoutResult {
 }
 
 type LayoutListener = (result: LayoutResult) => void
+
+/** The edited paragraph's page, drawn before the full layout (`page` is 1-based). */
+export interface FastPage {
+  page: number
+  svg: string
+  carets: PageCarets
+}
+
+/** A fast page, then (`hash`) word that the full layout drew that page the same. */
+export type FastPageListener = (event: { kind: "page"; page: FastPage } | { kind: "same"; page: number; hash: string }) => void
 
 const MEDIA_TYPES = new Set(["img", "mermaid", "drawing"])
 const CHART_TYPES = new Set(["barchart", "plot", "terminal"])
@@ -163,6 +173,7 @@ export function applyPageMapResponse(prev: PageMap | undefined, payload: PageMap
 export class TypstEngine {
   private seq = 0
   private readonly listeners = new Set<LayoutListener>()
+  private readonly fastListeners = new Set<FastPageListener>()
   private failed: string | undefined
   /** What the engine holds. */
   private mediaNodes: unknown[] = []
@@ -252,7 +263,7 @@ export class TypstEngine {
     const { delta, changedNodes } = this.deltaTracker.compute(doc, { documentPath })
     await this.syncTransientImages(changedNodes)
     try {
-      return await this.queue(() => native.layoutDelta!(delta))
+      return await this.queue(() => native.layoutDelta!(delta, this.onFast))
     } catch (error) {
       if (!String(error).includes("RESET_REQUIRED")) {
         this.deltaTracker.invalidate()
@@ -290,6 +301,19 @@ export class TypstEngine {
     } finally {
       this.layoutRunning = false
     }
+  }
+
+  private readonly onFast = (event: FastPageEvent) => {
+    for (const listener of this.fastListeners) {
+      if ("hash" in event) listener({ kind: "same", page: event.page, hash: event.hash })
+      else listener({ kind: "page", page: { page: event.page, svg: event.svg, carets: event.carets as PageCarets } })
+    }
+  }
+
+  /** The edited paragraph's page as soon as it is drawn, ahead of the layout it belongs to. */
+  onFastPage(listener: FastPageListener): () => void {
+    this.fastListeners.add(listener)
+    return () => this.fastListeners.delete(listener)
   }
 
   onLayout(listener: LayoutListener): () => void {
