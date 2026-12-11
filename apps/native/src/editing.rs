@@ -134,6 +134,9 @@ pub fn split(document: &mut Value, id: &str, offset: usize, new_id: &str) -> boo
     block["children"] = Value::Array(left);
     let mut next = block.clone();
     next["id"] = Value::String(new_id.to_string());
+    // Inline elements cut in two (a link) would otherwise share an id with their first half.
+    let mut right = right;
+    right.iter_mut().for_each(fresh_ids);
     next["children"] = Value::Array(right);
     let heading = next.get("type").and_then(Value::as_str).is_some_and(|t| t.len() == 2 && t.starts_with('h'));
     if heading && offset >= length {
@@ -141,6 +144,16 @@ pub fn split(document: &mut Value, id: &str, offset: usize, new_id: &str) -> boo
     }
     content.insert(index + 1, next);
     true
+}
+
+/// Gives a node and everything under it new ids, where they have one.
+fn fresh_ids(node: &mut Value) {
+    if node.get("id").is_some_and(Value::is_string) {
+        node["id"] = Value::String(new_id());
+    }
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        children.iter_mut().for_each(fresh_ids);
+    }
 }
 
 /// Appends the second text block's content to the first and removes the second.

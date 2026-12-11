@@ -89,6 +89,7 @@ fn main() {
         // The platform's own modifier for the clipboard and select all.
         if cfg!(target_os = "macos") {
             cx.bind_keys([
+                KeyBinding::new("cmd-o", viewer::OpenFile, None),
                 KeyBinding::new("cmd-a", viewer::SelectAll, Some("Viewer")),
                 KeyBinding::new("cmd-c", viewer::Copy, Some("Viewer")),
                 KeyBinding::new("cmd-x", viewer::Cut, Some("Viewer")),
@@ -96,6 +97,7 @@ fn main() {
             ]);
         } else {
             cx.bind_keys([
+                KeyBinding::new("ctrl-o", viewer::OpenFile, None),
                 KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
                 KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
                 KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),

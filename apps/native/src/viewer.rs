@@ -25,7 +25,7 @@ actions!(
     [
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
-        Paste, Undo, Redo
+        Paste, Undo, Redo, OpenFile
     ]
 );
 
@@ -79,38 +79,172 @@ pub struct Viewer {
     page_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
     /// The left button went down on a page and is still held: moves extend the selection.
     dragging: bool,
+    /// The pending save, started 300 ms after the last edit.
+    save_timer: Option<gpui::Task<()>>,
+    saving: bool,
+    /// Shown in the toolbar: saved, saving, or why a save failed.
+    save_status: SharedString,
 }
 
 impl Viewer {
     fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let started = Instant::now();
-        log::info!("opening");
-        let (document, error) = match path {
-            Some(path) => match Document::open(&path) {
-                Ok(document) => (Some(document), None),
-                Err(e) => (None, Some(format!("{}: {e}", path.display()))),
-            },
-            None => (None, Some("Open a document: underleaf-native path/to/document.underleaf".into())),
-        };
-        if let Some(document) = &document {
-            window.set_window_title(&document.title);
-        }
-        let count = document.as_ref().map_or(0, |d| d.pages.len());
-        log::info!("opened {count} pages in {:?}", started.elapsed());
-        Viewer {
-            document,
-            error,
+        let mut viewer = Viewer {
+            document: None,
+            error: None,
             zoom_step: 5,
             sidebar: true,
             images: PageImages::default(),
-            list: ListState::new(count, ListAlignment::Top, px(800.0)),
+            list: ListState::new(0, ListAlignment::Top, px(800.0)),
             focus: cx.focus_handle(),
-            opened_ms: started.elapsed().as_secs_f64() * 1e3,
+            opened_ms: 0.0,
             glass: crate::glass::sidebar_glass(window, cx),
             editor: Editor::default(),
             page_bounds: Rc::default(),
             dragging: false,
+            save_timer: None,
+            saving: false,
+            save_status: SharedString::default(),
+        };
+        match path {
+            Some(path) => viewer.load(path, window),
+            None => viewer.error = Some("Open a document to start.".into()),
         }
+        viewer.watch(cx);
+        viewer
+    }
+
+    /// Opens a document in this window, saving the current one first.
+    fn load(&mut self, path: PathBuf, window: &mut Window) {
+        self.flush();
+        let started = Instant::now();
+        match Document::open(&path) {
+            Ok(document) => {
+                window.set_window_title(&document.title);
+                self.list = ListState::new(document.pages.len(), ListAlignment::Top, px(800.0));
+                self.document = Some(document);
+                self.error = None;
+                self.save_status = "Saved".into();
+            }
+            Err(e) => self.error = Some(format!("{}: {e}", path.display())),
+        }
+        self.editor = Editor::default();
+        self.images = PageImages::default();
+        self.opened_ms = started.elapsed().as_secs_f64() * 1e3;
+    }
+
+    fn open_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Open".into()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.load(path, window);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Saves 300 ms after the last edit, as the web editor did.
+    fn schedule_save(&mut self, cx: &mut Context<Self>) {
+        self.save_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+            let _ = this.update(cx, |this, cx| this.save_now(cx));
+        }));
+    }
+
+    fn save_now(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        if self.saving || !document.dirty() {
+            return;
+        }
+        let job = document.save_job();
+        self.saving = true;
+        self.save_status = "Saving…".into();
+        cx.notify();
+        let task = cx.background_executor().spawn(async move {
+            let result = job.run();
+            (job, result)
+        });
+        cx.spawn(async move |this, cx| {
+            let (job, result) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.saving = false;
+                let Some(document) = this.document.as_mut() else { return };
+                match result {
+                    Ok(saved) => {
+                        this.save_status = "Saved".into();
+                        if document.saved(&job, saved) {
+                            this.reloaded(cx);
+                        }
+                    }
+                    Err(e) => this.save_status = format!("Not saved: {e}").into(),
+                }
+                if this.document.as_ref().is_some_and(Document::dirty) {
+                    this.schedule_save(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Saves now, on this thread (before quitting or opening another file).
+    fn flush(&mut self) {
+        let Some(document) = self.document.as_mut() else { return };
+        if document.dirty() {
+            let job = document.save_job();
+            match job.run() {
+                Ok(saved) => {
+                    document.saved(&job, saved);
+                }
+                Err(e) => log::error!("save failed: {e:#}"),
+            }
+        }
+    }
+
+    /// Shows changes made to the file outside the app, checking every second while nothing is unsaved.
+    fn watch(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+                let Ok(Some((path, digest))) = this.update(cx, |this, _| {
+                    let document = this.document.as_ref().filter(|d| !this.saving && !d.dirty())?;
+                    Some((document.path.clone(), document.digest.clone()))
+                }) else {
+                    if this.upgrade().is_none() {
+                        return;
+                    }
+                    continue;
+                };
+                let changed = cx.background_executor().spawn(async move { crate::document::outside_change(&path, &digest).map(|c| (c, digest)) }).await;
+                let Some((opened, digest)) = changed else { continue };
+                let _ = this.update(cx, |this, cx| {
+                    let Some(document) = this.document.as_mut() else { return };
+                    // Skip it if the document was edited or saved while the file was read.
+                    if document.digest != digest || document.dirty() || this.saving {
+                        return;
+                    }
+                    document.reload(opened);
+                    this.reloaded(cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// After the document was replaced by a merge or an outside change.
+    fn reloaded(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        let gone = |id: &str| editing::block(&document.value, id).is_none();
+        if self.editor.caret.as_ref().is_some_and(|c| gone(&c.block)) {
+            self.editor.caret = None;
+        }
+        if self.editor.anchor.as_ref().is_some_and(|a| gone(&a.block)) {
+            self.editor.anchor = None;
+        }
+        self.editor.refresh(document);
+        self.edited(cx);
     }
 
     fn zoom(&self) -> f32 {
@@ -274,6 +408,10 @@ impl Viewer {
         let Some(document) = self.document.as_mut() else { return };
         change(&mut self.editor, document);
         self.editor.refresh(document);
+        if document.dirty() {
+            self.save_status = "Edited".into();
+            self.schedule_save(cx);
+        }
         self.edited(cx);
     }
 
@@ -315,6 +453,8 @@ impl Viewer {
             .pl(px(if cfg!(target_os = "macos") { 92.0 } else { 16.0 }))
             .pr_3()
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
+            .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(self.save_status.clone()))
+            .child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
             .child(button("−", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
             .child(div().w(px(48.0)).text_xs().text_center().text_color(rgb(0x6b6b6b)).child(zoom))
             .child(button("+", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
@@ -419,6 +559,11 @@ impl Render for Viewer {
                         e.replace(d, at..at, "\n", false);
                     }
                 })
+            }))
+            .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
+            .on_action(cx.listener(|this, _: &Quit, _, cx| {
+                this.flush();
+                cx.quit();
             }))
             .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(false, cx)))
             .on_action(cx.listener(|this, _: &Cut, _, cx| this.copy(true, cx)))

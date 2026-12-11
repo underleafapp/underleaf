@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16" }
+underleaf-editor = { path = "../../crates/underleaf-editor" }
 underleaf-typst = { path = "../../crates/underleaf-typst", features = ["embedded-fonts"] }
 typst-render = "0.15.1"
 typst-utils = "0.15.1"
