@@ -715,7 +715,7 @@ impl<'a> Converter<'a> {
                     "theorem" | "lemma" | "proposition" | "corollary" => "theorem",
                     other => other,
                 };
-                let name = if form == "number" { String::new() } else { format!("{}{}\u{{a0}}", theorem[..1].to_uppercase(), &theorem[1..]) };
+                let name = if form == "number" { String::new() } else { format!("{}{}\u{a0}", theorem[..1].to_uppercase(), &theorem[1..]) };
                 write!(self.out, "#context link(<{label}>, {} + str(counter({}).at(<{label}-n>).first()))", lit(&name), lit(&format!("underleaf-{counter}"))).ok();
             }
             Some(_) if form == "page" => {
