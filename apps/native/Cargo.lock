@@ -8161,6 +8161,7 @@ dependencies = [
  "underleaf-agents",
  "underleaf-document",
  "underleaf-editor",
+ "underleaf-markdown",
  "underleaf-typst",
 ]
 

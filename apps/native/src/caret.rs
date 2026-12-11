@@ -169,6 +169,64 @@ impl Editor {
         relayout(document, None);
     }
 
+    /// Text blocks the caret or the selection covers.
+    fn covered(&self, document: &Document) -> Vec<String> {
+        let mut ids: Vec<String> = self.segments(document).into_iter().map(|(id, _)| id).collect();
+        if ids.is_empty() {
+            ids.extend(self.caret.as_ref().map(|c| c.block.clone()));
+        }
+        ids.retain(|id| editing::is_text_block(&document.value, id));
+        ids
+    }
+
+    fn change_blocks(&mut self, document: &mut Document, change: impl Fn(&mut Value, &str) -> bool) {
+        let ids = self.covered(document);
+        if ids.is_empty() {
+            return;
+        }
+        self.begin(document, ids.len() > 1, false);
+        let changed: Vec<String> = ids.into_iter().filter(|id| change(&mut document.value, id)).collect();
+        if changed.is_empty() {
+            self.undo.pop();
+            return;
+        }
+        relayout(document, Some(changed.into_iter().collect()));
+    }
+
+    /// The caret block's list kind, when it is a list item.
+    pub fn list(&self, document: &Document) -> Option<String> {
+        editing::list_of(&document.value, &self.caret.as_ref()?.block)
+    }
+
+    /// Turns the covered blocks into a list of this kind, or back into paragraphs when they already are one.
+    pub fn toggle_list(&mut self, document: &mut Document, kind: &str) {
+        let off = self.list(document).as_deref() == Some(kind);
+        self.change_blocks(document, |value, id| editing::set_list(value, id, if off { None } else { Some(kind) }));
+    }
+
+    /// Tab and Shift+Tab on list items.
+    pub fn indent(&mut self, document: &mut Document, delta: i64) {
+        self.change_blocks(document, |value, id| editing::shift_indent(value, id, delta));
+    }
+
+    pub fn toggle_checked(&mut self, document: &mut Document) {
+        self.change_blocks(document, editing::toggle_checked);
+    }
+
+    /// Moves to the previous or next word edge.
+    pub fn word(&mut self, document: &Document, forward: bool, extend: bool) {
+        let Some(caret) = self.caret_pos() else { return };
+        let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
+        let length = editing::utf16_len(&text);
+        if (forward && caret.offset >= length) || (!forward && caret.offset == 0) {
+            self.horizontal(document, forward, extend);
+            return;
+        }
+        let offset = word_edge(&text, caret.offset, forward);
+        self.goal_x = None;
+        self.set_caret(Pos { block: caret.block, offset }, extend);
+    }
+
     /// The text style of the caret's block (p, h1, h2, h3, blockquote), when it has one.
     pub fn style(&self, document: &Document) -> Option<String> {
         editing::style_of(&document.value, &self.caret.as_ref()?.block)
@@ -440,6 +498,22 @@ impl Editor {
         }
         let marked = (mark && !text.is_empty()).then(|| start..end);
         self.caret = Some(Caret { block: block.clone(), offset: end, marked });
+        // Markdown shortcuts: "- ", "1. ", "# ", "> " at the start of a paragraph.
+        if text == " " && !mark && editing::is_text_block(&document.value, &block) && editing::list_of(&document.value, &block).is_none() {
+            let typed = editing::block_text(&document.value, &block).unwrap_or_default();
+            let prefix = &typed[..editing::byte_offset(&typed, end)];
+            if let Some((kind, list)) = editing::input_rule(prefix.trim_end())
+                && editing::style_of(&document.value, &block).as_deref() == Some("p")
+            {
+                editing::replace(&mut document.value, &block, 0..end, "");
+                editing::set_style(&mut document.value, &block, kind);
+                if list.is_some() {
+                    editing::set_list(&mut document.value, &block, list);
+                }
+                self.caret = Some(Caret { block: block.clone(), offset: 0, marked: None });
+                self.coalesce = false;
+            }
+        }
         dirty.insert(editing::top_level(&document.value, &block).unwrap_or(block));
         relayout(document, Some(dirty));
         true
@@ -531,7 +605,8 @@ impl Editor {
         Some(parts.join("\n"))
     }
 
-    /// Pastes plain text: each line after the first starts a new block, as Enter would.
+    /// Pastes text. Several lines are read as Underleaf Markdown (headings, lists, tables, math)
+    /// and land as blocks after the caret's paragraph, split at the caret; one line is typed in.
     pub fn paste(&mut self, document: &mut Document, text: &str) {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         if self.caret.is_none() || text.is_empty() {
@@ -539,6 +614,33 @@ impl Editor {
         }
         self.begin(document, true, false);
         let mut dirty = self.delete_selection_inner(document).unwrap_or_default();
+        if let Some(caret) = self.caret.clone()
+            && text.trim().contains('\n')
+            && editing::is_text_block(&document.value, &caret.block)
+        {
+            let blocks = editing::parse_markdown(&document.value, text.trim());
+            if !blocks.is_empty() {
+                let tail = editing::new_id();
+                editing::split(&mut document.value, &caret.block, caret.offset, &tail);
+                let ids = editing::insert_after(&mut document.value, &caret.block, blocks);
+                // Empty halves left by the split go.
+                let empty = |id: &str, value: &Value| editing::block_text(value, id).is_some_and(|t| t.is_empty());
+                let mut gone = Vec::new();
+                if empty(&tail, &document.value) {
+                    gone.push(tail.clone());
+                }
+                if empty(&caret.block, &document.value) {
+                    gone.push(caret.block.clone());
+                }
+                editing::remove(&mut document.value, &gone);
+                let last = ids.last().cloned().unwrap_or(caret.block.clone());
+                let offset = editing::utf16_len(&editing::block_text(&document.value, &last).unwrap_or_default());
+                self.caret = Some(Caret { block: last, offset, marked: None });
+                self.coalesce = false;
+                relayout(document, None);
+                return;
+            }
+        }
         for (index, line) in text.split('\n').enumerate() {
             let Some(caret) = self.caret.clone() else { break };
             if index > 0 {
@@ -711,6 +813,35 @@ fn next_boundary(text: &str, offset: usize) -> usize {
     all.into_iter().find(|&b| b > offset).unwrap_or(last)
 }
 
+/// The next word end (forward) or the previous word start, skipping spaces, as Option/Ctrl+arrows move.
+fn word_edge(text: &str, offset: usize, forward: bool) -> usize {
+    let chars: Vec<(usize, char)> = {
+        let mut units = 0;
+        text.chars().map(|c| { let at = units; units += c.len_utf16(); (at, c) }).collect()
+    };
+    let length = editing::utf16_len(text);
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '\'';
+    if forward {
+        let mut i = chars.iter().position(|(at, _)| *at >= offset).unwrap_or(chars.len());
+        while i < chars.len() && !word(chars[i].1) {
+            i += 1;
+        }
+        while i < chars.len() && word(chars[i].1) {
+            i += 1;
+        }
+        chars.get(i).map_or(length, |(at, _)| *at)
+    } else {
+        let mut i = chars.iter().rposition(|(at, _)| *at < offset).map_or(0, |i| i + 1);
+        while i > 0 && !word(chars[i - 1].1) {
+            i -= 1;
+        }
+        while i > 0 && word(chars[i - 1].1) {
+            i -= 1;
+        }
+        chars.get(i).map_or(length, |(at, _)| *at)
+    }
+}
+
 /// The UTF-16 range of the word, space run or punctuation run at an offset.
 fn word_at(text: &str, offset: usize) -> Range<usize> {
     let chars: Vec<(usize, char)> = {
@@ -755,6 +886,34 @@ mod tests {
         assert_eq!(word_at("hello big world", 0), 0..5);
         assert_eq!(word_at("a, b", 1), 0..1);
         assert_eq!(word_at("a, b", 2), 2..3);
+        assert_eq!(word_edge("hello big world", 0, true), 5);
+        assert_eq!(word_edge("hello big world", 5, true), 9);
+        assert_eq!(word_edge("hello big world", 9, false), 6);
+        assert_eq!(word_edge("hello big world", 6, false), 0);
+    }
+
+    #[test]
+    fn markdown_shortcuts_and_lists() {
+        let (mut document, original) = paper();
+        let block = long_paragraph(&document);
+        let mut editor = Editor::default();
+        editor.caret = Some(Caret { block: block.clone(), offset: 0, marked: None });
+        editor.replace(&mut document, 0..0, "-", false);
+        editor.replace(&mut document, 1..1, " ", false);
+        assert_eq!(editor.list(&document).as_deref(), Some("disc"));
+        assert_eq!(editing::block_text(&document.value, &block), editing::block_text(&original, &block), "the prefix is removed");
+        editor.indent(&mut document, 1);
+        assert_eq!(editing::block(&document.value, &block).unwrap()["indent"], 2);
+        editor.toggle_list(&mut document, "disc");
+        assert_eq!(editor.list(&document), None);
+
+        // Pasting Markdown lands as blocks.
+        let count = document.value["content"].as_array().unwrap().len();
+        editor.paste(&mut document, "## Pasted\n\n1. first\n2. second\n");
+        let content = document.value["content"].as_array().unwrap();
+        assert_eq!(content.len(), count + 3, "a heading and two items; the empty half of the split goes");
+        assert!(content.iter().any(|b| b["type"] == "h2"));
+        assert_eq!(editor.list(&document).as_deref(), Some("decimal"));
     }
 
     fn paper() -> (Document, Value) {
@@ -875,10 +1034,11 @@ mod tests {
         assert_eq!(document.value["content"].as_array().unwrap().len(), count);
         assert_eq!(editor.caret_pos(), Some(Pos { block: block.clone(), offset: 1 }));
 
-        // Pasting two lines makes one new block.
-        editor.paste(&mut document, "one\ntwo");
-        assert_eq!(document.value["content"].as_array().unwrap().len(), count + 1);
-        assert_eq!(editing::block_text(&document.value, &block).as_deref(), Some("Zone"));
+        // Pasting two paragraphs at the caret splits the block around them.
+        editor.paste(&mut document, "one\n\ntwo");
+        assert_eq!(document.value["content"].as_array().unwrap().len(), count + 3);
+        assert_eq!(editing::block_text(&document.value, &block).as_deref(), Some("Z"));
+        assert_eq!(editing::block_text(&document.value, &editor.caret.as_ref().unwrap().block).as_deref(), Some("two"));
 
         // Select all, then copy, covers more than one block.
         editor.select_all(&document);

@@ -138,6 +138,10 @@ pub fn split(document: &mut Value, id: &str, offset: usize, new_id: &str) -> boo
     let mut right = right;
     right.iter_mut().for_each(fresh_ids);
     next["children"] = Value::Array(right);
+    // A new list item starts unticked.
+    if next.get("checked").is_some() {
+        next["checked"] = Value::Bool(false);
+    }
     let heading = next.get("type").and_then(Value::as_str).is_some_and(|t| t.len() == 2 && t.starts_with('h'));
     if heading && offset >= length {
         next["type"] = Value::String("p".into());
@@ -292,6 +296,94 @@ pub fn set_style(document: &mut Value, id: &str, kind: &str) -> bool {
 /// The block's text style, when it is a text block.
 pub fn style_of(document: &Value, id: &str) -> Option<String> {
     is_text_block(document, id).then(|| block(document, id)?.get("type")?.as_str().map(str::to_string)).flatten()
+}
+
+/// The list kinds a paragraph can take (Plate's `listStyleType`).
+pub const LISTS: &[(&str, &str)] = &[("disc", "Bullets"), ("decimal", "Numbers"), ("todo", "Checklist")];
+
+pub fn list_of(document: &Value, id: &str) -> Option<String> {
+    block(document, id)?.get("listStyleType")?.as_str().map(str::to_string)
+}
+
+/// Makes a text block a list item of a kind, or (with `None`) a plain paragraph again.
+pub fn set_list(document: &mut Value, id: &str, kind: Option<&str>) -> bool {
+    if !is_text_block(document, id) {
+        return false;
+    }
+    let Some(object) = block_mut(document, id).and_then(Value::as_object_mut) else { return false };
+    match kind {
+        Some(kind) => {
+            object.insert("type".into(), Value::String("p".into()));
+            object.insert("listStyleType".into(), Value::String(kind.into()));
+            object.entry("indent").or_insert(Value::from(1));
+            if kind == "todo" {
+                object.entry("checked").or_insert(Value::Bool(false));
+            } else {
+                object.remove("checked");
+            }
+        }
+        None => {
+            for key in ["listStyleType", "indent", "listStart", "checked"] {
+                object.remove(key);
+            }
+        }
+    }
+    true
+}
+
+/// Moves a list item one level in or out (1 to 8). False when it isn't a list item.
+pub fn shift_indent(document: &mut Value, id: &str, delta: i64) -> bool {
+    let Some(node) = block_mut(document, id) else { return false };
+    if node.get("listStyleType").is_none() {
+        return false;
+    }
+    let level = node.get("indent").and_then(Value::as_i64).unwrap_or(1);
+    node["indent"] = Value::from((level + delta).clamp(1, 8));
+    true
+}
+
+pub fn toggle_checked(document: &mut Value, id: &str) -> bool {
+    let Some(node) = block_mut(document, id) else { return false };
+    if node.get("listStyleType").and_then(Value::as_str) != Some("todo") {
+        return false;
+    }
+    let checked = node.get("checked").and_then(Value::as_bool).unwrap_or(false);
+    node["checked"] = Value::Bool(!checked);
+    true
+}
+
+/// What typing a space after a short prefix at the start of a paragraph turns it into,
+/// as Markdown would: `-` or `*` bullets, `1.` numbers, `[]` a checklist, `#` to `###`
+/// headings, `>` a quote.
+pub fn input_rule(prefix: &str) -> Option<(&'static str, Option<&'static str>)> {
+    Some(match prefix {
+        "-" | "*" | "+" => ("p", Some("disc")),
+        "1." | "1)" => ("p", Some("decimal")),
+        "[]" | "[ ]" => ("p", Some("todo")),
+        "#" => ("h1", None),
+        "##" => ("h2", None),
+        "###" => ("h3", None),
+        ">" => ("blockquote", None),
+        _ => return None,
+    })
+}
+
+/// Underleaf Markdown read into blocks with fresh ids, for paste.
+pub fn parse_markdown(document: &Value, markdown: &str) -> Vec<Value> {
+    let existing: Vec<String> = underleaf_markdown::expand::collect_element_ids(document.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])).into_iter().collect();
+    let context = underleaf_markdown::parse::ParseContext { existing_ids: existing, regenerate_conflicts: true, known_bare_citations_only: true, ..Default::default() };
+    underleaf_markdown::parse::parse_underleaf_markdown(markdown, &context).content
+}
+
+/// Puts blocks into the document after a top-level block. Returns their ids.
+pub fn insert_after(document: &mut Value, after: &str, blocks: Vec<Value>) -> Vec<String> {
+    let Some(index) = top_index(document, after) else { return Vec::new() };
+    let ids = blocks.iter().filter_map(|b| b.get("id").and_then(Value::as_str).map(str::to_string)).collect();
+    let content = document["content"].as_array_mut().unwrap();
+    for (offset, block) in blocks.into_iter().enumerate() {
+        content.insert(index + 1 + offset, block);
+    }
+    ids
 }
 
 /// Removes top-level blocks.
@@ -534,6 +626,28 @@ mod tests {
         assert_eq!(d["content"][0], json!({"id": "l", "type": "h2", "children": [{"text": "x"}]}));
         assert_eq!(style_of(&d, "l").as_deref(), Some("h2"));
         assert!(!set_style(&mut d, "l", "table"));
+    }
+
+    #[test]
+    fn makes_lists_and_reads_markdown() {
+        let mut d = doc();
+        assert!(set_list(&mut d, "a", Some("todo")));
+        assert_eq!(list_of(&d, "a").as_deref(), Some("todo"));
+        assert!(toggle_checked(&mut d, "a"));
+        assert_eq!(d["content"][0]["checked"], true);
+        assert!(shift_indent(&mut d, "a", 1));
+        assert_eq!(d["content"][0]["indent"], 2);
+        assert!(split(&mut d, "a", 12, "n"));
+        assert_eq!(d["content"][1]["checked"], false, "a new item starts unticked");
+        assert!(set_list(&mut d, "a", None));
+        assert!(d["content"][0].get("indent").is_none());
+        assert_eq!(input_rule("##"), Some(("h2", None)));
+        let blocks = parse_markdown(&d, "# Title\n\n- one\n- two");
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0]["type"], "h1");
+        assert_eq!(blocks[1]["listStyleType"], "disc");
+        let ids = insert_after(&mut d, "a", blocks);
+        assert_eq!(d["content"][1]["id"].as_str(), Some(ids[0].as_str()));
     }
 
     #[test]

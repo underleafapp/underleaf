@@ -25,7 +25,8 @@ actions!(
     [
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
-        Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline
+        Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
+        SelectWordLeft, SelectWordRight
     ]
 );
 
@@ -485,6 +486,12 @@ impl Viewer {
         let marks = [("Bold", "bold"), ("Italic", "italic"), ("Underline", "underline")].map(|(label, mark)| {
             toggle(label, self.editor.mark_active(document, mark), cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, mark))))
         });
+        let list = self.editor.list(document);
+        let lists = editing::LISTS.iter().map(|(kind, label)| {
+            let kind = *kind;
+            toggle(label, list.as_deref() == Some(kind), cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_list(d, kind))))
+        });
+        let checked = self.editor.caret.as_ref().and_then(|c| editing::block(&document.value, &c.block)).and_then(|b| b.get("checked")).and_then(serde_json::Value::as_bool);
         Some(
             div()
                 .flex()
@@ -492,7 +499,19 @@ impl Viewer {
                 .gap_2()
                 .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Text"))
                 .when(style.is_some(), |tools| tools.child(div().flex().flex_wrap().gap_1().children(styles)))
-                .child(div().flex().flex_wrap().gap_1().children(marks)),
+                .child(div().flex().flex_wrap().gap_1().children(marks))
+                .when(style.is_some(), |tools| {
+                    tools.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .children(lists)
+                            .when_some(checked, |row, checked| {
+                                row.child(toggle("Done", checked, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.toggle_checked(d)))))
+                            }),
+                    )
+                }),
         )
     }
 
@@ -704,6 +723,12 @@ impl Render for Viewer {
                 })
             }))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
+            .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, d| e.indent(d, 1))))
+            .on_action(cx.listener(|this, _: &Outdent, _, cx| this.edit(cx, |e, d| e.indent(d, -1))))
+            .on_action(cx.listener(|this, _: &WordLeft, _, cx| this.edit(cx, |e, d| e.word(d, false, false))))
+            .on_action(cx.listener(|this, _: &WordRight, _, cx| this.edit(cx, |e, d| e.word(d, true, false))))
+            .on_action(cx.listener(|this, _: &SelectWordLeft, _, cx| this.edit(cx, |e, d| e.word(d, false, true))))
+            .on_action(cx.listener(|this, _: &SelectWordRight, _, cx| this.edit(cx, |e, d| e.word(d, true, true))))
             .on_action(cx.listener(|this, _: &ToggleBold, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "bold"))))
             .on_action(cx.listener(|this, _: &ToggleItalic, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "italic"))))
             .on_action(cx.listener(|this, _: &ToggleUnderline, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "underline"))))

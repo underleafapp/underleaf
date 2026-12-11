@@ -88,6 +88,8 @@ fn main() {
             KeyBinding::new("shift-end", viewer::SelectLineEnd, Some("Viewer")),
             KeyBinding::new("enter", viewer::Newline, Some("Viewer")),
             KeyBinding::new("shift-enter", viewer::SoftBreak, Some("Viewer")),
+            KeyBinding::new("tab", viewer::Indent, Some("Viewer")),
+            KeyBinding::new("shift-tab", viewer::Outdent, Some("Viewer")),
         ]);
         // The platform's own modifier for the clipboard and select all.
         if cfg!(target_os = "macos") {
@@ -107,6 +109,10 @@ fn main() {
                 KeyBinding::new("ctrl-b", viewer::ToggleBold, Some("Viewer")),
                 KeyBinding::new("ctrl-i", viewer::ToggleItalic, Some("Viewer")),
                 KeyBinding::new("ctrl-u", viewer::ToggleUnderline, Some("Viewer")),
+                KeyBinding::new("ctrl-left", viewer::WordLeft, Some("Viewer")),
+                KeyBinding::new("ctrl-right", viewer::WordRight, Some("Viewer")),
+                KeyBinding::new("ctrl-shift-left", viewer::SelectWordLeft, Some("Viewer")),
+                KeyBinding::new("ctrl-shift-right", viewer::SelectWordRight, Some("Viewer")),
                 KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
                 KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
                 KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),
@@ -115,6 +121,10 @@ fn main() {
         }
         if cfg!(target_os = "macos") {
             cx.bind_keys([
+                KeyBinding::new("alt-left", viewer::WordLeft, Some("Viewer")),
+                KeyBinding::new("alt-right", viewer::WordRight, Some("Viewer")),
+                KeyBinding::new("alt-shift-left", viewer::SelectWordLeft, Some("Viewer")),
+                KeyBinding::new("alt-shift-right", viewer::SelectWordRight, Some("Viewer")),
                 KeyBinding::new("cmd-left", viewer::LineStart, Some("Viewer")),
                 KeyBinding::new("cmd-right", viewer::LineEnd, Some("Viewer")),
                 KeyBinding::new("cmd-shift-left", viewer::SelectLineStart, Some("Viewer")),
