@@ -465,7 +465,7 @@ impl Viewer {
     }
 
     /// Text tools for the caret: its block's style and the marks.
-    fn text_tools(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+    fn text_tools(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let document = self.document.as_ref()?;
         self.editor.caret.as_ref()?;
         let style = self.editor.style(document);
@@ -487,8 +487,60 @@ impl Viewer {
         )
     }
 
+    /// Whole-document look and layout, as the web panel's Document tab.
+    fn document_settings(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        use crate::settings as s;
+        let publishing = self.document.as_ref()?.value.get("publishing").cloned().unwrap_or_default();
+        let face = s::typeface(&publishing);
+        let faces = s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| {
+            toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))
+        }).collect::<Vec<_>>();
+        let size = s::font_size(&publishing);
+        let size_row = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(toggle("−", false, publish(cx, move |p| s::set(p, "fontSize", s::number((size - 0.5).max(8.0))))).id("size-down"))
+            .child(div().w(px(44.0)).text_xs().text_center().child(format!("{size} pt")))
+            .child(toggle("+", false, publish(cx, move |p| s::set(p, "fontSize", s::number((size + 0.5).min(16.0))))).id("size-up"));
+        let spacing = s::line_spacing(&publishing);
+        let spacings = s::LINE_SPACINGS.iter().enumerate().map(|(i, (label, value))| {
+            let value = *value;
+            toggle(label, (spacing - value).abs() < 0.01, publish(cx, move |p| s::set(p, "lineSpacing", serde_json::json!(value)))).id(("spacing", i))
+        }).collect::<Vec<_>>();
+        let paper = s::text(&publishing, "paperSize", "a4");
+        let papers = s::PAPERS.iter().enumerate().map(|(i, (label, value))| {
+            let value = *value;
+            toggle(label, paper == value, publish(cx, move |p| s::set(p, "paperSize", serde_json::json!(value)))).id(("paper", i))
+        }).collect::<Vec<_>>();
+        let margin = s::text(&publishing, "margin", "normal");
+        let margins = s::MARGINS.iter().enumerate().map(|(i, (label, value))| {
+            let value = *value;
+            toggle(label, margin == value, publish(cx, move |p| s::set(p, "margin", serde_json::json!(value)))).id(("margin", i))
+        }).collect::<Vec<_>>();
+        let columns = s::columns(&publishing);
+        let column_pills = s::COLUMNS.iter().enumerate().map(|(i, (label, value))| {
+            let value = *value;
+            toggle(label, columns == value, publish(cx, move |p| s::set(p, "columns", serde_json::json!(value)))).id(("columns", i))
+        }).collect::<Vec<_>>();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
+                .child(setting("Typeface", pills(faces)))
+                .child(setting("Size", size_row))
+                .child(setting("Line spacing", pills(spacings)))
+                .child(setting("Paper", pills(papers)))
+                .child(setting("Margins", pills(margins)))
+                .child(setting("Columns", pills(column_pills))),
+        )
+    }
+
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let text_tools = self.text_tools(cx);
+        let settings = self.document_settings(cx);
         let info = self.document.as_ref().map(|d| {
             vec![
                 format!("{} pages", d.pages.len()),
@@ -503,21 +555,28 @@ impl Viewer {
             .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_4()
             .border_l_1()
             .border_color(rgba(0x0000_0014))
             .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
-            .children(text_tools)
-            .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
-            .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
+            .child(
+                div()
+                    .id("sidebar")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .children(text_tools)
+                    .children(settings)
+                    .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
+                    .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line))),
+            )
     }
 }
 
 /// A pill that shows whether it is on.
-fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {
+fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
     div()
         .id(label)
         .h(px(26.0))
@@ -531,6 +590,22 @@ fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent
         .active(|style| style.bg(rgba(0x0000_001f)))
         .on_click(on_click)
         .child(label)
+}
+
+type Publishing = serde_json::Map<String, serde_json::Value>;
+
+/// A click that changes the document's publishing settings.
+fn publish(cx: &mut Context<Viewer>, change: impl Fn(&Publishing) -> Publishing + 'static) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
+    cx.listener(move |this, _: &gpui::ClickEvent, _, cx| this.edit(cx, |e, d| e.set_publishing(d, |p| change(p))))
+}
+
+/// A labelled row of settings.
+fn setting(label: &'static str, control: impl IntoElement) -> impl IntoElement {
+    div().flex().flex_col().gap_1().child(div().text_xs().text_color(rgb(0x5c5c5c)).child(label)).child(control)
+}
+
+fn pills(items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
+    div().flex().flex_wrap().gap_1().children(items)
 }
 
 fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {

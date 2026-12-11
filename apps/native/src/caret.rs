@@ -35,6 +35,8 @@ enum Saved {
     Block { id: String, value: Value },
     /// The whole content, for edits that add, remove or join blocks.
     Content(Value),
+    /// The publishing settings, for a change to the document's look or layout.
+    Publishing(Value),
 }
 
 struct Step {
@@ -149,6 +151,22 @@ impl Editor {
         }
         self.pending = pending;
         relayout(document, Some(dirty));
+    }
+
+    /// Changes the document's publishing settings (look and layout) as one undo step.
+    pub fn set_publishing(&mut self, document: &mut Document, change: impl FnOnce(&serde_json::Map<String, Value>) -> serde_json::Map<String, Value>) {
+        let before = document.value.get("publishing").cloned().unwrap_or_else(|| Value::Object(Default::default()));
+        let next = Value::Object(change(before.as_object().unwrap_or(&Default::default())));
+        if next == before {
+            return;
+        }
+        self.pending.clear();
+        let caret = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
+        self.undo.push(Step { saved: Saved::Publishing(before), caret });
+        self.redo.clear();
+        self.coalesce = false;
+        document.value["publishing"] = next;
+        relayout(document, None);
     }
 
     /// The text style of the caret's block (p, h1, h2, h3, blockquote), when it has one.
@@ -560,6 +578,10 @@ impl Editor {
                 let current = std::mem::replace(&mut document.value["content"], before);
                 (Saved::Content(current), None)
             }
+            Saved::Publishing(before) => {
+                let current = std::mem::replace(&mut document.value["publishing"], before);
+                (Saved::Publishing(current), None)
+            }
             Saved::Block { id, value } => {
                 let Some(slot) = editing::block_mut(&mut document.value, &id) else { return };
                 let current = std::mem::replace(slot, value);
@@ -568,7 +590,11 @@ impl Editor {
         };
         let back = Step { saved: back, caret: caret_now };
         if undo { self.redo.push(back) } else { self.undo.push(back) }
-        self.set_caret(step.caret, false);
+        if step.caret.block.is_empty() {
+            self.caret = None;
+        } else {
+            self.set_caret(step.caret, false);
+        }
         self.goal_x = None;
         relayout(document, dirty);
     }

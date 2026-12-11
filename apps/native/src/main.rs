@@ -9,6 +9,7 @@ mod document;
 mod editing;
 mod glass;
 mod pages;
+mod settings;
 mod viewer;
 
 use std::path::PathBuf;

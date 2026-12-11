@@ -6632,6 +6632,7 @@ dependencies = [
  "typst-layout",
  "typst-render",
  "typst-utils",
+ "underleaf-document",
  "underleaf-editor",
  "underleaf-typst",
 ]
