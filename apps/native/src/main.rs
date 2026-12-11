@@ -10,6 +10,7 @@ mod caret;
 mod document;
 mod editing;
 mod glass;
+mod home;
 mod pages;
 mod settings;
 mod turn;

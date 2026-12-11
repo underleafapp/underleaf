@@ -1,0 +1,286 @@
+//! The home screen: the person's documents and the templates to start one from,
+//! read from the same library folder the Tauri app uses (`locations::library_dir`)
+//! through `underleaf_editor::library`.
+
+use std::path::PathBuf;
+
+use gpui::{Context, EventEmitter, SharedString, Window, div, prelude::*, px, rgb, rgba};
+use serde_json::Value;
+use underleaf_editor::library::Library;
+
+/// Where documents live: <data dir>/Underleaf/Documents, or under `UNDERLEAF_USER_DATA`.
+pub fn library_dir() -> PathBuf {
+    let base = std::env::var_os("UNDERLEAF_USER_DATA")
+        .map(|d| std::path::absolute(PathBuf::from(d)).unwrap_or_default())
+        .unwrap_or_else(|| dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Underleaf"));
+    let dir = base.join("Documents");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+pub enum HomeEvent {
+    Open(PathBuf),
+}
+
+#[derive(Clone)]
+struct Card {
+    path: String,
+    title: SharedString,
+    when: SharedString,
+    preview: Vec<(String, Option<String>)>,
+}
+
+#[derive(Clone)]
+struct Template {
+    id: String,
+    name: SharedString,
+    description: SharedString,
+    category: String,
+    preview: Vec<(String, Option<String>)>,
+}
+
+pub struct Home {
+    library: Library,
+    files: Option<Vec<Card>>,
+    templates: Vec<Template>,
+    showing_templates: bool,
+    error: Option<String>,
+}
+
+impl EventEmitter<HomeEvent> for Home {}
+
+impl Home {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let home = Home { library: Library::new(library_dir()), files: None, templates: Vec::new(), showing_templates: false, error: None };
+        home.refresh(cx);
+        home
+    }
+
+    /// Lists the library again (after a document was closed, for one).
+    pub fn refresh(&self, cx: &mut Context<Self>) {
+        let library = Library::new(self.library.root().to_path_buf());
+        let task = cx.background_executor().spawn(async move {
+            let listing = library.list(&[], false);
+            let files = listing["files"].as_array().cloned().unwrap_or_default();
+            let cards: Vec<Card> = files
+                .iter()
+                .map(|f| {
+                    let path = f["path"].as_str().unwrap_or_default().to_string();
+                    let preview = library.preview(&path).map(|p| preview(&p["blocks"])).unwrap_or_default();
+                    Card { title: f["title"].as_str().unwrap_or("Untitled").to_string().into(), when: date(f["modifiedAt"].as_str().unwrap_or_default()).into(), path, preview }
+                })
+                .collect();
+            let templates = library.templates()["templates"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|t| Template {
+                    id: t["id"].as_str().unwrap_or_default().into(),
+                    name: t["name"].as_str().unwrap_or_default().to_string().into(),
+                    description: t["description"].as_str().unwrap_or_default().to_string().into(),
+                    category: t["category"].as_str().unwrap_or_default().into(),
+                    preview: preview(&t["blocks"]),
+                })
+                .collect();
+            (cards, templates)
+        });
+        cx.spawn(async move |this, cx| {
+            let (cards, templates) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.files = Some(cards);
+                this.templates = templates;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn create(&mut self, template: Option<String>, title: &str, cx: &mut Context<Self>) {
+        match self.library.create(title, template.as_deref()).and_then(|path| self.library.absolute(&path)) {
+            Ok(path) => cx.emit(HomeEvent::Open(path)),
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+            }
+        }
+    }
+
+    fn open(&mut self, path: &str, cx: &mut Context<Self>) {
+        match self.library.absolute(path) {
+            Ok(path) => cx.emit(HomeEvent::Open(path)),
+            Err(e) => {
+                self.error = Some(e.to_string());
+                cx.notify();
+            }
+        }
+    }
+}
+
+fn preview(blocks: &Value) -> Vec<(String, Option<String>)> {
+    blocks.as_array().into_iter().flatten().map(|b| (b["kind"].as_str().unwrap_or("body").to_string(), b["text"].as_str().map(str::to_string))).collect()
+}
+
+/// "Dec 11, 2026" from an ISO time.
+fn date(iso: &str) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let mut parts = iso.get(..10).unwrap_or_default().split('-');
+    let (Some(y), Some(m), Some(d)) = (parts.next(), parts.next(), parts.next()) else { return String::new() };
+    let Some(month) = m.parse::<usize>().ok().and_then(|m| MONTHS.get(m.wrapping_sub(1))) else { return String::new() };
+    format!("{month} {}, {y}", d.trim_start_matches('0'))
+}
+
+/// A small page with the first blocks of a document drawn as lines of text.
+fn thumbnail(preview: &[(String, Option<String>)]) -> gpui::Div {
+    div()
+        .w(px(180.0))
+        .h(px(232.0))
+        .p(px(16.0))
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .overflow_hidden()
+        .bg(rgb(0xffffff))
+        .rounded_md()
+        .shadow_md()
+        .children(preview.iter().take(7).map(|(kind, text)| match (kind.as_str(), text) {
+            ("heading", Some(text)) => div().text_size(px(11.0)).font_weight(gpui::FontWeight::SEMIBOLD).line_clamp(2).child(text.clone()),
+            ("code", Some(text)) => div().p_1().rounded_sm().bg(rgba(0x0000_000a)).text_size(px(7.0)).text_color(rgb(0x5c5c5c)).line_clamp(3).child(text.clone()),
+            ("divider", _) => div().h(px(1.0)).bg(rgba(0x0000_001f)),
+            ("media", _) | ("table", None) => div().h(px(40.0)).rounded_sm().bg(rgba(0x0000_000d)),
+            (_, Some(text)) => div().text_size(px(7.5)).text_color(rgb(0x5c5c5c)).line_clamp(4).child(text.clone()),
+            _ => div(),
+        }))
+}
+
+impl Render for Home {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let heading = |text: &'static str| div().text_xl().font_weight(gpui::FontWeight::SEMIBOLD).child(text);
+        let tab = |id: &'static str, label: &'static str, active: bool| {
+            div()
+                .id(id)
+                .h(px(28.0))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .text_sm()
+                .when(active, |p| p.bg(rgba(0x0000_0012)))
+                .when(!active, |p| p.text_color(rgb(0x5c5c5c)).hover(|s| s.bg(rgba(0x0000_000a))))
+                .child(label)
+        };
+        let showing_templates = self.showing_templates;
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(heading(if showing_templates { "Start from a template" } else { "Your documents" }))
+            .child(div().flex_1())
+            .child(tab("documents", "Documents", !showing_templates).on_click(cx.listener(|this, _, _, cx| {
+                this.showing_templates = false;
+                cx.notify();
+            })))
+            .child(tab("templates", "Templates", showing_templates).on_click(cx.listener(|this, _, _, cx| {
+                this.showing_templates = true;
+                cx.notify();
+            })))
+            .child(
+                div()
+                    .id("new")
+                    .h(px(30.0))
+                    .px_4()
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .text_sm()
+                    .bg(rgb(0x2f6fec))
+                    .text_color(rgb(0xffffff))
+                    .on_click(cx.listener(|this, _, _, cx| this.create(None, "Untitled", cx)))
+                    .child("New document"),
+            );
+        let grid = || div().flex().flex_wrap().gap(px(28.0));
+        let body = if showing_templates {
+            let mut categories: Vec<String> = Vec::new();
+            for t in &self.templates {
+                if !categories.contains(&t.category) {
+                    categories.push(t.category.clone());
+                }
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap_6()
+                .children(categories.into_iter().map(|category| {
+                    let cards = self.templates.iter().filter(|t| t.category == category).cloned().collect::<Vec<_>>();
+                    div().flex().flex_col().gap_3().child(div().text_sm().text_color(rgb(0x5c5c5c)).child(category)).child(grid().children(cards.into_iter().map(|t| {
+                        let (id, name) = (t.id.clone(), t.name.to_string());
+                        div()
+                            .id(SharedString::from(format!("template-{}", t.id)))
+                            .w(px(180.0))
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| this.create(Some(id.clone()), &name, cx)))
+                            .child(thumbnail(&t.preview))
+                            .child(div().text_sm().font_weight(gpui::FontWeight::MEDIUM).child(t.name.clone()))
+                            .child(div().text_xs().text_color(rgb(0x6b6b6b)).line_clamp(2).child(t.description.clone()))
+                    })))
+                }))
+                .into_any_element()
+        } else {
+            match &self.files {
+                None => div().text_sm().text_color(rgb(0x6b6b6b)).child("Loading…").into_any_element(),
+                Some(files) if files.is_empty() => div()
+                    .pt_8()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(div().text_base().child("No documents yet"))
+                    .child(div().text_sm().text_color(rgb(0x6b6b6b)).child("Start a new one, or pick a template."))
+                    .into_any_element(),
+                Some(files) => grid()
+                    .children(files.iter().cloned().map(|card| {
+                        let path = card.path.clone();
+                        div()
+                            .id(SharedString::from(format!("doc-{}", card.path)))
+                            .w(px(180.0))
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| this.open(&path, cx)))
+                            .child(thumbnail(&card.preview))
+                            .child(div().text_sm().font_weight(gpui::FontWeight::MEDIUM).truncate().child(card.title.clone()))
+                            .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(card.when.clone()))
+                    }))
+                    .into_any_element(),
+            }
+        };
+        div()
+            .id("home")
+            .size_full()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .max_w(px(1040.0))
+                    .mx_auto()
+                    .px_10()
+                    .py_8()
+                    .flex()
+                    .flex_col()
+                    .gap_6()
+                    .child(header)
+                    .children(self.error.clone().map(|e| div().text_sm().text_color(rgb(0xb42318)).child(e)))
+                    .child(body),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dates_read_as_words() {
+        assert_eq!(super::date("2026-12-01T10:00:00Z"), "Dec 1, 2026");
+        assert_eq!(super::date(""), "");
+    }
+}

@@ -89,6 +89,7 @@ pub struct Viewer {
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
     agent: Entity<crate::agent::AgentPanel>,
+    home: Entity<crate::home::Home>,
     /// Blocks changed by an agent turn not yet accepted or undone, tinted on the page.
     turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
@@ -130,6 +131,7 @@ impl Viewer {
             save_status: SharedString::default(),
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
             turn_blocks: Default::default(),
+            home: cx.new(crate::home::Home::new),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             outline: true,
@@ -145,10 +147,15 @@ impl Viewer {
             }
         })
         .detach();
+        cx.subscribe_in(&viewer.home, window, |this, _, event: &crate::home::HomeEvent, window, cx| {
+            let crate::home::HomeEvent::Open(path) = event;
+            this.open_path(path.clone(), window, cx);
+        })
+        .detach();
         cx.subscribe(&viewer.agent, |this, agent, event: &crate::agent::PanelEvent, cx| this.agent_event(agent, event, cx)).detach();
         match path {
             Some(path) => viewer.load(path, window),
-            None => viewer.error = Some("Open a document to start.".into()),
+            None => {}
         }
         let file = viewer.document.as_ref().map(|d| d.path.clone());
         viewer.agent.update(cx, |agent, cx| agent.set_file(file, cx));
@@ -180,14 +187,31 @@ impl Viewer {
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.load(path, window);
-                let file = this.document.as_ref().map(|d| d.path.clone());
-                this.agent.update(cx, |agent, cx| agent.set_file(file, cx));
-                cx.notify();
-            });
+            let _ = this.update_in(cx, |this, window, cx| this.open_path(path, window, cx));
         })
         .detach();
+    }
+
+    fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.load(path, window);
+        let file = self.document.as_ref().map(|d| d.path.clone());
+        self.agent.update(cx, |agent, cx| agent.set_file(file, cx));
+        cx.notify();
+    }
+
+    /// Saves and closes the document, back to the home screen.
+    fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.flush();
+        self.document = None;
+        self.error = None;
+        self.editor = Editor::default();
+        self.images = PageImages::default();
+        self.turn_blocks.clear();
+        self.list.reset(0);
+        window.set_window_title("Underleaf");
+        self.agent.update(cx, |agent, cx| agent.set_file(None, cx));
+        self.home.update(cx, |home, cx| home.refresh(cx));
+        cx.notify();
     }
 
     /// Saves 300 ms after the last edit, as the web editor did.
@@ -580,7 +604,6 @@ impl Viewer {
 
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let title: SharedString = self.document.as_ref().map_or("Underleaf".into(), |d| d.title.clone().into());
-        let zoom = format!("{}%", (self.zoom() * 100.0).round());
         div()
             .h(px(TOOLBAR_HEIGHT))
             .flex_shrink_0()
@@ -590,7 +613,20 @@ impl Viewer {
             // Room for the macOS window buttons.
             .pl(px(if cfg!(target_os = "macos") { 92.0 } else { 16.0 }))
             .pr_3()
+            .when(self.document.is_some() || self.error.is_some(), |bar| {
+                bar.child(button("Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
+            })
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
+            .when(self.document.is_none(), |bar| bar.child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx)))))
+            .when(self.document.is_some(), |bar| bar.child(self.document_tools(cx)))
+    }
+
+    fn document_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let zoom = format!("{}%", (self.zoom() * 100.0).round());
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
             .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(self.save_status.clone()))
             .child(button("Outline", cx.listener(|this, _, _, cx| {
                 this.outline = !this.outline;
@@ -904,8 +940,9 @@ impl Render for Viewer {
                 .size_0()
             })
             .child(self.toolbar(cx))
-            .children(self.find_bar(cx))
-            .child(
+            .when(self.document.is_none() && self.error.is_none(), |window| window.child(div().flex_1().min_h_0().child(self.home.clone())))
+            .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)))
+            .when(self.document.is_some() || self.error.is_some(), |window| window.child(
                 div()
                     .flex_1()
                     .min_h_0()
@@ -914,7 +951,7 @@ impl Render for Viewer {
                     .children(self.outline(cx))
                     .child(desk)
                     .when(self.sidebar, |row| row.child(self.sidebar(cx))),
-            )
+            ))
     }
 }
 
