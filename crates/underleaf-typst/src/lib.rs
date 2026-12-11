@@ -2,6 +2,7 @@
 //! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
 
 mod callout_icons;
+mod latex;
 pub mod compress;
 pub mod convert;
 mod entry;
@@ -62,7 +63,9 @@ fn messages(errors: &[SourceDiagnostic]) -> String {
 }
 
 /// How many times a failed compile may drop the formulas it blamed and retry.
-const MATH_RETRIES: usize = 4;
+/// Typst often reports one error at a time, so a document with many bad formulas
+/// needs one round for each; every round removes at least one.
+const MATH_RETRIES: usize = 200;
 
 /// Converts and lays out a document. A formula Typst cannot typeset prints as
 /// its LaTeX source (with a diagnostic) instead of failing the document.
@@ -325,6 +328,77 @@ mod tests {
     fn a_referenced_unprintable_formula_still_prints() {
         let rendered = print(reference_to_equation(r"\unknownmacro{x} \textcolor{red}{y")).unwrap();
         assert_eq!(rendered.document.pages().len(), 1);
+    }
+
+    /// Everyday LaTeX that the editor shows must typeset, not print as its source.
+    #[test]
+    fn common_latex_typesets() {
+        let formulas = [
+            r"\left\langle \frac{da}{dt} \right\rangle = 1", r"i_0 = 28.5^\circ", r"\cos\!\left(\frac{\pi}{2}\right)", r"220\text{--}450",
+            r"\lVert x \rVert + \lvert y \rvert", r"\boxed{E=mc^2}", r"\tfrac12 + \dfrac{a}{b}", r"\bigl( x \bigr) \Big[ y \Big]",
+            r"\overset{a}{b} + \underset{c}{d} + \stackrel{!}{=}", r"A \xrightarrow{f} B \xleftarrow{g} C", r"a \bmod b \pmod{n}",
+            r"\textbf{a} \textit{b} \mbox{c}", r"\sum_{\substack{i<j \\ k}} x", r"\left( a \middle| b \right)", r"\color{red}{x} + \phantom{y}",
+            r"x \label{eq:x} \tag{3}", r"\mathbf x + \hat \theta + \vec v", r"A \cap B \bigcap C", r"a \oplus b \otimes c \odot d \ominus e",
+            r"\langle u, v \rangle", r"\hbar \aleph", r"\argmax_x f \coloneqq 90\degree", r"\displaystyle\sum_{i} x_i",
+            r"\underbrace{a+b}_{n} + \overbrace{c}^{m} + \binom{n}{k}",
+        ];
+        let content: Vec<Value> = formulas.iter().enumerate().map(|(i, tex)| json!({"id": format!("e{i}"), "type": "equation", "texExpression": tex, "children": [{"text": ""}]})).collect();
+        let rendered = print(Value::Array(content)).unwrap();
+        // The message names the LaTeX; the Typst it became says what to fix.
+        let failed: Vec<(&str, Option<String>)> = rendered
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "math-unsupported")
+            .map(|d| {
+                let tex = d.node_id.as_deref().and_then(|id| formulas.get(id[1..].parse::<usize>().ok()?));
+                (d.message.as_str(), tex.and_then(|t| convert::tex_to_typst(t)))
+            })
+            .collect();
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// More bad formulas than the old retry limit still print the document.
+    #[test]
+    fn many_unprintable_formulas_still_print() {
+        let content: Vec<Value> = (0..12).map(|i| json!({"id": format!("e{i}"), "type": "equation", "texExpression": format!(r"\unknownmacro{i} x"), "children": [{"text": ""}]})).collect();
+        assert!(print(Value::Array(content)).is_ok());
+    }
+
+    /// A theorem-like block can be referred to by the number it shows.
+    #[test]
+    fn a_reference_to_a_theorem_prints_its_number() {
+        let rendered = print(json!([
+            {"id": "l", "type": "theorem", "kind": "lemma", "children": [{"text": "First."}]},
+            {"id": "t", "type": "theorem", "kind": "theorem", "children": [{"text": "Second."}]},
+            {"id": "pr", "type": "theorem", "kind": "proof", "children": [{"text": "Done."}]},
+            {"id": "p", "type": "p", "children": [{"id": "r", "type": "ref", "target": "t", "children": [{"text": ""}]}]},
+        ]))
+        .unwrap();
+        assert!(rendered.diagnostics.is_empty(), "{:?}", rendered.diagnostics);
+        assert!(rendered.source.contains("link(<"), "{}", rendered.source);
+    }
+
+    /// The cover takes the title block's authors and date when its own fields are empty.
+    #[test]
+    fn an_empty_cover_field_comes_from_the_title_block() {
+        let document = json!({"title": "T", "content": [], "variables": [], "publishing": {
+            "coverPage": {"enabled": true},
+            "frontMatter": {"authors": [{"name": "Ada"}, {"name": "Grace"}], "date": "1 May"},
+        }});
+        let source = source(&document, &Resources::default());
+        assert!(source.contains("Ada and Grace") && source.contains("1 May"), "{source}");
+    }
+
+    /// A table too wide for one of two columns spans both.
+    #[test]
+    fn a_wide_table_spans_two_columns() {
+        let cells: Vec<Value> = (0..7).map(|i| json!({"id": format!("c{i}"), "type": "td", "children": [{"text": "cell"}]})).collect();
+        let document = json!({"title": "T", "variables": [], "publishing": {"columns": 2}, "content": [
+            {"id": "t", "type": "table", "children": [{"id": "r", "type": "tr", "children": cells}]},
+        ]});
+        let fonts = Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
+        let rendered = layout(&document, &Resources::default(), &fonts).unwrap();
+        assert!(rendered.source.contains("scope: \"parent\""), "{}", rendered.source);
     }
 
     /// A cover block is a page of its own wherever it stands: text before it, the cover, then text after it.

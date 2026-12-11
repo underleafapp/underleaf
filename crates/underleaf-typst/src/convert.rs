@@ -179,6 +179,9 @@ fn is_text(node: &Value) -> bool {
     node.get("text").is_some_and(Value::is_string)
 }
 
+/// In a two-column document, a table with this many columns spans the page.
+const WIDE_TABLE_COLUMNS: usize = 6;
+
 /// Print keeps a table of at most this many rows on one page (`TABLE_KEEP_ROWS` in `src/features/page-view/block-kind.ts`).
 const TABLE_KEEP_ROWS: usize = 12;
 
@@ -445,6 +448,16 @@ fn equation_prints(node: &Value) -> bool {
 
 /// LaTeX math as Typst math, or None when it cannot be converted.
 pub fn tex_to_typst(tex: &str) -> Option<String> {
+    let (prepared, held) = crate::latex::prepare(tex, &tex_to_typst)?;
+    let mut out = convert_math(&prepared)?;
+    // Last first: a held piece may itself contain an earlier placeholder.
+    for (name, typst) in held.iter().rev() {
+        out = out.replace(name.as_str(), typst);
+    }
+    Some(out)
+}
+
+fn convert_math(tex: &str) -> Option<String> {
     let converted = tex2typst_rs::tex2typst(tex).ok()?;
     let converted = fix_matrix_delimiters(tex, converted.trim());
     let converted = converted.as_str();
@@ -465,11 +478,7 @@ pub fn tex_to_typst(tex: &str) -> Option<String> {
             while i < chars.len() && (chars[i].is_ascii_alphabetic() || (chars[i] == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_alphabetic())) {
                 i += 1;
             }
-            let mut word: String = chars[start..i].iter().collect();
-            // tex2typst-rs still writes the partial derivative symbol as `diff`; Typst 0.15 calls it `partial`.
-            if word == "diff" {
-                word = "partial".to_string();
-            }
+            let word = crate::latex::current_symbol(&chars[start..i].iter().collect::<String>());
             out.push_str(&word);
             if i < chars.len() && chars[i] == '(' && (word.contains('.') || MATH_SYMBOLS.contains(&word.as_str())) {
                 out.push(' ');
@@ -699,6 +708,16 @@ impl<'a> Converter<'a> {
         let heading = if kind.is_none() { self.heading_text.get(target).cloned() } else { None };
         self.chunk_deps.push(ChunkDep::Target { id: target.to_string(), kind, heading_text: heading.clone() });
         match kind {
+            // A theorem is not a Typst figure, so its number is read from its own counter.
+            Some(theorem @ ("theorem" | "lemma" | "proposition" | "corollary" | "definition" | "remark" | "example")) if form != "page" => {
+                let label = label_name(target);
+                let counter = match theorem {
+                    "theorem" | "lemma" | "proposition" | "corollary" => "theorem",
+                    other => other,
+                };
+                let name = if form == "number" { String::new() } else { format!("{}{}\u{{a0}}", theorem[..1].to_uppercase(), &theorem[1..]) };
+                write!(self.out, "#context link(<{label}>, {} + str(counter({}).at(<{label}-n>).first()))", lit(&name), lit(&format!("underleaf-{counter}"))).ok();
+            }
             Some(_) if form == "page" => {
                 let start = self.page_label_start;
                 let offset = self.page_label_offset;
@@ -1119,6 +1138,11 @@ impl<'a> Converter<'a> {
         if keep {
             self.out.push_str("#[#show figure.where(kind: table): set block(breakable: false)\n");
         }
+        // A wide table has no room in one column of two: it floats across both, as LaTeX's `table*` does.
+        let spans = keep && columns >= WIDE_TABLE_COLUMNS && self.publishing.get("columns").and_then(Value::as_u64) == Some(2);
+        if spans {
+            self.out.push_str("#place(auto, scope: \"parent\", float: true, block(width: 100%)[\n");
+        }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
         write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
         for (ri, row) in rows.iter().enumerate() {
@@ -1167,6 +1191,9 @@ impl<'a> Converter<'a> {
             self.out.push(')');
         }
         write!(self.out, "{}", self.label(node)).ok();
+        if spans {
+            self.out.push_str("\n])");
+        }
         self.out.push_str(if keep { "]\n\n" } else { "\n\n" });
     }
 
@@ -1372,9 +1399,12 @@ impl<'a> Converter<'a> {
         if kind == "proof" {
             write!(self.out, "#emph({}). ", lit(title.unwrap_or("Proof"))).ok();
         } else {
+            // Marks where the counter holds this block's number, for `@` references to it.
+            let mark = str_of(node, "id").map(|id| format!("#metadata(none) <{}-n>", label_name(id))).unwrap_or_default();
             write!(
                 self.out,
-                "#counter({c}).step()#strong[#{} #context counter({c}).display(){}.] ",
+                "#counter({c}).step(){}#strong[#{} #context counter({c}).display(){}.] ",
+                mark,
                 lit(name),
                 title.map(|t| format!(" #{}", lit(&format!("({t})")))).unwrap_or_default(),
                 c = lit(&format!("underleaf-{counter}"))
@@ -1399,6 +1429,10 @@ impl<'a> Converter<'a> {
             }
         }
         if kind == "proof" {
+            // On the last line of text, never alone on the next page.
+            while self.out.ends_with(char::is_whitespace) {
+                self.out.pop();
+            }
             self.out.push_str("#h(1fr)#sym.qed");
         }
         write!(self.out, "]{}\n\n", self.label(node)).ok();
@@ -1445,6 +1479,7 @@ impl<'a> Converter<'a> {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if self.collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                     "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                     "equation" if self.equation_numbering && equation_prints(node) => Some("equation"),
+                    "theorem" => theorem_target(node),
                     _ => None,
                 };
                 if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && self.collecting_box == 0) {
@@ -1464,6 +1499,20 @@ impl<'a> Converter<'a> {
             }
         }
     }
+}
+
+/// What a reference to a theorem-like block calls it; a proof has no number.
+fn theorem_target(node: &Value) -> Option<&'static str> {
+    Some(match str_of(node, "kind").unwrap_or("theorem") {
+        "proof" => return None,
+        "lemma" => "lemma",
+        "proposition" => "proposition",
+        "corollary" => "corollary",
+        "definition" => "definition",
+        "remark" => "remark",
+        "example" => "example",
+        _ => "theorem",
+    })
 }
 
 fn bib_escape(s: &str) -> String {
@@ -1612,7 +1661,8 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let footer_text = publishing.get("footerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty() && publishing.get("footer").and_then(Value::as_bool) != Some(false));
     let footer = if page_numbers || footer_text.is_some() {
         format!(
-            "context {{ let n = ul-label(counter(page).get().first()); if n == none {{ return none }}; {margin_text}; grid(columns: (1fr, auto, 1fr), {}, {}, []) }}",
+            // The page number sits in the middle; a footer text too long for its half gets the rest of the line instead of wrapping.
+            "context {{ let n = ul-label(counter(page).get().first()); if n == none {{ return none }}; {margin_text}; let t = {}; let p = {}; layout(size => if measure(t).width <= (size.width - measure(p).width) / 2 - 4pt {{ grid(columns: (1fr, auto, 1fr), t, p, []) }} else {{ grid(columns: (1fr, auto), column-gutter: 1.5em, t, p) }}) }}",
             footer_text.map(lit).unwrap_or("[]".into()),
             if page_numbers { "str(n)".to_string() } else { "[]".into() }
         )
@@ -1786,32 +1836,43 @@ pub(crate) fn cover(c: &mut Converter, cover: &Value, title: &str, setting: bool
         c.files.push((format!("/images/cover-logo.{ext}"), Bytes::new(bytes)));
         write!(body, "#image(\"/images/cover-logo.{ext}\", width: auto, height: 30mm, fit: \"contain\")\n#v(8mm)\n").ok();
     }
+    let muted = color(if full_bleed { ink } else { c.theme.surface.muted });
     let title = get("title").unwrap_or(title);
-    write!(body, "#text(font: {}, size: 2.6em, weight: \"bold\", fill: {}, {})\n", lit(c.theme.heading_family), color(if full_bleed { ink } else { &c.theme.heading }), lit(if title.is_empty() { "Untitled" } else { title })).ok();
-    if let Some(s) = get("subject") {
-        write!(body, "#v(0.6em)\n#text(size: 1.15em, fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(s)).ok();
-    }
-    write!(body, "#v(1.6em)\n#line(length: {}, stroke: 1pt + {})\n#v(1.6em)\n", if variant == "centered" { "60%" } else { "40%" }, color(ink)).ok();
-    for k in ["author", "college", "registrationNumber"] {
-        if let Some(v) = get(k) {
-            write!(body, "#text(size: 1.1em, {})\n\n", lit(v)).ok();
-        }
-    }
-    if let Some(lines) = cover.get("lines").and_then(Value::as_array) {
-        for l in lines {
-            if let (Some(label), Some(value)) = (str_of(l, "label"), str_of(l, "value")) {
-                write!(body, "#{}\n\n", lit(&format!("{label}: {value}"))).ok();
+    let heading = format!("#text(font: {}, size: 2.6em, weight: \"bold\", fill: {}, {})\n\n", lit(c.theme.heading_family), color(if full_bleed { ink } else { &c.theme.heading }), lit(if title.is_empty() { "Untitled" } else { title }));
+    let line = |key: &str, size: &str| get(key).map(|v| format!("#text(size: {size}, {})\n\n", lit(v))).unwrap_or_default();
+    let subject = get("subject").map(|v| format!("#text(size: 1.15em, fill: {muted}, {})\n\n", lit(v))).unwrap_or_default();
+    let rule = format!("#v(0.8em)\n#line(length: {}, stroke: 1pt + {})\n#v(0.8em)\n", if variant == "centered" { "60%" } else { "40%" }, color(ink));
+    let lines: String = cover
+        .get("lines")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|l| Some(format!("#{}\n\n", lit(&format!("{}: {}", str_of(l, "label")?, str_of(l, "value")?)))))
+        .collect();
+    // The same order as the editor's cover for each layout.
+    match variant {
+        "academic" => {
+            if let Some(v) = get("college") {
+                write!(body, "#text(size: 1.45em, weight: \"bold\", {})\n\n", lit(v)).ok();
             }
+            write!(body, "{rule}{heading}{subject}#v(18mm)\n{}{}{lines}", line("author", "1.1em"), line("registrationNumber", "1em")).ok();
+        }
+        "minimal" => {
+            write!(body, "{heading}{subject}#v(14mm)\n{rule}{}{}{}{lines}", line("author", "1.1em"), line("college", "1.2em"), line("registrationNumber", "1em")).ok();
+        }
+        _ => {
+            write!(body, "{heading}#v(9mm)\n{}{}#v(12mm)\n{subject}{}{lines}", line("college", "1.2em"), line("registrationNumber", "1em"), line("author", "1.1em")).ok();
         }
     }
     if let Some(d) = get("date") {
-        write!(body, "#v(1fr)\n#text(fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(d)).ok();
+        write!(body, "#v(1fr)\n#text(fill: {muted}, {})\n", lit(d)).ok();
     }
     let align = if variant == "centered" { "center + horizon" } else { "left + horizon" };
     if full_bleed {
-        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n{body}]))\n\n", color(bg), page_margin_mm(c.publishing), color(bg), color(ink)).ok();
+        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n#set par(justify: false)\n{body}]))\n\n", color(bg), page_margin_mm(c.publishing), color(bg), color(ink)).ok();
     } else {
-        write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n{body}])\n\n").ok();
+        write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n#set par(justify: false)\n{body}])\n\n").ok();
     }
 }
 
@@ -1933,6 +1994,7 @@ fn scan_block_meta(
                 "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                 "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                 "equation" if equation_numbering && equation_prints(node) => Some("equation"),
+                "theorem" => theorem_target(node),
                 _ => None,
             };
             if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && collecting_box == 0) {
@@ -2274,9 +2336,33 @@ fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, mai
     c
 }
 
+/// An empty cover field takes the title block's value (`coverWithFrontMatter` in the editor).
+fn cover_with_front_matter(cover: &Value, front: Option<&Value>) -> Value {
+    let mut merged = cover.clone();
+    let (Some(front), Some(fields)) = (front, merged.as_object_mut()) else { return merged };
+    let names: Vec<&str> = front.get("authors").and_then(Value::as_array).map(|a| a.iter().filter_map(|a| str_of(a, "name")).collect()).unwrap_or_default();
+    let authors = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => names.concat(),
+    };
+    for (key, value) in [
+        ("title", str_of(front, "title").unwrap_or("")),
+        ("author", authors.as_str()),
+        ("subject", str_of(front, "subtitle").unwrap_or("")),
+        ("date", str_of(front, "date").unwrap_or("")),
+    ] {
+        let empty = fields.get(key).and_then(Value::as_str).is_none_or(|v| v.trim().is_empty());
+        if empty && !value.trim().is_empty() {
+            fields.insert(key.to_string(), Value::String(value.trim().to_string()));
+        }
+    }
+    merged
+}
+
 fn emit_cover_and_front_matter(c: &mut Converter<'_>, ctx: &DocumentContext<'_>) {
     if let Some(cv) = ctx.cover_value {
-        cover(c, cv, &ctx.title, true);
+        let cv = cover_with_front_matter(cv, ctx.publishing_ref.get("frontMatter"));
+        cover(c, &cv, &ctx.title, true);
     }
     if let Some(fm) = ctx.publishing_ref.get("frontMatter") {
         let two = ctx.publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);

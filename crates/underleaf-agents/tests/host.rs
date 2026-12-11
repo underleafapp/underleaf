@@ -140,6 +140,39 @@ for line in sys.stdin:
     assert_eq!(events.last(), Some(&AgentEvent::done_ok()), "{events:?}");
 }
 
+/// `agy` ends a turn normally after giving up on a tool call; that must not read as done.
+#[test]
+fn an_antigravity_breakdown_is_retried_once_then_reported() {
+    if std::process::Command::new("python3").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("agy.py"),
+        r#"import json, sys
+def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    m = json.loads(line)
+    method, i = m.get("method"), m.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": False}}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": i, "result": {"sessionId": "sess-1"}})
+    elif method == "session/prompt":
+        open(sys.argv[0] + ".prompts", "a").write("x\n")
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "\n\u26a0 agent executor error: Malformed function call: raw source"}}}})
+        send({"jsonrpc": "2.0", "id": i, "result": {"stopReason": "end_turn"}})
+"#,
+    )
+    .unwrap();
+    script(dir.path(), "agy", r#"exec python3 "$0.py" "$@""#);
+    let mut events = Vec::new();
+    host(dir.path()).run(request(Agent::Antigravity, &dir.path().join("a.underleaf")), &mut |e| events.push(e), &Cancel::new());
+    assert_eq!(std::fs::read_to_string(dir.path().join("agy.py.prompts")).unwrap().lines().count(), 2);
+    assert!(!format!("{events:?}").contains("raw source"), "{events:?}");
+    assert!(format!("{events:?}").contains("stopped before finishing"), "{events:?}");
+}
+
 const OPENCODE_PY: &str = r#"import json, sys
 def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
 opts = lambda model, effort: [

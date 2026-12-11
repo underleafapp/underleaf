@@ -53,6 +53,14 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
 
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p underleaf-typst -p underleaf-agents --locked
+
   app:
     strategy:
       fail-fast: false
