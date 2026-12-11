@@ -225,3 +225,11 @@ fn opencode_lists_its_models_and_runs_with_the_pick() {
     let set = std::fs::read_to_string(dir.path().join("opencode.py.set")).unwrap();
     assert_eq!(set, "model=anthropic/claude-sonnet-5-5\neffort=high\n");
 }
+
+#[test]
+fn a_failed_tool_says_why_even_when_the_reason_is_nested() {
+    let call = serde_json::json!({"rawOutput": "Encountered error in step execution: {\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"expected array\"}}"});
+    assert_eq!(underleaf_agents::acp::failure_text(&call).as_deref(), Some("expected array"));
+    let call = serde_json::json!({"content": [{"type": "content", "content": {"type": "text", "text": "no such file"}}]});
+    assert_eq!(underleaf_agents::acp::failure_text(&call).as_deref(), Some("no such file"));
+}

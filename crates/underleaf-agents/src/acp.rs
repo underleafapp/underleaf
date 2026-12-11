@@ -244,20 +244,21 @@ fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
 
 /// The reason a tool call gave for failing: the first text in its content, else its raw output or error.
 pub fn failure_text(call: &serde_json::Value) -> Option<String> {
-    let from_content = call.get("content").and_then(|c| c.as_array()).and_then(|items| {
-        items.iter().find_map(|item| {
-            let text = item.pointer("/content/text").or_else(|| item.get("text")).and_then(|t| t.as_str())?;
-            (!text.trim().is_empty()).then(|| text.to_string())
-        })
-    });
-    from_content.or_else(|| {
-        let raw = call.get("rawOutput").or_else(|| call.get("raw_output"))?;
-        match raw {
-            serde_json::Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
-            serde_json::Value::Null => None,
-            other => other.get("error").or_else(|| other.get("message")).and_then(|t| t.as_str()).map(str::to_string),
+    ["content", "rawOutput", "raw_output"].iter().find_map(|key| reason(call.get(key)?))
+}
+
+/// The sentence in a failure. Tools nest it (`{"error": {"message": ..}}`), often as JSON inside a string.
+fn reason(value: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+    match value {
+        Value::String(text) if !text.trim().is_empty() => {
+            let nested = text.find('{').and_then(|at| serde_json::from_str::<Value>(text[at..].trim()).ok());
+            nested.as_ref().and_then(reason).or_else(|| Some(text.clone()))
         }
-    })
+        Value::Array(items) => items.iter().find_map(reason),
+        Value::Object(map) => ["error", "message", "content", "text", "output"].iter().find_map(|key| reason(map.get(*key)?)),
+        _ => None,
+    }
 }
 
 /// Normalizes an ACP tool call to the names the other agents report. The title is free text ("Run
