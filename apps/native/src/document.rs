@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use typst_layout::Page;
 use underleaf_typst::inspect::PageMap;
-use underleaf_typst::{Fonts, Session};
+use underleaf_typst::{Fonts, Rendered, Session};
 
 /// A document file and its laid-out pages.
 pub struct Document {
@@ -50,6 +50,11 @@ impl Document {
         self.layout_ms = started.elapsed().as_secs_f64() * 1e3;
         self.map = self.session.page_map();
         Ok(())
+    }
+
+    /// The last layout, for caret positions and hit testing.
+    pub fn rendered(&self) -> Option<&Rendered> {
+        self.session.last()
     }
 }
 

@@ -1,14 +1,13 @@
-//! The caret, edits at it, and undo. Positions come from the Typst page map:
-//! a caret is a block and a UTF-16 offset, shown on the line that holds it.
-//! Until the engine reports glyph x positions, the caret marks its line with a
-//! bar in the left margin, clicks land at the start of the clicked line, and
-//! left and right move by characters within the block.
+//! The caret, edits at it, and undo. A caret is a block and a UTF-16 offset.
+//! Where it is drawn, where a click lands and where up and down go all come
+//! from the laid-out Typst pages (`inspect::caret_rect` and `hit_test`), so the
+//! caret sits exactly where the PDF puts the character.
 
 use std::ops::Range;
 
 use rustc_hash::FxHashSet;
 use serde_json::Value;
-use underleaf_typst::inspect::LinePos;
+use underleaf_typst::inspect::{self, LinePos};
 
 use crate::document::Document;
 use crate::editing;
@@ -35,25 +34,46 @@ pub struct Editor {
     redo: Vec<Step>,
     /// Typing continues the last undo step until the caret moves or a space is typed.
     coalesce: bool,
+    /// Where the caret is drawn, refreshed after every edit or move.
+    pub rect: Option<CaretRect>,
+    /// The x that up and down keep to across short lines.
+    goal_x: Option<f64>,
 }
 
-/// Where a line sits: 0-based page and its top and bottom in points.
-pub struct LineBox {
+/// Where the caret is drawn: 0-based page, x, and the line's top and bottom, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CaretRect {
     pub page: usize,
+    pub x: f32,
     pub top: f32,
     pub bottom: f32,
 }
 
 impl Editor {
-    /// The line that holds the caret.
-    pub fn caret_line(&self, document: &Document) -> Option<LineBox> {
-        let caret = self.caret.as_ref()?;
-        let line = line_for(document, &caret.block, caret.offset)?;
-        Some(LineBox { page: line.page.saturating_sub(1), top: line.top as f32, bottom: line.bottom as f32 })
+    /// Recomputes `rect` from the last layout. Call after the caret or the document changed.
+    pub fn refresh(&mut self, document: &Document) {
+        self.rect = self.caret.as_ref().and_then(|caret| {
+            let exact = document.rendered().and_then(|r| inspect::caret_rect(r, &caret.block, caret.offset));
+            let (page, x, top, bottom) = match exact {
+                Some(rect) => rect,
+                // Blocks the engine has no stops for (code, bibliography) fall back to the line start.
+                None => {
+                    let line = line_for(document, &caret.block, caret.offset)?;
+                    (line.page, line.left, line.top, line.bottom)
+                }
+            };
+            Some(CaretRect { page: page.saturating_sub(1), x: x as f32, top: top as f32, bottom: bottom as f32 })
+        });
     }
 
-    /// Puts the caret at the start of the line nearest `y` (points) on a 0-based page.
-    pub fn place(&mut self, document: &Document, page: usize, y: f32) {
+    /// Puts the caret at the character nearest a point (in points) on a 0-based page.
+    pub fn place(&mut self, document: &Document, page: usize, x: f32, y: f32) {
+        self.goal_x = None;
+        if let Some((block, offset)) = document.rendered().and_then(|r| inspect::hit_test(r, page + 1, x as f64, y as f64)) {
+            self.caret = Some(Caret { block, offset, marked: None });
+            self.coalesce = false;
+            return;
+        }
         let Some(map) = &document.map else { return };
         let mut best: Option<(f32, &str, usize)> = None;
         for block in &map.blocks {
@@ -89,6 +109,7 @@ impl Editor {
             self.undo.push(Step { block: caret.block.clone(), before, caret: caret.offset });
         }
         self.coalesce = typing;
+        self.goal_x = None;
         self.redo.clear();
         if !editing::replace(&mut document.value, &caret.block, range.clone(), text) {
             return false;
@@ -126,6 +147,7 @@ impl Editor {
     pub fn horizontal(&mut self, document: &Document, forward: bool) {
         let Some(caret) = self.caret.as_mut() else { return };
         self.coalesce = false;
+        self.goal_x = None;
         caret.marked = None;
         let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
         if forward && caret.offset < editing::utf16_len(&text) {
@@ -138,17 +160,21 @@ impl Editor {
         }
     }
 
-    /// Moves to the start of the previous or next line, across blocks.
+    /// Moves to the previous or next line, across blocks, keeping to the same x.
     pub fn vertical(&mut self, document: &Document, down: bool) {
         let Some(caret) = self.caret.as_ref() else { return };
         let Some(map) = &document.map else { return };
         let lines: Vec<(&str, &LinePos)> = map.blocks.iter().flat_map(|b| b.lines.iter().map(move |l| (b.id.as_str(), l))).collect();
         let Some(current) = lines.iter().rposition(|(id, l)| *id == caret.block && l.start <= caret.offset) else { return };
         let target = if down { current + 1 } else { current.wrapping_sub(1) };
-        if let Some((id, line)) = lines.get(target) {
-            self.caret = Some(Caret { block: id.to_string(), offset: line.start, marked: None });
-            self.coalesce = false;
-        }
+        let Some((id, line)) = lines.get(target) else { return };
+        let x = self.goal_x.or(self.rect.map(|r| r.x as f64)).unwrap_or(line.left);
+        let middle = (line.top + line.bottom) / 2.0;
+        let hit = document.rendered().and_then(|r| inspect::hit_test(r, line.page, x, middle)).filter(|(block, _)| block == id);
+        let (block, offset) = hit.unwrap_or_else(|| (id.to_string(), line.start));
+        self.caret = Some(Caret { block, offset, marked: None });
+        self.coalesce = false;
+        self.goal_x = Some(x);
     }
 
     pub fn undo(&mut self, document: &mut Document) {
@@ -169,6 +195,7 @@ impl Editor {
         if undo { self.redo.push(back) } else { self.undo.push(back) }
         self.caret = Some(Caret { block: step.block.clone(), offset: step.caret, marked: None });
         self.coalesce = false;
+        self.goal_x = None;
         relayout(document, &step.block);
     }
 }
@@ -232,5 +259,43 @@ mod tests {
         assert_eq!(previous_boundary(text, 3), 1);
         assert_eq!(next_boundary(text, 4), 4);
         assert_eq!(previous_boundary(text, 0), 0);
+    }
+
+    #[test]
+    fn clicks_type_and_move_at_glyph_positions() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/underleaf-typst/samples/paper.underleaf");
+        let mut document = Document::open(&path).unwrap();
+        let original = document.value.clone();
+        let block = document.map.as_ref().unwrap().blocks.iter().find(|b| b.lines.len() > 2).unwrap().id.clone();
+        let lines = inspect::caret_lines(document.rendered().unwrap(), &block);
+        let line = &lines[0];
+        let (offset, x) = line.stops[3];
+
+        // A click just right of a stop lands on it, and the caret is drawn there.
+        let mut editor = Editor::default();
+        editor.place(&document, line.page - 1, x as f32 + 0.01, line.baseline as f32 - 1.0);
+        editor.refresh(&document);
+        assert_eq!(editor.caret.as_ref().map(|c| (c.block.as_str(), c.offset)), Some((block.as_str(), offset)));
+        assert!((editor.rect.unwrap().x - x as f32).abs() < 0.01);
+
+        // Typing moves the caret right by the new glyph.
+        editor.replace(&mut document, offset..offset, "W", false);
+        editor.refresh(&document);
+        assert_eq!(editor.caret.as_ref().unwrap().offset, offset + 1);
+        assert!(editor.rect.unwrap().x > x as f32);
+
+        // Down then up returns to the same line, near the same x.
+        let before = editor.rect.unwrap();
+        editor.vertical(&document, true);
+        editor.refresh(&document);
+        assert!(editor.rect.unwrap().top > before.top);
+        editor.vertical(&document, false);
+        editor.refresh(&document);
+        assert_eq!(editor.rect.unwrap().top, before.top);
+        assert!((editor.rect.unwrap().x - before.x).abs() < 8.0);
+
+        // Undo restores the text.
+        editor.undo(&mut document);
+        assert_eq!(editing::block_text(&document.value, &block), editing::block_text(&original, &block));
     }
 }

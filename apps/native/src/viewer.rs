@@ -151,11 +151,10 @@ impl Viewer {
         let density = Density::new(scale * window.scale_factor());
         let image = self.page_image(index, density, cx);
         let caret = self
-            .document
-            .as_ref()
-            .and_then(|d| self.editor.caret_line(d))
-            .filter(|line| line.page == index)
-            .map(|line| (line.top * scale, (line.bottom - line.top).max(4.0) * scale));
+            .editor
+            .rect
+            .filter(|rect| rect.page == index)
+            .map(|rect| (rect.x * scale, rect.top * scale, (rect.bottom - rect.top).max(4.0) * scale));
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
         div()
@@ -179,9 +178,9 @@ impl Viewer {
                             .absolute()
                             .inset_0(),
                     )
-                    // The caret's line, marked in the margin until glyph positions arrive.
-                    .when_some(caret, |page, (top, height)| {
-                        page.child(div().absolute().left(px(10.0 * scale)).top(px(top)).w(px(3.0)).h(px(height)).rounded_full().bg(rgb(0x2f6fec)))
+                    // The caret, at the character's own position on the page.
+                    .when_some(caret, |page, (x, top, height)| {
+                        page.child(div().absolute().left(px(x - 1.0)).top(px(top)).w(px(2.0)).h(px(height)).bg(rgb(0x2f6fec)))
                     })
                     .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
@@ -195,8 +194,10 @@ impl Viewer {
         let Some(bounds) = self.page_bounds.borrow().get(&page).copied() else { return };
         let Some(document) = &self.document else { return };
         let scale = PX_PER_PT * self.zoom();
+        let x = (event.position.x - bounds.left()).as_f32() / scale;
         let y = (event.position.y - bounds.top()).as_f32() / scale;
-        self.editor.place(document, page, y);
+        self.editor.place(document, page, x, y);
+        self.editor.refresh(document);
         cx.notify();
     }
 
@@ -213,18 +214,18 @@ impl Viewer {
     fn edit(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Editor, &mut Document)) {
         let Some(document) = self.document.as_mut() else { return };
         change(&mut self.editor, document);
+        self.editor.refresh(document);
         self.edited(cx);
     }
 
-    /// The caret line's rectangle in the window, for the input method's candidate window.
+    /// The caret's rectangle in the window, for the input method's candidate window.
     fn caret_bounds(&self) -> Option<Bounds<Pixels>> {
-        let document = self.document.as_ref()?;
-        let line = self.editor.caret_line(document)?;
-        let page = self.page_bounds.borrow().get(&line.page).copied()?;
+        let rect = self.editor.rect?;
+        let page = self.page_bounds.borrow().get(&rect.page).copied()?;
         let scale = PX_PER_PT * self.zoom();
         Some(Bounds::new(
-            point(page.left() + px(72.0 * scale), page.top() + px(line.top * scale)),
-            size(px(2.0), px((line.bottom - line.top) * scale)),
+            point(page.left() + px(rect.x * scale), page.top() + px(rect.top * scale)),
+            size(px(2.0), px((rect.bottom - rect.top) * scale)),
         ))
     }
 
@@ -414,7 +415,12 @@ impl EntityInputHandler for Viewer {
         self.caret_bounds()
     }
 
-    fn character_index_for_point(&mut self, _: gpui::Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        None
+    fn character_index_for_point(&mut self, point: gpui::Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        let caret = self.editor.caret.as_ref()?;
+        let (page, bounds) = self.page_bounds.borrow().iter().find(|(_, b)| b.contains(&point)).map(|(p, b)| (*p, *b))?;
+        let scale = PX_PER_PT * self.zoom();
+        let (x, y) = ((point.x - bounds.left()).as_f32() / scale, (point.y - bounds.top()).as_f32() / scale);
+        let (block, offset) = underleaf_typst::inspect::hit_test(self.document.as_ref()?.rendered()?, page + 1, x as f64, y as f64)?;
+        (block == caret.block).then_some(offset)
     }
 }

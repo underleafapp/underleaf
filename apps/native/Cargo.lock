@@ -6439,6 +6439,7 @@ dependencies = [
  "typst-library",
  "typst-pdf",
  "typst-render",
+ "typst-svg",
  "typst-utils",
 ]
 
