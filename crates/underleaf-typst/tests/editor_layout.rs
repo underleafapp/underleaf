@@ -191,3 +191,45 @@ fn title_block_fields_get_caret_stops() {
     // The second paragraph's offsets count from the start of the whole abstract.
     assert_eq!(abstract_lines.last().unwrap().stops[0].0, "First part.\n\n".len());
 }
+
+#[test]
+fn the_keystroke_fast_path_draws_the_page_the_full_layout_gives() {
+    let sample: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    let mut doc = sample.clone();
+    let content = doc["content"].as_array().unwrap().clone();
+    let targets: Vec<usize> = content.iter().enumerate().filter(|(_, n)| n["type"] == "p" && n.get("listStyleType").is_none() && n["children"].as_array().is_some_and(|k| k.iter().all(|c| c.get("text").is_some() && c.as_object().unwrap().keys().all(|k| matches!(k.as_str(), "text" | "bold" | "italic"))))).map(|(i, _)| i).collect();
+    assert!(targets.len() >= 3, "sample has plain paragraphs");
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let (mut fast, mut total) = (0, 0);
+    for &at in &targets {
+        let id = doc["content"][at]["id"].as_str().unwrap().to_string();
+        for step in 0..6 {
+            let leaf = doc["content"][at]["children"][0]["text"].as_str().unwrap().to_string();
+            let mid = leaf.char_indices().nth(leaf.chars().count() / 2).map_or(leaf.len(), |(i, _)| i);
+            let next = match step {
+                0 => format!("{leaf}x"),
+                1 => format!("{}y{}", &leaf[..mid], &leaf[mid..]),
+                2 => format!("{} ", leaf),
+                3 => leaf[..leaf.len() - 1].to_string(),
+                4 => format!("Wide{leaf}"),
+                _ => format!("{leaf} and a few more words to push the line"),
+            };
+            doc["content"][at]["children"][0]["text"] = json!(next);
+            total += 1;
+            let quick = session.fast_edit(&doc, &id);
+            let mut dirty = rustc_hash::FxHashSet::default();
+            dirty.insert(id.clone());
+            session.update_delta(&doc, Some(&dirty)).unwrap();
+            if let Some(quick) = quick {
+                fast += 1;
+                let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
+                let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+                assert!(full == drawn, "fast page {} differs from the full layout after edit {step} of {id}", quick.page);
+                let carets = inspect::page_carets(session.last().unwrap(), quick.page);
+                assert_eq!(quick.carets, carets, "caret stops after edit {step} of {id}");
+            }
+        }
+    }
+    assert!(fast * 2 >= total, "the fast path took {fast} of {total} edits");
+}

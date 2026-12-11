@@ -5,6 +5,7 @@ mod callout_icons;
 pub mod compress;
 pub mod convert;
 mod entry;
+pub mod fast;
 pub mod inspect;
 pub mod theme;
 pub mod world;
@@ -45,6 +46,14 @@ impl Rendered {
     pub fn span_file_and_range(&self, span: typst::syntax::Span) -> Option<(FileId, std::ops::Range<usize>)> {
         let id = span.id()?;
         Some((id, self.world.range(span)?))
+    }
+
+    pub(crate) fn world(&self) -> &DocumentWorld {
+        &self.world
+    }
+
+    pub(crate) fn world_mut(&mut self) -> &mut DocumentWorld {
+        &mut self.world
     }
 
     pub fn source_generation(&self, id: FileId) -> u64 {
