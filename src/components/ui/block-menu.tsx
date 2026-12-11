@@ -8,13 +8,8 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
-  Code2Icon,
   CopyIcon,
-  LightbulbIcon,
-  MinusIcon,
   MoreHorizontalIcon,
-  PilcrowIcon,
-  QuoteIcon,
   Trash2Icon,
   TypeIcon,
 } from "@/components/ui/icons"
@@ -31,10 +26,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  AlignTextCenterIcon,
-  AlignTextJustifyIcon,
-  AlignTextLeftIcon,
-  AlignTextRightIcon,
   DecreaseIndentIcon,
   IncreaseIndentIcon,
 } from './semantic-icons'
@@ -57,34 +48,12 @@ import {
 import { MERMAID_THEME_OPTIONS, type MermaidTheme } from '@/lib/mermaid'
 import { cn } from '@/lib/utils'
 import { EDITOR_ACTIONS } from '@/editor/action-registry'
+import { hasNativeMenus, showNativeMenu } from '@/lib/native-ui'
+import { alignmentActions, nativeBlockMenu, openColorPicker, typeActions, type MenuAction } from './block-menu-native'
 
-type MenuAction = {
-  label: string
-  icon: React.ComponentType<{ className?: string }>
-  shortcut?: string
-  disabled?: boolean
-  onSelect: () => void
+function idsOf(entries: Array<[object, unknown]>): string[] {
+  return entries.map(([node]) => (node as { id?: unknown }).id).filter((id): id is string => typeof id === 'string')
 }
-
-const typeActions = [
-  { label: 'Text', type: KEYS.p, icon: PilcrowIcon },
-  { label: 'Heading 1', type: KEYS.h1, icon: TypeIcon },
-  { label: 'Heading 2', type: KEYS.h2, icon: TypeIcon },
-  { label: 'Heading 3', type: KEYS.h3, icon: TypeIcon },
-  { label: 'Bulleted list', type: KEYS.ul, icon: CheckIcon },
-  { label: 'Numbered list', type: KEYS.ol, icon: TypeIcon },
-  { label: 'Quote', type: KEYS.blockquote, icon: QuoteIcon },
-  { label: 'Callout', type: KEYS.callout, icon: LightbulbIcon },
-  { label: 'Code', type: KEYS.codeBlock, icon: Code2Icon },
-  { label: 'Divider', type: KEYS.hr, icon: MinusIcon },
-]
-
-const alignmentActions = [
-  { label: 'Align left', value: 'left', icon: AlignTextLeftIcon },
-  { label: 'Align center', value: 'center', icon: AlignTextCenterIcon },
-  { label: 'Align right', value: 'right', icon: AlignTextRightIcon },
-  { label: 'Justify', value: 'justify', icon: AlignTextJustifyIcon },
-]
 
 function emitBlockAction(action: string, ids: string[]) {
   if (typeof window === 'undefined') return
@@ -166,27 +135,17 @@ export function BlockMenu() {
     return ids
   }, [editor, isOpen, openId, selectedIdsOption])
 
-  const selectedCalloutEntries = React.useMemo(() => {
-    const ids = new Set(selectedIds)
-    if (ids.size === 0) return []
-
+  const blocksOfType = (type: string, ids: string[]) => {
+    const wanted = new Set(ids)
+    if (wanted.size === 0) return []
     return Array.from(editor.api.nodes({
       at: [],
-      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
+      match: (node) => node.type === type && typeof node.id === 'string' && wanted.has(node.id),
       mode: 'all',
     }))
-  }, [editor, selectedIds])
-
-  const selectedMermaidEntries = React.useMemo(() => {
-    const ids = new Set(selectedIds)
-    if (ids.size === 0) return []
-
-    return Array.from(editor.api.nodes({
-      at: [],
-      match: (node) => node.type === 'mermaid' && typeof node.id === 'string' && ids.has(node.id),
-      mode: 'all',
-    }))
-  }, [editor, selectedIds])
+  }
+  const selectedCalloutEntries = React.useMemo(() => blocksOfType(KEYS.callout, selectedIds), [editor, selectedIds])
+  const selectedMermaidEntries = React.useMemo(() => blocksOfType('mermaid', selectedIds), [editor, selectedIds])
 
   const firstSelectedCallout = selectedCalloutEntries[0]?.[0]
   const firstCalloutVariant = normalizeCalloutVariant(firstSelectedCallout?.variant)
@@ -196,51 +155,33 @@ export function BlockMenu() {
     : CALLOUT_VARIANTS[firstCalloutVariant].fill
 
   const applyCalloutVariant = (variant: CalloutVariant) => {
-    const ids = new Set(selectedIds)
-    const entries = Array.from(editor.api.nodes({
-      at: [],
-      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
-      mode: 'all',
-    }))
-
+    const entries = blocksOfType(KEYS.callout, selectedIds)
     for (const [, path] of entries) {
       editor.tf.setNodes({ variant }, { at: path })
       editor.tf.unsetNodes('backgroundColor', { at: path })
     }
 
-    emitBlockAction(`callout-color:${variant}`, entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    emitBlockAction(`callout-color:${variant}`, idsOf(entries))
     close()
   }
 
-  const applyCustomCalloutColor = (backgroundColor: string) => {
-    const ids = new Set(selectedIds)
-    const entries = Array.from(editor.api.nodes({
-      at: [],
-      match: (node) => node.type === KEYS.callout && typeof node.id === 'string' && ids.has(node.id),
-      mode: 'all',
-    }))
-
+  const applyCustomCalloutColor = (backgroundColor: string, forIds: string[] = selectedIds) => {
+    const entries = blocksOfType(KEYS.callout, forIds)
     for (const [, path] of entries) {
       editor.tf.setNodes({ backgroundColor }, { at: path })
     }
 
-    emitBlockAction('callout-color:custom', entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    emitBlockAction('callout-color:custom', idsOf(entries))
     close()
   }
 
   const applyMermaidTheme = (theme: MermaidTheme) => {
-    const ids = new Set(selectedIds)
-    const entries = Array.from(editor.api.nodes({
-      at: [],
-      match: (node) => node.type === 'mermaid' && typeof node.id === 'string' && ids.has(node.id),
-      mode: 'all',
-    }))
-
+    const entries = blocksOfType('mermaid', selectedIds)
     for (const [, path] of entries) {
       editor.tf.setNodes({ theme }, { at: path })
     }
 
-    emitBlockAction(`mermaid-theme:${theme}`, entries.map(([node]) => node.id).filter((id): id is string => typeof id === 'string'))
+    emitBlockAction(`mermaid-theme:${theme}`, idsOf(entries))
     close()
   }
 
@@ -322,6 +263,56 @@ export function BlockMenu() {
       run('delete', () =>
         editor.getTransforms(BlockSelectionPlugin).blockSelection.removeNodes(),
       ),
+  }
+
+  // In the app the same actions open as a system menu; the page menu stays for the website.
+  const native = hasNativeMenus()
+  const calloutColorRef = React.useRef<HTMLInputElement>(null)
+  const calloutColorIdsRef = React.useRef<string[]>([])
+  const buildNativeMenu = () => nativeBlockMenu({
+    rows: { primary: primaryActions, format: formatActions, move: moveActions, remove: deleteAction },
+    turnInto: (type) => run(`turn-into:${type}`, () => setBlockType(editor, type)),
+    align: (value) => run(`align:${value}`, () =>
+      editor.getTransforms(BlockSelectionPlugin).blockSelection.setNodes({ align: value }),
+    ),
+    callouts: selectedCalloutEntries.length === 0 ? null : {
+      isSelected: (id) => selectedCalloutEntries.every(([node]) =>
+        normalizeCalloutVariant(node.variant) === id &&
+        !(typeof node.backgroundColor === 'string' && node.backgroundColor.trim()),
+      ),
+      apply: applyCalloutVariant,
+      custom: () => {
+        calloutColorIdsRef.current = selectedIds
+        openColorPicker(calloutColorRef.current, calloutColorInputValue)
+      },
+    },
+    diagrams: selectedMermaidEntries.length === 0 ? null : {
+      isSelected: (id) => selectedMermaidEntries.every(([node]) => (node.theme || 'default') === id),
+      apply: applyMermaidTheme,
+    },
+  })
+
+  React.useEffect(() => {
+    if (!native || !isOpen) return
+    // Built from this render's selection; the plugin's menu state closes at once,
+    // since Linux never reports a dismissed menu and the next right-click must open one.
+    const entries = buildNativeMenu()
+    close()
+    void showNativeMenu(entries, position)
+  }, [native, isOpen, position, close])
+
+  if (native) {
+    return (
+      <input
+        ref={calloutColorRef}
+        type="color"
+        aria-hidden="true"
+        tabIndex={-1}
+        defaultValue="#000000"
+        onChange={(event) => applyCustomCalloutColor(event.currentTarget.value, calloutColorIdsRef.current)}
+        className="pointer-events-none fixed -left-[10000px] size-px opacity-0"
+      />
+    )
   }
 
   return (

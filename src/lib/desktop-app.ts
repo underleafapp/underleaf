@@ -135,6 +135,13 @@ export interface DesktopApp {
   markdown?: {
     parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
   }
+  /** System menus and alerts drawn by the operating system instead of the page (the Tauri app; `src/lib/native-ui.ts`). */
+  native?: {
+    /** Shows a menu at `x`, `y` (CSS pixels in the window) or at the pointer; the chosen row's id, or null when dismissed. */
+    menu(items: import("@/lib/native-ui").NativeMenuItem[], x?: number, y?: number): Promise<string | null>
+    /** A yes or no question in a system alert; true for the confirming button. */
+    confirm(request: { title: string; message: string; confirm?: string; destructive?: boolean }): Promise<boolean>
+  }
   /** Older shells sized their one window with this; windows now have their own sizes and it does nothing. */
   setWindowMode?(mode: "launcher" | "editor"): Promise<void>
   /** Opens a document (its absolute address) in its own editor window, or brings that window forward, and closes the Open browser (the Tauri app). */

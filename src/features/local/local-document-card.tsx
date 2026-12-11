@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, PencilSimpleIcon, SpinnerGapIcon, TrashIcon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatRelativeTime } from "@/lib/use-relative-time"
+import { hasNativeMenus, showNativeMenu, type NativeMenuAnchor, type NativeMenuEntry } from "@/lib/native-ui"
 import { cn } from "@/lib/utils"
 import { loadLocalPreview, type LocalDocument, type LocalPreviewBlock } from "./local-home-client"
 
@@ -73,7 +74,46 @@ function Preview({ path, modifiedAt }: { path: string; modifiedAt: string }) {
   )
 }
 
+function documentMenuEntries(actions: DocumentActions): NativeMenuEntry[] {
+  return actions.trashView
+    ? [{ label: "Restore", run: actions.onRestore }, { separator: true }, { label: "Delete forever", run: actions.onDestroy }]
+    : [
+      { label: "Rename", run: actions.onStartRename },
+      { label: "Duplicate", run: actions.onDuplicate },
+      { label: "Export .uleaf", run: actions.onExport },
+      { separator: true },
+      { label: "Move to trash", run: actions.onTrash },
+    ]
+}
+
+/** In the app a right-click on a document opens the same menu as its ⋯ button, as a system menu. */
+function showDocumentMenu(actions: DocumentActions, anchor: NativeMenuAnchor): boolean {
+  if (!hasNativeMenus() || actions.busy) return false
+  void showNativeMenu(documentMenuEntries(actions), anchor)
+  return true
+}
+
+function onDocumentContextMenu(actions: DocumentActions) {
+  return (event: ReactMouseEvent) => {
+    if (actions.renaming) return
+    if (showDocumentMenu(actions, { x: event.clientX, y: event.clientY })) event.preventDefault()
+  }
+}
+
 function DocumentMenu({ document, actions, className }: { document: LocalDocument; actions: DocumentActions; className?: string }) {
+  if (hasNativeMenus()) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`More for ${document.title}`}
+        className={cn("opacity-0 group-hover:opacity-100 focus-visible:opacity-100", className)}
+        onClick={(event) => { event.stopPropagation(); showDocumentMenu(actions, event.currentTarget) }}
+      >
+        <DotsThreeIcon className="size-4" />
+      </Button>
+    )
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${document.title}`} onClick={(event) => event.stopPropagation()} className={cn("opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100", className)} />}>
@@ -148,7 +188,7 @@ function OpenArea({ actions, chooser, className, children }: { actions: Document
 /** A page-shaped card: a preview of the first blocks, then the title and when it was edited. */
 export function DocumentCard({ document, actions, compact = false, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; chooser?: CardChooser }) {
   return (
-    <li className="group relative flex min-w-0 flex-col">
+    <li className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
       <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <span className={cn("relative block overflow-hidden rounded-xl border border-line bg-fill-hover transition-colors group-hover:border-line-strong dark:bg-black/35", compact ? "h-[124px] px-3.5 pt-3.5" : "h-[168px] px-5 pt-5", chooser?.selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
           <span className="block h-full overflow-hidden rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-sm dark:bg-foreground/[0.14] dark:shadow-md transition-transform duration-200 group-hover:-translate-y-1">
@@ -174,7 +214,7 @@ export function DocumentCard({ document, actions, compact = false, chooser }: { 
 /** A list row. The hover covers the whole row, menu button included. */
 export function DocumentRow({ document, actions }: { document: LocalDocument; actions: DocumentActions }) {
   return (
-    <li className="group flex items-center pr-1 hover:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover">
+    <li className="group flex items-center pr-1 hover:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover" onContextMenu={onDocumentContextMenu(actions)}>
       {actions.renaming ? (
         <div className="menu-row min-h-12 flex-1 rounded-none px-3">
           <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
