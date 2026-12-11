@@ -1191,6 +1191,9 @@ impl<'a> Converter<'a> {
             self.out.push(')');
         }
         write!(self.out, "{}", self.label(node)).ok();
+        if crowded {
+            self.out.push_str("\n]");
+        }
         if spans {
             self.out.push_str("\n])");
         }

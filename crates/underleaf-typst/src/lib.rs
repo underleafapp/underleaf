@@ -341,6 +341,10 @@ mod tests {
             r"x \label{eq:x} \tag{3}", r"\mathbf x + \hat \theta + \vec v", r"A \cap B \bigcap C", r"a \oplus b \otimes c \odot d \ominus e",
             r"\langle u, v \rangle", r"\hbar \aleph", r"\argmax_x f \coloneqq 90\degree", r"\displaystyle\sum_{i} x_i",
             r"\underbrace{a+b}_{n} + \overbrace{c}^{m} + \binom{n}{k}",
+            r"\boxed{Q_{\text{sort}}(N, M, B) = \Theta\!\left(\frac{N}{B} \log_{M/B} \frac{N}{B}\right)}",
+            r"\left\langle \mathbf{x}, \mathbf{w} \right\rangle \in \mathbb{R}^{N}",
+            r"\lvert S_i \rvert \le M, \qquad \lVert \mathbf{p} \rVert_1 = \sum_{j=1}^{k} p_j",
+            r"\frac{M}{N} \xrightarrow{\text{pressure}} \rho",
         ];
         let content: Vec<Value> = formulas.iter().enumerate().map(|(i, tex)| json!({"id": format!("e{i}"), "type": "equation", "texExpression": tex, "children": [{"text": ""}]})).collect();
         let rendered = print(Value::Array(content)).unwrap();

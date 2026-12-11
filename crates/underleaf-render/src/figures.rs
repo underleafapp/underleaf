@@ -167,7 +167,28 @@ pub fn render_mermaid_svg(source: &str, theme: Option<&str>, publishing: &Value)
         return Err("Diagram source is empty".into());
     }
     let opts = mermaid_options(theme, publishing);
-    mermaid_rs_renderer::render_with_options(text, opts).map_err(|e| e.to_string())
+    mermaid_rs_renderer::render_with_options(&plain_annotations(text), opts).map_err(|e| e.to_string())
+}
+
+/// The Rust Mermaid renderer fails a whole class diagram on `<<abstract>>` and the other class
+/// annotations, which the editor draws. Written as a member in guillemets they print.
+fn plain_annotations(source: &str) -> std::borrow::Cow<'_, str> {
+    if !source.starts_with("classDiagram") || !source.contains("<<") {
+        return source.into();
+    }
+    let lines = source.lines().map(|line| {
+        let trimmed = line.trim();
+        let Some((annotation, class)) = trimmed.strip_prefix("<<").and_then(|rest| rest.split_once(">>")) else {
+            return line.to_string();
+        };
+        let indent = &line[..line.len() - line.trim_start().len()];
+        match class.trim() {
+            // Inside a class body.
+            "" => format!("{indent}\u{ab}{annotation}\u{bb}"),
+            name => format!("{indent}{name} : \u{ab}{annotation}\u{bb}"),
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n").into()
 }
 
 struct FigureJob<'a> {
@@ -364,5 +385,16 @@ mod tests {
         assert!(dark.contains("#1f2020"), "{dark}");
         let doc = render_mermaid_svg("flowchart LR\n  A-->B", Some("default"), &json!({"style": {"accent": "#b91c1c"}})).unwrap();
         assert!(doc.contains("#b91c1c"), "{doc}");
+    }
+
+    #[test]
+    fn a_class_diagram_with_annotations_is_drawn() {
+        for source in [
+            "classDiagram\n  class A {\n    <<abstract>>\n    +sort() void\n  }\n  A <|-- B",
+            "classDiagram\n  class A\n  <<interface>> A\n  A <|-- B",
+        ] {
+            let svg = render_mermaid_svg(source, None, &json!({})).unwrap();
+            assert!(svg.contains('\u{ab}'), "{svg}");
+        }
     }
 }
