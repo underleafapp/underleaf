@@ -74,3 +74,33 @@ fn nested_text_lines_are_reported() {
     let callout = map.blocks.iter().find(|b| b.id == "call").expect("callout");
     assert_eq!(callout.lines.len(), 1);
 }
+
+#[test]
+fn caret_stops_hit_testing_and_caret_rects_agree() {
+    let text = "Typst sets every character of this paragraph, and the caret goes where it did. ".repeat(4).trim_end().to_string();
+    let doc = json!({"title": "t", "variables": [], "publishing": {}, "content": [para("p1", &text), para("p2", "Second.")]});
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let rendered = session.last().unwrap();
+    let lines = inspect::caret_lines(rendered, "p1");
+    assert!(lines.len() >= 2, "a long paragraph wraps: {}", lines.len());
+    for line in &lines {
+        assert!(line.stops.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 <= w[1].1 + 0.01), "stops go left to right: {:?}", line.stops);
+    }
+    // Offsets run on from line to line, and the first stop is the paragraph's start.
+    assert_eq!(lines[0].stops[0].0, 0);
+    let utf16 = text.encode_utf16().count();
+    assert_eq!(lines.last().unwrap().stops.last().unwrap().0, utf16);
+    // Every stop hit-tests back to itself, and caret_rect puts the caret on it.
+    for line in &lines {
+        for &(offset, x) in line.stops.iter().step_by(7) {
+            let y = (line.top + line.bottom) / 2.0;
+            assert_eq!(inspect::hit_test(rendered, line.page, x + 0.01, y), Some(("p1".to_string(), offset)), "hit at {x},{y}");
+            let (page, cx, top, _) = inspect::caret_rect(rendered, "p1", offset).unwrap();
+            assert_eq!(page, line.page);
+            assert!((top - line.top).abs() < 0.01 || line.stops[0].0 == offset);
+            assert!((cx - x).abs() < 0.01 || line.stops[0].0 == offset, "caret for {offset} at {cx}, stop at {x}");
+        }
+    }
+    assert_eq!(inspect::hit_test(rendered, 1, 0.0, 0.0).map(|(id, offset)| (id, offset)), Some(("p1".to_string(), 0)));
+}

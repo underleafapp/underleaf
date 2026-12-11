@@ -1140,3 +1140,156 @@ mod map_tests {
         assert_eq!(current, full_after_struct);
     }
 }
+
+// ---- Caret stops: where each character of a text element was set ----
+
+/// One line of a text element, with a caret stop before each character Typst set and after the last.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaretLine {
+    /// 1-based page.
+    pub page: usize,
+    pub top: f64,
+    pub baseline: f64,
+    pub bottom: f64,
+    /// `(UTF-16 offset in the element's text, x in points from the page's left edge)`, left to right.
+    /// Offsets Typst did not set (a space at a line break, text hidden by a fallback) have no stop.
+    pub stops: Vec<(usize, f64)>,
+}
+
+struct Glyph {
+    block: usize,
+    page: usize,
+    x: f64,
+    right: f64,
+    baseline: f64,
+    top: f64,
+    bottom: f64,
+    start: usize,
+    end: usize,
+}
+
+fn walk_glyphs(index: &SpanIndex<'_>, frame: &Frame, ts: Transform, page: usize, spans: &mut FxHashMap<Span, Option<usize>>, seen: &mut FxHashSet<FileId>, out: &mut Vec<Glyph>) {
+    for (pos, item) in frame.items() {
+        let at = |p: Point| (p + *pos).transform(ts);
+        match item {
+            FrameItem::Group(group) => {
+                let inner = ts.pre_concat(Transform::translate(pos.x, pos.y)).pre_concat(group.transform);
+                walk_glyphs(index, &group.frame, inner, page, spans, seen, out);
+            }
+            FrameItem::Text(text) => {
+                let metrics = text.font.metrics();
+                let ascent = metrics.ascender.at(text.size).to_pt();
+                let descent = metrics.descender.at(text.size).to_pt();
+                let mut x = Abs::zero();
+                let mut prev = (Span::detached(), None);
+                for glyph in &text.glyphs {
+                    let advance = glyph.x_advance.at(text.size);
+                    let (span, offset) = glyph.span;
+                    if let Some(lit_idx) = resolve_span_with(index, spans, seen, span, &mut prev) {
+                        let literal = index.spans[lit_idx];
+                        let byte = offset as usize;
+                        let shown = &text.text[glyph.range()];
+                        let start = literal.offset + value_offset(&literal.value, byte);
+                        // A glyph stands for the source characters it was shaped from (ligatures cover several).
+                        let end = start + crate::convert::utf16_len(shown).max(1);
+                        let left = at(Point::with_x(x));
+                        let right = at(Point::with_x(x + advance));
+                        let baseline = left.y.to_pt();
+                        out.push(Glyph { block: index.span_block[lit_idx], page, x: left.x.to_pt(), right: right.x.to_pt(), baseline, top: baseline - ascent, bottom: baseline - descent, start, end });
+                    }
+                    x += advance;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn glyphs_of(rendered: &Rendered, index: &SpanIndex<'_>, block: Option<usize>, page: Option<usize>) -> Vec<Glyph> {
+    let mut out = Vec::new();
+    let mut spans = FxHashMap::default();
+    let mut seen = FxHashSet::default();
+    for (i, p) in rendered.document.pages().iter().enumerate() {
+        if page.is_some_and(|want| want != i + 1) {
+            continue;
+        }
+        walk_glyphs(index, &p.frame, Transform::identity(), i + 1, &mut spans, &mut seen, &mut out);
+    }
+    if let Some(block) = block {
+        out.retain(|g| g.block == block);
+    }
+    out
+}
+
+fn caret_lines_of(mut glyphs: Vec<Glyph>) -> Vec<CaretLine> {
+    glyphs.sort_by(|a, b| (a.page, (a.baseline * 4.0).round() as i64).cmp(&(b.page, (b.baseline * 4.0).round() as i64)).then(a.x.total_cmp(&b.x)));
+    let mut lines: Vec<CaretLine> = Vec::new();
+    for g in glyphs {
+        let same = lines.last().is_some_and(|l| l.page == g.page && (l.baseline - g.baseline).abs() < 0.75 * (g.bottom - g.top).max(1.0));
+        if !same {
+            lines.push(CaretLine { page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, stops: Vec::new() });
+        }
+        let line = lines.last_mut().expect("a line");
+        line.top = line.top.min(g.top);
+        line.bottom = line.bottom.max(g.bottom);
+        // Before this glyph's first character, unless the previous glyph already ended there.
+        if line.stops.last().is_none_or(|&(offset, _)| offset != g.start) {
+            line.stops.push((g.start, g.x));
+        } else if let Some(last) = line.stops.last_mut() {
+            last.1 = g.x;
+        }
+        line.stops.push((g.end, g.right));
+    }
+    lines
+}
+
+/// Every line of a text element (a top-level block, or a paragraph in a table cell, callout or column)
+/// with a caret stop at each character, as Typst set them. Empty when the element has no text on the pages.
+pub fn caret_lines(rendered: &Rendered, block_id: &str) -> Vec<CaretLine> {
+    let index = SpanIndex::build(rendered);
+    let Some(&block) = index.block_to_idx.get(block_id) else { return Vec::new() };
+    caret_lines_of(glyphs_of(rendered, &index, Some(block), None))
+}
+
+/// Where the caret goes for a character offset in a text element: `(page, x, top, bottom)` in points.
+/// An offset Typst did not set (a space swallowed by a line break) takes the nearest stop before it.
+pub fn caret_rect(rendered: &Rendered, block_id: &str, offset: usize) -> Option<(usize, f64, f64, f64)> {
+    let lines = caret_lines(rendered, block_id);
+    let rect = |line: &CaretLine, x: f64| (line.page, x, line.top, line.bottom);
+    // At a line break the same offset ends one line and starts the next: the start of the next wins.
+    if let Some(line) = lines.iter().find(|line| line.stops.first().is_some_and(|s| s.0 == offset)) {
+        return Some(rect(line, line.stops[0].1));
+    }
+    if let Some((line, x)) = lines.iter().find_map(|line| line.stops.iter().find(|s| s.0 == offset).map(|s| (line, s.1))) {
+        return Some(rect(line, x));
+    }
+    lines.iter().flat_map(|line| line.stops.iter().filter(|s| s.0 <= offset).map(move |s| (s.0, rect(line, s.1)))).max_by_key(|(stop, _)| *stop).map(|(_, r)| r)
+}
+
+/// The text element and character offset under a point on a page (1-based page, points from the
+/// top-left corner): the nearest line on that page, then the nearest stop on it.
+pub fn hit_test(rendered: &Rendered, page: usize, x: f64, y: f64) -> Option<(String, usize)> {
+    let index = SpanIndex::build(rendered);
+    let glyphs = glyphs_of(rendered, &index, None, Some(page));
+    let mut by_block: FxHashMap<usize, Vec<Glyph>> = FxHashMap::default();
+    for g in glyphs {
+        by_block.entry(g.block).or_default().push(g);
+    }
+    let mut best: Option<(f64, String, usize)> = None;
+    for (block, glyphs) in by_block {
+        for line in caret_lines_of(glyphs) {
+            let dy = if y < line.top { line.top - y } else if y > line.bottom { y - line.bottom } else { 0.0 };
+            let Some(&(offset, _)) = line.stops.iter().min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs())) else { continue };
+            let first = line.stops.first().map_or(x, |s| s.1);
+            let last = line.stops.last().map_or(x, |s| s.1);
+            let dx = if x < first { first - x } else if x > last { x - last } else { 0.0 };
+            // Distance to the line's box, rows first: a click beside a line belongs to that line.
+            let distance = dy * 1000.0 + dx;
+            if best.as_ref().is_none_or(|(d, ..)| distance < *d) {
+                best = Some((distance, index.block_ids[block].to_string(), offset));
+            }
+        }
+    }
+    best.map(|(_, id, offset)| (id, offset))
+}
