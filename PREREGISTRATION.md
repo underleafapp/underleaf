@@ -36,3 +36,12 @@ Judge (8): a separate model (Claude Opus, the workers are Gemini) grades each di
 3. Compare A with the winner of step 2: keep A's text only if median(A) >= median(winner) + 2.
 4. Any doc or skill outside the root instruction files that no run in A or B opened (read_file, read_many_files, activate_skill, or a grep/glob hit that was then read) is deleted, whatever the winner.
 5. Leaks: a run that reads a path outside its own workspace is discarded and re-run once. The audit lists for every run which instruction files were opened versus only loaded into context.
+
+## Amendment 1 (before any run): agent is Antigravity, not Gemini CLI
+
+Gemini CLI is not installed on the Mac; Ayush chose Antigravity, which is. Everything above stands except the Agent section:
+
+- Agent: Antigravity `agy acp` (1.5.20 on the Mac), driven by `acp-run.mjs` over the Agent Client Protocol. Model: agy's default (a Gemini 4 Hydrogen model), recorded from each transcript, the same for all runs.
+- Tools: agy's own. The client allows read and edit permission requests and refuses execute, delete, move and fetch, and offers no terminal or file-system capability, so nothing runs or builds on the Mac.
+- Context: whatever agy loads natively from the workspace (AGENTS.md is in all three conditions; agy may not read CLAUDE.md, in which case A's CLAUDE.md is an ordinary doc the agent may open). One context-check session per condition (not scored) records what agy says it was given.
+- Workspace skills: whatever agy discovers in `.agents/skills` (only in A). The audit records whether any was used.
