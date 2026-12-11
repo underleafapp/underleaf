@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, ListAlignment,
-    ListState, MouseButton, MouseDownEvent, ObjectFit, Pixels, Render, UTF16Selection, canvas,
+    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ClipboardItem, ObjectFit, Pixels, Render, UTF16Selection, canvas,
     ScrollEvent, SharedString, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
@@ -20,7 +20,14 @@ use crate::document::Document;
 use crate::editing;
 use crate::pages::{Density, PageImages, Slot, rasterize};
 
-actions!(underleaf, [ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, Undo, Redo]);
+actions!(
+    underleaf,
+    [
+        ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
+        SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
+        Paste, Undo, Redo
+    ]
+);
 
 /// Points to logical pixels at 100 percent: 96 pixels per inch over 72 points per inch.
 const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -70,6 +77,8 @@ pub struct Viewer {
     editor: Editor,
     /// Where each visible page was drawn in the window this frame, for clicks and the IME.
     page_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
+    /// The left button went down on a page and is still held: moves extend the selection.
+    dragging: bool,
 }
 
 impl Viewer {
@@ -100,6 +109,7 @@ impl Viewer {
             glass: crate::glass::sidebar_glass(window, cx),
             editor: Editor::default(),
             page_bounds: Rc::default(),
+            dragging: false,
         }
     }
 
@@ -155,6 +165,14 @@ impl Viewer {
             .rect
             .filter(|rect| rect.page == index)
             .map(|rect| (rect.x * scale, rect.top * scale, (rect.bottom - rect.top).max(4.0) * scale));
+        let selection: Vec<_> = self
+            .editor
+            .selection_rects
+            .iter()
+            .filter(|r| r.page == index)
+            .map(|r| (r.left * scale, r.top * scale, (r.right - r.left) * scale, (r.bottom - r.top) * scale))
+            .collect();
+        let has_selection = !self.editor.selection_rects.is_empty();
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
         div()
@@ -178,27 +196,68 @@ impl Viewer {
                             .absolute()
                             .inset_0(),
                     )
+                    .children(selection.into_iter().map(|(x, top, width, height)| {
+                        div().absolute().left(px(x)).top(px(top)).w(px(width)).h(px(height)).bg(rgba(0x2f6f_ec40))
+                    }))
                     // The caret, at the character's own position on the page.
-                    .when_some(caret, |page, (x, top, height)| {
+                    .when_some(caret.filter(|_| !has_selection), |page, (x, top, height)| {
                         page.child(div().absolute().left(px(x - 1.0)).top(px(top)).w(px(2.0)).h(px(height)).bg(rgb(0x2f6fec)))
                     })
                     .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                         window.focus(&focus, cx);
                         this.click(index, event, cx);
+                    }))
+                    .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                        if this.dragging && event.pressed_button == Some(MouseButton::Left) {
+                            this.drag(index, event.position, cx);
+                        }
                     })),
             )
             .into_any_element()
     }
 
-    fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        let Some(bounds) = self.page_bounds.borrow().get(&page).copied() else { return };
-        let Some(document) = &self.document else { return };
+    /// A point in the window as points on a page.
+    fn page_point(&self, page: usize, position: gpui::Point<Pixels>) -> Option<(f32, f32)> {
+        let bounds = self.page_bounds.borrow().get(&page).copied()?;
         let scale = PX_PER_PT * self.zoom();
-        let x = (event.position.x - bounds.left()).as_f32() / scale;
-        let y = (event.position.y - bounds.top()).as_f32() / scale;
-        self.editor.place(document, page, x, y);
+        Some(((position.x - bounds.left()).as_f32() / scale, (position.y - bounds.top()).as_f32() / scale))
+    }
+
+    fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let Some((x, y)) = self.page_point(page, event.position) else { return };
+        let Some(document) = &self.document else { return };
+        self.editor.place(document, page, x, y, event.modifiers.shift);
+        match event.click_count {
+            2 => self.editor.select_word(document),
+            3.. => self.editor.select_block(document),
+            _ => {}
+        }
+        self.dragging = event.click_count == 1;
         self.editor.refresh(document);
         cx.notify();
+    }
+
+    fn drag(&mut self, page: usize, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+        let Some((x, y)) = self.page_point(page, position) else { return };
+        let Some(document) = &self.document else { return };
+        self.editor.place(document, page, x, y, true);
+        self.editor.refresh(document);
+        cx.notify();
+    }
+
+    fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
+        let Some(text) = self.document.as_ref().and_then(|d| self.editor.selected_text(d)) else { return };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        if cut {
+            self.edit(cx, |e, d| {
+                e.delete_selection(d);
+            });
+        }
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else { return };
+        self.edit(cx, |e, d| e.paste(d, &text));
     }
 
     /// After an edit: drop images of pages that changed and re-measure if the page count did.
@@ -340,10 +399,31 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.set_zoom_step(5, cx)))
             .on_action(cx.listener(|this, _: &Backspace, _, cx| this.edit(cx, |e, d| e.backspace(d))))
             .on_action(cx.listener(|this, _: &Delete, _, cx| this.edit(cx, |e, d| e.delete(d))))
-            .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false))))
-            .on_action(cx.listener(|this, _: &Right, _, cx| this.edit(cx, |e, d| e.horizontal(d, true))))
-            .on_action(cx.listener(|this, _: &Up, _, cx| this.edit(cx, |e, d| e.vertical(d, false))))
-            .on_action(cx.listener(|this, _: &Down, _, cx| this.edit(cx, |e, d| e.vertical(d, true))))
+            .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, false))))
+            .on_action(cx.listener(|this, _: &Right, _, cx| this.edit(cx, |e, d| e.horizontal(d, true, false))))
+            .on_action(cx.listener(|this, _: &Up, _, cx| this.edit(cx, |e, d| e.vertical(d, false, false))))
+            .on_action(cx.listener(|this, _: &Down, _, cx| this.edit(cx, |e, d| e.vertical(d, true, false))))
+            .on_action(cx.listener(|this, _: &SelectLeft, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, true))))
+            .on_action(cx.listener(|this, _: &SelectRight, _, cx| this.edit(cx, |e, d| e.horizontal(d, true, true))))
+            .on_action(cx.listener(|this, _: &SelectUp, _, cx| this.edit(cx, |e, d| e.vertical(d, false, true))))
+            .on_action(cx.listener(|this, _: &SelectDown, _, cx| this.edit(cx, |e, d| e.vertical(d, true, true))))
+            .on_action(cx.listener(|this, _: &LineStart, _, cx| this.edit(cx, |e, d| e.line_edge(d, false, false))))
+            .on_action(cx.listener(|this, _: &LineEnd, _, cx| this.edit(cx, |e, d| e.line_edge(d, true, false))))
+            .on_action(cx.listener(|this, _: &SelectLineStart, _, cx| this.edit(cx, |e, d| e.line_edge(d, false, true))))
+            .on_action(cx.listener(|this, _: &SelectLineEnd, _, cx| this.edit(cx, |e, d| e.line_edge(d, true, true))))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.edit(cx, |e, d| e.select_all(d))))
+            .on_action(cx.listener(|this, _: &Newline, _, cx| this.edit(cx, |e, d| e.newline(d))))
+            .on_action(cx.listener(|this, _: &SoftBreak, _, cx| {
+                this.edit(cx, |e, d| {
+                    if let Some(at) = e.caret.as_ref().map(|c| c.offset) {
+                        e.replace(d, at..at, "\n", false);
+                    }
+                })
+            }))
+            .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(false, cx)))
+            .on_action(cx.listener(|this, _: &Cut, _, cx| this.copy(true, cx)))
+            .on_action(cx.listener(|this, _: &Paste, _, cx| this.paste(cx)))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, _| this.dragging = false))
             .on_action(cx.listener(|this, _: &Undo, _, cx| this.edit(cx, |e, d| e.undo(d))))
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.edit(cx, |e, d| e.redo(d))))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
@@ -381,6 +461,9 @@ impl EntityInputHandler for Viewer {
 
     fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
         let caret = self.editor.caret.as_ref()?;
+        if let Some((range, reversed)) = self.document.as_ref().and_then(|d| self.editor.selection_in_block(d)) {
+            return Some(UTF16Selection { range, reversed });
+        }
         Some(UTF16Selection { range: caret.offset..caret.offset, reversed: false })
     }
 

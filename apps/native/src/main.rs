@@ -75,7 +75,41 @@ fn main() {
             KeyBinding::new("ctrl-y", viewer::Redo, Some("Viewer")),
             KeyBinding::new("ctrl-shift-z", viewer::Redo, Some("Viewer")),
             KeyBinding::new("ctrl-q", viewer::Quit, None),
+            KeyBinding::new("shift-left", viewer::SelectLeft, Some("Viewer")),
+            KeyBinding::new("shift-right", viewer::SelectRight, Some("Viewer")),
+            KeyBinding::new("shift-up", viewer::SelectUp, Some("Viewer")),
+            KeyBinding::new("shift-down", viewer::SelectDown, Some("Viewer")),
+            KeyBinding::new("home", viewer::LineStart, Some("Viewer")),
+            KeyBinding::new("end", viewer::LineEnd, Some("Viewer")),
+            KeyBinding::new("shift-home", viewer::SelectLineStart, Some("Viewer")),
+            KeyBinding::new("shift-end", viewer::SelectLineEnd, Some("Viewer")),
+            KeyBinding::new("enter", viewer::Newline, Some("Viewer")),
+            KeyBinding::new("shift-enter", viewer::SoftBreak, Some("Viewer")),
         ]);
+        // The platform's own modifier for the clipboard and select all.
+        if cfg!(target_os = "macos") {
+            cx.bind_keys([
+                KeyBinding::new("cmd-a", viewer::SelectAll, Some("Viewer")),
+                KeyBinding::new("cmd-c", viewer::Copy, Some("Viewer")),
+                KeyBinding::new("cmd-x", viewer::Cut, Some("Viewer")),
+                KeyBinding::new("cmd-v", viewer::Paste, Some("Viewer")),
+            ]);
+        } else {
+            cx.bind_keys([
+                KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
+                KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
+                KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),
+                KeyBinding::new("ctrl-v", viewer::Paste, Some("Viewer")),
+            ]);
+        }
+        if cfg!(target_os = "macos") {
+            cx.bind_keys([
+                KeyBinding::new("cmd-left", viewer::LineStart, Some("Viewer")),
+                KeyBinding::new("cmd-right", viewer::LineEnd, Some("Viewer")),
+                KeyBinding::new("cmd-shift-left", viewer::SelectLineStart, Some("Viewer")),
+                KeyBinding::new("cmd-shift-right", viewer::SelectLineEnd, Some("Viewer")),
+            ]);
+        }
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());
         viewer::open(cx, path.clone());
         cx.activate(true);

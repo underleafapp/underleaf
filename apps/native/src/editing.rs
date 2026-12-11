@@ -8,13 +8,194 @@ use std::ops::Range;
 
 use serde_json::Value;
 
-/// The top-level block with this id.
+/// The element with this id: a top-level block, or a paragraph inside a table
+/// cell, callout or column (the engine maps those too).
 pub fn block<'a>(document: &'a Value, id: &str) -> Option<&'a Value> {
-    document.get("content")?.as_array()?.iter().find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+    let path = path_of(document, id)?;
+    let mut node = &document["content"][path[0]];
+    for &index in &path[1..] {
+        node = &node["children"][index];
+    }
+    Some(node)
 }
 
-fn block_mut<'a>(document: &'a mut Value, id: &str) -> Option<&'a mut Value> {
-    document.get_mut("content")?.as_array_mut()?.iter_mut().find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+pub fn block_mut<'a>(document: &'a mut Value, id: &str) -> Option<&'a mut Value> {
+    let path = path_of(document, id)?;
+    let mut node = &mut document["content"][path[0]];
+    for &index in &path[1..] {
+        node = &mut node["children"][index];
+    }
+    Some(node)
+}
+
+/// Indices from `content` down to the element with this id.
+fn path_of(document: &Value, id: &str) -> Option<Vec<usize>> {
+    fn search(nodes: &[Value], id: &str, path: &mut Vec<usize>) -> bool {
+        for (index, node) in nodes.iter().enumerate() {
+            path.push(index);
+            if node.get("id").and_then(Value::as_str) == Some(id) {
+                return true;
+            }
+            if let Some(children) = node.get("children").and_then(Value::as_array)
+                && search(children, id, path)
+            {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+    let mut path = Vec::new();
+    search(document.get("content")?.as_array()?, id, &mut path).then_some(path)
+}
+
+/// The id of the top-level block that holds an element (itself when top-level).
+pub fn top_level(document: &Value, id: &str) -> Option<String> {
+    let path = path_of(document, id)?;
+    document["content"][path[0]].get("id").and_then(Value::as_str).map(str::to_string)
+}
+
+fn top_index(document: &Value, id: &str) -> Option<usize> {
+    document.get("content")?.as_array()?.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// Inline elements that live inside a paragraph's text.
+const INLINE: &[&str] = &["a", "inline_equation", "ref", "cite", "footnoteReference", "mention", "date"];
+
+/// A top-level block whose children are text and inline elements only (a
+/// paragraph, heading, quote or list item), so it can be split and joined.
+pub fn is_text_block(document: &Value, id: &str) -> bool {
+    let Some(index) = top_index(document, id) else { return false };
+    let node = &document["content"][index];
+    let kind = node.get("type").and_then(Value::as_str).unwrap_or("p");
+    matches!(kind, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote")
+        && node.get("children").and_then(Value::as_array).is_some_and(|children| {
+        !children.is_empty()
+            && children.iter().all(|c| c.get("text").is_some() || c.get("type").and_then(Value::as_str).is_some_and(|t| INLINE.contains(&t)))
+    })
+}
+
+fn text_len(node: &Value) -> usize {
+    let mut leaves = Vec::new();
+    collect_leaves(node, &mut leaves);
+    leaves.iter().map(|t| utf16_len(t)).sum()
+}
+
+/// Splits inline children at a UTF-16 offset. Each side keeps at least one text leaf.
+fn split_children(children: &[Value], offset: usize) -> (Vec<Value>, Vec<Value>) {
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    let mut position = 0;
+    for child in children {
+        let length = text_len(child);
+        let (start, end) = (position, position + length);
+        position = end;
+        if end <= offset && !(length == 0 && start == offset && !left.is_empty()) {
+            left.push(child.clone());
+        } else if start >= offset {
+            right.push(child.clone());
+        } else if let Some(text) = child.get("text").and_then(Value::as_str) {
+            let cut = byte_offset(text, offset - start);
+            let (mut a, mut b) = (child.clone(), child.clone());
+            a["text"] = Value::String(text[..cut].to_string());
+            b["text"] = Value::String(text[cut..].to_string());
+            left.push(a);
+            right.push(b);
+        } else {
+            // An inline element with text (a link) is split in two.
+            let inner = child.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+            let (l, r) = split_children(&inner, offset - start);
+            let (mut a, mut b) = (child.clone(), child.clone());
+            a["children"] = Value::Array(l);
+            b["children"] = Value::Array(r);
+            left.push(a);
+            right.push(b);
+        }
+    }
+    for side in [&mut left, &mut right] {
+        if !side.iter().any(|c| c.get("text").is_some()) {
+            side.push(serde_json::json!({ "text": "" }));
+        }
+    }
+    (left, right)
+}
+
+/// Splits a text block at an offset; the second half becomes a new block with
+/// `new_id` right after it. A heading split at its end continues as a paragraph.
+pub fn split(document: &mut Value, id: &str, offset: usize, new_id: &str) -> bool {
+    if !is_text_block(document, id) {
+        return false;
+    }
+    let index = top_index(document, id).unwrap();
+    let content = document["content"].as_array_mut().unwrap();
+    let block = &mut content[index];
+    let length = text_len(block);
+    let children = block["children"].as_array().cloned().unwrap_or_default();
+    let (left, right) = split_children(&children, offset.min(length));
+    block["children"] = Value::Array(left);
+    let mut next = block.clone();
+    next["id"] = Value::String(new_id.to_string());
+    next["children"] = Value::Array(right);
+    let heading = next.get("type").and_then(Value::as_str).is_some_and(|t| t.len() == 2 && t.starts_with('h'));
+    if heading && offset >= length {
+        next["type"] = Value::String("p".into());
+    }
+    content.insert(index + 1, next);
+    true
+}
+
+/// Appends the second text block's content to the first and removes the second.
+/// Returns the offset in the first block where the joined text starts.
+pub fn join(document: &mut Value, first: &str, second: &str) -> Option<usize> {
+    if !is_text_block(document, first) || !is_text_block(document, second) {
+        return None;
+    }
+    let (a, b) = (top_index(document, first)?, top_index(document, second)?);
+    let content = document["content"].as_array_mut()?;
+    let moved = content.remove(b);
+    let a = if b < a { a - 1 } else { a };
+    let at = text_len(&content[a]);
+    let mut children = content[a]["children"].as_array().cloned().unwrap_or_default();
+    // An empty first block takes the second block's type and settings.
+    if at == 0 {
+        let mut replacement = moved.clone();
+        replacement["id"] = content[a]["id"].clone();
+        content[a] = replacement;
+        return Some(0);
+    }
+    children.extend(moved["children"].as_array().cloned().unwrap_or_default());
+    content[a]["children"] = Value::Array(children);
+    Some(at)
+}
+
+/// Removes top-level blocks.
+pub fn remove(document: &mut Value, ids: &[String]) {
+    if let Some(content) = document.get_mut("content").and_then(Value::as_array_mut) {
+        content.retain(|b| !b.get("id").and_then(Value::as_str).is_some_and(|id| ids.iter().any(|x| x == id)));
+    }
+}
+
+/// Top-level block ids from `first` to `last`, inclusive, in document order.
+pub fn top_range(document: &Value, first: &str, last: &str) -> Vec<String> {
+    let (Some(a), Some(b)) = (top_index(document, first), top_index(document, last)) else { return Vec::new() };
+    document["content"].as_array().unwrap()[a.min(b)..=a.max(b)]
+        .iter()
+        .filter_map(|n| n.get("id").and_then(Value::as_str).map(str::to_string))
+        .collect()
+}
+
+/// A fresh block id, in the UUID form the editor writes.
+pub fn new_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut bytes = [0u8; 16];
+    for chunk in bytes.chunks_mut(8) {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+        chunk.copy_from_slice(&h.finish().to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
 /// Ids of the top-level blocks that hold editable text, in order.
@@ -183,5 +364,31 @@ mod tests {
         assert!(replace(&mut d, "a", 6..11, "there"));
         assert_eq!(block_text(&d, "a").as_deref(), Some("Hello there!"));
         assert_eq!(d["content"][0]["children"][1]["text"], "there");
+    }
+
+    #[test]
+    fn splits_and_joins_blocks() {
+        let mut d = doc();
+        assert!(split(&mut d, "a", 8, "n"));
+        assert_eq!(block_text(&d, "a").as_deref(), Some("Hello wo"));
+        assert_eq!(block_text(&d, "n").as_deref(), Some("rld!"));
+        assert_eq!(d["content"][1]["children"][0]["bold"], true);
+        assert!(!split(&mut d, "b", 0, "x"), "an image is not split");
+        assert_eq!(join(&mut d, "a", "n"), Some(8));
+        assert_eq!(block_text(&d, "a").as_deref(), Some("Hello world!"));
+        assert!(block(&d, "n").is_none());
+        // A heading split at its end continues as a paragraph.
+        let mut d = json!({"content": [{"id": "h", "type": "h1", "children": [{"text": "Title"}]}]});
+        assert!(split(&mut d, "h", 5, "p"));
+        assert_eq!(d["content"][1]["type"], "p");
+        assert_eq!(block_text(&d, "p").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn finds_nested_paragraphs() {
+        let d = json!({"content": [{"id": "t", "type": "table", "children": [{"type": "tr", "children": [{"type": "td", "children": [{"id": "cell", "type": "p", "children": [{"text": "x"}]}]}]}]}]});
+        assert_eq!(block_text(&d, "cell").as_deref(), Some("x"));
+        assert_eq!(top_level(&d, "cell").as_deref(), Some("t"));
+        assert!(new_id().len() == 36 && new_id() != new_id());
     }
 }

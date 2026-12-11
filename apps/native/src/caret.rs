@@ -1,8 +1,10 @@
-//! The caret, edits at it, and undo. A caret is a block and a UTF-16 offset.
-//! Where it is drawn, where a click lands and where up and down go all come
-//! from the laid-out Typst pages (`inspect::caret_rect` and `hit_test`), so the
-//! caret sits exactly where the PDF puts the character.
+//! The caret, the selection, edits at them, and undo. A position is an element
+//! id and a UTF-16 offset in its text. Where the caret and the selection are
+//! drawn, where a click lands and where up and down go all come from the
+//! laid-out Typst pages (`inspect::caret_rect`, `caret_lines`, `hit_test`), so
+//! they sit exactly where the PDF puts the characters.
 
+use std::cmp::Ordering;
 use std::ops::Range;
 
 use rustc_hash::FxHashSet;
@@ -21,23 +23,23 @@ pub struct Caret {
     pub marked: Option<Range<usize>>,
 }
 
-struct Step {
-    block: String,
-    before: Value,
-    caret: usize,
+/// A place in the text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pos {
+    pub block: String,
+    pub offset: usize,
 }
 
-#[derive(Default)]
-pub struct Editor {
-    pub caret: Option<Caret>,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
-    /// Typing continues the last undo step until the caret moves or a space is typed.
-    coalesce: bool,
-    /// Where the caret is drawn, refreshed after every edit or move.
-    pub rect: Option<CaretRect>,
-    /// The x that up and down keep to across short lines.
-    goal_x: Option<f64>,
+enum Saved {
+    /// One top-level block, for edits inside it.
+    Block { id: String, value: Value },
+    /// The whole content, for edits that add, remove or join blocks.
+    Content(Value),
+}
+
+struct Step {
+    saved: Saved,
+    caret: Pos,
 }
 
 /// Where the caret is drawn: 0-based page, x, and the line's top and bottom, in points.
@@ -49,8 +51,67 @@ pub struct CaretRect {
     pub bottom: f32,
 }
 
+/// One line's part of the selection, in points on a 0-based page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectionRect {
+    pub page: usize,
+    pub left: f32,
+    pub right: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+#[derive(Default)]
+pub struct Editor {
+    pub caret: Option<Caret>,
+    /// The fixed end of the selection; none, or equal to the caret, means no selection.
+    pub anchor: Option<Pos>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    /// Typing continues the last undo step until the caret moves or a space is typed.
+    coalesce: bool,
+    /// Where the caret is drawn, refreshed after every edit or move.
+    pub rect: Option<CaretRect>,
+    pub selection_rects: Vec<SelectionRect>,
+    /// The x that up and down keep to across short lines.
+    goal_x: Option<f64>,
+}
+
 impl Editor {
-    /// Recomputes `rect` from the last layout. Call after the caret or the document changed.
+    pub fn caret_pos(&self) -> Option<Pos> {
+        self.caret.as_ref().map(|c| Pos { block: c.block.clone(), offset: c.offset })
+    }
+
+    fn set_caret(&mut self, pos: Pos, extend: bool) {
+        if extend {
+            if self.anchor.is_none() {
+                self.anchor = self.caret_pos();
+            }
+        } else {
+            self.anchor = None;
+        }
+        self.caret = Some(Caret { block: pos.block, offset: pos.offset, marked: None });
+        self.coalesce = false;
+    }
+
+    /// The selection, start first, when it is not empty.
+    pub fn selection(&self, document: &Document) -> Option<(Pos, Pos)> {
+        let (anchor, caret) = (self.anchor.clone()?, self.caret_pos()?);
+        match order(document, &anchor, &caret) {
+            Ordering::Equal => None,
+            Ordering::Less => Some((anchor, caret)),
+            Ordering::Greater => Some((caret, anchor)),
+        }
+    }
+
+    /// The selection as a range of the caret's block, when it lies in that block.
+    pub fn selection_in_block(&self, document: &Document) -> Option<(Range<usize>, bool)> {
+        let (start, end) = self.selection(document)?;
+        let caret = self.caret.as_ref()?;
+        (start.block == end.block && start.block == caret.block).then(|| (start.offset..end.offset, caret.offset == start.offset))
+    }
+
+    /// Recomputes `rect` and `selection_rects` from the last layout. Call after the caret or the document changed.
     pub fn refresh(&mut self, document: &Document) {
         self.rect = self.caret.as_ref().and_then(|caret| {
             let exact = document.rendered().and_then(|r| inspect::caret_rect(r, &caret.block, caret.offset));
@@ -64,117 +125,332 @@ impl Editor {
             };
             Some(CaretRect { page: page.saturating_sub(1), x: x as f32, top: top as f32, bottom: bottom as f32 })
         });
+        self.selection_rects = self.selection(document).map(|(s, e)| selection_rects(document, &s, &e)).unwrap_or_default();
     }
 
+    // Moving.
+
     /// Puts the caret at the character nearest a point (in points) on a 0-based page.
-    pub fn place(&mut self, document: &Document, page: usize, x: f32, y: f32) {
+    pub fn place(&mut self, document: &Document, page: usize, x: f32, y: f32, extend: bool) {
         self.goal_x = None;
         if let Some((block, offset)) = document.rendered().and_then(|r| inspect::hit_test(r, page + 1, x as f64, y as f64)) {
-            self.caret = Some(Caret { block, offset, marked: None });
-            self.coalesce = false;
+            self.set_caret(Pos { block, offset }, extend);
             return;
         }
+        // Nothing mapped near the point: the start of the nearest line.
         let Some(map) = &document.map else { return };
-        let mut best: Option<(f32, &str, usize)> = None;
+        let mut best: Option<(f64, &str, usize)> = None;
         for block in &map.blocks {
-            for line in &block.lines {
-                if line.page != page + 1 {
-                    continue;
-                }
-                let distance = if (y as f64) < line.top {
-                    (line.top - y as f64) as f32
-                } else if (y as f64) > line.bottom {
-                    (y as f64 - line.bottom) as f32
-                } else {
-                    0.0
-                };
+            for line in block.lines.iter().filter(|l| l.page == page + 1) {
+                let y = y as f64;
+                let distance = if y < line.top { line.top - y } else if y > line.bottom { y - line.bottom } else { 0.0 };
                 if best.is_none_or(|(d, _, _)| distance < d) {
                     best = Some((distance, &block.id, line.start));
                 }
             }
         }
         if let Some((_, block, offset)) = best {
-            self.caret = Some(Caret { block: block.to_string(), offset, marked: None });
-            self.coalesce = false;
+            self.set_caret(Pos { block: block.to_string(), offset }, extend);
         }
-    }
-
-    /// Replaces a UTF-16 range of the caret's block, lays the document out again and
-    /// leaves the caret after the new text. Returns false without a caret.
-    pub fn replace(&mut self, document: &mut Document, range: Range<usize>, text: &str, mark: bool) -> bool {
-        let Some(caret) = self.caret.clone() else { return false };
-        let Some(before) = editing::block(&document.value, &caret.block).cloned() else { return false };
-        let typing = range.is_empty() && !text.is_empty() && !text.contains(' ');
-        if !(self.coalesce && typing) {
-            self.undo.push(Step { block: caret.block.clone(), before, caret: caret.offset });
-        }
-        self.coalesce = typing;
-        self.goal_x = None;
-        self.redo.clear();
-        if !editing::replace(&mut document.value, &caret.block, range.clone(), text) {
-            return false;
-        }
-        let end = range.start.min(range.end) + editing::utf16_len(text);
-        let marked = (mark && !text.is_empty()).then(|| range.start.min(range.end)..end);
-        self.caret = Some(Caret { block: caret.block.clone(), offset: end, marked });
-        relayout(document, &caret.block);
-        true
-    }
-
-    pub fn backspace(&mut self, document: &mut Document) {
-        let Some(caret) = self.caret.clone() else { return };
-        if caret.offset == 0 {
-            return; // Joining blocks comes with structural edits.
-        }
-        let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
-        let start = previous_boundary(&text, caret.offset);
-        self.coalesce = false;
-        self.replace(document, start..caret.offset, "", false);
-    }
-
-    pub fn delete(&mut self, document: &mut Document) {
-        let Some(caret) = self.caret.clone() else { return };
-        let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
-        if caret.offset >= editing::utf16_len(&text) {
-            return;
-        }
-        let end = next_boundary(&text, caret.offset);
-        self.coalesce = false;
-        self.replace(document, caret.offset..end, "", false);
     }
 
     /// Moves by one character, to the neighboring text block at either end.
-    pub fn horizontal(&mut self, document: &Document, forward: bool) {
-        let Some(caret) = self.caret.as_mut() else { return };
-        self.coalesce = false;
+    /// Without `extend`, a selection collapses to its start or end instead.
+    pub fn horizontal(&mut self, document: &Document, forward: bool, extend: bool) {
         self.goal_x = None;
-        caret.marked = None;
+        if !extend && let Some((start, end)) = self.selection(document) {
+            self.set_caret(if forward { end } else { start }, false);
+            return;
+        }
+        let Some(caret) = self.caret_pos() else { return };
         let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
-        if forward && caret.offset < editing::utf16_len(&text) {
-            caret.offset = next_boundary(&text, caret.offset);
+        let target = if forward && caret.offset < editing::utf16_len(&text) {
+            Some(Pos { block: caret.block, offset: next_boundary(&text, caret.offset) })
         } else if !forward && caret.offset > 0 {
-            caret.offset = previous_boundary(&text, caret.offset);
-        } else if let Some(next) = neighbor_block(document, &caret.block, forward) {
-            caret.offset = if forward { 0 } else { editing::utf16_len(&editing::block_text(&document.value, &next).unwrap_or_default()) };
-            caret.block = next;
+            Some(Pos { block: caret.block, offset: previous_boundary(&text, caret.offset) })
+        } else {
+            neighbor_block(document, &caret.block, forward).map(|next| {
+                let offset = if forward { 0 } else { editing::utf16_len(&editing::block_text(&document.value, &next).unwrap_or_default()) };
+                Pos { block: next, offset }
+            })
+        };
+        if let Some(target) = target {
+            self.set_caret(target, extend);
         }
     }
 
     /// Moves to the previous or next line, across blocks, keeping to the same x.
-    pub fn vertical(&mut self, document: &Document, down: bool) {
-        let Some(caret) = self.caret.as_ref() else { return };
+    pub fn vertical(&mut self, document: &Document, down: bool, extend: bool) {
+        let Some(caret) = self.caret_pos() else { return };
         let Some(map) = &document.map else { return };
         let lines: Vec<(&str, &LinePos)> = map.blocks.iter().flat_map(|b| b.lines.iter().map(move |l| (b.id.as_str(), l))).collect();
         let Some(current) = lines.iter().rposition(|(id, l)| *id == caret.block && l.start <= caret.offset) else { return };
         let target = if down { current + 1 } else { current.wrapping_sub(1) };
-        let Some((id, line)) = lines.get(target) else { return };
+        let Some((id, line)) = lines.get(target) else {
+            // Past the first or last line: to the start or end of the text.
+            let edge = if down { lines.last() } else { lines.first() };
+            if let Some((id, _)) = edge {
+                let offset = if down { editing::utf16_len(&editing::block_text(&document.value, id).unwrap_or_default()) } else { 0 };
+                self.set_caret(Pos { block: id.to_string(), offset }, extend);
+            }
+            return;
+        };
         let x = self.goal_x.or(self.rect.map(|r| r.x as f64)).unwrap_or(line.left);
         let middle = (line.top + line.bottom) / 2.0;
         let hit = document.rendered().and_then(|r| inspect::hit_test(r, line.page, x, middle)).filter(|(block, _)| block == id);
         let (block, offset) = hit.unwrap_or_else(|| (id.to_string(), line.start));
-        self.caret = Some(Caret { block, offset, marked: None });
-        self.coalesce = false;
+        self.set_caret(Pos { block, offset }, extend);
         self.goal_x = Some(x);
+    }
+
+    /// To the start or end of the caret's line.
+    pub fn line_edge(&mut self, document: &Document, end: bool, extend: bool) {
+        let Some(caret) = self.caret_pos() else { return };
+        let Some(rendered) = document.rendered() else { return };
+        let lines = inspect::caret_lines(rendered, &caret.block);
+        let line = lines
+            .iter()
+            .find(|l| l.stops.first().is_some_and(|s| s.0 == caret.offset))
+            .or_else(|| lines.iter().find(|l| l.stops.iter().any(|s| s.0 == caret.offset)))
+            .or_else(|| lines.iter().rev().find(|l| l.stops.first().is_some_and(|s| s.0 <= caret.offset)));
+        let Some(line) = line else { return };
+        let stop = if end { line.stops.last() } else { line.stops.first() };
+        if let Some(&(offset, _)) = stop {
+            self.goal_x = None;
+            self.set_caret(Pos { block: caret.block, offset }, extend);
+        }
+    }
+
+    /// Selects the word (or run of spaces or punctuation) at the caret.
+    pub fn select_word(&mut self, document: &Document) {
+        let Some(caret) = self.caret_pos() else { return };
+        let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
+        let range = word_at(&text, caret.offset);
+        self.anchor = Some(Pos { block: caret.block.clone(), offset: range.start });
+        self.caret = Some(Caret { block: caret.block, offset: range.end, marked: None });
+    }
+
+    /// Selects all of the caret's block.
+    pub fn select_block(&mut self, document: &Document) {
+        let Some(caret) = self.caret_pos() else { return };
+        let length = editing::utf16_len(&editing::block_text(&document.value, &caret.block).unwrap_or_default());
+        self.anchor = Some(Pos { block: caret.block.clone(), offset: 0 });
+        self.caret = Some(Caret { block: caret.block, offset: length, marked: None });
+    }
+
+    pub fn select_all(&mut self, document: &Document) {
+        let Some(map) = &document.map else { return };
+        let mut blocks = map.blocks.iter().filter(|b| !b.lines.is_empty());
+        let (Some(first), Some(last)) = (blocks.next(), map.blocks.iter().rfind(|b| !b.lines.is_empty())) else { return };
+        let length = editing::utf16_len(&editing::block_text(&document.value, &last.id).unwrap_or_default());
+        self.anchor = Some(Pos { block: first.id.clone(), offset: 0 });
+        self.caret = Some(Caret { block: last.id.clone(), offset: length, marked: None });
+        self.coalesce = false;
+    }
+
+    // Editing.
+
+    /// Records an undo step before an edit. Typing coalesces into the last step.
+    fn begin(&mut self, document: &Document, structural: bool, typing: bool) {
+        let Some(caret) = self.caret_pos() else { return };
+        if !(self.coalesce && typing && !structural) {
+            let saved = if structural {
+                Saved::Content(document.value["content"].clone())
+            } else {
+                let id = editing::top_level(&document.value, &caret.block).unwrap_or(caret.block.clone());
+                let Some(value) = editing::block(&document.value, &id).cloned() else { return };
+                Saved::Block { id, value }
+            };
+            self.undo.push(Step { saved, caret });
+        }
+        self.coalesce = typing;
+        self.goal_x = None;
+        self.redo.clear();
+    }
+
+    /// Deletes the selection without recording a step. Returns the top-level blocks it changed.
+    fn delete_selection_inner(&mut self, document: &mut Document) -> Option<FxHashSet<String>> {
+        let (start, end) = self.selection(document)?;
+        let mut dirty = FxHashSet::default();
+        if start.block == end.block {
+            editing::replace(&mut document.value, &start.block, start.offset..end.offset, "");
+        } else {
+            let value = &mut document.value;
+            let start_top = editing::top_level(value, &start.block)?;
+            let end_top = editing::top_level(value, &end.block)?;
+            let middle: Vec<String> = editing::top_range(value, &start_top, &end_top).into_iter().filter(|id| *id != start_top && *id != end_top).collect();
+            let start_len = editing::utf16_len(&editing::block_text(value, &start.block).unwrap_or_default());
+            editing::replace(value, &start.block, start.offset..start_len, "");
+            editing::replace(value, &end.block, 0..end.offset, "");
+            editing::remove(value, &middle);
+            if start.block == start_top && end.block == end_top {
+                editing::join(value, &start_top, &end_top);
+            }
+            dirty.insert(end_top);
+            dirty.insert(start_top.clone());
+        }
+        dirty.insert(editing::top_level(&document.value, &start.block).unwrap_or(start.block.clone()));
+        self.anchor = None;
+        self.caret = Some(Caret { block: start.block, offset: start.offset, marked: None });
+        Some(dirty)
+    }
+
+    /// Deletes the selection as its own undo step. Returns false without one.
+    pub fn delete_selection(&mut self, document: &mut Document) -> bool {
+        if self.selection(document).is_none() {
+            return false;
+        }
+        self.begin(document, true, false);
+        let dirty = self.delete_selection_inner(document);
+        relayout(document, dirty);
+        true
+    }
+
+    /// Replaces a UTF-16 range of the caret's block (or the selection, when there is one
+    /// and the range is just the caret), lays the document out again and leaves the
+    /// caret after the new text.
+    pub fn replace(&mut self, document: &mut Document, range: Range<usize>, text: &str, mark: bool) -> bool {
+        let Some(caret) = self.caret.clone() else { return false };
+        let at_caret = range.is_empty() && range.start == caret.offset;
+        let selected = self.selection(document).is_some() && at_caret && caret.marked.is_none();
+        let typing = range.is_empty() && !text.is_empty() && !text.contains(' ') && !selected;
+        self.begin(document, selected, typing);
+        let mut dirty = FxHashSet::default();
+        let range = if selected {
+            dirty = self.delete_selection_inner(document).unwrap_or_default();
+            let offset = self.caret.as_ref().map_or(0, |c| c.offset);
+            offset..offset
+        } else {
+            self.anchor = None;
+            range
+        };
+        let block = self.caret.as_ref().map(|c| c.block.clone()).unwrap_or(caret.block);
+        if !editing::replace(&mut document.value, &block, range.clone(), text) {
+            return false;
+        }
+        let start = range.start.min(range.end);
+        let end = start + editing::utf16_len(text);
+        let marked = (mark && !text.is_empty()).then(|| start..end);
+        self.caret = Some(Caret { block: block.clone(), offset: end, marked });
+        dirty.insert(editing::top_level(&document.value, &block).unwrap_or(block));
+        relayout(document, Some(dirty));
+        true
+    }
+
+    pub fn backspace(&mut self, document: &mut Document) {
+        if self.delete_selection(document) {
+            return;
+        }
+        let Some(caret) = self.caret.clone() else { return };
+        if caret.offset > 0 {
+            let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
+            let start = previous_boundary(&text, caret.offset);
+            self.coalesce = false;
+            self.replace(document, start..caret.offset, "", false);
+            return;
+        }
+        // At the start of a list item, the item leaves the list first.
+        if clear_list(document, self, &caret.block) {
+            return;
+        }
+        let Some(previous) = neighbor_top(&document.value, &caret.block, false) else { return };
+        self.begin(document, true, false);
+        if let Some(offset) = editing::join(&mut document.value, &previous, &caret.block) {
+            self.caret = Some(Caret { block: previous.clone(), offset, marked: None });
+            relayout(document, Some(FxHashSet::from_iter([previous])));
+        } else {
+            self.undo.pop();
+        }
+    }
+
+    pub fn delete(&mut self, document: &mut Document) {
+        if self.delete_selection(document) {
+            return;
+        }
+        let Some(caret) = self.caret.clone() else { return };
+        let text = editing::block_text(&document.value, &caret.block).unwrap_or_default();
+        if caret.offset < editing::utf16_len(&text) {
+            let end = next_boundary(&text, caret.offset);
+            self.coalesce = false;
+            self.replace(document, caret.offset..end, "", false);
+            return;
+        }
+        let Some(next) = neighbor_top(&document.value, &caret.block, true) else { return };
+        self.begin(document, true, false);
+        if editing::join(&mut document.value, &caret.block, &next).is_some() {
+            relayout(document, Some(FxHashSet::from_iter([caret.block])));
+        } else {
+            self.undo.pop();
+        }
+    }
+
+    /// Enter: splits the block at the caret. An empty list item leaves the list instead.
+    pub fn newline(&mut self, document: &mut Document) {
+        let Some(caret) = self.caret.clone() else { return };
+        let empty = editing::block_text(&document.value, &caret.block).is_none_or(|t| t.is_empty());
+        if empty && self.selection(document).is_none() && clear_list(document, self, &caret.block) {
+            return;
+        }
+        if !editing::is_text_block(&document.value, &caret.block) {
+            // Paragraphs inside tables and callouts take a line break.
+            self.replace(document, caret.offset..caret.offset, "\n", false);
+            return;
+        }
+        self.begin(document, true, false);
+        let mut dirty = self.delete_selection_inner(document).unwrap_or_default();
+        let caret = self.caret.clone().unwrap_or(caret);
+        let id = editing::new_id();
+        if editing::split(&mut document.value, &caret.block, caret.offset, &id) {
+            dirty.insert(caret.block);
+            self.caret = Some(Caret { block: id, offset: 0, marked: None });
+            relayout(document, Some(dirty));
+        }
+    }
+
+    /// The selected text, blocks separated by newlines.
+    pub fn selected_text(&self, document: &Document) -> Option<String> {
+        let (start, end) = self.selection(document)?;
+        let map = document.map.as_ref()?;
+        let ids: Vec<&str> = map.blocks.iter().filter(|b| !b.lines.is_empty()).map(|b| b.id.as_str()).collect();
+        let (a, b) = (ids.iter().position(|id| *id == start.block)?, ids.iter().position(|id| *id == end.block)?);
+        let mut parts = Vec::new();
+        for (index, id) in ids[a..=b].iter().enumerate() {
+            let text = editing::block_text(&document.value, id).unwrap_or_default();
+            let from = if index == 0 { start.offset } else { 0 };
+            let to = if a + index == b { end.offset } else { editing::utf16_len(&text) };
+            parts.push(text[editing::byte_offset(&text, from)..editing::byte_offset(&text, to)].to_string());
+        }
+        Some(parts.join("\n"))
+    }
+
+    /// Pastes plain text: each line after the first starts a new block, as Enter would.
+    pub fn paste(&mut self, document: &mut Document, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if self.caret.is_none() || text.is_empty() {
+            return;
+        }
+        self.begin(document, true, false);
+        let mut dirty = self.delete_selection_inner(document).unwrap_or_default();
+        for (index, line) in text.split('\n').enumerate() {
+            let Some(caret) = self.caret.clone() else { break };
+            if index > 0 {
+                let id = editing::new_id();
+                if editing::split(&mut document.value, &caret.block, caret.offset, &id) {
+                    dirty.insert(caret.block.clone());
+                    self.caret = Some(Caret { block: id, offset: 0, marked: None });
+                } else {
+                    editing::replace(&mut document.value, &caret.block, caret.offset..caret.offset, "\n");
+                    self.caret = Some(Caret { block: caret.block, offset: caret.offset + 1, marked: None });
+                }
+            }
+            let caret = self.caret.clone().unwrap();
+            if !line.is_empty() && editing::replace(&mut document.value, &caret.block, caret.offset..caret.offset, line) {
+                self.caret = Some(Caret { block: caret.block.clone(), offset: caret.offset + editing::utf16_len(line), marked: None });
+            }
+            dirty.insert(editing::top_level(&document.value, &caret.block).unwrap_or(caret.block));
+        }
+        self.coalesce = false;
+        relayout(document, Some(dirty));
     }
 
     pub fn undo(&mut self, document: &mut Document) {
@@ -188,28 +464,90 @@ impl Editor {
     fn swap(&mut self, document: &mut Document, undo: bool) {
         let step = if undo { self.undo.pop() } else { self.redo.pop() };
         let Some(step) = step else { return };
-        let Some(slot) = block_slot(&mut document.value, &step.block) else { return };
-        let current = std::mem::replace(slot, step.before);
-        let caret_now = self.caret.as_ref().map_or(0, |c| c.offset);
-        let back = Step { block: step.block.clone(), before: current, caret: caret_now };
+        let caret_now = self.caret_pos().unwrap_or(step.caret.clone());
+        let (back, dirty) = match step.saved {
+            Saved::Content(before) => {
+                let current = std::mem::replace(&mut document.value["content"], before);
+                (Saved::Content(current), None)
+            }
+            Saved::Block { id, value } => {
+                let Some(slot) = editing::block_mut(&mut document.value, &id) else { return };
+                let current = std::mem::replace(slot, value);
+                (Saved::Block { id: id.clone(), value: current }, Some(FxHashSet::from_iter([id])))
+            }
+        };
+        let back = Step { saved: back, caret: caret_now };
         if undo { self.redo.push(back) } else { self.undo.push(back) }
-        self.caret = Some(Caret { block: step.block.clone(), offset: step.caret, marked: None });
-        self.coalesce = false;
+        self.set_caret(step.caret, false);
         self.goal_x = None;
-        relayout(document, &step.block);
+        relayout(document, dirty);
     }
 }
 
-fn block_slot<'a>(document: &'a mut Value, id: &str) -> Option<&'a mut Value> {
-    document.get_mut("content")?.as_array_mut()?.iter_mut().find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+/// Takes a block out of its list (Backspace at its start, Enter when empty). False when it isn't in one.
+fn clear_list(document: &mut Document, editor: &mut Editor, id: &str) -> bool {
+    let in_list = editing::block(&document.value, id).is_some_and(|b| b.get("listStyleType").is_some());
+    if !in_list {
+        return false;
+    }
+    editor.begin(document, false, false);
+    if let Some(object) = editing::block_mut(&mut document.value, id).and_then(Value::as_object_mut) {
+        for key in ["listStyleType", "indent", "listStart", "checked"] {
+            object.remove(key);
+        }
+    }
+    relayout(document, Some(FxHashSet::from_iter([editing::top_level(&document.value, id).unwrap_or(id.to_string())])));
+    true
 }
 
-fn relayout(document: &mut Document, block: &str) {
-    let mut dirty = FxHashSet::default();
-    dirty.insert(block.to_string());
-    if let Err(e) = document.relayout(Some(&dirty)) {
+fn relayout(document: &mut Document, dirty: Option<FxHashSet<String>>) {
+    if let Err(e) = document.relayout(dirty.as_ref()) {
         log::warn!("layout failed: {e:#}");
     }
+}
+
+/// Document order of two positions, by the page map's element order.
+fn order(document: &Document, a: &Pos, b: &Pos) -> Ordering {
+    let rank = |id: &str| document.map.as_ref().and_then(|m| m.blocks.iter().position(|b| b.id == id)).unwrap_or(usize::MAX);
+    if a.block == b.block {
+        a.offset.cmp(&b.offset)
+    } else {
+        rank(&a.block).cmp(&rank(&b.block))
+    }
+}
+
+fn selection_rects(document: &Document, start: &Pos, end: &Pos) -> Vec<SelectionRect> {
+    let (Some(rendered), Some(map)) = (document.rendered(), document.map.as_ref()) else { return Vec::new() };
+    let blocks: Vec<_> = map.blocks.iter().filter(|b| !b.lines.is_empty()).collect();
+    let (Some(a), Some(b)) = (blocks.iter().position(|x| x.id == start.block), blocks.iter().position(|x| x.id == end.block)) else { return Vec::new() };
+    let mut rects = Vec::new();
+    let mut column_right: f64 = 0.0;
+    // The two end blocks are measured glyph by glyph (each lookup walks the pages once).
+    let mut exact = |id: &str, from: usize, to: usize, rects: &mut Vec<SelectionRect>| {
+        for line in inspect::caret_lines(rendered, id) {
+            let inside: Vec<f64> = line.stops.iter().filter(|s| s.0 >= from && s.0 <= to).map(|s| s.1).collect();
+            column_right = column_right.max(line.stops.last().map_or(0.0, |s| s.1));
+            let (Some(left), Some(right)) = (inside.iter().copied().reduce(f64::min), inside.iter().copied().reduce(f64::max)) else { continue };
+            // A selection that runs on past the line covers the space at its end too.
+            let runs_on = line.stops.last().is_some_and(|s| s.0 < to);
+            let right = if runs_on { right + 4.0 } else { right };
+            if right > left {
+                rects.push(SelectionRect { page: line.page.saturating_sub(1), left: left as f32, right: right as f32, top: line.top as f32, bottom: line.bottom as f32 });
+            }
+        }
+    };
+    exact(&start.block, start.offset, if a == b { end.offset } else { usize::MAX }, &mut rects);
+    if b > a {
+        exact(&end.block, 0, end.offset, &mut rects);
+    }
+    // Blocks in between are wholly selected: their lines from the first glyph to the text column's edge.
+    for block in &blocks[(a + 1).min(b)..b] {
+        for line in &block.lines {
+            let right = column_right.max(line.left + 1.0);
+            rects.push(SelectionRect { page: line.page.saturating_sub(1), left: line.left as f32, right: right as f32, top: line.top as f32, bottom: line.bottom as f32 });
+        }
+    }
+    rects
 }
 
 /// The line of `block` that holds `offset`.
@@ -224,6 +562,15 @@ fn neighbor_block(document: &Document, block: &str, forward: bool) -> Option<Str
     let index = with_lines.iter().position(|id| *id == block)?;
     let next = if forward { index + 1 } else { index.checked_sub(1)? };
     with_lines.get(next).map(|id| id.to_string())
+}
+
+/// The top-level block before or after a top-level text block, when both are text blocks.
+fn neighbor_top(document: &Value, block: &str, forward: bool) -> Option<String> {
+    let content = document.get("content")?.as_array()?;
+    let index = content.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(block))?;
+    let other = if forward { index + 1 } else { index.checked_sub(1)? };
+    let id = content.get(other)?.get("id")?.as_str()?.to_string();
+    (editing::is_text_block(document, block) && editing::is_text_block(document, &id)).then_some(id)
 }
 
 /// UTF-16 offsets of character starts, so the caret never splits a surrogate pair.
@@ -248,6 +595,30 @@ fn next_boundary(text: &str, offset: usize) -> usize {
     all.into_iter().find(|&b| b > offset).unwrap_or(last)
 }
 
+/// The UTF-16 range of the word, space run or punctuation run at an offset.
+fn word_at(text: &str, offset: usize) -> Range<usize> {
+    let chars: Vec<(usize, char)> = {
+        let mut units = 0;
+        text.chars().map(|c| { let at = units; units += c.len_utf16(); (at, c) }).collect()
+    };
+    let class = |c: char| if c.is_alphanumeric() || c == '_' || c == '\'' { 0 } else if c.is_whitespace() { 1 } else { 2 };
+    let Some(mut index) = chars.iter().rposition(|(at, _)| *at <= offset) else { return 0..0 };
+    // Prefer the word to the left when the caret sits just after it.
+    if index > 0 && chars[index].0 == offset && class(chars[index].1) != 0 && class(chars[index - 1].1) == 0 {
+        index -= 1;
+    }
+    let kind = class(chars[index].1);
+    let mut first = index;
+    while first > 0 && class(chars[first - 1].1) == kind {
+        first -= 1;
+    }
+    let mut last = index;
+    while last + 1 < chars.len() && class(chars[last + 1].1) == kind {
+        last += 1;
+    }
+    chars[first].0..chars[last].0 + chars[last].1.len_utf16()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,20 +633,48 @@ mod tests {
     }
 
     #[test]
-    fn clicks_type_and_move_at_glyph_positions() {
+    fn finds_words() {
+        assert_eq!(word_at("hello big world", 7), 6..9);
+        assert_eq!(word_at("hello big world", 9), 6..9);
+        assert_eq!(word_at("hello big world", 0), 0..5);
+        assert_eq!(word_at("a, b", 1), 0..1);
+        assert_eq!(word_at("a, b", 2), 2..3);
+    }
+
+    fn paper() -> (Document, Value) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/underleaf-typst/samples/paper.underleaf");
-        let mut document = Document::open(&path).unwrap();
+        let document = Document::open(&path).unwrap();
         let original = document.value.clone();
-        let block = document.map.as_ref().unwrap().blocks.iter().find(|b| b.lines.len() > 2).unwrap().id.clone();
+        (document, original)
+    }
+
+    /// The first top-level paragraph with at least three lines.
+    fn long_paragraph(document: &Document) -> String {
+        document
+            .map
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .find(|b| b.lines.len() > 2 && editing::is_text_block(&document.value, &b.id))
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn clicks_type_and_move_at_glyph_positions() {
+        let (mut document, original) = paper();
+        let block = long_paragraph(&document);
         let lines = inspect::caret_lines(document.rendered().unwrap(), &block);
         let line = &lines[0];
         let (offset, x) = line.stops[3];
 
         // A click just right of a stop lands on it, and the caret is drawn there.
         let mut editor = Editor::default();
-        editor.place(&document, line.page - 1, x as f32 + 0.01, line.baseline as f32 - 1.0);
+        editor.place(&document, line.page - 1, x as f32 + 0.01, line.baseline as f32 - 1.0, false);
         editor.refresh(&document);
-        assert_eq!(editor.caret.as_ref().map(|c| (c.block.as_str(), c.offset)), Some((block.as_str(), offset)));
+        assert_eq!(editor.caret_pos(), Some(Pos { block: block.clone(), offset }));
         assert!((editor.rect.unwrap().x - x as f32).abs() < 0.01);
 
         // Typing moves the caret right by the new glyph.
@@ -286,10 +685,10 @@ mod tests {
 
         // Down then up returns to the same line, near the same x.
         let before = editor.rect.unwrap();
-        editor.vertical(&document, true);
+        editor.vertical(&document, true, false);
         editor.refresh(&document);
         assert!(editor.rect.unwrap().top > before.top);
-        editor.vertical(&document, false);
+        editor.vertical(&document, false, false);
         editor.refresh(&document);
         assert_eq!(editor.rect.unwrap().top, before.top);
         assert!((editor.rect.unwrap().x - before.x).abs() < 8.0);
@@ -297,5 +696,100 @@ mod tests {
         // Undo restores the text.
         editor.undo(&mut document);
         assert_eq!(editing::block_text(&document.value, &block), editing::block_text(&original, &block));
+    }
+
+    #[test]
+    fn selects_splits_joins_and_pastes() {
+        let (mut document, original) = paper();
+        let block = long_paragraph(&document);
+        let text = editing::block_text(&document.value, &block).unwrap();
+        let mut editor = Editor::default();
+        editor.caret = Some(Caret { block: block.clone(), offset: 0, marked: None });
+
+        // Shift+right five times selects five characters, drawn on the first line.
+        for _ in 0..5 {
+            editor.horizontal(&document, true, true);
+        }
+        editor.refresh(&document);
+        assert_eq!(editor.selected_text(&document).unwrap(), text.chars().take(5).collect::<String>());
+        assert_eq!(editor.selection_rects.len(), 1);
+        // Typing replaces it.
+        editor.replace(&mut document, 5..5, "Z", false);
+        assert!(editing::block_text(&document.value, &block).unwrap().starts_with('Z'));
+        assert!(editor.selection(&document).is_none());
+
+        // Enter splits the block; Backspace at the start of the new one joins them again.
+        let count = document.value["content"].as_array().unwrap().len();
+        editor.newline(&mut document);
+        assert_eq!(document.value["content"].as_array().unwrap().len(), count + 1);
+        let new_block = editor.caret.as_ref().unwrap().block.clone();
+        assert_ne!(new_block, block);
+        assert_eq!(editing::block_text(&document.value, &block).as_deref(), Some("Z"));
+        editor.refresh(&document);
+        assert!(editor.rect.is_some(), "the new block is laid out and has a caret position");
+        editor.backspace(&mut document);
+        assert_eq!(document.value["content"].as_array().unwrap().len(), count);
+        assert_eq!(editor.caret_pos(), Some(Pos { block: block.clone(), offset: 1 }));
+
+        // Pasting two lines makes one new block.
+        editor.paste(&mut document, "one\ntwo");
+        assert_eq!(document.value["content"].as_array().unwrap().len(), count + 1);
+        assert_eq!(editing::block_text(&document.value, &block).as_deref(), Some("Zone"));
+
+        // Select all, then copy, covers more than one block.
+        editor.select_all(&document);
+        assert!(editor.selected_text(&document).unwrap().contains('\n'));
+
+        // Undo all the way restores the document.
+        for _ in 0..10 {
+            editor.undo(&mut document);
+        }
+        assert_eq!(document.value, original);
+    }
+}
+
+#[cfg(test)]
+mod timing {
+    use super::*;
+
+    /// `cargo test --release timing -- --ignored --nocapture`: a keystroke's cost on a long document.
+    #[test]
+    #[ignore]
+    fn keystroke_on_a_long_document() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/underleaf-typst/samples/paper.underleaf");
+        let mut value: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let blocks = value["content"].as_array().unwrap().clone();
+        let mut content = Vec::new();
+        for copy in 0..18 {
+            for block in &blocks {
+                let mut block = block.clone();
+                fn rename(node: &mut Value, copy: usize) {
+                    if let Some(id) = node.get("id").and_then(Value::as_str) {
+                        node["id"] = Value::String(format!("{id}-{copy}"));
+                    }
+                    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+                        children.iter_mut().for_each(|c| rename(c, copy));
+                    }
+                }
+                rename(&mut block, copy);
+                content.push(block);
+            }
+        }
+        value["content"] = Value::Array(content);
+        let long = std::env::temp_dir().join("long.underleaf");
+        std::fs::write(&long, serde_json::to_string(&value).unwrap()).unwrap();
+        let mut document = Document::open(&long).unwrap();
+        println!("{} pages", document.pages.len());
+        let block = document.map.as_ref().unwrap().blocks.iter().rev().find(|b| b.lines.len() > 2 && editing::is_text_block(&document.value, &b.id)).unwrap().id.clone();
+        let mut editor = Editor::default();
+        editor.caret = Some(Caret { block, offset: 3, marked: None });
+        for round in 0..5 {
+            let t = std::time::Instant::now();
+            let at = editor.caret.as_ref().unwrap().offset;
+            editor.replace(&mut document, at..at, "x", false);
+            let edit = t.elapsed();
+            editor.refresh(&document);
+            println!("round {round}: edit+layout {:?}, caret refresh {:?}", edit, t.elapsed() - edit);
+        }
     }
 }
