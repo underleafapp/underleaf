@@ -47,9 +47,10 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
               </div>
             )}
             {(boxes.footer || boxes.number) && (
-              <div className="absolute inset-x-0 bottom-0" style={{ ...text, height: geometry.marginPx, padding: `${offset}px ${geometry.marginPx}px 0` }}>
-                {boxes.footer && <span className="absolute left-0" style={{ left: geometry.marginPx }}>{boxes.footer}</span>}
-                {boxes.number && <span className="block text-center">{boxes.number}</span>}
+              // The number sits in the middle; a footer text too long for its half pushes it right, as in the PDF.
+              <div className="absolute inset-x-0 bottom-0 grid grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] content-start gap-x-[1.5em]" style={{ ...text, height: geometry.marginPx, padding: `${offset}px ${geometry.marginPx}px 0` }}>
+                <span className="whitespace-nowrap">{boxes.footer}</span>
+                <span>{boxes.number}</span>
               </div>
             )}
           </div>

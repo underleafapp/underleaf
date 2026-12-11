@@ -1652,7 +1652,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
         }
         let right = if publishing.get("headerSection").and_then(Value::as_bool) == Some(true) { "#h(1fr)#section" } else { "" };
         format!(
-            "context {{ if counter(page).get().first() < {start} {{ return none }}; let before = query(heading.where(level: 1).before(here())); let section = if before.len() > 0 {{ before.last().body }} else {{ [] }}; {margin_text}; [#({}){right}] }}",
+            "context {{ if counter(page).get().first() < {start} {{ return none }}; let all = query(heading.where(level: 1, outlined: true)); let on = all.filter(h => h.location().page() == here().page()); let before = all.filter(h => h.location().page() < here().page()); let section = if on.len() > 0 {{ on.first().body }} else if before.len() > 0 {{ before.last().body }} else {{ [] }}; {margin_text}; [#({}){right}] }}",
             if parts.is_empty() { "none".into() } else { parts.join(" + ") }
         )
     } else {

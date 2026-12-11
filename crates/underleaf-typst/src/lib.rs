@@ -517,4 +517,31 @@ mod tests {
         let flat = layout(&doc, &Resources::default(), &fonts).unwrap();
         assert_page_maps_equivalent(&session.page_map().unwrap(), &inspect::page_map(&flat));
     }
+
+    /// The running section is the first h1 starting on the page, as the editor and print stylesheet
+    /// have it, and never the table of contents' own title.
+    #[test]
+    fn the_header_names_the_section_that_starts_on_its_page() {
+        let fonts = Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
+        let doc = json!({"title": "T", "publishing": {"header": true, "headerText": "In {section}"}, "variables": [], "content": [
+            {"id": "toc", "type": "toc", "children": [{"text": ""}]},
+            {"id": "pb", "type": "pagebreak", "children": [{"text": ""}]},
+            {"id": "h", "type": "h1", "children": [{"text": "Methods"}]},
+        ]});
+        let rendered = layout(&doc, &Resources::default(), &fonts).unwrap();
+        let mut words = String::new();
+        collect_text(&rendered.document.pages()[1].frame, &mut words);
+        assert!(words.contains("In Methods") || words.replace(' ', "").contains("InMethods"), "{words}");
+        assert!(!words.contains("Contents"), "{words}");
+    }
+
+    fn collect_text(frame: &typst::layout::Frame, out: &mut String) {
+        for (_, item) in frame.items() {
+            match item {
+                typst::layout::FrameItem::Text(text) => out.push_str(&text.text),
+                typst::layout::FrameItem::Group(group) => collect_text(&group.frame, out),
+                _ => {}
+            }
+        }
+    }
 }
