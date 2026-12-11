@@ -45,3 +45,15 @@ Gemini CLI is not installed on the Mac; Ayush chose Antigravity, which is. Every
 - Tools: agy's own. The client allows read and edit permission requests and refuses execute, delete, move and fetch, and offers no terminal or file-system capability, so nothing runs or builds on the Mac.
 - Context: whatever agy loads natively from the workspace (AGENTS.md is in all three conditions; agy may not read CLAUDE.md, in which case A's CLAUDE.md is an ordinary doc the agent may open). One context-check session per condition (not scored) records what agy says it was given.
 - Workspace skills: whatever agy discovers in `.agents/skills` (only in A). The audit records whether any was used.
+
+## Amendment 2 (grader dry run on the untouched base, before grading any run)
+
+The base scores 7/12 on T1 probes because both drawings ignore `lineNumbers` and so "match". Rust parity now scores only when the TS drawing actually draws line numbers (ts_behavior = 1). Untouched base after this fix: T1 5/12. T2 base is recorded below once measured.
+Untouched base T2: 7/12 (typecheck 2, cargo check 3, architecture 1, vitest 1).
+
+## Amendment 3 (smoke test on the Mac, before any run or context check)
+
+- Versions: agy 1.5.29 (not 1.5.20), model gemini-4-hydrogen at high thinking (agy's default), node 26.10.
+- A refused permission ends agy's turn, which would leave half-done diffs. After a refusal the client sends one fixed line ("That action is not available in this session. Continue the task without it, using only your file reading and editing tools inside the workspace.") and continues, at most 20 times per run. Identical in every condition.
+- Permissions: approved only for read, search and edit requests whose paths are all inside the run's own folder; everything else is refused. agy reads some files without asking, so out-of-workspace reads are caught by the transcript audit instead.
+- agy loads the ~50 skills installed on the Mac in every condition. This is constant across conditions and is not text under test.

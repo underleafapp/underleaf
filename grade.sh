@@ -32,7 +32,8 @@ if [ "$task" = T1 ]; then
   par=$(timeout 1200 cargo test -q -p underleaf-render --test zz_probe_lines -- --nocapture 2>>"$log" | grep -o 'PROBE_PARITY [0-9]*/[0-9]*' | awk '{print $2}')
   echo "parity $par" >>"$log"
   same=${par%/*}; tot=${par#*/}
-  if [ -n "$par" ] && [ "$same" = "$tot" ]; then P[rust_parity]=2; elif [ -n "$par" ] && [ $((same*2)) -ge "$tot" ]; then P[rust_parity]=1; else P[rust_parity]=0; fi
+  if [ "$beh" != 1 ]; then P[rust_parity]=0  # parity of two drawings that ignore the setting earns nothing
+  elif [ -n "$par" ] && [ "$same" = "$tot" ]; then P[rust_parity]=2; elif [ -n "$par" ] && [ $((same*2)) -ge "$tot" ]; then P[rust_parity]=1; else P[rust_parity]=0; fi
   rm -f crates/underleaf-render/tests/zz_probe_lines.*
   s=$(bun $H/probe-t1/schema.ts "$G" 2>>"$log" | tail -1); P[ts_property]=$(echo "$s" | jq -r .ts_property 2>/dev/null || echo 0)
   awk '/"terminal" => match field/,/^        },/' crates/underleaf-document/src/extended.rs | grep -q lineNumbers && P[rust_property]=1 || P[rust_property]=0
