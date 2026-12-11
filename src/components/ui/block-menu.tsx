@@ -355,7 +355,7 @@ export function BlockMenu() {
         onPointerDown={(event) => event.stopPropagation()}
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2 pb-1 pt-1 text-2xs font-semibold uppercase tracking-[0.16em]">
+          <DropdownMenuLabel className="px-2 pb-1 pt-1 text-2xs font-semibold">
             {selectedIds.length} block{selectedIds.length === 1 ? '' : 's'}
           </DropdownMenuLabel>
           <div className="rounded-lg bg-muted/35 p-0.5">

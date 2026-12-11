@@ -123,7 +123,7 @@ export function LegalPageLayout({
             {asideBefore}
             {items.length > 0 && (
               <div className="space-y-4">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                <p className="text-xs font-medium text-muted-foreground">
                   {sectionsLabel}
                 </p>
                 <LineNav
@@ -185,7 +185,7 @@ export function LegalPageLayout({
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
               className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
             >
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+              <p className="text-xs font-medium text-muted-foreground mb-3">
                 {sectionsLabel}
               </p>
               <nav className="space-y-1">

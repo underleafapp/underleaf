@@ -148,7 +148,7 @@ The pricing page also lists an Ultra tier ($20 per month). It is not a plan the 
 
 ## 7. Roadmap
 
-The plan is in `docs/submission-ready-plan.md`.
+
 
 | Milestone | What | Status |
 |---|---|---|

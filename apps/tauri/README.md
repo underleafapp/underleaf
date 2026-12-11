@@ -5,7 +5,7 @@ the Markdown codec and the Typst engine. There is no CLI to start and no local w
 pages are embedded in the binary and served from the `underleaf://localhost` scheme
 (`http://underleaf.localhost` on Windows) with `window.__UNDERLEAF_LOCAL__` injected. The page
 talks to the engine through Tauri commands and events (`window.__UNDERLEAF_APP__`, read by
-`src/lib/desktop-app.ts`). The plan is `docs/rust-rewrite-plan.md`.
+`src/lib/desktop-app.ts`).
 
 | File | What it does |
 |---|---|

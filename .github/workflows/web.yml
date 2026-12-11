@@ -29,6 +29,10 @@ jobs:
         run: node scripts/check-test-tiers.mjs
       - name: Check architecture guardrails
         run: bun run check:architecture
+      - name: Check repository rules (Tauri commands, instruction references)
+        run: node scripts/check-repo-rules.mjs
+      - name: Test the guardrail scripts
+        run: node --test scripts/*.test.mjs
 
   test:
     runs-on: ubuntu-latest

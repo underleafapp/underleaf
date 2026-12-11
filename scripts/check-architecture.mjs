@@ -65,9 +65,23 @@ const SOURCE_POLICY_RULES = [
     files: (file) => file.startsWith("src/"),
   },
   {
+    // Phosphor is the only icon set (IconContext in main.tsx).
     name: "legacy-lucide-import",
-    pattern: /from\s+["']lucide-react["']/g,
-    files: (file) => file.startsWith("src/"),
+    pattern: /from\s+["'](?:lucide-react|react-icons(?:\/[\w-]+)?|@heroicons\/[\w/-]+|@radix-ui\/react-icons|@tabler\/icons-react)["']/g,
+    files: (file) => file.startsWith("src/") || file.startsWith("packages/"),
+  },
+  {
+    // Never all-caps text in the UI: no CSS uppercase transform on app or site UI.
+    name: "ui-all-caps",
+    pattern: /(?<![\w-])uppercase(?![\w-])|text-transform\s*:\s*["']?uppercase/g,
+    files: (file) => file.startsWith("src/") && /\.(?:tsx|ts)$/.test(file) && !file.startsWith("src/vendor/"),
+  },
+  {
+    // Shadows come from the elevation scale in src/index.css (shadow-sm…shadow-page), not hand-written values.
+    name: "design-handwritten-shadow",
+    pattern: /\bshadow-\[/g,
+    ratchet: "count",
+    files: isDesignGuarded,
   },
   {
     name: "browser-raw-fetch",
