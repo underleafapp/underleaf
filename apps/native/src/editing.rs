@@ -180,6 +180,120 @@ pub fn join(document: &mut Value, first: &str, second: &str) -> Option<usize> {
     Some(at)
 }
 
+/// Whether every character of a range of the element's text carries a mark.
+pub fn has_mark(document: &Value, id: &str, range: Range<usize>, mark: &str) -> bool {
+    fn walk(node: &Value, position: &mut usize, range: &Range<usize>, mark: &str, all: &mut bool, any: &mut bool) {
+        if let Some(text) = node.get("text").and_then(Value::as_str) {
+            let (start, end) = (*position, *position + utf16_len(text));
+            *position = end;
+            if start < range.end && end > range.start {
+                *any = true;
+                *all &= node.get(mark).and_then(Value::as_bool).unwrap_or(false);
+            }
+            return;
+        }
+        for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(child, position, range, mark, all, any);
+        }
+    }
+    let Some(node) = block(document, id) else { return false };
+    let (mut all, mut any) = (true, false);
+    walk(node, &mut 0, &range, mark, &mut all, &mut any);
+    all && any
+}
+
+/// Sets or clears a mark on a range of the element's text, splitting leaves at its ends.
+pub fn set_mark(document: &mut Value, id: &str, range: Range<usize>, mark: &str, on: bool) -> bool {
+    fn walk(children: &mut Vec<Value>, position: &mut usize, range: &Range<usize>, mark: &str, on: bool) {
+        let mut out = Vec::with_capacity(children.len() + 2);
+        for mut child in children.drain(..) {
+            let Some(text) = child.get("text").and_then(Value::as_str).map(str::to_string) else {
+                if let Some(inner) = child.get_mut("children").and_then(Value::as_array_mut) {
+                    walk(inner, position, range, mark, on);
+                }
+                out.push(child);
+                continue;
+            };
+            let (start, end) = (*position, *position + utf16_len(&text));
+            *position = end;
+            let (from, to) = (range.start.clamp(start, end) - start, range.end.clamp(start, end) - start);
+            if from == to {
+                out.push(child);
+                continue;
+            }
+            let (a, b) = (byte_offset(&text, from), byte_offset(&text, to));
+            for (piece, marked) in [(&text[..a], false), (&text[a..b], true), (&text[b..], false)] {
+                if piece.is_empty() {
+                    continue;
+                }
+                let mut leaf = child.clone();
+                leaf["text"] = Value::String(piece.to_string());
+                if marked {
+                    match leaf.as_object_mut() {
+                        Some(object) if on => {
+                            object.insert(mark.to_string(), Value::Bool(true));
+                        }
+                        Some(object) => {
+                            object.remove(mark);
+                        }
+                        None => {}
+                    }
+                }
+                out.push(leaf);
+            }
+        }
+        // Neighboring leaves that now look the same become one.
+        let mut merged: Vec<Value> = Vec::with_capacity(out.len());
+        for child in out {
+            if let (Some(last), Some(text)) = (merged.last_mut(), child.get("text").and_then(Value::as_str))
+                && let Some(previous) = last.get("text").and_then(Value::as_str)
+                && same_marks(last, &child)
+            {
+                last["text"] = Value::String(format!("{previous}{text}"));
+                continue;
+            }
+            merged.push(child);
+        }
+        *children = merged;
+    }
+    let Some(node) = block_mut(document, id) else { return false };
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else { return false };
+    walk(children, &mut 0, &range, mark, on);
+    true
+}
+
+fn same_marks(a: &Value, b: &Value) -> bool {
+    let strip = |v: &Value| v.as_object().map(|o| o.iter().filter(|(k, _)| *k != "text").map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>());
+    let (mut x, mut y) = (strip(a), strip(b));
+    x.as_mut().map(|v| v.sort_by(|p, q| p.0.cmp(&q.0)));
+    y.as_mut().map(|v| v.sort_by(|p, q| p.0.cmp(&q.0)));
+    x == y
+}
+
+/// Text styles a text block can take, as the editor's style picker lists them.
+pub const STYLES: &[(&str, &str)] = &[("p", "Text"), ("h1", "Heading 1"), ("h2", "Heading 2"), ("h3", "Heading 3"), ("blockquote", "Quote")];
+
+/// Turns a top-level text block into another text style.
+pub fn set_style(document: &mut Value, id: &str, kind: &str) -> bool {
+    if !is_text_block(document, id) || !STYLES.iter().any(|(k, _)| *k == kind) {
+        return false;
+    }
+    let Some(node) = block_mut(document, id) else { return false };
+    node["type"] = Value::String(kind.to_string());
+    if kind != "p" && let Some(object) = node.as_object_mut() {
+        // Headings and quotes are not list items.
+        for key in ["listStyleType", "indent", "listStart", "checked"] {
+            object.remove(key);
+        }
+    }
+    true
+}
+
+/// The block's text style, when it is a text block.
+pub fn style_of(document: &Value, id: &str) -> Option<String> {
+    is_text_block(document, id).then(|| block(document, id)?.get("type")?.as_str().map(str::to_string)).flatten()
+}
+
 /// Removes top-level blocks.
 pub fn remove(document: &mut Value, ids: &[String]) {
     if let Some(content) = document.get_mut("content").and_then(Value::as_array_mut) {
@@ -395,6 +509,31 @@ mod tests {
         assert!(split(&mut d, "h", 5, "p"));
         assert_eq!(d["content"][1]["type"], "p");
         assert_eq!(block_text(&d, "p").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn toggles_marks_on_ranges() {
+        let mut d = doc();
+        assert!(!has_mark(&d, "a", 0..5, "bold"));
+        assert!(has_mark(&d, "a", 6..11, "bold"));
+        // Bold across a leaf edge splits the first leaf and joins the bold ones.
+        assert!(set_mark(&mut d, "a", 3..8, "bold", true));
+        assert_eq!(block_text(&d, "a").as_deref(), Some("Hello world!"));
+        assert!(has_mark(&d, "a", 3..11, "bold"));
+        assert!(!has_mark(&d, "a", 0..3, "bold"));
+        assert_eq!(d["content"][0]["children"].as_array().unwrap().len(), 3);
+        // Clearing it all merges the leaves back into one.
+        assert!(set_mark(&mut d, "a", 0..12, "bold", false));
+        assert_eq!(d["content"][0]["children"], json!([{"text": "Hello world!"}]));
+    }
+
+    #[test]
+    fn changes_text_style() {
+        let mut d = json!({"content": [{"id": "l", "type": "p", "listStyleType": "disc", "indent": 1, "children": [{"text": "x"}]}]});
+        assert!(set_style(&mut d, "l", "h2"));
+        assert_eq!(d["content"][0], json!({"id": "l", "type": "h2", "children": [{"text": "x"}]}));
+        assert_eq!(style_of(&d, "l").as_deref(), Some("h2"));
+        assert!(!set_style(&mut d, "l", "table"));
     }
 
     #[test]

@@ -90,6 +90,9 @@ fn main() {
         if cfg!(target_os = "macos") {
             cx.bind_keys([
                 KeyBinding::new("cmd-o", viewer::OpenFile, None),
+                KeyBinding::new("cmd-b", viewer::ToggleBold, Some("Viewer")),
+                KeyBinding::new("cmd-i", viewer::ToggleItalic, Some("Viewer")),
+                KeyBinding::new("cmd-u", viewer::ToggleUnderline, Some("Viewer")),
                 KeyBinding::new("cmd-a", viewer::SelectAll, Some("Viewer")),
                 KeyBinding::new("cmd-c", viewer::Copy, Some("Viewer")),
                 KeyBinding::new("cmd-x", viewer::Cut, Some("Viewer")),
@@ -98,6 +101,9 @@ fn main() {
         } else {
             cx.bind_keys([
                 KeyBinding::new("ctrl-o", viewer::OpenFile, None),
+                KeyBinding::new("ctrl-b", viewer::ToggleBold, Some("Viewer")),
+                KeyBinding::new("ctrl-i", viewer::ToggleItalic, Some("Viewer")),
+                KeyBinding::new("ctrl-u", viewer::ToggleUnderline, Some("Viewer")),
                 KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
                 KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
                 KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),

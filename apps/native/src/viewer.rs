@@ -25,7 +25,7 @@ actions!(
     [
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
-        Paste, Undo, Redo, OpenFile
+        Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline
     ]
 );
 
@@ -464,7 +464,31 @@ impl Viewer {
             })))
     }
 
-    fn sidebar(&self) -> impl IntoElement {
+    /// Text tools for the caret: its block's style and the marks.
+    fn text_tools(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let document = self.document.as_ref()?;
+        self.editor.caret.as_ref()?;
+        let style = self.editor.style(document);
+        let styles = editing::STYLES.iter().map(|(kind, label)| {
+            let kind = *kind;
+            toggle(label, style.as_deref() == Some(kind), cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.set_style(d, kind))))
+        });
+        let marks = [("Bold", "bold"), ("Italic", "italic"), ("Underline", "underline")].map(|(label, mark)| {
+            toggle(label, self.editor.mark_active(document, mark), cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, mark))))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Text"))
+                .when(style.is_some(), |tools| tools.child(div().flex().flex_wrap().gap_1().children(styles)))
+                .child(div().flex().flex_wrap().gap_1().children(marks)),
+        )
+    }
+
+    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let text_tools = self.text_tools(cx);
         let info = self.document.as_ref().map(|d| {
             vec![
                 format!("{} pages", d.pages.len()),
@@ -486,10 +510,27 @@ impl Viewer {
             .border_l_1()
             .border_color(rgba(0x0000_0014))
             .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
-            .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
-            .child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Click a line to put the caret there and type."))
+            .children(text_tools)
+            .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
             .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
     }
+}
+
+/// A pill that shows whether it is on.
+fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    div()
+        .id(label)
+        .h(px(26.0))
+        .px_3()
+        .flex()
+        .items_center()
+        .rounded_full()
+        .text_xs()
+        .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
+        .when(!active, |pill| pill.hover(|style| style.bg(rgba(0x0000_000f))))
+        .active(|style| style.bg(rgba(0x0000_001f)))
+        .on_click(on_click)
+        .child(label)
 }
 
 fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {
@@ -561,6 +602,9 @@ impl Render for Viewer {
                 })
             }))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleBold, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "bold"))))
+            .on_action(cx.listener(|this, _: &ToggleItalic, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "italic"))))
+            .on_action(cx.listener(|this, _: &ToggleUnderline, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "underline"))))
             .on_action(cx.listener(|this, _: &Quit, _, cx| {
                 this.flush();
                 cx.quit();
@@ -590,7 +634,7 @@ impl Render for Viewer {
                 .size_0()
             })
             .child(self.toolbar(cx))
-            .child(div().flex_1().min_h_0().flex().flex_row().child(desk).when(self.sidebar, |row| row.child(self.sidebar())))
+            .child(div().flex_1().min_h_0().flex().flex_row().child(desk).when(self.sidebar, |row| row.child(self.sidebar(cx))))
     }
 }
 

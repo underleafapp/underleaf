@@ -75,6 +75,8 @@ pub struct Editor {
     pub selection_rects: Vec<SelectionRect>,
     /// The x that up and down keep to across short lines.
     goal_x: Option<f64>,
+    /// Marks switched on or off with no selection, for the next text typed at the caret.
+    pending: Vec<(String, bool)>,
 }
 
 impl Editor {
@@ -92,6 +94,85 @@ impl Editor {
         }
         self.caret = Some(Caret { block: pos.block, offset: pos.offset, marked: None });
         self.coalesce = false;
+        self.pending.clear();
+    }
+
+    /// The selection split by element: each element's id and its selected range.
+    fn segments(&self, document: &Document) -> Vec<(String, Range<usize>)> {
+        let Some((start, end)) = self.selection(document) else { return Vec::new() };
+        let Some(map) = &document.map else { return Vec::new() };
+        let ids: Vec<&str> = map.blocks.iter().filter(|b| !b.lines.is_empty()).map(|b| b.id.as_str()).collect();
+        let (Some(a), Some(b)) = (ids.iter().position(|id| *id == start.block), ids.iter().position(|id| *id == end.block)) else { return Vec::new() };
+        ids[a..=b]
+            .iter()
+            .enumerate()
+            .map(|(index, id)| {
+                let length = editing::utf16_len(&editing::block_text(&document.value, id).unwrap_or_default());
+                let from = if index == 0 { start.offset } else { 0 };
+                let to = if a + index == b { end.offset } else { length };
+                (id.to_string(), from..to)
+            })
+            .filter(|(_, range)| !range.is_empty())
+            .collect()
+    }
+
+    /// Whether a mark is on where the caret is: over the whole selection, or for the next text typed.
+    pub fn mark_active(&self, document: &Document, mark: &str) -> bool {
+        let segments = self.segments(document);
+        if !segments.is_empty() {
+            return segments.iter().all(|(id, range)| editing::has_mark(&document.value, id, range.clone(), mark));
+        }
+        if let Some((_, on)) = self.pending.iter().find(|(m, _)| m == mark) {
+            return *on;
+        }
+        let Some(caret) = &self.caret else { return false };
+        // The character before the caret (or after it, at the start) gives the marks.
+        let range = if caret.offset > 0 { caret.offset - 1..caret.offset } else { 0..1 };
+        editing::has_mark(&document.value, &caret.block, range, mark)
+    }
+
+    /// Bold, italic and the other marks: on the selection, or for the next text typed.
+    pub fn toggle_mark(&mut self, document: &mut Document, mark: &str) {
+        let on = !self.mark_active(document, mark);
+        let segments = self.segments(document);
+        if segments.is_empty() {
+            self.pending.retain(|(m, _)| m != mark);
+            self.pending.push((mark.to_string(), on));
+            return;
+        }
+        let pending = std::mem::take(&mut self.pending);
+        self.begin(document, segments.len() > 1, false);
+        let mut dirty = FxHashSet::default();
+        for (id, range) in segments {
+            editing::set_mark(&mut document.value, &id, range, mark, on);
+            dirty.insert(editing::top_level(&document.value, &id).unwrap_or(id));
+        }
+        self.pending = pending;
+        relayout(document, Some(dirty));
+    }
+
+    /// The text style of the caret's block (p, h1, h2, h3, blockquote), when it has one.
+    pub fn style(&self, document: &Document) -> Option<String> {
+        editing::style_of(&document.value, &self.caret.as_ref()?.block)
+    }
+
+    /// Turns the caret's block, or every text block in the selection, into a text style.
+    pub fn set_style(&mut self, document: &mut Document, kind: &str) {
+        let mut ids: Vec<String> = self.segments(document).into_iter().map(|(id, _)| id).collect();
+        if ids.is_empty() {
+            ids.extend(self.caret.as_ref().map(|c| c.block.clone()));
+        }
+        ids.retain(|id| editing::is_text_block(&document.value, id));
+        if ids.is_empty() {
+            return;
+        }
+        let pending = std::mem::take(&mut self.pending);
+        self.begin(document, ids.len() > 1, false);
+        for id in &ids {
+            editing::set_style(&mut document.value, id, kind);
+        }
+        self.pending = pending;
+        relayout(document, Some(ids.into_iter().collect()));
     }
 
     /// The selection, start first, when it is not empty.
@@ -251,7 +332,11 @@ impl Editor {
     // Editing.
 
     /// Records an undo step before an edit. Typing coalesces into the last step.
+    /// Marks waiting for the next text stay only while typing.
     fn begin(&mut self, document: &Document, structural: bool, typing: bool) {
+        if !typing {
+            self.pending.clear();
+        }
         let Some(caret) = self.caret_pos() else { return };
         if !(self.coalesce && typing && !structural) {
             let saved = if structural {
@@ -330,6 +415,11 @@ impl Editor {
         }
         let start = range.start.min(range.end);
         let end = start + editing::utf16_len(text);
+        if !mark && !text.is_empty() {
+            for (name, on) in &self.pending {
+                editing::set_mark(&mut document.value, &block, start..end, name, *on);
+            }
+        }
         let marked = (mark && !text.is_empty()).then(|| start..end);
         self.caret = Some(Caret { block: block.clone(), offset: end, marked });
         dirty.insert(editing::top_level(&document.value, &block).unwrap_or(block));
@@ -696,6 +786,34 @@ mod tests {
         // Undo restores the text.
         editor.undo(&mut document);
         assert_eq!(editing::block_text(&document.value, &block), editing::block_text(&original, &block));
+    }
+
+    #[test]
+    fn bolds_selections_and_typing_and_restyles() {
+        let (mut document, original) = paper();
+        let block = long_paragraph(&document);
+        let mut editor = Editor::default();
+        editor.caret = Some(Caret { block: block.clone(), offset: 0, marked: None });
+        editor.select_word(&document);
+        assert!(!editor.mark_active(&document, "bold"));
+        editor.toggle_mark(&mut document, "bold");
+        assert!(editor.mark_active(&document, "bold"));
+        assert_eq!(document.value["content"].as_array().unwrap().iter().find(|b| b["id"] == block.as_str()).unwrap()["children"][0]["bold"], true);
+
+        // With no selection, bold applies to what is typed next.
+        editor.horizontal(&document, true, false);
+        editor.toggle_mark(&mut document, "italic");
+        let at = editor.caret.as_ref().unwrap().offset;
+        editor.replace(&mut document, at..at, "Q", false);
+        assert!(editing::has_mark(&document.value, &block, at..at + 1, "italic"));
+        assert!(!editing::has_mark(&document.value, &block, at + 1..at + 2, "italic"));
+
+        editor.set_style(&mut document, "h2");
+        assert_eq!(editor.style(&document).as_deref(), Some("h2"));
+        for _ in 0..3 {
+            editor.undo(&mut document);
+        }
+        assert_eq!(document.value, original);
     }
 
     #[test]
