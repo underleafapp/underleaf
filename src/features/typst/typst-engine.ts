@@ -128,6 +128,7 @@ export function applyPageMapResponse(prev: PageMap | undefined, payload: PageMap
       pageHeight: payload.pageHeight,
       blocks: payload.updated,
       diagnostics: [],
+      pages: payload.pages,
     }
   }
   const byId = new Map<string, EngineBlock>()
@@ -154,6 +155,7 @@ export function applyPageMapResponse(prev: PageMap | undefined, payload: PageMap
     pageHeight: payload.pageHeight,
     blocks,
     diagnostics: prev.diagnostics ?? [],
+    pages: payload.pages ?? prev.pages,
   }
 }
 
@@ -404,6 +406,25 @@ export class TypstEngine {
       return { json: engineDocumentJson(document), documentPath }
     }
     return { json: await this.complete(document) }
+  }
+
+  /**
+   * One page (1-based) of the newest layout, drawn by Typst as SVG: the page the PDF prints.
+   * Runs behind any layout already asked for; the hash says which layout it belongs to.
+   */
+  async pageSvg(page: number): Promise<{ hash: string; svg: string } | undefined> {
+    const native = desktopApp()?.typst
+    if (this.failed || typeof native?.pageSvg !== "function") return undefined
+    const buffer = await this.queue(() => native.pageSvg!(page))
+    const text = new TextDecoder().decode(buffer)
+    const newline = text.indexOf("\n")
+    if (newline < 0) return undefined
+    return { hash: text.slice(0, newline), svg: text.slice(newline + 1) }
+  }
+
+  /** Whether the app can draw the editor's pages (`pageSvg`). */
+  get paints(): boolean {
+    return !this.failed && typeof desktopApp()?.typst?.pageSvg === "function"
   }
 
   async pdf(document: EngineDocument): Promise<{ bytes: Uint8Array; pageCount: number }> {

@@ -141,6 +141,7 @@ fn bridge_script(app_version: &str) -> String {
       png: (document, page, ppi, documentPath) => invoke("typst_png", {{ document, page, ppi, documentPath }}),
       pageCount: () => invoke("typst_page_count"),
       figure: (id) => invoke("typst_figure", {{ id }}),
+      pageSvg: (page) => invoke("typst_page_svg", {{ page }}),
     }},
     editor: {{
       open: (path) => invoke("editor_open", {{ path }}),
@@ -740,7 +741,7 @@ pub fn run() {
         .manage(approvals::Approvals::default())
         .manage(popup::Popups::default())
         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count, typst::typst_figure, popup::native_menu, popup::native_confirm])
+        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count, typst::typst_figure, typst::typst_page_svg, popup::native_menu, popup::native_confirm])
         .setup(|app| {
             let handle = app.handle().clone();
             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
