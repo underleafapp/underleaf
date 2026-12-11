@@ -10,7 +10,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::setup::unix_extra_folders;
+use crate::setup::{unix_extra_folders, windows_extra_folders};
 
 const STDERR_TAIL: usize = 8 * 1024;
 
@@ -42,12 +42,18 @@ pub fn child_environment() -> Environment {
 
 /// `env` with the folders the vendors' installers use added to PATH, so a tool installed a moment ago runs.
 pub fn with_install_folders(mut env: Environment) -> Environment {
-    if cfg!(windows) {
-        return env;
-    }
-    let current = env.get("PATH").cloned().unwrap_or_default();
+    // Windows names the variable `Path`, and a map keyed by exact text must not end up with both.
+    let key = env.keys().find(|k| k.eq_ignore_ascii_case("PATH")).cloned();
+    let current = key.and_then(|k| env.remove(&k)).unwrap_or_default();
     let mut folders: Vec<PathBuf> = std::env::split_paths(&current).filter(|p| !p.as_os_str().is_empty()).collect();
-    for folder in unix_extra_folders(env.get("HOME").map(String::as_str)) {
+    let extra = if cfg!(windows) {
+        let mut extra = windows_registry_path();
+        extra.extend(windows_extra_folders(|name| env.get(name).cloned().or_else(|| std::env::var(name).ok())));
+        extra
+    } else {
+        unix_extra_folders(env.get("HOME").map(String::as_str))
+    };
+    for folder in extra {
         if !folders.contains(&folder) {
             folders.push(folder);
         }
@@ -56,6 +62,56 @@ pub fn with_install_folders(mut env: Environment) -> Environment {
         env.insert("PATH".into(), joined.to_string_lossy().into_owned());
     }
     env
+}
+
+/// The PATH Windows holds now (user, then machine), which a running app never sees change: an installer's
+/// edit reaches only programs started afterwards.
+#[cfg(windows)]
+fn windows_registry_path() -> Vec<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    let mut out = Vec::new();
+    for key in [r"HKCU\Environment", r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"] {
+        let Ok(result) = std::process::Command::new("reg").args(["query", key, "/v", "Path"]).creation_flags(0x0800_0000).output() else { continue };
+        let text = String::from_utf8_lossy(&result.stdout).into_owned();
+        for line in text.lines() {
+            let Some((_, rest)) = line.trim().split_once("REG_EXPAND_SZ").or_else(|| line.trim().split_once("REG_SZ")) else { continue };
+            for part in rest.trim().split(';').filter(|p| !p.is_empty()) {
+                out.push(PathBuf::from(expand_percent(part)));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn windows_registry_path() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// `%NAME%` replaced by the variable's value, as the registry's expandable strings need.
+#[cfg(windows)]
+fn expand_percent(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) => {
+                match std::env::var(&after[..end]) {
+                    Ok(value) => out.push_str(&value),
+                    Err(_) => out.push_str(&rest[start..start + end + 2]),
+                }
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The first executable named `command` on PATH, then in the folders the vendors' installers use.
