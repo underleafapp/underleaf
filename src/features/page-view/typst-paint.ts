@@ -68,6 +68,19 @@ html body .ul-sheet.ul-sheet.ul-sheet[data-typst-painted][data-typst-debug] [dat
 }
 `
 
+/**
+ * Whether Typst draws the editor's pages. Off by default until the block being
+ * edited is drawn by Typst too: the browser's own drawing of that block does not
+ * match Typst's (tables, code blocks, sizes). localStorage "underleaf-typst-paint" = "1" turns it on.
+ */
+export function typstPaintEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("underleaf-typst-paint") === "1"
+  } catch {
+    return false
+  }
+}
+
 /** Whether the editing layer's own text is shown in red over Typst's pages (localStorage "underleaf-typst-debug"). */
 export function typstPaintDebug(): boolean {
   try {

@@ -19,7 +19,7 @@ import { usePageLayout } from '@/features/page-view/use-page-layout';
 import { engineLayoutStore, useEngineLayout } from '@/features/typst/typst-layout';
 import { useTypstPages } from '@/features/page-view/typst-pages';
 import { usePaintedPlacement } from '@/features/page-view/painted-placement';
-import { TYPST_PAINT_CSS, typstPaintDebug, useCaretBlockMark } from '@/features/page-view/typst-paint';
+import { TYPST_PAINT_CSS, typstPaintDebug, typstPaintEnabled, useCaretBlockMark } from '@/features/page-view/typst-paint';
 import { useStore } from 'zustand';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
@@ -209,7 +209,7 @@ export function DocumentEditorCanvas({
   // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
   useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   // Typst draws the pages: every sheet is the page the PDF prints, and the editable content above it draws nothing a page shows.
-  const drawings = useTypstPages(editor, true);
+  const drawings = useTypstPages(editor, typstPaintEnabled());
   const painted = drawings.some(Boolean);
   const pageCount = usePageLayout({
     editor,
