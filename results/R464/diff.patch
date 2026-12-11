@@ -1,0 +1,95 @@
+diff --git a/apps/tauri/src-tauri/src/lib.rs b/apps/tauri/src-tauri/src/lib.rs
+index 34dd0dd..6a5ae26 100644
+--- a/apps/tauri/src-tauri/src/lib.rs
++++ b/apps/tauri/src-tauri/src/lib.rs
+@@ -167,6 +167,8 @@ fn bridge_script(app_version: &str) -> String {
+       templates: () => invoke("library_templates"),
+       create: (title, template) => invoke("library_create", {{ title, template }}),
+       open: (path) => invoke("library_open", {{ path }}),
++      showInFileManager: (path) => invoke("library_show_in_file_manager", {{ path }}),
++      showInFileManager: (path) => invoke("library_show_in_file_manager", {{ path }}),
+       rename: (path, title) => invoke("library_rename", {{ path, title }}),
+       duplicate: (path) => invoke("library_duplicate", {{ path }}),
+       trash: (path) => invoke("library_trash", {{ path }}),
+diff --git a/apps/tauri/src-tauri/src/library.rs b/apps/tauri/src-tauri/src/library.rs
+index e50129f..1a43042 100644
+--- a/apps/tauri/src-tauri/src/library.rs
++++ b/apps/tauri/src-tauri/src/library.rs
+@@ -62,6 +62,13 @@ pub async fn library_open(path: String) -> Result<Value, String> {
+     blocking(move || Ok(json!({ "url": editor_url(&library()?.absolute(&path)?) }))).await
+ }
+ 
++/// Reveals the document file in the system file manager.
++#[tauri::command]
++pub async fn library_show_in_file_manager(app: tauri::AppHandle, path: String) -> Result<(), String> {
++    let file = blocking(move || library()?.absolute(&path)).await?;
++    app.opener().reveal_item_in_dir(file).map_err(|e| e.to_string())
++}
++
+ #[tauri::command]
+ pub async fn library_rename(sessions: State<'_, Sessions>, path: String, title: String) -> Result<Value, String> {
+     let library_root = library_dir().map_err(|e| e.to_string())?;
+diff --git a/src/features/local/local-document-card.tsx b/src/features/local/local-document-card.tsx
+index b4aaf59..2062177 100644
+--- a/src/features/local/local-document-card.tsx
++++ b/src/features/local/local-document-card.tsx
+@@ -20,6 +20,7 @@ export interface DocumentActions {
+   onCancelRename(): void
+   onDuplicate(): void
+   onExport(): void
++  onShowInFileManager(): void
+   onTrash(): void
+   onRestore(): void
+   onDestroy(): void
+@@ -81,6 +82,7 @@ function documentMenuEntries(actions: DocumentActions): NativeMenuEntry[] {
+       { label: "Rename", run: actions.onStartRename },
+       { label: "Duplicate", run: actions.onDuplicate },
+       { label: "Export .uleaf", run: actions.onExport },
++      { label: "Show in file manager", run: actions.onShowInFileManager },
+       { separator: true },
+       { label: "Move to trash", run: actions.onTrash },
+     ]
+@@ -131,6 +133,7 @@ function DocumentMenu({ document, actions, className }: { document: LocalDocumen
+             <DropdownMenuItem onClick={actions.onStartRename}><PencilSimpleIcon className="size-4" />Rename</DropdownMenuItem>
+             <DropdownMenuItem onClick={actions.onDuplicate}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
+             <DropdownMenuItem onClick={actions.onExport}><DownloadSimpleIcon className="size-4" />Export .uleaf</DropdownMenuItem>
++            <DropdownMenuItem onClick={actions.onShowInFileManager}><FileTextIcon className="size-4" />Show in file manager</DropdownMenuItem>
+             <DropdownMenuSeparator />
+             <DropdownMenuItem variant="destructive" onClick={actions.onTrash}><TrashIcon className="size-4" />Move to trash</DropdownMenuItem>
+           </>
+diff --git a/src/features/local/local-home-client.ts b/src/features/local/local-home-client.ts
+index eefcb33..6da6267 100644
+--- a/src/features/local/local-home-client.ts
++++ b/src/features/local/local-home-client.ts
+@@ -68,6 +68,7 @@ export async function listLocalTemplates(signal?: AbortSignal): Promise<LocalTem
+   return result.templates
+ }
+ export const openLocalDocument = (path: string): Promise<{ url: string }> => desktopApp()?.library?.open(path) ?? postJson("/api/local/open", { path })
++export const showLocalDocumentInFileManager = (path: string): Promise<void> => desktopApp()?.library?.showInFileManager(path) ?? Promise.resolve()
+ export const renameLocalDocument = (path: string, title: string): Promise<{ title: string }> => desktopApp()?.library?.rename(path, title) ?? postJson("/api/local/rename", { path, title })
+ export const duplicateLocalDocument = (path: string): Promise<{ path: string }> => desktopApp()?.library?.duplicate(path) ?? postJson("/api/local/duplicate", { path })
+ export const trashLocalDocument = (path: string): Promise<{ trashed: boolean }> => desktopApp()?.library?.trash(path) ?? postJson("/api/local/trash", { path })
+diff --git a/src/features/local/local-home.tsx b/src/features/local/local-home.tsx
+index c45814b..8f6e0b3 100644
+--- a/src/features/local/local-home.tsx
++++ b/src/features/local/local-home.tsx
+@@ -130,6 +130,7 @@ export function LocalHome() {
+     onCancelRename: () => setRenaming(null),
+     onDuplicate: () => { void duplicate(document) },
+     onExport: () => { void exportLocalDocument({ path: document.path }) },
++    onShowInFileManager: () => { void showLocalDocumentInFileManager(document.path) },
+     onTrash: () => { void trash(document) },
+     onRestore: () => { void restore(document) },
+     onDestroy: () => { void destroy(document) },
+diff --git a/src/lib/desktop-app.ts b/src/lib/desktop-app.ts
+index b19c3db..b4ddfc1 100644
+--- a/src/lib/desktop-app.ts
++++ b/src/lib/desktop-app.ts
+@@ -104,6 +104,7 @@ export interface DesktopApp {
+     templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+     create(title: string, template?: string): Promise<{ path: string; url: string }>
+     open(path: string): Promise<{ url: string }>
++    showInFileManager(path: string): Promise<void>
+     rename(path: string, title: string): Promise<{ title: string; path?: string }>
+     duplicate(path: string): Promise<{ path: string }>
+     trash(path: string): Promise<{ trashed: boolean }>

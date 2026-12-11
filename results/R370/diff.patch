@@ -1,0 +1,200 @@
+diff --git a/crates/underleaf-document/src/node_schemas.rs b/crates/underleaf-document/src/node_schemas.rs
+index a1a908c..e2b0959 100644
+--- a/crates/underleaf-document/src/node_schemas.rs
++++ b/crates/underleaf-document/src/node_schemas.rs
+@@ -97,6 +97,7 @@ pub fn terminal_node() -> S {
+         ("title", string_max(200), true),
+         ("theme", S::Enum(&["dark", "light"]), true),
+         ("chrome", S::Enum(&["mac", "plain", "none"]), true),
++        ("lineNumbers", S::Bool, true),
+         ("caption", string(), true),
+         ("width", S::Union(vec![S::Num { min: None, exclusive_min: Some(0.0), max: None }, trimmed(1, 128)]), true),
+         ("align", S::Enum(&["center", "left", "right", "justify", "start", "end"]), true),
+diff --git a/crates/underleaf-mcp/assets/node-schemas.json b/crates/underleaf-mcp/assets/node-schemas.json
+index 2871385..607eef0 100644
+--- a/crates/underleaf-mcp/assets/node-schemas.json
++++ b/crates/underleaf-mcp/assets/node-schemas.json
+@@ -10209,6 +10209,9 @@
+       "none"
+      ]
+     },
++    "lineNumbers": {
++     "type": "boolean"
++    },
+     "caption": {
+      "type": "string"
+     },
+@@ -10415,4 +10418,4 @@
+    "documentVersion": 2
+   }
+  }
+-}
+\ No newline at end of file
++}
+diff --git a/crates/underleaf-render/src/terminal.rs b/crates/underleaf-render/src/terminal.rs
+index ae7e977..ef2507d 100644
+--- a/crates/underleaf-render/src/terminal.rs
++++ b/crates/underleaf-render/src/terminal.rs
+@@ -94,6 +94,7 @@ struct Fields {
+     title: String,
+     light: bool,
+     chrome: String,
++    line_numbers: bool,
+ }
+ 
+ fn fields(node: &Map<String, Value>) -> Fields {
+@@ -106,6 +107,7 @@ fn fields(node: &Map<String, Value>) -> Fields {
+             Some(c @ ("plain" | "none")) => c.to_string(),
+             _ => "mac".to_string(),
+         },
++        line_numbers: node.get("lineNumbers").and_then(Value::as_bool) == Some(true),
+     }
+ }
+ 
+@@ -362,7 +364,8 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+     }
+ 
+     let cols = rows.iter().map(|r| width_of(r)).max().unwrap_or(0).max(MIN_COLS);
+-    let width = cols * CHAR_W + PAD_X * 2;
++    let gutter = if f.line_numbers { (rows.len().to_string().len() + 2) * CHAR_W } else { 0 };
++    let width = cols * CHAR_W + PAD_X * 2 + gutter;
+     let bar = if f.chrome == "none" { 0 } else { BAR_H };
+     let height = bar + PAD_Y * 2 + rows.len() * LINE_H;
+     let top = bar + PAD_Y;
+@@ -402,6 +405,9 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+ 
+     for (row, cells) in rows.iter().enumerate() {
+         let y = top + row * LINE_H;
++        if f.line_numbers {
++            out.push(format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"{}\" opacity=\"0.75\" xml:space=\"preserve\">{}</text>", PAD_X + gutter - CHAR_W, y + 14, palette.muted, row + 1));
++        }
+         for run in runs_of(cells) {
+             let s = &run.style;
+             let mut fg = s.fg.clone().unwrap_or_else(|| match run.role {
+@@ -415,7 +421,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+                 bg = Some(fg);
+                 fg = swapped;
+             }
+-            let x = PAD_X + run.col * CHAR_W;
++            let x = PAD_X + gutter + run.col * CHAR_W;
+             if let Some(bg) = &bg {
+                 out.push(format!("<rect x=\"{x}\" y=\"{y}\" width=\"{}\" height=\"{LINE_H}\" fill=\"{bg}\"/>", run.cols * CHAR_W));
+             }
+@@ -442,7 +448,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+         }
+         if cursor_row == Some(row) {
+             let gap = if cells.last().is_some_and(|c| c.ch == ' ') { 0 } else { CHAR_W };
+-            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", PAD_X + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
++            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", PAD_X + gutter + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
+         }
+     }
+     out.push("</svg>".to_string());
+diff --git a/packages/document-core/src/schema.ts b/packages/document-core/src/schema.ts
+index 6a02257..8a2138a 100644
+--- a/packages/document-core/src/schema.ts
++++ b/packages/document-core/src/schema.ts
+@@ -105,6 +105,7 @@ export const TERMINAL_NODE_DATA_SCHEMA = z.object({
+   title: z.string().max(200).optional(),
+   theme: z.enum(["dark", "light"]).optional(),
+   chrome: z.enum(["mac", "plain", "none"]).optional(),
++  lineNumbers: z.boolean().optional(),
+   caption: z.string().optional(),
+   /** Pixels, or a share of the text column such as "60%". */
+   width: z.union([z.number().finite().positive(), z.string().trim().min(1).max(128)]).optional(),
+@@ -321,7 +322,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
+   img: { url: PROPERTY_SHORT_STRING_SCHEMA, imageUrl: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, crop: PROPERTY_CROP_SCHEMA, alt: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
+   file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
+   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+-  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
++  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), lineNumbers: z.boolean(), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+   barchart: {
+     chartType: CHART_TYPE_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA,
+diff --git a/packages/document-export/src/terminal-svg.test.ts b/packages/document-export/src/terminal-svg.test.ts
+index afc5fd9..24b52f1 100644
+--- a/packages/document-export/src/terminal-svg.test.ts
++++ b/packages/document-export/src/terminal-svg.test.ts
+@@ -44,4 +44,13 @@ describe("renderTerminalSvg", () => {
+   it("takes the light theme", () => {
+     expect(renderTerminalSvg({ source: "a", theme: "light" }).svg).toContain("#fafafa")
+   })
++
++  it("numbers each line in a muted gutter when enabled", () => {
++    const numbered = renderTerminalSvg({ source: "one\ntwo", lineNumbers: true })
++    expect(numbered.svg).toContain('text-anchor="end"')
++    expect(numbered.svg).toContain(">1</text>")
++    expect(numbered.svg).toContain(">2</text>")
++    expect(numbered.width).toBe(renderTerminalSvg({ source: "one\ntwo" }).width + 32)
++    expect(renderTerminalSvg({ source: "one\ntwo" }).svg).not.toContain('text-anchor="end"')
++  })
+ })
+diff --git a/packages/document-export/src/terminal-svg.ts b/packages/document-export/src/terminal-svg.ts
+index b80b7ca..220ac7a 100644
+--- a/packages/document-export/src/terminal-svg.ts
++++ b/packages/document-export/src/terminal-svg.ts
+@@ -91,6 +91,7 @@ export interface TerminalFields {
+   title: string
+   theme: TerminalTheme
+   chrome: TerminalChrome
++  lineNumbers: boolean
+ }
+ 
+ /** The block's fields with their defaults. */
+@@ -100,6 +101,7 @@ export function normalizeTerminalData(node: Record<string, unknown>): TerminalFi
+     title: typeof node.title === "string" ? node.title : "",
+     theme: node.theme === "light" ? "light" : "dark",
+     chrome: node.chrome === "plain" || node.chrome === "none" ? node.chrome : "mac",
++    lineNumbers: node.lineNumbers === true,
+   }
+ }
+ 
+@@ -294,7 +296,8 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   const widthOf = (cells: Cell[]) => cells.reduce((sum, c) => sum + c.width, 0)
+   const cols = Math.max(MIN_COLS, ...rows.map(widthOf))
+-  const width = cols * CHAR_W + PAD_X * 2
++  const gutter = fields.lineNumbers ? (String(rows.length).length + 2) * CHAR_W : 0
++  const width = cols * CHAR_W + PAD_X * 2 + gutter
+   const bar = fields.chrome === "none" ? 0 : BAR_H
+   const height = bar + PAD_Y * 2 + rows.length * LINE_H
+   const top = bar + PAD_Y
+@@ -320,6 +323,9 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   rows.forEach((cells, row) => {
+     const y = top + row * LINE_H
++    if (fields.lineNumbers) {
++      out.push(`<text x="${PAD_X + gutter - CHAR_W}" y="${y + 14}" text-anchor="end" fill="${palette.muted}" opacity="0.75" xml:space="preserve">${row + 1}</text>`)
++    }
+     for (const run of runsOf(cells)) {
+       const s = run.style
+       let fg = s.fg ?? (run.role === "prompt" ? palette.ansi[10] : run.role === "command" ? palette.command : palette.fg)
+@@ -329,7 +335,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+         bg = fg
+         fg = swapped
+       }
+-      const x = PAD_X + run.col * CHAR_W
++      const x = PAD_X + gutter + run.col * CHAR_W
+       if (bg !== undefined) out.push(`<rect x="${x}" y="${y}" width="${run.cols * CHAR_W}" height="${LINE_H}" fill="${bg}"/>`)
+       const body = trimSpaces(run.text)
+       const lead = run.text.length - run.text.replace(/^ +/, "").length
+@@ -347,7 +353,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+       out.push(`<text ${attrs.join(" ")}>${esc(body)}</text>`)
+     }
+     if (row === cursorRow) {
+-      out.push(`<rect x="${PAD_X + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
++      out.push(`<rect x="${PAD_X + gutter + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
+     }
+   })
+   out.push("</svg>")
+diff --git a/src/features/page-settings/block-options-figures.tsx b/src/features/page-settings/block-options-figures.tsx
+index 1999965..c216d0d 100644
+--- a/src/features/page-settings/block-options-figures.tsx
++++ b/src/features/page-settings/block-options-figures.tsx
+@@ -121,6 +121,7 @@ function TerminalOptions({ block }: { block: TElement }) {
+         options={TERMINAL_WINDOWS}
+         onChange={(chrome) => set({ chrome })}
+       />
++      <SwitchRow label="Line numbers" checked={node.lineNumbers === true} onChange={(lineNumbers) => set({ lineNumbers })} />
+       <SourceField
+         label="Text"
+         value={text(node.source)}

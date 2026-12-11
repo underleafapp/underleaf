@@ -1,0 +1,50 @@
+diff --git a/apps/tauri/src-tauri/src/lib.rs b/apps/tauri/src-tauri/src/lib.rs
+index 34dd0dd..9d552d4 100644
+--- a/apps/tauri/src-tauri/src/lib.rs
++++ b/apps/tauri/src-tauri/src/lib.rs
+@@ -167,6 +167,7 @@ fn bridge_script(app_version: &str) -> String {
+       templates: () => invoke("library_templates"),
+       create: (title, template) => invoke("library_create", {{ title, template }}),
+       open: (path) => invoke("library_open", {{ path }}),
++      reveal: (path) => invoke("library_reveal", {{ path }}),
+       rename: (path, title) => invoke("library_rename", {{ path, title }}),
+       duplicate: (path) => invoke("library_duplicate", {{ path }}),
+       trash: (path) => invoke("library_trash", {{ path }}),
+diff --git a/apps/tauri/src-tauri/src/library.rs b/apps/tauri/src-tauri/src/library.rs
+index e50129f..829ab2c 100644
+--- a/apps/tauri/src-tauri/src/library.rs
++++ b/apps/tauri/src-tauri/src/library.rs
+@@ -8,6 +8,7 @@ use serde_json::{json, Value};
+ use tauri::ipc::{InvokeBody, Request};
+ use tauri::State;
+ use tauri_plugin_dialog::DialogExt;
++use tauri_plugin_opener::OpenerExt;
+ use underleaf_editor::library::Library;
+ 
+ use crate::editor::Sessions;
+@@ -62,6 +63,13 @@ pub async fn library_open(path: String) -> Result<Value, String> {
+     blocking(move || Ok(json!({ "url": editor_url(&library()?.absolute(&path)?) }))).await
+ }
+ 
++/// Shows the document selected in the operating system's file manager.
++#[tauri::command]
++pub async fn library_reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
++    let file = blocking(move || library()?.absolute(&path)).await?;
++    app.opener().reveal_item_in_dir(file).map_err(|e| e.to_string())
++}
++
+ #[tauri::command]
+ pub async fn library_rename(sessions: State<'_, Sessions>, path: String, title: String) -> Result<Value, String> {
+     let library_root = library_dir().map_err(|e| e.to_string())?;
+diff --git a/src/lib/desktop-app.ts b/src/lib/desktop-app.ts
+index b19c3db..20602f2 100644
+--- a/src/lib/desktop-app.ts
++++ b/src/lib/desktop-app.ts
+@@ -104,6 +104,7 @@ export interface DesktopApp {
+     templates(): Promise<{ templates: import("@/features/local/local-home-client").LocalTemplate[] }>
+     create(title: string, template?: string): Promise<{ path: string; url: string }>
+     open(path: string): Promise<{ url: string }>
++    reveal(path: string): Promise<void>
+     rename(path: string, title: string): Promise<{ title: string; path?: string }>
+     duplicate(path: string): Promise<{ path: string }>
+     trash(path: string): Promise<{ trashed: boolean }>

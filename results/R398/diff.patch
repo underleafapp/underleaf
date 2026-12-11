@@ -1,0 +1,301 @@
+diff --git a/crates/underleaf-mcp/assets/node-schemas.json b/crates/underleaf-mcp/assets/node-schemas.json
+index 2871385..06f9b50 100644
+--- a/crates/underleaf-mcp/assets/node-schemas.json
++++ b/crates/underleaf-mcp/assets/node-schemas.json
+@@ -10235,6 +10235,9 @@
+       "start",
+       "end"
+      ]
++    },
++    "lineNumbers": {
++     "type": "boolean"
+     }
+    },
+    "required": [
+@@ -10409,10 +10412,13 @@
+      "start",
+      "end"
+     ]
++   },
++   "lineNumbers": {
++    "type": "boolean"
+    }
+   },
+   "metadata": {
+    "documentVersion": 2
+   }
+  }
+-}
+\ No newline at end of file
++}
+diff --git a/crates/underleaf-mcp/assets/resources.json b/crates/underleaf-mcp/assets/resources.json
+index afe6a74..4781296 100644
+--- a/crates/underleaf-mcp/assets/resources.json
++++ b/crates/underleaf-mcp/assets/resources.json
+@@ -34,7 +34,7 @@
+    {
+     "uri": "underleaf://guide/visuals",
+     "mimeType": "text/markdown",
+-    "text": "# Charts, graphs, drawings and diagrams\n\nWrite these as fences inside `insertMarkdown` / `replaceWithMarkdown`; `document_read` `format: \"compact\"` prints them back the same way. Each one is a numbered figure when it has a caption or is referenced with `@id`.\n\n## Charts\n- Write ```chart {#fig-id} with a JSON object of chart fields. One renderer draws the editor preview and the PDF, so what you write is what everyone sees.\n- `chartType`: bar (default), horizontalBar, stackedBar, stackedHorizontalBar, line, area, scatter, pie, donut.\n- `labels` are the categories; each `datasets` entry is `{ label, data: [one number per label], color? }`. Pie and donut use the first dataset, one slice per label (`colors: [...]` per slice). Colors come from the theme; leave them out, or use a palette token (series-1 … series-6, accent, neutral). Hex and CSS colors are dropped.\n- Scatter: give each dataset `points: [[x, y], ...]` (labels can be empty).\n- Optional: `title`, `xAxisLabel`, `yAxisLabel`, `showValues`, `showLegend` (default on for 2+ series), `showGrid` (default on), `beginAtZero` (line/scatter), `barRadius` 0-20, `caption`, `width` (\"60%\" or pixels), `align` left|center|right.\n- Change one field later with setElementProperties, e.g. `{ nodeId, properties: { chartType: \"line\" } }`.\n\n```chart {#fig-revenue}\n{\"chartType\":\"line\",\"title\":\"Revenue\",\"labels\":[\"Q1\",\"Q2\",\"Q3\",\"Q4\"],\"datasets\":[{\"label\":\"2025\",\"data\":[12,19,15,25]},{\"label\":\"2026\",\"data\":[16,22,24,31]}],\"yAxisLabel\":\"USD (m)\",\"caption\":\"Quarterly revenue\",\"width\":\"80%\"}\n```\n\n## Graphs\n- Write ```plot {#fig-id} with a JSON object: `functions` (up to 8; each a string like \"x^2 - 3x + 2\" or `{ expression, label? }`), `xMin`/`xMax` (default -10 to 10), and optional `yMin`/`yMax` (left out, the view fits the curves), `title`, `xAxisLabel`, `yAxisLabel`, `showGrid`, `showLegend` (default on for 2+ functions), `caption`, `width`, `align`.\n- Expressions are in x: + - * / ^ (or **), implied multiplication (2x, 3sin(x), (x+1)(x-1)), |x|, constants pi and e, and sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln log (base 10) log2 sqrt cbrt abs floor ceil round sign min max pow mod. A leading `y =` or `f(x) =` is ignored. Asymptotes and undefined points are left as gaps.\n\n```plot {#fig-curves}\n{\"functions\":[\"sin(x)\",{\"expression\":\"x^2/10\",\"label\":\"Parabola\"}],\"xMin\":-6.28,\"xMax\":6.28,\"caption\":\"Two curves\"}\n```\n\n## Drawings\n- Write ```drawing {#fig-id} with `{ \"shapes\": [...], \"caption\"?, \"width\"? }` (a bare array of shapes also works). Shapes are compiled into pen strokes, so the person can keep drawing on top by hand.\n- The canvas is 100 wide and 75 tall; [0, 0] is the top-left corner and y grows downward. Keep shapes inside it.\n- Shapes: `{kind:\"line\", from, to}`, `{kind:\"arrow\", from, to, head?: end|start|both}`, `{kind:\"rect\", at:[x,y], size:[w,h], radius?}`, `{kind:\"ellipse\", center, radius: r or [rx, ry]}`, `{kind:\"polygon\", points}`, `{kind:\"polyline\", points}`, `{kind:\"curve\", points, closed?}` (smooth through the points), `{kind:\"text\", at, text, size?: 3, align?: left|center|right}`.\n- Every shape takes `id?`, `color?` (CSS color), `weight?` (line weight, default 3), `dashed?`, `fill?` (closed shapes; pick a light color), `label?` (text centered in the shape, or above a line or arrow) and `labelSize?` (default 2.6).\n- Text is drawn as single-stroke lettering about 0.7 × size wide per character; lowercase prints as small capitals. Size boxes to fit their labels.\n- Edit a drawing by replacing its shapes: setElementProperties `{ nodeId, properties: { shapes: [...] } }`, or replaceWithMarkdown with a new ```drawing fence. Hand-drawn strokes are kept; only shape strokes are rebuilt.\n\n```drawing {#fig-arch}\n{ \"caption\": \"System overview\", \"shapes\": [ { \"kind\": \"rect\", \"id\": \"client\", \"at\": [ 8, 25 ], \"size\": [ 24, 14 ], \"radius\": 2, \"label\": \"Client\" }, { \"kind\": \"rect\", \"id\": \"server\", \"at\": [ 68, 25 ], \"size\": [ 24, 14 ], \"radius\": 2, \"label\": \"Server\", \"fill\": \"#bfdbfe\" }, { \"kind\": \"arrow\", \"from\": [ 32, 32 ], \"to\": [ 68, 32 ], \"label\": \"HTTPS\" }, { \"kind\": \"ellipse\", \"center\": [ 80, 60 ], \"radius\": [ 10, 6 ], \"label\": \"DB\", \"color\": \"#16a34a\" }, { \"kind\": \"arrow\", \"from\": [ 80, 39 ], \"to\": [ 80, 54 ], \"dashed\": true } ] }\n```\n\n## Mermaid\n- For flowcharts, sequence diagrams, state machines, Gantt charts and ER diagrams, prefer ```mermaid {#fig-id} caption=\"…\": layout is automatic. Use a drawing only when you need free placement. When asked to make a document visual, choose the block that fits the content: a chart for numbers, a plot for a function, mermaid for a process, hierarchy, tree or graph, an entry block for key figures or milestones, a table for structured facts. Drawing is the last resort. Keep node labels short (a few words, no arrows, comparisons or code like lo=0 inside a label) and put detail in the caption or the text; a diagram should stay well under a page tall.\n\nFor what a program or command printed (a test run, a compiler error, a REPL session, a build log), use a ```terminal {#fig-id} title=\"zsh\" caption=\"…\" fence and paste the real output as it came out, ANSI color codes included; run the command first, never invent output. Lines starting `$ ` (or `user@host:~$ `, `%`, `❯`, `>>> `) are commands; everything else is output. `theme=\"light\"` for a light window, `chrome=\"plain\"` for a title bar without the three dots, `chrome=\"none\"` for the text alone. It prints as a numbered figure when captioned or referenced.\n\n## Sizing\n- Resize charts, drawings, Mermaid diagrams and images with setElementProperties `{ nodeId, properties: { width: \"60%\", align: \"center\" } }`. Percentages are of the text column; a number is pixels."
++    "text": "# Charts, graphs, drawings and diagrams\n\nWrite these as fences inside `insertMarkdown` / `replaceWithMarkdown`; `document_read` `format: \"compact\"` prints them back the same way. Each one is a numbered figure when it has a caption or is referenced with `@id`.\n\n## Charts\n- Write ```chart {#fig-id} with a JSON object of chart fields. One renderer draws the editor preview and the PDF, so what you write is what everyone sees.\n- `chartType`: bar (default), horizontalBar, stackedBar, stackedHorizontalBar, line, area, scatter, pie, donut.\n- `labels` are the categories; each `datasets` entry is `{ label, data: [one number per label], color? }`. Pie and donut use the first dataset, one slice per label (`colors: [...]` per slice). Colors come from the theme; leave them out, or use a palette token (series-1 … series-6, accent, neutral). Hex and CSS colors are dropped.\n- Scatter: give each dataset `points: [[x, y], ...]` (labels can be empty).\n- Optional: `title`, `xAxisLabel`, `yAxisLabel`, `showValues`, `showLegend` (default on for 2+ series), `showGrid` (default on), `beginAtZero` (line/scatter), `barRadius` 0-20, `caption`, `width` (\"60%\" or pixels), `align` left|center|right.\n- Change one field later with setElementProperties, e.g. `{ nodeId, properties: { chartType: \"line\" } }`.\n\n```chart {#fig-revenue}\n{\"chartType\":\"line\",\"title\":\"Revenue\",\"labels\":[\"Q1\",\"Q2\",\"Q3\",\"Q4\"],\"datasets\":[{\"label\":\"2025\",\"data\":[12,19,15,25]},{\"label\":\"2026\",\"data\":[16,22,24,31]}],\"yAxisLabel\":\"USD (m)\",\"caption\":\"Quarterly revenue\",\"width\":\"80%\"}\n```\n\n## Graphs\n- Write ```plot {#fig-id} with a JSON object: `functions` (up to 8; each a string like \"x^2 - 3x + 2\" or `{ expression, label? }`), `xMin`/`xMax` (default -10 to 10), and optional `yMin`/`yMax` (left out, the view fits the curves), `title`, `xAxisLabel`, `yAxisLabel`, `showGrid`, `showLegend` (default on for 2+ functions), `caption`, `width`, `align`.\n- Expressions are in x: + - * / ^ (or **), implied multiplication (2x, 3sin(x), (x+1)(x-1)), |x|, constants pi and e, and sin cos tan sec csc cot asin acos atan sinh cosh tanh exp ln log (base 10) log2 sqrt cbrt abs floor ceil round sign min max pow mod. A leading `y =` or `f(x) =` is ignored. Asymptotes and undefined points are left as gaps.\n\n```plot {#fig-curves}\n{\"functions\":[\"sin(x)\",{\"expression\":\"x^2/10\",\"label\":\"Parabola\"}],\"xMin\":-6.28,\"xMax\":6.28,\"caption\":\"Two curves\"}\n```\n\n## Drawings\n- Write ```drawing {#fig-id} with `{ \"shapes\": [...], \"caption\"?, \"width\"? }` (a bare array of shapes also works). Shapes are compiled into pen strokes, so the person can keep drawing on top by hand.\n- The canvas is 100 wide and 75 tall; [0, 0] is the top-left corner and y grows downward. Keep shapes inside it.\n- Shapes: `{kind:\"line\", from, to}`, `{kind:\"arrow\", from, to, head?: end|start|both}`, `{kind:\"rect\", at:[x,y], size:[w,h], radius?}`, `{kind:\"ellipse\", center, radius: r or [rx, ry]}`, `{kind:\"polygon\", points}`, `{kind:\"polyline\", points}`, `{kind:\"curve\", points, closed?}` (smooth through the points), `{kind:\"text\", at, text, size?: 3, align?: left|center|right}`.\n- Every shape takes `id?`, `color?` (CSS color), `weight?` (line weight, default 3), `dashed?`, `fill?` (closed shapes; pick a light color), `label?` (text centered in the shape, or above a line or arrow) and `labelSize?` (default 2.6).\n- Text is drawn as single-stroke lettering about 0.7 × size wide per character; lowercase prints as small capitals. Size boxes to fit their labels.\n- Edit a drawing by replacing its shapes: setElementProperties `{ nodeId, properties: { shapes: [...] } }`, or replaceWithMarkdown with a new ```drawing fence. Hand-drawn strokes are kept; only shape strokes are rebuilt.\n\n```drawing {#fig-arch}\n{ \"caption\": \"System overview\", \"shapes\": [ { \"kind\": \"rect\", \"id\": \"client\", \"at\": [ 8, 25 ], \"size\": [ 24, 14 ], \"radius\": 2, \"label\": \"Client\" }, { \"kind\": \"rect\", \"id\": \"server\", \"at\": [ 68, 25 ], \"size\": [ 24, 14 ], \"radius\": 2, \"label\": \"Server\", \"fill\": \"#bfdbfe\" }, { \"kind\": \"arrow\", \"from\": [ 32, 32 ], \"to\": [ 68, 32 ], \"label\": \"HTTPS\" }, { \"kind\": \"ellipse\", \"center\": [ 80, 60 ], \"radius\": [ 10, 6 ], \"label\": \"DB\", \"color\": \"#16a34a\" }, { \"kind\": \"arrow\", \"from\": [ 80, 39 ], \"to\": [ 80, 54 ], \"dashed\": true } ] }\n```\n\n## Mermaid\n- For flowcharts, sequence diagrams, state machines, Gantt charts and ER diagrams, prefer ```mermaid {#fig-id} caption=\"…\": layout is automatic. Use a drawing only when you need free placement. When asked to make a document visual, choose the block that fits the content: a chart for numbers, a plot for a function, mermaid for a process, hierarchy, tree or graph, an entry block for key figures or milestones, a table for structured facts. Drawing is the last resort. Keep node labels short (a few words, no arrows, comparisons or code like lo=0 inside a label) and put detail in the caption or the text; a diagram should stay well under a page tall.\n\nFor what a program or command printed (a test run, a compiler error, a REPL session, a build log), use a ```terminal {#fig-id} title=\"zsh\" caption=\"…\" fence and paste the real output as it came out, ANSI color codes included; run the command first, never invent output. Lines starting `$ ` (or `user@host:~$ `, `%`, `❯`, `>>> `) are commands; everything else is output. `theme=\"light\"` for a light window, `chrome=\"plain\"` for a title bar without the three dots, `chrome=\"none\"` for the text alone; add `lineNumbers=true` to show a numbered gutter. It prints as a numbered figure when captioned or referenced.\n\n## Sizing\n- Resize charts, drawings, Mermaid diagrams and images with setElementProperties `{ nodeId, properties: { width: \"60%\", align: \"center\" } }`. Percentages are of the text column; a number is pixels."
+    }
+   ]
+  },
+@@ -51,4 +51,4 @@
+    }
+   ]
+  }
+-]
+\ No newline at end of file
++]
+diff --git a/crates/underleaf-render/src/terminal.rs b/crates/underleaf-render/src/terminal.rs
+index ae7e977..e3b9219 100644
+--- a/crates/underleaf-render/src/terminal.rs
++++ b/crates/underleaf-render/src/terminal.rs
+@@ -14,6 +14,7 @@ const CHAR_W: usize = 8;
+ const LINE_H: usize = 20;
+ const PAD_X: usize = 16;
+ const PAD_Y: usize = 14;
++const GUTTER_GAP: usize = 12;
+ const BAR_H: usize = 36;
+ const MIN_COLS: usize = 80;
+ const MAX_LINES: usize = 400;
+@@ -94,6 +95,7 @@ struct Fields {
+     title: String,
+     light: bool,
+     chrome: String,
++    line_numbers: bool,
+ }
+ 
+ fn fields(node: &Map<String, Value>) -> Fields {
+@@ -106,6 +108,7 @@ fn fields(node: &Map<String, Value>) -> Fields {
+             Some(c @ ("plain" | "none")) => c.to_string(),
+             _ => "mac".to_string(),
+         },
++        line_numbers: node.get("lineNumbers").and_then(Value::as_bool).unwrap_or(false),
+     }
+ }
+ 
+@@ -362,7 +365,9 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+     }
+ 
+     let cols = rows.iter().map(|r| width_of(r)).max().unwrap_or(0).max(MIN_COLS);
+-    let width = cols * CHAR_W + PAD_X * 2;
++    let number_width = if f.line_numbers { rows.len().to_string().len() * CHAR_W + GUTTER_GAP } else { 0 };
++    let content_x = PAD_X + number_width;
++    let width = cols * CHAR_W + PAD_X * 2 + number_width;
+     let bar = if f.chrome == "none" { 0 } else { BAR_H };
+     let height = bar + PAD_Y * 2 + rows.len() * LINE_H;
+     let top = bar + PAD_Y;
+@@ -402,6 +407,11 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+ 
+     for (row, cells) in rows.iter().enumerate() {
+         let y = top + row * LINE_H;
++        if f.line_numbers {
++            let number = (row + 1).to_string();
++            let x = PAD_X + rows.len().to_string().len() * CHAR_W - number.len() * CHAR_W;
++            out.push(format!("<text x=\"{x}\" y=\"{}\" fill=\"{}\" text-anchor=\"start\" xml:space=\"preserve\">{number}</text>", y + 14, palette.muted));
++        }
+         for run in runs_of(cells) {
+             let s = &run.style;
+             let mut fg = s.fg.clone().unwrap_or_else(|| match run.role {
+@@ -415,7 +425,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+                 bg = Some(fg);
+                 fg = swapped;
+             }
+-            let x = PAD_X + run.col * CHAR_W;
++            let x = content_x + run.col * CHAR_W;
+             if let Some(bg) = &bg {
+                 out.push(format!("<rect x=\"{x}\" y=\"{y}\" width=\"{}\" height=\"{LINE_H}\" fill=\"{bg}\"/>", run.cols * CHAR_W));
+             }
+@@ -442,7 +452,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+         }
+         if cursor_row == Some(row) {
+             let gap = if cells.last().is_some_and(|c| c.ch == ' ') { 0 } else { CHAR_W };
+-            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", PAD_X + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
++            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", content_x + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
+         }
+     }
+     out.push("</svg>".to_string());
+diff --git a/crates/underleaf-render/tests/gen-terminals.ts b/crates/underleaf-render/tests/gen-terminals.ts
+index 94971a9..96af83d 100644
+--- a/crates/underleaf-render/tests/gen-terminals.ts
++++ b/crates/underleaf-render/tests/gen-terminals.ts
+@@ -14,6 +14,7 @@ const nodes: Record<string, unknown>[] = [
+   { source: "\\x1b[32mwritten out\\x1b[0m and \\033[31mred\\033[0m and \\e[34mblue\\e[0m" },
+   { source: `${E}[31mcarries over\nto the next line${E}[0m\nplain` },
+   { source: "a\tb\tc\n\tindented\nwide: 日本語 テスト 😀\n" },
++  { source: "$ cargo test\nFinished\n", lineNumbers: true, title: "Numbered output" },
+   { source: "Downloading  10%\rDownloading  55%\rDownloading 100%\ndone" },
+   { source: `${E}]0;title${E}\\${E}[2Jcleared ${E}[1Kerased ${E}]8;;http://x${E}\\link${E}]8;;${E}\\ <tag> & "quote"` },
+   { source: "$ echo " + "x".repeat(120) + "\nshort" },
+diff --git a/crates/underleaf-render/tests/terminals.rs b/crates/underleaf-render/tests/terminals.rs
+index e4f462e..b4d8ec7 100644
+--- a/crates/underleaf-render/tests/terminals.rs
++++ b/crates/underleaf-render/tests/terminals.rs
+@@ -18,3 +18,12 @@ fn terminals_match_the_typescript_drawing() {
+     }
+     assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
+ }
++
++#[test]
++fn terminal_line_numbers_shift_content_into_a_muted_gutter() {
++    let node: Value = serde_json::json!({ "source": "one\ntwo", "lineNumbers": true, "chrome": "none" });
++    let rendered = render_terminal_svg(node.as_object().unwrap());
++    assert_eq!(rendered.width, 80 * 8 + 32 + 8 + 12);
++    assert!(rendered.svg.contains("fill=\"#8b8f98\" text-anchor=\"start\" xml:space=\"preserve\">1</text>"));
++    assert!(rendered.svg.contains("x=\"36\" y=\"48\" fill=\"#d1d7e0\""));
++}
+diff --git a/packages/document-core/src/authoring.ts b/packages/document-core/src/authoring.ts
+index 6c94db7..ad5224f 100644
+--- a/packages/document-core/src/authoring.ts
++++ b/packages/document-core/src/authoring.ts
+@@ -28,7 +28,7 @@ export const ACADEMIC_AUTHORING_PROFILE = Object.freeze({
+     { type: "plot", use: "Graphs of functions of x (y = sin(x), x^2 - 3x), written as a ```plot fence of JSON (underleaf://guide/visuals). A numbered figure when captioned or referenced." },
+     { type: "drawing", use: "Schematic figures from shapes (boxes, arrows, curves, labels) in a ```drawing fence. Prefer mermaid for flowcharts and sequence diagrams." },
+     { type: "mermaid", use: "Diagrams with automatic layout (flowchart, sequence, state, ER, Gantt) in a ```mermaid fence." },
+-    { type: "terminal", use: "Program and command output as a terminal screenshot, in a ```terminal fence holding the raw text (ANSI colors kept). Use it for what a command printed; never a made-up image. Lines starting \"$ \" are commands. Attributes: title=\"…\" theme=\"dark|light\" chrome=\"mac|plain|none\" caption=\"…\". A numbered figure when captioned or referenced." },
++    { type: "terminal", use: "Program and command output as a terminal screenshot, in a ```terminal fence holding the raw text (ANSI colors kept). Use it for what a command printed; never a made-up image. Lines starting \"$ \" are commands. Attributes: title=\"…\" theme=\"dark|light\" chrome=\"mac|plain|none\" lineNumbers=true caption=\"…\". A numbered figure when captioned or referenced." },
+     { type: "code_block", use: "Source listings." },
+     { type: "ref", use: "Inline cross-reference: { type: \"ref\", target: \"<node id>\" } renders \"Figure 2\", \"Table 1\", \"Equation (3)\" or \"Section 2.1\"." },
+     { type: "cite", use: "Inline citation: { type: \"cite\", keys: [\"smith2020\"], locator?: \"p. 4\", form?: \"prose\" }." },
+@@ -80,7 +80,7 @@ export const UNDERLEAF_MARKDOWN_GRAMMAR = Object.freeze([
+   "Callouts and columns use the same divs: `::: {.callout #tip-1 variant=\"warning\" icon=\"⚠️\" title=\"Before you start\"}` … `:::` (body is text or blocks); `::: {.columns}` holding one `::: {.column width=\"50%\"}` … `:::` per column, each column any blocks (a callout, a list, an image) but not more columns.",
+   "Front matter: pandoc-style YAML between `---` lines at the very top sets the title block (`title`, `subtitle`, `author` as names or `{name, affiliation, email, orcid, corresponding}`, `abstract: |`, `keywords`, `date`), merged into publishing.frontMatter. `cover: true` adds a cover page from those fields; `cover:` with a map sets its own (`organization`, `subject`, `variant: centered|minimal|academic`, `lines` of `\"Label: value\"`).",
+   "Bibliography: a ```bibtex fence creates or merges into the single bibliography (existing keys win); problems come back as diagnostics.",
+-  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Graphs: a ```plot {#id} fence holding `{ \"functions\": [\"sin(x)\", \"x^2/4\"], \"xMin\"?, \"xMax\"?, ... }`. Mermaid: a ```mermaid {#id} fence holding the diagram source. Terminal output: a ```terminal {#id} fence holding the raw text of what a command printed (ANSI colors kept; lines starting `$ ` are commands), with `title=\"…\"`, `theme=\"dark|light\"`, `chrome=\"mac|plain|none\"`; never fake a screenshot with an image. Any of the four also takes `caption=\"…\"` and `width=\"60%\"` after the ID. All four are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
++  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Graphs: a ```plot {#id} fence holding `{ \"functions\": [\"sin(x)\", \"x^2/4\"], \"xMin\"?, \"xMax\"?, ... }`. Mermaid: a ```mermaid {#id} fence holding the diagram source. Terminal output: a ```terminal {#id} fence holding the raw text of what a command printed (ANSI colors kept; lines starting `$ ` are commands), with `title=\"…\"`, `theme=\"dark|light\"`, `chrome=\"mac|plain|none\"`, and optional `lineNumbers=true`; never fake a screenshot with an image. Any of the four also takes `caption=\"…\"` and `width=\"60%\"` after the ID. All four are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
+   "Everything else (toc, pagebreak, an inline date, styled text, drawings with hand-drawn ink): a ```underleaf fence holding one JSON node, exactly as `document_read` prints it; `underleaf_read` action `node_schema` gives a complete example of any block.",
+   "Missing IDs are generated from the operationId, so retries are idempotent. Unknown citation keys, refs to missing IDs, malformed fences and BibTeX problems return as diagnostics on the new blocks.",
+ ] as const)
+diff --git a/packages/document-core/src/schema.ts b/packages/document-core/src/schema.ts
+index 6a02257..8a2138a 100644
+--- a/packages/document-core/src/schema.ts
++++ b/packages/document-core/src/schema.ts
+@@ -105,6 +105,7 @@ export const TERMINAL_NODE_DATA_SCHEMA = z.object({
+   title: z.string().max(200).optional(),
+   theme: z.enum(["dark", "light"]).optional(),
+   chrome: z.enum(["mac", "plain", "none"]).optional(),
++  lineNumbers: z.boolean().optional(),
+   caption: z.string().optional(),
+   /** Pixels, or a share of the text column such as "60%". */
+   width: z.union([z.number().finite().positive(), z.string().trim().min(1).max(128)]).optional(),
+@@ -321,7 +322,7 @@ export const NATIVE_ELEMENT_EDITABLE_PROPERTY_SCHEMAS: Readonly<Record<string, R
+   img: { url: PROPERTY_SHORT_STRING_SCHEMA, imageUrl: PROPERTY_SHORT_STRING_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, height: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, crop: PROPERTY_CROP_SCHEMA, alt: PROPERTY_SHORT_STRING_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
+   file: { url: PROPERTY_SHORT_STRING_SCHEMA, name: PROPERTY_SHORT_STRING_SCHEMA, align: PROPERTY_ALIGN_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA },
+   mermaid: { source: PROPERTY_SHORT_STRING_SCHEMA, theme: z.enum(["default", "neutral", "forest", "dark"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+-  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
++  terminal: { source: TERMINAL_NODE_DATA_SCHEMA.shape.source, title: TERMINAL_NODE_DATA_SCHEMA.shape.title.unwrap(), theme: z.enum(["dark", "light"]), chrome: z.enum(["mac", "plain", "none"]), lineNumbers: z.boolean(), caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+   drawing: { strokes: DRAWING_NODE_DATA_SCHEMA.shape.strokes, shapes: DRAWING_SHAPES_SCHEMA, caption: PROPERTY_CAPTION_SCHEMA, width: PROPERTY_WIDTH_SCHEMA, align: PROPERTY_ALIGN_SCHEMA },
+   barchart: {
+     chartType: CHART_TYPE_SCHEMA, title: PROPERTY_SHORT_STRING_SCHEMA, labels: BARCHART_NODE_DATA_SCHEMA.shape.labels, datasets: BARCHART_NODE_DATA_SCHEMA.shape.datasets, caption: PROPERTY_CAPTION_SCHEMA,
+diff --git a/packages/document-export/src/custom-node-definitions.ts b/packages/document-export/src/custom-node-definitions.ts
+index 460bed6..444e4d5 100644
+--- a/packages/document-export/src/custom-node-definitions.ts
++++ b/packages/document-export/src/custom-node-definitions.ts
+@@ -79,6 +79,7 @@ export const CUSTOM_DOCUMENT_NODE_DEFINITIONS: readonly CustomNodeDefinition[] =
+       source: '$ npm test\n\x1b[32m✓\x1b[0m 12 tests passed',
+       title: '',
+       theme: 'dark',
++      lineNumbers: false,
+       caption: '',
+       children: [{ text: '' }],
+     }),
+diff --git a/packages/document-export/src/terminal-svg.test.ts b/packages/document-export/src/terminal-svg.test.ts
+index afc5fd9..8b9021a 100644
+--- a/packages/document-export/src/terminal-svg.test.ts
++++ b/packages/document-export/src/terminal-svg.test.ts
+@@ -44,4 +44,12 @@ describe("renderTerminalSvg", () => {
+   it("takes the light theme", () => {
+     expect(renderTerminalSvg({ source: "a", theme: "light" }).svg).toContain("#fafafa")
+   })
++
++  it("adds a muted, aligned line number gutter when enabled", () => {
++    const { svg, width } = renderTerminalSvg({ source: "one\ntwo\nthree", lineNumbers: true, chrome: "none" })
++    expect(svg).toContain('fill="#8b8f98" text-anchor="start" xml:space="preserve">1</text>')
++    expect(svg).toContain('fill="#8b8f98" text-anchor="start" xml:space="preserve">3</text>')
++    expect(svg).toContain('x="36" y="48" fill="#d1d7e0"')
++    expect(width).toBe(80 * 8 + 32 + 8 + 12)
++  })
+ })
+diff --git a/packages/document-export/src/terminal-svg.ts b/packages/document-export/src/terminal-svg.ts
+index b80b7ca..b205272 100644
+--- a/packages/document-export/src/terminal-svg.ts
++++ b/packages/document-export/src/terminal-svg.ts
+@@ -22,6 +22,7 @@ const CHAR_W = 8
+ const LINE_H = 20
+ const PAD_X = 16
+ const PAD_Y = 14
++const GUTTER_GAP = 12
+ const BAR_H = 36
+ const MIN_COLS = 80
+ const MAX_LINES = 400
+@@ -91,6 +92,7 @@ export interface TerminalFields {
+   title: string
+   theme: TerminalTheme
+   chrome: TerminalChrome
++  lineNumbers: boolean
+ }
+ 
+ /** The block's fields with their defaults. */
+@@ -100,6 +102,7 @@ export function normalizeTerminalData(node: Record<string, unknown>): TerminalFi
+     title: typeof node.title === "string" ? node.title : "",
+     theme: node.theme === "light" ? "light" : "dark",
+     chrome: node.chrome === "plain" || node.chrome === "none" ? node.chrome : "mac",
++    lineNumbers: node.lineNumbers === true,
+   }
+ }
+ 
+@@ -294,7 +297,9 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   const widthOf = (cells: Cell[]) => cells.reduce((sum, c) => sum + c.width, 0)
+   const cols = Math.max(MIN_COLS, ...rows.map(widthOf))
+-  const width = cols * CHAR_W + PAD_X * 2
++  const numberWidth = fields.lineNumbers ? String(rows.length).length * CHAR_W + GUTTER_GAP : 0
++  const contentX = PAD_X + numberWidth
++  const width = cols * CHAR_W + PAD_X * 2 + numberWidth
+   const bar = fields.chrome === "none" ? 0 : BAR_H
+   const height = bar + PAD_Y * 2 + rows.length * LINE_H
+   const top = bar + PAD_Y
+@@ -320,6 +325,11 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   rows.forEach((cells, row) => {
+     const y = top + row * LINE_H
++    if (fields.lineNumbers) {
++      const number = String(row + 1)
++      const x = PAD_X + String(rows.length).length * CHAR_W - number.length * CHAR_W
++      out.push(`<text x="${x}" y="${y + 14}" fill="${palette.muted}" text-anchor="start" xml:space="preserve">${number}</text>`)
++    }
+     for (const run of runsOf(cells)) {
+       const s = run.style
+       let fg = s.fg ?? (run.role === "prompt" ? palette.ansi[10] : run.role === "command" ? palette.command : palette.fg)
+@@ -329,7 +339,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+         bg = fg
+         fg = swapped
+       }
+-      const x = PAD_X + run.col * CHAR_W
++      const x = contentX + run.col * CHAR_W
+       if (bg !== undefined) out.push(`<rect x="${x}" y="${y}" width="${run.cols * CHAR_W}" height="${LINE_H}" fill="${bg}"/>`)
+       const body = trimSpaces(run.text)
+       const lead = run.text.length - run.text.replace(/^ +/, "").length
+@@ -347,7 +357,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+       out.push(`<text ${attrs.join(" ")}>${esc(body)}</text>`)
+     }
+     if (row === cursorRow) {
+-      out.push(`<rect x="${PAD_X + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
++      out.push(`<rect x="${contentX + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
+     }
+   })
+   out.push("</svg>")
+diff --git a/src/features/page-settings/block-options-figures.tsx b/src/features/page-settings/block-options-figures.tsx
+index 1999965..07cd4b6 100644
+--- a/src/features/page-settings/block-options-figures.tsx
++++ b/src/features/page-settings/block-options-figures.tsx
+@@ -121,6 +121,7 @@ function TerminalOptions({ block }: { block: TElement }) {
+         options={TERMINAL_WINDOWS}
+         onChange={(chrome) => set({ chrome })}
+       />
++      <SwitchRow id="terminal-line-numbers" label="Line numbers" checked={node.lineNumbers === true} onChange={(lineNumbers) => set({ lineNumbers })} />
+       <SourceField
+         label="Text"
+         value={text(node.source)}

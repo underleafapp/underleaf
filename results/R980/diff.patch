@@ -1,0 +1,149 @@
+diff --git a/apps/tauri/src-tauri/src/lib.rs b/apps/tauri/src-tauri/src/lib.rs
+index 34dd0dd..604274c 100644
+--- a/apps/tauri/src-tauri/src/lib.rs
++++ b/apps/tauri/src-tauri/src/lib.rs
+@@ -174,6 +174,7 @@ fn bridge_script(app_version: &str) -> String {
+       delete: (path) => invoke("library_delete", {{ path }}),
+       import: (bytes) => invoke("library_import", bytes),
+       export: (path) => invoke("library_export", {{ path }}),
++      reveal: (path) => invoke("library_reveal", {{ path }}),
+     }},
+     agents: {{
+       list: () => invoke("agents_list"),
+@@ -741,7 +742,7 @@ pub fn run() {
+         .manage(approvals::Approvals::default())
+         .manage(popup::Popups::default())
+         .manage(Mutex::new(App { pending: opened, ..Default::default() }))
+-        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_png, typst::typst_page_count, typst::typst_figure, typst::typst_page_svg, popup::native_menu, popup::native_confirm])
++        .invoke_handler(tauri::generate_handler![set_title, set_window_mode, set_window_look, open_editor, open_settings, restart_to_update, close_window, print_document, pdf_sizes, mcp_status, mcp_connect, editor::editor_open, editor::editor_save, editor::editor_save_delta, editor::editor_close, editor::editor_versions, editor::editor_version, editor::editor_compare_version, editor::editor_checkpoint, editor::editor_chats, editor::editor_save_chats, editor::editor_upload, editor::markdown_parse_paste, library::library_list, library::library_preview, library::library_templates, library::library_create, library::library_open, library::library_rename, library::library_duplicate, library::library_trash, library::library_restore, library::library_delete, library::library_import, library::library_export, library::library_reveal, agents::agents_list, agents::agents_run, agents::agents_cancel, approvals::agents_approve, agents::agents_setup, agents::agents_setup_cancel, agents::inline_ai, typst::typst_set_image, typst::typst_set_figures, typst::typst_layout, typst::typst_layout_delta, typst::typst_pdf, typst::typst_page_count, typst::typst_figure, typst::typst_page_svg, popup::native_menu, popup::native_confirm])
+         .setup(|app| {
+             let handle = app.handle().clone();
+             app.set_menu(menu::build(&handle, &MenuState::default())?)?;
+diff --git a/apps/tauri/src-tauri/src/library.rs b/apps/tauri/src-tauri/src/library.rs
+index e50129f..c597715 100644
+--- a/apps/tauri/src-tauri/src/library.rs
++++ b/apps/tauri/src-tauri/src/library.rs
+@@ -8,6 +8,7 @@ use serde_json::{json, Value};
+ use tauri::ipc::{InvokeBody, Request};
+ use tauri::State;
+ use tauri_plugin_dialog::DialogExt;
++use tauri_plugin_opener::OpenerExt;
+ use underleaf_editor::library::Library;
+ 
+ use crate::editor::Sessions;
+@@ -125,3 +126,14 @@ pub async fn library_export(app: tauri::AppHandle, path: String) -> Result<bool,
+     std::fs::write(destination, bytes).map_err(|e| e.to_string())?;
+     Ok(true)
+ }
++
++/// Shows a library document in the system file manager.
++#[tauri::command]
++pub async fn library_reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
++    let file = blocking(move || {
++        let file = library()?.absolute(&path)?;
++        if !file.is_file() { return Err("document file does not exist".into()); }
++        Ok(file)
++    }).await?;
++    app.opener().reveal_item_in_dir(file).map_err(|e| e.to_string())
++}
+diff --git a/src/features/local/local-document-card.tsx b/src/features/local/local-document-card.tsx
+index b4aaf59..33538f7 100644
+--- a/src/features/local/local-document-card.tsx
++++ b/src/features/local/local-document-card.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
+-import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, PencilSimpleIcon, SpinnerGapIcon, TrashIcon } from "@phosphor-icons/react"
++import { ArrowCounterClockwiseIcon, CopyIcon, DotsThreeIcon, DownloadSimpleIcon, FileTextIcon, FolderOpenIcon, PencilSimpleIcon, SpinnerGapIcon, TrashIcon } from "@phosphor-icons/react"
+ 
+ import { Button } from "@/components/ui/button"
+ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+@@ -13,6 +13,7 @@ export interface DocumentActions {
+   busy: boolean
+   loading: boolean
+   showPath: boolean
++  canReveal: boolean
+   renaming: boolean
+   onOpen(): void
+   onStartRename(): void
+@@ -20,6 +21,7 @@ export interface DocumentActions {
+   onCancelRename(): void
+   onDuplicate(): void
+   onExport(): void
++  onReveal(): void
+   onTrash(): void
+   onRestore(): void
+   onDestroy(): void
+@@ -81,6 +83,7 @@ function documentMenuEntries(actions: DocumentActions): NativeMenuEntry[] {
+       { label: "Rename", run: actions.onStartRename },
+       { label: "Duplicate", run: actions.onDuplicate },
+       { label: "Export .uleaf", run: actions.onExport },
++      ...(actions.canReveal ? [{ label: "Show in File Manager", run: actions.onReveal } as NativeMenuEntry] : []),
+       { separator: true },
+       { label: "Move to trash", run: actions.onTrash },
+     ]
+@@ -131,6 +134,7 @@ function DocumentMenu({ document, actions, className }: { document: LocalDocumen
+             <DropdownMenuItem onClick={actions.onStartRename}><PencilSimpleIcon className="size-4" />Rename</DropdownMenuItem>
+             <DropdownMenuItem onClick={actions.onDuplicate}><CopyIcon className="size-4" />Duplicate</DropdownMenuItem>
+             <DropdownMenuItem onClick={actions.onExport}><DownloadSimpleIcon className="size-4" />Export .uleaf</DropdownMenuItem>
++            {actions.canReveal ? <DropdownMenuItem onClick={actions.onReveal}><FolderOpenIcon className="size-4" />Show in File Manager</DropdownMenuItem> : null}
+             <DropdownMenuSeparator />
+             <DropdownMenuItem variant="destructive" onClick={actions.onTrash}><TrashIcon className="size-4" />Move to trash</DropdownMenuItem>
+           </>
+diff --git a/src/features/local/local-home-client.ts b/src/features/local/local-home-client.ts
+index eefcb33..6554dd3 100644
+--- a/src/features/local/local-home-client.ts
++++ b/src/features/local/local-home-client.ts
+@@ -73,6 +73,11 @@ export const duplicateLocalDocument = (path: string): Promise<{ path: string }>
+ export const trashLocalDocument = (path: string): Promise<{ trashed: boolean }> => desktopApp()?.library?.trash(path) ?? postJson("/api/local/trash", { path })
+ export const restoreLocalDocument = (path: string): Promise<{ restored: boolean }> => desktopApp()?.library?.restore(path) ?? postJson("/api/local/restore", { path })
+ export const deleteLocalDocument = (path: string): Promise<{ deleted: boolean }> => desktopApp()?.library?.delete(path) ?? postJson("/api/local/delete", { path })
++export const revealLocalDocument = (path: string): Promise<void> => {
++  const library = desktopApp()?.library
++  if (!library) return Promise.reject(new Error("Showing files in the system file manager is available in the desktop app."))
++  return library.reveal(path)
++}
+ 
+ /** Adds a copy of a `.uleaf` file to the library and opens it. */
+ export async function importLocalDocument(file: Blob): Promise<{ path: string; url: string }> {
+diff --git a/src/features/local/local-home.tsx b/src/features/local/local-home.tsx
+index c45814b..dc81ea9 100644
+--- a/src/features/local/local-home.tsx
++++ b/src/features/local/local-home.tsx
+@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
+ import { cn } from "@/lib/utils"
+ import {
+   createLocalDocument, deleteLocalDocument, listLocalTemplates, exportLocalDocument, importLocalDocument, inDesktopApp, listLocalDocuments,
+-  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
++  duplicateLocalDocument, openLocalDocument, renameLocalDocument, restoreLocalDocument, trashLocalDocument, revealLocalDocument, type LocalDocument, type LocalDocumentList, type LocalTemplate,
+ } from "./local-home-client"
+ import { DocumentCard, DocumentRow, type DocumentActions } from "./local-document-card"
+ import { NewDocumentButton } from "./new-document-button"
+@@ -122,7 +122,7 @@ export function LocalHome() {
+ 
+   const trashView = view === "trash"
+   const actionsFor = (document: LocalDocument): DocumentActions => ({
+-    trashView, busy: busy !== null, loading: busy === document.path, showPath: !app,
++    trashView, busy: busy !== null, loading: busy === document.path, showPath: !app, canReveal: app && !trashView,
+     renaming: renaming === document.path,
+     onOpen: () => { void open(document) },
+     onStartRename: () => setRenaming(document.path),
+@@ -130,6 +130,7 @@ export function LocalHome() {
+     onCancelRename: () => setRenaming(null),
+     onDuplicate: () => { void duplicate(document) },
+     onExport: () => { void exportLocalDocument({ path: document.path }) },
++    onReveal: () => { void run(document.path, () => revealLocalDocument(document.path)) },
+     onTrash: () => { void trash(document) },
+     onRestore: () => { void restore(document) },
+     onDestroy: () => { void destroy(document) },
+diff --git a/src/lib/desktop-app.ts b/src/lib/desktop-app.ts
+index b19c3db..2e666e7 100644
+--- a/src/lib/desktop-app.ts
++++ b/src/lib/desktop-app.ts
+@@ -112,6 +112,7 @@ export interface DesktopApp {
+     import(bytes: Uint8Array): Promise<{ path: string; url: string }>
+     /** Saves the document as .uleaf where the person chooses; false when they cancel. */
+     export(path: string): Promise<boolean>
++    reveal(path: string): Promise<void>
+   }
+   /** The Agent panel and inline AI: the app runs Claude, Codex, Antigravity or OpenCode itself (the Tauri app). */
+   agents?: {

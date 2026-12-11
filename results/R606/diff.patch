@@ -1,0 +1,212 @@
+diff --git a/crates/underleaf-agents/assets/skill.md b/crates/underleaf-agents/assets/skill.md
+index fb7de3e..d2fb961 100644
+--- a/crates/underleaf-agents/assets/skill.md
++++ b/crates/underleaf-agents/assets/skill.md
+@@ -30,7 +30,7 @@ Figures are fences; each takes `{#fig-id} caption="…" width="60%"`:
+ - ```chart: `{"chartType": "bar", "labels": ["A", "B"], "datasets": [{"label": "Accuracy", "data": [71.2, 66.8]}], "yAxisLabel": "%"}`; chartType bar, horizontalBar, stackedBar, line, area, scatter, pie, donut.
+ - ```plot: `{"functions": [{"expression": "x^2", "label": "f"}], "xMin": 0, "xMax": 4}`.
+ - ```mermaid: `flowchart LR` source; layout is automatic. Use a ```drawing fence (shapes on a 100 × 75 grid) only for free placement. Never hand-write TikZ.
+-- ```terminal: the raw text of what a command printed, ANSI colors kept (`$ ` lines are commands, the rest is output); attributes `title="zsh"`, `theme="light"`, `chrome="plain"`. Use it for program output instead of a fake image, and only with real output: when the `underleaf_run` tool is available, run the command with it and paste what it printed.
++- ```terminal: the raw text of what a command printed, ANSI colors kept (`$ ` lines are commands, the rest is output); attributes `title="zsh"`, `theme="light"`, `chrome="plain"`, `lineNumbers=true`. Use it for program output instead of a fake image, and only with real output: when the `underleaf_run` tool is available, run the command with it and paste what it printed.
+ 
+ When asked to make a document "visual", pick the block that fits each piece of content: numbers to compare or track are a `chart`, a function is a `plot`, a process, hierarchy, tree, graph or sequence is `mermaid`, key figures or milestones are an `entry`, structured facts are a table, a photo or screenshot is an image. Reach for `drawing` last, only for a custom layout none of these can express. Keep node labels short (a few words, no arrows, comparisons or code like lo=0 inside a label) and put detail in the caption or the text; a diagram should stay well under a page tall.
+ 
+diff --git a/crates/underleaf-document/src/extended.rs b/crates/underleaf-document/src/extended.rs
+index cb099dd..2b8850b 100644
+--- a/crates/underleaf-document/src/extended.rs
++++ b/crates/underleaf-document/src/extended.rs
+@@ -259,6 +259,7 @@ fn field_kind(node_type: &str, field: &str) -> Option<Field> {
+             "title" => Some(Field::Known(|v| v.as_str().is_some_and(|s| utf16_len(s) <= 200))),
+             "theme" => Some(Field::Known(|v| enum_of(v, &["dark", "light"]))),
+             "chrome" => Some(Field::Known(|v| enum_of(v, &["mac", "plain", "none"]))),
++            "lineNumbers" => Some(Field::Known(|v| v.is_boolean())),
+             _ => media_field(field, &["caption", "width", "align"]),
+         },
+         "column" => (field == "width").then_some(Field::Known(width)),
+diff --git a/crates/underleaf-document/src/node_schemas.rs b/crates/underleaf-document/src/node_schemas.rs
+index a1a908c..e2b0959 100644
+--- a/crates/underleaf-document/src/node_schemas.rs
++++ b/crates/underleaf-document/src/node_schemas.rs
+@@ -97,6 +97,7 @@ pub fn terminal_node() -> S {
+         ("title", string_max(200), true),
+         ("theme", S::Enum(&["dark", "light"]), true),
+         ("chrome", S::Enum(&["mac", "plain", "none"]), true),
++        ("lineNumbers", S::Bool, true),
+         ("caption", string(), true),
+         ("width", S::Union(vec![S::Num { min: None, exclusive_min: Some(0.0), max: None }, trimmed(1, 128)]), true),
+         ("align", S::Enum(&["center", "left", "right", "justify", "start", "end"]), true),
+diff --git a/crates/underleaf-render/src/terminal.rs b/crates/underleaf-render/src/terminal.rs
+index ae7e977..e2498de 100644
+--- a/crates/underleaf-render/src/terminal.rs
++++ b/crates/underleaf-render/src/terminal.rs
+@@ -94,6 +94,7 @@ struct Fields {
+     title: String,
+     light: bool,
+     chrome: String,
++    line_numbers: bool,
+ }
+ 
+ fn fields(node: &Map<String, Value>) -> Fields {
+@@ -106,6 +107,7 @@ fn fields(node: &Map<String, Value>) -> Fields {
+             Some(c @ ("plain" | "none")) => c.to_string(),
+             _ => "mac".to_string(),
+         },
++        line_numbers: node.get("lineNumbers").and_then(Value::as_bool).unwrap_or(false),
+     }
+ }
+ 
+@@ -362,7 +364,9 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+     }
+ 
+     let cols = rows.iter().map(|r| width_of(r)).max().unwrap_or(0).max(MIN_COLS);
+-    let width = cols * CHAR_W + PAD_X * 2;
++    let gutter = if f.line_numbers { rows.len().to_string().len() * CHAR_W + 12 } else { 0 };
++    let content_x = PAD_X + gutter;
++    let width = cols * CHAR_W + PAD_X * 2 + gutter;
+     let bar = if f.chrome == "none" { 0 } else { BAR_H };
+     let height = bar + PAD_Y * 2 + rows.len() * LINE_H;
+     let top = bar + PAD_Y;
+@@ -402,6 +406,9 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+ 
+     for (row, cells) in rows.iter().enumerate() {
+         let y = top + row * LINE_H;
++        if f.line_numbers {
++            out.push(format!("<text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"{}\" xml:space=\"preserve\">{}</text>", content_x - 8, y + 14, palette.muted, row + 1));
++        }
+         for run in runs_of(cells) {
+             let s = &run.style;
+             let mut fg = s.fg.clone().unwrap_or_else(|| match run.role {
+@@ -415,7 +422,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+                 bg = Some(fg);
+                 fg = swapped;
+             }
+-            let x = PAD_X + run.col * CHAR_W;
++            let x = content_x + run.col * CHAR_W;
+             if let Some(bg) = &bg {
+                 out.push(format!("<rect x=\"{x}\" y=\"{y}\" width=\"{}\" height=\"{LINE_H}\" fill=\"{bg}\"/>", run.cols * CHAR_W));
+             }
+@@ -442,7 +449,7 @@ pub fn render_terminal_svg(node: &Map<String, Value>) -> TerminalSvg {
+         }
+         if cursor_row == Some(row) {
+             let gap = if cells.last().is_some_and(|c| c.ch == ' ') { 0 } else { CHAR_W };
+-            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", PAD_X + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
++            out.push(format!("<rect x=\"{}\" y=\"{}\" width=\"{CHAR_W}\" height=\"16\" fill=\"{}\" opacity=\"0.7\"/>", content_x + width_of(cells) * CHAR_W + gap, y + 2, palette.fg));
+         }
+     }
+     out.push("</svg>".to_string());
+diff --git a/crates/underleaf-render/tests/gen-terminals.ts b/crates/underleaf-render/tests/gen-terminals.ts
+index 94971a9..ec833ae 100644
+--- a/crates/underleaf-render/tests/gen-terminals.ts
++++ b/crates/underleaf-render/tests/gen-terminals.ts
+@@ -20,6 +20,7 @@ const nodes: Record<string, unknown>[] = [
+   { source: "$ ls\nfile", chrome: "plain", title: "Plain" },
+   { source: "$ ls\nfile", chrome: "none", title: "Hidden" },
+   { source: "$ ls", title: "t".repeat(100), theme: "bogus", chrome: "bogus" },
++  { source: "$ echo numbered\nnumbered\n", lineNumbers: true },
+   { source: `${E}[1m$ ${E}[0mbold prompt\n${E}[32m$ green prompt\n${E}[0m$HOME is not a prompt\n$` },
+   { source: `${E}[999999999999m${E}[;m${E}[1;m${E}[38;5m${E}[38;2;1;2m${E}[?25lx${E}[` },
+   { source: 42 },
+diff --git a/packages/document-core/src/authoring.ts b/packages/document-core/src/authoring.ts
+index 6c94db7..67852f1 100644
+--- a/packages/document-core/src/authoring.ts
++++ b/packages/document-core/src/authoring.ts
+@@ -80,7 +80,7 @@ export const UNDERLEAF_MARKDOWN_GRAMMAR = Object.freeze([
+   "Callouts and columns use the same divs: `::: {.callout #tip-1 variant=\"warning\" icon=\"⚠️\" title=\"Before you start\"}` … `:::` (body is text or blocks); `::: {.columns}` holding one `::: {.column width=\"50%\"}` … `:::` per column, each column any blocks (a callout, a list, an image) but not more columns.",
+   "Front matter: pandoc-style YAML between `---` lines at the very top sets the title block (`title`, `subtitle`, `author` as names or `{name, affiliation, email, orcid, corresponding}`, `abstract: |`, `keywords`, `date`), merged into publishing.frontMatter. `cover: true` adds a cover page from those fields; `cover:` with a map sets its own (`organization`, `subject`, `variant: centered|minimal|academic`, `lines` of `\"Label: value\"`).",
+   "Bibliography: a ```bibtex fence creates or merges into the single bibliography (existing keys win); problems come back as diagnostics.",
+-  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Graphs: a ```plot {#id} fence holding `{ \"functions\": [\"sin(x)\", \"x^2/4\"], \"xMin\"?, \"xMax\"?, ... }`. Mermaid: a ```mermaid {#id} fence holding the diagram source. Terminal output: a ```terminal {#id} fence holding the raw text of what a command printed (ANSI colors kept; lines starting `$ ` are commands), with `title=\"…\"`, `theme=\"dark|light\"`, `chrome=\"mac|plain|none\"`; never fake a screenshot with an image. Any of the four also takes `caption=\"…\"` and `width=\"60%\"` after the ID. All four are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
++  "Charts: a ```chart {#id} fence holding the chart's fields as JSON (`chartType`, `labels`, `datasets`, `title`, axis labels, `caption`, `width`). Drawings: a ```drawing {#id} fence holding `{ \"shapes\": [...], \"caption\"?, \"width\"? }`. Graphs: a ```plot {#id} fence holding `{ \"functions\": [\"sin(x)\", \"x^2/4\"], \"xMin\"?, \"xMax\"?, ... }`. Mermaid: a ```mermaid {#id} fence holding the diagram source. Terminal output: a ```terminal {#id} fence holding the raw text of what a command printed (ANSI colors kept; lines starting `$ ` are commands), with `title=\"…\"`, `theme=\"dark|light\"`, `chrome=\"mac|plain|none\"`, and optional `lineNumbers: true`; never fake a screenshot with an image. Any of the four also takes `caption=\"…\"` and `width=\"60%\"` after the ID. All four are figures: refer to them with `@id`. Full reference in underleaf://guide/visuals.",
+   "Everything else (toc, pagebreak, an inline date, styled text, drawings with hand-drawn ink): a ```underleaf fence holding one JSON node, exactly as `document_read` prints it; `underleaf_read` action `node_schema` gives a complete example of any block.",
+   "Missing IDs are generated from the operationId, so retries are idempotent. Unknown citation keys, refs to missing IDs, malformed fences and BibTeX problems return as diagnostics on the new blocks.",
+ ] as const)
+diff --git a/packages/document-export/src/terminal-svg.test.ts b/packages/document-export/src/terminal-svg.test.ts
+index afc5fd9..3ff2593 100644
+--- a/packages/document-export/src/terminal-svg.test.ts
++++ b/packages/document-export/src/terminal-svg.test.ts
+@@ -44,4 +44,14 @@ describe("renderTerminalSvg", () => {
+   it("takes the light theme", () => {
+     expect(renderTerminalSvg({ source: "a", theme: "light" }).svg).toContain("#fafafa")
+   })
++
++  it("draws a muted, numbered gutter only when enabled", () => {
++    const plain = renderTerminalSvg({ source: "a\nb" })
++    const numbered = renderTerminalSvg({ source: "a\nb", lineNumbers: true })
++    expect(plain.svg).not.toContain("text-anchor=\"end\"")
++    expect(numbered.svg).toContain('text-anchor="end" fill="#8b8f98"')
++    expect(numbered.svg).toContain(">1</text>")
++    expect(numbered.svg).toContain(">2</text>")
++    expect(numbered.width).toBe(plain.width + 20)
++  })
+ })
+diff --git a/packages/document-export/src/terminal-svg.ts b/packages/document-export/src/terminal-svg.ts
+index b80b7ca..022e1a0 100644
+--- a/packages/document-export/src/terminal-svg.ts
++++ b/packages/document-export/src/terminal-svg.ts
+@@ -91,6 +91,7 @@ export interface TerminalFields {
+   title: string
+   theme: TerminalTheme
+   chrome: TerminalChrome
++  lineNumbers: boolean
+ }
+ 
+ /** The block's fields with their defaults. */
+@@ -100,6 +101,7 @@ export function normalizeTerminalData(node: Record<string, unknown>): TerminalFi
+     title: typeof node.title === "string" ? node.title : "",
+     theme: node.theme === "light" ? "light" : "dark",
+     chrome: node.chrome === "plain" || node.chrome === "none" ? node.chrome : "mac",
++    lineNumbers: node.lineNumbers === true,
+   }
+ }
+ 
+@@ -294,7 +296,9 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   const widthOf = (cells: Cell[]) => cells.reduce((sum, c) => sum + c.width, 0)
+   const cols = Math.max(MIN_COLS, ...rows.map(widthOf))
+-  const width = cols * CHAR_W + PAD_X * 2
++  const gutter = fields.lineNumbers ? String(rows.length).length * CHAR_W + 12 : 0
++  const contentX = PAD_X + gutter
++  const width = cols * CHAR_W + PAD_X * 2 + gutter
+   const bar = fields.chrome === "none" ? 0 : BAR_H
+   const height = bar + PAD_Y * 2 + rows.length * LINE_H
+   const top = bar + PAD_Y
+@@ -320,6 +324,10 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+ 
+   rows.forEach((cells, row) => {
+     const y = top + row * LINE_H
++    if (fields.lineNumbers) {
++      const number = String(row + 1)
++      out.push(`<text x="${contentX - 8}" y="${y + 14}" text-anchor="end" fill="${palette.muted}" xml:space="preserve">${number}</text>`)
++    }
+     for (const run of runsOf(cells)) {
+       const s = run.style
+       let fg = s.fg ?? (run.role === "prompt" ? palette.ansi[10] : run.role === "command" ? palette.command : palette.fg)
+@@ -329,7 +337,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+         bg = fg
+         fg = swapped
+       }
+-      const x = PAD_X + run.col * CHAR_W
++      const x = contentX + run.col * CHAR_W
+       if (bg !== undefined) out.push(`<rect x="${x}" y="${y}" width="${run.cols * CHAR_W}" height="${LINE_H}" fill="${bg}"/>`)
+       const body = trimSpaces(run.text)
+       const lead = run.text.length - run.text.replace(/^ +/, "").length
+@@ -347,7 +355,7 @@ export function renderTerminalSvg(node: Record<string, unknown>): TerminalSvg {
+       out.push(`<text ${attrs.join(" ")}>${esc(body)}</text>`)
+     }
+     if (row === cursorRow) {
+-      out.push(`<rect x="${PAD_X + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
++      out.push(`<rect x="${contentX + widthOf(cells) * CHAR_W + (cells.length > 0 && cells[cells.length - 1].ch === " " ? 0 : CHAR_W)}" y="${y + 2}" width="${CHAR_W}" height="16" fill="${palette.fg}" opacity="0.7"/>`)
+     }
+   })
+   out.push("</svg>")
+diff --git a/src/features/page-settings/block-options-figures.tsx b/src/features/page-settings/block-options-figures.tsx
+index 1999965..07dd6ad 100644
+--- a/src/features/page-settings/block-options-figures.tsx
++++ b/src/features/page-settings/block-options-figures.tsx
+@@ -121,6 +121,7 @@ function TerminalOptions({ block }: { block: TElement }) {
+         options={TERMINAL_WINDOWS}
+         onChange={(chrome) => set({ chrome })}
+       />
++      <SwitchRow id="terminal-line-numbers" label="Line numbers" checked={node.lineNumbers === true} onChange={(lineNumbers) => set({ lineNumbers: lineNumbers ? true : undefined })} />
+       <SourceField
+         label="Text"
+         value={text(node.source)}
