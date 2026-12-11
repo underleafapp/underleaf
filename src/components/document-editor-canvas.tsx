@@ -19,7 +19,10 @@ import { usePageLayout } from '@/features/page-view/use-page-layout';
 import { engineLayoutStore, useEngineLayout } from '@/features/typst/typst-layout';
 import { useTypstPages } from '@/features/page-view/typst-pages';
 import { usePaintedPlacement } from '@/features/page-view/painted-placement';
-import { TYPST_PAINT_CSS, typstPaintDebug, useCaretBlockMark } from '@/features/page-view/typst-paint';
+import { TYPST_PAINT_CSS, typstPaintDebug } from '@/features/page-view/typst-paint';
+import { TypstCaretLayer } from '@/features/page-view/typst-caret';
+
+const noScroll = () => {};
 import { useStore } from 'zustand';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
@@ -209,7 +212,7 @@ export function DocumentEditorCanvas({
   // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
   useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   // Typst draws the pages: every sheet is the page the PDF prints, and the editable content above it draws nothing a page shows.
-  const drawings = useTypstPages(editor, true);
+  const { urls: drawings, carets } = useTypstPages(editor, true);
   const painted = drawings.some(Boolean);
   const pageCount = usePageLayout({
     editor,
@@ -221,7 +224,6 @@ export function DocumentEditorCanvas({
     painted,
   });
 
-  useCaretBlockMark(editor, painted);
   usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled: painted });
   const typstPageCount = useStore(engineLayoutStore(editor), (state) => state.map?.pageCount);
   const sheetCount = painted && typstPageCount ? typstPageCount : pageCount;
@@ -260,6 +262,7 @@ export function DocumentEditorCanvas({
           style={{ width: geometry.widthPx, minHeight: sheetCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
+          <TypstCaretLayer editor={editor} sheetRef={sheetRef} geometry={geometry} zoom={zoom} carets={carets} enabled={painted} />
           <PageSheets count={sheetCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} drawings={drawings} />
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin.
@@ -287,7 +290,10 @@ export function DocumentEditorCanvas({
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}
                 placeholder="Start writing, or type '/' for commands…"
-                spellCheck
+                // Typst draws the text, so the browser's squiggles would sit under the wrong words.
+                spellCheck={!painted}
+                // The browser would scroll to the invisible layer's caret, which is not where Typst set it; TypstCaretLayer reveals its own.
+                scrollSelectionIntoView={painted ? noScroll : undefined}
                 // The margins are part of the editable, so a click in one lands on the nearest line.
                 style={{ padding: `${front.frontHtml ? 0 : geometry.marginPx}px ${geometry.marginPx}px ${geometry.marginPx}px` }}
               />

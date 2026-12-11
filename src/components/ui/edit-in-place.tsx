@@ -63,8 +63,8 @@ export interface FieldHandlers {
 }
 
 /**
- * Make `node` a plain-text field in place: Enter (or Cmd+Enter when multiline)
- * and leaving the field save it, Escape puts the stored text back. `get`
+ * Make `node` a plain-text field in place: typing (after a short pause), Enter
+ * (or Cmd+Enter when multiline) and leaving the field save it, Escape puts the stored text back. `get`
  * returns the current handlers, so they can change without re-binding.
  * Returns the cleanup.
  */
@@ -95,12 +95,26 @@ export function bindEditableField(node: HTMLElement, get: () => FieldHandlers): 
       emptyBackspace();
     }
   };
+  // Typst draws the page from the stored text, so typing is saved as it goes (after a short pause,
+  // so a word is one step to undo), and the page shows it while the field is still being edited.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onInput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(commit, 120);
+  };
+  const onBlur = () => {
+    clearTimeout(timer);
+    commit();
+  };
   node.addEventListener('keydown', onKeyDown);
-  node.addEventListener('blur', commit);
+  node.addEventListener('input', onInput);
+  node.addEventListener('blur', onBlur);
   for (const type of ISOLATED_EVENTS) node.addEventListener(type, stop);
   return () => {
+    clearTimeout(timer);
     node.removeEventListener('keydown', onKeyDown);
-    node.removeEventListener('blur', commit);
+    node.removeEventListener('input', onInput);
+    node.removeEventListener('blur', onBlur);
     for (const type of ISOLATED_EVENTS) node.removeEventListener(type, stop);
   };
 }
@@ -161,6 +175,7 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
       aria-label={placeholder}
       aria-multiline={multiline || undefined}
       data-edit-field=""
+      data-edit-key={fieldKey}
       data-placeholder={placeholder}
       data-plate-prevent-deselect
       contentEditable="plaintext-only"

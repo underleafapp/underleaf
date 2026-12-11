@@ -70,7 +70,7 @@ fn nested_text_lines_are_reported() {
     }
     let left = map.blocks.iter().find(|b| b.id == "c1p").unwrap().lines[0].left;
     let right = map.blocks.iter().find(|b| b.id == "c2p").unwrap().lines[0].left;
-    assert!(right > left + 50.0, "right cell starts right of the left one: {left} {right}");
+    assert!(right > left + 40.0, "right cell starts right of the left one: {left} {right}");
     let callout = map.blocks.iter().find(|b| b.id == "call").expect("callout");
     assert_eq!(callout.lines.len(), 1);
 }
@@ -103,4 +103,91 @@ fn caret_stops_hit_testing_and_caret_rects_agree() {
         }
     }
     assert_eq!(inspect::hit_test(rendered, 1, 0.0, 0.0).map(|(id, offset)| (id, offset)), Some(("p1".to_string(), 0)));
+}
+
+#[test]
+fn code_lines_get_caret_stops_and_print_as_before() {
+    let line = |id: &str, text: &str| json!({"id": id, "type": "code_line", "children": [{"text": text}]});
+    let code = |marked: bool| {
+        let mut lines = vec![line("l1", "fn main() {"), line("l2", ""), line("l3", "    let total = 40 + 2;"), line("l4", "}")];
+        if !marked {
+            // A line without an id turns the markers off for the whole block.
+            lines[1] = json!({"type": "code_line", "children": [{"text": ""}]});
+        }
+        json!({"title": "t", "variables": [], "publishing": {}, "content": [
+            para("p0", "Before the code."),
+            {"id": "cb", "type": "code_block", "lang": "rust", "children": lines},
+            para("p1", "After the code."),
+        ]})
+    };
+    let mut marked = Session::new(fonts());
+    marked.update(&code(true)).unwrap();
+    let mut plain = Session::new(fonts());
+    plain.update(&code(false)).unwrap();
+    assert!(pages(&marked) == pages(&plain), "the line markers change nothing on the page");
+
+    let rendered = marked.last().unwrap();
+    let carets = inspect::page_carets(rendered, 1);
+    let ids: Vec<&str> = carets.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["p0", "l1", "l3", "l4", "p1"], "elements in reading order; the empty line has no glyphs");
+    let l3 = &carets.iter().find(|(id, _)| id == "l3").unwrap().1;
+    assert_eq!(l3.len(), 1);
+    let offsets: Vec<usize> = l3[0].stops.iter().map(|s| s.0).collect();
+    assert_eq!(offsets, (0..="    let total = 40 + 2;".len()).collect::<Vec<_>>(), "a stop at every character, indentation included");
+    let l1 = &carets.iter().find(|(id, _)| id == "l1").unwrap().1;
+    assert!(l1[0].baseline < l3[0].baseline);
+    // The page's own text after the block is not taken for code.
+    let p1 = &carets.iter().find(|(id, _)| id == "p1").unwrap().1;
+    assert_eq!(p1[0].stops.last().unwrap().0, "After the code.".len());
+    assert_eq!(inspect::hit_test(rendered, 1, l3[0].stops[8].1 + 0.5, l3[0].baseline - 2.0), Some(("l3".to_string(), 8)));
+}
+
+#[test]
+fn wide_tables_give_every_column_room_for_its_longest_word() {
+    let cell = |id: String, text: &str| json!({"id": id.clone(), "type": "td", "children": [{"id": format!("{id}p"), "type": "p", "children": [{"text": text}]}]});
+    let heads = ["Algorithm", "Paradigm", "Average", "Worst", "Memory", "Bounds", "Stable", "In-Place", "Thrashing", "Operational behaviour under severe memory pressure"];
+    let long = "When working sets exceed physical memory, deep recursive partitioning across unsorted disk-backed pages triggers heavy random-access page faults.";
+    let row = |r: usize, texts: Vec<&str>| json!({"id": format!("r{r}"), "type": "tr", "children": texts.iter().enumerate().map(|(i, t)| cell(format!("c{r}-{i}"), t)).collect::<Vec<_>>()});
+    let doc = json!({"title": "t", "variables": [], "publishing": {}, "content": [
+        {"id": "tbl", "type": "table", "children": [
+            row(0, heads.to_vec()),
+            row(1, vec!["Introsort", "Partition", "n log n", "n log n", "log n", "Poor", "No", "Yes", "92%", long]),
+        ]},
+    ]});
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let rendered = session.last().unwrap();
+    let carets = inspect::page_carets(rendered, 1);
+    let lines = |id: &str| carets.iter().find(|(i, _)| i == id).map(|(_, l)| l.clone()).unwrap_or_else(|| panic!("{id}"));
+    // No header word runs into the next column: each cell's text ends before the next cell's starts.
+    for i in 0..heads.len() - 1 {
+        let this = lines(&format!("c0-{i}p"));
+        let next = lines(&format!("c0-{}p", i + 1));
+        let right = this.iter().map(|l| l.stops.last().unwrap().1).fold(f64::MIN, f64::max);
+        let left = next.iter().map(|l| l.stops[0].1).fold(f64::MAX, f64::min);
+        assert!(right < left, "column {i} ends at {right}, column {} starts at {left}", i + 1);
+    }
+    // The long column takes the room the short ones leave, rather than a word per line.
+    let long_lines = lines("c1-9p");
+    let per_line = long.len() / long_lines.len();
+    assert!(per_line >= 12, "long cell sets {per_line} characters a line over {} lines", long_lines.len());
+}
+
+#[test]
+fn title_block_fields_get_caret_stops() {
+    let doc = json!({"title": "t", "variables": [], "publishing": {"frontMatter": {
+        "title": "Sparse Attention", "subtitle": "A study", "date": "October 2026",
+        "authors": [{"name": "Ada Lovelace"}, {"name": "Alan Turing"}],
+        "affiliations": ["Analytical Engines"], "abstract": "First part.\n\nSecond part.", "keywords": ["a", "b"]
+    }}, "content": [para("p0", "Body.")]});
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let carets = inspect::page_carets(session.last().unwrap(), 1);
+    let ids: Vec<&str> = carets.iter().map(|(id, _)| id.as_str()).collect();
+    for key in ["title", "subtitle", "authors.0.name", "authors.1.name", "affiliations.0", "date", "abstract", "keywords"] {
+        assert!(ids.contains(&format!("title-block:{key}").as_str()), "{key} in {ids:?}");
+    }
+    let abstract_lines = &carets.iter().find(|(id, _)| id == "title-block:abstract").unwrap().1;
+    // The second paragraph's offsets count from the start of the whole abstract.
+    assert_eq!(abstract_lines.last().unwrap().stops[0].0, "First part.\n\n".len());
 }

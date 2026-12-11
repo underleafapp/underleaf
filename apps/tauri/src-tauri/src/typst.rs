@@ -385,7 +385,9 @@ pub fn typst_figure(engine: tauri::State<'_, Engine>, window: tauri::Window, id:
 }
 
 /// One page (1-based) of the editor's last layout as SVG, the page the PDF prints. The answer is the
-/// page's hash, a newline, then the SVG, so the page view can tell which layout the drawing belongs to.
+/// page's hash, a newline, the caret lines of the page's text as JSON (`[[id, lines], ...]`, see
+/// `inspect::page_carets`), a newline, then the SVG: the page view draws its caret and selection over
+/// the drawing from the same layout, and can tell which layout the drawing belongs to.
 #[tauri::command]
 pub async fn typst_page_svg(engine: tauri::State<'_, Engine>, window: tauri::Window, page: usize) -> Result<Response, String> {
     let slot = engine.window(window.label());
@@ -395,8 +397,11 @@ pub async fn typst_page_svg(engine: tauri::State<'_, Engine>, window: tauri::Win
         let index = page.checked_sub(1).ok_or_else(|| "Page number must be at least 1".to_string())?;
         let hash = underleaf_typst::inspect::page_hashes(rendered).into_iter().nth(index).ok_or_else(|| "No such page".to_string())?;
         let svg = underleaf_typst::inspect::svg(rendered, index)?;
-        let mut out = Vec::with_capacity(hash.len() + 1 + svg.len());
+        let carets = serde_json::to_string(&underleaf_typst::inspect::page_carets(rendered, page)).map_err(|e| e.to_string())?;
+        let mut out = Vec::with_capacity(hash.len() + carets.len() + 2 + svg.len());
         out.extend_from_slice(hash.as_bytes());
+        out.push(b'\n');
+        out.extend_from_slice(carets.as_bytes());
         out.push(b'\n');
         out.extend_from_slice(svg.as_bytes());
         Ok::<Vec<u8>, String>(out)
