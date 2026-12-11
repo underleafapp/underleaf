@@ -62,6 +62,9 @@ export function collectWordSpacing(inner: HTMLElement, zoom: number, node: unkno
   const box = inner.getBoundingClientRect()
   const right = box.right - ((Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderRightWidth) || 0)) * zoom
 
+  // The engine may close spaces up a little. A line that would need more holds something wider here
+  // than in print: it keeps normal spaces (and wraps) instead of running its words together.
+  const tightest = -(Number.parseFloat(style.fontSize) || 16) * 0.12
   const updates: Array<[string, string]> = []
   const range = document.createRange()
   for (const [line, parts] of lines) {
@@ -92,7 +95,8 @@ export function collectWordSpacing(inner: HTMLElement, zoom: number, node: unkno
     const lineRight = range.getBoundingClientRect().right
     const name = `--ul-ws-${line}`
     const current = Number.parseFloat(inner.style.getPropertyValue(name)) || 0
-    const next = current + (right - lineRight) / zoom / spaces
+    const wanted = current + (right - lineRight) / zoom / spaces
+    const next = wanted < tightest ? 0 : wanted
     if (Math.abs(next - current) > 0.05) {
       updates.push([name, `${next.toFixed(3)}px`])
     }
