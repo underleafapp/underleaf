@@ -21,10 +21,32 @@ pub(crate) type Convert<'a> = dyn Fn(&str) -> Option<String> + 'a;
 /// LaTeX ready for tex2typst, and the Typst to put back for each placeholder.
 pub(crate) fn prepare(tex: &str, convert: &Convert) -> Option<(String, Vec<(String, String)>)> {
     let chars: Vec<char> = tex.chars().collect();
+    // Rewriting closes an open group, which would pass a broken formula off as a good one.
+    if !balanced(&chars) {
+        return None;
+    }
     let mut out = String::with_capacity(tex.len() + 16);
     let mut held: Vec<(String, String)> = vec![];
     rewrite(&chars, &mut out, &mut held, convert)?;
     Some((out, held))
+}
+
+/// Whether every `{` has its `}`; `\{` and `\}` are characters, not groups.
+fn balanced(chars: &[char]) -> bool {
+    let (mut depth, mut i) = (0i32, 0);
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+        i += 1;
+    }
+    depth == 0
 }
 
 fn rewrite(chars: &[char], out: &mut String, held: &mut Vec<(String, String)>, convert: &Convert) -> Option<()> {
