@@ -131,7 +131,7 @@ impl Viewer {
             save_status: SharedString::default(),
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
             turn_blocks: Default::default(),
-            home: cx.new(crate::home::Home::new),
+            home: cx.new(|cx| crate::home::Home::new(window, cx)),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             outline: true,

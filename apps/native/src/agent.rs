@@ -72,6 +72,11 @@ pub struct AgentPanel {
     resume: Option<String>,
     running: Option<Cancel>,
     turns: Vec<Turn>,
+    /// Chipi in the empty panel, beside a running turn, and after one.
+    chipi: crate::chipi::Chipi,
+    working: crate::chipi::Chipi,
+    done: crate::chipi::Chipi,
+    profile: crate::home::Profile,
     commands: Commands,
     approvals: crate::approvals::Approvals,
     requests: mpsc::UnboundedSender<crate::approvals::Request>,
@@ -83,10 +88,15 @@ pub struct AgentPanel {
 impl AgentPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextareaState::new(window, cx).placeholder("Ask for a change, or a question about the document").submit_on_enter(true));
-        cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(window, cx);
+        cx.subscribe_in(&input, window, |this, input, event: &InputEvent, window, cx| match event {
+            InputEvent::PressEnter { shift: false, .. } => this.send(window, cx),
+            // Chipi listens while the person types.
+            InputEvent::Change => {
+                let typing = !input.read(cx).value().trim().is_empty();
+                this.chipi.set_mood(if typing { crate::chipi::Mood::Listening } else { crate::chipi::Mood::Idle });
+                cx.notify();
             }
+            _ => {}
         })
         .detach();
         let (requests, mut incoming) = mpsc::unbounded::<crate::approvals::Request>();
@@ -107,6 +117,10 @@ impl AgentPanel {
             resume: None,
             running: None,
             turns: Vec::new(),
+            chipi: Default::default(),
+            working: Default::default(),
+            done: Default::default(),
+            profile: crate::home::Profile::load(),
             commands: Commands::Ask,
             approvals: Default::default(),
             requests,
@@ -124,6 +138,8 @@ impl AgentPanel {
                 self.approvals.refuse_session(&format!("file:{}", old.display()));
             }
             self.file = file;
+            self.profile = crate::home::Profile::load();
+            self.chipi.enter();
             self.entries.clear();
             self.turns.clear();
             self.resume = None;
@@ -157,6 +173,7 @@ impl AgentPanel {
         }
         self.input.update(cx, |input, cx| input.set_value("", window, cx));
         self.entries.push(Entry::You(prompt.clone()));
+        self.working.set_mood(crate::chipi::Mood::Thinking);
         self.turns.push(Turn { before: None, changes: Vec::new(), review: Review::Pending, kept: 0 });
         cx.emit(PanelEvent::Started);
         let cancel = Cancel::new();
@@ -190,6 +207,7 @@ impl AgentPanel {
             }
             let _ = this.update(cx, |this, cx| {
                 this.running = None;
+                this.done.cheer();
                 cx.emit(PanelEvent::Finished);
                 cx.notify();
             });
@@ -423,7 +441,7 @@ fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> g
 }
 
 impl Render for AgentPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let available: Vec<(Agent, &'static str)> = self.agents.iter().flatten().filter(|a| a.available).filter_map(|a| Some((Agent::parse(a.id)?, a.name))).collect();
         let pickers = available.iter().map(|&(agent, name)| {
             let active = self.chosen == Some(agent);
@@ -445,7 +463,7 @@ impl Render for AgentPanel {
                     }
                 }))
                 .child(name)
-        });
+        }).collect::<Vec<_>>();
         let status: Option<SharedString> = match &self.agents {
             None => Some("Looking for Claude, Codex and other agents on this computer…".into()),
             Some(_) if available.is_empty() => Some("No agent found. Install Claude Code or Codex, then open Underleaf again.".into()),
@@ -453,17 +471,40 @@ impl Render for AgentPanel {
         };
         let empty = self.entries.is_empty();
         let running = self.running.is_some();
+        use crate::chipi::{Look, Mood};
+        let no_agent = self.agents.as_ref().is_some_and(|_| available.is_empty());
+        let welcome = (empty && self.agents.is_some()).then(|| {
+            if no_agent {
+                self.chipi.set_mood(Mood::Sleepy);
+            } else if self.chipi.mood() == Mood::Sleepy {
+                self.chipi.set_mood(Mood::Idle);
+            }
+            let chipi = self.chipi.render(if no_agent { Look::stage(48.0) } else { Look::stage(52.0) }, window, cx);
+            let question: SharedString = match self.profile.first_name() {
+                Some(name) => format!("What should we work on, {name}?").into(),
+                None => "What should we work on?".into(),
+            };
+            div()
+                .pt_6()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .child(chipi)
+                .when(!no_agent, |column| column.child(div().text_base().font_weight(gpui::FontWeight::SEMIBOLD).text_center().child(question)))
+        });
+        let working = running.then(|| self.working.render(Look::new(20.0), window, cx));
+        let done = (!running && !empty && matches!(self.entries.last(), Some(Entry::Text(_) | Entry::Changes(_)))).then(|| self.done.render(Look::new(16.0), window, cx));
         div()
             .flex()
             .flex_col()
             .gap_3()
             .child(div().flex().flex_wrap().gap_1().children(pickers))
             .children(status.map(|s| div().text_xs().text_color(rgb(0x5c5c5c)).child(s)))
-            .when(empty && self.agents.is_some() && !available.is_empty(), |panel| {
-                panel.child(div().pt_4().text_base().font_weight(gpui::FontWeight::SEMIBOLD).child("What should we work on?"))
-            })
-            .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)))
-            .when(running, |panel| panel.child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Working…")))
+            .children(welcome)
+            .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)).collect::<Vec<_>>())
+            .children(working.map(|chipi| div().flex().items_center().gap_2().text_xs().text_color(rgb(0x5c5c5c)).child(chipi).child("Working…")))
+            .children(done)
             .child(Textarea::new(&self.input).h(px(84.0)))
             .child(
                 div().flex().items_center().gap_1().child(self.command_toggle(cx)).child(div().flex_1()).child(

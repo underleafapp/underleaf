@@ -7,6 +7,7 @@
 mod agent;
 mod approvals;
 mod caret;
+mod chipi;
 mod document;
 mod editing;
 mod glass;
