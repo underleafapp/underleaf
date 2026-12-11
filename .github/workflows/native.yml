@@ -1,7 +1,8 @@
 name: Native app (GPUI)
 
 # Builds the GPUI app (apps/native) on macOS, Linux and Windows, checks that it
-# lays out and draws a sample document's first page, and uploads the binaries.
+# lays out and draws a sample document's first page, and uploads the binaries
+# (with underleaf-mcp beside the app, which the Agent tab hands to the agents).
 # It is its own Cargo workspace, so it never slows the Tauri app's builds.
 
 on:
@@ -9,13 +10,13 @@ on:
   pull_request:
     paths:
       - 'apps/native/**'
-      - 'crates/underleaf-typst/**'
+      - 'crates/**'
       - '.github/workflows/native.yml'
   push:
     branches: [main]
     paths:
       - 'apps/native/**'
-      - 'crates/underleaf-typst/**'
+      - 'crates/**'
       - '.github/workflows/native.yml'
 
 concurrency:
@@ -45,7 +46,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/native
+          workspaces: |
+            apps/native
+            .
           key: ${{ matrix.name }}
       - name: GPUI's system libraries (Linux)
         if: runner.os == 'Linux'
@@ -53,6 +56,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libx11-xcb-dev libxcb1-dev
       - name: Build
         run: cargo build --release --locked
+      - name: Build the MCP server the Agent tab gives the agents
+        working-directory: .
+        shell: bash
+        run: |
+          cargo build --release --locked -p underleaf-mcp --bin underleaf-mcp
+          exe=""; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          cp target/release/underleaf-mcp$exe apps/native/target/release/
       - name: Lay out and draw a sample page
         shell: bash
         run: |
@@ -65,6 +75,8 @@ jobs:
           path: |
             apps/native/target/release/underleaf-native
             apps/native/target/release/underleaf-native.exe
+            apps/native/target/release/underleaf-mcp
+            apps/native/target/release/underleaf-mcp.exe
             apps/native/page-1.png
           if-no-files-found: error
           retention-days: 14

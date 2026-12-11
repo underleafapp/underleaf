@@ -4,6 +4,7 @@
 //!
 //! `underleaf-native path/to/document.underleaf`
 
+mod agent;
 mod caret;
 mod document;
 mod editing;
@@ -52,6 +53,7 @@ fn main() {
     }
     let path = args.first().map(PathBuf::from);
     gpui_platform::application().run(move |cx: &mut App| {
+        gpui_component::init(cx);
         cx.bind_keys([
             KeyBinding::new("cmd-=", viewer::ZoomIn, None),
             KeyBinding::new("cmd-+", viewer::ZoomIn, None),

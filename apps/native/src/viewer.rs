@@ -84,6 +84,9 @@ pub struct Viewer {
     saving: bool,
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
+    agent: Entity<crate::agent::AgentPanel>,
+    /// The sidebar shows the Agent tab, else the document's settings.
+    agent_tab: bool,
 }
 
 impl Viewer {
@@ -104,11 +107,15 @@ impl Viewer {
             save_timer: None,
             saving: false,
             save_status: SharedString::default(),
+            agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
+            agent_tab: true,
         };
         match path {
             Some(path) => viewer.load(path, window),
             None => viewer.error = Some("Open a document to start.".into()),
         }
+        let file = viewer.document.as_ref().map(|d| d.path.clone());
+        viewer.agent.update(cx, |agent, cx| agent.set_file(file, cx));
         viewer.watch(cx);
         viewer
     }
@@ -139,6 +146,8 @@ impl Viewer {
             let Some(path) = paths.into_iter().next() else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.load(path, window);
+                let file = this.document.as_ref().map(|d| d.path.clone());
+                this.agent.update(cx, |agent, cx| agent.set_file(file, cx));
                 cx.notify();
             });
         })
@@ -567,10 +576,28 @@ impl Viewer {
                     .flex_col()
                     .gap_2()
                     .p_4()
-                    .children(text_tools)
-                    .children(settings)
-                    .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
-                    .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line))),
+                    .child(
+                        div()
+                            .flex()
+                            .gap_1()
+                            .pb_2()
+                            .child(toggle("Agent", self.agent_tab, cx.listener(|this, _, _, cx| {
+                                this.agent_tab = true;
+                                cx.notify();
+                            })))
+                            .child(toggle("Document", !self.agent_tab, cx.listener(|this, _, _, cx| {
+                                this.agent_tab = false;
+                                cx.notify();
+                            }))),
+                    )
+                    .when(self.agent_tab, |column| column.child(self.agent.clone()))
+                    .when(!self.agent_tab, |column| {
+                        column
+                            .children(text_tools)
+                            .children(settings)
+                            .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
+                            .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
+                    }),
             )
     }
 }
