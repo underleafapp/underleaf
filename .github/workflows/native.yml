@@ -63,12 +63,48 @@ jobs:
           cargo build --release --locked -p underleaf-mcp --bin underleaf-mcp
           exe=""; if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
           cp target/release/underleaf-mcp$exe apps/native/target/release/
+      - name: Unit tests (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --release --locked
       - name: Lay out and draw a sample page
         shell: bash
         run: |
           bin=target/release/underleaf-native
           if [ "$RUNNER_OS" = Windows ]; then bin=$bin.exe; fi
           $bin --snapshot ../../crates/underleaf-typst/samples/paper.underleaf page-1.png
+      - name: Bundle the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app="Underleaf Native.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp target/release/underleaf-native target/release/underleaf-mcp "$app/Contents/MacOS/"
+          cp ../tauri/src-tauri/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
+          version=$(node -p "require('../../package.json').version")
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>underleaf-native</string>
+            <key>CFBundleIdentifier</key><string>xyz.underleaf.native</string>
+            <key>CFBundleName</key><string>Underleaf Native</string>
+            <key>CFBundleDisplayName</key><string>Underleaf Native</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$version</string>
+            <key>CFBundleVersion</key><string>$version</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "$app"
+          ditto -c -k --keepParent "$app" underleaf-native-macos-arm64.zip
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: underleaf-native-app-macos-arm64
+          path: apps/native/underleaf-native-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: underleaf-native-${{ matrix.name }}
