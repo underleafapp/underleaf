@@ -6806,10 +6806,12 @@ dependencies = [
  "serde_json",
  "tex2typst-rs",
  "typst",
+ "typst-eval",
  "typst-layout",
  "typst-library",
  "typst-pdf",
  "typst-render",
+ "typst-timing",
  "typst-utils",
 ]
 

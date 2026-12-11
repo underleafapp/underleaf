@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 typst = "0.15.1"
 typst-layout = "0.15.1"
+typst-eval = "0.15.1"
 typst-library = "0.15.1"
 typst-pdf = "0.15.1"
 typst-render = "0.15.1"
@@ -22,6 +23,9 @@ fast_image_resize = { version = "6.2", features = ["image"] }
 blake3 = "1.8"
 rustc-hash = "2.1"
 rayon = "1.12"
+
+[dev-dependencies]
+typst-timing = "0.15.1"
 
 [features]
 # The bundled font catalog compiled in (the desktop app and the CLI addon).

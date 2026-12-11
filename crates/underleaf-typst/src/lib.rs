@@ -8,6 +8,7 @@ mod entry;
 pub mod inspect;
 pub mod theme;
 pub mod world;
+pub mod warm;
 
 use std::sync::Arc;
 
@@ -133,6 +134,7 @@ pub fn layout(document: &Value, resources: &Resources, fonts: &Fonts) -> Result<
 /// Incremental chunked layout in an existing session world.
 fn layout_chunked(
     world: Option<DocumentWorld>,
+    previous: Option<PagedDocument>,
     cache: &mut convert::ConvertCache,
     document: &Value,
     resources: &Resources,
@@ -169,7 +171,7 @@ fn layout_chunked(
     let mut math_by_chunk: FxHashMap<usize, Vec<convert::MathSpan>> = FxHashMap::default();
 
     for attempt in 0..=MATH_RETRIES {
-        let result = typst::compile::<PagedDocument>(&world);
+        let result = warm::compile(&world, previous.as_ref());
         for w in result.warnings.iter() {
             let message = w.message.to_string();
             if message.contains("unknown font family") || message.contains("not found") {
@@ -257,8 +259,11 @@ impl Session {
     }
 
     pub fn update_delta(&mut self, document: &Value, dirty_ids: Option<&FxHashSet<String>>) -> Result<&Rendered, String> {
-        let world = self.last.take().map(|rendered| rendered.world);
-        let rendered = layout_chunked(world, &mut self.cache, document, &self.resources, &self.fonts, dirty_ids)?;
+        let (world, previous) = match self.last.take() {
+            Some(rendered) => (Some(rendered.world), Some(rendered.document)),
+            None => (None, None),
+        };
+        let rendered = layout_chunked(world, previous, &mut self.cache, document, &self.resources, &self.fonts, dirty_ids)?;
         // Keep Typst's memo cache from growing without bound across edits.
         comemo::evict(10);
         Ok(self.last.insert(rendered))
