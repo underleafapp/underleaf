@@ -1,0 +1,496 @@
+//! The library: the documents in a folder, and what the home screen does with
+//! them: list, create, import, rename, duplicate, trash, restore, delete
+//! (`local-editor/files-routes.ts`). Flags live beside each file as
+//! `.<name>.state.json`, the same file `underleaf documents trash` writes.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use time::OffsetDateTime;
+use underleaf_document::{UnderleafDocument, create_blank_document};
+
+use crate::history::iso;
+use crate::io::{DEFAULT_FILE_LIMIT, WriteOptions, read_bounded, write_atomic};
+use crate::paths::resolve_project_path;
+use crate::uleaf::{Imported, asset_directory, unpack_uleaf, write_imported_document};
+use crate::{Result, StoreError};
+
+const MAX_FILES: usize = 500;
+const MAX_DEPTH: usize = 4;
+const TITLE_SCAN_BYTES: usize = 16 * 1024;
+const MAX_PREVIEW_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_PREVIEW_BLOCKS: usize = 8;
+const MAX_PREVIEW_TEXT: usize = 240;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSummary {
+    /// Relative to the library folder, with forward slashes.
+    pub path: String,
+    pub title: String,
+    pub modified_at: String,
+    pub size: u64,
+    /// The document is open in an editor right now.
+    pub open: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Listing {
+    pub files: Vec<FileSummary>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Flags {
+    #[serde(default)]
+    pub starred: bool,
+    #[serde(default)]
+    pub trashed: bool,
+}
+
+fn flags_file(file: &Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    file.with_file_name(format!(".{name}.state.json"))
+}
+
+pub fn read_flags(file: &Path) -> Flags {
+    read_bounded(&flags_file(file), 1000).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn write_flags(file: &Path, flags: Flags) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(&flags).map_err(|e| StoreError::Storage(e.to_string()))?;
+    text.push('\n');
+    write_atomic(&flags_file(file), text.as_bytes(), &WriteOptions { overwrite: true, ..Default::default() })?;
+    Ok(())
+}
+
+/// The title near the top of a document file, without parsing the whole thing.
+fn read_title(file: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut buffer = vec![0u8; TITLE_SCAN_BYTES];
+    let read = fs::File::open(file).ok()?.read(&mut buffer).ok()?;
+    let head = String::from_utf8_lossy(&buffer[..read]);
+    let start = head.find("\"title\"")?;
+    let rest = head[start + 7..].trim_start().strip_prefix(':')?.trim_start();
+    // A JSON string: scan to its closing quote, honouring escapes.
+    let mut end = None;
+    let mut escaped = false;
+    for (i, c) in rest.char_indices().skip(1) {
+        match (escaped, c) {
+            (true, _) => escaped = false,
+            (false, '\\') => escaped = true,
+            (false, '"') => {
+                end = Some(i + 1);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let title: String = serde_json::from_str(&rest[..end?]).ok()?;
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+fn stem(file: &Path) -> String {
+    file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+fn modified_iso(time: SystemTime) -> String {
+    iso(OffsetDateTime::from(time))
+}
+
+/// Every `.underleaf` file under `root` (or only the trashed ones), newest first.
+/// Hidden folders and node_modules are skipped.
+pub fn list_documents(root: &Path, open_paths: &[PathBuf], trashed: bool) -> Listing {
+    let mut found: Vec<PathBuf> = vec![];
+    let mut truncated = false;
+    fn walk(directory: &Path, depth: usize, found: &mut Vec<PathBuf>, truncated: &mut bool) {
+        let Ok(entries) = fs::read_dir(directory) else { return };
+        for entry in entries.flatten() {
+            if found.len() >= MAX_FILES {
+                *truncated = true;
+                return;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                if depth < MAX_DEPTH && name != "node_modules" {
+                    walk(&entry.path(), depth + 1, found, truncated);
+                }
+            } else if kind.is_file() && name.ends_with(".underleaf") {
+                found.push(entry.path());
+            }
+        }
+    }
+    walk(root, 0, &mut found, &mut truncated);
+    let mut files: Vec<FileSummary> = found
+        .into_iter()
+        .filter_map(|file| {
+            if read_flags(&file).trashed != trashed {
+                return None;
+            }
+            let meta = fs::metadata(&file).ok()?;
+            let relative = file.strip_prefix(root).unwrap_or(&file);
+            Some(FileSummary {
+                path: relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"),
+                title: read_title(&file).unwrap_or_else(|| stem(&file)),
+                modified_at: modified_iso(meta.modified().ok()?),
+                size: meta.len(),
+                open: open_paths.iter().any(|p| p == &file),
+            })
+        })
+        .collect();
+    files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    Listing { files, truncated }
+}
+
+/// A file name from a title: letters, digits, spaces and dashes, never empty.
+pub fn file_name_for_title(title: &str) -> String {
+    let cleaned: String = title.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-')).collect();
+    let base: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+    let base = base.trim();
+    if base.is_empty() { "Untitled".into() } else { base.into() }
+}
+
+/// Writes a new document named after `title` in `directory`; never overwrites, adds " 2", " 3", … instead.
+pub fn write_unique(root: &Path, directory: &str, title: &str, write: impl Fn(&Path) -> Result<()>) -> Result<PathBuf> {
+    let base = file_name_for_title(title);
+    for attempt in 1..=100 {
+        let name = if attempt == 1 { format!("{base}.underleaf") } else { format!("{base} {attempt}.underleaf") };
+        let relative = if directory.is_empty() { name } else { format!("{directory}/{name}") };
+        let file = resolve_project_path(root, &relative, true)?;
+        if file.exists() {
+            continue;
+        }
+        match write(&file) {
+            Ok(()) => return Ok(file),
+            Err(_) if file.exists() => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(StoreError::Conflict("Pick another title: too many documents already use this one.".into()))
+}
+
+fn document_bytes(document: &UnderleafDocument) -> Vec<u8> {
+    document.to_file_bytes()
+}
+
+/// Creates a blank document in `root`.
+pub fn create_document(root: &Path, title: &str) -> Result<PathBuf> {
+    let title = if title.trim().is_empty() { "Untitled" } else { title.trim() };
+    let document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
+    write_unique(root, "", title, |file| write_atomic(file, &document_bytes(&document), &WriteOptions::default()).map(|_| ()))
+}
+
+/// Imports `.uleaf` (or `.underleaf`) bytes into `root` as a new document.
+pub fn import_document(root: &Path, bytes: &[u8]) -> Result<PathBuf> {
+    let imported: Imported = unpack_uleaf(bytes)?;
+    write_unique(root, "", &imported.document.title.clone(), |file| write_imported_document(file, &imported))
+}
+
+pub fn trash_document(file: &Path) -> Result<()> {
+    write_flags(file, Flags { trashed: true, ..read_flags(file) })
+}
+
+pub fn restore_document(file: &Path) -> Result<()> {
+    write_flags(file, Flags { trashed: false, ..read_flags(file) })
+}
+
+/// Deletes a trashed document for good: the file, its images, its history and its flags.
+pub fn delete_document(file: &Path) -> Result<()> {
+    if !read_flags(file).trashed {
+        return Err(StoreError::Conflict("Move the document to the trash before deleting it.".into()));
+    }
+    let _ = fs::remove_file(file);
+    let _ = fs::remove_dir_all(file.with_file_name(asset_directory(file)));
+    let _ = fs::remove_dir_all(crate::history::history_directory(file));
+    let _ = fs::remove_file(flags_file(file));
+    crate::chats::remove_chats(file);
+    Ok(())
+}
+
+fn read_document_value(file: &Path) -> Result<Map<String, Value>> {
+    let bytes = read_bounded(file, DEFAULT_FILE_LIMIT)?;
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(map)) => Ok(map),
+        _ => Err(StoreError::InvalidInput("This file is not an Underleaf document.".into())),
+    }
+}
+
+fn write_value(file: &Path, map: Map<String, Value>, options: &WriteOptions) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| StoreError::Storage(e.to_string()))?;
+    text.push('\n');
+    write_atomic(file, text.as_bytes(), options).map(|_| ())
+}
+
+/// Another document in the same folder already called `title` (ignoring case), if any.
+fn title_taken_by(file: &Path, title: &str) -> Option<PathBuf> {
+    let directory = file.parent()?;
+    let wanted = title.trim().to_lowercase();
+    for entry in fs::read_dir(directory).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let other = entry.path();
+        if !entry.file_type().ok()?.is_file() || !name.ends_with(".underleaf") || name.starts_with('.') || other == file {
+            continue;
+        }
+        let other_title = read_title(&other).unwrap_or_else(|| stem(&other));
+        if other_title.trim().to_lowercase() == wanted && !read_flags(&other).trashed {
+            return Some(other);
+        }
+    }
+    None
+}
+
+/// Moves a document and what lives beside it (images, history, flags) to `target`.
+fn move_document_files(file: &Path, target: &Path) -> Result<()> {
+    let from = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let to = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let companions = [
+        (file.with_file_name(asset_directory(file)), target.with_file_name(asset_directory(target))),
+        (file.with_file_name(format!(".{from}.history")), target.with_file_name(format!(".{to}.history"))),
+        (flags_file(file), flags_file(target)),
+        (crate::chats::chats_file(file), crate::chats::chats_file(target)),
+    ];
+    fs::rename(file, target)?;
+    for (source, destination) in companions {
+        if source.exists() && !destination.exists() {
+            fs::rename(source, destination)?;
+        }
+    }
+    Ok(())
+}
+
+/// Gives a document a new title. Two documents in one folder never share a
+/// title. With `rename_file` the file and its companions take a name from the
+/// title too. Returns the document's path afterwards.
+pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<PathBuf> {
+    let mut document = read_document_value(file)?;
+    let next = if title.trim().is_empty() { "Untitled" } else { title.trim() };
+    if title_taken_by(file, next).is_some() {
+        return Err(StoreError::Conflict(format!("Another document is already called “{next}”.")));
+    }
+    document.insert("title".into(), Value::String(next.into()));
+    document.insert("updatedAt".into(), Value::String(iso(OffsetDateTime::now_utc())));
+    write_value(file, document, &WriteOptions { overwrite: true, ..Default::default() })?;
+    if !rename_file {
+        return Ok(file.to_path_buf());
+    }
+    let base = file_name_for_title(next);
+    if stem(file) == base {
+        return Ok(file.to_path_buf());
+    }
+    for attempt in 1..=100 {
+        let name = if attempt == 1 { format!("{base}.underleaf") } else { format!("{base} {attempt}.underleaf") };
+        let target = file.with_file_name(name);
+        if target == file {
+            return Ok(target);
+        }
+        if target.exists() {
+            continue;
+        }
+        move_document_files(file, &target)?;
+        return Ok(target);
+    }
+    Ok(file.to_path_buf())
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)?.flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies a document (with its images) beside the original as "<title> copy".
+pub fn duplicate_document(root: &Path, file: &Path) -> Result<PathBuf> {
+    let mut document = read_document_value(file)?;
+    let current = document.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or_else(|| stem(file));
+    let title = format!("{current} copy");
+    let now = iso(OffsetDateTime::now_utc());
+    document.insert("id".into(), Value::String(uuid::Uuid::new_v4().to_string()));
+    document.insert("title".into(), Value::String(title.clone()));
+    document.insert("createdAt".into(), Value::String(now.clone()));
+    document.insert("updatedAt".into(), Value::String(now));
+    let relative_dir = file.parent().and_then(|p| p.strip_prefix(dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+    let created = write_unique(root, &relative_dir, &title, |target| write_value(target, document.clone(), &WriteOptions::default()))?;
+    let assets = file.with_file_name(asset_directory(file));
+    if assets.is_dir() {
+        copy_dir(&assets, &created.with_file_name(asset_directory(&created)))?;
+    }
+    if let Some(chats) = crate::chats::read_chats(file) {
+        crate::chats::write_chats(&created, &chats)?;
+    }
+    Ok(created)
+}
+
+/// The first blocks of a document, as plain text, for the home screen's cards.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PreviewBlock {
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+fn plain_text(node: &Value, separator: &str) -> String {
+    if let Some(text) = node.get("text").and_then(Value::as_str) {
+        return text.to_string();
+    }
+    node.get("children").and_then(Value::as_array).map(|c| c.iter().map(|n| plain_text(n, separator)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(separator)).unwrap_or_default()
+}
+
+fn clip(text: &str) -> String {
+    // Runs of spaces (not newlines) collapse; newline runs lose their indentation.
+    let mut out = String::new();
+    let mut last_space = false;
+    for c in text.chars() {
+        if c == '\n' {
+            while out.ends_with(' ') {
+                out.pop();
+            }
+            out.push('\n');
+            last_space = true;
+        } else if c.is_whitespace() {
+            if !last_space {
+                out.push(' ');
+            }
+            last_space = true;
+        } else {
+            out.push(c);
+            last_space = false;
+        }
+    }
+    let flat = out.trim().to_string();
+    if flat.chars().count() > MAX_PREVIEW_TEXT { format!("{}…", flat.chars().take(MAX_PREVIEW_TEXT - 1).collect::<String>()) } else { flat }
+}
+
+pub fn preview_block(node: &Value) -> Option<PreviewBlock> {
+    node.as_object()?;
+    let kind = node.get("type").and_then(Value::as_str).unwrap_or("p");
+    if matches!(kind, "hr" | "pagebreak") {
+        return Some(PreviewBlock { kind: "divider", text: None });
+    }
+    if matches!(kind, "img" | "image" | "media_embed") {
+        return Some(PreviewBlock { kind: "media", text: None });
+    }
+    let (label, separator) = match kind {
+        k if k.len() == 2 && k.starts_with('h') && k.as_bytes()[1].is_ascii_digit() && k != "h0" => ("heading", ""),
+        "code_block" => ("code", "\n"),
+        "table" => ("table", " · "),
+        _ => ("body", ""),
+    };
+    let text = clip(&plain_text(node, separator));
+    if !text.is_empty() {
+        Some(PreviewBlock { kind: label, text: Some(text) })
+    } else if label == "table" {
+        Some(PreviewBlock { kind: label, text: None })
+    } else {
+        None
+    }
+}
+
+pub fn read_preview(file: &Path) -> Vec<PreviewBlock> {
+    if fs::metadata(file).map(|m| m.len() > MAX_PREVIEW_FILE_BYTES).unwrap_or(true) {
+        return vec![];
+    }
+    let Ok(bytes) = fs::read(file) else { return vec![] };
+    let Ok(document) = serde_json::from_slice::<Value>(&bytes) else { return vec![] };
+    let Some(content) = document.get("content").and_then(Value::as_array) else { return vec![] };
+    content.iter().filter_map(preview_block).take(MAX_PREVIEW_BLOCKS).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn creates_unique_documents_and_lists_them() {
+        let dir = library();
+        let a = create_document(dir.path(), "My Paper").unwrap();
+        let b = create_document(dir.path(), "My Paper").unwrap();
+        assert!(a.ends_with("My Paper.underleaf") && b.ends_with("My Paper 2.underleaf"));
+        let listing = list_documents(dir.path(), std::slice::from_ref(&a), false);
+        assert_eq!(listing.files.len(), 2);
+        assert!(listing.files.iter().any(|f| f.path == "My Paper.underleaf" && f.open && f.title == "My Paper"));
+        assert!(!listing.truncated);
+    }
+
+    #[test]
+    fn trash_restore_delete() {
+        let dir = library();
+        let file = create_document(dir.path(), "Gone").unwrap();
+        assert!(matches!(delete_document(&file), Err(StoreError::Conflict(_))));
+        trash_document(&file).unwrap();
+        assert!(list_documents(dir.path(), &[], false).files.is_empty());
+        assert_eq!(list_documents(dir.path(), &[], true).files.len(), 1);
+        restore_document(&file).unwrap();
+        assert_eq!(list_documents(dir.path(), &[], false).files.len(), 1);
+        trash_document(&file).unwrap();
+        delete_document(&file).unwrap();
+        assert!(!file.exists() && !flags_file(&file).exists());
+    }
+
+    #[test]
+    fn rename_moves_companions_and_refuses_taken_titles() {
+        let dir = library();
+        let file = create_document(dir.path(), "Old").unwrap();
+        create_document(dir.path(), "Taken").unwrap();
+        fs::create_dir(file.with_file_name("Old.assets")).unwrap();
+        fs::write(file.with_file_name("Old.assets/p.png"), b"x").unwrap();
+        crate::history::record_version(&file, &crate::history::RecordInput { bytes: &fs::read(&file).unwrap(), author: crate::history::Author { kind: crate::history::AuthorKind::Person, name: None }, summary: "s".into(), operation_id: None, label: None, previous: None, coalesce: false, now: None }).unwrap();
+        assert!(matches!(rename_document(&file, "taken", true), Err(StoreError::Conflict(m)) if m.contains("already called")));
+        let moved = rename_document(&file, "Brand New", true).unwrap();
+        assert!(moved.ends_with("Brand New.underleaf") && !file.exists());
+        assert!(moved.with_file_name("Brand New.assets/p.png").exists());
+        assert_eq!(crate::history::list_versions(&moved).unwrap().len(), 1);
+        assert_eq!(read_title(&moved).as_deref(), Some("Brand New"));
+    }
+
+    #[test]
+    fn duplicates_with_images() {
+        let dir = library();
+        let file = create_document(dir.path(), "Orig").unwrap();
+        fs::create_dir(file.with_file_name("Orig.assets")).unwrap();
+        fs::write(file.with_file_name("Orig.assets/p.png"), b"x").unwrap();
+        let copy = duplicate_document(dir.path(), &file).unwrap();
+        assert!(copy.ends_with("Orig copy.underleaf"));
+        assert!(copy.with_file_name("Orig copy.assets/p.png").exists());
+        assert_eq!(read_title(&copy).as_deref(), Some("Orig copy"));
+    }
+
+    #[test]
+    fn previews_the_first_blocks() {
+        let dir = library();
+        let file = dir.path().join("p.underleaf");
+        let doc = serde_json::json!({"content": [
+            {"id":"h","type":"h1","children":[{"text":"Title"}]},
+            {"id":"p","type":"p","children":[{"text":"Some   text"}]},
+            {"id":"e","type":"p","children":[{"text":""}]},
+            {"id":"d","type":"hr","children":[{"text":""}]},
+        ]});
+        fs::write(&file, doc.to_string()).unwrap();
+        let blocks = read_preview(&file);
+        assert_eq!(blocks, vec![PreviewBlock { kind: "heading", text: Some("Title".into()) }, PreviewBlock { kind: "body", text: Some("Some text".into()) }, PreviewBlock { kind: "divider", text: None }]);
+    }
+
+    #[test]
+    fn file_names() {
+        assert_eq!(file_name_for_title("A: B/C?"), "A BC");
+        assert_eq!(file_name_for_title("???"), "Untitled");
+    }
+}

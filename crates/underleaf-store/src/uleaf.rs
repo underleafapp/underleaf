@@ -1,0 +1,219 @@
+//! `.uleaf` is the file people share, import and export: one zip holding
+//! `uleaf.json` (format marker), `document.json` (the V2 document) and
+//! `assets/` (its images). Inside a library a document is a `.underleaf` file
+//! with its images in `<name>.assets/` beside it; packing and unpacking
+//! rewrite the image paths between the two layouts (`library/uleaf.ts`).
+
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Write};
+use std::path::Path;
+
+use serde_json::Value;
+use underleaf_document::UnderleafDocument;
+use zip::write::SimpleFileOptions;
+
+use crate::io::{WriteOptions, read_bounded, write_atomic, DEFAULT_FILE_LIMIT};
+use crate::{Result, StoreError};
+
+pub const ULEAF_EXTENSION: &str = ".uleaf";
+const PACKAGE_ASSETS: &str = "assets";
+pub const MAX_ULEAF_BYTES: usize = 200 * 1024 * 1024;
+const MAX_UNPACKED_BYTES: usize = 500 * 1024 * 1024;
+
+fn valid_asset_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    name.len() <= 128 && chars.next().is_some_and(|c| c.is_ascii_alphanumeric()) && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+pub fn asset_directory(file: &Path) -> String {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = if name.to_lowercase().ends_with(".underleaf") { &name[..name.len() - ".underleaf".len()] } else { &name };
+    format!("{stem}.assets")
+}
+
+/// Every string in the document that starts with `from/` now starts with `to/`.
+fn rewrite_asset_paths(value: &mut Value, from: &str, to: &str) {
+    match value {
+        Value::String(s) => {
+            if let Some(rest) = s.strip_prefix(&format!("{from}/")) {
+                *s = format!("{to}/{rest}");
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| rewrite_asset_paths(v, from, to)),
+        Value::Object(map) => map.values_mut().for_each(|v| rewrite_asset_paths(v, from, to)),
+        _ => {}
+    }
+}
+
+/// A file name for the document's title, as the export's suggested name.
+pub fn uleaf_file_name(title: &str) -> String {
+    let cleaned: String = title.chars().filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control()).collect();
+    let stem: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+    let stem = stem.trim();
+    format!("{}{ULEAF_EXTENSION}", if stem.is_empty() { "Untitled" } else { stem })
+}
+
+fn zip_error(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Storage(e.to_string())
+}
+
+/// Packs a library document and its images into `.uleaf` bytes.
+pub fn pack_uleaf(file: &Path) -> Result<(Vec<u8>, String, UnderleafDocument)> {
+    let raw = read_bounded(file, DEFAULT_FILE_LIMIT)?;
+    let value: Value = serde_json::from_slice(&raw).map_err(|e| StoreError::InvalidInput(e.to_string()))?;
+    let document = UnderleafDocument::parse(value).map_err(StoreError::InvalidInput)?;
+    let mut portable = serde_json::to_value(&document).map_err(zip_error)?;
+    rewrite_asset_paths(&mut portable, &asset_directory(file), PACKAGE_ASSETS);
+
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("uleaf.json", options).map_err(zip_error)?;
+    zip.write_all(br#"{"format":"uleaf","version":1}"#)?;
+    zip.start_file("document.json", options).map_err(zip_error)?;
+    zip.write_all(serde_json::to_string_pretty(&portable).map_err(zip_error)?.as_bytes())?;
+    if let Some(chats) = crate::chats::read_chats(file) {
+        zip.start_file("chats.json", options).map_err(zip_error)?;
+        zip.write_all(serde_json::to_string(&chats).map_err(zip_error)?.as_bytes())?;
+    }
+    let assets = file.with_file_name(asset_directory(file));
+    if let Ok(entries) = std::fs::read_dir(&assets) {
+        let mut names: Vec<_> = entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| valid_asset_name(n)).collect();
+        names.sort();
+        for name in names {
+            zip.start_file(format!("{PACKAGE_ASSETS}/{name}"), options).map_err(zip_error)?;
+            zip.write_all(&std::fs::read(assets.join(&name))?)?;
+        }
+    }
+    let bytes = zip.finish().map_err(zip_error)?.into_inner();
+    let name = uleaf_file_name(&document.title);
+    Ok((bytes, name, document))
+}
+
+pub struct Imported {
+    pub document: UnderleafDocument,
+    pub assets: BTreeMap<String, Vec<u8>>,
+    /// The Agent panel's saved conversations, when the file carried them.
+    pub chats: Option<Value>,
+}
+
+/// Reads `.uleaf` bytes (or a plain `.underleaf` JSON document) into a new
+/// document with a fresh id, and its images. Nothing is written.
+pub fn unpack_uleaf(bytes: &[u8]) -> Result<Imported> {
+    let invalid = |m: &str| StoreError::InvalidInput(m.into());
+    if bytes.len() > MAX_ULEAF_BYTES {
+        return Err(invalid("This file is larger than 200 MB."));
+    }
+    let not_underleaf = || invalid("This is not an Underleaf document.");
+    let mut assets = BTreeMap::new();
+    let mut chats = None;
+    let raw: Value = if bytes.first() == Some(&b'{') {
+        serde_json::from_slice(bytes).map_err(|_| not_underleaf())?
+    } else {
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| not_underleaf())?;
+        let mut read = |name: &str| -> Option<Vec<u8>> {
+            let mut file = zip.by_name(name).ok()?;
+            let mut out = Vec::new();
+            file.read_to_end(&mut out).ok()?;
+            Some(out)
+        };
+        let (Some(marker), Some(body)) = (read("uleaf.json"), read("document.json")) else { return Err(not_underleaf()) };
+        let marker: Value = serde_json::from_slice(&marker).map_err(|_| not_underleaf())?;
+        if marker.get("format").and_then(Value::as_str) != Some("uleaf") {
+            return Err(not_underleaf());
+        }
+        if marker.get("version").and_then(Value::as_u64).is_some_and(|v| v > 1) {
+            return Err(invalid("This document was made by a newer Underleaf. Update Underleaf to open it."));
+        }
+        chats = read("chats.json").and_then(|bytes| crate::chats::parse_packed(&bytes));
+        let body: Value = serde_json::from_slice(&body).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged.".into()))?;
+        let mut total = 0usize;
+        for index in 0..zip.len() {
+            let Ok(mut entry) = zip.by_index(index) else { continue };
+            let Some(name) = entry.name().strip_prefix("assets/").map(str::to_string) else { continue };
+            // Only flat, plain names: nothing can be written outside the document's image folder.
+            if entry.is_dir() || !valid_asset_name(&name) {
+                continue;
+            }
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data)?;
+            total += data.len();
+            if total > MAX_UNPACKED_BYTES {
+                return Err(invalid("This document's images are too large."));
+            }
+            assets.insert(name, data);
+        }
+        body
+    };
+    let mut document = UnderleafDocument::parse(raw).map_err(|_| StoreError::InvalidInput("This Underleaf document is damaged or from an unsupported version.".into()))?;
+    // An imported document is a copy: it gets its own id so it never collides with the original.
+    document.id = uuid::Uuid::new_v4().to_string();
+    Ok(Imported { document, assets, chats })
+}
+
+/// Writes an unpacked document as `file` with its images beside it, pointing its image paths there.
+pub fn write_imported_document(file: &Path, imported: &Imported) -> Result<()> {
+    let directory = asset_directory(file);
+    let mut value = serde_json::to_value(&imported.document).map_err(zip_error)?;
+    rewrite_asset_paths(&mut value, PACKAGE_ASSETS, &directory);
+    if !imported.assets.is_empty() {
+        let assets = file.with_file_name(&directory);
+        std::fs::create_dir_all(&assets)?;
+        for (name, data) in &imported.assets {
+            write_atomic(&assets.join(name), data, &WriteOptions { overwrite: true, ..Default::default() })?;
+        }
+    }
+    let mut text = serde_json::to_string_pretty(&value).map_err(zip_error)?;
+    text.push('\n');
+    write_atomic(file, text.as_bytes(), &WriteOptions::default())?;
+    if let Some(chats) = &imported.chats {
+        crate::chats::write_chats(file, chats)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn document() -> Value {
+        json!({
+            "version": 2, "schemaRevision": 2, "id": "doc-1", "title": "A: Guide?",
+            "content": [{"id": "i", "type": "img", "url": "Guide.assets/pic.png", "children": [{"text": ""}]}],
+            "variables": [], "publishing": {}, "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z"
+        })
+    }
+
+    #[test]
+    fn packs_and_unpacks_with_asset_paths_rewritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Guide.underleaf");
+        std::fs::write(&file, serde_json::to_vec(&document()).unwrap()).unwrap();
+        std::fs::create_dir(dir.path().join("Guide.assets")).unwrap();
+        std::fs::write(dir.path().join("Guide.assets/pic.png"), b"png").unwrap();
+        std::fs::write(dir.path().join("Guide.assets/.hidden"), b"x").unwrap();
+        crate::chats::write_chats(&file, &json!({"version": 1, "chats": [{"id": "c"}]})).unwrap();
+
+        let (bytes, name, _) = pack_uleaf(&file).unwrap();
+        assert_eq!(name, "A Guide.uleaf");
+        let imported = unpack_uleaf(&bytes).unwrap();
+        assert_ne!(imported.document.id, "doc-1");
+        assert_eq!(imported.assets.keys().collect::<Vec<_>>(), vec!["pic.png"]);
+        assert_eq!(imported.document.content[0]["url"], "assets/pic.png");
+
+        let target = dir.path().join("Copy.underleaf");
+        write_imported_document(&target, &imported).unwrap();
+        let written: Value = serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(written["content"][0]["url"], "Copy.assets/pic.png");
+        assert_eq!(std::fs::read(dir.path().join("Copy.assets/pic.png")).unwrap(), b"png");
+        assert_eq!(crate::chats::read_chats(&target).unwrap()["chats"][0]["id"], "c");
+        assert!(matches!(write_imported_document(&target, &imported), Err(StoreError::Conflict(_))));
+    }
+
+    #[test]
+    fn rejects_other_files() {
+        assert!(matches!(unpack_uleaf(b"not a zip"), Err(StoreError::InvalidInput(m)) if m == "This is not an Underleaf document."));
+        assert!(matches!(unpack_uleaf(b"{\"version\":1}"), Err(StoreError::InvalidInput(m)) if m.contains("damaged")));
+    }
+}

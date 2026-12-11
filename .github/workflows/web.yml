@@ -1,0 +1,96 @@
+name: Web
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Typecheck, tests and the build run side by side. Tests are split into
+# shards packed by recorded run time (scripts/test-durations.json); most of
+# their time is loading modules, so it scales with workers. A plain bun install
+# takes about 5s here, less than restoring and saving a cache.
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - name: Validate test inventory
+        run: node scripts/check-test-tiers.mjs
+      - name: Check architecture guardrails
+        run: bun run check:architecture
+      - name: Check repository rules (Tauri commands, instruction references)
+        run: node scripts/check-repo-rules.mjs
+      - name: Test the guardrail scripts
+        run: node --test scripts/*.test.mjs
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Run test tiers (shard ${{ matrix.shard }} of 5)
+        env:
+          VITEST_MAX_WORKERS: 4
+        run: bunx vitest run --config vitest.tiers.config.ts --shard=${{ matrix.shard }}/5
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bun run build
+        env:
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+      - run: bun run check:bundle
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: [checks, test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: dist
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist/ --project-name=talex

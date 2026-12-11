@@ -1,0 +1,59 @@
+[
+  {
+    "id": "essay",
+    "name": "Essay",
+    "description": "A title, an argument and a works cited list.",
+    "publishing": {
+      "theme": "humanities"
+    },
+    "markdown": "---\ntitle: Essay Title\nauthor: Your Name\ndate: Today\n---\n\n# Introduction\n\nOpen with the question your essay answers, then say in a sentence or two how you will answer it. A good introduction earns the reader's attention before it asks for their patience.\n\n# The Argument\n\nMake one point per paragraph. Begin with the claim, give the evidence, then say why it matters. Quote sparingly:\n\n> A short quotation sits in its own block, with its source after it.\n\n# Counterpoint\n\nTake the strongest objection seriously and answer it.\n\n# Conclusion\n\nReturn to the question and say what the reader now knows that they did not.\n"
+  },
+  {
+    "id": "report",
+    "name": "Report",
+    "description": "Summary, findings and next steps, with numbered sections.",
+    "publishing": {
+      "theme": "report",
+      "headingNumbering": "1"
+    },
+    "markdown": "---\ntitle: Quarterly Report\nsubtitle: Findings and recommendations\nauthor: Your Team\ndate: Today\nnumber-sections: true\n---\n\n# Summary\n\nPut the conclusion first: what happened, what it means and what you recommend, in four sentences or fewer.\n\n# Findings\n\n## What we measured\n\nDescribe the data and how it was gathered.\n\n| Measure | Last quarter | This quarter |\n| --- | --- | --- |\n| Active users | 1,200 | 1,640 |\n| Retention | 62% | 68% |\n\n## What changed\n\n- The first thing worth noting\n- The second thing, with its cause\n- The third, and what it affects\n\n# Recommendations\n\n1. Do the most valuable thing first.\n2. Then the next.\n\n# Next steps\n\nWho does what, and by when.\n"
+  },
+  {
+    "id": "paper",
+    "name": "Paper with math",
+    "description": "Abstract, numbered sections, equations and citations.",
+    "publishing": {
+      "theme": "classic",
+      "headingNumbering": "1"
+    },
+    "markdown": "---\ntitle: A Title That Names the Result\nauthor:\n  - name: Your Name\n    affiliation: Your Institution\ndate: Today\nabstract: |\n  State the problem, the method and the main result in a few sentences.\nkeywords: [keyword one, keyword two]\nnumber-sections: true\n---\n\n# Introduction\n\nSay what is known, what is not, and what this paper adds. Cost grows as $O(n^2)$ in the input size $n$.\n\n# Method\n\nWe estimate the quantity of interest by\n\n$$\n\\hat{\\theta} = \\arg\\min_{\\theta} \\sum_{i=1}^{n} \\ell(y_i, f_\\theta(x_i)).\n$$\n\nDescribe the setup so another person could repeat it.\n\n# Results\n\nReport what you found, with a table or a figure and one sentence on what to notice.\n\n# Conclusion\n\nRestate the result and its limits.\n"
+  },
+  {
+    "id": "letter",
+    "name": "Letter",
+    "description": "A clean one-page letter.",
+    "publishing": {
+      "theme": "memo"
+    },
+    "markdown": "Your Name\nYour Address\nCity, Postcode\n\nToday's date\n\nRecipient Name\nTheir Organization\nTheir Address\n\nDear Recipient,\n\nSay why you are writing in the first sentence. Use the next paragraph for the detail they need, and the last for what you would like them to do.\n\nThank you for your time. I look forward to hearing from you.\n\nSincerely,\n\nYour Name\n"
+  },
+  {
+    "id": "resume",
+    "name": "Résumé",
+    "description": "One page in the classic LaTeX layout: education, experience, projects, skills.",
+    "publishing": {
+      "theme": "classic",
+      "margin": "compact"
+    },
+    "markdown": "```underleaf\n{\"type\":\"entry\",\"kind\":\"resume\",\"name\":\"Your Name\",\"links\":[{\"label\":\"555-123-4567\",\"url\":\"\"},{\"label\":\"email@example.com\",\"url\":\"mailto:email@example.com\"},{\"label\":\"yourwebsite.com\",\"url\":\"https://yourwebsite.com\"}],\"sections\":[{\"title\":\"Education\",\"entries\":[{\"title\":\"University\",\"titleRight\":\"City, Country\",\"subtitle\":\"Degree, Field of study\",\"subtitleRight\":\"Aug. 2016 – May 2020\"}]},{\"title\":\"Experience\",\"entries\":[{\"title\":\"Job Title\",\"titleRight\":\"2023 – Present\",\"subtitle\":\"Company\",\"subtitleRight\":\"City\",\"bullets\":[\"Led a change, with the number that shows it worked\",\"Built or shipped something people use\"]},{\"title\":\"Earlier Title\",\"titleRight\":\"2020 – 2023\",\"subtitle\":\"Earlier Company\",\"subtitleRight\":\"City\",\"bullets\":[\"A result, not a duty\",\"Another result\"]}]},{\"title\":\"Projects\",\"entries\":[{\"title\":\"Project Name\",\"tags\":\"Tools, Used\",\"titleRight\":\"2024\",\"bullets\":[\"What it does and why it matters\"]}]},{\"title\":\"Technical Skills\",\"lines\":[{\"label\":\"Languages\",\"value\":\"A language, another language\"},{\"label\":\"Tools\",\"value\":\"A tool, another tool\"}]}],\"children\":[{\"text\":\"\"}]}\n```\n"
+  },
+  {
+    "id": "notes",
+    "name": "Notes",
+    "description": "Meeting or lecture notes with action items.",
+    "publishing": {
+      "theme": "editorial"
+    },
+    "markdown": "---\ntitle: Meeting Notes\ndate: Today\n---\n\n# Agenda\n\n- First topic\n- Second topic\n\n# Notes\n\nWrite freely here. Headings keep it easy to scan afterward.\n\n# Decisions\n\n- What was decided, and by whom\n\n# Action items\n\n- [ ] Who will do what, by when\n- [ ] Another item\n"
+  }
+]

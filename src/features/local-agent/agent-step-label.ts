@@ -1,0 +1,91 @@
+import type { AgentStep } from './local-agent-store';
+
+/** [while running, once done] */
+type Label = readonly [string, string];
+
+const TOOL_LABELS: Readonly<Record<string, Label>> = {
+  underleaf_apply: ['Editing the document', 'Edited the document'],
+  underleaf_render: ['Rendering the PDF', 'Rendered the PDF'],
+  underleaf_asset: ['Updating images', 'Updated images'],
+  underleaf_document: ['Managing documents', 'Managed documents'],
+  underleaf_import: ['Importing a file', 'Imported a file'],
+  underleaf_template: ['Applying a template', 'Applied a template'],
+  underleaf_history: ['Working with versions', 'Worked with versions'],
+  underleaf_job: ['Checking a render', 'Checked a render'],
+  underleaf_run: ['Running a command', 'Ran a command'],
+  web_search: ['Searching the web', 'Searched the web'],
+  file_change: ['Changing files', 'Changed files'],
+  file_read: ['Reading a file', 'Read a file'],
+};
+
+function readLabel(action: string | undefined): Label {
+  if (action === 'document_read') return ['Reading the document', 'Read the document'];
+  if (action?.startsWith('document_check')) return ['Checking the document', 'Checked the document'];
+  if (action?.startsWith('history_')) return ['Looking at versions', 'Looked at versions'];
+  return ['Looking things up', 'Looked things up'];
+}
+
+const TOOL_NAME = /underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job)\b/i;
+
+/**
+ * The tool a step used, from whatever name the agent reported: Claude says
+ * `underleaf_read`, Codex the same, and Antigravity a title such as
+ * "Run mcp_underleaf_underleaf_read". Anything else is returned as it came.
+ */
+function toolKey(name: string): string {
+  const match = TOOL_NAME.exec(name);
+  return match ? `underleaf_${match[1]!.toLowerCase()}` : name;
+}
+
+const APPLY_LABELS: Readonly<Record<string, Label>> = {
+  set_publishing: ['Updating publishing settings', 'Updated publishing settings'],
+  set_variables: ['Updating variables', 'Updated variables'],
+};
+
+const RENDER_LABELS: Readonly<Record<string, Label>> = {
+  preview: ['Previewing the pages', 'Previewed the pages'],
+  start: ['Exporting the PDF', 'Exported the PDF'],
+};
+
+const GENERIC: Label = ['Working on it', 'Worked on it'];
+
+function labelFor(step: Pick<AgentStep, 'name' | 'action'>): Label {
+  const key = toolKey(step.name);
+  if (key === 'underleaf_read') return readLabel(step.action);
+  if (key === 'underleaf_apply') return (step.action && APPLY_LABELS[step.action]) || TOOL_LABELS.underleaf_apply!;
+  if (key === 'underleaf_render') return (step.action && RENDER_LABELS[step.action]) || TOOL_LABELS.underleaf_render!;
+  return TOOL_LABELS[key] ?? GENERIC;
+}
+
+/** A plain-language line for one step the agent took. Tool names and commands never show. */
+export function agentStepLabel(step: AgentStep): string {
+  const running = step.status === 'running';
+  if (step.name === 'shell') return running ? 'Running a command…' : 'Ran a command';
+  const label = labelFor(step);
+  return running ? `${label[0]}…` : label[1];
+}
+
+/** What kind of step it is, for its icon. */
+export type AgentStepKind = 'read' | 'edit' | 'check' | 'render' | 'image' | 'history' | 'search' | 'shell' | 'file' | 'other';
+
+export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentStepKind {
+  switch (toolKey(step.name)) {
+    case 'underleaf_apply': return 'edit';
+    case 'underleaf_render':
+    case 'underleaf_job': return 'render';
+    case 'underleaf_asset': return 'image';
+    case 'underleaf_history': return 'history';
+    case 'underleaf_document':
+    case 'underleaf_import':
+    case 'underleaf_template':
+    case 'file_change':
+    case 'file_read': return 'file';
+    case 'web_search': return 'search';
+    case 'shell': return 'shell';
+    case 'underleaf_read':
+      if (step.action?.startsWith('document_check')) return 'check';
+      if (step.action?.startsWith('history_')) return 'history';
+      return 'read';
+    default: return 'other';
+  }
+}

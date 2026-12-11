@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-native-confirm"
+description = "Enables the native_confirm command without any pre-configured scope."
+commands.allow = ["native_confirm"]
+
+[[permission]]
+identifier = "deny-native-confirm"
+description = "Denies the native_confirm command without any pre-configured scope."
+commands.deny = ["native_confirm"]

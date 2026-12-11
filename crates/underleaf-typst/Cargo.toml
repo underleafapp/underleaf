@@ -1,0 +1,33 @@
+[package]
+name = "underleaf-typst"
+version = "0.1.0"
+description = "Underleaf documents laid out and printed by Typst"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+typst = "0.15.1"
+typst-layout = "0.15.1"
+typst-eval = "0.15.1"
+typst-library = "0.15.1"
+typst-pdf = "0.15.1"
+typst-render = "0.15.1"
+typst-svg = "0.15.1"
+typst-utils = "0.15.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tex2typst-rs = "0.4.1"
+base64 = "0.22"
+comemo = "0.5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+fast_image_resize = { version = "6.2", features = ["image"] }
+blake3 = "1.8"
+rustc-hash = "2.1"
+rayon = "1.12"
+
+[dev-dependencies]
+typst-timing = "0.15.1"
+
+[features]
+# The bundled font catalog compiled in (the desktop app and the CLI addon).
+embedded-fonts = []
