@@ -1,3 +1,4 @@
+import { parsePageCarets, type PageCarets } from "./typst-carets"
 import type { Value } from "platejs"
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { chartFigures } from "@underleaf/document-export/typst-figures"
@@ -412,14 +413,16 @@ export class TypstEngine {
    * One page (1-based) of the newest layout, drawn by Typst as SVG: the page the PDF prints.
    * Runs behind any layout already asked for; the hash says which layout it belongs to.
    */
-  async pageSvg(page: number): Promise<{ hash: string; svg: string } | undefined> {
+  /** One page of the last layout: its hash, where each character of its text sits (`PageCarets`) and its drawing. */
+  async pageSvg(page: number): Promise<{ hash: string; carets: PageCarets; svg: string } | undefined> {
     const native = desktopApp()?.typst
     if (this.failed || typeof native?.pageSvg !== "function") return undefined
     const buffer = await this.queue(() => native.pageSvg!(page))
     const text = new TextDecoder().decode(buffer)
-    const newline = text.indexOf("\n")
-    if (newline < 0) return undefined
-    return { hash: text.slice(0, newline), svg: text.slice(newline + 1) }
+    const first = text.indexOf("\n")
+    const second = first < 0 ? -1 : text.indexOf("\n", first + 1)
+    if (second < 0) return undefined
+    return { hash: text.slice(0, first), carets: parsePageCarets(text.slice(first + 1, second)), svg: text.slice(second + 1) }
   }
 
   /** Whether the app can draw the editor's pages (`pageSvg`). */

@@ -131,6 +131,9 @@ pub struct TextSpan {
     pub value: String,
 }
 
+/// Prefix of the metadata that marks where a code block's line starts (`"ulc:" + the code_line id`).
+pub const CODE_LINE_MARK: &str = "ulc:";
+
 pub(crate) fn utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
@@ -975,20 +978,38 @@ impl<'a> Converter<'a> {
             "hr" => self.rule(node),
             "pagebreak" => self.out.push_str("#pagebreak(weak: true)\n\n"),
             "code_block" => {
-                let code: Vec<String> = children(node).iter().map(plain_text).collect();
+                let lines = children(node);
+                let code: Vec<String> = lines.iter().map(plain_text).collect();
                 // `highlight: false` prints the code in one color.
                 let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text" && node.get("highlight") != Some(&Value::Bool(false)));
                 write!(
                     self.out,
-                    "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[#raw(block: true{}, {})]{}\n\n",
+                    "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[",
                     color(self.theme.surface.fill),
                     color(self.theme.surface.rule),
                     self.theme.radius,
-                    lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default(),
-                    lit(&code.join("\n")),
-                    self.label(node)
                 )
                 .ok();
+                // Typst gives every glyph of a raw block the block's span, so the editor cannot tell
+                // which line a glyph came from. Each line starts with an invisible marker naming its
+                // `code_line` (see `inspect::walk_glyphs`); the glyph's offset within the line is exact.
+                let ids: Vec<Option<&str>> = lines.iter().map(|l| str_of(l, "id")).collect();
+                if ids.iter().all(Option::is_some) && !ids.is_empty() {
+                    let names: Vec<String> = ids.iter().map(|id| lit(&format!("{CODE_LINE_MARK}{}", id.unwrap_or_default()))).collect();
+                    write!(self.out, "#show raw.line: it => metadata(({},).at(it.number - 1)) + it\n", names.join(", ")).ok();
+                }
+                write!(self.out, "#raw(block: true{}, ", lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default()).ok();
+                let literal_start = self.out.len();
+                self.out.push_str(&lit(&code.join("\n")));
+                if ids.iter().all(Option::is_some) {
+                    // One text span per line, so the line's id resolves to its text; the range points inside the
+                    // string literal, where no other literal can start, so no glyph ever resolves to it by span.
+                    for (i, (id, text)) in ids.iter().zip(&code).enumerate() {
+                        let at = literal_start + 1 + i;
+                        self.text.push(TextSpan { file_id: self.current_file_id, range: at..at, block: id.unwrap_or_default().to_string(), offset: 0, value: text.clone() });
+                    }
+                }
+                write!(self.out, ")]{}\n\n", self.label(node)).ok();
             }
             "table" => self.table(node),
             "equation" => {
@@ -1115,11 +1136,8 @@ impl<'a> Converter<'a> {
         let columns = rows.iter().map(|r| children(r).iter().map(|c| span(c, "colSpan")).sum::<usize>()).max().unwrap_or(1).max(1);
         let header = children(rows[0]).iter().all(|c| matches!(node_type(c), "th" | "table_header_cell"));
         let sizes: Vec<f64> = node.get("colSizes").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).filter(|v| *v > 0.0).collect()).unwrap_or_default();
-        let cols = if sizes.len() == columns {
-            format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", "))
-        } else {
-            format!("({})", vec!["1fr"; columns].join(", "))
-        };
+        let prefs = if sizes.len() == columns { format!("({},)", sizes.iter().map(|s| format!("{s:.3}")).collect::<Vec<_>>().join(", ")) } else { "none".to_string() };
+        let (mins, maxs) = column_measures(&rows, columns, header);
         let rule = color(self.theme.surface.rule);
         let ink = color(self.theme.surface.ink);
         let style = self.theme.tokens.table_style.as_str();
@@ -1143,11 +1161,22 @@ impl<'a> Converter<'a> {
         // The editor and the print stylesheet keep a table of at most TABLE_KEEP_ROWS rows on one page (a longer one
         // flows between rows), so the page view's breaks and the PDF's agree.
         let keep = rows.len() <= TABLE_KEEP_ROWS;
+        self.out.push_str("#[#import \"/ul.typ\": ul-fit-columns\n");
         if keep {
-            self.out.push_str("#[#show figure.where(kind: table): set block(breakable: false)\n");
+            self.out.push_str("#show figure.where(kind: table): set block(breakable: false)\n");
+        }
+        // A wide table sets its text a little smaller, as typeset tables do.
+        if columns >= 7 {
+            write!(self.out, "#set text(size: {}em)\n", if columns >= 9 { 0.82 } else { 0.9 }).ok();
         }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
-        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
+        write!(
+            self.out,
+            "layout(size => {{ let fit = ul-fit-columns(size.width, ({},), ({},), {prefs}, 0.55em); set text(size: if fit.scale == none {{ 1em }} else {{ fit.scale * 1em }}, hyphenate: if fit.tight {{ true }} else {{ auto }}); align({table_align}, table(columns: fit.cols, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left",
+            mins.join(", "),
+            maxs.join(", ")
+        )
+        .ok();
         for (ri, row) in rows.iter().enumerate() {
             if ri == 0 && header {
                 self.out.push_str(", table.header(");
@@ -1187,14 +1216,14 @@ impl<'a> Converter<'a> {
                 self.out.push(')');
             }
         }
-        self.out.push_str("))");
+        self.out.push_str(")) })");
         if let Some(c) = caption {
             write!(self.out, ", caption: figure.caption(position: top, {}))", lit(&c)).ok();
         } else {
             self.out.push(')');
         }
         write!(self.out, "{}", self.label(node)).ok();
-        self.out.push_str(if keep { "]\n\n" } else { "\n\n" });
+        self.out.push_str("]\n\n");
     }
 
     /// The table of contents: Typst's outline with entries drawn as `style` says (classic, minimal, compact or
@@ -1603,6 +1632,78 @@ fn heading_numbering(pattern: &str) -> Option<(&'static str, usize)> {
     })
 }
 
+/// Table columns sized by their content, as a browser sizes an auto table: a table whose text fits
+/// on one line per cell takes only the room it needs (`auto` columns); a wider one gives each column
+/// at least its longest word and shares the rest by how much text the column holds. Stored column
+/// sizes (`prefs`, proportions) are kept, but never below a column's longest word. When even the
+/// longest words do not fit, columns share the width by them and the text shrinks to fit them
+/// (`scale`); past three quarters, words may hyphenate (`tight`).
+/// `mins` and `maxs` are each column's longest word and longest cell, as content to measure.
+/// Served as the module `/ul.typ` (`world.rs`), so every chunk can import it.
+pub(crate) const UL_FIT_COLUMNS: &str = r#"#let ul-fit-columns(width, mins, maxs, prefs, inset) = {
+  let pad = 2 * inset.to-absolute()
+  let lo = mins.map(c => measure(c).width + pad)
+  let hi = maxs.map(c => measure(c).width + pad).zip(lo).map(((a, b)) => calc.max(a, b))
+  let n = lo.len()
+  let total-lo = lo.sum()
+  if total-lo >= width {
+    // Even the longest words do not fit: the text gets smaller (to three quarters at most) so they
+    // do, and below that words may hyphenate.
+    let scale = width / total-lo
+    return (cols: lo.map(w => w * scale), scale: calc.max(scale * 0.98, 0.75), tight: scale < 0.75)
+  }
+  if prefs != none {
+    let want = prefs.map(p => p / prefs.sum() * width)
+    for _ in range(3) {
+      let fixed = range(n).filter(i => want.at(i) < lo.at(i))
+      if fixed.len() == 0 { break }
+      let free = range(n).filter(i => i not in fixed)
+      let left = width - fixed.map(i => lo.at(i)).sum()
+      let share = free.map(i => prefs.at(i)).sum()
+      want = range(n).map(i => if i in fixed { lo.at(i) } else if share > 0 { prefs.at(i) / share * left } else { lo.at(i) })
+    }
+    return (cols: want, scale: none, tight: false)
+  }
+  if hi.sum() <= width {
+    return (cols: hi.map(_ => auto), scale: none, tight: false)
+  }
+  let flex = range(n).map(i => hi.at(i) - lo.at(i))
+  let total-flex = flex.sum()
+  let extra = width - total-lo
+  (cols: range(n).map(i => lo.at(i) + if total-flex > 0pt { extra * (flex.at(i) / total-flex) } else { extra / n }), scale: none, tight: false)
+}
+"#;
+
+/// Each column's longest word and longest cell text (header cells bold), for `ul-fit-columns`.
+fn column_measures(rows: &[&Value], columns: usize, header: bool) -> (Vec<String>, Vec<String>) {
+    let mut mins = vec![(0usize, String::new(), false); columns];
+    let mut maxs = vec![(0usize, String::new(), false); columns];
+    for (ri, row) in rows.iter().enumerate() {
+        let mut col = 0;
+        for cell in children(row) {
+            let span = cell.get("colSpan").and_then(Value::as_u64).unwrap_or(1).max(1) as usize;
+            if span == 1 && col < columns {
+                let bold = ri == 0 && header;
+                let text = plain_text(cell);
+                let text = text.trim();
+                let len = text.chars().count();
+                if len > maxs[col].0 {
+                    maxs[col] = (len, text.to_string(), bold);
+                }
+                for word in text.split_whitespace() {
+                    let n = word.chars().count();
+                    if n > mins[col].0 {
+                        mins[col] = (n, word.to_string(), bold);
+                    }
+                }
+            }
+            col += span;
+        }
+    }
+    let content = |(_, text, bold): (usize, String, bool)| if bold { format!("strong({})", lit(&text)) } else { format!("text({})", lit(&text)) };
+    (mins.into_iter().map(content).collect(), maxs.into_iter().map(content).collect())
+}
+
 /// The preamble: page, type and every look setting as Typst rules.
 fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> String {
     let (w, h) = paper(publishing);
@@ -1760,18 +1861,30 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
         return;
     }
     let mut b = String::new();
+    // Each field's literals, so the editor can put its caret where Typst set the text
+    // (the literal, the field's key as the title block names it, the literal's offset in the field, its text).
+    let mut spans: Vec<(String, String, usize, String)> = Vec::new();
+    let track = |spans: &mut Vec<(String, String, usize, String)>, key: String, offset: usize, text: &str| -> String {
+        let literal = lit(text);
+        spans.push((literal.clone(), key, offset, text.to_string()));
+        // As markup, so its glyphs carry the literal's span (a string passed as an argument does not).
+        format!("[#{literal}]")
+    };
     b.push_str("align(center)[");
     if let Some(t) = title {
-        write!(b, "#block(below: 0.5em, text(font: {}, size: 1.75em, weight: \"bold\", fill: {}, {}))", lit(c.theme.heading_family), color(&c.theme.heading), lit(t)).ok();
+        let t = track(&mut spans, "title-block:title".into(), 0, t);
+        write!(b, "#block(below: 0.5em, text(font: {}, size: 1.75em, weight: \"bold\", fill: {}, {}))", lit(c.theme.heading_family), color(&c.theme.heading), t).ok();
     }
     if let Some(t) = str_of(fm, "subtitle") {
-        write!(b, "#block(below: 0.8em, text(size: 1.15em, fill: {}, {}))", color(c.theme.surface.muted), lit(t)).ok();
+        let t = track(&mut spans, "title-block:subtitle".into(), 0, t);
+        write!(b, "#block(below: 0.8em, text(size: 1.15em, fill: {}, {}))", color(c.theme.surface.muted), t).ok();
     }
     if !authors.is_empty() {
         let names: Vec<String> = authors
             .iter()
-            .map(|a| {
-                let name = lit(str_of(a, "name").unwrap_or(""));
+            .enumerate()
+            .map(|(i, a)| {
+                let name = track(&mut spans, format!("title-block:authors.{i}.name"), 0, str_of(a, "name").unwrap_or(""));
                 let marks: Vec<String> = a.get("affiliations").and_then(Value::as_array).map(|x| x.iter().filter_map(Value::as_u64).map(|i| (i + 1).to_string()).collect()).unwrap_or_default();
                 let star = if a.get("corresponding").and_then(Value::as_bool) == Some(true) { "*" } else { "" };
                 let sup = format!("{}{star}", marks.join(","));
@@ -1781,7 +1894,7 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
         write!(b, "#block(below: 0.4em, text(size: 1.05em)[{}])", names.join("#h(1.2em)")).ok();
     }
     if !affiliations.is_empty() {
-        let lines: Vec<String> = affiliations.iter().enumerate().map(|(i, a)| format!("#super({})#{}", lit(&(i + 1).to_string()), lit(a))).collect();
+        let lines: Vec<String> = affiliations.iter().enumerate().map(|(i, a)| format!("#super({})#{}", lit(&(i + 1).to_string()), track(&mut spans, format!("title-block:affiliations.{i}"), 0, a))).collect();
         write!(b, "#block(below: 0.4em, text(size: 0.9em, fill: {})[{}])", color(c.theme.surface.muted), lines.join("#linebreak()")).ok();
     }
     let emails: Vec<String> = authors.iter().filter_map(|a| str_of(a, "email").map(String::from)).collect();
@@ -1789,11 +1902,21 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
         write!(b, "#block(below: 0.4em, text(size: 0.85em, fill: {}, {}))", color(c.theme.surface.muted), lit(&emails.join(", "))).ok();
     }
     if let Some(d) = str_of(fm, "date") {
-        write!(b, "#block(below: 0.4em, text(size: 0.95em, {}))", lit(d)).ok();
+        let d = track(&mut spans, "title-block:date".into(), 0, d);
+        write!(b, "#block(below: 0.4em, text(size: 0.95em, {}))", d).ok();
     }
     b.push(']');
     if let Some(a) = abstract_text {
-        let paras: Vec<String> = a.split("\n\n").map(str::trim).filter(|p| !p.is_empty()).map(lit).collect();
+        let mut paras: Vec<String> = Vec::new();
+        let mut at = 0;
+        for piece in a.split("\n\n") {
+            let trimmed = piece.trim();
+            if !trimmed.is_empty() {
+                let start = at + utf16_len(&piece[..piece.find(trimmed).unwrap_or(0)]);
+                paras.push(track(&mut spans, "title-block:abstract".into(), start, trimmed));
+            }
+            at += utf16_len(piece) + 2;
+        }
         write!(
             b,
             " + block(width: 100%, above: 1.2em)[#set align(left)\n#set par(first-line-indent: 0em)\n#strong(\"Abstract.\") {}]",
@@ -1802,12 +1925,20 @@ fn front_matter(c: &mut Converter, fm: &Value, two_columns: bool) {
         .ok();
     }
     if !keywords.is_empty() {
-        write!(b, " + block(width: 100%, above: 0.8em)[#set align(left)\n#strong(\"Keywords:\") #{}]", lit(&keywords.join(", "))).ok();
+        let k = track(&mut spans, "title-block:keywords".into(), 0, &keywords.join(", "));
+        write!(b, " + block(width: 100%, above: 0.8em)[#set align(left)\n#strong(\"Keywords:\") #{}]", k).ok();
     }
-    if two_columns {
-        write!(c.out, "#place(top, float: true, scope: \"parent\", clearance: 1.6em, {{ {b} }})\n\n").ok();
-    } else {
-        write!(c.out, "#block(width: 100%, below: 1.6em, {{ {b} }})\n\n").ok();
+    let prefix = if two_columns { "#place(top, float: true, scope: \"parent\", clearance: 1.6em, { " } else { "#block(width: 100%, below: 1.6em, { " };
+    let base = c.out.len() + prefix.len();
+    write!(c.out, "{prefix}{b} }})\n\n").ok();
+    // The literals appear in `b` in the order they were tracked.
+    let mut search = 0;
+    for (literal, key, offset, value) in spans {
+        if let Some(found) = b[search..].find(&literal) {
+            let start = base + search + found;
+            c.text.push(TextSpan { file_id: c.current_file_id, range: start..start + literal.len(), block: key, offset, value });
+            search += found + literal.len();
+        }
     }
 }
 
@@ -2412,12 +2543,18 @@ pub fn convert_chunked(
     let mut main_source = std::mem::take(&mut c.out);
     let mut files = std::mem::take(&mut c.files);
     let mut diagnostics = std::mem::take(&mut c.diagnostics);
+    // The title block's text spans are in /main.typ itself.
+    let main_text = std::mem::take(&mut c.text);
 
     let mut theme_hasher = blake3::Hasher::new();
     hash_value(ctx.publishing_ref, &mut theme_hasher);
     let theme_hash = *theme_hasher.finalize().as_bytes();
 
-    let chunks = resolve_chunks(&mut c, ctx.content, &metas, resources, &theme_hash, cache, true);
+    let mut chunks = resolve_chunks(&mut c, ctx.content, &metas, resources, &theme_hash, cache, true);
+    if !main_text.is_empty() {
+        // Carried like a chunk with no source of its own, so the editor's span index finds them.
+        chunks.insert(0, Arc::new(ChunkSourceData { file_id: main_id, source: String::new(), files: Vec::new(), diagnostics: Vec::new(), math: Vec::new(), text: main_text }));
+    }
     let mut active_chunk_ids: FxHashSet<FileId> = FxHashSet::with_capacity_and_hasher(chunks.len(), Default::default());
     let mut seen_files: FxHashSet<String> = files.iter().map(|(p, _)| p.clone()).collect();
 

@@ -33,7 +33,7 @@ fn main() {
     let n = doc["content"].as_array().unwrap().len();
     let frac: f64 = std::env::var("AT").ok().and_then(|s| s.parse().ok()).unwrap_or(0.5); let idx = ((n as f64 * frac) as usize..n).find(|&i| doc["content"][i]["type"] == "p").unwrap();
     let id = doc["content"][idx]["id"].as_str().unwrap().to_string();
-    let mut times = vec![]; let mut maps = vec![]; let mut pngs = vec![];
+    let mut times = vec![]; let mut maps = vec![]; let mut pngs = vec![]; let mut carets = vec![];
     for k in 0..30 {
         first_text(&mut doc["content"][idx]).unwrap().push(if k % 6 == 5 { ' ' } else { 'x' });
         let mut dirty = FxHashSet::default(); dirty.insert(id.clone());
@@ -41,6 +41,7 @@ fn main() {
         let t = Instant::now(); let _ = s.page_map_delta(); maps.push(t.elapsed().as_secs_f64() * 1e3);
         let r = s.last().unwrap();
         let t = Instant::now(); let svg = underleaf_typst::inspect::svg(r, pages / 2).unwrap(); pngs.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("svg bytes {}", svg.len()) }
+        let t = Instant::now(); let c = underleaf_typst::inspect::page_carets(r, pages / 2 + 1); carets.push(t.elapsed().as_secs_f64() * 1e3); if k == 0 { println!("carets json bytes {}", serde_json::to_string(&c).unwrap().len()) }
     }
     first_text(&mut doc["content"][idx]).unwrap().push('y');
     let mut dirty = FxHashSet::default(); dirty.insert(id.clone());
@@ -52,4 +53,5 @@ fn main() {
     println!("keystroke layout median/p90 ms {:?}", med(&mut times));
     println!("page_map_delta median/p90 ms {:?}", med(&mut maps));
     println!("one page svg median/p90 ms {:?}", med(&mut pngs));
+    println!("one page carets median/p90 ms {:?}", med(&mut carets));
 }
