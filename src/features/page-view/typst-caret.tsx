@@ -57,6 +57,9 @@ const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(naviga
 
 type Children = Parameters<typeof toCaretPoint>[0]
 
+/** How long the caret may wait for an edit's drawing before it is placed on the old one. */
+const HOLD_MS = 250
+
 interface Props {
   editor: PlateEditor
   sheetRef: RefObject<HTMLElement | null>
@@ -81,6 +84,15 @@ export function TypstCaretLayer({ editor, sheetRef, geometry, zoom, carets, enab
   const caretRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef(map)
   mapRef.current = map
+  // The text the drawings on screen were laid out from (near enough: the text when they arrived).
+  // While an edit waits for its drawing, the caret stays where it was rather than jumping to where
+  // the edited offset falls in the old drawing.
+  const drawnFor = useRef({ map, children: editor.children })
+  if (drawnFor.current.map !== map) drawnFor.current = { map, children: editor.children }
+  // An edit whose drawing never changes (nothing on the page moved) must not hold the caret for long.
+  const holdSince = useRef<{ children: unknown; at: number } | undefined>(undefined)
+  const [tick, setTick] = useState(0)
+  const lastShown = useRef<{ caret: ReturnType<CaretMap["rect"]>; boxes: ReturnType<CaretMap["selection"]> } | undefined>(undefined)
 
   const children = () => editor.children as unknown as Children
   const isVoid = (path: number[]) => {
@@ -267,6 +279,10 @@ export function TypstCaretLayer({ editor, sheetRef, geometry, zoom, carets, enab
       return { caret, boxes: map.selection([field.id], { id: field.id, offset: start }, { id: field.id, offset: end }) }
     }
     if (!enabled || !selection) return undefined
+    if (editor.children !== drawnFor.current.children && lastShown.current) {
+      if (holdSince.current?.children !== drawnFor.current.children) holdSince.current = { children: drawnFor.current.children, at: performance.now() }
+      if (performance.now() - holdSince.current.at < HOLD_MS) return lastShown.current
+    }
     const anchor = toCaretPoint(editor.children as unknown as Children, map, selection.anchor)
     const focus = toCaretPoint(editor.children as unknown as Children, map, selection.focus)
     if (!focus) return undefined
@@ -278,8 +294,16 @@ export function TypstCaretLayer({ editor, sheetRef, geometry, zoom, carets, enab
     const [startCaret, endCaret] = forward ? [anchor, focus] : [focus, anchor]
     const ids = idsBetween(editor.children as unknown as Children, map, start.path, end.path)
     return { caret, boxes: map.selection(ids, startCaret, endCaret) }
-  }, [editor, enabled, field, map, selection])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tick` ends a hold
+  }, [editor, enabled, field, map, selection, tick])
 
+  const holding = shown !== undefined && shown === lastShown.current && editor.children !== drawnFor.current.children
+  lastShown.current = shown
+  useEffect(() => {
+    if (!holding) return
+    const timer = window.setTimeout(() => setTick((tick) => tick + 1), HOLD_MS)
+    return () => window.clearTimeout(timer)
+  }, [holding])
   const visible = focused || !!field
   // Keep the caret on screen as it moves (the browser's own scrolling is off: it follows the invisible layer).
   useEffect(() => {

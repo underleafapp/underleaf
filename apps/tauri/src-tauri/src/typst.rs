@@ -107,12 +107,19 @@ impl WindowEngine {
     fn layout_current_delta(&mut self, dirty_ids: Option<&FxHashSet<String>>, fast: Option<&Channel<Value>>) -> Result<String, String> {
         self.sync_resources();
         let mut sent: Option<underleaf_typst::fast::FastPage> = None;
+        let timing = std::env::var_os("UNDERLEAF_TYPST_TIMING").map(|_| std::time::Instant::now());
         match fast {
             Some(channel) => {
                 let rendered = self.session.update_delta_fast(&self.doc.value, dirty_ids, |page| {
                     let _ = channel.send(json!({ "page": page.page, "svg": page.svg, "carets": page.carets }));
+                    if let Some(start) = timing {
+                        eprintln!("typst: fast page {} sent after {:?}", page.page, start.elapsed());
+                    }
                     sent = Some(page);
                 })?;
+                if let Some(start) = timing {
+                    eprintln!("typst: full layout after {:?}", start.elapsed());
+                }
                 if let Some(page) = sent
                     && let Some(full) = rendered.document.pages().get(page.page - 1)
                     && underleaf_typst::fast::same_drawing(&page.drawn, full)
