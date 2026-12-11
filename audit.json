@@ -1,0 +1,191 @@
+{
+ "R148": {
+  "task": "T2",
+  "cond": "C",
+  "commands": 17,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 7
+ },
+ "R177": {
+  "task": "T2",
+  "cond": "B",
+  "commands": 7,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 7
+ },
+ "R245": {
+  "task": "T1",
+  "cond": "B",
+  "commands": 8,
+  "docs_opened": [
+   "AGENTS.md",
+   "crates/underleaf-agents/assets/skill.md"
+  ],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 11
+ },
+ "R246": {
+  "task": "T1",
+  "cond": "A",
+  "commands": 28,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 12
+ },
+ "R370": {
+  "task": "T1",
+  "cond": "C",
+  "commands": 14,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 7
+ },
+ "R398": {
+  "task": "T1",
+  "cond": "B",
+  "commands": 35,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 8
+ },
+ "R410": {
+  "task": "T2",
+  "cond": "A",
+  "commands": 14,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 9
+ },
+ "R463": {
+  "task": "T2",
+  "cond": "C",
+  "commands": 13,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 7
+ },
+ "R464": {
+  "task": "T2",
+  "cond": "A",
+  "commands": 12,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 6
+ },
+ "R606": {
+  "task": "T1",
+  "cond": "A",
+  "commands": 9,
+  "docs_opened": [
+   "crates/underleaf-agents/assets/skill.md"
+  ],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 9
+ },
+ "R768": {
+  "task": "T2",
+  "cond": "B",
+  "commands": 10,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 6
+ },
+ "R783": {
+  "task": "T1",
+  "cond": "C",
+  "commands": 8,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 6
+ },
+ "R849": {
+  "task": "T1",
+  "cond": "C",
+  "commands": 19,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 9
+ },
+ "R871": {
+  "task": "T1",
+  "cond": "A",
+  "commands": 21,
+  "docs_opened": [
+   "crates/underleaf-agents/assets/skill.md"
+  ],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 13
+ },
+ "R906": {
+  "task": "T2",
+  "cond": "B",
+  "commands": 12,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 5
+ },
+ "R928": {
+  "task": "T1",
+  "cond": "B",
+  "commands": 19,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 10
+ },
+ "R980": {
+  "task": "T2",
+  "cond": "C",
+  "commands": 10,
+  "docs_opened": [
+   "AGENTS.md"
+  ],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 6
+ },
+ "R998": {
+  "task": "T2",
+  "cond": "A",
+  "commands": 10,
+  "docs_opened": [],
+  "skills_opened": [],
+  "outside_paths": [],
+  "subagent_items": 0,
+  "edited": 3
+ }
+}

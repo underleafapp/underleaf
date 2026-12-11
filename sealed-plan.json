@@ -1,0 +1,110 @@
+[
+ {
+  "run": "R849",
+  "task": "T1",
+  "cond": "C",
+  "rep": 3
+ },
+ {
+  "run": "R245",
+  "task": "T1",
+  "cond": "B",
+  "rep": 3
+ },
+ {
+  "run": "R606",
+  "task": "T1",
+  "cond": "A",
+  "rep": 1
+ },
+ {
+  "run": "R464",
+  "task": "T2",
+  "cond": "A",
+  "rep": 1
+ },
+ {
+  "run": "R246",
+  "task": "T1",
+  "cond": "A",
+  "rep": 2
+ },
+ {
+  "run": "R768",
+  "task": "T2",
+  "cond": "B",
+  "rep": 2
+ },
+ {
+  "run": "R783",
+  "task": "T1",
+  "cond": "C",
+  "rep": 2
+ },
+ {
+  "run": "R980",
+  "task": "T2",
+  "cond": "C",
+  "rep": 3
+ },
+ {
+  "run": "R871",
+  "task": "T1",
+  "cond": "A",
+  "rep": 3
+ },
+ {
+  "run": "R177",
+  "task": "T2",
+  "cond": "B",
+  "rep": 1
+ },
+ {
+  "run": "R410",
+  "task": "T2",
+  "cond": "A",
+  "rep": 2
+ },
+ {
+  "run": "R370",
+  "task": "T1",
+  "cond": "C",
+  "rep": 1
+ },
+ {
+  "run": "R998",
+  "task": "T2",
+  "cond": "A",
+  "rep": 3
+ },
+ {
+  "run": "R906",
+  "task": "T2",
+  "cond": "B",
+  "rep": 3
+ },
+ {
+  "run": "R463",
+  "task": "T2",
+  "cond": "C",
+  "rep": 2
+ },
+ {
+  "run": "R928",
+  "task": "T1",
+  "cond": "B",
+  "rep": 1
+ },
+ {
+  "run": "R398",
+  "task": "T1",
+  "cond": "B",
+  "rep": 2
+ },
+ {
+  "run": "R148",
+  "task": "T2",
+  "cond": "C",
+  "rep": 1
+ }
+]
