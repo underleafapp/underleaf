@@ -548,4 +548,25 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn chinese_text_prints_in_the_simplified_chinese_font() {
+        let rendered = print(json!([{"id": "p", "type": "p", "children": [{"text": "内存压力下的排序算法归并"}]}])).unwrap();
+        let mut families = std::collections::BTreeSet::new();
+        collect_families(&rendered.document.pages()[0].frame, &mut families);
+        assert!(families.contains("Noto Sans SC"), "{families:?}");
+        assert!(!families.contains("Noto Sans JP"), "{families:?}");
+    }
+
+    fn collect_families(frame: &typst::layout::Frame, out: &mut std::collections::BTreeSet<String>) {
+        for (_, item) in frame.items() {
+            match item {
+                typst::layout::FrameItem::Text(text) => {
+                    out.insert(text.font.info().family.clone());
+                }
+                typst::layout::FrameItem::Group(group) => collect_families(&group.frame, out),
+                _ => {}
+            }
+        }
+    }
 }

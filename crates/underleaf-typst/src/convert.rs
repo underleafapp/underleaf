@@ -1619,7 +1619,33 @@ fn heading_numbering(pattern: &str) -> Option<(&'static str, usize)> {
 }
 
 /// The preamble: page, type and every look setting as Typst rules.
-fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> String {
+/// Which Han characters and kana a value's strings hold.
+fn scripts(value: &Value, han: &mut bool, kana_or_hangul: &mut bool) {
+    match value {
+        Value::String(text) => {
+            for c in text.chars() {
+                match c {
+                    '\u{3400}'..='\u{9fff}' => *han = true,
+                    '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}' => *kana_or_hangul = true,
+                    _ => {}
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| scripts(v, han, kana_or_hangul)),
+        Value::Object(map) => map.values().for_each(|v| scripts(v, han, kana_or_hangul)),
+        _ => {}
+    }
+}
+
+/// Chinese text (Han with no Japanese or Korean beside it) takes its glyphs from the Simplified
+/// Chinese font; left to itself, fallback takes what the Japanese one has and drops or mixes the rest.
+fn chinese_font(content: &[Value], publishing: &Value) -> &'static str {
+    let (mut han, mut other) = (false, false);
+    content.iter().chain([publishing]).for_each(|v| scripts(v, &mut han, &mut other));
+    if han && !other { "\"Noto Sans SC\", " } else { "" }
+}
+
+fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool, cjk: &str) -> String {
     let (w, h) = paper(publishing);
     let m = page_margin_mm(publishing);
     let size = positive(publishing.get("fontSize"), 11.0, 72.0);
@@ -1688,7 +1714,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     }
     writeln!(
         s,
-        "#set text(font: ({}, \"Latin Modern Roman\"), size: {size}pt, fill: {ink}, lang: \"en\", hyphenate: {justify}, top-edge: \"ascender\", bottom-edge: \"descender\")",
+        "#set text(font: ({}, \"Latin Modern Roman\", {cjk}), size: {size}pt, fill: {ink}, lang: \"en\", hyphenate: {justify}, top-edge: \"ascender\", bottom-edge: \"descender\")",
         lit(theme.body_family)
     )
     .ok();
@@ -1724,7 +1750,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let weight = if theme.tokens.heading_weight == "bold" { "\"bold\"" } else { "\"regular\"" };
     writeln!(
         s,
-        "#show heading: set text(font: ({}, \"Latin Modern Roman\"), weight: {weight}, fill: {})",
+        "#show heading: set text(font: ({}, \"Latin Modern Roman\", {cjk}), weight: {weight}, fill: {})",
         lit(theme.heading_family),
         color(&theme.heading)
     )
@@ -2331,7 +2357,8 @@ fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, mai
         current_text: None,
         text: vec![],
     };
-    c.out.push_str(&preamble(&ctx.theme, ctx.publishing_ref, &ctx.title, ctx.cover_value.is_some()));
+    let cjk = chinese_font(ctx.content, ctx.publishing_ref);
+    c.out.push_str(&preamble(&ctx.theme, ctx.publishing_ref, &ctx.title, ctx.cover_value.is_some(), cjk));
     if c.equation_numbering {
         c.out.push_str("#set math.equation(numbering: \"(1)\", supplement: [Equation])\n");
     }
