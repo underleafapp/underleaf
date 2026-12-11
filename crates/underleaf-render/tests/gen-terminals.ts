@@ -24,6 +24,8 @@ const nodes: Record<string, unknown>[] = [
   { source: `${E}[999999999999m${E}[;m${E}[1;m${E}[38;5m${E}[38;2;1;2m${E}[?25lx${E}[` },
   { source: 42 },
 ]
-const cases = nodes.map((node) => ({ node, svg: renderTerminalSvg(node).svg }))
-writeFileSync(new URL("terminals.json", import.meta.url), JSON.stringify({ cases }))
-console.log("recorded", cases.length)
+export const cases = nodes.map((node) => ({ node, svg: renderTerminalSvg(node).svg }))
+if (import.meta.main) {
+  writeFileSync(new URL("terminals.json", import.meta.url), JSON.stringify({ cases }))
+  console.log("recorded", cases.length)
+}

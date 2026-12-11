@@ -33,6 +33,8 @@ jobs:
         run: node scripts/check-repo-rules.mjs
       - name: Test the guardrail scripts
         run: node --test scripts/*.test.mjs
+      - name: Check recorded figure fixtures are fresh
+        run: bun scripts/check-recorded-fixtures.ts
 
   test:
     runs-on: ubuntu-latest

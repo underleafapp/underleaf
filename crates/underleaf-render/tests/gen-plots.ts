@@ -21,6 +21,8 @@ const nodes = [
   plot("p-nested", [f("(".repeat(70) + "x" + ")".repeat(70)), f("1+".repeat(200) + "x"), f("x".repeat(600))]),
 ]
 const publishings: unknown[] = [{}, { theme: "report" }, { theme: "humanities", style: { surface: "slate", accent: "#ff8800" } }]
-const cases = publishings.map((publishing) => ({ publishing, content: nodes, figures: chartFigures(nodes, publishing as never) }))
-writeFileSync(new URL("plots.json", import.meta.url), JSON.stringify({ cases }))
-console.log("recorded", Object.keys(cases[0]!.figures).length)
+export const cases = publishings.map((publishing) => ({ publishing, content: nodes, figures: chartFigures(nodes, publishing as never) }))
+if (import.meta.main) {
+  writeFileSync(new URL("plots.json", import.meta.url), JSON.stringify({ cases }))
+  console.log("recorded", Object.keys(cases[0]!.figures).length)
+}

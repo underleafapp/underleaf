@@ -358,7 +358,7 @@ describe("handleMarkdownPaste", () => {
   })
 })
 
-// Regression cases recorded in docs/editor-audit.md.
+// Regression cases from the editor audit.
 describe('Markdown paste audit', () => {
   it('P01: reads the actual parameterized clipboard MIME key', async () => {
     const editor = makeEditor()

@@ -10,8 +10,8 @@ import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
 
 /**
- * The design system, rendered: every token and shared component on one page
- * (docs/design-system.md). Development builds only; it is a reference for
+ * The design system, rendered: every token and shared component on one page.
+ * Development builds only; it is a reference for
  * people working on the product, not a product page.
  */
 export const Route = createFileRoute("/design")({
@@ -60,8 +60,7 @@ function DesignSystemPage() {
       <main className="mx-auto max-w-4xl px-6 py-12">
         <h1 className="font-title text-3xl">Design system</h1>
         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-          Tokens live in <code className="font-mono text-xs">src/index.css</code>; rules in{" "}
-          <code className="font-mono text-xs">docs/design-system.md</code>. The page is the hero; everything around it is quieter.
+          Tokens live in <code className="font-mono text-xs">src/index.css</code>. The page is the hero; everything around it is quieter.
         </p>
 
         <Section title="Color">

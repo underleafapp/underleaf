@@ -38,7 +38,7 @@ function isNonProductionSource(file) {
 // The ratchet policies also record a per-file count. That keeps the baseline
 // readable and makes harmless line movement safe while still failing any
 // increase in legacy glue until the file is migrated.
-// Design-system guard (docs/design-system.md): app UI takes colors and type
+// Design-system guard: app UI takes colors and type
 // sizes from the tokens in src/index.css. Marketing pages, vendored kits and
 // the miniature page thumbnails are drawn deliberately off the scale.
 const DESIGN_EXEMPT = /^src\/(?:vendor|components\/landing|components\/kibo-ui|features\/legal)\/|^src\/routes\/(?:index|terms|privacy|blog[\w.$-]*)\.tsx$|^src\/components\/(?:page-preview|pricing-section|testimonial|fluid-gradient-text|dot-grid-spotlight|legal-page-layout)\.tsx$|^src\/components\/ui\/cta-section\.tsx$/

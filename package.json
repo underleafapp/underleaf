@@ -26,7 +26,7 @@
     "test:adversarial": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project adversarial",
     "test:pipeline:tier": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project pipeline",
     "test:integration": "node scripts/check-test-tiers.mjs && vitest run --config vitest.tiers.config.ts --project integration --project integration-node",
-    "test:tooling": "node --test scripts/*.test.mjs && bun run check:architecture && node scripts/check-repo-rules.mjs",
+    "test:tooling": "node --test scripts/*.test.mjs && bun run check:architecture && node scripts/check-repo-rules.mjs && bun scripts/check-recorded-fixtures.ts",
     "check:architecture": "node scripts/check-architecture.mjs",
     "check:architecture:update-baseline": "node scripts/check-architecture.mjs --write-baseline",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
