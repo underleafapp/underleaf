@@ -75,6 +75,8 @@ export interface DesktopApp {
     pageCount(): Promise<number>
     /** The SVG the engine drew for a figure block, or null before the first layout. */
     figure?(id: string): Promise<string | null>
+    /** One page (1-based) of the last layout: its hash, a newline, then the page as SVG. */
+    pageSvg?(page: number): Promise<ArrayBuffer>
   }
   /** The open document: the app reads, saves and watches the file (the Tauri app). */
   editor?: {
