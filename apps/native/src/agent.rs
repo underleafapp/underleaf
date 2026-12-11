@@ -9,8 +9,12 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{Context, Entity, SharedString, Window, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, Entity, EventEmitter, SharedString, Window, div, prelude::*, px, rgb, rgba};
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
+use gpui_component::text::TextView;
+use serde_json::Value;
+
+use crate::turn::{self, Change, Review};
 use underleaf_agents::commands::McpCommand;
 use underleaf_agents::events::AgentEvent;
 use underleaf_agents::host::{AgentInfo, Host, RunRequest};
@@ -24,6 +28,30 @@ pub enum Entry {
     Text(String),
     Tool { id: String, label: String, ok: Option<bool> },
     Error(String),
+    /// The Accept / Undo bar of a turn that changed the document.
+    Changes(usize),
+}
+
+/// What the panel asks of the window that holds the document.
+pub enum PanelEvent {
+    /// A turn is starting: save, then give the panel the blocks as they are (`set_before`).
+    Started,
+    /// The agent is done: show its last write, then give the panel the blocks (`set_after`).
+    Finished,
+    /// Roll back the turn's changes (`changes`, then `undone`).
+    Undo(usize),
+    /// The turn was accepted or undone: its blocks are no longer pending.
+    Reviewed,
+    /// A `[text](#block-<id>)` link in a reply was clicked.
+    Jump(String),
+}
+
+/// One run's effect on the document.
+pub struct Turn {
+    before: Option<Vec<Value>>,
+    changes: Vec<Change>,
+    review: Review,
+    kept: usize,
 }
 
 pub struct AgentPanel {
@@ -34,6 +62,7 @@ pub struct AgentPanel {
     /// The conversation to continue, from the last turn's `session` event.
     resume: Option<String>,
     running: Option<Cancel>,
+    turns: Vec<Turn>,
     input: Entity<TextareaState>,
     /// The login shell's PATH, found once: apps opened from Finder get a bare one.
     env: Option<underleaf_agents::process::Environment>,
@@ -48,7 +77,7 @@ impl AgentPanel {
             }
         })
         .detach();
-        let panel = AgentPanel { file: None, agents: None, chosen: None, entries: Vec::new(), resume: None, running: None, input, env: None };
+        let panel = AgentPanel { file: None, agents: None, chosen: None, entries: Vec::new(), resume: None, running: None, turns: Vec::new(), input, env: None };
         panel.look_for_agents(cx);
         panel
     }
@@ -58,6 +87,7 @@ impl AgentPanel {
         if self.file != file {
             self.file = file;
             self.entries.clear();
+            self.turns.clear();
             self.resume = None;
             cx.notify();
         }
@@ -89,6 +119,8 @@ impl AgentPanel {
         }
         self.input.update(cx, |input, cx| input.set_value("", window, cx));
         self.entries.push(Entry::You(prompt.clone()));
+        self.turns.push(Turn { before: None, changes: Vec::new(), review: Review::Pending, kept: 0 });
+        cx.emit(PanelEvent::Started);
         let cancel = Cancel::new();
         self.running = Some(cancel.clone());
         let root = file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
@@ -112,6 +144,7 @@ impl AgentPanel {
             }
             let _ = this.update(cx, |this, cx| {
                 this.running = None;
+                cx.emit(PanelEvent::Finished);
                 cx.notify();
             });
         })
@@ -121,6 +154,52 @@ impl AgentPanel {
 
     fn take(&mut self, event: AgentEvent, cx: &mut Context<Self>) {
         apply(&mut self.entries, &mut self.resume, event);
+        cx.notify();
+    }
+
+    /// The top-level blocks before the turn's first write.
+    pub fn set_before(&mut self, blocks: Vec<Value>) {
+        if let Some(turn) = self.turns.last_mut().filter(|t| t.before.is_none()) {
+            turn.before = Some(blocks);
+        }
+    }
+
+    /// The top-level blocks once the agent's last write is in; shows Accept / Undo when they changed.
+    pub fn set_after(&mut self, blocks: &[Value], cx: &mut Context<Self>) {
+        let index = self.turns.len().wrapping_sub(1);
+        let Some(turn) = self.turns.last_mut() else { return };
+        let Some(before) = turn.before.take() else { return };
+        turn.changes = turn::diff(&before, blocks);
+        if !turn.changes.is_empty() {
+            self.entries.push(Entry::Changes(index));
+        }
+        cx.emit(PanelEvent::Reviewed);
+        cx.notify();
+    }
+
+    pub fn changes(&self, turn: usize) -> &[Change] {
+        self.turns.get(turn).map_or(&[], |t| t.changes.as_slice())
+    }
+
+    /// Ids of the blocks changed by turns not yet accepted or undone.
+    pub fn pending_blocks(&self) -> rustc_hash::FxHashSet<String> {
+        self.turns.iter().filter(|t| t.review == Review::Pending).flat_map(|t| t.changes.iter().filter(|c| c.after.is_some()).map(|c| c.id.clone())).collect()
+    }
+
+    pub fn undone(&mut self, turn: usize, kept: usize, cx: &mut Context<Self>) {
+        if let Some(t) = self.turns.get_mut(turn) {
+            t.review = if kept > 0 { Review::PartlyUndone } else { Review::Undone };
+            t.kept = kept;
+        }
+        cx.emit(PanelEvent::Reviewed);
+        cx.notify();
+    }
+
+    fn accept(&mut self, turn: usize, cx: &mut Context<Self>) {
+        if let Some(t) = self.turns.get_mut(turn) {
+            t.review = Review::Accepted;
+        }
+        cx.emit(PanelEvent::Reviewed);
         cx.notify();
     }
 
@@ -152,6 +231,8 @@ pub fn apply(entries: &mut Vec<Entry>, resume: &mut Option<String>, event: Agent
     }
 }
 
+impl EventEmitter<PanelEvent> for AgentPanel {}
+
 /// What a tool call did, in words.
 fn tool_label(name: &str, action: Option<&str>) -> String {
     let name = name.trim_start_matches("mcp__underleaf__");
@@ -162,6 +243,71 @@ fn tool_label(name: &str, action: Option<&str>) -> String {
         (other, Some(action)) => format!("{other}: {action}"),
         (other, None) => other.to_string(),
     }
+}
+
+impl AgentPanel {
+    fn entry(&self, index: usize, entry: &Entry, cx: &mut Context<Self>) -> gpui::AnyElement {
+        match entry {
+            Entry::You(text) => div().self_end().max_w(px(240.0)).px_3().py_2().rounded_lg().bg(rgba(0x0000_000d)).text_sm().child(text.clone()).into_any_element(),
+            Entry::Text(text) => {
+                let panel = cx.entity().downgrade();
+                TextView::markdown(("reply", index), text.clone())
+                    .selectable(true)
+                    .text_sm()
+                    .on_link_click(move |url, _, _, cx| {
+                        if let Some(id) = url.strip_prefix("#block-") {
+                            let id = id.to_string();
+                            let _ = panel.update(cx, |_, cx| cx.emit(PanelEvent::Jump(id)));
+                        } else if url.starts_with("https://") || url.starts_with("http://") {
+                            cx.open_url(url);
+                        }
+                    })
+                    .into_any_element()
+            }
+            Entry::Tool { label, ok, .. } => {
+                let mark = match ok {
+                    None => "…",
+                    Some(true) => "✓",
+                    Some(false) => "✕",
+                };
+                div().text_xs().text_color(rgb(0x5c5c5c)).child(format!("{mark} {label}")).into_any_element()
+            }
+            Entry::Error(text) => div().text_xs().text_color(rgb(0xb42318)).child(text.clone()).into_any_element(),
+            Entry::Changes(turn) => self.review_bar(*turn, cx),
+        }
+    }
+
+    fn review_bar(&self, index: usize, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let Some(turn) = self.turns.get(index) else { return div().into_any_element() };
+        let count = turn::block_count(turn.changes.len());
+        let row = div().flex().items_center().gap_2().px_3().py_2().rounded_lg().border_1().border_color(rgba(0x0000_0014)).text_xs();
+        match turn.review {
+            Review::Pending => row
+                .child(div().flex_1().child(format!("Changed {count}")))
+                .child(pill(("undo-turn", index), "Undo", false).on_click(cx.listener(move |_, _, _, cx| cx.emit(PanelEvent::Undo(index)))))
+                .child(pill(("accept-turn", index), "Accept", true).on_click(cx.listener(move |this, _, _, cx| this.accept(index, cx))))
+                .into_any_element(),
+            Review::Accepted => row.text_color(rgb(0x5c5c5c)).child(format!("Accepted changes to {count}")).into_any_element(),
+            Review::Undone => row.text_color(rgb(0x5c5c5c)).child(format!("Undid changes to {count}")).into_any_element(),
+            Review::PartlyUndone => row
+                .text_color(rgb(0x5c5c5c))
+                .child(format!("Undid what it could. {} edited since stayed as {}.", turn::block_count(turn.kept), if turn.kept == 1 { "it is" } else { "they are" }))
+                .into_any_element(),
+        }
+    }
+}
+
+fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .h(px(24.0))
+        .px_3()
+        .flex()
+        .items_center()
+        .rounded_full()
+        .when(primary, |p| p.bg(rgb(0x2f6fec)).text_color(rgb(0xffffff)))
+        .when(!primary, |p| p.bg(rgba(0x0000_000d)).hover(|s| s.bg(rgba(0x0000_0017))))
+        .child(label)
 }
 
 impl Render for AgentPanel {
@@ -204,7 +350,7 @@ impl Render for AgentPanel {
             .when(empty && self.agents.is_some() && !available.is_empty(), |panel| {
                 panel.child(div().pt_4().text_base().font_weight(gpui::FontWeight::SEMIBOLD).child("What should we work on?"))
             })
-            .children(self.entries.iter().map(entry))
+            .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)))
             .when(running, |panel| panel.child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Working…")))
             .child(Textarea::new(&self.input).h(px(84.0)))
             .child(
@@ -223,22 +369,6 @@ impl Render for AgentPanel {
                         .child(if running { "Stop" } else { "Send" }),
                 ),
             )
-    }
-}
-
-fn entry(entry: &Entry) -> gpui::AnyElement {
-    match entry {
-        Entry::You(text) => div().self_end().max_w(px(240.0)).px_3().py_2().rounded_lg().bg(rgba(0x0000_000d)).text_sm().child(text.clone()).into_any_element(),
-        Entry::Text(text) => div().text_sm().child(text.clone()).into_any_element(),
-        Entry::Tool { label, ok, .. } => {
-            let mark = match ok {
-                None => "…",
-                Some(true) => "✓",
-                Some(false) => "✕",
-            };
-            div().text_xs().text_color(rgb(0x5c5c5c)).child(format!("{mark} {label}")).into_any_element()
-        }
-        Entry::Error(text) => div().text_xs().text_color(rgb(0xb42318)).child(text.clone()).into_any_element(),
     }
 }
 

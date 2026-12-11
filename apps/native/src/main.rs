@@ -11,6 +11,7 @@ mod editing;
 mod glass;
 mod pages;
 mod settings;
+mod turn;
 mod viewer;
 
 use std::path::PathBuf;

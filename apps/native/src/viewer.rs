@@ -16,6 +16,7 @@ use gpui::{
 };
 
 mod panels;
+mod turns;
 
 use crate::caret::Editor;
 use crate::document::Document;
@@ -88,6 +89,8 @@ pub struct Viewer {
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
     agent: Entity<crate::agent::AgentPanel>,
+    /// Blocks changed by an agent turn not yet accepted or undone, tinted on the page.
+    turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
     find: panels::Find,
     /// The outline rail beside the page is shown.
@@ -126,6 +129,7 @@ impl Viewer {
             saving: false,
             save_status: SharedString::default(),
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
+            turn_blocks: Default::default(),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             outline: true,
@@ -141,6 +145,7 @@ impl Viewer {
             }
         })
         .detach();
+        cx.subscribe(&viewer.agent, |this, agent, event: &crate::agent::PanelEvent, cx| this.agent_event(agent, event, cx)).detach();
         match path {
             Some(path) => viewer.load(path, window),
             None => viewer.error = Some("Open a document to start.".into()),
@@ -355,6 +360,7 @@ impl Viewer {
             .map(|r| (r.left * scale, r.top * scale, (r.right - r.left) * scale, (r.bottom - r.top) * scale))
             .collect();
         let block_outline = self.editor.block_rect.filter(|r| r.page == index).map(|r| (r.top * scale, (r.bottom - r.top).max(8.0) * scale));
+        let tints: Vec<_> = self.turn_tints(index).into_iter().map(|(top, height)| (top * scale, height * scale)).collect();
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
         div()
@@ -378,6 +384,10 @@ impl Viewer {
                             .absolute()
                             .inset_0(),
                     )
+                    // Blocks an agent turn changed, until it is accepted or undone.
+                    .children(tints.into_iter().map(|(top, height)| {
+                        div().absolute().left(px(12.0 * scale)).right(px(12.0 * scale)).top(px(top - 2.0)).h(px(height + 4.0)).rounded_sm().bg(rgba(0x2f6f_ec14)).border_l_2().border_color(rgba(0x2f6f_ec99))
+                    }))
                     .children(found.into_iter().map(|(x, top, width, height)| {
                         div().absolute().left(px(x)).top(px(top)).w(px(width)).h(px(height)).bg(rgba(0xf5c5_1855))
                     }))

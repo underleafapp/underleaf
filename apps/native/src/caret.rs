@@ -614,6 +614,28 @@ impl Editor {
         }
     }
 
+    /// Replaces every top-level block as one undo step (undoing an agent turn).
+    pub fn replace_content(&mut self, document: &mut Document, content: Vec<Value>) {
+        let pos = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
+        let before = std::mem::replace(&mut document.value["content"], Value::Array(content));
+        self.undo.push(Step { saved: Saved::Content(before), caret: pos });
+        self.redo.clear();
+        self.coalesce = false;
+        self.source_step = None;
+        let gone = |id: &str| editing::block(&document.value, id).is_none();
+        if self.caret.as_ref().is_some_and(|c| gone(&c.block)) {
+            self.caret = None;
+        }
+        if self.anchor.as_ref().is_some_and(|a| gone(&a.block)) {
+            self.anchor = None;
+        }
+        if self.block.as_deref().is_some_and(gone) {
+            self.block = None;
+        }
+        relayout(document, None);
+        self.refresh(document);
+    }
+
     /// Changes the selected block's source (TeX, Mermaid, code). Typing coalesces into one undo step.
     pub fn set_source(&mut self, document: &mut Document, id: &str, text: &str) {
         if editing::source_of(&document.value, id).as_deref() == Some(text) {
