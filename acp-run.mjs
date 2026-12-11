@@ -80,6 +80,8 @@ try {
     result = await request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text: "That action is not available in this session. Continue the task without it, using only your file reading and editing tools inside the workspace." }] })
   }
   log("done", result)
+  // agy reports an exhausted quota as an ordinary reply; count it as a failed run.
+  if (/quota (reached|exceeded)|Individual quota/i.test(readFileSync(logFile, "utf8"))) { log("error", "quota"); clearTimeout(timer); agent.kill("SIGTERM"); process.exit(4) }
   clearTimeout(timer); agent.kill("SIGTERM"); process.exit(0)
 } catch (e) {
   log("error", String(e)); clearTimeout(timer); agent.kill("SIGTERM"); process.exit(2)

@@ -21,6 +21,7 @@ one() {
   start=$(date +%s)
   node "$HERE/acp-run.mjs" "$dir" "$HERE/$task.txt" "$out/transcript.jsonl" "$MODEL" 2> "$out/stderr.log"
   code=$?
+  if [ "$code" = 4 ]; then echo "quota reached in $run; stopping" >&2; rm -rf "$dir"; pkill -f acp-run.mjs; kill 0; fi
   ( cd "$dir" && git add -A && git diff --cached --binary > "$out/diff.patch" )
   printf '{"run":"%s","task":"%s","exit":%d,"seconds":%d,"model":"%s"}\n' "$run" "$task" "$code" "$(( $(date +%s) - start ))" "$MODEL" > "$out/meta.json"
   rm -rf "$dir"
