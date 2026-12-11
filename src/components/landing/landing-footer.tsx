@@ -68,7 +68,7 @@ export function LandingFooter() {
 
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 border-t border-border/50">
         <div className="flex items-center gap-4 text-xs text-foreground/40">
-          <span>&copy; {new Date().getFullYear()} Underleaf. All rights reserved.</span>
+          <span>&copy; {new Date().getFullYear()} Underleaf. Free and open source under the GPL.</span>
           <ModeToggle />
         </div>
         <div className="flex items-center gap-2">
