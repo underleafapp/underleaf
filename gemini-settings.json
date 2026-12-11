@@ -1,0 +1,7 @@
+{
+  "context": { "fileName": ["CLAUDE.md"] },
+  "tools": { "core": ["glob", "grep_search", "list_directory", "read_file", "read_many_files", "replace", "write_file", "write_todos", "activate_skill"] },
+  "experimental": { "autoMemory": false },
+  "general": { "checkpointing": { "enabled": false } },
+  "privacy": { "usageStatisticsEnabled": false }
+}

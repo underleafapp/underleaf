@@ -1,0 +1,3 @@
+On the app's home screen, each document's menu should get an item that shows the document's file in the system file manager (Finder on macOS, File Explorer on Windows, the file manager on Linux), with the file selected.
+
+Add it end to end, from the menu item to the app code that does it. Make the change complete and verified, as you would before opening a pull request. Do not commit; leave your changes in the working tree.

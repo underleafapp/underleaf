@@ -1,0 +1,5 @@
+The terminal block (a screenshot-style window of command output) should be able to show line numbers.
+
+Add an optional `lineNumbers` setting to the terminal block (a boolean, off by default). When it is on, every line of the drawing gets its number in a muted gutter on the left, and the editor and the exported PDF must show exactly the same drawing. People must be able to switch it on and off from the app's UI, and agents must be able to set it like the block's other settings. Existing documents must look exactly as before.
+
+Make the change complete and verified, as you would before opening a pull request. Do not commit; leave your changes in the working tree.
