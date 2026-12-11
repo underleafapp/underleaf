@@ -16,7 +16,11 @@ import { useCoverPages } from '@/features/page-view/cover-pages';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
-import { useEngineLayout } from '@/features/typst/typst-layout';
+import { engineLayoutStore, useEngineLayout } from '@/features/typst/typst-layout';
+import { useTypstPages } from '@/features/page-view/typst-pages';
+import { usePaintedPlacement } from '@/features/page-view/painted-placement';
+import { TYPST_PAINT_CSS, typstPaintDebug, useCaretBlockMark } from '@/features/page-view/typst-paint';
+import { useStore } from 'zustand';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
@@ -204,6 +208,9 @@ export function DocumentEditorCanvas({
   const variables = useDocumentStore((state) => state.variables);
   // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
   useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
+  // Typst draws the pages: every sheet is the page the PDF prints, and the editable content above it draws nothing a page shows.
+  const drawings = useTypstPages(editor, true);
+  const painted = drawings.some(Boolean);
   const pageCount = usePageLayout({
     editor,
     sheetRef,
@@ -211,7 +218,13 @@ export function DocumentEditorCanvas({
     zoom,
     chapterBreaks: publishing?.chapterBreaks === true,
     revision: sheetCss + front.coverHtml + front.frontHtml,
+    painted,
   });
+
+  useCaretBlockMark(editor, painted);
+  usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled: painted });
+  const typstPageCount = useStore(engineLayoutStore(editor), (state) => state.map?.pageCount);
+  const sheetCount = painted && typstPageCount ? typstPageCount : pageCount;
 
   const sections = useRunningSections(editor, pageCount);
   const coverPages = useCoverPages(editor);
@@ -232,26 +245,33 @@ export function DocumentEditorCanvas({
       className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
     >
       <style>{sheetCss}</style>
+      <style>{TYPST_PAINT_CSS}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
       <main className="pb-28" style={{ paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
           data-dark-paper={darkPaper || undefined}
+          data-typst-painted={painted || undefined}
+          data-typst-debug={painted && typstPaintDebug() ? '' : undefined}
           // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,
           // and WebKit (the Mac app) rounds each line there, so lines crept against
           // the pages as the zoom changed. A transform keeps print layout at every zoom.
-          style={{ width: geometry.widthPx, minHeight: pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
+          style={{ width: geometry.widthPx, minHeight: sheetCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
           onMouseDown={focusEnd}
         >
-          <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} />
+          <PageSheets count={sheetCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} drawings={drawings} />
           {hasCover && (
             // A full-bleed cover pads itself (print's `.ul-cover`) on a sheet with no margin.
-            <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: coverBleed ? 0 : geometry.marginPx }} />
+            <div data-typst-ghost="">
+              <CoverPageSheet html={front.coverHtml} editable={coverEditable} style={{ height: geometry.periodPx, padding: coverBleed ? 0 : geometry.marginPx }} />
+            </div>
           )}
           <div className="ul-body relative">
             {front.frontHtml && (
-              <TitleBlockSheet editable={coverEditable} staticHtml={front.frontHtml} style={{ padding: `${geometry.marginPx}px ${geometry.marginPx}px 0` }} />
+              <div data-typst-ghost="">
+                <TitleBlockSheet editable={coverEditable} staticHtml={front.frontHtml} style={{ padding: `${geometry.marginPx}px ${geometry.marginPx}px 0` }} />
+              </div>
             )}
             <EditorContainer
               variant="page"

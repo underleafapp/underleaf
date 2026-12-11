@@ -37,6 +37,8 @@ export interface PageMap {
   pageHeight: number
   blocks: EngineBlock[]
   diagnostics: EngineDiagnostic[]
+  /** A hash of each laid-out page; a page's drawing (`pageSvg`) changes only when its hash does. */
+  pages?: string[]
 }
 
 export interface PageMapDelta {
@@ -47,6 +49,7 @@ export interface PageMapDelta {
   order?: string[]
   updated: EngineBlock[]
   removed?: string[]
+  pages?: string[]
 }
 
 export interface EngineAssets {

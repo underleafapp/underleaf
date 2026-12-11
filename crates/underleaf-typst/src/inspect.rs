@@ -140,6 +140,17 @@ pub fn png(rendered: &Rendered, page: usize, ppi: f64) -> Result<(Vec<u8>, u32, 
     pixmap.encode_png().map(|bytes| (bytes, w, h)).map_err(|e| e.to_string())
 }
 
+/// A hash of each laid-out page. Frames hash lazily, so this is cheap; a page whose hash is unchanged looks the same.
+pub fn page_hashes(rendered: &Rendered) -> Vec<String> {
+    rendered.document.pages().iter().map(|page| format!("{:032x}", typst_utils::hash128(&(&page.frame, &page.fill)))).collect()
+}
+
+/// One page (0-based) as SVG, exactly as the PDF draws it: the editor shows these pages.
+pub fn svg(rendered: &Rendered, page: usize) -> Result<String, String> {
+    let page = rendered.document.pages().get(page).ok_or("no such page")?;
+    Ok(typst_svg::svg(page, &typst_svg::SvgOptions::default()))
+}
+
 // ---- Page map: where every block and line sits, for the editor's page view ----
 
 /// A line of a top-level text block, in points from the page's top-left corner.
@@ -177,6 +188,8 @@ pub struct PageMap {
     pub page_height: f64,
     /// Blocks in the order Typst placed them.
     pub blocks: Vec<BlockPos>,
+    /// A hash of each page as laid out: the editor fetches a page's drawing (`svg`) again only when it changes.
+    pub pages: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -191,6 +204,8 @@ pub struct PageMapDelta {
     pub updated: Vec<BlockPos>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
+    /// Every page's hash (see `PageMap::pages`).
+    pub pages: Vec<String>,
 }
 
 /// Per-session cache for `page_map`: reuses unchanged pages, subframes, and block lines.
@@ -679,6 +694,7 @@ pub fn page_map_delta(rendered: &Rendered, cache: &mut InspectCache) -> PageMapD
             order: Some(order),
             updated: map.blocks,
             removed: Vec::new(),
+            pages: map.pages,
         };
     };
 
@@ -712,6 +728,7 @@ pub fn page_map_delta(rendered: &Rendered, cache: &mut InspectCache) -> PageMapD
         order,
         updated,
         removed,
+        pages: map.pages.clone(),
     };
     cache.last_map = Some(map);
     delta
@@ -900,7 +917,7 @@ fn page_map_inner(rendered: &Rendered, mut cache: Option<&mut InspectCache>) -> 
 
     blocks.sort_by(|a, b| (a.page, a.top).partial_cmp(&(b.page, b.top)).unwrap_or(std::cmp::Ordering::Equal));
     let (page_width, page_height) = pages.first().map(|p| (p.frame.width().to_pt(), p.frame.height().to_pt())).unwrap_or((595.0, 842.0));
-    PageMap { page_count: pages.len(), page_width, page_height, blocks }
+    PageMap { page_count: pages.len(), page_width, page_height, blocks, pages: page_hashes(rendered) }
 }
 
 #[cfg(test)]
@@ -1030,6 +1047,7 @@ mod map_tests {
                 page_width: delta.page_width,
                 page_height: delta.page_height,
                 blocks: delta.updated.clone(),
+                pages: delta.pages.clone(),
             };
         }
         let mut by_id: FxHashMap<String, BlockPos> =
@@ -1049,6 +1067,7 @@ mod map_tests {
             page_width: delta.page_width,
             page_height: delta.page_height,
             blocks: order.into_iter().filter_map(|id| by_id.remove(&id)).collect(),
+            pages: delta.pages.clone(),
         }
     }
 
@@ -1065,7 +1084,7 @@ mod map_tests {
         let first_delta = session.page_map_delta().unwrap();
         assert!(first_delta.reset);
         let mut current = apply_delta(
-            &PageMap { page_count: 0, page_width: 0.0, page_height: 0.0, blocks: vec![] },
+            &PageMap { page_count: 0, page_width: 0.0, page_height: 0.0, blocks: vec![], pages: vec![] },
             &first_delta,
         );
         let full = page_map(session.last().unwrap());
