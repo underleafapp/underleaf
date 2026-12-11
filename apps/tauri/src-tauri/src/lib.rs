@@ -548,7 +548,7 @@ fn check_for_updates(app: &AppHandle, interactive: bool) {
             Ok(UpdateResult::Unavailable(reason)) if interactive => {
                 app.dialog().message(reason).title("Updates").show(|_| {});
             }
-            Err(e) if interactive => error_dialog(&app, "Underleaf could not check for updates", &e),
+            Err(e) if interactive => error_dialog(&app, "Underleaf could not update", &e),
             _ => {}
         }
     });
