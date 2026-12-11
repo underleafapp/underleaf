@@ -6,6 +6,7 @@ pub mod color;
 pub mod drawing;
 pub mod expression;
 pub mod figures;
+mod gantt;
 pub mod plot;
 pub mod terminal;
 pub mod jsnum;

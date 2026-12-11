@@ -167,6 +167,11 @@ pub fn render_mermaid_svg(source: &str, theme: Option<&str>, publishing: &Value)
         return Err("Diagram source is empty".into());
     }
     let opts = mermaid_options(theme, publishing);
+    if let Some(gantt) = crate::gantt::prepare(text) {
+        let (font, ink) = (opts.theme.font_family.clone(), opts.theme.text_color.clone());
+        let svg = mermaid_rs_renderer::render_with_options(&gantt.source, opts).map_err(|e| e.to_string())?;
+        return Ok(crate::gantt::finish(&gantt, svg, &font, &ink));
+    }
     mermaid_rs_renderer::render_with_options(&plain_annotations(text), opts).map_err(|e| e.to_string())
 }
 
