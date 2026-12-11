@@ -30,6 +30,15 @@ pub enum Entry {
     Error(String),
     /// The Accept / Undo bar of a turn that changed the document.
     Changes(usize),
+    /// A command the agent asked to run; `answer` once the person chose.
+    Approval { id: String, command: String, cwd: String, answer: Option<bool> },
+}
+
+/// Whether the agent may run commands: ask before each one (the default), or run them without asking.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Commands {
+    Ask,
+    Turbo,
 }
 
 /// What the panel asks of the window that holds the document.
@@ -63,6 +72,9 @@ pub struct AgentPanel {
     resume: Option<String>,
     running: Option<Cancel>,
     turns: Vec<Turn>,
+    commands: Commands,
+    approvals: crate::approvals::Approvals,
+    requests: mpsc::UnboundedSender<crate::approvals::Request>,
     input: Entity<TextareaState>,
     /// The login shell's PATH, found once: apps opened from Finder get a bare one.
     env: Option<underleaf_agents::process::Environment>,
@@ -77,7 +89,30 @@ impl AgentPanel {
             }
         })
         .detach();
-        let panel = AgentPanel { file: None, agents: None, chosen: None, entries: Vec::new(), resume: None, running: None, turns: Vec::new(), input, env: None };
+        let (requests, mut incoming) = mpsc::unbounded::<crate::approvals::Request>();
+        cx.spawn(async move |this, cx| {
+            while let Some(request) = incoming.next().await {
+                let entry = Entry::Approval { id: request.id, command: request.command, cwd: request.cwd, answer: None };
+                if this.update(cx, |this, cx| { this.entries.push(entry); cx.notify(); }).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+        let panel = AgentPanel {
+            file: None,
+            agents: None,
+            chosen: None,
+            entries: Vec::new(),
+            resume: None,
+            running: None,
+            turns: Vec::new(),
+            commands: Commands::Ask,
+            approvals: Default::default(),
+            requests,
+            input,
+            env: None,
+        };
         panel.look_for_agents(cx);
         panel
     }
@@ -85,6 +120,9 @@ impl AgentPanel {
     /// The document the agent works on. A new document starts a new conversation.
     pub fn set_file(&mut self, file: Option<PathBuf>, cx: &mut Context<Self>) {
         if self.file != file {
+            if let Some(old) = &self.file {
+                self.approvals.refuse_session(&format!("file:{}", old.display()));
+            }
             self.file = file;
             self.entries.clear();
             self.turns.clear();
@@ -125,12 +163,20 @@ impl AgentPanel {
         self.running = Some(cancel.clone());
         let root = file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
         let env = self.env.clone().unwrap_or_else(environment);
+        let session = format!("file:{}", file.display());
+        let mut mcp = mcp_server(&root);
+        mcp.args.extend(["--commands".into(), if self.commands == Commands::Turbo { "turbo" } else { "ask" }.into(), "--session".into(), session]);
+        if self.commands == Commands::Ask {
+            if let Some(address) = self.approvals.address(self.requests.clone()) {
+                mcp.args.extend(["--approval".into(), address]);
+            }
+        }
         let request = RunRequest { agent, file, prompt, model: None, effort: None, resume: self.resume.clone(), selection: None };
         let (sender, mut events) = mpsc::unbounded::<AgentEvent>();
         // The run blocks while the agent's process works; it streams events back here.
         cx.background_executor()
             .spawn(async move {
-                let host = Arc::new(Host::new(mcp_server(&root)).with_environment(env, models::Env::from_process()));
+                let host = Arc::new(Host::new(mcp).with_environment(env, models::Env::from_process()));
                 host.run(request, &mut |event| {
                     let _ = sender.unbounded_send(event);
                 }, &cancel);
@@ -195,6 +241,18 @@ impl AgentPanel {
         cx.notify();
     }
 
+    fn answer(&mut self, id: &str, allow: bool, cx: &mut Context<Self>) {
+        self.approvals.answer(id, allow);
+        for entry in &mut self.entries {
+            if let Entry::Approval { id: i, answer, .. } = entry {
+                if i == id {
+                    *answer = Some(allow);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     fn accept(&mut self, turn: usize, cx: &mut Context<Self>) {
         if let Some(t) = self.turns.get_mut(turn) {
             t.review = Review::Accepted;
@@ -206,6 +264,9 @@ impl AgentPanel {
     fn stop(&mut self, cx: &mut Context<Self>) {
         if let Some(cancel) = &self.running {
             cancel.cancel();
+        }
+        if let Some(file) = &self.file {
+            self.approvals.refuse_session(&format!("file:{}", file.display()));
         }
         cx.notify();
     }
@@ -274,6 +335,30 @@ impl AgentPanel {
             }
             Entry::Error(text) => div().text_xs().text_color(rgb(0xb42318)).child(text.clone()).into_any_element(),
             Entry::Changes(turn) => self.review_bar(*turn, cx),
+            Entry::Approval { id, command, cwd, answer } => {
+                let card = div().flex().flex_col().gap_2().p_3().rounded_lg().border_1().border_color(rgba(0x0000_0014)).text_xs();
+                let card = card
+                    .child(div().text_color(rgb(0x5c5c5c)).child(match answer {
+                        None => "Run this command?",
+                        Some(true) => "Allowed",
+                        Some(false) => "Refused",
+                    }))
+                    .child(div().px_2().py_1().rounded_md().bg(rgba(0x0000_000a)).font_family(MONO).child(command.clone()))
+                    .child(div().text_color(rgb(0x8a8a8a)).truncate().child(format!("in {cwd}")));
+                if answer.is_some() {
+                    return card.into_any_element();
+                }
+                let (deny, allow) = (id.clone(), id.clone());
+                card.child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(pill(("deny", index), "Deny", false).on_click(cx.listener(move |this, _, _, cx| this.answer(&deny, false, cx))))
+                        .child(pill(("allow", index), "Allow", true).on_click(cx.listener(move |this, _, _, cx| this.answer(&allow, true, cx)))),
+                )
+                .into_any_element()
+            }
         }
     }
 
@@ -296,6 +381,33 @@ impl AgentPanel {
         }
     }
 }
+
+impl AgentPanel {
+    /// Ask first, or Turbo: how commands the agent wants to run are handled.
+    fn command_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let option = |mode: Commands, label: &'static str, cx: &mut Context<Self>| {
+            let active = self.commands == mode;
+            div()
+                .id(label)
+                .h(px(24.0))
+                .px_2()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .text_xs()
+                .when(active, |p| p.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
+                .when(!active, |p| p.text_color(rgb(0x5c5c5c)).hover(|s| s.bg(rgba(0x0000_000f))))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.commands = mode;
+                    cx.notify();
+                }))
+                .child(label)
+        };
+        div().flex().gap_1().child(option(Commands::Ask, "Ask first", cx)).child(option(Commands::Turbo, "Turbo", cx))
+    }
+}
+
+const MONO: &str = if cfg!(target_os = "macos") { "Menlo" } else if cfg!(windows) { "Consolas" } else { "DejaVu Sans Mono" };
 
 fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
     div()
@@ -354,7 +466,7 @@ impl Render for AgentPanel {
             .when(running, |panel| panel.child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Working…")))
             .child(Textarea::new(&self.input).h(px(84.0)))
             .child(
-                div().flex().justify_end().child(
+                div().flex().items_center().gap_1().child(self.command_toggle(cx)).child(div().flex_1()).child(
                     div()
                         .id("send")
                         .h(px(28.0))

@@ -5,6 +5,7 @@
 //! `underleaf-native path/to/document.underleaf`
 
 mod agent;
+mod approvals;
 mod caret;
 mod document;
 mod editing;
