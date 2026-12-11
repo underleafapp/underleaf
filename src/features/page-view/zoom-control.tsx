@@ -1,0 +1,77 @@
+import { useEffect, useRef } from 'react';
+
+import { Minus, Plus } from '@/components/ui/icons';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
+import { cn } from '@/lib/utils';
+import { stepZoom, usePageZoom } from './zoom-store';
+
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+
+/**
+ * Cmd/Ctrl with +, - and 0 zoom the page instead of the whole browser tab,
+ * as in other document editors. `shownZoom` is the scale on screen now.
+ */
+export function usePageZoomShortcuts(shownZoom: number) {
+  const setZoom = usePageZoom((state) => state.setZoom);
+  const shown = useRef(shownZoom);
+  shown.current = shownZoom;
+  // The desktop app's View menu (Zoom In, Zoom Out, Actual Size) calls these; see apps/tauri/src-tauri/src/menu.rs.
+  useEffect(() => {
+    const target = window as { underleafZoom?: { step(direction: 1 | -1): void; fit(): void } };
+    target.underleafZoom = { step: (direction) => setZoom(stepZoom(shown.current, direction)), fit: () => setZoom(null) };
+    return () => { delete target.underleafZoom; };
+  }, [setZoom]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key === '=' || event.key === '+') setZoom(stepZoom(shownZoom, 1));
+      else if (event.key === '-' || event.key === '_') setZoom(stepZoom(shownZoom, -1));
+      else if (event.key === '0') setZoom(null);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setZoom, shownZoom]);
+}
+
+/** Zoom out, the scale (click to fit the window again), zoom in. Sits at the desk's bottom right. */
+export function ZoomControl({ shownZoom, className }: { shownZoom: number; className?: string }) {
+  const zoom = usePageZoom((state) => state.zoom);
+  const setZoom = usePageZoom((state) => state.setZoom);
+  const percent = `${Math.round(shownZoom * 100)}%`;
+  const button = 'flex h-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+
+  return (
+    <div
+      role="group"
+      aria-label="Zoom"
+      className={cn('pointer-events-auto flex items-center gap-0.5 rounded-full bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="Zoom out" className={cn(button, 'w-7')} disabled={shownZoom <= stepZoom(shownZoom, -1)} onClick={() => setZoom(stepZoom(shownZoom, -1))}>
+            <Minus className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>Zoom out ({MOD}-)</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label={zoom === null ? `Zoom ${percent}, fitted to the window` : `Zoom ${percent}, fit to window`} className={cn(button, 'min-w-12 px-1 text-xs tabular-nums')} onClick={() => setZoom(null)}>
+            {percent}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{zoom === null ? 'Fitted to the window' : `Fit to window (${MOD}0)`}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="Zoom in" className={cn(button, 'w-7')} disabled={shownZoom >= stepZoom(shownZoom, 1)} onClick={() => setZoom(stepZoom(shownZoom, 1))}>
+            <Plus className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>Zoom in ({MOD}+)</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}

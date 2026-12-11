@@ -1,0 +1,8 @@
+{
+  "id": "project-proposal",
+  "name": "Project Proposal",
+  "description": "Problem, goals, plan and timeline, with numbered sections.",
+  "category": "Work",
+  "author": "Underleaf",
+  "publishing": { "theme": "report", "headingNumbering": "1" }
+}

@@ -1,0 +1,131 @@
+//! What the editor needs from disk: open a file, save its state without clobbering an outside change,
+//! and notice when the file changed under it. Replaces the live room (`packages/live-room`) and its
+//! file bridge: the file stays the stored copy, edits are saved through here, and outside writes
+//! (agents, git, other editors) are merged into what the editor shows.
+
+pub mod versions;
+pub mod library;
+pub mod merge;
+pub mod telemetry;
+
+use serde_json::{json, Value};
+use time::OffsetDateTime;
+use underleaf_document::{DocumentState, UnderleafDocument};
+use underleaf_document::validate::validate_state;
+use underleaf_service::contracts::AgentError;
+use underleaf_service::repository::{LocalRepository, Snapshot};
+use underleaf_store::history::{iso, record_version, Author, AuthorKind, Previous, RecordInput};
+use underleaf_store::io::{file_digest, publish_under_lock, read_bounded, FileLock, WriteOptions};
+
+pub struct Opened {
+    pub document: Value,
+    pub file_digest: String,
+}
+
+pub struct Saved {
+    pub file_digest: String,
+    /// The merged document, when the file had changed meanwhile and the editor must take it.
+    pub merged: Option<Value>,
+    pub kept_editor_blocks: Vec<String>,
+    /// False when the state already matched the file, so nothing was written.
+    pub written: bool,
+}
+
+pub struct Editor {
+    repository: LocalRepository,
+}
+
+fn document_value(document: &UnderleafDocument) -> Value {
+    let mut value = serde_json::to_value(document).unwrap_or(Value::Null);
+    // Drawings an older engine saved as shapes only are rebuilt, so the page draws them.
+    underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
+    value
+}
+
+impl Editor {
+    pub fn new(root: impl Into<std::path::PathBuf>) -> Editor {
+        Editor { repository: LocalRepository::new(root) }
+    }
+
+    pub fn repository(&self) -> &LocalRepository {
+        &self.repository
+    }
+
+    fn snapshot(&self, path: &str) -> Result<Snapshot, AgentError> {
+        self.repository.read(path)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", "The local document does not exist."))
+    }
+
+    pub fn open(&self, path: &str) -> Result<Opened, AgentError> {
+        let snapshot = self.snapshot(path)?;
+        Ok(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })
+    }
+
+    /// The file when it is no longer what the editor last saw or opened (`known_digest`), else nothing.
+    pub fn changed_since(&self, path: &str, known_digest: &str) -> Result<Option<Opened>, AgentError> {
+        let file = self.repository.resolve(path, false)?;
+        let Ok(bytes) = read_bounded(&file, 256 * 1024 * 1024) else { return Ok(None) };
+        if file_digest(&bytes) == known_digest {
+            return Ok(None);
+        }
+        // A file mid-write or not valid JSON is not sent to the editor.
+        match self.repository.read(path) {
+            Ok(Some(snapshot)) => Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })),
+            _ => Ok(None),
+        }
+    }
+
+    /// Saves the editor's state. `base_digest` is the file digest the editor last synced; when the file
+    /// has moved on, the editor's changes are merged into it by block instead of replacing it.
+    pub fn save(&self, path: &str, state: &Value, base_digest: &str) -> Result<Saved, AgentError> {
+        let mine: DocumentState = serde_json::from_value(state.clone()).map_err(|e| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {e}")))?;
+        validate_state(&mine).map_err(|m| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {m}")))?;
+        let file = self.repository.resolve(path, false)?;
+        let _lock = FileLock::acquire(&file).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
+        let current = self.snapshot(path)?;
+        let (target, merged, kept) = if current.file_digest == base_digest {
+            (mine, false, vec![])
+        } else {
+            match self.repository.read_revision(path, base_digest) {
+                Some(base) => {
+                    let outcome = merge::merge(&base.state(), &current.document.state(), &mine);
+                    (outcome.state, true, outcome.kept_editor_blocks)
+                }
+                // The version the editor started from is gone: the editor's state wins.
+                None => (mine, true, vec![]),
+            }
+        };
+        if target == current.document.state() {
+            return Ok(Saved { file_digest: current.file_digest, merged: merged.then(|| document_value(&current.document)), kept_editor_blocks: kept, written: false });
+        }
+        let mut document = current.document.clone();
+        document.content = target.content;
+        document.title = target.title;
+        document.publishing = target.publishing;
+        document.variables = target.variables;
+        document.updated_at = iso(OffsetDateTime::now_utc());
+        let bytes = document.to_file_bytes();
+        let before = read_bounded(&file, 256 * 1024 * 1024).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
+        publish_under_lock(&file, &bytes, &WriteOptions { overwrite: false, expected_digest: Some(current.file_digest.clone()) })
+            .map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("The file could not be written: {e}")))?;
+        // Editor saves fold into one version per editing session.
+        let _ = record_version(
+            &file,
+            &RecordInput {
+                bytes: &bytes,
+                author: Author { kind: AuthorKind::Person, name: Some("Editor".into()) },
+                summary: "Edited in the editor".into(),
+                operation_id: None,
+                label: None,
+                previous: Some(Previous { bytes: &before, file_digest: file_digest(&before) }),
+                coalesce: true,
+                now: None,
+            },
+        );
+        let digest = file_digest(&bytes);
+        Ok(Saved { file_digest: digest, merged: merged.then(|| document_value(&document)), kept_editor_blocks: kept, written: true })
+    }
+
+    pub fn result_json(saved: &Saved) -> Value {
+        json!({ "fileDigest": saved.file_digest, "merged": saved.merged, "keptEditorBlocks": saved.kept_editor_blocks, "written": saved.written })
+    }
+}

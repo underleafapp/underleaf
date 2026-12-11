@@ -1,0 +1,15 @@
+{
+  "operationId": "5a5ec853-fd53-46ad-89ef-67550f79e948",
+  "requestHash": "708c23d10d89f358c694ab35a223325a059b785d6df250983eb864c207f1a94a",
+  "beforeDigest": null,
+  "afterDigest": "9eb6f0747ecd48b2af19768b26f492bae98d8b80ef51362a20bbfdf72c9ece63",
+  "receipt": {
+    "requestHash": "708c23d10d89f358c694ab35a223325a059b785d6df250983eb864c207f1a94a",
+    "target": {
+      "kind": "local",
+      "path": "/home/ubuntu/dev/underleaf/crates/underleaf-typst/samples/paper.underleaf"
+    },
+    "revision": "sha256:a4a5680cc45f1afbcb92bb80979bc55207eeaf1aef3dd2a4b91ca8ac953e6716"
+  },
+  "committed": true
+}

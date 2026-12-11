@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typst page view demo</title>
+<style>
+  @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4/regular.ttf); font-weight: 400; font-style: normal; }
+  @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4/bold.ttf); font-weight: 700; font-style: normal; }
+  @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4/italic.ttf); font-weight: 400; font-style: italic; }
+  @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4/bold-italic.ttf); font-weight: 700; font-style: italic; }
+
+  :root { color-scheme: light; }
+  body { margin: 0; background: #e9e7e2; font: 13px/1.4 system-ui, sans-serif; color: #222; }
+
+  #hud { position: fixed; top: 12px; right: 12px; z-index: 10; width: 290px; padding: 12px 14px;
+    background: #fff; border-radius: 10px; box-shadow: 0 4px 20px rgb(0 0 0 / .12); }
+  #hud h1 { font-size: 14px; margin: 0 0 6px; }
+  #hud p { margin: 0 0 8px; color: #555; }
+  #hud .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  #hud .row b { font-variant-numeric: tabular-nums; }
+  #hud label { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; }
+  #hud button { margin-top: 10px; width: 100%; padding: 7px; border: 0; border-radius: 999px; background: #1f4f99; color: #fff; font: inherit; cursor: pointer; }
+  #hud button:disabled { opacity: .5; cursor: default; }
+  #status { margin-top: 8px; color: #8a3b00; min-height: 1em; }
+
+  #desk { position: relative; margin: 24pt auto 48pt; width: 595.276pt; }
+  .sheet { position: absolute; left: 0; width: 595.276pt; height: 841.89pt; background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 8px 24px rgb(0 0 0 / .06); }
+  .sheet .num { position: absolute; bottom: 28pt; width: 100%; text-align: center; color: #999; font: 9pt system-ui; }
+
+  #flow { position: absolute; top: 0; left: 70.866pt; width: 453.544pt; outline: none; }
+  .blk { position: absolute; left: 0; width: 100%; margin: 0; box-sizing: border-box;
+    white-space: pre; font-family: "Source Serif 4"; font-size: 11pt; font-weight: 400;
+    font-optical-sizing: none; font-variation-settings: "opsz" 11; font-kerning: normal;
+    line-height: var(--lh-p, 15pt); }
+  .blk.li { padding-left: 1.5em; line-height: var(--lh-li, var(--lh-p, 15pt)); }
+  /* Typst right-aligns the marker in its box (box(width: 1em)). */
+  .blk.li::before { content: "•"; position: absolute; left: 0; width: 1em; text-align: right; }
+  .blk.h1 { font-size: 18pt; font-weight: 700; font-variation-settings: "opsz" 18; line-height: var(--lh-h1, 24pt); }
+  .blk.h2 { font-size: 14pt; font-weight: 700; font-variation-settings: "opsz" 14; line-height: var(--lh-h2, 19pt); }
+  /* Typst's line breaks: a forced break before every line but the first. */
+  .blk .br::before { content: "\A"; }
+  .blk .hy::after { content: "-"; }
+  /* While Typst works on an edited block, it wraps on its own. */
+  .blk.interim { white-space: pre-wrap; }
+  .blk.interim .br::before, .blk.interim .hy::after { content: none; }
+  .blk.interim .ln { word-spacing: normal !important; }
+
+  #overlay { position: absolute; inset: 0; pointer-events: none; }
+  #overlay div { position: absolute; height: 0; border-top: 1px solid rgb(220 40 40 / .55); }
+  #overlay .edge { width: 0; height: 8pt; border-top: 0; border-left: 1px solid rgb(220 40 40 / .8); }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: #555; }
+</style>
+</head>
+<body>
+<div id="loading">Loading Typst…</div>
+<aside id="hud" hidden>
+  <h1>Typst page view</h1>
+  <p>Every line and page break on this page comes from Typst, running as WASM in a Web Worker. Type anywhere.</p>
+  <div class="row"><span>Pages</span><b id="s-pages">–</b></div>
+  <div class="row"><span>Typst layout (median)</span><b id="s-layout">–</b></div>
+  <div class="row"><span>Reading lines (median)</span><b id="s-read">–</b></div>
+  <div class="row"><span>Keystroke → page updated</span><b id="s-total">–</b></div>
+  <div class="row"><span>WASM start-up</span><b id="s-init">–</b></div>
+  <label><input type="checkbox" id="justify"> Justify (Knuth–Plass, hyphenation)</label>
+  <label><input type="checkbox" id="lines"> Show Typst's lines in red</label>
+  <button id="pdf">Download Typst's PDF</button>
+  <div id="status"></div>
+</aside>
+<main id="desk">
+  <div id="sheets"></div>
+  <div id="flow" contenteditable="true" spellcheck="true"></div>
+  <div id="overlay"></div>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

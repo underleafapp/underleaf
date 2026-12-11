@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["apps/tauri/src-tauri", "crates/underleaf-check", "crates/underleaf-document", "crates/underleaf-markdown", "crates/underleaf-mcp",
+    "crates/underleaf-editor", "crates/underleaf-agents", "crates/underleaf-render", "crates/underleaf-service", "crates/underleaf-store", "crates/underleaf-typst"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Small debug builds: the dev machines are short on disk.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

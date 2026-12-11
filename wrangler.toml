@@ -1,0 +1,5 @@
+# The public website (landing page, blog, help) as a static Cloudflare Pages site.
+# Underleaf itself runs on people's computers; there is no hosted API.
+name = "talex"
+compatibility_date = "2025-04-01"
+pages_build_output_dir = "dist"
