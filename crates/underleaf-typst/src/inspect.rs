@@ -166,6 +166,8 @@ pub struct LinePos {
     pub bottom: f64,
     /// Typst hyphenated the word at the end of this line.
     pub hyphen: bool,
+    /// Left edge of the line's first glyph, in points from the page's left edge.
+    pub left: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -241,6 +243,7 @@ fn value_offset(value: &str, byte: usize) -> usize {
 struct LineFrag {
     page: usize,
     x: f64,
+    left: f64,
     baseline: f64,
     top: f64,
     bottom: f64,
@@ -252,6 +255,7 @@ struct LineFrag {
 struct CachedFrag {
     block_id: Arc<str>,
     x: Abs,
+    left: Abs,
     baseline: Abs,
     top: Abs,
     bottom: Abs,
@@ -277,6 +281,7 @@ struct LitRun {
 struct BlockRun {
     block_idx: usize,
     max_x: f64,
+    min_x: f64,
     max_glyph_idx: usize,
     max_lit_idx: usize,
     max_byte: usize,
@@ -428,6 +433,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
             self.frags.push(CachedFrag {
                 block_id: Arc::clone(&f.block_id),
                 x: f.x + tx,
+                left: f.left + tx,
                 baseline: f.baseline + ty,
                 top: f.top + ty,
                 bottom: f.bottom + ty,
@@ -513,6 +519,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                 let point_x = at(Point::with_x(x)).x;
                                 let point_x_pt = point_x.to_pt();
                                 if let Some(br) = self.block_runs.iter_mut().find(|r| r.block_idx == block_idx) {
+                                    br.min_x = br.min_x.min(point_x_pt);
                                     if point_x_pt >= br.max_x {
                                         br.max_x = point_x_pt;
                                         br.max_glyph_idx = gi;
@@ -523,6 +530,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                     self.block_runs.push(BlockRun {
                                         block_idx,
                                         max_x: point_x_pt,
+                                        min_x: point_x_pt,
                                         max_glyph_idx: gi,
                                         max_lit_idx: lit_idx,
                                         max_byte: byte,
@@ -553,6 +561,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                             self.frags.push(CachedFrag {
                                 block_id: Arc::clone(&self.index.block_arcs[br.block_idx]),
                                 x: Abs::pt(br.max_x),
+                                left: Abs::pt(br.min_x),
                                 baseline,
                                 top,
                                 bottom,
@@ -576,6 +585,7 @@ impl<'r, 'c> FrameWalker<'r, 'c> {
                                 self.frags.push(CachedFrag {
                                     block_id: Arc::clone(&self.index.block_arcs[block_idx]),
                                     x: point.x,
+                                    left: point.x,
                                     baseline,
                                     top: baseline - ascent,
                                     bottom: baseline - descent,
@@ -620,6 +630,7 @@ fn cached_to_page_out(cached: &CachedFrameWalk, index: &SpanIndex<'_>, page_num:
                 LineFrag {
                     page: page_num,
                     x: f.x.to_pt(),
+                    left: f.left.to_pt(),
                     baseline: f.baseline.to_pt(),
                     top: f.top.to_pt(),
                     bottom: f.bottom.to_pt(),
@@ -638,6 +649,7 @@ fn hash_frags(frags: &[LineFrag]) -> u64 {
     for f in frags {
         f.page.hash(&mut h);
         f.x.to_bits().hash(&mut h);
+        f.left.to_bits().hash(&mut h);
         f.baseline.to_bits().hash(&mut h);
         f.top.to_bits().hash(&mut h);
         f.bottom.to_bits().hash(&mut h);
@@ -656,6 +668,7 @@ fn lines_of(mut frags: Vec<LineFrag>) -> Vec<LinePos> {
                 line.start = line.start.min(g.offset);
                 line.top = line.top.min(g.top);
                 line.bottom = line.bottom.max(g.bottom);
+                line.left = line.left.min(g.left);
                 if g.x >= *right {
                     *right = g.x;
                     line.hyphen = g.added_hyphen;
@@ -663,7 +676,7 @@ fn lines_of(mut frags: Vec<LineFrag>) -> Vec<LinePos> {
             }
             _ => {
                 let right = g.x;
-                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen }, right));
+                lines.push((LinePos { start: g.offset, page: g.page, top: g.top, baseline: g.baseline, bottom: g.bottom, hyphen: g.added_hyphen, left: g.left }, right));
             }
         }
     }

@@ -1417,7 +1417,8 @@ impl<'a> Converter<'a> {
         self.files.push(("/references.bib".into(), Bytes::new(bibtex(entries).into_bytes())));
         let style = str_of(node, "style").unwrap_or("ieee");
         let title = str_of(node, "title").unwrap_or("References");
-        write!(self.out, "#bibliography(\"/references.bib\", style: {}, title: {}, full: true)\n\n", lit(style), lit(title)).ok();
+        // Labelled like every block, so the editor knows where it was placed.
+        write!(self.out, "#bibliography(\"/references.bib\", style: {}, title: {}, full: true){}\n\n", lit(style), lit(title), self.label(node)).ok();
     }
 
     // ---- document --------------------------------------------------------

@@ -11,6 +11,8 @@ export interface EngineLine {
   bottom: number
   /** Typst hyphenated the word at the end of this line. */
   hyphen: boolean
+  /** Left edge of the line's first glyph, in points from the page's left edge. */
+  left?: number
 }
 
 export interface EngineBlock {

@@ -71,7 +71,7 @@ html body .ul-sheet.ul-sheet.ul-sheet[data-typst-painted][data-typst-debug] [dat
 /** Whether the editing layer's own text is shown in red over Typst's pages (localStorage "underleaf-typst-debug"). */
 export function typstPaintDebug(): boolean {
   try {
-    return true || globalThis.localStorage?.getItem("underleaf-typst-debug") === "1"
+    return globalThis.localStorage?.getItem("underleaf-typst-debug") === "1"
   } catch {
     return false
   }
