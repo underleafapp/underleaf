@@ -1,0 +1,70 @@
+name: Native app (GPUI)
+
+# Builds the GPUI app (apps/native) on macOS, Linux and Windows, checks that it
+# lays out and draws a sample document's first page, and uploads the binaries.
+# It is its own Cargo workspace, so it never slows the Tauri app's builds.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/native/**'
+      - 'crates/underleaf-typst/**'
+      - '.github/workflows/native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/native/**'
+      - 'crates/underleaf-typst/**'
+      - '.github/workflows/native.yml'
+
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            name: macos-arm64
+          - runner: ubuntu-24.04
+            name: linux-x64
+          - runner: windows-2025
+            name: windows-x64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: apps/native
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/native
+          key: ${{ matrix.name }}
+      - name: GPUI's system libraries (Linux)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libx11-xcb-dev libxcb1-dev
+      - name: Build
+        run: cargo build --release --locked
+      - name: Lay out and draw a sample page
+        shell: bash
+        run: |
+          bin=target/release/underleaf-native
+          if [ "$RUNNER_OS" = Windows ]; then bin=$bin.exe; fi
+          $bin --snapshot ../../crates/underleaf-typst/samples/paper.underleaf page-1.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: underleaf-native-${{ matrix.name }}
+          path: |
+            apps/native/target/release/underleaf-native
+            apps/native/target/release/underleaf-native.exe
+            apps/native/page-1.png
+          if-no-files-found: error
+          retention-days: 14

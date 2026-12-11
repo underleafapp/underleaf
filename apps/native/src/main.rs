@@ -1,0 +1,69 @@
+//! Underleaf drawn natively with GPUI. Phase 1 of the GPUI plan: open a
+//! document, lay it out with the same Typst engine that writes the PDF, and
+//! show its pages on a desk with scrolling and zoom. Editing comes in phase 2.
+//!
+//! `underleaf-native path/to/document.underleaf`
+
+mod document;
+mod pages;
+mod viewer;
+
+use std::path::PathBuf;
+
+use gpui::{App, KeyBinding};
+
+fn snapshot(input: &std::path::Path, output: &std::path::Path) -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
+    let document = document::Document::open(input)?;
+    let page = document.pages.first().ok_or_else(|| anyhow::anyhow!("the document has no pages"))?;
+    let image = pages::rasterize(page, pages::Density::new(2.0 * 96.0 / 72.0));
+    let size = image.size(0);
+    let mut rgba = image.as_bytes(0).ok_or_else(|| anyhow::anyhow!("no image"))?.to_vec();
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let buffer = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, rgba).ok_or_else(|| anyhow::anyhow!("bad size"))?;
+    buffer.save(output)?;
+    println!("{} pages, laid out in {:.0} ms, first page {}x{} in {:.0} ms total", document.pages.len(), document.layout_ms, size.width.0, size.height.0, started.elapsed().as_secs_f64() * 1e3);
+    Ok(())
+}
+
+fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // `--snapshot <document> <out.png>`: lay out and rasterize the first page the
+    // way the window does, without opening one (CI and headless checks).
+    if args.first().is_some_and(|a| a == "--snapshot") {
+        let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
+            eprintln!("usage: underleaf-native --snapshot <document> <out.png>");
+            std::process::exit(2);
+        };
+        match snapshot(input.as_ref(), output.as_ref()) {
+            Ok(()) => return,
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                std::process::exit(1);
+            }
+        }
+    }
+    let path = args.first().map(PathBuf::from);
+    gpui_platform::application().run(move |cx: &mut App| {
+        cx.bind_keys([
+            KeyBinding::new("cmd-=", viewer::ZoomIn, None),
+            KeyBinding::new("cmd-+", viewer::ZoomIn, None),
+            KeyBinding::new("cmd--", viewer::ZoomOut, None),
+            KeyBinding::new("cmd-0", viewer::ZoomReset, None),
+            KeyBinding::new("ctrl-=", viewer::ZoomIn, None),
+            KeyBinding::new("ctrl-+", viewer::ZoomIn, None),
+            KeyBinding::new("ctrl--", viewer::ZoomOut, None),
+            KeyBinding::new("ctrl-0", viewer::ZoomReset, None),
+            KeyBinding::new("cmd-\\", viewer::ToggleSidebar, None),
+            KeyBinding::new("ctrl-\\", viewer::ToggleSidebar, None),
+            KeyBinding::new("cmd-q", viewer::Quit, None),
+            KeyBinding::new("ctrl-q", viewer::Quit, None),
+        ]);
+        cx.on_action(|_: &viewer::Quit, cx| cx.quit());
+        viewer::open(cx, path.clone());
+        cx.activate(true);
+    });
+}
