@@ -94,7 +94,7 @@ function BlogPostPage() {
         <div className="flex w-full max-w-6xl px-4 md:px-6 gap-8 md:gap-12 lg:gap-16">
           <aside className="hidden md:block shrink-0 w-48 pt-12">
             <div className="space-y-4">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+              <p className="text-xs font-medium text-muted-foreground">
                 On this page
               </p>
               <LineNav
@@ -221,7 +221,7 @@ function BlogPostPage() {
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
               className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
             >
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+              <p className="text-xs font-medium text-muted-foreground mb-3">
                 On this page
               </p>
               <nav className="space-y-1">

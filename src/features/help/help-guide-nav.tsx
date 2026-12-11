@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 export function HelpGuideNav({ activeSlug }: { activeSlug?: string }) {
   return (
     <div className="mb-10 space-y-3">
-      <Link to="/help" className="text-xs font-medium uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors">
+      <Link to="/help" className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">
         Guides
       </Link>
       <nav className="flex flex-col gap-1.5">

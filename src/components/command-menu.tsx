@@ -248,7 +248,7 @@ function CommandMenu({
         {globalGroups.map(renderGroup)}
         {extraCommandGroups.map(renderGroup)}
       </CommandList>
-      <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-4 py-2 text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-4 py-2 text-2xs font-medium text-muted-foreground">
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">↑↓</kbd> Navigate</span>
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">↵</kbd> Run</span>
         <span className="flex items-center gap-1.5"><kbd className="rounded border border-border bg-background px-1">esc</kbd> Close</span>

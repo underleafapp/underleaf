@@ -1,5 +1,5 @@
 //! Underleaf's layout engine: a document converted to Typst, laid out, and
-//! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
+//! printed to PDF, all in-process.
 
 mod callout_icons;
 pub mod compress;

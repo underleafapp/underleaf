@@ -56,7 +56,7 @@ function HelpPage() {
 
         {hasQuery && (
           <section className="mb-12">
-            <h2 className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <h2 className="mb-4 text-xs font-medium text-muted-foreground">
               {results.length > 0 ? `${results.length} match${results.length === 1 ? "" : "es"} in the guides` : `Nothing matches “${query.trim()}”`}
             </h2>
             <div className="divide-y divide-border/50 border-y border-border/50">
@@ -79,7 +79,7 @@ function HelpPage() {
 
         {matchingGuides.length > 0 && (
           <section>
-            {hasQuery && <h2 className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">Guides</h2>}
+            {hasQuery && <h2 className="mb-4 text-xs font-medium text-muted-foreground">Guides</h2>}
             <div className="divide-y divide-border/50 border-y border-border/50">
               {matchingGuides.map((guide) => (
                 <Link

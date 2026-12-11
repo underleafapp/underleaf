@@ -22,6 +22,8 @@ nodes.push(chart("c-scatter-pts", { chartType: "scatter", datasets: [{ label: "P
 nodes.push(chart("c-flat", { chartType: "line", datasets: [{ label: "F", data: [5, 5, 5, 5, 5, 5] }] }))
 nodes.push(chart("c-big", { chartType: "bar", datasets: [{ label: "F", data: [2.5e9, 1.2e6, 25000, 1234, 0.125, -3e7] }], showValues: true }))
 const publishings: unknown[] = [{}, { theme: "report" }, { theme: "humanities", style: { surface: "slate", accent: "#ff8800" } }, { theme: "editorial", style: { bodyFont: "inter", corners: "square" } }]
-const cases = publishings.map((publishing) => ({ publishing, content: nodes, figures: chartFigures(nodes, publishing as never) }))
-writeFileSync(new URL("charts.json", import.meta.url), JSON.stringify({ cases }))
-console.log("recorded", Object.keys(cases[0]!.figures).length)
+export const cases = publishings.map((publishing) => ({ publishing, content: nodes, figures: chartFigures(nodes, publishing as never) }))
+if (import.meta.main) {
+  writeFileSync(new URL("charts.json", import.meta.url), JSON.stringify({ cases }))
+  console.log("recorded", Object.keys(cases[0]!.figures).length)
+}

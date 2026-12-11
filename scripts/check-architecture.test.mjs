@@ -78,6 +78,25 @@ describe("source glue policies", () => {
 
 })
 
+describe("design and UI policies", () => {
+  it("forbids all-caps transforms in UI source", () => {
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", '<p className="text-xs uppercase">a</p>').map((v) => v.rule), ["ui-all-caps"])
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", 'const s = { textTransform: "none" }; const t = "text-transform: uppercase"').map((v) => v.rule), ["ui-all-caps"])
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", '<p className="normal-case">uppercase-ish id</p>'), [])
+  })
+
+  it("allows only Phosphor icons", () => {
+    for (const pkg of ["lucide-react", "react-icons/fa", "@heroicons/react/24/solid", "@radix-ui/react-icons", "@tabler/icons-react"]) {
+      assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", `import { A } from "${pkg}"`).map((v) => v.rule), ["legacy-lucide-import"], pkg)
+    }
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", 'import { A } from "@phosphor-icons/react"'), [])
+  })
+
+  it("counts hand-written shadows in app UI", () => {
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", '<div className="shadow-[0_1px_2px_black] shadow-sm" />').map((v) => v.rule), ["design-handwritten-shadow"])
+  })
+})
+
 describe("source glue ratchets", () => {
   const cleanReport = (sourcePolicyViolations) => ({
     moduleSizes: {},

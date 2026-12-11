@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - One file: `bunx vitest run path/to/file.test.ts`. Filter by name with `-t "name"`.
 - One tier only: `bunx vitest run --config vitest.tiers.config.ts --project <unit|unit-packages|contract|adversarial|pipeline|integration|integration-node> path/to/file.test.ts`.
-- A new test file must match a tier in `TEST_TIERS.md` by its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`, ...), or `scripts/check-test-tiers.mjs` rejects it. New pipeline tests also go in `vitest.pipeline.config.ts`.
+- A test file's tier comes from its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`; anything else under `src/` or `packages/` is unit). Pipeline files are listed once, in `PIPELINE_FILES` in `scripts/test-tier-manifest.mjs`.
 - Keep Vitest at two workers or fewer (the dev machine has 8 GB). The tier config reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits the tiers with `--shard`, packing files by the run times in `scripts/test-durations.json` (`scripts/vitest-shard-sequencer.mjs`). After adding slow tests, refresh it with `bun scripts/update-test-durations.mjs`; a file it doesn't list counts as a median one.
 
 ## Workspace packages (`packages/*`)
@@ -23,7 +23,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 ## The engine (`crates/*`, Rust)
 
-Everything that is not the page is Rust, in the root Cargo workspace (`cargo test --workspace`). Each crate was checked against fixtures recorded from the former TypeScript engine (`tests/gen-*.ts` write JSON, the Rust tests replay it byte for byte; the generators import the deleted `packages/{runtime-node,application-core,...}`, so regenerate from a checkout before that removal). The plan and status: `docs/rust-rewrite-plan.md`.
+Everything that is not the page is Rust, in the root Cargo workspace (`cargo test --workspace`). Each crate was checked against fixtures recorded from the former TypeScript engine (`tests/gen-*.ts` write JSON, the Rust tests replay it byte for byte; the generators import the deleted `packages/{runtime-node,application-core,...}`, so regenerate from a checkout before that removal).
 
 | Crate | What it holds |
 |---|---|
@@ -46,7 +46,7 @@ The desktop app is the product. `bun scripts/build-desktop-app.ts` (`bun run bui
 
 ## Tauri app (`apps/tauri`)
 
-See `apps/tauri/README.md`. The page reaches the engine through `window.__UNDERLEAF_APP__` (`src/lib/desktop-app.ts`); the editor lays pages out with the in-process Typst engine.
+The page reaches the engine through `window.__UNDERLEAF_APP__` (`src/lib/desktop-app.ts`); the editor lays pages out with the in-process Typst engine.
 
 ## Typst engine (`crates/underleaf-typst`)
 
@@ -54,4 +54,4 @@ Converts a V2 document (Plate value plus publishing settings) to Typst source an
 
 ## Running the app from source
 
-`bun run build`, then `cargo build -p underleaf-app --features custom-protocol` with `TAURI_CONFIG='{"build":{"frontendDist":"<repo>/dist"}}'` (see `apps/tauri/README.md`). `bun run dev` serves only the public website. Drive the headless engine without the app: `cargo run -p underleaf-mcp --bin underleaf -- check paper.uleaf`.
+`bun run build`, then `cargo build -p underleaf-app --features custom-protocol` with `TAURI_CONFIG='{"build":{"frontendDist":"<repo>/dist"}}'`. `bun run dev` serves only the public website. Drive the headless engine without the app: `cargo run -p underleaf-mcp --bin underleaf -- check paper.uleaf`.

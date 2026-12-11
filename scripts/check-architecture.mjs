@@ -38,7 +38,7 @@ function isNonProductionSource(file) {
 // The ratchet policies also record a per-file count. That keeps the baseline
 // readable and makes harmless line movement safe while still failing any
 // increase in legacy glue until the file is migrated.
-// Design-system guard (docs/design-system.md): app UI takes colors and type
+// Design-system guard: app UI takes colors and type
 // sizes from the tokens in src/index.css. Marketing pages, vendored kits and
 // the miniature page thumbnails are drawn deliberately off the scale.
 const DESIGN_EXEMPT = /^src\/(?:vendor|components\/landing|components\/kibo-ui|features\/legal)\/|^src\/routes\/(?:index|terms|privacy|blog[\w.$-]*)\.tsx$|^src\/components\/(?:page-preview|pricing-section|testimonial|fluid-gradient-text|dot-grid-spotlight|legal-page-layout)\.tsx$|^src\/components\/ui\/cta-section\.tsx$/
@@ -65,9 +65,23 @@ const SOURCE_POLICY_RULES = [
     files: (file) => file.startsWith("src/"),
   },
   {
+    // Phosphor is the only icon set (IconContext in main.tsx).
     name: "legacy-lucide-import",
-    pattern: /from\s+["']lucide-react["']/g,
-    files: (file) => file.startsWith("src/"),
+    pattern: /from\s+["'](?:lucide-react|react-icons(?:\/[\w-]+)?|@heroicons\/[\w/-]+|@radix-ui\/react-icons|@tabler\/icons-react)["']/g,
+    files: (file) => file.startsWith("src/") || file.startsWith("packages/"),
+  },
+  {
+    // Never all-caps text in the UI: no CSS uppercase transform on app or site UI.
+    name: "ui-all-caps",
+    pattern: /(?<![\w-])uppercase(?![\w-])|text-transform\s*:\s*["']?uppercase/g,
+    files: (file) => file.startsWith("src/") && /\.(?:tsx|ts)$/.test(file) && !file.startsWith("src/vendor/"),
+  },
+  {
+    // Shadows come from the elevation scale in src/index.css (shadow-sm…shadow-page), not hand-written values.
+    name: "design-handwritten-shadow",
+    pattern: /\bshadow-\[/g,
+    ratchet: "count",
+    files: isDesignGuarded,
   },
   {
     name: "browser-raw-fetch",
