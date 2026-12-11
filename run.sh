@@ -5,7 +5,7 @@
 # leaves results/<run>/{transcript.jsonl,diff.patch,stderr.log,meta.json}.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WORK="${EVAL_WORK:-$HOME/underleaf-eval}"
+WORK="${EVAL_WORK:-/tmp/underleaf-eval}"
 REPO="${EVAL_REPO:-https://github.com/underleafapp/underleaf.git}"
 MODEL="${EVAL_MODEL:-gemini-3.5-flash}"
 PAR="${1:-3}"
@@ -23,6 +23,7 @@ one() {
   code=$?
   ( cd "$dir" && git add -A && git diff --cached --binary > "$out/diff.patch" )
   printf '{"run":"%s","task":"%s","exit":%d,"seconds":%d,"model":"%s"}\n' "$run" "$task" "$code" "$(( $(date +%s) - start ))" "$MODEL" > "$out/meta.json"
+  rm -rf "$dir"
   echo "done $run exit=$code"
 }
 export -f one; export WORK REPO MODEL HERE
