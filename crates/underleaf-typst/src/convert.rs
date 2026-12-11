@@ -114,15 +114,16 @@ pub struct Converted {
     pub text: Vec<TextSpan>,
 }
 
-/// One text literal in the source that came from a top-level text block: how
-/// the editor maps Typst's glyphs back to its own text offsets.
+/// One text literal in the source that came from a text element (a top-level
+/// block, or a paragraph inside a table, callout or column): how the editor maps
+/// Typst's glyphs back to its own text offsets.
 #[derive(Debug, Clone)]
 pub struct TextSpan {
     /// Virtual file containing the literal (`/main.typ` in flat mode, `/c/<id>.typ` in chunked mode).
     pub file_id: FileId,
     /// Byte range of the literal in that file's source, quotes included.
     pub range: std::ops::Range<usize>,
-    /// The top-level block it belongs to.
+    /// The innermost text element it belongs to.
     pub block: String,
     /// Offset of its first character in the block's text, in UTF-16 units (Slate's offsets).
     pub offset: usize,
@@ -746,8 +747,30 @@ impl<'a> Converter<'a> {
 
     /// Inline content of a block: its children, or for a block that holds
     /// blocks, those blocks' text joined.
+    /// Starts mapping glyphs to `node`'s own text (see `TextSpan`) if it is a text element with an id
+    /// that is not already being mapped; returns what to restore afterwards.
+    fn track_text(&mut self, node: &Value) -> Option<Option<(String, usize)>> {
+        let id = str_of(node, "id")?;
+        if !matches!(node_type(node), "p" | "lic" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "td" | "th" | "table_cell" | "table_header_cell") {
+            return None;
+        }
+        if self.current_text.as_ref().is_some_and(|(current, _)| current == id) {
+            return None;
+        }
+        Some(self.current_text.replace((id.to_string(), 0)))
+    }
+
     fn block_inlines(&mut self, node: &'a Value) {
         let kids = children(node);
+        let restore = self.track_text(node);
+        self.block_inlines_inner(node, kids);
+        if let Some(outer) = restore {
+            self.current_text = outer;
+        }
+    }
+
+    fn block_inlines_inner(&mut self, node: &'a Value, kids: &'a [Value]) {
+        let _ = node;
         if kids.iter().all(is_inline) {
             self.inlines(kids);
         } else {
@@ -908,13 +931,13 @@ impl<'a> Converter<'a> {
 
     fn block(&mut self, node: &'a Value) {
         self.depth += 1;
-        let tracked = self.depth == 1 && matches!(node_type(node), "p" | "lic" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote");
-        if tracked {
-            self.current_text = str_of(node, "id").map(|id| (id.to_string(), 0));
-        }
+        // Every text element with an id, top-level or inside a table, callout or column, maps Typst's
+        // glyphs back to its own text, so the editor can place each one where Typst set it.
+        let tracked = matches!(node_type(node), "p" | "lic" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote") && str_of(node, "id").is_some();
+        let outer = if tracked { self.current_text.replace((str_of(node, "id").unwrap_or_default().to_string(), 0)) } else { None };
         self.block_inner(node);
         if tracked {
-            self.current_text = None;
+            self.current_text = outer;
         }
         self.depth -= 1;
     }
@@ -1054,7 +1077,11 @@ impl<'a> Converter<'a> {
     fn cell_content(&mut self, cell: &'a Value) {
         let kids = children(cell);
         if kids.iter().all(is_inline) {
+            let restore = self.track_text(cell);
             self.inlines(kids);
+            if let Some(outer) = restore {
+                self.current_text = outer;
+            }
         } else {
             for (i, k) in kids.iter().enumerate() {
                 if i > 0 {
@@ -1242,7 +1269,16 @@ impl<'a> Converter<'a> {
         } else {
             write!(self.out, "#grid(columns: (1.15em, 1fr), column-gutter: 0.4em, {icon}, [").ok();
         }
-        if children(node).iter().all(is_inline) { self.inlines(children(node)) } else { self.blocks(children(node)) }
+        if children(node).iter().all(is_inline) {
+            // The callout's own text: mapped like a paragraph's, so the editor finds its lines.
+            let restore = str_of(node, "id").map(|id| self.current_text.replace((id.to_string(), 0)));
+            self.inlines(children(node));
+            if let Some(outer) = restore {
+                self.current_text = outer;
+            }
+        } else {
+            self.blocks(children(node))
+        }
         if title.is_none() {
             self.out.push_str("])");
         }

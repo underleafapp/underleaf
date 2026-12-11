@@ -48,3 +48,29 @@ fn every_edit_lays_out_as_a_fresh_layout_would() {
         }
     }
 }
+
+#[test]
+fn nested_text_lines_are_reported() {
+    let doc = json!({"title": "t", "variables": [], "publishing": {}, "content": [
+        {"id": "tbl", "type": "table", "children": [
+            {"id": "r1", "type": "tr", "children": [
+                {"id": "c1", "type": "td", "children": [{"id": "c1p", "type": "p", "children": [{"text": "Left cell"}]}]},
+                {"id": "c2", "type": "td", "children": [{"id": "c2p", "type": "p", "children": [{"text": "Right cell"}]}]}
+            ]}
+        ]},
+        {"id": "call", "type": "callout", "variant": "tip", "children": [{"text": "Mind the gap."}]}
+    ]});
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let map = session.page_map().unwrap();
+    // Each cell's paragraph has its own lines, so the editor can place it where Typst set it.
+    for id in ["c1p", "c2p"] {
+        let cell = map.blocks.iter().find(|b| b.id == id).unwrap_or_else(|| panic!("{id} in {:?}", map.blocks.iter().map(|b| &b.id).collect::<Vec<_>>()));
+        assert_eq!(cell.lines.len(), 1);
+    }
+    let left = map.blocks.iter().find(|b| b.id == "c1p").unwrap().lines[0].left;
+    let right = map.blocks.iter().find(|b| b.id == "c2p").unwrap().lines[0].left;
+    assert!(right > left + 50.0, "right cell starts right of the left one: {left} {right}");
+    let callout = map.blocks.iter().find(|b| b.id == "call").expect("callout");
+    assert_eq!(callout.lines.len(), 1);
+}

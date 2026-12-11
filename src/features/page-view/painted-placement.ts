@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react"
 import type { PlateEditor } from "platejs/react"
-import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
+import { engineLayoutStore } from "@/features/typst/typst-layout"
 import type { EngineBlock } from "@/features/typst/protocol"
 import { innerElement } from "./block-geometry"
 import type { SheetGeometry } from "./sheet-css"
@@ -16,6 +16,9 @@ import type { SheetGeometry } from "./sheet-css"
  */
 
 const PT = 96 / 72
+
+interface Offset { x: number; y: number }
+const ZERO: Offset = { x: 0, y: 0 }
 
 /** The first character's box: its vertical centre (Typst reports a line's top and bottom as ascender and descender) and its left edge. */
 function firstGlyph(inner: HTMLElement): { center: number; left: number } | undefined {
@@ -39,16 +42,12 @@ function target(block: EngineBlock, geometry: SheetGeometry): { x?: number; y: n
   return { y: (block.page - 1) * geometry.periodPx + block.top * PT, centered: false }
 }
 
-function fresh(layout: EngineLayout, id: string, node: unknown): EngineBlock | undefined {
-  if (!layout.map || layout.nodes.get(id) !== node) return undefined
-  return layout.byId.get(id)
-}
-
 export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled }: { editor: PlateEditor; sheetRef: RefObject<HTMLElement | null>; geometry: SheetGeometry; zoom: number; enabled: boolean }): void {
   useEffect(() => {
     const sheet = sheetRef.current
     if (!enabled || !sheet) return
-    const offsets = new WeakMap<HTMLElement, { x: number; y: number }>()
+    const offsets = new WeakMap<HTMLElement, Offset>()
+    const moved = new Set<HTMLElement>()
     let frame = 0
     let disposed = false
 
@@ -66,32 +65,54 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
 
       // Reads first, for every block, then the writes: no layout is forced between them.
-      const writes: Array<[HTMLElement, { x: number; y: number }]> = []
+      const writes: Array<[HTMLElement, Offset]> = []
       const stale: Array<[HTMLElement, boolean]> = []
+      // New offsets by element, so a text element inside a moved block (a table cell's paragraph) is placed relative to it.
+      const planned = new Map<HTMLElement, Offset>()
+      const place = (element: HTMLElement, inner: HTMLElement, block: EngineBlock, parent: { current: Offset; next: Offset }) => {
+        const current = offsets.get(element) ?? ZERO
+        const goal = target(block, geometry)
+        const glyph = goal.centered ? firstGlyph(inner) : undefined
+        // Where the element would be with none of this view's offsets.
+        const naturalY = (glyph?.center ?? inner.getBoundingClientRect().top) / zoom - sheetTop - current.y - parent.current.y
+        const naturalX = glyph ? glyph.left / zoom - sheetLeft - current.x - parent.current.x : undefined
+        const offset = {
+          x: goal.x !== undefined && naturalX !== undefined ? Math.round((goal.x - naturalX - parent.next.x) * 4) / 4 : 0,
+          y: Math.round((goal.y - naturalY - parent.next.y) * 4) / 4,
+        }
+        planned.set(element, offset)
+        if (Math.abs(offset.x - current.x) >= 0.25 || Math.abs(offset.y - current.y) >= 0.25) writes.push([element, offset])
+        return { current: { x: parent.current.x + current.x, y: parent.current.y + current.y }, next: { x: parent.next.x + offset.x, y: parent.next.y + offset.y } }
+      }
       for (const outer of outers) {
         const inner = innerElement(outer)
         const id = inner.dataset.blockId ?? outer.dataset.blockId
-        const current = offsets.get(outer) ?? { x: 0, y: 0 }
         // A block Typst has not laid out as it is now draws itself (`typst-paint.ts`).
         const isFresh = id !== undefined && layout.map !== undefined && layout.nodes.get(id) === nodes.get(id)
         if (outer.hasAttribute("data-stale") === isFresh) stale.push([outer, !isFresh])
-        const block = id === undefined ? undefined : fresh(layout, id, nodes.get(id))
-        if (!block) continue
-        const goal = target(block, geometry)
-        const glyph = goal.centered ? firstGlyph(inner) : undefined
-        const naturalY = (glyph?.center ?? inner.getBoundingClientRect().top) / zoom - sheetTop - current.y
-        const naturalX = glyph ? glyph.left / zoom - sheetLeft - current.x : undefined
-        const offset = {
-          x: goal.x !== undefined && naturalX !== undefined ? Math.round((goal.x - naturalX) * 4) / 4 : 0,
-          y: Math.round((goal.y - naturalY) * 4) / 4,
+        if (!isFresh || id === undefined) continue
+        const block = layout.byId.get(id)
+        const base = block ? place(outer, inner, block, { current: ZERO, next: ZERO }) : { current: offsets.get(outer) ?? ZERO, next: offsets.get(outer) ?? ZERO }
+        // Text elements inside it (cells, callout paragraphs, column text) that Typst reports lines for.
+        const nested = Array.from(outer.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => element !== inner && element !== outer && element.dataset.blockId && layout.byId.get(element.dataset.blockId)?.lines.length)
+        if (nested.length === 0) continue
+        const frames = new Map<HTMLElement, { current: Offset; next: Offset }>()
+        for (const element of nested) {
+          let parent = base
+          for (let up = element.parentElement; up && up !== outer; up = up.parentElement) {
+            const known = frames.get(up)
+            if (known) { parent = known; break }
+          }
+          frames.set(element, place(element, element, layout.byId.get(element.dataset.blockId!)!, parent))
         }
-        if (Math.abs(offset.x - current.x) >= 0.25 || Math.abs(offset.y - current.y) >= 0.25) writes.push([outer, offset])
       }
       for (const [outer, value] of stale) outer.toggleAttribute("data-stale", value)
-      for (const [outer, offset] of writes) {
-        offsets.set(outer, offset)
-        outer.style.translate = offset.x === 0 && offset.y === 0 ? "" : `${offset.x}px ${offset.y}px`
+      for (const [element, offset] of writes) {
+        offsets.set(element, offset)
+        moved.add(element)
+        element.style.translate = offset.x === 0 && offset.y === 0 ? "" : `${offset.x}px ${offset.y}px`
       }
+      for (const element of moved) if (!element.isConnected) moved.delete(element)
     }
     const schedule = () => {
       if (!frame && !disposed) frame = requestAnimationFrame(pass)
@@ -112,10 +133,9 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       mutations.disconnect()
       resizes?.disconnect()
       if (frame) cancelAnimationFrame(frame)
+      for (const element of moved) element.style.translate = ""
       for (const outer of Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? [])) {
-        if (!(outer instanceof HTMLElement)) continue
-        outer.style.translate = ""
-        outer.removeAttribute("data-stale")
+        if (outer instanceof HTMLElement) outer.removeAttribute("data-stale")
       }
     }
   }, [editor, sheetRef, geometry, zoom, enabled])
