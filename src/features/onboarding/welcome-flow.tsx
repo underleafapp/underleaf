@@ -1,174 +1,244 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 
-import { cn } from '@/lib/utils';
-import { useThemeStore } from '@/lib/theme-store';
-import { hasWindowMaterial, useWindowLook, type WindowMaterial } from '@/lib/window-look';
-
+import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
+import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
 import { AgentSetupList } from '@/features/local-agent/agent-setup';
+import { useThemeStore } from '@/lib/theme-store';
+import { cn } from '@/lib/utils';
+import { hasWindowMaterial, useWindowLook } from '@/lib/window-look';
 
-import { Pip, type PipPose } from './pip-intro';
+import { Choice, ChoicePreview, EditorPreview, SpeechBubble, WelcomeBackdrop } from './welcome-scene';
 
-/** Whether the first-run welcome has been completed (or skipped). */
-export const useWelcomeStore = create<{ done: boolean; finish: () => void }>()(
-  persist((set) => ({ done: false, finish: () => set({ done: true }) }), {
-    name: 'underleaf-welcome',
-    partialize: ({ done }) => ({ done }),
-  }),
-);
 
-type Step = 'hello' | 'theme' | 'window' | 'agents' | 'ready';
+type Step = 'hello' | 'name' | 'theme' | 'window' | 'agents' | 'ready';
 type Theme = 'light' | 'dark' | 'system';
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
-/** A small drawn window, so each choice shows what it does. */
-function Preview({ dark, material, split }: { dark?: boolean; material?: WindowMaterial; split?: boolean }) {
-  const pane = (isDark: boolean, className?: string) => (
-    <div className={cn('relative h-full flex-1 overflow-hidden', isDark ? 'bg-[#262626]' : 'bg-[#f3f3f3]', className)}>
-      <div className={cn('absolute inset-x-3 bottom-0 top-4 rounded-t-[3px] shadow-sm', isDark ? 'bg-[#333]' : 'bg-white')}>
-        <div className={cn('mx-2.5 mt-3 h-1 w-1/2 rounded-full', isDark ? 'bg-white/40' : 'bg-black/30')} />
-        <div className={cn('mx-2.5 mt-1.5 h-0.5 rounded-full', isDark ? 'bg-white/15' : 'bg-black/10')} />
-        <div className={cn('mx-2.5 mt-1 h-0.5 w-4/5 rounded-full', isDark ? 'bg-white/15' : 'bg-black/10')} />
-        <div className="mx-2.5 mt-1 h-0.5 w-3/5 rounded-full bg-brand/50" />
-      </div>
-    </div>
-  );
-  if (material) {
-    const translucent = material === 'translucent';
-    return (
-      <div className="relative h-full overflow-hidden rounded-[7px]" style={{ backgroundImage: 'linear-gradient(to bottom right, #7dd3fc, #c4b5fd, #fda4af)' }}>
-        <div className={cn('absolute inset-2 flex overflow-hidden rounded-md shadow-md', translucent ? 'bg-background/55 backdrop-blur-md' : 'bg-[var(--desk)]')}>
-          <div className={cn('w-1/3', translucent ? 'bg-transparent' : 'bg-[var(--desk)]')} />
-          <div className="my-2 mr-2 flex-1 rounded-[3px] bg-background shadow-sm" />
-        </div>
-      </div>
-    );
+function copyFor(step: Step, name: string): { title: string; line: string } {
+  switch (step) {
+    case 'hello':
+      return { title: 'Hi, I’m Chipi.', line: 'I’ll be writing alongside you in Underleaf. Let’s make this place yours first. It takes about a minute.' };
+    case 'name':
+      return name
+        ? { title: `Nice to meet you, ${name}.`, line: 'I’ll keep that on this computer, and only use it to say hello.' }
+        : { title: 'What should I call you?', line: 'A first name is plenty. You can skip this too.' };
+    case 'theme':
+      return { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. Pick one and watch the room change.' };
+    case 'window':
+      return { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' };
+    case 'agents':
+      return { title: 'Now lend me a brain.', line: 'I think with the AI you already use on this computer. Connect any you like, and switch off the ones you don’t.' };
+    case 'ready':
+      return {
+        title: name ? `You’re all set, ${name}.` : 'You’re all set.',
+        line: 'I live in the Agent panel of every document. Ask me for a draft, a rewrite or a check. Want me to show you around first?',
+      };
   }
-  return <div className="flex h-full overflow-hidden rounded-[7px]">{split ? <>{pane(false)}{pane(true)}</> : pane(Boolean(dark))}</div>;
 }
-
-function Choice({ selected, label, hint, onSelect, children }: { selected: boolean; label: string; hint: string; onSelect(): void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className="group flex w-[176px] cursor-default flex-col gap-2 text-left outline-none"
-    >
-      <span className={cn('block h-[104px] rounded-[10px] p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2', selected ? 'ring-2 ring-brand' : 'ring-black/10 group-hover:ring-black/25 dark:ring-white/15 dark:group-hover:ring-white/30')}>
-        {children}
-      </span>
-      <span>
-        <span className="block text-ui font-semibold leading-tight">{label}</span>
-        <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">{hint}</span>
-      </span>
-    </button>
-  );
-}
-
-const COPY: Record<Step, { title: string; line: string }> = {
-  hello: { title: 'Hi, I’m Pip.', line: 'Welcome to Underleaf. Let’s set the place up the way you like it. It takes a minute.' },
-  theme: { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. You can change it any time.' },
-  window: { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' },
-  agents: { title: 'Bring your own AI.', line: 'Underleaf works with Claude, Codex, Antigravity or OpenCode on this computer. Install and connect the ones you use, and switch off any you don’t want.' },
-  ready: { title: 'All set.', line: 'Everything is in the menu if you change your mind. Shall we write something?' },
-};
 
 /**
- * First-run welcome in the launcher window: Pip grows up, introduces itself,
- * and asks for the look (theme) and the window material (translucent or
- * opaque). Choices apply live and persist (`theme-store`, `window-look`).
- * GUESSES: the steps, the copy, and that paper size, typeface and telemetry are
- * left out for now (there is no per-person default for them yet).
+ * First-run welcome in the launcher window, hosted by Chipi, the same
+ * character that waits in the editor's Agent panel. Chipi drops in, asks the
+ * person's name, then the look (theme), the window material and the AI
+ * agents. Each choice applies live and persists (`theme-store`,
+ * `window-look`, `chipi-store`). On the last step Chipi hops into a drawing of
+ * the editor, to the spot where the person will meet it again.
  */
 export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'home') => void }) {
   const still = useReducedMotion();
   const material = hasWindowMaterial();
-  const steps: Step[] = material ? ['hello', 'theme', 'window', 'agents', 'ready'] : ['hello', 'theme', 'agents', 'ready'];
+  const steps: Step[] = material ? ['hello', 'name', 'theme', 'window', 'agents', 'ready'] : ['hello', 'name', 'theme', 'agents', 'ready'];
   const [index, setIndex] = useState(0);
-  const [pose, setPose] = useState<PipPose>('seed');
   const step = steps[index] ?? 'hello';
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
   const windowMaterial = useWindowLook((s) => s.material);
   const setMaterial = useWindowLook((s) => s.setMaterial);
+  const storedName = useChipiStore((s) => s.name);
+  const [nameDraft, setNameDraft] = useState(storedName);
+  const name = firstName(nameDraft);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [mood, setMood] = useState<ChipiMood>('idle');
+  // On the last step Chipi hops from the stage into the editor drawing, once the drawing is there.
+  const [docked, setDocked] = useState(false);
+  const moodTimer = useRef(0);
 
   useEffect(() => {
     document.documentElement.classList.add('launcher-window');
     return () => document.documentElement.classList.remove('launcher-window');
   }, []);
 
-  // The entrance: seed, sprout, unfurl, wave.
+  /** A reaction that settles back to idle. */
+  const react = useCallback((next: ChipiMood, ms = 1100) => {
+    window.clearTimeout(moodTimer.current);
+    setMood(next);
+    moodTimer.current = window.setTimeout(() => setMood('idle'), ms);
+  }, []);
+  useEffect(() => () => window.clearTimeout(moodTimer.current), []);
+
+  // Hello: land, then wave.
   useEffect(() => {
-    if (still) { setPose('idle'); return; }
-    const timers = [setTimeout(() => setPose('sprout'), 500), setTimeout(() => setPose('idle'), 1500), setTimeout(() => setPose('wave'), 2500), setTimeout(() => setPose('idle'), 3500)];
-    return () => timers.forEach(clearTimeout);
-  }, [still]);
+    if (step !== 'hello' || still) return;
+    const timer = window.setTimeout(() => react('wave', 900), 750);
+    return () => window.clearTimeout(timer);
+  }, [step, still, react]);
 
   const last = index === steps.length - 1;
-  const advance = () => { setIndex((i) => Math.min(i + 1, steps.length - 1)); };
-  const copy = COPY[step];
-  const lookAt = step === 'theme' ? 0 : step === 'window' ? 2 : 1;
+  const advance = useCallback(() => {
+    if (step === 'name') useChipiStore.getState().setName(nameDraft);
+    setHovered(null);
+    setIndex((i) => Math.min(i + 1, steps.length - 1));
+    if (index + 1 === steps.length - 1) react('happy', 1400);
+  }, [index, nameDraft, react, step, steps.length]);
+  const back = () => { setHovered(null); setDocked(false); setIndex((i) => Math.max(0, i - 1)); };
+
+  // Enter moves on (Escape is left to the system); Enter on a button presses that button instead.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || last || event.isComposing) return;
+      const target = event.target as HTMLElement | null;
+      if (target && target.tagName === 'BUTTON') return;
+      event.preventDefault();
+      advance();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [advance, last]);
+
+  const typing = step === 'name' && nameDraft.length > 0 && mood === 'idle';
+  const chipiMood: ChipiMood = typing ? 'listening' : hovered && mood === 'idle' ? 'curious' : mood;
+  const lookAt = hovered ? `[data-choice="${hovered}"]` : step === 'name' ? '[data-name-field]' : null;
+  const copy = copyFor(step, name);
+  const choose = (pick: () => void) => { pick(); react('happy'); };
 
   return (
-    <main className="relative flex h-screen cursor-default select-none flex-col items-center overflow-hidden px-10 pb-7 pt-14 text-foreground">
+    <main className="relative flex h-screen cursor-default select-none flex-col overflow-hidden text-foreground">
+      <WelcomeBackdrop />
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
-      <Pip pose={last && index > 0 ? 'happy' : pose} look={lookAt} className={cn('shrink-0 transition-all', step === 'agents' ? 'h-[84px] w-[84px]' : 'h-[132px] w-[132px]')} />
-      <div className="mt-3 flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto pb-2">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={step}
-            initial={still ? false : { opacity: 0, y: 10, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={still ? undefined : { opacity: 0, y: -8, filter: 'blur(4px)' }}
-            transition={{ duration: 0.25, ease }}
-            className="flex w-full flex-col items-center text-center"
-          >
-            <h1 className="font-title text-3xl leading-tight tracking-tight">{copy.title}</h1>
-            <p className="mt-1.5 max-w-[420px] text-ui text-muted-foreground">{copy.line}</p>
-            <div role="radiogroup" className={cn('mt-6 flex gap-4', step !== 'theme' && step !== 'window' && 'hidden')}>
-              {step === 'theme' ? (
-                <>
-                  <Choice selected={theme === 'light'} label="Light" hint="Bright and paper-like" onSelect={() => setTheme('light')}><Preview /></Choice>
-                  <Choice selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onSelect={() => setTheme('dark')}><Preview dark /></Choice>
-                  <Choice selected={theme === 'system'} label="Automatic" hint="Follows your system" onSelect={() => setTheme('system')}><Preview split /></Choice>
-                </>
-              ) : null}
-              {step === 'window' ? (
-                <>
-                  <Choice selected={windowMaterial === 'translucent'} label="Translucent" hint="Soft glass around the page" onSelect={() => setMaterial('translucent')}><Preview material="translucent" /></Choice>
-                  <Choice selected={windowMaterial === 'opaque'} label="Opaque" hint="Solid and quiet" onSelect={() => setMaterial('opaque')}><Preview material="opaque" /></Choice>
-                </>
-              ) : null}
-            </div>
-            {step === 'agents' ? <div className="mt-5"><AgentSetupList /></div> : null}
-            {step === 'ready' ? (
-              <div className="mt-7 flex justify-center gap-2">
-                <button type="button" onClick={() => onDone('tour')} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-ui font-medium text-brand-foreground transition-transform active:scale-95">Take the tour with Pip</button>
-                <button type="button" onClick={() => onDone('blank')} className="cursor-default rounded-full px-4 py-1.5 text-ui font-medium ring-1 ring-black/15 transition-colors hover:bg-foreground/[0.06] dark:ring-white/20">Start a blank document</button>
-              </div>
+      <LayoutGroup>
+        <div className="relative grid min-h-0 flex-1 grid-cols-[300px_1fr] items-center pr-14 pt-10">
+          {/* The stage. On the last step Chipi has hopped into the editor drawing. */}
+          <div className="flex h-full items-center justify-center pb-4">
+            {!docked ? (
+              <motion.div layoutId="chipi" transition={{ type: 'spring', stiffness: 170, damping: 20 }}>
+                <Chipi size={104} mood={chipiMood} lookAt={lookAt} entrance="drop" ground label={`Chipi, ${chipiMood}`} />
+              </motion.div>
             ) : null}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <div className="flex w-full items-center justify-between">
-        <button type="button" onClick={() => onDone('home')} className="w-20 cursor-default text-left text-xs text-muted-foreground transition-colors hover:text-foreground">{last ? '' : 'Skip'}</button>
-        <div className="flex items-center gap-1.5" aria-hidden="true">
-          {steps.map((s, i) => <span key={s} className={cn('h-1.5 rounded-full transition-[width,background-color] duration-250', i === index ? 'w-4 bg-brand' : 'w-1.5 bg-foreground/20')} />)}
+          </div>
+          <div className="flex min-h-0 flex-col justify-center py-4">
+            <AnimatePresence mode="wait" initial={false} onExitComplete={() => setDocked(step === 'ready')}>
+              <motion.div
+                key={step}
+                initial={still ? false : { opacity: 0, x: 16, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                exit={still ? undefined : { opacity: 0, x: -10, filter: 'blur(4px)' }}
+                transition={{ duration: 0.28, ease }}
+                className="flex flex-col gap-5"
+              >
+                <SpeechBubble title={copy.title} line={copy.line} tail={step !== 'ready'}>
+                  {step === 'name' ? (
+                    <input
+                      data-name-field=""
+                      autoFocus
+                      value={nameDraft}
+                      onChange={(event) => setNameDraft(event.target.value)}
+                      maxLength={40}
+                      placeholder="Your name"
+                      aria-label="Your name"
+                      spellCheck={false}
+                      autoComplete="given-name"
+                      className="mt-3.5 w-full rounded-lg bg-fill-hover px-3 py-2 text-base text-foreground caret-brand outline-none ring-1 ring-line transition-shadow placeholder:text-ink-faint focus:ring-2 focus:ring-brand/60"
+                    />
+                  ) : null}
+                </SpeechBubble>
+                {step === 'theme' ? (
+                  <div role="radiogroup" aria-label="Theme" className="flex gap-3">
+                    <Choice id="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered} onSelect={() => choose(() => setTheme('light'))}><ChoicePreview theme="light" /></Choice>
+                    <Choice id="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered} onSelect={() => choose(() => setTheme('dark'))}><ChoicePreview theme="dark" /></Choice>
+                    <Choice id="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered} onSelect={() => choose(() => setTheme('system'))}><ChoicePreview theme="system" /></Choice>
+                  </div>
+                ) : null}
+                {step === 'window' ? (
+                  <div role="radiogroup" aria-label="Window" className="flex gap-3">
+                    <Choice id="translucent" selected={windowMaterial === 'translucent'} label="Translucent" hint="Soft glass around the page" onHover={setHovered} onSelect={() => choose(() => setMaterial('translucent'))}><ChoicePreview material="translucent" /></Choice>
+                    <Choice id="opaque" selected={windowMaterial === 'opaque'} label="Opaque" hint="Solid and quiet" onHover={setHovered} onSelect={() => choose(() => setMaterial('opaque'))}><ChoicePreview material="opaque" /></Choice>
+                  </div>
+                ) : null}
+                {step === 'agents' ? <AgentsStep onReady={() => react('happy', 1400)} /> : null}
+                {step === 'ready' ? (
+                  <>
+                    <EditorPreview
+                      name={name}
+                      slot={docked ? (
+                        <motion.div layoutId="chipi" transition={{ type: 'spring', stiffness: 170, damping: 20 }}>
+                          <Chipi size={34} mood={mood === 'happy' ? 'happy' : 'idle'} label="Chipi in the Agent panel" />
+                        </motion.div>
+                      ) : <div className="size-[34px]" />}
+                    />
+                    <div className="flex gap-2">
+                      <PillButton primary onClick={() => onDone('tour')}>Show me around</PillButton>
+                      <PillButton onClick={() => onDone('blank')}>Start a blank document</PillButton>
+                    </div>
+                  </>
+                ) : null}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
-        <div className="flex w-20 justify-end">
-          {last ? null : (
-            <button type="button" onClick={advance} className="cursor-default rounded-full bg-brand px-4 py-1.5 text-ui font-medium text-brand-foreground transition-transform active:scale-95">
-              {index === 0 ? 'Begin' : 'Continue'}
+      </LayoutGroup>
+      <footer className="relative flex items-center justify-between px-8 pb-6">
+        <div className="flex w-32 items-center gap-3">
+          {index > 0 ? (
+            <button type="button" onClick={back} aria-label="Back" className="grid size-7 cursor-default place-items-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground">
+              <ArrowLeftIcon className="size-4" />
             </button>
+          ) : null}
+          {last ? null : <button type="button" onClick={() => onDone('home')} className="cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Skip setup</button>}
+        </div>
+        <div className="flex items-center gap-1.5" aria-label={`Step ${index + 1} of ${steps.length}`}>
+          {steps.map((s, i) => (
+            <span key={s} className={cn('h-1.5 rounded-full transition-[width,background-color] duration-300', i === index ? 'w-5 bg-brand' : i < index ? 'w-1.5 bg-brand/45' : 'w-1.5 bg-foreground/20')} />
+          ))}
+        </div>
+        <div className="flex w-32 justify-end">
+          {last ? null : (
+            <PillButton primary onClick={advance}>
+              {index === 0 ? 'Let’s go' : step === 'name' && !name ? 'Skip' : 'Continue'}
+              <ArrowRightIcon className="size-3.5" />
+            </PillButton>
           )}
         </div>
-      </div>
+      </footer>
     </main>
+  );
+}
+
+function AgentsStep({ onReady }: { onReady: () => void }) {
+  const was = useRef<boolean | null>(null);
+  const onReadyChange = useCallback((ready: boolean) => {
+    // Cheer when an agent becomes ready here, not for one that already was.
+    if (ready && was.current === false) onReady();
+    was.current = ready;
+  }, [onReady]);
+  return <AgentSetupList onReadyChange={onReadyChange} />;
+}
+
+function PillButton({ primary = false, onClick, children }: { primary?: boolean; onClick(): void; children: React.ReactNode }) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      whileTap={{ scale: 0.95 }}
+      className={cn(
+        'inline-flex cursor-default items-center gap-1.5 rounded-full px-4 py-1.5 text-ui font-medium transition-colors',
+        primary ? 'bg-brand text-brand-foreground shadow-sm hover:bg-brand/90' : 'bg-background/80 ring-1 ring-line-strong hover:bg-fill-hover',
+      )}
+    >
+      {children}
+    </motion.button>
   );
 }
 

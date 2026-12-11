@@ -129,7 +129,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         </nav>
         <div className="mt-auto flex flex-col gap-0.5">
           <LauncherAction icon={TrayArrowDownIcon} title="Import a document…" hint="Open a .uleaf file" busy={busy === "import"} disabled={!idle} onClick={onImport} />
-          <LauncherAction icon={LeafIcon} title="Take the tour" hint="Learn Underleaf with Pip" busy={busy === "tour"} disabled={!idle} onClick={onTour} />
+          <LauncherAction icon={LeafIcon} title="Take the tour" hint="Learn Underleaf with Chipi" busy={busy === "tour"} disabled={!idle} onClick={onTour} />
         </div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col bg-background">
