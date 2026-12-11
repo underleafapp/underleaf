@@ -16,6 +16,7 @@ import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { WelcomeFlow, useWelcomeStore } from "@/features/onboarding/welcome-flow"
 import { HomeWelcome, TOUR_DOCUMENT_TITLE, beginTour } from "@/features/onboarding/home-welcome"
+import { confirmAction } from "@/lib/native-ui"
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong."
 const IMPORTABLE = ".uleaf,.underleaf"
@@ -107,7 +108,7 @@ export function LocalHome() {
   const duplicate = (document: LocalDocument) => run(document.path, async () => { await duplicateLocalDocument(document.path); await refresh(); toast.success(`Duplicated “${document.title}”`) })
   const restore = (document: LocalDocument) => run(document.path, async () => { await restoreLocalDocument(document.path); await refresh() })
   const destroy = (document: LocalDocument) => run(document.path, async () => {
-    if (!window.confirm(`Delete “${document.title}” for good? This can't be undone.`)) return
+    if (!await confirmAction({ title: `Delete “${document.title}” for good?`, message: "This can't be undone.", confirm: "Delete", destructive: true })) return
     await deleteLocalDocument(document.path)
     await refresh()
   })

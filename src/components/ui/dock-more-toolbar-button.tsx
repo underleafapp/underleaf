@@ -45,6 +45,7 @@ import {
   UndoIcon,
 } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
+import { hasNativeMenus, shortcutAccelerator, showNativeMenu, type NativeMenuEntry } from '@/lib/native-ui';
 
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -70,6 +71,61 @@ const ALIGNMENTS = [
  * (also Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z) always.
  */
 export function DockMoreToolbarButton({ inText }: { inText: boolean }) {
+  return hasNativeMenus() ? <NativeDockMoreButton inText={inText} /> : <PageDockMoreButton inText={inText} />;
+}
+
+/** The same menu as a system menu, in the app. */
+function NativeDockMoreButton({ inText }: { inText: boolean }) {
+  const { editor, tf } = useEditorPlugin(TextAlignPlugin);
+  const raw = useSelectionFragmentProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
+  const align = raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
+  const indent = useIndentButton().props;
+  const outdent = useOutdentButton().props;
+  const act = (run: () => void) => () => { run(); editor.tf.focus(); };
+
+  const entries = (): NativeMenuEntry[] => {
+    const list: NativeMenuEntry[] = [];
+    if (inText) {
+      list.push(
+        ...MARKS.map((mark) => ({
+          label: mark.label,
+          accelerator: 'shortcut' in mark ? shortcutAccelerator(mark.shortcut) : undefined,
+          run: act(() => editor.tf.toggleMark(mark.type, 'remove' in mark ? { remove: mark.remove } : undefined)),
+        })),
+        { separator: true },
+        {
+          label: 'Alignment',
+          items: ALIGNMENTS.map((item) => ({
+            label: item.label,
+            checked: item.value === align,
+            run: act(() => tf.textAlign.setNodes(item.value as Alignment)),
+          })),
+        },
+        { label: 'Indent', run: () => indent.onClick?.() },
+        { label: 'Outdent', run: () => outdent.onClick?.() },
+        { label: 'Clear formatting', run: act(() => editor.tf.removeMarks()) },
+        { separator: true },
+      );
+    }
+    list.push(
+      { label: 'Undo', disabled: !canUndoRedo(editor, 'undo'), accelerator: shortcutAccelerator(`${MOD}Z`), run: act(() => editor.undo()) },
+      { label: 'Redo', disabled: !canUndoRedo(editor, 'redo'), accelerator: shortcutAccelerator(MOD === '⌘' ? '⇧⌘Z' : 'Ctrl+Y'), run: act(() => editor.redo()) },
+    );
+    return list;
+  };
+
+  return (
+    <ToolbarButton
+      tooltip="More"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => { void showNativeMenu(entries(), event.currentTarget); }}
+    >
+      <MoreOptionsIcon />
+    </ToolbarButton>
+  );
+}
+
+function PageDockMoreButton({ inText }: { inText: boolean }) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
   // Read when the menu renders (it re-renders on open): a cover or style change moves the stacks without an editor change.
