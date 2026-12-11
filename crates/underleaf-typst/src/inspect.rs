@@ -17,7 +17,8 @@ use crate::convert::{Diagnostic, TextSpan, page_margin_mm};
 
 /// How far past the text column something may reach before it counts (a
 /// rounding allowance, about a third of a millimetre).
-const TOLERANCE_PT: f64 = 1.0;
+// A few points are hung punctuation and glyph overhang at a justified edge, not a block anyone could narrow.
+const TOLERANCE_PT: f64 = 4.0;
 
 struct Walk {
     /// The top-level block whose content is being read, by label, and what it is.

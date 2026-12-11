@@ -1223,7 +1223,7 @@ impl<'a> Converter<'a> {
         let dots = matches!(style, "classic" | "compact");
         write!(
             self.out,
-            "#[\n#show outline.entry: it => {{\n  let __p = counter(page).at(it.element.location()).first()\n  let n = if __p < {start} {{ none }} else {{ __p - {start} + 1 + {offset} }}\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
+            "#[\n#set par(justify: false)\n#show outline.entry: it => {{\n  let __p = counter(page).at(it.element.location()).first()\n  let n = if __p < {start} {{ none }} else {{ __p - {start} + 1 + {offset} }}\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
         )
         .ok();
         if pages {
