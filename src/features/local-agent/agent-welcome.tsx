@@ -13,9 +13,11 @@ import {
 } from '@phosphor-icons/react';
 import { motion } from 'motion/react';
 
-import { Buddy, type BuddyMood } from '@/components/detent/components/buddy/Buddy';
-import { ease, press } from '@/components/detent/lib/motion';
+import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
+import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
+import { press } from '@/components/detent/lib/motion';
 import { Button } from '@/components/ui/button';
+import { useWelcomeStore } from '@/features/onboarding/welcome-store';
 import { useSettingsStore } from '@/features/settings/settings-store';
 import { cn } from '@/lib/utils';
 
@@ -55,8 +57,10 @@ export const SELECTION_IDEAS: readonly Idea[] = [
 ];
 
 /**
- * The empty conversation: Detent's Buddy presence, a question, and numbered
- * prompt starters that fill the composer on click (or 1–4 when focused here).
+ * The empty conversation: Chipi (the same character that hosts the welcome
+ * flow and the tour, greeting the person by the name they gave there), a
+ * question, and numbered prompt starters that fill the composer on click (or
+ * 1–4 when focused here).
  */
 export function AgentWelcome({
   hasSelection,
@@ -64,10 +68,12 @@ export function AgentWelcome({
   onPick,
 }: {
   hasSelection: boolean;
-  mood?: BuddyMood;
+  mood?: ChipiMood;
   onPick: (prompt: string) => void;
 }) {
   const [firstRun] = useState(() => !introSeen());
+  const name = firstName(useChipiStore((state) => state.name));
+  const metBefore = useWelcomeStore((state) => state.done);
   const rootRef = useRef<HTMLDivElement>(null);
   const ideas = hasSelection ? SELECTION_IDEAS : DOCUMENT_IDEAS;
 
@@ -90,20 +96,17 @@ export function AgentWelcome({
   return (
     <div ref={rootRef} className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.24, ease: ease.out }}
-        >
-          <Buddy size={50} mood={mood} tone="ink" label={`Assistant, ${mood}`} />
-        </motion.div>
+        <div className="relative grid place-items-center">
+          <span aria-hidden="true" className="chipi-glow absolute size-36" />
+          <Chipi size={52} mood={mood} entrance="pop" ground label={`Chipi, ${mood}`} />
+        </div>
         <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:30ms]">
           <h3 className="font-title text-lg leading-snug text-foreground">
-            {hasSelection ? 'What should change here?' : 'What should we work on?'}
+            {hasSelection ? 'What should change here?' : name ? `What should we work on, ${name}?` : 'What should we work on?'}
           </h3>
           <p className="mx-auto max-w-64 text-ui leading-relaxed text-muted-foreground">
             {firstRun
-              ? 'Ask for a draft, a rewrite or a check. Edits show up on the page as they happen, and every one is kept in History.'
+              ? `${metBefore ? 'It’s me again, Chipi. ' : 'I’m Chipi. '}Ask for a draft, a rewrite or a check. Edits show up on the page as they happen, and every one is kept in History.`
               : hasSelection
                 ? 'Your selection is attached on the tray below.'
                 : 'Ask about the whole document, or select a passage first.'}
@@ -152,10 +155,13 @@ export function AgentSetup() {
   return (
     <div className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Buddy size={48} mood="sleepy" tone="ink" label="No assistant connected" />
-        <h3 className="font-title text-lg leading-snug text-foreground">Bring your own assistant</h3>
+        <div className="relative grid place-items-center">
+          <span aria-hidden="true" className="chipi-glow absolute size-32" />
+          <Chipi size={48} mood="sleepy" ground label="No assistant connected" />
+        </div>
+        <h3 className="font-title text-lg leading-snug text-foreground">Lend Chipi a brain</h3>
         <p className="mx-auto -mt-2 max-w-64 text-ui leading-relaxed text-muted-foreground">
-          Underleaf works with Claude, Codex, Antigravity or OpenCode on this computer. Set one up in Settings or install via terminal.
+          I think with Claude, Codex, Antigravity or OpenCode on this computer. Set one up in Settings, or install one from a terminal.
         </p>
         <Button
           variant="brand"

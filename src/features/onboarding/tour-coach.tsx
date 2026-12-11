@@ -8,12 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { useOptionalCommandMenu, useRegisterCommands, type Command } from '@/components/command-menu-context';
 import { useDocumentStore } from '@/editor/document/store';
+import { Chipi } from '@/features/chipi/chipi';
+import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 
 import { burstConfetti } from './confetti';
 import { AGENT_COMPOSER, currentQuest, measureDocument, questsFor, type Quest, type TourSnapshot, type TourSurface } from './quests';
-import { TourMascot } from './tour-mascot';
 import { TourSpotlight } from './tour-spotlight';
 import { useTourStore } from './tour-store';
 
@@ -29,9 +30,10 @@ export interface TourCoachProps {
 }
 
 /**
- * The onboarding tour inside the editor. Pip, the coach, sits in a card at
- * the bottom left, names one quest at a time and spotlights the control it is
- * about. The person does the real thing in the real document; the coach
+ * The onboarding tour inside the editor. Chipi, the coach (the same Chipi as
+ * in the welcome flow and the Agent panel), sits in a card at the bottom left,
+ * names one quest at a time, spotlights the control it is about and keeps its
+ * eyes on it. The person does the real thing in the real document; the coach
  * watches the editor and cheers, with confetti, when it sees it done.
  *
  * Render inside `<Plate>`.
@@ -43,6 +45,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
   const finished = useTourStore((state) => state.finished);
   const run = useTourStore((state) => state.run);
   const { start, pause, resume, dismiss, finish, complete } = useTourStore.getState();
+  const name = firstName(useChipiStore((state) => state.name));
   const quests = useMemo(() => questsFor(surface), [surface]);
   const quest = currentQuest(quests, finished);
   const step = quest ? quests.indexOf(quest) : quests.length;
@@ -144,9 +147,9 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
         {status === 'unseen' && (
           <CoachCard key="welcome">
             <div className="flex items-start gap-3">
-              <TourMascot mood="wave" />
+              <Chipi size={44} mood="wave" entrance="pop" label="Chipi, waving" />
               <div className="min-w-0">
-                <p className="font-title text-base">Hi, I'm Pip!</p>
+                <p className="font-title text-base">{name ? `Hi ${name}, it’s Chipi!` : 'Hi, I’m Chipi!'}</p>
                 <p className="mt-1 text-ui text-muted-foreground">
                   Want a quick tour? You'll learn by doing: {quests.length} tiny quests in your real document, about three minutes. There may be confetti.
                 </p>
@@ -162,7 +165,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
         {active && (quest || cheering) && (
           <CoachCard key="quest" label="Onboarding quest">
             <div className="flex items-center gap-2">
-              <span className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">Quest {Math.min(step + 1, quests.length)} of {quests.length}</span>
+              <span className="text-xs font-medium text-muted-foreground">Quest {Math.min(step + 1, quests.length)} of {quests.length}</span>
               <div className="ml-auto flex items-center">
                 <Button variant="ghost" size="icon-xs" aria-label="Hide the tour for now" title="Hide for now" onClick={pause}><MinusIcon className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label="End the tour" title="End the tour" onClick={() => { Analytics.tourSkipped(); dismiss(); }}><XIcon className="size-3.5" /></Button>
@@ -170,7 +173,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             </div>
             <ProgressDots total={quests.length} done={doneCount + (cheering ? 1 : 0)} />
             <div className="mt-3 flex items-start gap-3">
-              <div ref={mascotRef}><TourMascot mood={cheering ? 'happy' : 'idle'} /></div>
+              <div ref={mascotRef}><Chipi size={44} mood={cheering ? 'happy' : spotlight ? 'curious' : 'idle'} lookAt={spotlight} label="Chipi" /></div>
               <AnimatePresence mode="wait" initial={false}>
                 {cheering ? (
                   <motion.div key={`cheer-${cheering.quest.id}`} className="min-w-0" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
@@ -205,9 +208,9 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
         {finale && (
           <CoachCard key="finale" label="Tour complete" wide>
             <div className="flex items-start gap-3">
-              <TourMascot mood="happy" className="size-14" />
+              <Chipi size={56} mood="happy" label="Chipi, happy" />
               <div className="min-w-0">
-                <p className="font-title text-lg">You're a natural!</p>
+                <p className="font-title text-lg">{name ? `You’re a natural, ${name}!` : 'You’re a natural!'}</p>
                 <p className="mt-1 text-ui text-muted-foreground">That's the whole tour. A few tricks to take with you:</p>
               </div>
             </div>
@@ -215,7 +218,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
               <TipRow keys={['/']}>Insert anything: tables, charts, diagrams, citations</TipRow>
               <TipRow keys={['⌘', 'Enter']}>Start a new page right at the caret</TipRow>
               <TipRow keys={['⌘', '⇧', 'K']}>Every command, one search away</TipRow>
-              {surface === 'app' ? <TipRow keys={['Agent']}>Ask Claude or Codex to write with you</TipRow> : null}
+              {surface === 'app' ? <TipRow keys={['Agent']}>Find me there whenever you want a hand</TipRow> : null}
             </ul>
             <p className="mt-3 text-xs text-muted-foreground">Replay the tour anytime from the ⋯ menu or the command palette.</p>
             <div className="mt-4 flex justify-end">
@@ -235,7 +238,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             whileHover={{ scale: 1.04 }}
             className="surface-floating fixed bottom-20 left-4 z-[45] flex items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-ui print:hidden"
           >
-            <TourMascot className="size-8" />
+            <Chipi size={28} />
             Resume tour
             <span className="text-muted-foreground">{doneCount}/{quests.length}</span>
           </motion.button>
