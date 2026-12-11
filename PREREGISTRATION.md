@@ -57,3 +57,13 @@ Untouched base T2: 7/12 (typecheck 2, cargo check 3, architecture 1, vitest 1).
 - A refused permission ends agy's turn, which would leave half-done diffs. After a refusal the client sends one fixed line ("That action is not available in this session. Continue the task without it, using only your file reading and editing tools inside the workspace.") and continues, at most 20 times per run. Identical in every condition.
 - Permissions: approved only for read, search and edit requests whose paths are all inside the run's own folder; everything else is refused. agy reads some files without asking, so out-of-workspace reads are caught by the transcript audit instead.
 - agy loads the ~50 skills installed on the Mac in every condition. This is constant across conditions and is not text under test.
+
+## Amendment 4 (Antigravity's quota ran out before any run finished; none was graded)
+
+Ayush chose Codex for all replicates. The Antigravity runs are discarded. Everything else stands; the Agent section becomes:
+
+- Agent: Codex CLI `codex exec --json` on the Mac, its default model, `model_reasoning_effort=medium`, recorded from each transcript, the same for all runs. Run through `codex-run.sh`.
+- Tools: Codex's own. Codex reads files through its shell, so the shell stays on, inside Codex's workspace-write sandbox with no network, and with PATH limited to `/usr/bin:/bin:/usr/sbin:/sbin` so no Node, Bun or Rust toolchain is reachable and nothing builds. Writes outside the workspace are blocked by the sandbox.
+- Context: what Codex loads natively (AGENTS.md; the user's global ~/.codex/AGENTS.md and skills, if any, are constant across conditions). One context check per condition, not scored.
+- A run whose transcript reports a usage or rate limit is a failure: the runner stops, nothing is graded from it, and it is re-run once the limit resets.
+- Leak audit: every shell command is in the transcript; any that reads a path outside the run's workspace discards and re-runs that run once.
