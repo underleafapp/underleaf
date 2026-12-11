@@ -386,6 +386,75 @@ pub fn insert_after(document: &mut Value, after: &str, blocks: Vec<Value>) -> Ve
     ids
 }
 
+/// The field a block's source text lives in, for blocks edited as text beside the page.
+pub fn source_field(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "equation" => "texExpression",
+        "mermaid" | "terminal" => "source",
+        "code_block" => "lines",
+        _ => return None,
+    })
+}
+
+/// A block's source text: an equation's TeX, a diagram's Mermaid, a code block's lines.
+pub fn source_of(document: &Value, id: &str) -> Option<String> {
+    let node = block(document, id)?;
+    match source_field(node.get("type")?.as_str()?)? {
+        "lines" => Some(node.get("children")?.as_array()?.iter().map(|line| { let mut t = Vec::new(); collect_leaves(line, &mut t); t.concat() }).collect::<Vec<_>>().join("\n")),
+        field => Some(node.get(field).and_then(Value::as_str).unwrap_or_default().to_string()),
+    }
+}
+
+/// Sets a block's source text. A code block keeps the ids of the lines it still has.
+pub fn set_source(document: &mut Value, id: &str, text: &str) -> bool {
+    let Some(node) = block_mut(document, id) else { return false };
+    let Some(field) = node.get("type").and_then(Value::as_str).and_then(source_field) else { return false };
+    if field != "lines" {
+        node[field] = Value::String(text.to_string());
+        return true;
+    }
+    let old: Vec<Value> = node.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+    let lines = text
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            let id = old.get(i).and_then(|l| l.get("id")).cloned().unwrap_or_else(|| Value::String(new_id()));
+            serde_json::json!({ "id": id, "type": "code_line", "children": [{ "text": line }] })
+        })
+        .collect();
+    node["children"] = Value::Array(lines);
+    true
+}
+
+/// Blocks the Insert tab adds, written as Underleaf Markdown and read by the engine's codec.
+pub const INSERTS: &[(&str, &str)] = &[
+    ("Paragraph", ""),
+    ("Table", "| Column | Column |\n| --- | --- |\n|  |  |"),
+    ("Code", "```\ncode\n```"),
+    ("Equation", "$$\nE = mc^2\n$$"),
+    ("Diagram", "```mermaid\nflowchart LR\n  A --> B\n```"),
+    ("Callout", "::: {.callout variant=\"note\"}\nNote\n:::"),
+];
+
+/// A new empty paragraph.
+pub fn paragraph() -> Value {
+    serde_json::json!({ "id": new_id(), "type": "p", "children": [{ "text": "" }] })
+}
+
+/// An image block showing a file's bytes inline (documents print offline).
+pub fn image(bytes: &[u8], extension: &str) -> Value {
+    use base64::Engine;
+    let mime = match extension.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        _ => "image/png",
+    };
+    let url = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+    serde_json::json!({ "id": new_id(), "type": "img", "url": url, "children": [{ "text": "" }] })
+}
+
 /// Removes top-level blocks.
 pub fn remove(document: &mut Value, ids: &[String]) {
     if let Some(content) = document.get_mut("content").and_then(Value::as_array_mut) {
@@ -648,6 +717,23 @@ mod tests {
         assert_eq!(blocks[1]["listStyleType"], "disc");
         let ids = insert_after(&mut d, "a", blocks);
         assert_eq!(d["content"][1]["id"].as_str(), Some(ids[0].as_str()));
+    }
+
+    #[test]
+    fn edits_block_sources() {
+        let mut d = json!({"content": [
+            {"id": "e", "type": "equation", "texExpression": "x", "children": [{"text": ""}]},
+            {"id": "c", "type": "code_block", "children": [{"id": "l1", "type": "code_line", "children": [{"text": "a"}]}]}
+        ]});
+        assert_eq!(source_of(&d, "e").as_deref(), Some("x"));
+        assert!(set_source(&mut d, "e", "y^2"));
+        assert_eq!(d["content"][0]["texExpression"], "y^2");
+        assert!(set_source(&mut d, "c", "a\nb"));
+        assert_eq!(source_of(&d, "c").as_deref(), Some("a\nb"));
+        assert_eq!(d["content"][1]["children"][0]["id"], "l1", "the first line keeps its id");
+        for (_, markdown) in INSERTS.iter().filter(|(_, m)| !m.is_empty()) {
+            assert_eq!(parse_markdown(&d, markdown).len(), 1, "{markdown}");
+        }
     }
 
     #[test]

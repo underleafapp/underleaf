@@ -40,7 +40,7 @@ impl Document {
             .map(str::to_string)
             .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
         let mut session = Session::new(Fonts::embedded());
-        collect_images(&value, path.parent().unwrap_or(Path::new(".")), &mut session);
+        session.resources = resources(&value, path);
         let started = std::time::Instant::now();
         let pages = session.update(&value).map_err(anyhow::Error::msg)?.document.pages().to_vec();
         let hashes = pages.iter().map(crate::pages::page_hash).collect();
@@ -52,6 +52,11 @@ impl Document {
     /// Lays the document out again after `value` changed (phase 2 calls this per keystroke).
     pub fn relayout(&mut self, dirty: Option<&rustc_hash::FxHashSet<String>>) -> anyhow::Result<()> {
         self.revision += 1;
+        // Images and drawn figures (diagrams, charts, graphs) only change with a block that isn't text.
+        let figures_changed = dirty.is_none_or(|ids| ids.iter().any(|id| !crate::editing::is_text_block(&self.value, id)));
+        if figures_changed {
+            self.session.resources = resources(&self.value, &self.path);
+        }
         let started = std::time::Instant::now();
         self.pages = self.session.update_delta(&self.value, dirty).map_err(anyhow::Error::msg)?.document.pages().to_vec();
         self.hashes = self.pages.iter().map(crate::pages::page_hash).collect();
@@ -153,23 +158,24 @@ fn store(path: &Path) -> anyhow::Result<(underleaf_editor::Editor, String)> {
     Ok((underleaf_editor::Editor::new(directory), name))
 }
 
-/// Images stored beside the document (not data URLs) are read from disk, as the CLI does.
-fn collect_images(node: &Value, base: &Path, session: &mut Session) {
-    if node.get("type").and_then(Value::as_str) == Some("img")
-        && let Some(url) = node.get("url").and_then(Value::as_str)
-        && !url.starts_with("data:")
-        && !url.contains("://")
-        && let Ok(bytes) = std::fs::read(base.join(url))
-    {
-        session.resources.add_image(url, bytes);
+/// The pictures the page draws: images (beside the document or inline) and the
+/// figures Typst can't draw itself (Mermaid, charts, graphs, drawings, terminals),
+/// as SVG from the engine's renderer. Both are cached by content.
+fn resources(value: &Value, path: &Path) -> underleaf_typst::Resources {
+    static MEDIA: std::sync::OnceLock<underleaf_render::media::MediaCache> = std::sync::OnceLock::new();
+    static FIGURES: std::sync::OnceLock<underleaf_render::figures::FigureCache> = std::sync::OnceLock::new();
+    let mut resources = underleaf_typst::Resources::default();
+    let content = value.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let directory = path.parent().unwrap_or(Path::new("."));
+    for (key, (bytes, hash)) in underleaf_render::media::resolve_document_images_hashed(content, directory, MEDIA.get_or_init(Default::default)) {
+        resources.add_image_prehashed(key, bytes, hash);
     }
-    for key in ["content", "children"] {
-        if let Some(items) = node.get(key).and_then(Value::as_array) {
-            for item in items {
-                collect_images(item, base, session);
-            }
-        }
+    let empty = serde_json::Map::new();
+    let publishing = value.get("publishing").and_then(Value::as_object).unwrap_or(&empty);
+    for (id, (_, bytes, hash)) in underleaf_render::figures::collect_cached_hashed(content, publishing, FIGURES.get_or_init(Default::default)) {
+        resources.add_figure_prehashed(id, bytes, hash);
     }
+    resources
 }
 
 #[cfg(test)]

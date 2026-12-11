@@ -79,6 +79,12 @@ pub struct Editor {
     goal_x: Option<f64>,
     /// Marks switched on or off with no selection, for the next text typed at the caret.
     pending: Vec<(String, bool)>,
+    /// A whole block that has no text to put a caret in (an equation, figure or code block), selected.
+    pub block: Option<String>,
+    /// The selected block's outline: 0-based page and its box in points.
+    pub block_rect: Option<SelectionRect>,
+    /// The block whose source the last undo step edits, so typing in the source field coalesces.
+    source_step: Option<String>,
 }
 
 impl Editor {
@@ -86,7 +92,17 @@ impl Editor {
         self.caret.as_ref().map(|c| Pos { block: c.block.clone(), offset: c.offset })
     }
 
+    /// Selects a whole block (no caret).
+    pub fn select_block_whole(&mut self, id: &str) {
+        self.caret = None;
+        self.anchor = None;
+        self.block = Some(id.to_string());
+        self.pending.clear();
+        self.coalesce = false;
+    }
+
     fn set_caret(&mut self, pos: Pos, extend: bool) {
+        self.block = None;
         if extend {
             if self.anchor.is_none() {
                 self.anchor = self.caret_pos();
@@ -283,6 +299,26 @@ impl Editor {
             Some(CaretRect { page: page.saturating_sub(1), x: x as f32, top: top as f32, bottom: bottom as f32 })
         });
         self.selection_rects = self.selection(document).map(|(s, e)| selection_rects(document, &s, &e)).unwrap_or_default();
+        if self.block.as_ref().is_some_and(|id| editing::block(&document.value, id).is_none()) {
+            self.block = None;
+        }
+        self.block_rect = self.block.as_ref().and_then(|id| {
+            let pos = document.map.as_ref()?.blocks.iter().find(|b| &b.id == id)?;
+            let bottom = if pos.end_page == pos.page { pos.bottom } else { pos.top + 40.0 };
+            Some(SelectionRect { page: pos.page.saturating_sub(1), left: 0.0, right: 0.0, top: pos.top as f32, bottom: bottom as f32 })
+        });
+    }
+
+    /// The block under a point when it has no text lines (figures, equations, code), on a 0-based page.
+    fn block_at(document: &Document, page: usize, y: f32) -> Option<String> {
+        let map = document.map.as_ref()?;
+        let y = y as f64;
+        map.blocks
+            .iter()
+            .filter(|b| b.lines.is_empty() && b.page == page + 1 && (b.end_page > b.page || (y >= b.top && y <= b.bottom)) && y >= b.top)
+            .min_by(|a, b| (a.bottom - a.top).total_cmp(&(b.bottom - b.top)))
+            .map(|b| b.id.clone())
+            .filter(|id| editing::block(&document.value, id).is_some())
     }
 
     // Moving.
@@ -290,6 +326,10 @@ impl Editor {
     /// Puts the caret at the character nearest a point (in points) on a 0-based page.
     pub fn place(&mut self, document: &Document, page: usize, x: f32, y: f32, extend: bool) {
         self.goal_x = None;
+        if !extend && let Some(id) = Self::block_at(document, page, y) {
+            self.select_block_whole(&id);
+            return;
+        }
         if let Some((block, offset)) = document.rendered().and_then(|r| inspect::hit_test(r, page + 1, x as f64, y as f64)) {
             self.set_caret(Pos { block, offset }, extend);
             return;
@@ -410,6 +450,7 @@ impl Editor {
     /// Records an undo step before an edit. Typing coalesces into the last step.
     /// Marks waiting for the next text stay only while typing.
     fn begin(&mut self, document: &Document, structural: bool, typing: bool) {
+        self.source_step = None;
         if !typing {
             self.pending.clear();
         }
@@ -519,8 +560,71 @@ impl Editor {
         true
     }
 
+    /// Deletes the selected block. False when no block is selected.
+    fn delete_block(&mut self, document: &mut Document) -> bool {
+        let Some(id) = self.block.clone() else { return false };
+        let Some(top) = editing::top_level(&document.value, &id) else { return false };
+        let previous = neighbor_any(&document.value, &top, false);
+        let pos = Pos { block: id.clone(), offset: 0 };
+        self.undo.push(Step { saved: Saved::Content(document.value["content"].clone()), caret: pos });
+        self.redo.clear();
+        editing::remove(&mut document.value, &[top]);
+        self.block = None;
+        self.caret = previous.map(|block| {
+            let offset = editing::utf16_len(&editing::block_text(&document.value, &block).unwrap_or_default());
+            Caret { block, offset, marked: None }
+        });
+        relayout(document, None);
+        true
+    }
+
+    /// Adds blocks after the caret's or the selected block's top-level block, then puts the
+    /// caret in the first new text, or selects the first new block when it has no text.
+    pub fn insert_blocks(&mut self, document: &mut Document, blocks: Vec<Value>) {
+        let at = self.block.clone().or_else(|| self.caret.as_ref().map(|c| c.block.clone()));
+        let top = at.and_then(|id| editing::top_level(&document.value, &id)).or_else(|| {
+            document.value["content"].as_array()?.last()?.get("id")?.as_str().map(str::to_string)
+        });
+        let Some(top) = top else { return };
+        let pos = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
+        self.undo.push(Step { saved: Saved::Content(document.value["content"].clone()), caret: pos });
+        self.redo.clear();
+        self.coalesce = false;
+        let ids = editing::insert_after(&mut document.value, &top, blocks);
+        relayout(document, None);
+        let Some(first) = ids.first() else { return };
+        let text = document.map.as_ref().and_then(|m| {
+            let node = editing::block(&document.value, first)?;
+            let mut nested = vec![first.clone()];
+            collect_ids(node, &mut nested);
+            nested.into_iter().find(|id| m.blocks.iter().any(|b| &b.id == id && !b.lines.is_empty()))
+        });
+        match text {
+            Some(block) => self.set_caret(Pos { block, offset: 0 }, false),
+            None if editing::is_text_block(&document.value, first) => self.set_caret(Pos { block: first.clone(), offset: 0 }, false),
+            None => self.select_block_whole(first),
+        }
+    }
+
+    /// Changes the selected block's source (TeX, Mermaid, code). Typing coalesces into one undo step.
+    pub fn set_source(&mut self, document: &mut Document, id: &str, text: &str) {
+        if editing::source_of(&document.value, id).as_deref() == Some(text) {
+            return;
+        }
+        let Some(top) = editing::top_level(&document.value, id) else { return };
+        if self.source_step.as_deref() != Some(id) {
+            let Some(value) = editing::block(&document.value, &top).cloned() else { return };
+            let pos = Pos { block: id.to_string(), offset: 0 };
+            self.undo.push(Step { saved: Saved::Block { id: top.clone(), value }, caret: pos });
+            self.redo.clear();
+            self.source_step = Some(id.to_string());
+        }
+        editing::set_source(&mut document.value, id, text);
+        relayout(document, Some(FxHashSet::from_iter([top])));
+    }
+
     pub fn backspace(&mut self, document: &mut Document) {
-        if self.delete_selection(document) {
+        if self.delete_block(document) || self.delete_selection(document) {
             return;
         }
         let Some(caret) = self.caret.clone() else { return };
@@ -546,7 +650,7 @@ impl Editor {
     }
 
     pub fn delete(&mut self, document: &mut Document) {
-        if self.delete_selection(document) {
+        if self.delete_block(document) || self.delete_selection(document) {
             return;
         }
         let Some(caret) = self.caret.clone() else { return };
@@ -568,6 +672,11 @@ impl Editor {
 
     /// Enter: splits the block at the caret. An empty list item leaves the list instead.
     pub fn newline(&mut self, document: &mut Document) {
+        if self.block.is_some() {
+            // Enter on a selected block starts a paragraph after it.
+            self.insert_blocks(document, vec![editing::paragraph()]);
+            return;
+        }
         let Some(caret) = self.caret.clone() else { return };
         let empty = editing::block_text(&document.value, &caret.block).is_none_or(|t| t.is_empty());
         if empty && self.selection(document).is_none() && clear_list(document, self, &caret.block) {
@@ -672,6 +781,7 @@ impl Editor {
     }
 
     fn swap(&mut self, document: &mut Document, undo: bool) {
+        self.source_step = None;
         let step = if undo { self.undo.pop() } else { self.redo.pop() };
         let Some(step) = step else { return };
         let caret_now = self.caret_pos().unwrap_or(step.caret.clone());
@@ -694,6 +804,8 @@ impl Editor {
         if undo { self.redo.push(back) } else { self.undo.push(back) }
         if step.caret.block.is_empty() {
             self.caret = None;
+        } else if editing::source_of(&document.value, &step.caret.block).is_some() {
+            self.select_block_whole(&step.caret.block);
         } else {
             self.set_caret(step.caret, false);
         }
@@ -789,6 +901,23 @@ fn neighbor_top(document: &Value, block: &str, forward: bool) -> Option<String> 
     let other = if forward { index + 1 } else { index.checked_sub(1)? };
     let id = content.get(other)?.get("id")?.as_str()?.to_string();
     (editing::is_text_block(document, block) && editing::is_text_block(document, &id)).then_some(id)
+}
+
+/// The top-level block before or after another, whatever it holds.
+fn neighbor_any(document: &Value, block: &str, forward: bool) -> Option<String> {
+    let content = document.get("content")?.as_array()?;
+    let index = content.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(block))?;
+    let other = if forward { index + 1 } else { index.checked_sub(1)? };
+    content.get(other)?.get("id")?.as_str().map(str::to_string)
+}
+
+fn collect_ids(node: &Value, out: &mut Vec<String>) {
+    for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(id) = child.get("id").and_then(Value::as_str) {
+            out.push(id.to_string());
+        }
+        collect_ids(child, out);
+    }
 }
 
 /// UTF-16 offsets of character starts, so the caret never splits a surrogate pair.
@@ -996,6 +1125,34 @@ mod tests {
         editor.set_style(&mut document, "h2");
         assert_eq!(editor.style(&document).as_deref(), Some("h2"));
         for _ in 0..3 {
+            editor.undo(&mut document);
+        }
+        assert_eq!(document.value, original);
+    }
+
+    #[test]
+    fn selects_inserts_and_deletes_whole_blocks() {
+        let (mut document, original) = paper();
+        let mut editor = Editor::default();
+        // Clicking an equation selects it as a block.
+        let eq = document.map.as_ref().unwrap().blocks.iter().find(|b| b.id == "eq-cost").unwrap().clone();
+        editor.place(&document, eq.page - 1, 200.0, ((eq.top + eq.bottom) / 2.0) as f32, false);
+        assert_eq!(editor.block.as_deref(), Some("eq-cost"));
+        editor.set_source(&mut document, "eq-cost", "x");
+        editor.set_source(&mut document, "eq-cost", "x^2");
+        assert_eq!(editing::source_of(&document.value, "eq-cost").as_deref(), Some("x^2"));
+        // Insert a table after it: the caret lands in its first cell.
+        let table = editing::parse_markdown(&document.value, editing::INSERTS[1].1);
+        editor.insert_blocks(&mut document, table);
+        let cell = editor.caret.as_ref().unwrap().block.clone();
+        assert_eq!(editing::top_level(&document.value, &cell).map(|t| editing::block(&document.value, &t).unwrap()["type"].clone()), Some(serde_json::json!("table")));
+        editor.replace(&mut document, 0..0, "Hi", false);
+        assert!(editing::block_text(&document.value, &cell).unwrap().starts_with("Hi"));
+        // Select the equation again and delete it.
+        editor.select_block_whole("eq-cost");
+        editor.backspace(&mut document);
+        assert!(editing::block(&document.value, "eq-cost").is_none());
+        for _ in 0..4 {
             editor.undo(&mut document);
         }
         assert_eq!(document.value, original);

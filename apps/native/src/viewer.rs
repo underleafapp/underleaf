@@ -86,8 +86,20 @@ pub struct Viewer {
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
     agent: Entity<crate::agent::AgentPanel>,
-    /// The sidebar shows the Agent tab, else the document's settings.
-    agent_tab: bool,
+    tab: Tab,
+    /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
+    source: Entity<gpui_component::input::TextareaState>,
+    /// Which block `source` holds.
+    source_block: Option<String>,
+}
+
+/// The sidebar's tabs, as in the web editor's side panel.
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Agent,
+    Insert,
+    Block,
+    Document,
 }
 
 impl Viewer {
@@ -109,8 +121,19 @@ impl Viewer {
             saving: false,
             save_status: SharedString::default(),
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
-            agent_tab: true,
+            tab: Tab::Agent,
+            source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
+            source_block: None,
         };
+        cx.subscribe(&viewer.source, |this, source, event: &gpui_component::input::InputEvent, cx| {
+            if let gpui_component::input::InputEvent::Change = event {
+                let text = source.read(cx).value().to_string();
+                if let Some(id) = this.source_block.clone() {
+                    this.edit(cx, |e, d| e.set_source(d, &id, &text));
+                }
+            }
+        })
+        .detach();
         match path {
             Some(path) => viewer.load(path, window),
             None => viewer.error = Some("Open a document to start.".into()),
@@ -317,6 +340,7 @@ impl Viewer {
             .map(|r| (r.left * scale, r.top * scale, (r.right - r.left) * scale, (r.bottom - r.top) * scale))
             .collect();
         let has_selection = !self.editor.selection_rects.is_empty();
+        let block_outline = self.editor.block_rect.filter(|r| r.page == index).map(|r| (r.top * scale, (r.bottom - r.top).max(8.0) * scale));
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
         div()
@@ -343,6 +367,9 @@ impl Viewer {
                     .children(selection.into_iter().map(|(x, top, width, height)| {
                         div().absolute().left(px(x)).top(px(top)).w(px(width)).h(px(height)).bg(rgba(0x2f6f_ec40))
                     }))
+                    .when_some(block_outline, |page, (top, height)| {
+                        page.child(div().absolute().left(px(16.0 * scale)).right(px(16.0 * scale)).top(px(top - 4.0)).h(px(height + 8.0)).rounded_md().border_2().border_color(rgb(0x2f6fec)))
+                    })
                     // The caret, at the character's own position on the page.
                     .when_some(caret.filter(|_| !has_selection), |page, (x, top, height)| {
                         page.child(div().absolute().left(px(x - 1.0)).top(px(top)).w(px(2.0)).h(px(height)).bg(rgb(0x2f6fec)))
@@ -376,9 +403,80 @@ impl Viewer {
             3.. => self.editor.select_block(document),
             _ => {}
         }
-        self.dragging = event.click_count == 1;
+        self.dragging = event.click_count == 1 && self.editor.block.is_none();
+        if self.editor.block.as_ref().is_some_and(|id| editing::source_of(&document.value, id).is_some()) {
+            self.tab = Tab::Block;
+        }
         self.editor.refresh(document);
         cx.notify();
+    }
+
+    /// Keeps the Block tab's source field on the selected block.
+    fn sync_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let block = self.editor.block.clone().filter(|id| self.document.as_ref().is_some_and(|d| editing::source_of(&d.value, id).is_some()));
+        if block == self.source_block {
+            return;
+        }
+        self.source_block = block.clone();
+        let text = block.and_then(|id| editing::source_of(&self.document.as_ref()?.value, &id)).unwrap_or_default();
+        self.source.update(cx, |source, cx| source.set_value(text, window, cx));
+    }
+
+    fn insert(&mut self, markdown: &'static str, cx: &mut Context<Self>) {
+        self.edit(cx, |e, d| {
+            let blocks = if markdown.is_empty() { vec![editing::paragraph()] } else { editing::parse_markdown(&d.value, markdown) };
+            e.insert_blocks(d, blocks);
+        });
+    }
+
+    fn insert_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Insert".into()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let Ok(bytes) = std::fs::read(&path) else { return };
+            let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_string();
+            let _ = this.update(cx, |this, cx| this.edit(cx, |e, d| e.insert_blocks(d, vec![editing::image(&bytes, &extension)])));
+        })
+        .detach();
+    }
+
+    fn insert_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let items = editing::INSERTS.iter().map(|(label, markdown)| {
+            let markdown = *markdown;
+            toggle(label, false, cx.listener(move |this, _, _, cx| this.insert(markdown, cx)))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Insert after the caret"))
+            .child(pills(items).child(toggle("Image…", false, cx.listener(|this, _, window, cx| this.insert_image(window, cx)))))
+    }
+
+    fn block_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let document = self.document.as_ref();
+        let kind = self.source_block.as_ref().and_then(|id| editing::block(&document?.value, id)?.get("type")?.as_str().map(str::to_string));
+        let label = match kind.as_deref() {
+            Some("equation") => "Equation (LaTeX)",
+            Some("mermaid") => "Diagram (Mermaid)",
+            Some("code_block") => "Code",
+            Some("terminal") => "Terminal output",
+            _ => "",
+        };
+        let text_tools = self.text_tools(cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .children(text_tools)
+            .when(kind.is_some(), |tab| {
+                tab.child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child(label))
+                    .child(gpui_component::input::Textarea::new(&self.source).h(px(200.0)))
+            })
+            .when(kind.is_none() && self.editor.caret.is_none(), |tab| {
+                tab.child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Click text, an equation, a diagram or code on the page."))
+            })
     }
 
     fn drag(&mut self, page: usize, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
@@ -567,7 +665,8 @@ impl Viewer {
     }
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let text_tools = self.text_tools(cx);
+        let insert_tab = self.insert_tab(cx);
+        let block_tab = self.block_tab(cx);
         let settings = self.document_settings(cx);
         let info = self.document.as_ref().map(|d| {
             vec![
@@ -600,19 +699,18 @@ impl Viewer {
                             .flex()
                             .gap_1()
                             .pb_2()
-                            .child(toggle("Agent", self.agent_tab, cx.listener(|this, _, _, cx| {
-                                this.agent_tab = true;
-                                cx.notify();
-                            })))
-                            .child(toggle("Document", !self.agent_tab, cx.listener(|this, _, _, cx| {
-                                this.agent_tab = false;
-                                cx.notify();
-                            }))),
+                            .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document)].map(|(label, tab)| {
+                                toggle(label, self.tab == tab, cx.listener(move |this, _, _, cx| {
+                                    this.tab = tab;
+                                    cx.notify();
+                                }))
+                            })),
                     )
-                    .when(self.agent_tab, |column| column.child(self.agent.clone()))
-                    .when(!self.agent_tab, |column| {
+                    .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
+                    .when(self.tab == Tab::Insert, |column| column.child(insert_tab))
+                    .when(self.tab == Tab::Block, |column| column.child(block_tab))
+                    .when(self.tab == Tab::Document, |column| {
                         column
-                            .children(text_tools)
                             .children(settings)
                             .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
                             .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
@@ -678,7 +776,8 @@ impl Focusable for Viewer {
 }
 
 impl Render for Viewer {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_source(window, cx);
         let this: Entity<Self> = cx.entity();
         let desk = div()
             .flex_1()
