@@ -95,6 +95,11 @@ fn main() {
         if cfg!(target_os = "macos") {
             cx.bind_keys([
                 KeyBinding::new("cmd-o", viewer::OpenFile, None),
+                KeyBinding::new("cmd-f", viewer::Find, None),
+                KeyBinding::new("cmd-g", viewer::FindNext, None),
+                KeyBinding::new("cmd-shift-g", viewer::FindPrevious, None),
+                KeyBinding::new("cmd-shift-e", viewer::ExportPdf, None),
+                KeyBinding::new("cmd-shift-o", viewer::ToggleOutline, None),
                 KeyBinding::new("cmd-b", viewer::ToggleBold, Some("Viewer")),
                 KeyBinding::new("cmd-i", viewer::ToggleItalic, Some("Viewer")),
                 KeyBinding::new("cmd-u", viewer::ToggleUnderline, Some("Viewer")),
@@ -106,6 +111,11 @@ fn main() {
         } else {
             cx.bind_keys([
                 KeyBinding::new("ctrl-o", viewer::OpenFile, None),
+                KeyBinding::new("ctrl-f", viewer::Find, None),
+                KeyBinding::new("f3", viewer::FindNext, None),
+                KeyBinding::new("shift-f3", viewer::FindPrevious, None),
+                KeyBinding::new("ctrl-shift-e", viewer::ExportPdf, None),
+                KeyBinding::new("ctrl-shift-o", viewer::ToggleOutline, None),
                 KeyBinding::new("ctrl-b", viewer::ToggleBold, Some("Viewer")),
                 KeyBinding::new("ctrl-i", viewer::ToggleItalic, Some("Viewer")),
                 KeyBinding::new("ctrl-u", viewer::ToggleUnderline, Some("Viewer")),

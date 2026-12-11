@@ -1,0 +1,191 @@
+//! The panels around the page: the outline rail, the find bar and PDF export.
+
+use gpui::{Context, ListOffset, Window, div, prelude::*, px, rgb};
+use gpui_component::input::{Input, InputEvent, InputState};
+
+use super::{PX_PER_PT, Viewer, button};
+use crate::caret::{Pos, SelectionRect, selection_rects};
+use crate::editing;
+
+/// Find highlights drawn at most, so a one-letter search stays quick.
+const MAX_HIGHLIGHTS: usize = 200;
+
+pub struct Find {
+    pub open: bool,
+    pub input: gpui::Entity<InputState>,
+    pub matches: Vec<(String, std::ops::Range<usize>)>,
+    pub current: usize,
+    pub rects: Vec<SelectionRect>,
+}
+
+impl Find {
+    pub fn new(window: &mut Window, cx: &mut Context<Viewer>) -> Find {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in document"));
+        cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| match event {
+            InputEvent::Change => this.search(true, cx),
+            InputEvent::PressEnter { shift, .. } => this.find_step(!*shift, cx),
+            _ => {}
+        })
+        .detach();
+        Find { open: false, input, matches: Vec::new(), current: 0, rects: Vec::new() }
+    }
+}
+
+impl Viewer {
+    /// Looks for the find bar's text again (after typing in it, or after an edit).
+    pub(super) fn search(&mut self, jump: bool, cx: &mut Context<Self>) {
+        let query = self.find.input.read(cx).value().to_string();
+        let Some(document) = &self.document else { return };
+        let ids: Vec<&str> = document.map.as_ref().map(|m| m.blocks.iter().filter(|b| !b.lines.is_empty()).map(|b| b.id.as_str()).collect()).unwrap_or_default();
+        self.find.matches = if self.find.open { editing::find_all(&document.value, &ids, &query) } else { Vec::new() };
+        self.find.current = self.find.current.min(self.find.matches.len().saturating_sub(1));
+        self.find.rects = self
+            .find
+            .matches
+            .iter()
+            .take(MAX_HIGHLIGHTS)
+            .flat_map(|(id, range)| selection_rects(document, &Pos { block: id.clone(), offset: range.start }, &Pos { block: id.clone(), offset: range.end }))
+            .collect();
+        if jump {
+            self.show_match(cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn find_step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let count = self.find.matches.len();
+        if count == 0 {
+            return;
+        }
+        self.find.current = if forward { (self.find.current + 1) % count } else { (self.find.current + count - 1) % count };
+        self.show_match(cx);
+    }
+
+    fn show_match(&mut self, cx: &mut Context<Self>) {
+        let Some((id, range)) = self.find.matches.get(self.find.current).cloned() else { return };
+        let Some(document) = &self.document else { return };
+        self.editor.select_range(&id, range);
+        self.editor.refresh(document);
+        self.reveal_caret();
+        cx.notify();
+    }
+
+    pub(super) fn toggle_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find.open = !self.find.open;
+        if self.find.open {
+            self.find.input.update(cx, |input, cx| input.focus(window, cx));
+            self.search(false, cx);
+        } else {
+            self.find.matches.clear();
+            self.find.rects.clear();
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// Scrolls so the caret's line is in view.
+    pub(super) fn reveal_caret(&self) {
+        let Some(rect) = self.editor.rect.or(self.editor.block_rect.map(|r| crate::caret::CaretRect { page: r.page, x: 0.0, top: r.top, bottom: r.bottom })) else { return };
+        let scale = PX_PER_PT * self.zoom();
+        self.list.scroll_to(ListOffset { item_ix: rect.page, offset_in_item: px((rect.top * scale - 120.0).max(0.0)) });
+    }
+
+    pub(super) fn find_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if !self.find.open {
+            return None;
+        }
+        let count = self.find.matches.len();
+        let status = if count == 0 { "No results".to_string() } else { format!("{} of {count}", self.find.current + 1) };
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_2()
+                .border_b_1()
+                .border_color(gpui::rgba(0x0000_0014))
+                .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
+                .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(status))
+                .child(button("Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
+                .child(button("Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
+                .child(button("Done", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),
+        )
+    }
+
+    /// The document's headings, beside the page. A click goes to the heading.
+    pub(super) fn outline(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if !self.outline {
+            return None;
+        }
+        let headings = self.document.as_ref().map(|d| editing::headings(&d.value)).unwrap_or_default();
+        let current = self.editor.caret.as_ref().map(|c| c.block.clone());
+        Some(
+            div()
+                .id("outline")
+                .w(px(220.0))
+                .h_full()
+                .flex_shrink_0()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .border_r_1()
+                .border_color(gpui::rgba(0x0000_0014))
+                .child(div().pb_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Outline"))
+                .when(headings.is_empty(), |rail| rail.child(div().text_xs().text_color(rgb(0x6b6b6b)).child("Headings appear here.")))
+                .children(headings.into_iter().enumerate().map(|(i, (id, level, text))| {
+                    let active = current.as_deref() == Some(id.as_str());
+                    div()
+                        .id(("heading", i))
+                        .pl(px(8.0 + 12.0 * (level.saturating_sub(1)) as f32))
+                        .pr_2()
+                        .py_1()
+                        .rounded_md()
+                        .text_xs()
+                        .truncate()
+                        .when(active, |row| row.bg(gpui::rgba(0x2f6f_ec1f)))
+                        .hover(|row| row.bg(gpui::rgba(0x0000_000d)))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            window.focus(&this.focus, cx);
+                            let Some(document) = &this.document else { return };
+                            this.editor.select_range(&id, 0..0);
+                            this.editor.refresh(document);
+                            this.reveal_caret();
+                            cx.notify();
+                        }))
+                        .child(text)
+                })),
+        )
+    }
+
+    /// Writes the document as a PDF where the person picks, from the layout already on screen.
+    pub(super) fn export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        let Some(rendered) = document.rendered() else { return };
+        let pdf = match underleaf_typst::pdf(rendered) {
+            Ok(pdf) => pdf,
+            Err(e) => {
+                self.save_status = format!("Export failed: {e}").into();
+                cx.notify();
+                return;
+            }
+        };
+        let directory = document.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let name = format!("{}.pdf", underleaf_render::filename_stem(&document.title));
+        let path = cx.prompt_for_new_path(&directory, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = path.await else { return };
+            let result = std::fs::write(&path, pdf);
+            let _ = this.update(cx, |this, cx| {
+                this.save_status = match result {
+                    Ok(()) => format!("Exported {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).into(),
+                    Err(e) => format!("Export failed: {e}").into(),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}

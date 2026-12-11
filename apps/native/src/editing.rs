@@ -455,6 +455,53 @@ pub fn image(bytes: &[u8], extension: &str) -> Value {
     serde_json::json!({ "id": new_id(), "type": "img", "url": url, "children": [{ "text": "" }] })
 }
 
+/// Every place `query` occurs in these elements' text, ignoring case: (element id, UTF-16 range).
+pub fn find_all(document: &Value, ids: &[&str], query: &str) -> Vec<(String, Range<usize>)> {
+    let needle: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for id in ids {
+        let Some(text) = block_text(document, id) else { continue };
+        // Lowercasing can change lengths, so compare char by char with UTF-16 offsets kept.
+        let chars: Vec<(usize, char)> = {
+            let mut units = 0;
+            text.chars().map(|c| { let at = units; units += c.len_utf16(); (at, c) }).collect()
+        };
+        let lower: Vec<char> = chars.iter().map(|(_, c)| c.to_lowercase().next().unwrap_or(*c)).collect();
+        let mut i = 0;
+        while i + needle.len() <= lower.len() {
+            if lower[i..i + needle.len()] == needle[..] {
+                let start = chars[i].0;
+                let (last_at, last) = chars[i + needle.len() - 1];
+                found.push((id.to_string(), start..last_at + last.len_utf16()));
+                i += needle.len();
+            } else {
+                i += 1;
+            }
+        }
+    }
+    found
+}
+
+/// The document's headings in order: (id, level 1 to 6, text).
+pub fn headings(document: &Value) -> Vec<(String, usize, String)> {
+    document
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            let kind = b.get("type")?.as_str()?;
+            let level = kind.strip_prefix('h')?.parse::<usize>().ok().filter(|l| (1..=6).contains(l))?;
+            let id = b.get("id")?.as_str()?.to_string();
+            let text = block_text(document, &id)?;
+            (!text.trim().is_empty()).then_some((id, level, text))
+        })
+        .collect()
+}
+
 /// Removes top-level blocks.
 pub fn remove(document: &mut Value, ids: &[String]) {
     if let Some(content) = document.get_mut("content").and_then(Value::as_array_mut) {
@@ -734,6 +781,15 @@ mod tests {
         for (_, markdown) in INSERTS.iter().filter(|(_, m)| !m.is_empty()) {
             assert_eq!(parse_markdown(&d, markdown).len(), 1, "{markdown}");
         }
+    }
+
+    #[test]
+    fn finds_text_and_headings() {
+        let d = doc();
+        assert_eq!(find_all(&d, &["a", "c"], "WORLD"), vec![("a".to_string(), 6..11)]);
+        assert_eq!(find_all(&d, &["c"], "z"), vec![("c".to_string(), 3..4)], "offsets count UTF-16 units");
+        let d = json!({"content": [{"id": "h", "type": "h2", "children": [{"text": "Intro"}]}, {"id": "p", "type": "p", "children": [{"text": "x"}]}]});
+        assert_eq!(headings(&d), vec![("h".to_string(), 2, "Intro".to_string())]);
     }
 
     #[test]

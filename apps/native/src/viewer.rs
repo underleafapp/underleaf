@@ -15,6 +15,8 @@ use gpui::{
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
+mod panels;
+
 use crate::caret::Editor;
 use crate::document::Document;
 use crate::editing;
@@ -26,7 +28,7 @@ actions!(
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
-        SelectWordLeft, SelectWordRight
+        SelectWordLeft, SelectWordRight, Find, FindNext, FindPrevious, ToggleOutline, ExportPdf
     ]
 );
 
@@ -87,6 +89,9 @@ pub struct Viewer {
     save_status: SharedString,
     agent: Entity<crate::agent::AgentPanel>,
     tab: Tab,
+    find: panels::Find,
+    /// The outline rail beside the page is shown.
+    outline: bool,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
     source: Entity<gpui_component::input::TextareaState>,
     /// Which block `source` holds.
@@ -122,6 +127,8 @@ impl Viewer {
             save_status: SharedString::default(),
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
             tab: Tab::Agent,
+            find: panels::Find::new(window, cx),
+            outline: true,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
         };
@@ -340,6 +347,13 @@ impl Viewer {
             .map(|r| (r.left * scale, r.top * scale, (r.right - r.left) * scale, (r.bottom - r.top) * scale))
             .collect();
         let has_selection = !self.editor.selection_rects.is_empty();
+        let found: Vec<_> = self
+            .find
+            .rects
+            .iter()
+            .filter(|r| r.page == index)
+            .map(|r| (r.left * scale, r.top * scale, (r.right - r.left) * scale, (r.bottom - r.top) * scale))
+            .collect();
         let block_outline = self.editor.block_rect.filter(|r| r.page == index).map(|r| (r.top * scale, (r.bottom - r.top).max(8.0) * scale));
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
@@ -364,6 +378,9 @@ impl Viewer {
                             .absolute()
                             .inset_0(),
                     )
+                    .children(found.into_iter().map(|(x, top, width, height)| {
+                        div().absolute().left(px(x)).top(px(top)).w(px(width)).h(px(height)).bg(rgba(0xf5c5_1855))
+                    }))
                     .children(selection.into_iter().map(|(x, top, width, height)| {
                         div().absolute().left(px(x)).top(px(top)).w(px(width)).h(px(height)).bg(rgba(0x2f6f_ec40))
                     }))
@@ -519,6 +536,9 @@ impl Viewer {
         if document.dirty() {
             self.save_status = "Edited".into();
             self.schedule_save(cx);
+            if self.find.open {
+                self.search(false, cx);
+            }
         }
         self.edited(cx);
     }
@@ -562,7 +582,13 @@ impl Viewer {
             .pr_3()
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
             .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(self.save_status.clone()))
+            .child(button("Outline", cx.listener(|this, _, _, cx| {
+                this.outline = !this.outline;
+                cx.notify();
+            })))
+            .child(button("Find", cx.listener(|this, _, window, cx| this.toggle_find(window, cx))))
             .child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
+            .child(button("Export PDF…", cx.listener(|this, _, window, cx| this.export_pdf(window, cx))))
             .child(button("−", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
             .child(div().w(px(48.0)).text_xs().text_center().text_color(rgb(0x6b6b6b)).child(zoom))
             .child(button("+", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
@@ -822,6 +848,14 @@ impl Render for Viewer {
                 })
             }))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.toggle_find(window, cx)))
+            .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
+            .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))
+            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export_pdf(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| {
+                this.outline = !this.outline;
+                cx.notify();
+            }))
             .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, d| e.indent(d, 1))))
             .on_action(cx.listener(|this, _: &Outdent, _, cx| this.edit(cx, |e, d| e.indent(d, -1))))
             .on_action(cx.listener(|this, _: &WordLeft, _, cx| this.edit(cx, |e, d| e.word(d, false, false))))
@@ -860,7 +894,17 @@ impl Render for Viewer {
                 .size_0()
             })
             .child(self.toolbar(cx))
-            .child(div().flex_1().min_h_0().flex().flex_row().child(desk).when(self.sidebar, |row| row.child(self.sidebar(cx))))
+            .children(self.find_bar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_row()
+                    .children(self.outline(cx))
+                    .child(desk)
+                    .when(self.sidebar, |row| row.child(self.sidebar(cx))),
+            )
     }
 }
 

@@ -427,6 +427,14 @@ impl Editor {
         self.caret = Some(Caret { block: caret.block, offset: range.end, marked: None });
     }
 
+    /// Selects a range of one element's text (a find result), or puts the caret there when it is empty.
+    pub fn select_range(&mut self, block: &str, range: Range<usize>) {
+        self.set_caret(Pos { block: block.to_string(), offset: range.start }, false);
+        if !range.is_empty() {
+            self.set_caret(Pos { block: block.to_string(), offset: range.end }, true);
+        }
+    }
+
     /// Selects all of the caret's block.
     pub fn select_block(&mut self, document: &Document) {
         let Some(caret) = self.caret_pos() else { return };
@@ -846,7 +854,7 @@ fn order(document: &Document, a: &Pos, b: &Pos) -> Ordering {
     }
 }
 
-fn selection_rects(document: &Document, start: &Pos, end: &Pos) -> Vec<SelectionRect> {
+pub fn selection_rects(document: &Document, start: &Pos, end: &Pos) -> Vec<SelectionRect> {
     let (Some(rendered), Some(map)) = (document.rendered(), document.map.as_ref()) else { return Vec::new() };
     let blocks: Vec<_> = map.blocks.iter().filter(|b| !b.lines.is_empty()).collect();
     let (Some(a), Some(b)) = (blocks.iter().position(|x| x.id == start.block), blocks.iter().position(|x| x.id == end.block)) else { return Vec::new() };
