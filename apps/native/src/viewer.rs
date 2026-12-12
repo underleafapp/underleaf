@@ -282,9 +282,6 @@ impl Viewer {
                 match result {
                     Ok(saved) => {
                         this.save_status = "Saved".into();
-                        if this.tab == Tab::History {
-                            this.load_history(cx);
-                        }
                         if document.saved(&job, saved) {
                             this.reloaded(cx);
                         }
@@ -293,6 +290,8 @@ impl Viewer {
                 }
                 if this.document.as_ref().is_some_and(Document::dirty) {
                     this.schedule_save(cx);
+                } else if this.tab == Tab::History {
+                    this.load_history(cx);
                 }
                 cx.notify();
             });
