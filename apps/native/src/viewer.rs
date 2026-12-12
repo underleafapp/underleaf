@@ -251,7 +251,8 @@ impl Viewer {
     #[cfg(feature = "shots")]
     pub(crate) fn shots_place_caret(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_ref() else { return };
-        self.editor.place(document, 0, 120.0, 260.0, false);
+        self.editor.place(document, 0, 120.0, 400.0, false);
+        self.editor.refresh(document);
         cx.notify();
     }
 
