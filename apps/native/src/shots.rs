@@ -1,0 +1,78 @@
+//! `underleaf-native --shots <dir> [document]` (feature `shots`): draws the
+//! window off screen with the real renderer and saves PNGs, so the UI can be
+//! checked where no window can open (CI, the cloud).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{px, size, AppContext, Focusable, HeadlessAppContext};
+
+use crate::viewer::Viewer;
+
+struct NoAssets;
+
+impl gpui::AssetSource for NoAssets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        let _ = path;
+        Ok(None)
+    }
+    fn list(&self, _path: &str) -> anyhow::Result<Vec<gpui::SharedString>> {
+        Ok(Vec::new())
+    }
+}
+
+/// Lets the layout thread and image decoding finish, then the app's tasks.
+fn settle(cx: &mut HeadlessAppContext) {
+    for _ in 0..40 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    cx.run_until_parked();
+}
+
+fn save(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, out: &Path, name: &str) -> anyhow::Result<()> {
+    let image = cx.capture_screenshot(window)?;
+    let path = out.join(format!("{name}.png"));
+    image.save(&path)?;
+    println!("{}", path.display());
+    Ok(())
+}
+
+pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyhow::Result<()> {
+    std::fs::create_dir_all(&out)?;
+    let mut cx = HeadlessAppContext::with_platform(gpui_platform::bench_text_system(), Arc::new(NoAssets), gpui_platform::current_headless_renderer);
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::menus::install(cx);
+    });
+    let window = cx.open_window(size(px(size_px.0), px(size_px.1)), |window, cx| {
+        let view = cx.new(|cx| Viewer::new(document.clone(), window, cx));
+        window.focus(&view.focus_handle(cx), cx);
+        view
+    })?;
+    settle(&mut cx);
+    let name = if document.is_some() { "editor" } else { "home" };
+    save(&mut cx, window.into(), &out, name)?;
+    if document.is_none() {
+        for (step, name) in [(1, "welcome-name"), (2, "welcome-ready")] {
+            cx.update_window(window.into(), |root, window, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                let home = view.read(cx).home.clone();
+                home.update(cx, |home, cx| home.shots_step(step, window, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, window.into(), &out, name)?;
+        }
+    }
+    if document.is_some() {
+        // Caret in the first text block, so the dock shows its text tools.
+        cx.update_window(window.into(), |root, window, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_place_caret(window, cx));
+        })?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "editor-caret")?;
+    }
+    Ok(())
+}

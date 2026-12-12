@@ -115,7 +115,7 @@ impl Viewer {
 
     /// The document's headings, beside the page. A click goes to the heading.
     pub(super) fn outline(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        if !self.outline {
+        if !self.outline || !self.outline_fits {
             return None;
         }
         let headings = self.document.as_ref().map(|d| editing::headings(&d.value)).unwrap_or_default();
@@ -123,7 +123,7 @@ impl Viewer {
         Some(
             div()
                 .id("outline")
-                .w(px(220.0))
+                .w(px(super::OUTLINE_WIDTH))
                 .h_full()
                 .flex_shrink_0()
                 .overflow_y_scroll()

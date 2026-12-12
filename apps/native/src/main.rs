@@ -17,6 +17,8 @@ mod layout;
 mod menus;
 mod pages;
 mod settings;
+#[cfg(feature = "shots")]
+mod shots;
 mod tables;
 mod turn;
 mod viewer;
@@ -58,6 +60,15 @@ fn main() {
                 std::process::exit(1);
             }
         }
+    }
+    #[cfg(feature = "shots")]
+    if args.first().is_some_and(|a| a == "--shots") {
+        let out = args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("shots"));
+        if let Err(e) = shots::run(out, args.get(2).map(PathBuf::from), (1180.0, 860.0)) {
+            eprintln!("error: {e:#}");
+            std::process::exit(1);
+        }
+        return;
     }
     let path = args.first().map(PathBuf::from);
     gpui_platform::application().run(move |cx: &mut App| {

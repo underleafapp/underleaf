@@ -42,7 +42,15 @@ const PX_PER_PT: f32 = 96.0 / 72.0;
 const ZOOM_STEPS: [f32; 11] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
 const PAGE_GAP: f32 = 24.0;
 const SIDEBAR_WIDTH: f32 = 300.0;
+const OUTLINE_WIDTH: f32 = 220.0;
 const TOOLBAR_HEIGHT: f32 = 52.0;
+
+/// The system material shows through the window (macOS blur, Mica on Windows).
+/// Linux has no dependable blur (most desktops draw a clear window black), so
+/// the window paints its own desk there.
+pub fn translucent() -> bool {
+    !cfg!(target_os = "linux") && std::env::var_os("UNDERLEAF_OPAQUE").is_none()
+}
 
 pub fn open(cx: &mut App, path: Option<PathBuf>) {
     let bounds = Bounds::centered(None, size(px(1180.0), px(860.0)), cx);
@@ -54,7 +62,7 @@ pub fn open(cx: &mut App, path: Option<PathBuf>) {
             traffic_light_position: Some(point(px(18.0), px(18.0))),
         }),
         // The system material shows through the clear parts (macOS blur, Mica on Windows).
-        window_background: if std::env::var_os("UNDERLEAF_OPAQUE").is_some() {
+        window_background: if !translucent() {
             WindowBackgroundAppearance::Opaque
         } else if cfg!(target_os = "windows") {
             WindowBackgroundAppearance::MicaBackdrop
@@ -95,7 +103,7 @@ pub struct Viewer {
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
     agent: Entity<crate::agent::AgentPanel>,
-    home: Entity<crate::home::Home>,
+    pub(crate) home: Entity<crate::home::Home>,
     /// Blocks changed by an agent turn not yet accepted or undone, tinted on the page.
     turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
@@ -105,6 +113,10 @@ pub struct Viewer {
     history: history::History,
     /// The outline rail beside the page is shown.
     outline: bool,
+    /// The window is wide enough for the outline beside the page.
+    outline_fits: bool,
+    /// The page scaled down to fit the desk (1 when it fits).
+    fit: f32,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
     source: Entity<gpui_component::input::TextareaState>,
     /// Which block `source` holds.
@@ -122,7 +134,7 @@ enum Tab {
 }
 
 impl Viewer {
-    fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut viewer = Viewer {
             document: None,
             error: None,
@@ -149,6 +161,8 @@ impl Viewer {
             dock_menu: None,
             history: history::History::new(window, cx),
             outline: true,
+            outline_fits: true,
+            fit: 1.0,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
         };
@@ -176,6 +190,14 @@ impl Viewer {
         viewer.follow_layout(cx);
         viewer.watch(cx);
         viewer
+    }
+
+    /// Puts the caret in the first page's text, as a click there would (screenshots).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_place_caret(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else { return };
+        self.editor.place(document, 0, 120.0, 260.0, false);
+        cx.notify();
     }
 
     /// Opens a document in this window, saving the current one first.
@@ -357,8 +379,28 @@ impl Viewer {
         self.edited(cx);
     }
 
+    /// The zoom pages are drawn at: the chosen step, scaled down while the page is wider than the desk.
     fn zoom(&self) -> f32 {
-        ZOOM_STEPS[self.zoom_step]
+        ZOOM_STEPS[self.zoom_step] * self.fit
+    }
+
+    /// Fits the page to the window, as the web editor's `placePage`: the outline rail
+    /// steps aside first, then the page scales down (in 5 percent steps, so a resize
+    /// doesn't render the pages again at every width).
+    fn fit_desk(&mut self, window: &Window) {
+        let Some(page_pt) = self.document.as_ref().and_then(|d| d.pages.iter().map(|p| p.frame.size().x.to_pt() as f32).reduce(f32::max)) else { return };
+        let page = page_pt * PX_PER_PT * ZOOM_STEPS[self.zoom_step] + 2.0 * PAGE_GAP;
+        let mut desk = f32::from(window.viewport_size().width) - if self.sidebar { SIDEBAR_WIDTH } else { 0.0 };
+        self.outline_fits = desk - OUTLINE_WIDTH >= page;
+        if self.outline && self.outline_fits {
+            desk -= OUTLINE_WIDTH;
+        }
+        let fit = if desk >= page { 1.0 } else { ((desk - 2.0 * PAGE_GAP) / (page - 2.0 * PAGE_GAP) * 20.0).floor().max(6.0) / 20.0 };
+        if fit != self.fit {
+            self.fit = fit;
+            let count = self.document.as_ref().map_or(0, |d| d.pages.len());
+            self.list.reset(count);
+        }
     }
 
     fn set_zoom_step(&mut self, step: usize, cx: &mut Context<Self>) {
@@ -925,6 +967,7 @@ impl Focusable for Viewer {
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_source(window, cx);
+        self.fit_desk(window);
         let this: Entity<Self> = cx.entity();
         let dock = self.dock(cx);
         let desk = div()
@@ -1028,6 +1071,7 @@ impl Render for Viewer {
             .size_full()
             .flex()
             .flex_col()
+            .when(!translucent(), |root| root.bg(rgb(0xeeeeec)))
             .text_color(rgb(0x1f1f1f))
             .child({
                 // Text input (typing and input methods) goes to the caret while the window has focus.

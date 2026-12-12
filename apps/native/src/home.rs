@@ -272,6 +272,7 @@ impl Home {
                     .child(
                         div()
                             .flex_1()
+                            .min_w_0()
                             .h_full()
                             .pl_10()
                             .pr(px(56.0))
@@ -291,8 +292,6 @@ impl Home {
                                     .flex()
                                     .flex_col()
                                     .gap_2()
-                                    // The tail, pointing back at Chipi.
-                                    .child(div().absolute().left(px(-7.0)).top(px(28.0)).size(px(12.0)).bg(rgb(0xffffff)).border_l_1().border_b_1().border_color(rgba(0x0000_0014)))
                                     .child(div().text_xl().font_weight(gpui::FontWeight::SEMIBOLD).child(title))
                                     .child(div().text_sm().text_color(rgb(0x4a4a4a)).child(typed)),
                             )
@@ -301,6 +300,14 @@ impl Home {
                     ),
             )
             .into_any_element()
+    }
+
+    /// Shows a welcome step at once, fully typed (screenshots).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_step(&mut self, step: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let step = [Step::Hello, Step::Name, Step::Ready][step.min(2)];
+        self.go(step, window, cx);
+        self.step_since = std::time::Instant::now() - std::time::Duration::from_secs(10);
     }
 
     /// A blank document, opened at once (File > New).
