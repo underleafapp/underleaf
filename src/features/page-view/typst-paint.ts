@@ -43,6 +43,12 @@ ${HIDDEN.flatMap((selector) => ["img", "svg", "canvas", "video", "iframe"].map((
 .ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block {
   display: flow-root;
 }
+/* A block out of view is skipped by layout, paint and hit tests, at the height it was last
+   measured (painted-placement.ts writes both). One with something drawn over it (hovered,
+   selected, dragged) is drawn whole, since containment would clip its gutter and handles. */
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block[data-cv]:not(.relative) {
+  content-visibility: auto;
+}
 /* A field of a record block or the title block keeps the browser's caret where Typst does not report its text. */
 .ul-sheet[data-typst-painted] [data-edit-field] {
   caret-color: var(--ul-ink, currentColor) !important;
