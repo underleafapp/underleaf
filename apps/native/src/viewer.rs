@@ -1108,6 +1108,9 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ToggleUnderline, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "underline"))))
             .on_action(cx.listener(|this, _: &Quit, _, cx| {
                 this.flush();
+                if this.update_ready.is_some() {
+                    crate::update::apply_on_quit();
+                }
                 cx.quit();
             }))
             .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(false, cx)))

@@ -40,6 +40,15 @@ pub fn check() -> Option<String> {
     }
 }
 
+/// On Windows the staged update replaces this app once it exits (macOS and Linux swapped it in already).
+pub fn apply_on_quit() {
+    if let Ok(mut updater) = UPDATER.lock()
+        && let Some(updater) = updater.as_mut()
+    {
+        updater.apply_on_quit(false);
+    }
+}
+
 /// Relaunches into the installed update (on Windows the swap happens once this app exits).
 pub fn restart() {
     if let Ok(mut updater) = UPDATER.lock()
