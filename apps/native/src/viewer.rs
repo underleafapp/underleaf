@@ -364,6 +364,7 @@ impl Viewer {
         cx.notify();
     }
 
+    #[cfg(feature = "shots")]
     pub(crate) fn shots_handle_point(&self) -> Option<gpui::Point<Pixels>> {
         let hover = self.hover.as_ref()?;
         let bounds = self.page_bounds.borrow().get(&hover.page).copied()?;
@@ -1171,7 +1172,7 @@ impl Viewer {
             .bg(crate::theme::desk_fill())
             .child(
                 div()
-                    .id("sidebar")
+                    .id("side-panel")
                     .size_full()
                     .flex()
                     .flex_col()

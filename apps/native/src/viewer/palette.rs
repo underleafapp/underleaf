@@ -149,7 +149,7 @@ impl Viewer {
         Some(
             div().absolute().top(px(TOOLBAR_HEIGHT + 8.0)).left_0().right_0().flex().justify_center().child(
                 div()
-                    .id("palette")
+                    .id("palette-list")
                     .w(px(480.0))
                     .max_h(px(420.0))
                     .p_2()
