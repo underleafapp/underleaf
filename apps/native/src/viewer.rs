@@ -15,6 +15,7 @@ use gpui::{
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
+mod dock;
 mod link;
 mod panels;
 mod turns;
@@ -99,6 +100,7 @@ pub struct Viewer {
     tab: Tab,
     find: panels::Find,
     link: link::LinkBar,
+    dock_menu: Option<dock::DockMenu>,
     /// The outline rail beside the page is shown.
     outline: bool,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
@@ -141,6 +143,7 @@ impl Viewer {
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             link: link::LinkBar::new(window, cx),
+            dock_menu: None,
             outline: true,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
@@ -494,7 +497,19 @@ impl Viewer {
     }
 
     fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.dock_menu = None;
         let Some((x, y)) = self.page_point(page, event.position) else { return };
+        // Cmd/Ctrl+click opens a link.
+        if event.modifiers.secondary()
+            && let Some(document) = &self.document
+            && let Some((block, offset)) = document.geometry.hit_test(page + 1, x as f64, y as f64)
+            && let Some((url, _)) = editing::link_at(&document.value, &block, offset)
+        {
+            if url.starts_with("http") || url.starts_with("mailto:") {
+                cx.open_url(&url);
+            }
+            return;
+        }
         let Some(document) = &self.document else { return };
         self.editor.place(document, page, x, y, event.modifiers.shift);
         match event.click_count {
@@ -899,7 +914,9 @@ impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_source(window, cx);
         let this: Entity<Self> = cx.entity();
+        let dock = self.dock(cx);
         let desk = div()
+            .relative()
             .flex_1()
             .h_full()
             .bg(rgba(0x8080_8026))
@@ -911,7 +928,8 @@ impl Render for Viewer {
                 })
                 .size_full()
                 .into_any_element(),
-            });
+            })
+            .children(dock);
         div()
             .key_context("Viewer")
             .track_focus(&self.focus)
