@@ -289,6 +289,41 @@ impl Editor {
         relayout(document, Some(FxHashSet::from_iter([table])));
     }
 
+    /// Colors the selected cells (or the caret's cell); `None` clears the color.
+    pub fn cell_background(&mut self, document: &mut Document, color: Option<&str>) {
+        let Some(caret) = self.caret.clone() else { return };
+        let Some((table, row, column)) = crate::tables::cell_of(&document.value, &caret.block) else { return };
+        // A selection from one cell to another of the same table covers the rectangle between them.
+        let other = self.anchor.as_ref().and_then(|a| crate::tables::cell_of(&document.value, &a.block)).filter(|(t, _, _)| *t == table);
+        let (r2, c2) = other.map_or((row, column), |(_, r, c)| (r, c));
+        self.begin(document, false, false);
+        if !crate::tables::set_background(&mut document.value, &table, row.min(r2)..=row.max(r2), column.min(c2)..=column.max(c2), color) {
+            self.undo.pop();
+            return;
+        }
+        relayout(document, Some(FxHashSet::from_iter([table])));
+    }
+
+    /// Puts an inline element at the caret, first taking out `before` characters typed just
+    /// before it (the "[@" that opened the citation picker).
+    pub fn insert_inline(&mut self, document: &mut Document, before: usize, inline: Value) -> bool {
+        let Some(caret) = self.caret.clone() else { return false };
+        self.begin(document, true, false);
+        let start = caret.offset.saturating_sub(before);
+        if before > 0 {
+            editing::replace(&mut document.value, &caret.block, start..caret.offset, "");
+        }
+        if !editing::insert_inline(&mut document.value, &caret.block, start, inline) {
+            self.undo.pop();
+            return false;
+        }
+        self.anchor = None;
+        self.caret = Some(Caret { block: caret.block.clone(), offset: start, marked: None });
+        let top = editing::top_level(&document.value, &caret.block).unwrap_or(caret.block);
+        relayout(document, Some(FxHashSet::from_iter([top])));
+        true
+    }
+
     /// Cmd/Ctrl+Enter: starts a new page at the caret (the block splits there, with a page break between).
     pub fn page_break(&mut self, document: &mut Document) {
         let Some(caret) = self.caret.clone() else { return };

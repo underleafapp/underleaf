@@ -5,6 +5,7 @@
 //! `underleaf-native path/to/document.underleaf`
 
 mod agent;
+mod input_log;
 mod agent_setup;
 mod approvals;
 mod chats;

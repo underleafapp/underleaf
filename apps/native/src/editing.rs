@@ -394,6 +394,24 @@ fn strip_mark(node: &mut Value, mark: &str) {
     }
 }
 
+/// Puts an inline element (a cross-reference, a citation) at a text offset of the element,
+/// with text leaves on both sides so the caret can stand before and after it.
+pub fn insert_inline(document: &mut Value, id: &str, offset: usize, inline: Value) -> bool {
+    let Some(node) = block_mut(document, id) else { return false };
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else { return false };
+    let (mut left, mut right) = split_children(children, offset);
+    if !left.last().is_some_and(|c| c.get("text").is_some()) {
+        left.push(serde_json::json!({ "text": "" }));
+    }
+    if !right.first().is_some_and(|c| c.get("text").is_some()) {
+        right.insert(0, serde_json::json!({ "text": "" }));
+    }
+    left.push(inline);
+    left.append(&mut right);
+    *children = left;
+    true
+}
+
 /// The link at a text offset of the element: its address and its range of the text.
 pub fn link_at(document: &Value, id: &str, offset: usize) -> Option<(String, Range<usize>)> {
     let children = block(document, id)?.get("children")?.as_array()?;
@@ -972,5 +990,17 @@ mod tests {
         assert_eq!(block_text(&doc, "p").as_deref(), Some("so  holds"));
         assert!(!serde_json::to_string(&doc).unwrap().contains("__math"));
         assert!(!set_inline_math(&mut doc, "p", 2..2));
+    }
+
+    #[test]
+    fn inline_elements_go_in_at_an_offset() {
+        let mut doc = serde_json::json!({"content": [{"type": "p", "id": "p", "children": [{"text": "see  now"}]}]});
+        assert!(insert_inline(&mut doc, "p", 4, serde_json::json!({"type": "ref", "target": "x", "children": [{"text": ""}]})));
+        let kids = doc["content"][0]["children"].as_array().unwrap();
+        assert_eq!(kids.len(), 3);
+        assert_eq!(kids[0]["text"], "see ");
+        assert_eq!(kids[1]["type"], "ref");
+        assert_eq!(kids[2]["text"], " now");
+        assert!(is_text_block(&doc, "p"));
     }
 }

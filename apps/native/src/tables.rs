@@ -65,6 +65,24 @@ pub fn add_column(document: &mut Value, table: &str, after: usize) -> bool {
     true
 }
 
+/// Sets or clears (`None`) the background of the cells in rows `rows` and columns `columns`
+/// (main's table color menu stores it as the cell's `background`).
+pub fn set_background(document: &mut Value, table: &str, rows: std::ops::RangeInclusive<usize>, columns: std::ops::RangeInclusive<usize>, color: Option<&str>) -> bool {
+    let Some(all) = editing::block_mut(document, table).and_then(|n| n.get_mut("children")).and_then(Value::as_array_mut) else { return false };
+    let mut changed = false;
+    for (_, row) in all.iter_mut().enumerate().filter(|(r, _)| rows.contains(r)) {
+        let Some(cells) = row.get_mut("children").and_then(Value::as_array_mut) else { continue };
+        for (_, cell) in cells.iter_mut().enumerate().filter(|(c, _)| columns.contains(c)) {
+            let Some(object) = cell.as_object_mut() else { continue };
+            changed |= match color {
+                Some(color) => object.insert("background".into(), json!(color)).as_ref() != Some(&json!(color)),
+                None => object.remove("background").is_some(),
+            };
+        }
+    }
+    changed
+}
+
 /// Removes a row; never the last one.
 pub fn remove_row(document: &mut Value, table: &str, row: usize) -> bool {
     let Some(rows) = editing::block_mut(document, table).and_then(|n| n.get_mut("children")).and_then(Value::as_array_mut) else { return false };
@@ -121,5 +139,20 @@ mod tests {
         assert!(remove_row(&mut doc, "t", 2));
         assert_eq!(size(&doc, "t"), (2, 2));
         assert_eq!(cell_paragraph(&doc, "t", 1, 1).as_deref(), Some("pd"));
+    }
+
+    #[test]
+    fn cells_take_a_background_and_lose_it() {
+        let cell = || json!({"type": "td", "children": [{"id": new_id(), "type": "p", "children": [{"text": ""}]}]});
+        let mut doc = json!({"content": [{"id": "t", "type": "table", "children": [
+            {"type": "tr", "children": [cell(), cell()]},
+            {"type": "tr", "children": [cell(), cell()]},
+        ]}]});
+        assert!(set_background(&mut doc, "t", 0..=1, 1..=1, Some("#FCE4CD")));
+        assert_eq!(doc["content"][0]["children"][1]["children"][1]["background"], "#FCE4CD");
+        assert!(doc["content"][0]["children"][0]["children"][0].get("background").is_none());
+        assert!(!set_background(&mut doc, "t", 0..=1, 1..=1, Some("#FCE4CD")));
+        assert!(set_background(&mut doc, "t", 0..=1, 0..=1, None));
+        assert!(!serde_json::to_string(&doc).unwrap().contains("background"));
     }
 }

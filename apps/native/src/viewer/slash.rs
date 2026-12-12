@@ -31,10 +31,16 @@ fn turns(label: &str) -> Option<&'static str> {
     })
 }
 
+/// Main's inline actions in the slash menu: they open the reference picker instead of adding a block.
+const INLINE: &[Item] = &[
+    Item { label: "Reference", make: Vec::new, place: crate::inserts::Place::AfterCaret },
+    Item { label: "Cite", make: Vec::new, place: crate::inserts::Place::AfterCaret },
+];
+
 /// Every insertable block, filtered by the query (label words starting with it, then anywhere).
 pub fn matches(query: &str) -> Vec<(&'static str, &'static Item)> {
     let q = query.trim().to_lowercase();
-    let all = GROUPS.iter().flat_map(|(group, items)| items.iter().map(move |item| (*group, item)));
+    let all = GROUPS.iter().chain(std::iter::once(&("Inline", INLINE))).flat_map(|(group, items)| items.iter().map(move |item| (*group, item)));
     if q.is_empty() {
         return all.collect();
     }
@@ -89,11 +95,11 @@ impl Viewer {
     }
 
     /// Return while the menu is open: puts the chosen block in. False when it is closed.
-    pub(super) fn slash_enter(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn slash_enter(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> bool {
         let Some(slash) = self.slash.clone() else { return false };
         let rows = matches(&self.slash_query().unwrap_or_default());
         match rows.get(slash.chosen) {
-            Some(&(_, item)) => self.slash_pick(item, cx),
+            Some(&(_, item)) => self.slash_pick(item, window, cx),
             None => self.slash = None,
         }
         true
@@ -107,7 +113,7 @@ impl Viewer {
         false
     }
 
-    fn slash_pick(&mut self, item: &'static Item, cx: &mut Context<Self>) {
+    fn slash_pick(&mut self, item: &'static Item, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(slash) = self.slash.take() else { return };
         let end = self.editor.caret.as_ref().map_or(slash.start + 1, |c| c.offset);
         // Take the "/query" out first, as its own step.
@@ -116,6 +122,11 @@ impl Viewer {
         self.edit(cx, |editor, document| {
             editor.replace(document, at..at, "", false);
         });
+        match item.label {
+            "Reference" => return self.open_refs(super::refs::Mode::Ref, 0, window, cx),
+            "Cite" => return self.open_refs(super::refs::Mode::Cite, 0, window, cx),
+            _ => {}
+        }
         let Some(top) = self.document.as_ref().and_then(|d| editing::top_level(&d.value, &slash.block)) else { return };
         let empty = self.document.as_ref().and_then(|d| editing::block_text(&d.value, &slash.block)).is_some_and(|t| t.trim().is_empty()) && top == slash.block;
         if let Some(kind) = turns(item.label) {
@@ -164,7 +175,7 @@ impl Viewer {
                     .when(i == chosen, |r| r.bg(crate::theme::hover()))
                     .hover(|s| s.bg(crate::theme::hover()))
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, _, cx| this.slash_pick(item, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.slash_pick(item, window, cx)))
                     .child(crate::icons::icon(crate::inserts::icon_for(item.label), crate::theme::ink_soft()).size(px(16.0)))
                     .child(item.label),
             );

@@ -69,6 +69,11 @@ impl Viewer {
         let mark = |m: &str| self.editor.mark_active(document, m);
         let linked = self.editor.link(document).is_some();
         let in_table = self.editor.caret.as_ref().is_some_and(|c| crate::tables::cell_of(&document.value, &c.block).is_some());
+        // The caret's cell's own color, ringed in the swatches.
+        let cell_color = self.editor.caret.as_ref().and_then(|c| {
+            let path = editing::path_of(&document.value, &c.block)?;
+            (path.len() >= 4).then(|| document.value["content"][path[0]]["children"][path[1]]["children"][path[2]].get("background")?.as_str().map(str::to_string)).flatten()
+        });
 
         let mut pill = div()
             .flex()
@@ -143,6 +148,20 @@ impl Viewer {
                                     this.edit(cx, |e, d| e.table_edit(d, edit));
                                 }))
                             }))
+                            .child(div().px_2().pt_2().pb_1().text_xs().text_color(crate::theme::ink_muted()).child("Cell color"))
+                            .child(super::colors::swatches("cell-color", cell_color.as_deref(), {
+                                let viewer = cx.entity().downgrade();
+                                move |value, _, cx| {
+                                    let _ = viewer.update(cx, |this, cx| {
+                                        this.dock_menu = None;
+                                        this.edit(cx, |e, d| e.cell_background(d, Some(value)));
+                                    });
+                                }
+                            }))
+                            .child(menu_row("cell-clear", "Clear color", false).on_click(cx.listener(|this, _, _, cx| {
+                                this.dock_menu = None;
+                                this.edit(cx, |e, d| e.cell_background(d, None));
+                            })))
                             .child(div().h(px(1.0)).my_1().bg(crate::theme::line()))
                     })
                     .child(menu_row("more-indent", "Indent", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.indent(d, 1)))))

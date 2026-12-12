@@ -27,6 +27,8 @@ pub struct Item {
 pub fn icon_for(label: &str) -> &'static str {
     match label {
         "Paragraph" => "paragraph",
+        "Reference" => "link-simple",
+        "Cite" => "book-open",
         "Heading 1" => "text-h-one",
         "Heading 2" => "text-h-two",
         "Heading 3" => "text-h-three",

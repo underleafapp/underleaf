@@ -23,6 +23,13 @@ mod block_menu;
 mod download;
 mod slash;
 mod selection_bar;
+mod drop;
+mod colors;
+mod refs;
+
+pub(crate) fn dropped_document(path: &std::path::Path) -> bool {
+    drop::kind(path) == drop::Dropped::Document
+}
 mod history;
 pub(crate) use history::when;
 mod link;
@@ -111,6 +118,8 @@ pub struct Viewer {
     slash: Option<slash::Slash>,
     /// The floating toolbar over selected text.
     selection_bar: selection_bar::SelectionBar,
+    /// The reference and citation picker.
+    refs: refs::Picker,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
@@ -172,6 +181,7 @@ impl Viewer {
             hover: None,
             slash: None,
             selection_bar: selection_bar::SelectionBar::new(window, cx),
+            refs: refs::Picker::new(window, cx),
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
             outline: true,
@@ -299,7 +309,56 @@ impl Viewer {
         self.agent.update(cx, |agent, cx| agent.shots_menu(menu, cx));
     }
 
-    /// Screenshots: the pointer over the first heading, showing its handle.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_cell_color(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else { return };
+        let Some(table) = document.value["content"].as_array().into_iter().flatten().find(|b| b["type"] == "table").and_then(|b| b["id"].as_str()).map(str::to_string) else { return };
+        let Some(cell) = crate::tables::cell_paragraph(&document.value, &table, 1, 1) else { return };
+        self.editor.select_between(crate::caret::Pos { block: cell.clone(), offset: 0 }, crate::caret::Pos { block: cell, offset: 0 });
+        self.edit(cx, |e, d| e.cell_background(d, Some("#FCE4CD")));
+        let colored = serde_json::to_string(&self.document.as_ref().unwrap().value).unwrap_or_default().contains("#FCE4CD");
+        eprintln!("cell colored: {colored}");
+        self.dock_menu = Some(dock::DockMenu::More);
+        cx.notify();
+    }
+
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_refs(&mut self, mode: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match mode {
+            "ref" => self.open_refs(refs::Mode::Ref, 0, window, cx),
+            "cite" => {
+                if let Some(document) = self.document.as_ref() {
+                    self.editor.place(document, 0, 120.0, 400.0, false);
+                    self.editor.refresh(document);
+                }
+                self.open_refs(refs::Mode::Cite, 0, window, cx)
+            }
+            _ => {
+                let count = serde_json::to_string(&self.document.as_ref().map(|d| d.value.clone()).unwrap_or_default()).unwrap_or_default().matches("\"type\":\"ref\"").count();
+                eprintln!("refs in document: {count}");
+            }
+        }
+    }
+
+    /// A point on the first page (points from its corner) in the window.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_page_point(&self, x: f32, y: f32) -> Option<gpui::Point<Pixels>> {
+        let bounds = self.page_bounds.borrow().get(&0).copied()?;
+        let scale = PX_PER_PT * self.zoom();
+        Some(point(bounds.left() + px(x * scale), bounds.top() + px(y * scale)))
+    }
+
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_focused(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_dock_menu_off(&mut self, cx: &mut Context<Self>) {
+        self.dock_menu = None;
+        cx.notify();
+    }
+
     #[cfg(feature = "shots")]
     pub(crate) fn shots_selection_menu(&mut self, menu: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.selection_bar.reset();
@@ -316,6 +375,8 @@ impl Viewer {
         cx.notify();
     }
 
+    /// Screenshots: the pointer over the first heading, showing its handle.
+    #[cfg(feature = "shots")]
     pub(crate) fn shots_hover(&mut self, cx: &mut Context<Self>) {
         let Some(document) = &self.document else { return };
         let Some(id) = editing::headings(&document.value).first().map(|h| h.0.clone()) else { return };
@@ -332,6 +393,7 @@ impl Viewer {
         self.search(true, cx);
     }
 
+    #[cfg(feature = "shots")]
     pub(crate) fn shots_tab(&mut self, name: &str, cx: &mut Context<Self>) {
         self.tab = match name {
             "insert" => Tab::Insert,
@@ -719,6 +781,7 @@ impl Viewer {
         self.dock_menu = None;
         self.slash = None;
         self.selection_bar.reset();
+        crate::input_log::log(format!("page {page} clicked, point {:?}", self.page_point(page, event.position)));
         let Some((x, y)) = self.page_point(page, event.position) else { return };
         // Cmd/Ctrl+click opens a link.
         if event.modifiers.secondary(cx)
@@ -1402,6 +1465,8 @@ impl Render for Viewer {
         let viewer = cx.entity().downgrade();
         let desk = div()
             .id("desk")
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| this.drop_files(paths, window, cx)))
+            .drag_over::<gpui::ExternalPaths>(|style, _, _, _| style.bg(crate::theme::hover()))
             .relative()
             .flex_1()
             .h_full()
@@ -1424,6 +1489,15 @@ impl Render for Viewer {
         div()
             .key_context("Viewer")
             .track_focus(&self.focus)
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                crate::input_log::log(format!(
+                    "mouse down {:?} at {:?} first_mouse={} editor_focused={} in_editor={} window_active={}",
+                    event.button, event.position, event.first_mouse, this.focus.is_focused(window), this.focus.contains_focused(window, cx), window.is_window_active()
+                ));
+            }))
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                crate::input_log::log(format!("key {:?} editor_focused={} in_editor={} caret={:?}", event.keystroke.key, this.focus.is_focused(window), this.focus.contains_focused(window, cx), this.editor.caret_pos()));
+            }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.set_zoom_step(this.zoom_step + 1, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx)))
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.set_zoom_step(5, cx)))
@@ -1476,8 +1550,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &SelectLineStart, _, cx| this.edit(cx, |e, d| e.line_edge(d, false, true))))
             .on_action(cx.listener(|this, _: &SelectLineEnd, _, cx| this.edit(cx, |e, d| e.line_edge(d, true, true))))
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.edit(cx, |e, d| e.select_all(d))))
-            .on_action(cx.listener(|this, _: &Newline, _, cx| {
-                if !this.slash_enter(cx) {
+            .on_action(cx.listener(|this, _: &Newline, window, cx| {
+                if !this.slash_enter(window, cx) {
                     this.edit(cx, |e, d| e.newline(d));
                 }
             }))
@@ -1498,7 +1572,7 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.slash_close(cx) {
+                if this.slash_close(cx) || this.close_refs(window, cx) {
                 } else if this.selection_bar.menu.is_some() {
                     this.selection_bar.reset();
                     window.focus(&this.focus, cx);
@@ -1595,6 +1669,7 @@ impl Render for Viewer {
             ))
             .children(self.slash_menu(cx))
             .children(self.selection_bar(cx))
+            .children(self.refs_picker(cx))
             .children(self.history_dialog(cx))
             .children(self.download_dialog(cx))
             .children(self.palette_view(cx))
@@ -1630,13 +1705,15 @@ impl EntityInputHandler for Viewer {
         cx.notify();
     }
 
-    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        crate::input_log::log(format!("text input {:?} caret={:?}", text.chars().count(), self.editor.caret_pos()));
         let Some(caret) = self.editor.caret.clone() else { return };
         let range = range.or(caret.marked.clone()).unwrap_or(caret.offset..caret.offset);
         self.edit(cx, |editor, document| {
             editor.replace(document, range, text, false);
         });
         self.follow_slash(text);
+        self.follow_refs(text, window, cx);
         cx.notify();
     }
 

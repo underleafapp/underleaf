@@ -9,6 +9,7 @@ use gpui::{Window, WindowBackgroundAppearance};
 /// Puts the material behind the window, or takes it away.
 pub fn apply(window: &mut Window, on: bool) {
     let on = on && crate::prefs::has_material();
+    crate::input_log::log(format!("window material {}", if on { "on" } else { "off" }));
     #[cfg(target_os = "windows")]
     window.set_background_appearance(if on { WindowBackgroundAppearance::MicaBackdrop } else { WindowBackgroundAppearance::Opaque });
     #[cfg(target_os = "macos")]
@@ -96,6 +97,14 @@ mod macos {
                     ours = sub;
                 }
             }
+            let responder: *mut AnyObject = msg_send![ns_window, firstResponder];
+            let name = if responder.is_null() {
+                "none".to_string()
+            } else {
+                let class: *const AnyClass = msg_send![responder, class];
+                (*class).name().to_string_lossy().into_owned()
+            };
+            crate::input_log::log(format!("first responder {name}, content subviews {count}"));
             match (on, ours.is_null()) {
                 (true, true) => {
                     let frame: Rect = msg_send![content, bounds];

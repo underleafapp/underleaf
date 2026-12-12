@@ -18,8 +18,8 @@ pub enum Theme {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Material {
-    #[default]
     Translucent,
+    #[default]
     Opaque,
 }
 
@@ -27,7 +27,9 @@ pub enum Material {
 pub struct Prefs {
     #[serde(default)]
     pub theme: Theme,
-    #[serde(default)]
+    /// Stored as `window`: the older `material` key (translucent by default) is left behind,
+    /// so every window starts opaque until the person picks the material again.
+    #[serde(default, rename = "window")]
     pub material: Material,
     /// The agents the person switched off (Settings > AI agents). All are on until then.
     #[serde(default)]

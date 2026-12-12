@@ -873,6 +873,13 @@ impl Home {
         div()
             .id("launcher")
             .track_focus(&self.focus)
+            // Documents dropped on the home screen open, as main's home screen imports them.
+            .on_drop(|paths: &gpui::ExternalPaths, _, cx| {
+                for path in paths.paths().iter().filter(|p| crate::viewer::dropped_document(p)) {
+                    let path = path.clone();
+                    cx.defer(move |cx| crate::windows::open_dropped(cx, path));
+                }
+            })
             .size_full()
             .flex()
             .text_color(crate::theme::ink())

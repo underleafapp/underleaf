@@ -76,6 +76,36 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
     settle(&mut cx);
     save(&mut cx, window.into(), &out, "editor")?;
     if document.is_some() {
+        // A real click on the page and real keys, through GPUI's hit testing as a person's go.
+        let point = cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.read(cx).shots_page_point(150.0, 330.0)
+        })?;
+        if let Some(point) = point {
+            let click = |cx: &mut HeadlessAppContext, at: gpui::Point<gpui::Pixels>| -> anyhow::Result<()> {
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: at, modifiers: Default::default(), pressed_button: None }), cx);
+                    window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { position: at, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1, first_mouse: false }), cx);
+                    window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position: at, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1 }), cx);
+                })?;
+                settle(cx);
+                Ok(())
+            };
+            click(&mut cx, point)?;
+            for key in ["z", "q"] {
+                cx.update_window(window.into(), |_, window, cx| window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("key"), cx))?;
+                settle(&mut cx);
+            }
+            cx.update_window(window.into(), |root, window, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                let focused = view.read(cx).shots_focused(window);
+                eprintln!("click test: focused {focused}, caret {:?}", view.read(cx).shots_caret_text());
+            })?;
+            save(&mut cx, window.into(), &out, "click-typed")?;
+            // A side panel tab, then the page again.
+            let tab = cx.update_window(window.into(), |root, _, cx| root.downcast::<Viewer>().expect("viewer").read(cx).shots_page_point(-1.0, -1.0))?;
+            let _ = tab;
+        }
         // Caret in the first text block, so the dock shows its text tools.
         cx.update_window(window.into(), |root, window, cx| {
             let view = root.downcast::<Viewer>().expect("viewer");
@@ -152,6 +182,33 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
                 save(&mut cx, window.into(), &out, &format!("selection-{menu}"))?;
             }
         }
+        cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_cell_color(cx));
+        })?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "cell-color")?;
+        cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_dock_menu_off(cx));
+        })?;
+        settle(&mut cx);
+        let refs = |cx: &mut HeadlessAppContext, mode: &'static str| {
+            cx.update_window(window.into(), |root, window, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_refs(mode, window, cx));
+            })
+        };
+        refs(&mut cx, "")?;
+        refs(&mut cx, "cite")?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "cite-picker")?;
+        refs(&mut cx, "ref")?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "ref-picker")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_keystroke(gpui::Keystroke::parse("enter").expect("key"), cx))?;
+        settle(&mut cx);
+        refs(&mut cx, "")?;
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "outline")?;

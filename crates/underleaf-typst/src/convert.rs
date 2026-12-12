@@ -1199,7 +1199,10 @@ impl<'a> Converter<'a> {
                 if let Some(a) = align_of(cell) {
                     args.push(format!("align: {a}"));
                 }
-                if is_head && style == "striped" {
+                // A cell's own background (main's table color menu) wins over the style's.
+                if let Some(c) = str_of(cell, "background").filter(|c| is_hex(c)) {
+                    args.push(format!("fill: {}", color(c)));
+                } else if is_head && style == "striped" {
                     args.push(format!("fill: {}", color(&self.theme.accent_soft)));
                 }
                 write!(self.out, "table.cell({}[", args.iter().map(|a| format!("{a}, ")).collect::<String>()).ok();
@@ -2634,6 +2637,20 @@ mod tests {
         let source = convert(&doc, &Resources::default()).source;
         assert_eq!(source.matches("set block(breakable: false)").count(), 1, "{source}");
         assert!(source.find("set block(breakable: false)").unwrap() < source.find("<b-long>").unwrap());
+    }
+
+    #[test]
+    fn cells_keep_their_own_background() {
+        let cell = |bg: Option<&str>| {
+            let mut c = json!({"type": "td", "children": [{"type": "p", "children": [{"text": "x"}]}]});
+            if let Some(bg) = bg {
+                c["background"] = json!(bg);
+            }
+            c
+        };
+        let doc = json!({"title": "T", "content": [{"type": "table", "id": "t", "children": [{"type": "tr", "children": [cell(Some("#FCE4CD")), cell(Some("red")), cell(None)]}]}]});
+        let source = convert(&doc, &Resources::default()).source;
+        assert_eq!(source.matches("fill: rgb(\"#fce4cd\")").count() + source.matches("fill: rgb(\"#FCE4CD\")").count(), 1, "{source}");
     }
 
     #[test]

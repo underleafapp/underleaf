@@ -159,6 +159,18 @@ pub fn import(cx: &mut App) {
     .detach();
 }
 
+/// A document dropped on a window: an `.underleaf` file opens where it is, a `.uleaf` is imported first.
+pub fn open_dropped(cx: &mut App, path: PathBuf) {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("underleaf")) {
+        open_editor(cx, path);
+        return;
+    }
+    match import_file(&path) {
+        Ok(path) => open_editor(cx, path),
+        Err(e) => error_dialog(cx, "Underleaf could not import the file", &e),
+    }
+}
+
 fn import_file(path: &Path) -> Result<PathBuf, String> {
     let library = underleaf_editor::library::Library::new(crate::home::library_dir());
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
