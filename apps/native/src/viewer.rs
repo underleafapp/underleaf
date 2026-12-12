@@ -890,11 +890,11 @@ impl Viewer {
     }
 
     fn sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let insert_tab = self.insert_tab(cx);
-        let block_tab = self.block_tab(window, cx);
+        let insert_tab = (self.tab == Tab::Insert).then(|| self.insert_tab(cx));
+        let block_tab = (self.tab == Tab::Block).then(|| self.block_tab(window, cx));
         let settings = (self.tab == Tab::Document).then(|| self.document_settings(window, cx)).flatten();
         let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
-        let info = self.document.as_ref().map(|d| {
+        let info = self.document.as_ref().filter(|_| self.tab == Tab::Document).map(|d| {
             let s = crate::stats::stats(&d.value["content"]);
             let mut lines = vec![
                 ("Words", crate::stats::grouped(s.words)),
@@ -947,8 +947,8 @@ impl Viewer {
                             })),
                     )
                     .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
-                    .when(self.tab == Tab::Insert, |column| column.child(insert_tab))
-                    .when(self.tab == Tab::Block, |column| column.child(block_tab))
+                    .children(insert_tab)
+                    .children(block_tab)
                     .children(history_tab)
                     .when(self.tab == Tab::Document, |column| {
                         column
