@@ -83,6 +83,12 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "editor-caret")?;
+        cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_hover(cx));
+        })?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "block-handle")?;
         for (talk, name) in [(false, "agent-welcome"), (true, "agent-turn")] {
             cx.update_window(window.into(), |root, _, cx| {
                 let view = root.downcast::<Viewer>().expect("viewer");
@@ -114,6 +120,20 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             view.update(cx, |viewer, _| eprintln!("typed: {:?}", viewer.shots_caret_text()));
         })?;
         save(&mut cx, window.into(), &out, "editor-typed")?;
+        for key in ["enter", "/", "h", "e"] {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("key"), cx);
+            })?;
+            settle(&mut cx);
+        }
+        save(&mut cx, window.into(), &out, "slash")?;
+        for key in ["down", "enter"] {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("key"), cx);
+            })?;
+            settle(&mut cx);
+        }
+        save(&mut cx, window.into(), &out, "slash-picked")?;
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "outline")?;

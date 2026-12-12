@@ -208,5 +208,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(m("shift-x"), viewer::ToggleStrikethrough, Some("Viewer")),
         KeyBinding::new(m("e"), viewer::ToggleCode, Some("Viewer")),
         KeyBinding::new(m("shift-h"), viewer::ToggleHighlight, Some("Viewer")),
+        KeyBinding::new(m("d"), viewer::DuplicateBlock, Some("Viewer")),
+        KeyBinding::new("alt-shift-up", viewer::MoveBlockUp, Some("Viewer")),
+        KeyBinding::new("alt-shift-down", viewer::MoveBlockDown, Some("Viewer")),
     ]);
 }

@@ -19,7 +19,9 @@ mod block_panel;
 mod coach;
 mod dock;
 mod document_tab;
+mod block_menu;
 mod download;
+mod slash;
 mod history;
 pub(crate) use history::when;
 mod link;
@@ -29,6 +31,7 @@ mod turns;
 
 use crate::caret::Editor;
 use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::menu::ContextMenuExt;
 use crate::document::Document;
 use crate::editing;
 use crate::pages::{Density, PageImages, Slot, rasterize};
@@ -42,7 +45,7 @@ actions!(
         SelectWordLeft, SelectWordRight, Find, FindByMeaning, TakeTour, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
         NewDocument, GoHome, Escape, CommandPalette, VersionHistory, Import, OpenSettings, Save, Print, FindReplace, ZoomFit,
         Reload, ToggleStrikethrough, ToggleCode, ToggleSubscript, ToggleSuperscript, ToggleHighlight, CloseWindow,
-        Noop, OpenAbout, Hide, HideOthers, ShowAll, Minimize, Maximize
+        Noop, OpenAbout, Hide, HideOthers, ShowAll, Minimize, Maximize, DuplicateBlock, MoveBlockUp, MoveBlockDown
     ]
 );
 
@@ -101,6 +104,10 @@ pub struct Viewer {
     open_select: Option<&'static str>,
     history: history::History,
     download: download::Download,
+    /// The block under the pointer, whose handle opens the block menu.
+    hover: Option<block_menu::Hover>,
+    /// The slash menu, while open.
+    slash: Option<slash::Slash>,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
@@ -159,6 +166,8 @@ impl Viewer {
             open_select: None,
             history: history::History::new(window, cx),
             download: download::Download::default(),
+            hover: None,
+            slash: None,
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
             outline: true,
@@ -284,6 +293,17 @@ impl Viewer {
     #[cfg(feature = "shots")]
     pub(crate) fn shots_agent_menu(&mut self, menu: &str, cx: &mut Context<Self>) {
         self.agent.update(cx, |agent, cx| agent.shots_menu(menu, cx));
+    }
+
+    /// Screenshots: the pointer over the first heading, showing its handle.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_hover(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        let Some(id) = editing::headings(&document.value).first().map(|h| h.0.clone()) else { return };
+        let Some(block) = document.map.as_ref().and_then(|m| m.blocks.iter().find(|b| b.id == id)) else { return };
+        let left = document.map.as_ref().into_iter().flat_map(|m| m.blocks.iter()).filter(|b| b.page == block.page).filter_map(|b| document.geometry.caret_rect(&b.id, 0).map(|r| r.1 as f32)).reduce(f32::min).unwrap_or(72.0);
+        self.hover = Some(block_menu::Hover { id, page: block.page - 1, top: block.top as f32, left });
+        cx.notify();
     }
 
     #[cfg(feature = "shots")]
@@ -613,6 +633,7 @@ impl Viewer {
         let tints: Vec<_> = self.turn_tints(index).into_iter().map(|(top, height)| (top * scale, height * scale)).collect();
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
+        let handle = self.block_handle(index, scale, cx);
         div()
             .w_full()
             .flex()
@@ -659,8 +680,11 @@ impl Viewer {
                     .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                         if this.dragging && event.pressed_button == Some(MouseButton::Left) {
                             this.drag(index, event.position, cx);
+                        } else if event.pressed_button.is_none() {
+                            this.track_hover(index, event.position, cx);
                         }
-                    })),
+                    }))
+                    .children(handle),
             )
             .into_any_element()
     }
@@ -674,6 +698,7 @@ impl Viewer {
 
     fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
         self.dock_menu = None;
+        self.slash = None;
         let Some((x, y)) = self.page_point(page, event.position) else { return };
         // Cmd/Ctrl+click opens a link.
         if event.modifiers.secondary(cx)
@@ -814,7 +839,11 @@ impl Viewer {
         let Some(document) = self.document.as_mut() else { return };
         change(&mut self.editor, document);
         self.editor.refresh(document);
-        if document.dirty() {
+        let dirty = document.dirty();
+        if self.slash.is_some() {
+            self.follow_slash("");
+        }
+        if dirty {
             self.save_status = "Edited".into();
             self.schedule_save(cx);
             if self.find.open {
@@ -1350,7 +1379,9 @@ impl Render for Viewer {
         let floating_outline = self.floating_outline(cx);
         self.tour_check(cx);
         let coach = self.coach_card(window, cx);
+        let viewer = cx.entity().downgrade();
         let desk = div()
+            .id("desk")
             .relative()
             .flex_1()
             .h_full()
@@ -1368,7 +1399,8 @@ impl Render for Viewer {
             .children(self.document.is_some().then(|| self.zoom_control(cx)))
             .children(self.find_bar(cx))
             .children(floating_outline)
-            .children(coach);
+            .children(coach)
+            .context_menu(move |menu, window, cx| block_menu::context_menu(menu, viewer.clone(), window, cx));
         div()
             .key_context("Viewer")
             .track_focus(&self.focus)
@@ -1377,6 +1409,21 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.set_zoom_step(5, cx)))
             .on_action(cx.listener(|this, _: &ZoomFit, _, cx| this.set_zoom_step(5, cx)))
             .on_action(cx.listener(|this, _: &FindReplace, window, cx| this.find_replace(window, cx)))
+            .on_action(cx.listener(|this, _: &DuplicateBlock, _, cx| {
+                if let Some(id) = this.caret_top_block() {
+                    this.duplicate_block(&id, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &MoveBlockUp, _, cx| {
+                if let Some(id) = this.caret_top_block() {
+                    this.move_block(&id, false, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &MoveBlockDown, _, cx| {
+                if let Some(id) = this.caret_top_block() {
+                    this.move_block(&id, true, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &Reload, window, cx| {
                 // View > Reload: the file as it is on disk, after saving what's here.
                 if let Some(path) = this.path().map(std::path::Path::to_path_buf) {
@@ -1390,12 +1437,12 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, false))))
             .on_action(cx.listener(|this, _: &Right, _, cx| this.edit(cx, |e, d| e.horizontal(d, true, false))))
             .on_action(cx.listener(|this, _: &Up, _, cx| {
-                if !this.palette_step(false, cx) {
+                if !this.slash_step(false, cx) && !this.palette_step(false, cx) {
                     this.edit(cx, |e, d| e.vertical(d, false, false));
                 }
             }))
             .on_action(cx.listener(|this, _: &Down, _, cx| {
-                if !this.palette_step(true, cx) {
+                if !this.slash_step(true, cx) && !this.palette_step(true, cx) {
                     this.edit(cx, |e, d| e.vertical(d, true, false));
                 }
             }))
@@ -1409,7 +1456,11 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &SelectLineStart, _, cx| this.edit(cx, |e, d| e.line_edge(d, false, true))))
             .on_action(cx.listener(|this, _: &SelectLineEnd, _, cx| this.edit(cx, |e, d| e.line_edge(d, true, true))))
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.edit(cx, |e, d| e.select_all(d))))
-            .on_action(cx.listener(|this, _: &Newline, _, cx| this.edit(cx, |e, d| e.newline(d))))
+            .on_action(cx.listener(|this, _: &Newline, _, cx| {
+                if !this.slash_enter(cx) {
+                    this.edit(cx, |e, d| e.newline(d));
+                }
+            }))
             .on_action(cx.listener(|this, _: &SoftBreak, _, cx| {
                 this.edit(cx, |e, d| {
                     if let Some(at) = e.caret.as_ref().map(|c| c.offset) {
@@ -1427,7 +1478,8 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.download.open {
+                if this.slash_close(cx) {
+                } else if this.download.open {
                     this.close_download(cx);
                 } else if this.history.open {
                     this.close_history(cx);
@@ -1517,6 +1569,7 @@ impl Render for Viewer {
                     .child(desk)
                     .when(self.sidebar, |row| row.child(self.sidebar(window, cx))),
             ))
+            .children(self.slash_menu(cx))
             .children(self.history_dialog(cx))
             .children(self.download_dialog(cx))
             .children(self.palette_view(cx))
@@ -1558,6 +1611,8 @@ impl EntityInputHandler for Viewer {
         self.edit(cx, |editor, document| {
             editor.replace(document, range, text, false);
         });
+        self.follow_slash(text);
+        cx.notify();
     }
 
     fn replace_and_mark_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _selected: Option<Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {

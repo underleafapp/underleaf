@@ -31,6 +31,7 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
         "columns" => include_bytes!("../assets/icons/columns.svg"),
         "copy" => include_bytes!("../assets/icons/copy.svg"),
+        "dots-six-vertical" => include_bytes!("../assets/icons/dots-six-vertical.svg"),
         "dots-three" => include_bytes!("../assets/icons/dots-three.svg"),
         "download-simple" => include_bytes!("../assets/icons/download-simple.svg"),
         "envelope-simple" => include_bytes!("../assets/icons/envelope-simple.svg"),
@@ -154,7 +155,7 @@ pub fn tip_owned(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-down", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "bookmark", "brackets-curly", "caret-down", "caret-left", "caret-right", "caret-up", "chart-bar", "check", "check-circle", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-down", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "bookmark", "brackets-curly", "caret-down", "caret-left", "caret-right", "caret-up", "chart-bar", "check", "check-circle", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-six-vertical", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }
