@@ -232,7 +232,7 @@ export function BibliographyElement(props: PlateElementProps) {
           <>
             {printed.length === 0 && uncitedEntries.length === 0 && !readOnly && (
               // Print shows nothing until an entry is cited; the editor keeps one line to find the block by.
-              <p data-underleaf-ui="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
+              <p data-underleaf-ui="" data-ul-hint="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
             )}
             {(printed.length > 0 || uncitedEntries.length > 0) && (
               <ol className={printedNumeric || (printed.length === 0 && numeric) ? 'ul-bib ul-bib-numeric' : 'ul-bib ul-bib-hanging'}>
