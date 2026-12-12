@@ -692,13 +692,13 @@ impl Viewer {
             .gap_3()
             .children(crate::inserts::GROUPS.iter().enumerate().map(|(g, (group, items))| {
                 let tiles = items.iter().enumerate().map(|(i, item)| {
-                    toggle(item.label, false, cx.listener(move |this, _, _, cx| this.insert_item(item, cx))).id(("insert", g * 100 + i))
+                    insert_tile(item.label, cx.listener(move |this, _, _, cx| this.insert_item(item, cx))).id(("insert", g * 100 + i))
                 });
                 let tiles: Vec<_> = tiles.collect();
                 let extra = (*group == "Basic blocks").then(|| {
                     vec![
-                        toggle("Image…", false, cx.listener(|this, _, window, cx| this.insert_image(window, cx))),
-                        toggle("New page", false, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.page_break(d)))),
+                        insert_tile("Image…", cx.listener(|this, _, window, cx| this.insert_image(window, cx))),
+                        insert_tile("New page", cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.page_break(d)))),
                     ]
                 });
                 setting(group, choice_grid(2, tiles).children(extra.into_iter().flatten()))
@@ -817,7 +817,7 @@ impl Viewer {
             .pl(px(if cfg!(target_os = "macos") { 92.0 } else { 16.0 }))
             .pr_3()
             .when(self.document.is_some() || self.error.is_some(), |bar| {
-                bar.child(button("Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
+                bar.child(icon_button("home", "caret-left", "Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
             })
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
             .when_some(self.update_ready.clone(), |bar, version| {
@@ -838,14 +838,31 @@ impl Viewer {
             .items_center()
             .gap_2()
             .child(div().text_xs().text_color(crate::theme::ink_muted()).child(self.save_status.clone()))
-            .child(button("Outline", cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(ToggleOutline), cx))))
-            .child(button("Find", cx.listener(|this, _, window, cx| this.toggle_find(window, cx))))
-            .child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
-            .child(button("Export PDF…", cx.listener(|this, _, window, cx| this.export_pdf(window, cx))))
-            .child(button("−", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
-            .child(div().w(px(48.0)).text_xs().text_center().text_color(crate::theme::ink_muted()).child(zoom))
-            .child(button("+", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
-            .child(button("Sidebar", cx.listener(|this, _, _, cx| {
+            .child(icon_button("outline", "list-dashes", "Outline", cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(ToggleOutline), cx))))
+            .child(icon_button("find", "magnifying-glass", "Find", cx.listener(|this, _, window, cx| this.toggle_find(window, cx))))
+            .child(icon_button("open", "folder-open", "Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
+            .child(icon_button("zoom-out", "minus", "Zoom out", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
+            .child(div().w(px(44.0)).text_xs().text_center().text_color(crate::theme::ink_muted()).child(zoom))
+            .child(icon_button("zoom-in", "plus", "Zoom in", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
+            .child(
+                div()
+                    .id("export")
+                    .h(px(28.0))
+                    .px_3()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .rounded_full()
+                    .text_sm()
+                    .border_1()
+                    .border_color(crate::theme::line())
+                    .hover(|style| style.bg(crate::theme::hover()))
+                    .active(|style| style.bg(crate::theme::pressed()))
+                    .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx)))
+                    .child(crate::icons::icon("download-simple", crate::theme::ink()))
+                    .child("Export"),
+            )
+            .child(icon_button("sidebar", "sidebar-simple", "Side panel", cx.listener(|this, _, _, cx| {
                 this.sidebar = !this.sidebar;
                 cx.notify();
             })))
@@ -1028,6 +1045,42 @@ fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window,
         .active(|style| style.bg(crate::theme::pressed()))
         .on_click(on_click)
         .child(label)
+}
+
+/// A block in the Insert tab: its icon and name, as the web editor lists them.
+fn insert_tile(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(label)
+        .h(px(30.0))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_2()
+        .rounded(px(6.0))
+        .text_xs()
+        .whitespace_nowrap()
+        .overflow_hidden()
+        .hover(|style| style.bg(crate::theme::hover()))
+        .active(|style| style.bg(crate::theme::pressed()))
+        .on_click(on_click)
+        .child(crate::icons::icon(crate::inserts::icon_for(label), crate::theme::ink_soft()))
+        .child(label)
+}
+
+/// A toolbar button drawn as an icon, named on hover.
+fn icon_button(id: &'static str, icon: &'static str, tip: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .size(px(28.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .hover(|style| style.bg(crate::theme::hover()))
+        .active(|style| style.bg(crate::theme::pressed()))
+        .tooltip(crate::icons::tip(tip))
+        .on_click(on_click)
+        .child(crate::icons::icon(icon, crate::theme::ink()))
 }
 
 impl Focusable for Viewer {

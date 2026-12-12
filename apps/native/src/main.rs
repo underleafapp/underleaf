@@ -14,6 +14,7 @@ mod editing;
 mod geometry;
 mod glass;
 mod home;
+mod icons;
 mod inserts;
 mod meaning;
 mod layout;
@@ -78,7 +79,7 @@ fn main() {
         return;
     }
     let path = args.first().map(PathBuf::from);
-    gpui_platform::application().run(move |cx: &mut App| {
+    gpui_platform::application().with_assets(icons::Assets).run(move |cx: &mut App| {
         gpui_component::init(cx);
         cx.bind_keys([
             KeyBinding::new("cmd-=", viewer::ZoomIn, None),

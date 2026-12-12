@@ -10,18 +10,6 @@ use gpui::{px, size, AppContext, Focusable, HeadlessAppContext};
 
 use crate::viewer::Viewer;
 
-struct NoAssets;
-
-impl gpui::AssetSource for NoAssets {
-    fn load(&self, path: &str) -> anyhow::Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        let _ = path;
-        Ok(None)
-    }
-    fn list(&self, _path: &str) -> anyhow::Result<Vec<gpui::SharedString>> {
-        Ok(Vec::new())
-    }
-}
-
 /// Lets the layout thread and image decoding finish, then the app's tasks.
 fn settle(cx: &mut HeadlessAppContext) {
     for _ in 0..40 {
@@ -41,7 +29,7 @@ fn save(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, out: &Path, 
 
 pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyhow::Result<()> {
     std::fs::create_dir_all(&out)?;
-    let mut cx = HeadlessAppContext::with_platform(gpui_platform::bench_text_system(), Arc::new(NoAssets), gpui_platform::current_headless_renderer);
+    let mut cx = HeadlessAppContext::with_platform(gpui_platform::bench_text_system(), Arc::new(crate::icons::Assets), gpui_platform::current_headless_renderer);
     cx.update(|cx| {
         gpui_component::init(cx);
         crate::menus::install(cx);

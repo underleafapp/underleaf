@@ -32,6 +32,12 @@ fn tool(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: 
         .child(label.into())
 }
 
+/// A dock tool drawn as an icon, named on hover.
+fn icon_tool(id: &'static str, icon: &'static str, tip: &'static str, active: bool) -> gpui::Stateful<gpui::Div> {
+    let color = if active { crate::theme::brand_ink() } else { crate::theme::ink() };
+    tool(id, "", active).px_0().child(crate::icons::icon(icon, color)).tooltip(crate::icons::tip(tip))
+}
+
 fn divider() -> gpui::Div {
     div().w(px(1.0)).h(px(18.0)).mx_1().bg(crate::theme::line())
 }
@@ -78,30 +84,24 @@ impl Viewer {
         if in_text {
             if style.is_some() {
                 pill = pill
-                    .child(tool("dock-style", format!("{style_label} ▾"), self.dock_menu == Some(DockMenu::Style)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::Style, cx))))
+                    .child(tool("dock-style", style_label, self.dock_menu == Some(DockMenu::Style)).gap_1().child(crate::icons::icon("caret-down", crate::theme::ink_muted()).size(px(12.0))).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::Style, cx))))
                     .child(divider());
             }
-            for (id, label, m) in [("dock-bold", "B", "bold"), ("dock-italic", "I", "italic"), ("dock-underline", "U", "underline")] {
-                let item = tool(id, label, mark(m)).on_click(cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, m))));
-                let item = match m {
-                    "bold" => item.font_weight(gpui::FontWeight::BOLD),
-                    "italic" => item.italic(),
-                    _ => item.underline(),
-                };
-                pill = pill.child(item);
+            for (id, icon, tip, m) in [("dock-bold", "text-b", "Bold", "bold"), ("dock-italic", "text-italic", "Italic", "italic"), ("dock-underline", "text-underline", "Underline", "underline")] {
+                pill = pill.child(icon_tool(id, icon, tip, mark(m)).on_click(cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, m)))));
             }
-            pill = pill.child(tool("dock-link", "Link", linked).on_click(cx.listener(|this, _, window, cx| this.toggle_link(window, cx))));
+            pill = pill.child(icon_tool("dock-link", "link-simple", "Link", linked).on_click(cx.listener(|this, _, window, cx| this.toggle_link(window, cx))));
             if style.is_some() {
                 pill = pill.child(divider());
-                for (kind, label) in [("disc", "•"), ("decimal", "1."), ("todo", "☐")] {
-                    pill = pill.child(tool(SharedString::from(format!("dock-{kind}")), label, list.as_deref() == Some(kind)).on_click(cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_list(d, kind)))));
+                for (id, kind, icon, tip) in [("dock-disc", "disc", "list", "Bulleted list"), ("dock-decimal", "decimal", "list-numbers", "Numbered list"), ("dock-todo", "todo", "check-square", "Checklist")] {
+                    pill = pill.child(icon_tool(id, icon, tip, list.as_deref() == Some(kind)).on_click(cx.listener(move |this, _, _, cx| this.edit(cx, |e, d| e.toggle_list(d, kind)))));
                 }
             }
             pill = pill.child(divider());
         }
         pill = pill
-            .child(tool("dock-insert", "Insert", self.dock_menu == Some(DockMenu::Insert)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::Insert, cx))))
-            .child(tool("dock-more", "⋯", self.dock_menu == Some(DockMenu::More)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::More, cx))));
+            .child(tool("dock-insert", "Insert", self.dock_menu == Some(DockMenu::Insert)).gap_1().pl(px(10.0)).pr_3().child(crate::icons::icon("plus", crate::theme::ink())).flex_row_reverse().on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::Insert, cx))))
+            .child(icon_tool("dock-more", "dots-three", "More", self.dock_menu == Some(DockMenu::More)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::More, cx))));
 
         let menu = self.dock_menu.map(|menu| {
             let panel = div().id("dock-menu").max_h(px(420.0)).overflow_y_scroll().flex().flex_col().gap(px(2.0)).p_1().min_w(px(180.0)).rounded_lg().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg();
@@ -117,7 +117,7 @@ impl Viewer {
                     .children(crate::inserts::GROUPS.iter().flat_map(|(group, items)| {
                         let heading = div().px_2().pt_2().pb_1().text_xs().text_color(crate::theme::ink_muted()).child(*group).into_any_element();
                         std::iter::once(heading).chain(items.iter().map(|item| {
-                            menu_row(SharedString::from(format!("insert-{}", item.label)), item.label, false)
+                            menu_row(SharedString::from(format!("insert-{}", item.label)), item.label, false).flex().items_center().gap_2().child(crate::icons::icon(crate::inserts::icon_for(item.label), crate::theme::ink_soft())).flex_row_reverse().justify_end()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.dock_menu = None;
                                     this.insert_item(item, cx);
@@ -125,11 +125,11 @@ impl Viewer {
                                 .into_any_element()
                         }))
                     }).collect::<Vec<_>>())
-                    .child(menu_row("insert-image", "Image…", false).on_click(cx.listener(|this, _, window, cx| {
+                    .child(menu_row("insert-image", "Image…", false).flex().items_center().gap_2().child(crate::icons::icon("image", crate::theme::ink_soft())).flex_row_reverse().justify_end().on_click(cx.listener(|this, _, window, cx| {
                         this.dock_menu = None;
                         this.insert_image(window, cx);
                     })))
-                    .child(menu_row("insert-break", "Page break", false).on_click(cx.listener(|this, _, _, cx| {
+                    .child(menu_row("insert-break", "Page break", false).flex().items_center().gap_2().child(crate::icons::icon("scissors", crate::theme::ink_soft())).flex_row_reverse().justify_end().on_click(cx.listener(|this, _, _, cx| {
                         this.dock_menu = None;
                         this.edit(cx, |e, d| e.page_break(d));
                     }))),

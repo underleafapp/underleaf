@@ -23,6 +23,44 @@ pub struct Item {
     pub place: Place,
 }
 
+/// The Phosphor icon the web editor shows beside each block in Insert.
+pub fn icon_for(label: &str) -> &'static str {
+    match label {
+        "Paragraph" => "paragraph",
+        "Heading 1" => "text-h-one",
+        "Heading 2" => "text-h-two",
+        "Heading 3" => "text-h-three",
+        "Table" => "table",
+        "Code" => "file-code",
+        "Quote" => "quotes",
+        "Divider" => "minus",
+        "Callout" => "lightbulb",
+        "Bulleted list" => "list",
+        "Numbered list" => "list-numbers",
+        "Image…" => "image",
+        "New page" | "Page break" => "scissors",
+        "Contents" => "list-magnifying-glass",
+        "Side by side" => "columns",
+        "Equation" => "radical",
+        "Diagram" => "git-fork",
+        "Chart" => "chart-bar",
+        "Graph" => "function",
+        "Terminal" => "terminal-window",
+        "Drawing" => "pen-nib",
+        "Bibliography" => "brackets-curly",
+        "Key figures" => "trend-up",
+        "Timeline" => "path",
+        "Memo header" => "envelope-simple",
+        "Signatures" => "signature",
+        "Problem" => "exam",
+        "Cover page" => "book-open",
+        "Resume page" => "read-cv-logo",
+        "Invoice page" => "receipt",
+        // Theorem, lemma and the rest of the academic statements.
+        _ => "sigma",
+    }
+}
+
 const fn item(label: &'static str, make: fn() -> Vec<Value>) -> Item {
     Item { label, make, place: Place::AfterCaret }
 }
