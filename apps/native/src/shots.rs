@@ -104,6 +104,12 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::CommandPalette), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "palette")?;
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_action(Box::new(crate::viewer::Escape), cx);
+            window.dispatch_action(Box::new(crate::viewer::FindByMeaning), cx);
+        })?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "find-meaning")?;
     }
     Ok(())
 }

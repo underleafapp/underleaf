@@ -25,6 +25,7 @@ const COMMANDS: &[Command] = &[
     command("Go home", "library documents close", || Box::new(GoHome), true),
     command("Export PDF…", "print save download", || Box::new(ExportPdf), true),
     command("Find", "search", || Box::new(Find), true),
+    command("Find by meaning", "search ai semantic topic", || Box::new(FindByMeaning), true),
     command("Insert link", "url address", || Box::new(InsertLink), true),
     command("Page break", "new page", || Box::new(PageBreak), true),
     command("Bold", "strong format", || Box::new(ToggleBold), true),

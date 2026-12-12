@@ -25,6 +25,7 @@ pub fn install(cx: &mut App) {
             MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
             MenuItem::action("Find…", Find),
+            MenuItem::action("Find by Meaning…", FindByMeaning),
             MenuItem::action("Find Next", FindNext),
             MenuItem::action("Find Previous", FindPrevious),
         ]),

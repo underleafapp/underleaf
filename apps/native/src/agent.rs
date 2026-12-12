@@ -147,6 +147,16 @@ impl AgentPanel {
         }
     }
 
+    /// One tool-free question to the agent picked in the composer (the inline AI), run on a background thread.
+    pub fn ask(&self, prompt: String, cx: &mut Context<Self>) -> gpui::Task<Result<String, String>> {
+        let (agent, env) = (self.chosen, self.env.clone());
+        cx.background_executor().spawn(async move {
+            let env = env.unwrap_or_else(environment);
+            let host = Host::new(mcp_server(&std::env::temp_dir())).with_environment(env, models::Env::from_process());
+            host.complete(agent, &prompt, &Cancel::new())
+        })
+    }
+
     fn look_for_agents(&self, cx: &mut Context<Self>) {
         let task = cx.background_executor().spawn(async move {
             let env = environment();

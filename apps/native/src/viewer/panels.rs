@@ -16,18 +16,23 @@ pub struct Find {
     pub matches: Vec<(String, std::ops::Range<usize>)>,
     pub current: usize,
     pub rects: Vec<SelectionRect>,
+    /// Find by meaning: the agent names the passages about the query (on Enter).
+    pub meaning: bool,
+    pub asking: bool,
+    pub note: Option<String>,
 }
 
 impl Find {
     pub fn new(window: &mut Window, cx: &mut Context<Viewer>) -> Find {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in document"));
         cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| match event {
-            InputEvent::Change => this.search(true, cx),
+            InputEvent::Change if !this.find.meaning => this.search(true, cx),
+            InputEvent::PressEnter { .. } if this.find.meaning && !this.find.asking => this.search_meaning(cx),
             InputEvent::PressEnter { shift, .. } => this.find_step(!*shift, cx),
             _ => {}
         })
         .detach();
-        Find { open: false, input, matches: Vec::new(), current: 0, rects: Vec::new() }
+        Find { open: false, input, matches: Vec::new(), current: 0, rects: Vec::new(), meaning: false, asking: false, note: None }
     }
 }
 
@@ -37,7 +42,15 @@ impl Viewer {
         let query = self.find.input.read(cx).value().to_string();
         let Some(document) = &self.document else { return };
         let ids: Vec<&str> = document.map.as_ref().map(|m| m.blocks.iter().filter(|b| !b.lines.is_empty()).map(|b| b.id.as_str()).collect()).unwrap_or_default();
-        self.find.matches = if self.find.open { editing::find_all(&document.value, &ids, &query) } else { Vec::new() };
+        if self.find.meaning {
+            // Results stay until the next question; an edit only moves their highlights.
+            self.find.matches.retain(|(id, _)| ids.contains(&id.as_str()));
+            for (id, range) in &mut self.find.matches {
+                *range = 0..editing::block_text(&document.value, id).map_or(0, |t| editing::utf16_len(&t));
+            }
+        } else {
+            self.find.matches = if self.find.open { editing::find_all(&document.value, &ids, &query) } else { Vec::new() };
+        }
         self.find.current = self.find.current.min(self.find.matches.len().saturating_sub(1));
         self.find.rects = self
             .find
@@ -50,6 +63,61 @@ impl Viewer {
             self.show_match(cx);
         }
         cx.notify();
+    }
+
+    /// Asks the agent picked in the Agent tab which passages are about the query.
+    fn search_meaning(&mut self, cx: &mut Context<Self>) {
+        let query = self.find.input.read(cx).value().trim().to_string();
+        let Some(document) = &self.document else { return };
+        if query.is_empty() {
+            return;
+        }
+        let passages = crate::meaning::collect(&document.value);
+        let prompt = crate::meaning::prompt(&query, &passages);
+        let task = self.agent.update(cx, |agent, cx| agent.ask(prompt, cx));
+        self.find.asking = true;
+        self.find.note = None;
+        self.find.matches.clear();
+        self.find.rects.clear();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let answer = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.find.asking = false;
+                match answer {
+                    Ok(answer) => {
+                        this.find.matches = crate::meaning::parse(&answer, &passages).into_iter().map(|p| (p.block, 0..0)).collect();
+                        this.find.current = 0;
+                        this.search(true, cx);
+                    }
+                    Err(error) => this.find.note = Some(error),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens the find bar in meaning mode.
+    pub(super) fn find_by_meaning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.find.open {
+            self.toggle_find(window, cx);
+        }
+        if !self.find.meaning {
+            self.toggle_meaning(window, cx);
+        }
+    }
+
+    fn toggle_meaning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find.meaning = !self.find.meaning;
+        self.find.note = None;
+        self.find.matches.clear();
+        let placeholder = if self.find.meaning { "Describe what you are looking for" } else { "Find in document" };
+        self.find.input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+            input.focus(window, cx);
+        });
+        self.search(false, cx);
     }
 
     pub(super) fn find_step(&mut self, forward: bool, cx: &mut Context<Self>) {
@@ -95,7 +163,13 @@ impl Viewer {
             return None;
         }
         let count = self.find.matches.len();
-        let status = if count == 0 { "No results".to_string() } else { format!("{} of {count}", self.find.current + 1) };
+        let status = match (&self.find.note, self.find.asking) {
+            (Some(note), _) => note.clone(),
+            (None, true) => "Looking…".to_string(),
+            (None, false) if count == 0 && self.find.meaning => "Press Return to ask".to_string(),
+            (None, false) if count == 0 => "No results".to_string(),
+            (None, false) => format!("{} of {count}", self.find.current + 1),
+        };
         Some(
             div()
                 .flex()
@@ -107,6 +181,7 @@ impl Viewer {
                 .border_color(crate::theme::line())
                 .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
                 .child(div().text_xs().text_color(crate::theme::ink_muted()).child(status))
+                .child(super::toggle("By meaning", self.find.meaning, cx.listener(|this, _, window, cx| this.toggle_meaning(window, cx))).id("find-meaning"))
                 .child(button("Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
                 .child(button("Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
                 .child(button("Done", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),

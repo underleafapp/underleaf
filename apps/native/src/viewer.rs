@@ -35,7 +35,7 @@ actions!(
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
-        SelectWordLeft, SelectWordRight, Find, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
+        SelectWordLeft, SelectWordRight, Find, FindByMeaning, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
         NewDocument, GoHome, Escape, CommandPalette
     ]
 );
@@ -1081,6 +1081,7 @@ impl Render for Viewer {
             }))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.toggle_find(window, cx)))
+            .on_action(cx.listener(|this, _: &FindByMeaning, window, cx| this.find_by_meaning(window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export_pdf(window, cx)))
