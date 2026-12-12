@@ -58,8 +58,13 @@ const PRINT_ONLY_RULES = [
 
 /** Bulleted items carry the marker class; numbered items hold an <ol>, as in print. */
 const LIST_ITEM = `.slate-p[class*="slate-listStyleType-"]`
-/** A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item. */
-const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), :has(> .slate-blockWrapper > ${LIST_ITEM}, > .slate-blockWrapper > .slate-p > ol, > .slate-blockWrapper > .slate-p > ul))`
+/**
+ * A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item.
+ * The drag wrapper marks a list item itself (`data-ul-list`, `block-draggable.tsx`): a `:has()` that
+ * any element can match, next to a sibling combinator, made the browser restyle every block after
+ * the one being typed in, on each keystroke.
+ */
+const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), [data-ul-list])`
 /** A paragraph that is not a list item (bulleted items carry the marker class, numbered ones hold a list), as in print. */
 const PARAGRAPH = `.slate-p:not([class*="slate-listStyleType-"]):not(:has(> ul)):not(:has(> ol))`
 /** The block element right after a run of list items, at the top level or inside a callout, column or cell. */
@@ -210,7 +215,7 @@ export function buildSheetCss(publishing: Partial<PublishingSettings> | undefine
   for (const rule of PRINT_ONLY_RULES) content = content.replace(rule, "")
   // While editing, paragraphs sit in drag wrappers, so print's `p + p` indent rule needs the wrapper spelled out.
   const indent = resolveTheme(publishing).tokens.paragraphStyle === "indented"
-    ? `:has(> .slate-blockWrapper > ${PARAGRAPH}) + * > .slate-blockWrapper > ${PARAGRAPH} { text-indent: 1.5em; }`
+    ? `[data-ul-paragraph] + * > .slate-blockWrapper > ${PARAGRAPH} { text-indent: 1.5em; }`
     : ""
   // Print zeroes the first block's top margin and that of the figure or block it opens with
   // (`.ul-body > :first-child, .ul-body > div:first-child > :first-child`), never blocks further inside it.
