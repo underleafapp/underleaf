@@ -36,6 +36,7 @@ impl Viewer {
     }
 
     /// A one-line field; `data` writes it as data (a range) instead of as the text of `key`.
+    /// The key `listRestart` sets where the list at the caret starts.
     fn option_input(&mut self, key: &'static str, placeholder: &'static str, rich: bool, data: Option<options::Data>, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
         if let Some(input) = self.option_inputs.inputs.get(&(key, placeholder)) {
             return input.clone();
@@ -45,6 +46,22 @@ impl Viewer {
             if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                 let text = input.read(cx).value().trim().to_string();
                 let Some(id) = this.option_inputs.block.clone() else { return };
+                if key == "listRestart" {
+                    let start = text.parse::<u64>().ok().filter(|n| *n > 0);
+                    if text.is_empty() || start.is_some() {
+                        this.edit(cx, |e, d| {
+                            e.change_content(d, |content| {
+                                let Some(first) = options::list_siblings(content, &id).first().copied() else { return };
+                                let Some(item) = content[first].as_object_mut() else { return };
+                                match start.filter(|n| *n != 1) {
+                                    Some(n) => item.insert("listRestart".into(), serde_json::json!(n)),
+                                    None => item.remove("listRestart"),
+                                };
+                            })
+                        });
+                    }
+                    return;
+                }
                 this.edit(cx, |e, d| {
                     e.change_block(d, &id, |node| match data {
                         Some(data) => options::set_data(node, data, &text),
@@ -134,6 +151,44 @@ impl Viewer {
             rows.push(row);
         }
         let kind = node.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+        if let Some(marker) = node.get("listStyleType").and_then(Value::as_str).map(str::to_string) {
+            // A list's marker is the whole list's, as in the web panel.
+            let numbered = options::NUMBERS.iter().any(|(_, v)| *v == marker);
+            let markers = if numbered { options::NUMBERS } else { options::BULLETS };
+            let marker_row = pills(markers.iter().enumerate().map(|(i, (label, value))| {
+                let (value, id) = (*value, id.clone());
+                toggle(label, marker == value, cx.listener(move |this, _, _, cx| {
+                    this.edit(cx, |e, d| {
+                        e.change_content(d, |content| {
+                            for i in options::list_siblings(content, &id) {
+                                content[i]["listStyleType"] = serde_json::json!(value);
+                            }
+                        })
+                    });
+                }))
+                .id(("marker", i))
+            }).collect::<Vec<_>>());
+            rows.push(setting("Marker", marker_row).into_any_element());
+            if numbered {
+                let start = self.document.as_ref().and_then(|d| d.value["content"].as_array()).map_or(1, |c| options::list_start(c, &id)).to_string();
+                let input = self.option_input("listRestart", "1", false, None, window, cx);
+                if (changed_block || !input.focus_handle(cx).is_focused(window)) && input.read(cx).value() != start.as_str() {
+                    input.update(cx, |input, cx| input.set_value(start, window, cx));
+                }
+                rows.push(setting("Start at", Input::new(&input)).into_any_element());
+            }
+        }
+        if kind == "column_group" {
+            let current = options::column_layout(&node);
+            let layouts = pills(options::COLUMN_LAYOUTS.iter().enumerate().map(|(i, (label, _))| {
+                let id = id.clone();
+                toggle(label, current == Some(i), cx.listener(move |this, _, _, cx| {
+                    this.edit(cx, |e, d| e.change_block(d, &id, |group| options::set_column_layout(group, i, editing::new_id)));
+                }))
+                .id(("layout", i))
+            }).collect::<Vec<_>>());
+            rows.push(setting("Layout", layouts).into_any_element());
+        }
         if kind == "table" {
             let on = options::table_header(&node);
             let id = id.clone();

@@ -767,6 +767,22 @@ impl Editor {
     }
 
     /// Changes the selected block's source (TeX, Mermaid, code). Typing coalesces into one undo step.
+    /// Changes several top-level blocks at once (a list's marker on every item) as one undo step.
+    pub fn change_content(&mut self, document: &mut Document, change: impl FnOnce(&mut Vec<Value>)) {
+        let before = document.value["content"].clone();
+        let Some(content) = document.value["content"].as_array_mut() else { return };
+        change(content);
+        if document.value["content"] == before {
+            return;
+        }
+        let pos = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
+        self.undo.push(Step { saved: Saved::Content(before), caret: pos });
+        self.redo.clear();
+        self.coalesce = false;
+        self.source_step = None;
+        relayout(document, None);
+    }
+
     /// Changes one block's own data (a setting in the Block tab) as one undo step.
     pub fn change_block(&mut self, document: &mut Document, id: &str, change: impl FnOnce(&mut Value)) {
         let Some(top) = editing::top_level(&document.value, id) else { return };

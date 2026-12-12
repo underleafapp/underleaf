@@ -235,8 +235,8 @@ const CITATION_STYLES: &[(&str, &str)] = &[
     ("APS", "american-physics-society"),
     ("Springer", "springer-basic"),
 ];
-const BULLETS: &[(&str, &str)] = &[("• Disc", "disc"), ("◦ Circle", "circle"), ("▪ Square", "square")];
-const NUMBERS: &[(&str, &str)] = &[("1, 2, 3", "decimal"), ("a, b, c", "lower-alpha"), ("A, B, C", "upper-alpha"), ("i, ii, iii", "lower-roman"), ("I, II, III", "upper-roman")];
+pub const BULLETS: &[(&str, &str)] = &[("• Disc", "disc"), ("◦ Circle", "circle"), ("▪ Square", "square")];
+pub const NUMBERS: &[(&str, &str)] = &[("1, 2, 3", "decimal"), ("a, b, c", "lower-alpha"), ("A, B, C", "upper-alpha"), ("i, ii, iii", "lower-roman"), ("I, II, III", "upper-roman")];
 
 /// The icon each callout kind shows (`CALLOUT_VARIANT_ICONS`): picking a kind sets it and clears a custom fill.
 pub fn callout_icon(variant: &str) -> &'static str {
@@ -315,10 +315,11 @@ pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
         )),
         "entry" => entry_fields(node),
         "bibliography" => Some(("Bibliography", vec![choice("Citation style", "style", CITATION_STYLES, "ieee", None), text("Title", "title", "References")])),
+        "column_group" => Some(("Columns", Vec::new())),
         _ => {
             let marker = node.get("listStyleType").and_then(Value::as_str)?;
             let numbered = NUMBERS.iter().any(|(_, v)| *v == marker);
-            (BULLETS.iter().any(|(_, v)| *v == marker) || numbered).then(|| ("List", vec![choice("Marker", "listStyleType", if numbered { NUMBERS } else { BULLETS }, "", None)]))
+            (BULLETS.iter().any(|(_, v)| *v == marker) || numbered).then(|| (if numbered { "Numbered list" } else { "Bulleted list" }, Vec::new()))
         }
     }
 }
@@ -461,6 +462,79 @@ fn resume_sections(text: &str) -> Value {
     json!(sections)
 }
 
+/// The items of the list `id` belongs to: the run of top-level list blocks around it at its indent
+/// (deeper items between them belong to nested lists), as Plate's `getListSiblings`.
+pub fn list_siblings(content: &[Value], id: &str) -> Vec<usize> {
+    let Some(at) = content.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(id)) else { return Vec::new() };
+    let indent = |b: &Value| b.get("indent").and_then(Value::as_u64).unwrap_or(0);
+    let is_list = |b: &Value| b.get("listStyleType").is_some();
+    let level = indent(&content[at]);
+    let mut items = vec![at];
+    let mut i = at;
+    while i > 0 && is_list(&content[i - 1]) && indent(&content[i - 1]) >= level {
+        i -= 1;
+        if indent(&content[i]) == level {
+            items.insert(0, i);
+        }
+    }
+    let mut j = at;
+    while j + 1 < content.len() && is_list(&content[j + 1]) && indent(&content[j + 1]) >= level {
+        j += 1;
+        if indent(&content[j]) == level {
+            items.push(j);
+        }
+    }
+    items
+}
+
+/// Where a numbered list starts (`listRestart` on its first item).
+pub fn list_start(content: &[Value], id: &str) -> u64 {
+    list_siblings(content, id).first().and_then(|i| content[*i].get("listRestart")).and_then(Value::as_u64).unwrap_or(1)
+}
+
+pub const COLUMN_LAYOUTS: &[(&str, &[&str])] = &[
+    ("Two even columns", &["50%", "50%"]),
+    ("Wide left", &["66.67%", "33.33%"]),
+    ("Wide right", &["33.33%", "66.67%"]),
+    ("Three even columns", &["33.33%", "33.33%", "33.33%"]),
+];
+
+fn share(width: &Value) -> f64 {
+    width.as_str().and_then(|w| w.trim_end_matches('%').parse().ok()).unwrap_or(0.0)
+}
+
+/// The layout a row of columns matches, by their shares.
+pub fn column_layout(group: &Value) -> Option<usize> {
+    let widths: Vec<f64> = group.get("children")?.as_array()?.iter().map(|c| share(c.get("width").unwrap_or(&Value::Null))).collect();
+    let total: f64 = widths.iter().sum();
+    COLUMN_LAYOUTS.iter().position(|(_, layout)| {
+        layout.len() == widths.len() && total > 0.0 && {
+            let target: f64 = layout.iter().map(|w| share(&json!(w))).sum();
+            widths.iter().zip(layout.iter()).all(|(w, t)| (w / total - share(&json!(t)) / target).abs() < 0.02)
+        }
+    })
+}
+
+/// Sets a row's columns to a layout: widths change, a new column starts empty, a removed column's
+/// blocks move into the last column kept (as Plate's `setColumns`).
+pub fn set_column_layout(group: &mut Value, layout: usize, new_id: impl Fn() -> String) {
+    let widths = COLUMN_LAYOUTS[layout].1;
+    let Some(columns) = group.get_mut("children").and_then(Value::as_array_mut) else { return };
+    while columns.len() > widths.len() {
+        let removed = columns.pop().expect("a column");
+        let moved = removed.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+        if let Some(last) = columns.last_mut().and_then(|c| c.get_mut("children")).and_then(Value::as_array_mut) {
+            last.extend(moved);
+        }
+    }
+    while columns.len() < widths.len() {
+        columns.push(json!({ "type": "column", "id": new_id(), "children": [{ "type": "p", "id": new_id(), "children": [{ "text": "" }] }] }));
+    }
+    for (column, width) in columns.iter_mut().zip(widths) {
+        column["width"] = json!(width);
+    }
+}
+
 /// The value a choice shows: the stored one, or its default.
 pub fn current(node: &Value, key: &str, default: &str) -> String {
     match node.get(key) {
@@ -564,6 +638,27 @@ mod tests {
         set_text(&mut img, "caption", "A cat", true);
         assert_eq!(text_of(&img, "caption"), "A cat");
         assert!(fields(&json!({ "type": "p", "listStyleType": "decimal" })).is_some());
+        let list = json!([
+            { "id": "a", "type": "p", "listStyleType": "decimal", "indent": 1 },
+            { "id": "b", "type": "p", "listStyleType": "disc", "indent": 2 },
+            { "id": "c", "type": "p", "listStyleType": "decimal", "indent": 1, "listRestart": 3 },
+            { "id": "d", "type": "p" },
+            { "id": "e", "type": "p", "listStyleType": "decimal", "indent": 1 },
+        ]);
+        let content = list.as_array().unwrap();
+        assert_eq!(list_siblings(content, "c"), vec![0, 2]);
+        assert_eq!(list_siblings(content, "b"), vec![1]);
+        assert_eq!(list_siblings(content, "e"), vec![4]);
+        let mut group = json!({ "type": "column_group", "children": [
+            { "type": "column", "width": "50%", "children": [{ "type": "p", "children": [{ "text": "L" }] }] },
+            { "type": "column", "width": "50%", "children": [{ "type": "p", "children": [{ "text": "R" }] }] },
+        ] });
+        assert_eq!(column_layout(&group), Some(0));
+        set_column_layout(&mut group, 3, || "n".into());
+        assert_eq!(column_layout(&group), Some(3));
+        set_column_layout(&mut group, 1, || "n".into());
+        assert_eq!(group["children"].as_array().unwrap().len(), 2);
+        assert_eq!(group["children"][1]["children"].as_array().unwrap().len(), 2, "the removed column's blocks move over");
         assert!(fields(&json!({ "type": "p" })).is_none());
         let mut chart = json!({ "type": "barchart", "labels": ["Q1", "Q2"], "datasets": [{ "label": "A", "data": [1, 2], "color": "#f00" }] });
         assert_eq!(data_text(&chart, Data::ChartTable), "Label, A\nQ1, 1\nQ2, 2");
