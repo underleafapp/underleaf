@@ -19,7 +19,7 @@ import {
 import { motion, useReducedMotion } from 'motion/react';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
 
-import { Buddy } from '@/components/detent/components/buddy/Buddy';
+import { Chipi } from '@/features/chipi/chipi';
 import { ease, spring } from '@/components/detent/lib/motion';
 import { RollingText } from '@/components/detent/ui/RollingText';
 import { Spinner } from '@/components/detent/ui/ThinkingGlyph';
@@ -278,7 +278,7 @@ function formatSeconds(seconds: number): string {
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 }
 
-/** The heartbeat under a running reply: Buddy scans while thinking, with rolling elapsed seconds. */
+/** The heartbeat under a running reply: Chipi scans while thinking, with rolling elapsed seconds. */
 function WorkingLine({ turn }: { turn: AgentTurn }) {
   const elapsed = useElapsed(turn.startedAt, undefined);
   const last = turn.items.at(-1);
@@ -292,7 +292,7 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
   const label = turn.items.length === 0 ? `Starting ${LOCAL_AGENT_NAMES[turn.agent]}` : 'Thinking';
   return (
     <div className="flex animate-fade-in items-center gap-2 text-xs" role="status">
-      <Buddy size={20} mood="thinking" tone="ink" />
+      <Chipi size={20} mood="thinking" />
       <span className="text-shimmer">{label}…</span>
       <span className="text-2xs text-ink-faint">
         <RollingText text={formatSeconds(elapsed)} />
@@ -301,7 +301,7 @@ function WorkingLine({ turn }: { turn: AgentTurn }) {
   );
 }
 
-/** How the turn ended: Buddy smiles on the latest completed turn, with time and edit count. */
+/** How the turn ended: Chipi smiles on the latest completed turn, with time and edit count. */
 function TurnFooter({ turn, isLatest }: { turn: AgentTurn; isLatest: boolean }) {
   const elapsed = useElapsed(turn.startedAt, turn.endedAt ?? turn.startedAt);
   const edits = turn.items.filter(
@@ -317,7 +317,7 @@ function TurnFooter({ turn, isLatest }: { turn: AgentTurn; isLatest: boolean }) 
   return (
     <div className="dt-tnum flex animate-fade-in items-center gap-1.5 text-2xs text-ink-faint">
       {isLatest && !stopped ? (
-        <Buddy size={16} mood="happy" tone="ink" />
+        <Chipi size={16} mood="happy" />
       ) : stopped ? (
         <StopIcon className="size-3" weight="fill" />
       ) : (

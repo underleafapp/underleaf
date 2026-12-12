@@ -5,7 +5,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
 import type { LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
-import { Buddy } from '@/components/detent/components/buddy/Buddy';
+import { Chipi } from '@/features/chipi/chipi';
 import { AgentComposer } from './agent-composer';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
@@ -61,14 +61,14 @@ const AGENTS: LocalAgentInfo[] = [
   },
 ];
 
-describe('Buddy', () => {
+describe('Chipi', () => {
   it('exposes an accessible label when passed and supports moods', () => {
     render(
       <MotionConfig reducedMotion="user">
-        <Buddy size={48} mood="thinking" label="Assistant, thinking" />
+        <Chipi size={48} mood="thinking" label="Chipi, thinking" />
       </MotionConfig>,
     );
-    expect(screen.getByRole('img', { name: 'Assistant, thinking' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Chipi, thinking' })).toBeInTheDocument();
   });
 });
 
@@ -131,14 +131,14 @@ describe('AgentPicker with Detent Effort dial', () => {
 });
 
 describe('AgentWelcome', () => {
-  it('renders Buddy and numbered prompt starters that pick on click or key press', () => {
+  it('renders Chipi and numbered prompt starters that pick on click or key press', () => {
     const onPick = vi.fn();
     render(
       <MotionConfig reducedMotion="user">
         <AgentWelcome hasSelection={false} mood="idle" onPick={onPick} />
       </MotionConfig>,
     );
-    expect(screen.getByRole('img', { name: 'Assistant, idle' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Chipi, idle' })).toBeInTheDocument();
     const first = screen.getByRole('button', { name: /Tighten the introduction/ });
     fireEvent.click(first);
     expect(onPick).toHaveBeenCalledWith('Tighten the introduction');
@@ -381,7 +381,7 @@ describe('Reply timeline, AgentHistory and AgentSetup', () => {
     expect(onOpen).toHaveBeenCalledWith('c-0');
   });
 
-  it('renders AgentSetup with Buddy and setup CTA', () => {
+  it('renders AgentSetup with Chipi and setup CTA', () => {
     render(
       <MotionConfig reducedMotion="user">
         <AgentSetup />
