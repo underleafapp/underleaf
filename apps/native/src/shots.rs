@@ -68,6 +68,18 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             })?;
             settle(&mut cx);
             save(&mut cx, window.into(), &out, &format!("tab-{tab}"))?;
+            if tab == "document" {
+                cx.update_window(window.into(), |root, _, cx| {
+                    let view = root.downcast::<Viewer>().expect("viewer");
+                    view.update(cx, |viewer, cx| viewer.shots_open_select(Some("typeface"), cx));
+                })?;
+                settle(&mut cx);
+                save(&mut cx, window.into(), &out, "select-typeface")?;
+                cx.update_window(window.into(), |root, _, cx| {
+                    let view = root.downcast::<Viewer>().expect("viewer");
+                    view.update(cx, |viewer, cx| viewer.shots_open_select(None, cx));
+                })?;
+            }
         }
         cx.update_window(window.into(), |root, _, cx| {
             let view = root.downcast::<Viewer>().expect("viewer");

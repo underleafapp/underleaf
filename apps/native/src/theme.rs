@@ -65,3 +65,11 @@ pub fn window() -> Rgba {
 pub fn brand_ink() -> Rgba {
     pick(0x1f4fb8, 0x9dbcff)
 }
+/// The accent: primary buttons, switches that are on.
+pub fn brand() -> Rgba {
+    pick(0x2f6fec, 0x4a82f0)
+}
+/// The chosen segment of a segmented control (side panel tabs).
+pub fn segment() -> Rgba {
+    pick(0xffffff, 0x45454a)
+}

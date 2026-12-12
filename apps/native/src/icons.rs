@@ -15,6 +15,7 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "brackets-curly" => include_bytes!("../assets/icons/brackets-curly.svg"),
         "caret-down" => include_bytes!("../assets/icons/caret-down.svg"),
         "caret-left" => include_bytes!("../assets/icons/caret-left.svg"),
+        "caret-up" => include_bytes!("../assets/icons/caret-up.svg"),
         "chart-bar" => include_bytes!("../assets/icons/chart-bar.svg"),
         "check-square" => include_bytes!("../assets/icons/check-square.svg"),
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
@@ -119,7 +120,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "book-open", "brackets-curly", "caret-down", "caret-left", "chart-bar", "check-square", "clock-counter-clockwise", "columns", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "folder-open", "function", "git-fork", "house", "image", "lightbulb", "link-simple", "list", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "paragraph", "path", "pen-nib", "plus", "quotes", "radical", "read-cv-logo", "receipt", "scissors", "sidebar-simple", "sigma", "signature", "sparkle", "table", "terminal-window", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check-square", "clock-counter-clockwise", "columns", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "folder-open", "function", "git-fork", "house", "image", "lightbulb", "link-simple", "list", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "paragraph", "path", "pen-nib", "plus", "quotes", "radical", "read-cv-logo", "receipt", "scissors", "sidebar-simple", "sigma", "signature", "sparkle", "table", "terminal-window", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }

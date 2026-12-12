@@ -87,7 +87,7 @@ pub struct AgentPanel {
 
 impl AgentPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| TextareaState::new(window, cx).placeholder("Ask for a change, or a question about the document").submit_on_enter(true));
+        let input = cx.new(|cx| TextareaState::new(window, cx).placeholder("Ask for a change or a question").submit_on_enter(true));
         cx.subscribe_in(&input, window, |this, input, event: &InputEvent, window, cx| match event {
             InputEvent::PressEnter { shift: false, .. } => this.send(window, cx),
             // Chipi listens while the person types.

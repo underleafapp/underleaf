@@ -3,7 +3,7 @@
 use gpui::{Context, ListOffset, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 
-use super::{PX_PER_PT, Viewer, button};
+use super::{PX_PER_PT, Viewer};
 use crate::caret::{Pos, SelectionRect, selection_rects};
 use crate::editing;
 
@@ -180,11 +180,12 @@ impl Viewer {
                 .border_b_1()
                 .border_color(crate::theme::line())
                 .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
+                .child(super::icon_button("find-previous", "caret-up", "Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
+                .child(super::icon_button("find-next", "caret-down", "Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
                 .child(div().text_xs().text_color(crate::theme::ink_muted()).child(status))
-                .child(super::toggle("By meaning", self.find.meaning, cx.listener(|this, _, window, cx| this.toggle_meaning(window, cx))).id("find-meaning"))
-                .child(button("Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
-                .child(button("Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
-                .child(button("Done", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),
+                .child(div().flex_1())
+                .child(super::toggle("By meaning", self.find.meaning, cx.listener(|this, _, window, cx| this.toggle_meaning(window, cx))).id("find-meaning").gap_1().child(crate::icons::icon("sparkle", if self.find.meaning { crate::theme::brand_ink() } else { crate::theme::ink_soft() }).size(px(14.0))).flex_row_reverse())
+                .child(super::icon_button("find-done", "x", "Close", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),
         )
     }
 

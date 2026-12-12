@@ -7,7 +7,7 @@ use gpui::{Context, Entity, Focusable, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 use serde_json::Value;
 
-use super::{Viewer, choice_grid, cols_for, pills, setting, toggle};
+use super::{Viewer, choice_grid, cols_for, setting, toggle};
 use crate::block_options::{self as options, Control};
 use crate::editing;
 
@@ -114,22 +114,23 @@ impl Viewer {
             let row = match field.control {
                 Control::Choice { key, choices, default, unset, store } => {
                     let value = options::current(&node, key, default);
-                    let pills_row = choice_grid(cols_for(choices.iter().map(|c| c.0)), choices.iter().enumerate().map(|(i, (label, choice))| {
+                    let current: gpui::SharedString = choices.iter().find(|c| c.1 == value).map_or(value.to_string(), |c| c.0.to_string()).into();
+                    let items = choices.iter().enumerate().map(|(i, (label, choice))| {
                         let (choice, id) = (*choice, id.clone());
                         toggle(label, value == choice, cx.listener(move |this, _, _, cx| {
                             this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_choice(node, key, choice, unset, store)));
                         }))
                         .id(("option", index * 100 + i))
-                    }).collect::<Vec<_>>());
+                    }).collect::<Vec<_>>();
+                    let pills_row = self.choices(key, cols_for(choices.iter().map(|c| c.0)), current, items, cx);
                     setting(field.label, pills_row).into_any_element()
                 }
                 Control::Switch { key, default } => {
                     let on = options::switched(&node, key, default);
                     let id = id.clone();
-                    pills([toggle(field.label, on, cx.listener(move |this, _, _, cx| {
+                    super::switch_row(field.label, on, cx.listener(move |this, _, _, cx| {
                         this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_switch(node, key, !on, default)));
                     }))
-                    .id(("option", index * 100))])
                     .into_any_element()
                 }
                 Control::Data { data, placeholder } if data.multiline() => {
@@ -246,21 +247,19 @@ impl Viewer {
         if kind == "table" {
             let on = options::table_header(&node);
             let id = id.clone();
-            rows.insert(0, pills([toggle("Header row", on, cx.listener(move |this, _, _, cx| {
+            rows.insert(0, super::switch_row("Header row", on, cx.listener(move |this, _, _, cx| {
                 this.edit(cx, |e, d| e.change_block(d, &id, |table| options::set_table_header(table, !on)));
             }))
-            .id("table-header")])
             .into_any_element());
         }
         if kind == "equation" {
             // Equation numbering is one switch for the whole document, kept where equations are.
             let numbered = self.document.as_ref().and_then(|d| d.value.pointer("/publishing/equationNumbering")).and_then(Value::as_bool) != Some(false);
-            rows.insert(0, pills([toggle("Number equations", numbered, cx.listener(move |this, _, _, cx| {
+            rows.insert(0, super::switch_row("Number equations", numbered, cx.listener(move |this, _, _, cx| {
                 this.edit(cx, |e, d| {
                     e.set_publishing(d, |p| crate::settings::set_or_remove(p, "equationNumbering", numbered.then_some(Value::Bool(false))))
                 });
             }))
-            .id("equation-numbering")])
             .into_any_element());
         }
         Some(div().flex().flex_col().gap_3().child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child(title)).children(rows))

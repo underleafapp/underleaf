@@ -116,6 +116,8 @@ pub struct Viewer {
     link: link::LinkBar,
     palette: palette::Palette,
     dock_menu: Option<dock::DockMenu>,
+    /// The side panel's open drop-down, by its key.
+    open_select: Option<&'static str>,
     history: history::History,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
@@ -173,6 +175,7 @@ impl Viewer {
             link: link::LinkBar::new(window, cx),
             palette: palette::Palette::new(window, cx),
             dock_menu: None,
+            open_select: None,
             history: history::History::new(window, cx),
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
@@ -272,6 +275,12 @@ impl Viewer {
     }
 
     /// Shows a side panel tab by name (screenshots).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_open_select(&mut self, key: Option<&'static str>, cx: &mut Context<Self>) {
+        self.open_select = key;
+        cx.notify();
+    }
+
     #[cfg(feature = "shots")]
     pub(crate) fn shots_tab(&mut self, name: &str, cx: &mut Context<Self>) {
         self.tab = match name {
@@ -959,7 +968,7 @@ impl Viewer {
                                 }))
                                 .flex_grow(1.0)
                                 .px_2()
-                                .when(self.tab == tab, |t| t.bg(crate::theme::surface_raised()).text_color(crate::theme::ink()).shadow_sm())
+                                .when(self.tab == tab, |t| t.bg(crate::theme::segment()).text_color(crate::theme::ink()).shadow_sm())
                             })),
                     )
                     .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
@@ -1012,22 +1021,149 @@ fn setting(label: &'static str, control: impl IntoElement) -> impl IntoElement {
     div().flex().flex_col().gap_1().child(div().text_xs().text_color(crate::theme::ink_soft()).child(label)).child(control)
 }
 
+/// A group of switches, one per row.
 fn pills(items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
-    div().flex().flex_wrap().gap_1().children(items)
+    div().flex().flex_col().children(items)
 }
 
 /// Choices in even columns, so rows line up instead of wrapping raggedly.
 fn choice_grid(columns: u16, items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
-    div().grid().grid_cols(columns).gap_1().children(items)
+    div().grid().grid_cols(columns).gap(px(2.0)).p(px(2.0)).rounded(px(15.0)).bg(crate::theme::hover()).children(items)
 }
 
-/// How many columns of choices fit the sidebar, by the longest label.
-fn cols_for<'a>(labels: impl Iterator<Item = &'a str>) -> u16 {
-    match labels.map(|l| l.chars().count()).max().unwrap_or(0) {
-        0..=9 => 3,
-        10..=20 => 2,
-        _ => 1,
+impl Viewer {
+    /// Choices for one setting: an even grid, or, for a long list of long names (typefaces,
+    /// citation styles), a drop-down showing the current one.
+    fn choices(&self, key: &'static str, columns: u16, current: SharedString, items: Vec<impl IntoElement + Styled + 'static>, cx: &mut Context<Self>) -> gpui::AnyElement {
+        if columns > 1 || items.len() <= 4 {
+            return choice_grid(columns, items).into_any_element();
+        }
+        let open = self.open_select == Some(key);
+        let field = div()
+            .id(key)
+            .h(px(30.0))
+            .px_3()
+            .flex()
+            .items_center()
+            .justify_between()
+            .rounded(px(8.0))
+            .text_xs()
+            .bg(crate::theme::surface_raised())
+            .border_1()
+            .border_color(if open { crate::theme::line_strong() } else { crate::theme::line() })
+            .hover(|s| s.border_color(crate::theme::line_strong()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                // Opens it; a click outside the list or a pick closes it.
+                this.open_select = Some(key);
+                cx.notify();
+            }))
+            .child(current)
+            .child(crate::icons::icon("caret-down", crate::theme::ink_muted()).size(px(12.0)));
+        let menu = open.then(|| {
+            gpui::deferred(
+                div()
+                    .id((key, 1usize))
+                    .absolute()
+                    .top(px(34.0))
+                    .left_0()
+                    .right_0()
+                    .max_h(px(320.0))
+                    .overflow_y_scroll()
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .rounded(px(10.0))
+                    .bg(crate::theme::surface_raised())
+                    .border_1()
+                    .border_color(crate::theme::line())
+                    .shadow_lg()
+                    .occlude()
+                    .on_mouse_down_out(cx.listener(move |this, _, _, cx| {
+                        if this.open_select == Some(key) {
+                            this.open_select = None;
+                            cx.notify();
+                        }
+                    }))
+                    // A pick closes the list.
+                    .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                        this.open_select = None;
+                        cx.notify();
+                    }))
+                    .children(items.into_iter().map(|item| item.justify_start().rounded(px(6.0)).h(px(28.0)))),
+            )
+            .with_priority(1)
+        });
+        div().relative().child(field).children(menu).into_any_element()
     }
+}
+
+/// An on/off setting: its name, and a switch at the end of the row.
+fn switch_row(label: &'static str, on: bool, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
+    let track = div()
+        .w(px(30.0))
+        .h(px(18.0))
+        .p(px(2.0))
+        .flex()
+        .rounded_full()
+        .bg(if on { crate::theme::brand() } else { crate::theme::line_strong() })
+        .when(on, |t| t.justify_end())
+        .child(div().size(px(14.0)).rounded_full().bg(gpui::rgb(0xffffff)).shadow_sm());
+    div()
+        .id(label)
+        .h(px(30.0))
+        // The label lines up with the labels above; the hover fill reaches past it.
+        .mx(px(-6.0))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .rounded(px(6.0))
+        .text_xs()
+        .hover(|s| s.bg(crate::theme::hover()))
+        .on_click(on_click)
+        .child(label)
+        .child(track)
+}
+
+/// A number with a step down and a step up, as one control.
+fn stepper(id: &'static str, value: String, down: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static, up: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Div {
+    let step = |id: (&'static str, usize), icon: &'static str, f: Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)>| {
+        div()
+            .id(id)
+            .size(px(26.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .hover(|s| s.bg(crate::theme::surface_raised()))
+            .on_click(move |e, w, cx| f(e, w, cx))
+            .child(crate::icons::icon(icon, crate::theme::ink()).size(px(14.0)))
+    };
+    div()
+        .flex()
+        .items_center()
+        .w(px(132.0))
+        .p(px(2.0))
+        .rounded_full()
+        .bg(crate::theme::hover())
+        .child(step((id, 0), "minus", Box::new(down)))
+        .child(div().flex_1().text_xs().text_center().child(value))
+        .child(step((id, 1), "plus", Box::new(up)))
+}
+
+/// How many columns of choices fit the sidebar: as many as the longest label allows,
+/// then the count that leaves the fewest empty cells (four choices make two rows of two, not three and one).
+fn cols_for<'a>(labels: impl Iterator<Item = &'a str>) -> u16 {
+    let lengths: Vec<usize> = labels.map(|l| l.chars().count()).collect();
+    let cap: u16 = match lengths.iter().copied().max().unwrap_or(0) {
+        0..=6 => 4,
+        7..=10 => 3,
+        11..=16 => 2,
+        _ => 1,
+    };
+    let n = lengths.len().max(1) as u16;
+    (1..=cap.min(n)).rev().min_by_key(|c| (n.div_ceil(*c) * c - n, n.div_ceil(*c))).unwrap_or(1)
 }
 
 fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {
@@ -1308,5 +1444,18 @@ impl EntityInputHandler for Viewer {
         let (x, y) = ((point.x - bounds.left()).as_f32() / scale, (point.y - bounds.top()).as_f32() / scale);
         let (block, offset) = self.document.as_ref()?.geometry.hit_test(page + 1, x as f64, y as f64)?;
         (block == caret.block).then_some(offset)
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    #[test]
+    fn choices_fill_their_rows() {
+        let cols = |labels: &[&str]| super::cols_for(labels.iter().copied());
+        assert_eq!(cols(&["¼", "½", "¾", "Full"]), 4);
+        assert_eq!(cols(&["Tight", "Normal", "Relaxed", "Double"]), 2);
+        assert_eq!(cols(&["Info", "Warning", "Tip", "Note", "Success", "Error"]), 3);
+        assert_eq!(cols(&["Less", "Normal", "More"]), 3);
+        assert_eq!(cols(&["Chicago (author-date)", "APA"]), 1);
     }
 }

@@ -144,19 +144,20 @@ impl Viewer {
         };
         // A switch, drawn as a pill that is lit while on.
         let switch = |cx: &mut Context<Self>, label: &'static str, on: bool, change: fn(&super::Publishing, bool) -> super::Publishing| {
-            toggle(label, on, publish(cx, move |p| change(p, !on))).id(label)
+            super::switch_row(label, on, publish(cx, move |p| change(p, !on)))
         };
 
         let face = s::typeface(p);
-        let faces = choice_grid(cols_for(s::TYPEFACES.iter().map(|c| c.0)), s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))).collect::<Vec<_>>());
+        let face_label: gpui::SharedString = face.map_or("Custom", |i| s::TYPEFACES[i].0).into();
+        let face_items = s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))).collect::<Vec<_>>();
+        let faces = self.choices("typeface", cols_for(s::TYPEFACES.iter().map(|c| c.0)), face_label, face_items, cx);
         let size = s::font_size(p);
-        let size_row = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(toggle("−", false, publish(cx, move |p| s::set(p, "fontSize", s::number(s::step_font_size(size, false))))).id("size-down"))
-            .child(div().w(px(44.0)).text_xs().text_center().child(format!("{size} pt")))
-            .child(toggle("+", false, publish(cx, move |p| s::set(p, "fontSize", s::number(s::step_font_size(size, true))))).id("size-up"));
+        let size_row = super::stepper(
+            "font-size",
+            format!("{size} pt"),
+            publish(cx, move |p| s::set(p, "fontSize", s::number(s::step_font_size(size, false)))),
+            publish(cx, move |p| s::set(p, "fontSize", s::number(s::step_font_size(size, true)))),
+        );
         let spacing = s::nearest_line_spacing(s::line_spacing(p));
         let spacings = choice_grid(cols_for(s::LINE_SPACINGS.iter().map(|c| c.0)), s::LINE_SPACINGS.iter().enumerate().map(|(i, (label, value))| {
             let value = *value;
