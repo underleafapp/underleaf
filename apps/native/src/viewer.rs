@@ -121,6 +121,8 @@ pub struct Viewer {
     outline: bool,
     /// The window is wide enough for the outline beside the page.
     outline_fits: bool,
+    /// The outline is open over the desk (a window too narrow for the rail).
+    outline_float: bool,
     /// The page scaled down to fit the desk (1 when it fits).
     fit: f32,
     /// A newer Underleaf is installed and waits for a restart.
@@ -173,6 +175,7 @@ impl Viewer {
             option_inputs: Default::default(),
             outline: true,
             outline_fits: true,
+            outline_float: false,
             fit: 1.0,
             update_ready: None,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
@@ -831,10 +834,7 @@ impl Viewer {
             .items_center()
             .gap_2()
             .child(div().text_xs().text_color(crate::theme::ink_muted()).child(self.save_status.clone()))
-            .child(button("Outline", cx.listener(|this, _, _, cx| {
-                this.outline = !this.outline;
-                cx.notify();
-            })))
+            .child(button("Outline", cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(ToggleOutline), cx))))
             .child(button("Find", cx.listener(|this, _, window, cx| this.toggle_find(window, cx))))
             .child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
             .child(button("Export PDF…", cx.listener(|this, _, window, cx| this.export_pdf(window, cx))))
@@ -1023,6 +1023,7 @@ impl Render for Viewer {
         self.fit_desk(window);
         let this: Entity<Self> = cx.entity();
         let dock = self.dock(cx);
+        let floating_outline = self.floating_outline(cx);
         let desk = div()
             .relative()
             .flex_1()
@@ -1037,7 +1038,8 @@ impl Render for Viewer {
                 .size_full()
                 .into_any_element(),
             })
-            .children(dock);
+            .children(dock)
+            .children(floating_outline);
         div()
             .key_context("Viewer")
             .track_focus(&self.focus)
@@ -1098,7 +1100,12 @@ impl Render for Viewer {
                 }
             }))
             .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| {
-                this.outline = !this.outline;
+                if this.outline_fits {
+                    this.outline = !this.outline;
+                } else {
+                    this.outline = true;
+                    this.outline_float = !this.outline_float;
+                }
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, d| {

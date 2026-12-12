@@ -118,9 +118,21 @@ impl Viewer {
         if !self.outline || !self.outline_fits {
             return None;
         }
+        Some(self.outline_rail(false, cx))
+    }
+
+    /// In a window too narrow for the rail, the outline opens over the desk instead (as the web editor's Sheet).
+    pub(super) fn floating_outline(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if self.outline_fits || !self.outline_float {
+            return None;
+        }
+        Some(div().absolute().top_2().left_2().bottom_2().rounded_xl().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg().occlude().child(self.outline_rail(true, cx)))
+    }
+
+    fn outline_rail(&self, floating: bool, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let headings = self.document.as_ref().map(|d| editing::headings(&d.value)).unwrap_or_default();
         let current = self.editor.caret.as_ref().map(|c| c.block.clone());
-        Some(
+        {
             div()
                 .id("outline")
                 .w(px(super::OUTLINE_WIDTH))
@@ -131,8 +143,7 @@ impl Viewer {
                 .flex_col()
                 .gap_1()
                 .p_3()
-                .border_r_1()
-                .border_color(crate::theme::line())
+                .when(!floating, |rail| rail.border_r_1().border_color(crate::theme::line()))
                 .child(div().pb_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Outline"))
                 .when(headings.is_empty(), |rail| rail.child(div().text_xs().text_color(crate::theme::ink_muted()).child("Headings appear here.")))
                 .children(headings.into_iter().enumerate().map(|(i, (id, level, text))| {
@@ -153,11 +164,12 @@ impl Viewer {
                             this.editor.select_range(&id, 0..0);
                             this.editor.refresh(document);
                             this.reveal_caret();
+                            this.outline_float = false;
                             cx.notify();
                         }))
                         .child(text)
-                })),
-        )
+                }))
+        }
     }
 
     /// Writes the document as a PDF where the person picks, from the layout already on screen.
