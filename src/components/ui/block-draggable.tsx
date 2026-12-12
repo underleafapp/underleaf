@@ -4,10 +4,7 @@ import * as React from 'react';
 
 import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
-import {
-  BlockMenuPlugin,
-  BlockSelectionPlugin,
-} from '@platejs/selection/react';
+import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react';
 import { DotsSixVerticalIcon } from '@phosphor-icons/react';
 import { Plus } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
@@ -21,11 +18,7 @@ import {
   usePluginOption,
 } from 'platejs/react';
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/plate/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
 import { cn } from '@/lib/utils';
 
 import { BlockSelection } from './block-selection';
@@ -130,6 +123,10 @@ function Draggable(props: PlateElementProps) {
           ? 'group/container'
           : 'group'
       )}
+      // What the page's CSS needs to know about the block, without a `:has()` (sheet-css.ts, typst-paint.ts).
+      data-ul-footnote={element.type === editor.getType(KEYS.footnoteDefinition) ? '' : undefined}
+      data-ul-list={element.listStyleType ? '' : undefined}
+      data-ul-paragraph={element.type === editor.getType(KEYS.p) && !element.listStyleType ? '' : undefined}
       onMouseEnter={(event) => {
         if (isDragging) return;
         setDragButtonTop(calcDragButtonTop(editor, element, event.currentTarget));

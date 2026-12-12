@@ -6,10 +6,11 @@ import type { TFootnoteElement } from '@platejs/footnote';
 import { PathApi, type Path } from 'platejs';
 import { sameDefinitionState } from '@/components/ui/footnote-definition-state';
 import { footnoteCalls } from '@underleaf/document-export/print/page-features/footnotes';
+import { useStructureSelector } from '@/editor/document/structure';
 import { FootnoteReferencePlugin } from '@platejs/footnote/react';
-import type { PlateEditor, PlateElementProps } from 'platejs/react';
-
 import {
+  type PlateEditor,
+  type PlateElementProps,
   PlateElement,
   useEditorSelector,
   useFocused,
@@ -18,11 +19,7 @@ import {
   useSelected,
 } from 'platejs/react';
 
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from '@/components/ui/plate/hover-card';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/plate/hover-card';
 import {
   Popover,
   PopoverAnchor,
@@ -128,7 +125,7 @@ export function FootnoteReferenceElement(
   const isResolved = livePreview?.isResolved ?? fallbackResolved;
   const previewText = livePreview?.previewText ?? fallbackPreviewText;
   // Print numbers footnotes 1, 2, 3 in order of first call; a later call repeats its number.
-  const callNumber = useEditorSelector((currentEditor) => footnoteCalls(currentEditor.children).numbers.get(identifier), [identifier]);
+  const callNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const selected = useSelected();
   const isSelectionInsideAtom = useEditorSelector(
     (currentEditor) => {
@@ -238,7 +235,7 @@ export function FootnoteDefinitionElement(
     FootnoteReferencePlugin
   ).footnote;
   const path = usePath();
-  const definitionState = useEditorSelector(() => {
+  const definitionState = useStructureSelector(() => {
     const isDuplicateDefinition =
       !!path && !!footnoteApi.isDuplicateDefinition?.({ path });
     const referenceItems =
@@ -261,7 +258,7 @@ export function FootnoteDefinitionElement(
     };
   }, [identifier, path], { equalityFn: sameDefinitionState });
   const navigationHighlight = useNavigationHighlight(definitionState?.path);
-  const footnoteNumber = useEditorSelector((currentEditor) => footnoteCalls(currentEditor.children).numbers.get(identifier), [identifier]);
+  const footnoteNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;
   const duplicateReplacementIdentifier =
     definitionState?.duplicateReplacementIdentifier;

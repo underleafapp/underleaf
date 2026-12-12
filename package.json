@@ -33,7 +33,7 @@
     "check:bundle:update-baseline": "node scripts/check-bundle-budget.mjs --update-baseline",
     "test:pipeline": "vitest run --config vitest.pipeline.config.ts --maxWorkers=2",
     "test:pipeline:coverage": "vitest run --config vitest.pipeline.config.ts --coverage --maxWorkers=2",
-    "postinstall": "node scripts/patch-drawesome.mjs",
+    "postinstall": "node scripts/patch-drawesome.mjs && node scripts/patch-react-dom.mjs",
     "build:desktop": "bun scripts/build-desktop-app.ts"
   },
   "dependencies": {

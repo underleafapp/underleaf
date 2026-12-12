@@ -18,7 +18,9 @@ const inside = (selector: string) => `${selector} *:not([data-underleaf-ui], [da
 const pseudo = (selector: string) => ["::before", "::after", "::marker"].flatMap((part) => [`${selector}${part}`, `${inside(selector)}${part}`])
 
 const FOOTNOTE_NODE = ':is(.slate-footnoteDefinition, [data-slate-type="footnoteDefinition"])'
-const FOOTNOTE = `:is(${FOOTNOTE_NODE}, :has(${FOOTNOTE_NODE}))`
+// The block wrapper marks a footnote definition itself (`block-draggable.tsx`): a `:has()` on every
+// block made the browser restyle the whole document on each keystroke in a paragraph with inline nodes.
+const FOOTNOTE = `:is(${FOOTNOTE_NODE}, [data-ul-footnote])`
 
 export const TYPST_PAINT_CSS = `
 ${[...HIDDEN, ...HIDDEN.map(inside), ...HIDDEN.flatMap(pseudo)].join(",\n")} {

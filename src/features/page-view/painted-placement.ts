@@ -20,8 +20,11 @@ const PT = 96 / 72
 interface Offset { x: number; y: number }
 const ZERO: Offset = { x: 0, y: 0 }
 
+/** Points inside an element's own box, at zoom 1: its inner element's top, and its first glyph (null when it has none, absent until asked for). */
+interface Anchor { box: Offset; glyph?: Offset | null }
+
 /** The first character's box: its vertical centre (Typst reports a line's top and bottom as ascender and descender) and its left edge. */
-function firstGlyph(inner: HTMLElement): { center: number; left: number } | undefined {
+function firstGlyph(inner: HTMLElement): { center: number; left: number; node: Node } | undefined {
   const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => (node.textContent && node.textContent.trim() && !(node.parentElement?.closest("[data-underleaf-ui], [contenteditable=false]")) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
   })
@@ -33,7 +36,7 @@ function firstGlyph(inner: HTMLElement): { center: number; left: number } | unde
   range.setEnd(text, start + 1)
   const rect = range.getBoundingClientRect()
   if (rect.height === 0) return undefined
-  return { center: (rect.top + rect.bottom) / 2, left: rect.left }
+  return { center: (rect.top + rect.bottom) / 2, left: rect.left, node: text }
 }
 
 function target(block: EngineBlock, geometry: SheetGeometry): { x?: number; y: number; centered: boolean } {
@@ -51,67 +54,180 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     let frame = 0
     let disposed = false
 
+    // Where each element's first glyph (or its inner box) sits inside its own box, without the
+    // offsets of elements between them. It changes only when the element's content does, so a
+    // keystroke measures one block instead of walking every block's text.
+    const anchors = new WeakMap<HTMLElement, Anchor>()
+    const nestedOf = new WeakMap<HTMLElement, HTMLElement[]>()
+    const innerOf = new WeakMap<HTMLElement, HTMLElement>()
+    const idOf = new WeakMap<HTMLElement, string | undefined>()
+    const staleOf = new WeakMap<HTMLElement, boolean>()
+    // Where each placed element's box sits, relative to the sheet and without this view's offsets,
+    // and each block's height. Valid while nothing above it changed size, so a keystroke that keeps
+    // the paragraph's height reads no other block's position.
+    const naturals = new WeakMap<HTMLElement, Offset>()
+    const heights = new WeakMap<HTMLElement, number>()
+    let clean = new WeakSet<HTMLElement>()
+    let measureAll = true
+    const remeasure = () => {
+      clean = new WeakSet()
+      measureAll = true
+      schedule()
+    }
+
+    /** The sum of this view's offsets on the elements from `node` up to, not including, `top`. */
+    const between = (node: Node | null, top: HTMLElement): Offset => {
+      let x = 0
+      let y = 0
+      for (let up = node instanceof HTMLElement ? node : node?.parentElement ?? null; up && up !== top; up = up.parentElement) {
+        const offset = offsets.get(up)
+        if (offset) { x += offset.x; y += offset.y }
+      }
+      return { x, y }
+    }
+
+    const anchorOf = (element: HTMLElement, inner: HTMLElement, centered: boolean): Anchor => {
+      let anchor = anchors.get(element)
+      if (!anchor) {
+        const box = element.getBoundingClientRect()
+        const innerBox = inner === element ? box : inner.getBoundingClientRect()
+        const lift = between(inner, element)
+        anchor = { box: { x: 0, y: (innerBox.top - box.top) / zoom - lift.y } }
+        anchors.set(element, anchor)
+      }
+      if (centered && anchor.glyph === undefined) {
+        const box = element.getBoundingClientRect()
+        const glyph = firstGlyph(inner)
+        if (glyph) {
+          const lift = between(glyph.node, element)
+          anchor.glyph = { x: (glyph.left - box.left) / zoom - lift.x, y: (glyph.center - box.top) / zoom - lift.y }
+        } else anchor.glyph = null
+      }
+      return anchor
+    }
+
+    // A relatively positioned element is moved with top and left: unlike a transform, that adds no
+    // paint layer state, which every hit test, paint and commit walk (over a thousand blocks).
+    // Anything else positioned (a footnote taken out of the flow) keeps a translate.
+    const relative = new WeakMap<HTMLElement, boolean>()
+    const move = (element: HTMLElement, offset: Offset) => {
+      let byPosition = relative.get(element)
+      if (byPosition === undefined) {
+        const position = getComputedStyle(element).position
+        byPosition = position === "static" || position === "relative"
+        relative.set(element, byPosition)
+      }
+      const zero = offset.x === 0 && offset.y === 0
+      if (!byPosition) {
+        element.style.translate = zero ? "" : `${offset.x}px ${offset.y}px`
+        return
+      }
+      element.style.position = zero ? "" : "relative"
+      element.style.top = zero ? "" : `${offset.y}px`
+      element.style.left = zero ? "" : `${offset.x}px`
+    }
+
+    let nodesFor: unknown
+    let nodes = new Map<string, unknown>()
+
     const pass = () => {
       frame = 0
       if (disposed) return
       const root = sheet.querySelector<HTMLElement>("[data-slate-editor]")
       if (!root) return
       const layout = engineLayoutStore(editor).getState()
-      const nodes = new Map<string, unknown>()
-      for (const node of editor.children) if (typeof node.id === "string") nodes.set(node.id, node)
-      const sheetRect = sheet.getBoundingClientRect()
-      const sheetTop = sheetRect.top / zoom
-      const sheetLeft = sheetRect.left / zoom
-      const outers = Array.from(root.children).filter((child): child is HTMLElement => child instanceof HTMLElement && !child.hasAttribute("data-slate-placeholder"))
+      if (nodesFor !== editor.children) {
+        nodesFor = editor.children
+        nodes = new Map()
+        for (const node of editor.children) if (typeof node.id === "string") nodes.set(node.id, node)
+      }
+      let sheetRect: DOMRect | undefined
+      const sheetBox = () => (sheetRect ??= sheet.getBoundingClientRect())
+      // Set once a block changed size: every block after it moved, so it is read again.
+      let flowMoved = measureAll
+      measureAll = false
 
       // Reads first, for every block, then the writes: no layout is forced between them.
       const writes: Array<[HTMLElement, Offset]> = []
       const stale: Array<[HTMLElement, boolean]> = []
-      // New offsets by element, so a text element inside a moved block (a table cell's paragraph) is placed relative to it.
-      const planned = new Map<HTMLElement, Offset>()
+      const naturalOf = (element: HTMLElement, parent: { current: Offset }): Offset => {
+        let natural = flowMoved ? undefined : naturals.get(element)
+        if (!natural) {
+          const current = offsets.get(element) ?? ZERO
+          const box = element.getBoundingClientRect()
+          natural = { x: (box.left - sheetBox().left) / zoom - current.x - parent.current.x, y: (box.top - sheetBox().top) / zoom - current.y - parent.current.y }
+          naturals.set(element, natural)
+        }
+        return natural
+      }
       const place = (element: HTMLElement, inner: HTMLElement, block: EngineBlock, parent: { current: Offset; next: Offset }) => {
         const current = offsets.get(element) ?? ZERO
         const goal = target(block, geometry)
-        const glyph = goal.centered ? firstGlyph(inner) : undefined
-        // Where the element would be with none of this view's offsets.
-        const naturalY = (glyph?.center ?? inner.getBoundingClientRect().top) / zoom - sheetTop - current.y - parent.current.y
-        const naturalX = glyph ? glyph.left / zoom - sheetLeft - current.x - parent.current.x : undefined
+        const anchor = anchorOf(element, inner, goal.centered)
+        const glyph = goal.centered ? anchor.glyph ?? undefined : undefined
+        const natural = naturalOf(element, parent)
+        // Where the element's first glyph (or inner box) would be with none of this view's offsets.
+        const naturalY = natural.y + (glyph ?? anchor.box).y
+        const naturalX = glyph ? natural.x + glyph.x : undefined
         const offset = {
           x: goal.x !== undefined && naturalX !== undefined ? Math.round((goal.x - naturalX - parent.next.x) * 4) / 4 : 0,
           y: Math.round((goal.y - naturalY - parent.next.y) * 4) / 4,
         }
-        planned.set(element, offset)
         if (Math.abs(offset.x - current.x) >= 0.25 || Math.abs(offset.y - current.y) >= 0.25) writes.push([element, offset])
         return { current: { x: parent.current.x + current.x, y: parent.current.y + current.y }, next: { x: parent.next.x + offset.x, y: parent.next.y + offset.y } }
       }
-      for (const outer of outers) {
-        const inner = innerElement(outer)
-        const id = inner.dataset.blockId ?? outer.dataset.blockId
-        // A block Typst has not laid out as it is now draws itself (`typst-paint.ts`).
+      for (let child = root.firstElementChild; child; child = child.nextElementSibling) {
+        if (!(child instanceof HTMLElement) || child.hasAttribute("data-slate-placeholder")) continue
+        const outer = child
+        if (!clean.has(outer)) {
+          // Its content changed (or it is new): measure it again, and everything after it if its size changed.
+          const height = outer.getBoundingClientRect().height
+          if (heights.get(outer) !== height) flowMoved = true
+          heights.set(outer, height)
+          anchors.delete(outer)
+          naturals.delete(outer)
+          for (const element of nestedOf.get(outer) ?? []) { anchors.delete(element); naturals.delete(element) }
+          const inner = innerElement(outer)
+          innerOf.set(outer, inner)
+          idOf.set(outer, inner.dataset.blockId ?? outer.dataset.blockId)
+          nestedOf.set(outer, Array.from(outer.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => element !== inner && element !== outer))
+          clean.add(outer)
+        }
+        const inner = innerOf.get(outer)!
+        const id = idOf.get(outer)
+        // A block Typst has not laid out as it is now waits for its drawing.
         const isFresh = id !== undefined && layout.map !== undefined && layout.nodes.get(id) === nodes.get(id)
-        if (outer.hasAttribute("data-stale") === isFresh) stale.push([outer, !isFresh])
+        if ((staleOf.get(outer) ?? outer.hasAttribute("data-stale")) === isFresh) stale.push([outer, !isFresh])
         if (!isFresh || id === undefined) continue
         const block = layout.byId.get(id)
         const base = block ? place(outer, inner, block, { current: ZERO, next: ZERO }) : { current: offsets.get(outer) ?? ZERO, next: offsets.get(outer) ?? ZERO }
         // Text elements inside it (cells, callout paragraphs, column text) that Typst reports lines for.
-        const nested = Array.from(outer.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => element !== inner && element !== outer && element.dataset.blockId && layout.byId.get(element.dataset.blockId)?.lines.length)
+        const nested = nestedOf.get(outer)!
         if (nested.length === 0) continue
         const frames = new Map<HTMLElement, { current: Offset; next: Offset }>()
         for (const element of nested) {
+          const nestedBlock = element.dataset.blockId ? layout.byId.get(element.dataset.blockId) : undefined
+          if (!nestedBlock?.lines.length) continue
           let parent = base
           for (let up = element.parentElement; up && up !== outer; up = up.parentElement) {
             const known = frames.get(up)
             if (known) { parent = known; break }
           }
-          frames.set(element, place(element, element, layout.byId.get(element.dataset.blockId!)!, parent))
+          frames.set(element, place(element, element, nestedBlock, parent))
         }
       }
-      for (const [outer, value] of stale) outer.toggleAttribute("data-stale", value)
+      // Anything changed before these writes is read now, so the records of the writes can be told apart.
+      if (changes(mutations.takeRecords())) schedule()
+      for (const [outer, value] of stale) {
+        staleOf.set(outer, value)
+        outer.toggleAttribute("data-stale", value)
+      }
       for (const [element, offset] of writes) {
         offsets.set(element, offset)
         moved.add(element)
-        element.style.translate = offset.x === 0 && offset.y === 0 ? "" : `${offset.x}px ${offset.y}px`
+        move(element, offset)
       }
+      changes(mutations.takeRecords(), new Set(writes.map(([element]) => element)))
       for (const element of moved) if (!element.isConnected) moved.delete(element)
     }
     const schedule = () => {
@@ -119,13 +235,31 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     }
 
     const stop = engineLayoutStore(editor).subscribe(schedule)
-    const mutations = new MutationObserver(schedule)
+    const changes = (records: MutationRecord[], own?: ReadonlySet<Node>): boolean => {
+      const root = sheet.querySelector("[data-slate-editor]")
+      let changed = false
+      for (const record of records) {
+        // This view's own writes change nothing it measures.
+        if (record.type === "attributes" && (record.attributeName === "data-stale" || (record.attributeName === "style" && own?.has(record.target)))) continue
+        changed = true
+        // Blocks added or removed move every block after them.
+        if (record.target === root) { measureAll = true; continue }
+        // Otherwise the top-level block the change is in.
+        let node: Node | null = record.target
+        while (node && node.parentNode !== root) node = node.parentNode
+        if (node instanceof HTMLElement) clean.delete(node)
+      }
+      return changed
+    }
+    const mutations = new MutationObserver((records) => {
+      if (changes(records)) schedule()
+    })
     const root = sheet.querySelector("[data-slate-editor]")
-    if (root) mutations.observe(root, { childList: true, subtree: true, characterData: true })
-    const resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule)
+    if (root) mutations.observe(root, { childList: true, subtree: true, characterData: true, attributes: true })
+    const resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(remeasure)
     resizes?.observe(sheet)
     schedule()
-    void document.fonts?.ready.then(schedule)
+    void document.fonts?.ready.then(remeasure)
 
     return () => {
       disposed = true
@@ -133,7 +267,7 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       mutations.disconnect()
       resizes?.disconnect()
       if (frame) cancelAnimationFrame(frame)
-      for (const element of moved) element.style.translate = ""
+      for (const element of moved) move(element, ZERO)
       for (const outer of Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? [])) {
         if (outer instanceof HTMLElement) outer.removeAttribute("data-stale")
       }
