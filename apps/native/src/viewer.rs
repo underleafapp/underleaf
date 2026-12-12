@@ -19,6 +19,7 @@ mod block_panel;
 mod coach;
 mod dock;
 mod document_tab;
+mod download;
 mod history;
 mod link;
 mod palette;
@@ -98,6 +99,7 @@ pub struct Viewer {
     /// The side panel's open drop-down, by its key.
     open_select: Option<&'static str>,
     history: history::History,
+    download: download::Download,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
@@ -155,6 +157,7 @@ impl Viewer {
             dock_menu: None,
             open_select: None,
             history: history::History::new(window, cx),
+            download: download::Download::default(),
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
             outline: true,
@@ -852,7 +855,7 @@ impl Viewer {
                     .text_color(crate::theme::surface_raised())
                     .hover(|style| style.opacity(0.9))
                     .tooltip(crate::icons::tip("Download a PDF or the Underleaf file"))
-                    .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx)))
+                    .on_click(cx.listener(|this, _, _, cx| this.open_download(cx)))
                     .child(crate::icons::icon("download-simple", crate::theme::surface_raised()))
                     .child("Download"),
             )
@@ -1342,11 +1345,14 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &FindByMeaning, window, cx| this.find_by_meaning(window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))
-            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export_pdf(window, cx)))
+            .on_action(cx.listener(|this, _: &ExportPdf, _, cx| this.open_download(cx)))
+            .on_action(cx.listener(|this, _: &Print, _, cx| this.open_download(cx)))
             .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.history.open {
+                if this.download.open {
+                    this.close_download(cx);
+                } else if this.history.open {
                     this.close_history(cx);
                 } else if this.palette.open {
                     this.close_palette(window, cx);
@@ -1435,6 +1441,7 @@ impl Render for Viewer {
                     .when(self.sidebar, |row| row.child(self.sidebar(window, cx))),
             ))
             .children(self.history_dialog(cx))
+            .children(self.download_dialog(cx))
             .children(self.palette_view(cx))
     }
 }

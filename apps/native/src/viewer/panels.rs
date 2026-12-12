@@ -268,34 +268,4 @@ impl Viewer {
         }
         current
     }
-
-    /// Writes the document as a PDF where the person picks, from the layout already on screen.
-    pub(super) fn export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = &self.document else { return };
-        self.coach.exports += 1;
-        // The layout thread makes it once the edits so far are laid out.
-        let pdf = document.pdf();
-        let directory = document.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-        let name = format!("{}.pdf", underleaf_render::filename_stem(&document.title));
-        let path = cx.prompt_for_new_path(&directory, Some(&name));
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(path))) = path.await else { return };
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let pdf = pdf.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-                    std::fs::write(&path, pdf).map_err(|e| e.to_string())?;
-                    Ok::<_, String>(path)
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.save_status = match result {
-                    Ok(path) => format!("Exported {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).into(),
-                    Err(e) => format!("Export failed: {e}").into(),
-                };
-                cx.notify();
-            });
-        })
-        .detach();
-    }
 }
