@@ -75,6 +75,10 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     const heights = new WeakMap<HTMLElement, number>()
     let clean = new WeakSet<HTMLElement>()
     let measureAll = true
+    // Blocks came or went since the last pass: margins are brought back in line with offsets, and a
+    // removed block's height comes off every block after it (keyed by the block it followed).
+    let reflow = false
+    let removedAfter = new Map<Node | null, number>()
     const remeasure = () => {
       clean = new WeakSet()
       measureAll = true
@@ -193,11 +197,17 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       // Set when every block's position is read again (blocks came or went, a resize, fonts).
       let flowMoved = measureAll
       measureAll = false
+      const removals = removedAfter
+      removedAfter = new Map()
+      // A block a removal was counted after has gone or moved too: read every position.
+      for (const after of removals.keys()) if (after !== null && after.parentNode !== root) flowMoved = true
       // Blocks came or went: bring every block's margin back in line with its offset before reading.
-      if (flowMoved) moveTopLevel(root)
-      // How far a block that changed height moved every block after it: their cached positions move
-      // by as much, which reads none of them (a block out of view has no layout to read).
-      let shift = 0
+      if (flowMoved || reflow) moveTopLevel(root)
+      reflow = false
+      // How far a block that changed height (or came or went) moved every block after it: their
+      // cached positions move by as much, which reads none of them (a block out of view has no
+      // layout to read).
+      let shift = flowMoved ? 0 : -(removals.get(null) ?? 0)
       // A block out of view is skipped by the browser (`content-visibility`, sized by its height as
       // last measured): its own box can be read, but reading inside it would lay it out again. One
       // that changed is rendered again before it is measured; inside the others, positions are kept
@@ -254,6 +264,8 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
         return { current: { x: parent.current.x + current.x, y: parent.current.y + current.y }, next: { x: parent.next.x + offset.x, y: parent.next.y + offset.y } }
       }
       for (let child = root.firstElementChild; child; child = child.nextElementSibling) {
+        const removed = flowMoved ? undefined : removals.get(child.previousElementSibling)
+        if (removed) shift -= removed
         if (!(child instanceof HTMLElement) || child.hasAttribute("data-slate-placeholder")) continue
         const outer = child
         const wasClean = clean.has(outer)
@@ -261,9 +273,8 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
           // Its content changed (or it is new): measure it again, and everything after it if its size changed.
           const height = outer.getBoundingClientRect().height
           const before = heights.get(outer)
-          if (before === undefined) flowMoved = true
           // Only a block in the flow moves the blocks after it (a footnote taken out of it does not).
-          else if (before !== height && !flowMoved && kindOf(outer) === "margin") shift += height - before
+          if (before !== height && !flowMoved && kindOf(outer) === "margin") shift += height - (before ?? 0)
           heights.set(outer, height)
           if (kindOf(outer) === "margin") sizes.push([outer, height])
           anchors.delete(outer)
@@ -346,7 +357,32 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
         if (record.type === "attributes" && (record.attributeName === "data-stale" || record.attributeName === "data-cv" || (record.attributeName === "style" && own?.has(record.target)))) continue
         changed = true
         // Blocks added or removed move every block after them.
-        if (record.target === root) { measureAll = true; continue }
+        if (record.target === root) {
+          reflow = true
+          const after = record.previousSibling
+          for (const node of Array.from(record.removedNodes)) {
+            if (!(node instanceof HTMLElement)) continue
+            // A block in the flow that was unchanged when it went: everything after it moves up by its
+            // height (and by what was owed to blocks that followed it). A footnote taken out of the
+            // flow moves nothing. Anything else reads every position again.
+            const height = heights.get(node)
+            const owed = removedAfter.get(node) ?? 0
+            removedAfter.delete(node)
+            if (height !== undefined && kinds.get(node) === "transform" && owed === 0) continue
+            if (height === undefined || kinds.get(node) !== "margin" || !clean.has(node) || (after !== null && !(after instanceof Element && after.parentNode === root))) {
+              measureAll = true
+              continue
+            }
+            removedAfter.set(after, (removedAfter.get(after) ?? 0) + height + owed)
+          }
+          // A block put in (or moved here) is measured as new: its whole height moves the blocks after it.
+          for (const node of Array.from(record.addedNodes)) {
+            if (!(node instanceof HTMLElement)) continue
+            clean.delete(node)
+            heights.delete(node)
+          }
+          continue
+        }
         // Otherwise the top-level block the change is in.
         let node: Node | null = record.target
         while (node && node.parentNode !== root) node = node.parentNode
