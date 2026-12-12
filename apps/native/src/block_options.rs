@@ -36,11 +36,13 @@ pub enum Data {
     Long(&'static str),
     /// A list of records, one per line, their fields split by ` | `.
     Rows(&'static str, &'static [&'static str]),
+    /// A resume's sections: `# Section`, entries `title | right | subtitle | right | tags`, `- bullet`, skills `Label: value`.
+    Resume,
 }
 
 impl Data {
     pub fn multiline(self) -> bool {
-        matches!(self, Data::ChartTable | Data::Functions | Data::Long(_) | Data::Rows(..))
+        matches!(self, Data::ChartTable | Data::Functions | Data::Long(_) | Data::Rows(..) | Data::Resume)
     }
 }
 
@@ -66,6 +68,7 @@ pub fn data_text(node: &Value, data: Data) -> String {
         }
         Data::Functions => node.get("functions").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f.get("expression").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
         Data::Long(key) => node.get(key).and_then(Value::as_str).unwrap_or_default().to_string(),
+        Data::Resume => resume_text(node),
         Data::Rows(key, columns) => node
             .get(key)
             .and_then(Value::as_array)
@@ -124,6 +127,9 @@ pub fn set_data(node: &mut Value, data: Data, text: &str) {
             if !functions.is_empty() {
                 object.insert("functions".into(), json!(functions));
             }
+        }
+        Data::Resume => {
+            object.insert("sections".into(), resume_sections(text));
         }
         Data::Long(key) => {
             if text.trim().is_empty() {
@@ -378,9 +384,81 @@ fn entry_fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
                 data("Notes", Data::Long("notes"), ""),
             ],
         ),
-        "resume" => ("Resume", vec![text("Name", "name", "Jane Doe")]),
+        "resume" => (
+            "Resume",
+            vec![
+                text("Name", "name", "Jane Doe"),
+                data("Links: label | address", Data::Rows("links", &["label", "url"]), ""),
+                data("Sections", Data::Resume, ""),
+            ],
+        ),
         _ => return None,
     })
+}
+
+const ENTRY_PARTS: [&str; 5] = ["title", "titleRight", "subtitle", "subtitleRight", "tags"];
+
+fn resume_text(node: &Value) -> String {
+    let mut out = Vec::new();
+    for section in node.get("sections").and_then(Value::as_array).into_iter().flatten() {
+        out.push(format!("# {}", section.get("title").and_then(Value::as_str).unwrap_or_default()));
+        for entry in section.get("entries").and_then(Value::as_array).into_iter().flatten() {
+            let parts: Vec<&str> = ENTRY_PARTS.iter().map(|k| entry.get(*k).and_then(Value::as_str).unwrap_or_default()).collect();
+            out.push(parts.join(" | ").trim_end_matches([' ', '|']).to_string());
+            for bullet in entry.get("bullets").and_then(Value::as_array).into_iter().flatten() {
+                out.push(format!("- {}", bullet.as_str().unwrap_or_default()));
+            }
+        }
+        for line in section.get("lines").and_then(Value::as_array).into_iter().flatten() {
+            let label = line.get("label").and_then(Value::as_str).unwrap_or_default();
+            let value = line.get("value").and_then(Value::as_str).unwrap_or_default();
+            out.push(format!("{label}: {value}").trim_end().to_string());
+        }
+    }
+    out.join("\n")
+}
+
+fn resume_sections(text: &str) -> Value {
+    let mut sections: Vec<serde_json::Map<String, Value>> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(title) = line.strip_prefix('#') {
+            let mut section = serde_json::Map::new();
+            section.insert("title".into(), json!(title.trim()));
+            sections.push(section);
+            continue;
+        }
+        if sections.is_empty() {
+            let mut section = serde_json::Map::new();
+            section.insert("title".into(), json!(""));
+            sections.push(section);
+        }
+        let section = sections.last_mut().expect("a section");
+        if let Some(bullet) = line.strip_prefix("- ").or_else(|| (line == "-").then_some("")) {
+            let entries = section.entry("entries").or_insert_with(|| json!([])).as_array_mut().expect("entries");
+            if entries.is_empty() {
+                entries.push(json!({}));
+            }
+            let entry = entries.last_mut().expect("an entry");
+            entry.as_object_mut().expect("entry").entry("bullets").or_insert_with(|| json!([])).as_array_mut().expect("bullets").push(json!(bullet.trim()));
+        } else if !line.contains('|') && line.contains(':') {
+            let (label, value) = line.split_once(':').expect("a colon");
+            let mut item = serde_json::Map::new();
+            item.insert("label".into(), json!(label.trim()));
+            if !value.trim().is_empty() {
+                item.insert("value".into(), json!(value.trim()));
+            }
+            section.entry("lines").or_insert_with(|| json!([])).as_array_mut().expect("lines").push(Value::Object(item));
+        } else {
+            let entry: serde_json::Map<String, Value> =
+                ENTRY_PARTS.iter().zip(line.split('|').map(str::trim)).filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect();
+            section.entry("entries").or_insert_with(|| json!([])).as_array_mut().expect("entries").push(Value::Object(entry));
+        }
+    }
+    json!(sections)
 }
 
 /// The value a choice shows: the stored one, or its default.
@@ -505,5 +583,11 @@ mod tests {
         assert_eq!(stats["figures"], json!([{ "value": "42%", "label": "Growth" }, { "value": "18" }]));
         assert_eq!(data_text(&stats, Data::Rows("figures", &["value", "label"])), "42% | Growth\n18");
         assert!(fields(&json!({ "type": "entry", "kind": "invoice" })).is_some());
+        let text = "# Experience\nEngineer | 2024 | Acme | Remote\n- Cut build time\n# Technical Skills\nLanguages: Rust, TypeScript";
+        let mut resume = json!({ "type": "entry", "kind": "resume" });
+        set_data(&mut resume, Data::Resume, text);
+        assert_eq!(resume["sections"][0]["entries"][0], json!({ "title": "Engineer", "titleRight": "2024", "subtitle": "Acme", "subtitleRight": "Remote", "bullets": ["Cut build time"] }));
+        assert_eq!(resume["sections"][1]["lines"][0], json!({ "label": "Languages", "value": "Rust, TypeScript" }));
+        assert_eq!(data_text(&resume, Data::Resume), text);
     }
 }
