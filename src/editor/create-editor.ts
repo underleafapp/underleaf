@@ -29,6 +29,12 @@ export function underleafEditorOptions(
 ) {
   return {
     plugins: [...EditorKit, QuietNavigationFeedback],
+    // Slate renders top-level blocks in chunks and re-renders only the chunk
+    // that changed. Plate's default (1,000 blocks, one chunk below that) made
+    // every key re-render every block's wrapper. No chunk wrapper element: the
+    // page view needs the blocks as direct children of the editor, and sets
+    // content-visibility on them itself.
+    chunking: { chunkSize: 48, contentVisibilityAuto: false },
     nodeId: {
       idCreator: () => crypto.randomUUID(),
       filterInline: true,
