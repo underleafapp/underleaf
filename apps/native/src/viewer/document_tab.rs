@@ -15,6 +15,10 @@ pub struct DocumentFields {
     header: Entity<InputState>,
     footer: Entity<InputState>,
     watermark: Entity<InputState>,
+    /// The title block's one-line fields.
+    front: Vec<(s::Front, Entity<InputState>)>,
+    /// Its multi-line fields (authors, affiliations, abstract).
+    front_areas: Vec<(s::Front, Entity<gpui_component::input::TextareaState>)>,
 }
 
 /// (publishing key, also clear this key when set, longest text)
@@ -34,7 +38,32 @@ impl DocumentFields {
             })
             .detach();
         }
-        DocumentFields { header, footer, watermark }
+        let mut front = Vec::new();
+        let mut front_areas = Vec::new();
+        for field in s::Front::ALL {
+            if field.multiline() {
+                let area = cx.new(|cx| gpui_component::input::TextareaState::new(window, cx));
+                cx.subscribe(&area, move |this, area, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Blur) {
+                        let text = area.read(cx).value().to_string();
+                        this.commit_front(field, text, cx);
+                    }
+                })
+                .detach();
+                front_areas.push((field, area));
+            } else {
+                let input = cx.new(|cx| InputState::new(window, cx).placeholder(field.placeholder()));
+                cx.subscribe(&input, move |this, input, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        let text = input.read(cx).value().to_string();
+                        this.commit_front(field, text, cx);
+                    }
+                })
+                .detach();
+                front.push((field, input));
+            }
+        }
+        DocumentFields { header, footer, watermark, front, front_areas }
     }
 
     fn inputs(&self) -> [&Entity<InputState>; 3] {
@@ -43,6 +72,14 @@ impl DocumentFields {
 }
 
 impl Viewer {
+    fn commit_front(&mut self, field: s::Front, text: String, cx: &mut Context<Self>) {
+        let Some(publishing) = self.document.as_ref().map(|d| d.value.get("publishing").cloned().unwrap_or_default()) else { return };
+        if s::front_text(&publishing, field) == text.trim() {
+            return;
+        }
+        self.edit(cx, move |e, d| e.set_publishing(d, |p| s::set_front(p, field, &text)));
+    }
+
     fn commit_field(&mut self, index: usize, text: String, cx: &mut Context<Self>) {
         let (key, clears, longest) = FIELDS[index];
         let text: String = text.chars().take(longest).collect();
@@ -63,6 +100,18 @@ impl Viewer {
 
     /// Puts the document's values in the text fields that aren't being typed in.
     fn sync_fields(&mut self, publishing: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        for (field, input) in self.fields.front.clone() {
+            let value = s::front_text(publishing, field);
+            if !input.focus_handle(cx).is_focused(window) && input.read(cx).value() != value.as_str() {
+                input.update(cx, |input, cx| input.set_value(value, window, cx));
+            }
+        }
+        for (field, area) in self.fields.front_areas.clone() {
+            let value = s::front_text(publishing, field);
+            if !area.focus_handle(cx).is_focused(window) && area.read(cx).value() != value.as_str() {
+                area.update(cx, |area, cx| area.set_value(value, window, cx));
+            }
+        }
         for (index, input) in self.fields.inputs().into_iter().enumerate() {
             let value = publishing.get(FIELDS[index].0).and_then(Value::as_str).unwrap_or("").to_string();
             let input = input.clone();
@@ -148,6 +197,17 @@ impl Viewer {
         }).collect::<Vec<_>>());
 
         let header_on = s::flag(p, "header", false);
+        let title_block: Vec<gpui::AnyElement> = s::Front::ALL
+            .iter()
+            .map(|field| {
+                if let Some((_, area)) = self.fields.front_areas.iter().find(|(f, _)| f == field) {
+                    setting(field.label(), gpui_component::input::Textarea::new(area).h(px(if *field == s::Front::Abstract { 140.0 } else { 80.0 }))).into_any_element()
+                } else {
+                    let input = self.fields.front.iter().find(|(f, _)| f == field).map(|(_, i)| i.clone()).expect("a field for every part");
+                    setting(field.label(), Input::new(&input)).into_any_element()
+                }
+            })
+            .collect();
         let [header_input, footer_input, watermark_input] = self.fields.inputs().map(Clone::clone);
         Some(
             div()
@@ -191,7 +251,9 @@ impl Viewer {
                         .child(pills([switch(cx, "Section name", s::flag(p, "headerSection", false), |p, on| s::set(p, "headerSection", json!(on)))]))
                 })
                 .child(setting("Footer text", Input::new(&footer_input)))
-                .child(setting("Watermark", Input::new(&watermark_input))),
+                .child(setting("Watermark", Input::new(&watermark_input)))
+                .child(section("Title block"))
+                .children(title_block),
         )
     }
 }
