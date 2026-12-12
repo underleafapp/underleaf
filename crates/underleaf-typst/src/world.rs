@@ -77,6 +77,8 @@ pub struct DocumentWorld {
     library: LazyHash<Library>,
     fonts: Fonts,
     main: Source,
+    /// `/ul.typ`: helpers the converted source imports (`convert::UL_FIT_COLUMNS`).
+    lib: Source,
     main_generation: u64,
     chunks: FxHashMap<FileId, ChunkSource>,
     files: FxHashMap<FileId, Bytes>,
@@ -89,6 +91,7 @@ impl DocumentWorld {
             library: LazyHash::new(Library::default()),
             fonts,
             main: Source::new(file_id("/main.typ"), source),
+            lib: Source::new(file_id("/ul.typ"), crate::convert::UL_FIT_COLUMNS.to_string()),
             main_generation: 1,
             chunks: FxHashMap::default(),
             files: files.into_iter().map(|(path, bytes)| (file_id(&path), bytes)).collect(),
@@ -174,6 +177,8 @@ impl World for DocumentWorld {
     fn source(&self, id: FileId) -> FileResult<Source> {
         if id == self.main.id() {
             Ok(self.main.clone())
+        } else if id == self.lib.id() {
+            Ok(self.lib.clone())
         } else if let Some(chunk) = self.chunks.get(&id) {
             Ok(chunk.source.clone())
         } else {

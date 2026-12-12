@@ -1,5 +1,8 @@
 //! The Phosphor (regular weight, MIT) icons a callout can show, as the editor draws them.
 
+/// Every icon a callout can show, in the editor's picker order.
+pub const IDS: &[&str] = &["lightbulb", "info", "warning", "check", "flame", "question", "note", "pin", "target", "star", "bookmark", "lightning"];
+
 /// Icon id for a callout's `icon` field (an id or a legacy emoji); a lightbulb when missing or unknown.
 pub fn resolve(icon: Option<&str>) -> &'static str {
     let key = icon.map(str::trim).unwrap_or("");

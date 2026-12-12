@@ -6634,7 +6634,6 @@ dependencies = [
  "rustc-hash",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -6650,6 +6649,7 @@ dependencies = [
  "underleaf-service",
  "underleaf-store",
  "underleaf-typst",
+ "underleaf-updater",
  "ureq",
  "url",
  "uuid",
@@ -6801,6 +6801,7 @@ dependencies = [
  "fast_image_resize",
  "image",
  "rayon",
+ "regex",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -6814,6 +6815,15 @@ dependencies = [
  "typst-svg",
  "typst-timing",
  "typst-utils",
+]
+
+[[package]]
+name = "underleaf-updater"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
 ]
 
 [[package]]

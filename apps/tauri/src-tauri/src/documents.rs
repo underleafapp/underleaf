@@ -21,14 +21,6 @@ pub fn document_arguments(argv: &[String]) -> Vec<String> {
     argv.iter().skip(1).filter(|a| !a.starts_with('-') && is_document_file(Path::new(a))).cloned().collect()
 }
 
-pub fn http() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(std::time::Duration::from_secs(60)))
-        .build()
-        .into()
-}
-
 fn library() -> Result<Library, String> {
     library_dir().map(Library::new).map_err(|e| e.to_string())
 }

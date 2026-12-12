@@ -1,10 +1,12 @@
 //! Underleaf's layout engine: a document converted to Typst, laid out, and
 //! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
 
-mod callout_icons;
+pub mod callout_icons;
+pub mod code_language;
 pub mod compress;
 pub mod convert;
 mod entry;
+pub mod fast;
 pub mod inspect;
 pub mod theme;
 pub mod world;
@@ -45,6 +47,14 @@ impl Rendered {
     pub fn span_file_and_range(&self, span: typst::syntax::Span) -> Option<(FileId, std::ops::Range<usize>)> {
         let id = span.id()?;
         Some((id, self.world.range(span)?))
+    }
+
+    pub(crate) fn world(&self) -> &DocumentWorld {
+        &self.world
+    }
+
+    pub(crate) fn world_mut(&mut self) -> &mut DocumentWorld {
+        &mut self.world
     }
 
     pub fn source_generation(&self, id: FileId) -> u64 {
@@ -142,6 +152,15 @@ fn layout_chunked(
     dirty_ids: Option<&FxHashSet<String>>,
 ) -> Result<Rendered, String> {
     let chunked = convert::convert_chunked(document, resources, cache, dirty_ids);
+    layout_converted(world, previous, fonts, chunked)
+}
+
+fn layout_converted(
+    world: Option<DocumentWorld>,
+    previous: Option<PagedDocument>,
+    fonts: &Fonts,
+    chunked: convert::ChunkedConverted,
+) -> Result<Rendered, String> {
     let mut chunks = chunked.chunks;
     let mut diagnostics = chunked.diagnostics;
     let mut world = match world {
@@ -265,6 +284,17 @@ impl Session {
         };
         let rendered = layout_chunked(world, previous, &mut self.cache, document, &self.resources, &self.fonts, dirty_ids)?;
         // Keep Typst's memo cache from growing without bound across edits.
+        comemo::evict(10);
+        Ok(self.last.insert(rendered))
+    }
+
+    /// `update_delta` for a document already converted.
+    pub(crate) fn update_converted(&mut self, chunked: convert::ChunkedConverted) -> Result<&Rendered, String> {
+        let (world, previous) = match self.last.take() {
+            Some(rendered) => (Some(rendered.world), Some(rendered.document)),
+            None => (None, None),
+        };
+        let rendered = layout_converted(world, previous, &self.fonts, chunked)?;
         comemo::evict(10);
         Ok(self.last.insert(rendered))
     }

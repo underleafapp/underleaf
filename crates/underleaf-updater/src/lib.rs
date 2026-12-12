@@ -12,7 +12,21 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
-use crate::documents::http;
+/// Set by an app built for development (`cargo run`), which never updates itself.
+static DEVELOPMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the updater this copy is a development build (no updates).
+pub fn set_development(development: bool) {
+    DEVELOPMENT.store(development, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn http() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(std::time::Duration::from_secs(60)))
+        .build()
+        .into()
+}
 
 fn latest_release_api() -> String {
     std::env::var("UNDERLEAF_LATEST_RELEASE_URL").unwrap_or_else(|_| "https://api.github.com/repos/underleafapp/underleaf/releases/latest".into())
@@ -107,7 +121,7 @@ pub struct Updater {
 }
 
 pub fn unavailable_reason() -> Option<String> {
-    if tauri::is_dev() {
+    if DEVELOPMENT.load(std::sync::atomic::Ordering::Relaxed) {
         return Some("Updates are only for the installed app.".into());
     }
     if std::env::var("UNDERLEAF_NO_AUTO_UPDATE").as_deref() == Ok("1") {
