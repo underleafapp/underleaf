@@ -106,25 +106,54 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       return anchor
     }
 
-    // A relatively positioned element is moved with top and left: unlike a transform, that adds no
-    // paint layer state, which every hit test, paint and commit walk (over a thousand blocks).
-    // Anything else positioned (a footnote taken out of the flow) keeps a translate.
-    const relative = new WeakMap<HTMLElement, boolean>()
-    const move = (element: HTMLElement, offset: Offset) => {
-      let byPosition = relative.get(element)
-      if (byPosition === undefined) {
+    // How an element is moved. Positioned elements and transforms are paint layers, which every hit
+    // test, paint and commit walks, so a top-level block (`.ul-block`, a flow root here) moves down
+    // with its top margin, which carries every block after it along: its margin is the difference
+    // from the block before. Only a sideways move needs `left`. Other elements in the flow move with
+    // top and left; anything positioned (a footnote taken out of the flow) keeps a translate.
+    const kinds = new WeakMap<HTMLElement, "margin" | "relative" | "transform">()
+    const kindOf = (element: HTMLElement) => {
+      let kind = kinds.get(element)
+      if (!kind) {
         const position = getComputedStyle(element).position
-        byPosition = position === "static" || position === "relative"
-        relative.set(element, byPosition)
+        const inFlow = position === "static" || position === "relative"
+        kind = !inFlow ? "transform" : element.classList.contains("ul-block") && element.parentElement?.hasAttribute("data-slate-editor") ? "margin" : "relative"
+        kinds.set(element, kind)
       }
-      const zero = offset.x === 0 && offset.y === 0
-      if (!byPosition) {
-        element.style.translate = zero ? "" : `${offset.x}px ${offset.y}px`
+      return kind
+    }
+    const written = new WeakMap<HTMLElement, string>()
+    const move = (element: HTMLElement, offset: Offset, flowY = 0) => {
+      const kind = kindOf(element)
+      const x = offset.x
+      const y = offset.y - flowY
+      const key = `${kind} ${x} ${y}`
+      if (written.get(element) === key) return
+      written.set(element, key)
+      if (kind === "transform") {
+        element.style.translate = x === 0 && y === 0 ? "" : `${x}px ${y}px`
         return
       }
-      element.style.position = zero ? "" : "relative"
-      element.style.top = zero ? "" : `${offset.y}px`
-      element.style.left = zero ? "" : `${offset.x}px`
+      if (kind === "margin") element.style.marginTop = y === 0 ? "" : `${y}px`
+      else element.style.top = y === 0 ? "" : `${y}px`
+      element.style.left = x === 0 ? "" : `${x}px`
+      element.style.position = x === 0 && (kind === "margin" || y === 0) ? "" : "relative"
+    }
+    /** Moves the top-level blocks in order: a margin moves everything after it, so each takes only what is left. */
+    const moveTopLevel = (root: HTMLElement) => {
+      let flowY = 0
+      for (let child = root.firstElementChild; child; child = child.nextElementSibling) {
+        if (!(child instanceof HTMLElement)) continue
+        const carried = flowY
+        let offset = offsets.get(child)
+        // A block not placed yet is where the margins before it carry it.
+        if (!offset) {
+          offset = { x: 0, y: carried }
+          offsets.set(child, offset)
+        }
+        move(child, offset, carried)
+        if (kindOf(child) === "margin") flowY = offset.y
+      }
     }
 
     let nodesFor: unknown
@@ -146,12 +175,15 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       // Set once a block changed size: every block after it moved, so it is read again.
       let flowMoved = measureAll
       measureAll = false
+      // Blocks came or went: bring every block's margin back in line with its offset before reading.
+      if (flowMoved) moveTopLevel(root)
 
       // Reads first, for every block, then the writes: no layout is forced between them.
       const writes: Array<[HTMLElement, Offset]> = []
       const stale: Array<[HTMLElement, boolean]> = []
       const naturalOf = (element: HTMLElement, parent: { current: Offset }): Offset => {
-        let natural = flowMoved ? undefined : naturals.get(element)
+        // Something taken out of the flow (a footnote) sits where the margins around it leave it: read it every time.
+        let natural = flowMoved || kindOf(element) === "transform" ? undefined : naturals.get(element)
         if (!natural) {
           const current = offsets.get(element) ?? ZERO
           const box = element.getBoundingClientRect()
@@ -222,10 +254,19 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
         staleOf.set(outer, value)
         outer.toggleAttribute("data-stale", value)
       }
+      let topLevel = false
       for (const [element, offset] of writes) {
         offsets.set(element, offset)
         moved.add(element)
-        move(element, offset)
+        if (element.parentElement === root) topLevel = true
+        else move(element, offset)
+      }
+      if (topLevel) {
+        moveTopLevel(root)
+        // Moving blocks moves what is out of the flow beside them: place that again once they settle.
+        if (writes.some(([element]) => kindOf(element) !== "transform")) for (let child = root.firstElementChild; child; child = child.nextElementSibling) {
+          if (child instanceof HTMLElement && kindOf(child) === "transform" && offsets.has(child)) { schedule(); break }
+        }
       }
       changes(mutations.takeRecords(), new Set(writes.map(([element]) => element)))
       for (const element of moved) if (!element.isConnected) moved.delete(element)
@@ -267,7 +308,9 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
       mutations.disconnect()
       resizes?.disconnect()
       if (frame) cancelAnimationFrame(frame)
-      for (const element of moved) move(element, ZERO)
+      for (const element of moved) {
+        for (const property of ["translate", "margin-top", "top", "left", "position"]) element.style.removeProperty(property)
+      }
       for (const outer of Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? [])) {
         if (outer instanceof HTMLElement) outer.removeAttribute("data-stale")
       }

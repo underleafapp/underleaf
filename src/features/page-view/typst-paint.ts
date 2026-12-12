@@ -37,6 +37,12 @@ ${[...HIDDEN, ...HIDDEN.map(inside), ...HIDDEN.flatMap(pseudo)].join(",\n")} {
 ${HIDDEN.flatMap((selector) => ["img", "svg", "canvas", "video", "iframe"].map((tag) => `${selector} ${tag}:not([data-underleaf-ui] ${tag})`)).join(",\n")} {
   opacity: 0 !important;
 }
+/* Blocks are moved by their top margins (painted-placement.ts): flow roots keep a margin from
+   collapsing into the block's own content. */
+.ul-sheet[data-typst-painted] [data-slate-editor],
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block {
+  display: flow-root;
+}
 /* A field of a record block or the title block keeps the browser's caret where Typst does not report its text. */
 .ul-sheet[data-typst-painted] [data-edit-field] {
   caret-color: var(--ul-ink, currentColor) !important;
