@@ -136,8 +136,8 @@ fn plain_paragraph(node: &Value) -> bool {
     }
     node.get("type").and_then(Value::as_str) == Some("p")
         && node.get("fontSize").is_none()
-        && node.get("listStyleType").is_none()
-        && node.get("indent").is_none()
+        // A list item is set with the whole list it belongs to (one chunk), so its number and marker are its own.
+        && (node.get("listStyleType").is_some() || node.get("indent").is_none())
         && node.get("fontFamily").is_none()
         // Lines that start where the column starts: the paragraph can be moved by its left edge.
         && node.get("align").and_then(Value::as_str).is_none_or(|a| matches!(a, "left" | "start" | "justify"))
@@ -333,12 +333,19 @@ impl Session {
 
         // The paragraph as it is on the page now: the page its label is on, and only that page.
         let (page, old_lines, old_run) = {
-            let label = Label::new(typst_utils::PicoStr::intern(&convert::label_name(id)))?;
             let introspector = last.document.introspector();
-            let location = introspector.query_label(label).ok()?.location()?;
-            let page = introspector.page(location)?.get();
+            let label_page = |id: &str| {
+                let label = Label::new(typst_utils::PicoStr::intern(&convert::label_name(id)))?;
+                let location = introspector.query_label(label).ok()?.location()?;
+                Some(introspector.page(location)?.get())
+            };
             let index = SpanIndex::from_spans(last.spans(), last.world(), Some(last));
             let pages = last.document.pages();
+            // List items carry no label of their own: the page map (cached per page) finds them.
+            let page = match label_page(id) {
+                Some(page) => page,
+                None => inspect::page_map_cached(last, &mut self.inspect_cache).blocks.iter().find(|b| b.id == id).map(|b| b.page)?,
+            };
             let frame = &pages.get(page - 1)?.frame;
             let lines = inspect::frame_carets(&index, frame, page).into_iter().find(|(block, _)| block == id)?.1;
             let elsewhere = |n: usize| n >= 1 && n <= pages.len() && holder(&index, &pages[n - 1].frame, id, &mut Vec::new(), Point::zero()).is_some();

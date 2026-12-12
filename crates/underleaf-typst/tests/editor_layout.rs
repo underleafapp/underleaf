@@ -345,3 +345,41 @@ fn typing_a_sentence_keeps_every_fast_page_true() {
     }
     assert!(fast > 40, "the fast path took {fast} keystrokes");
 }
+
+/// Typing in list items (bulleted, nested and numbered) draws the same page as the full layout.
+/// A list is set whole, so one with a cross-reference in any item takes the full layout.
+#[test]
+fn typing_in_list_items_keeps_every_fast_page_true() {
+    let mut doc: Value = serde_json::from_str(include_str!("../samples/paper.underleaf")).unwrap();
+    for node in doc["content"].as_array_mut().unwrap() {
+        if node["children"][0]["text"] == "A cost model, given in " {
+            node["children"] = json!([{ "text": "A cost model." }]);
+        }
+    }
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let mut fast = 0;
+    for text in ["A benchmark of three sparsity patterns.", "Local windows", "Attend within the window."] {
+        let at = doc["content"].as_array().unwrap().iter().position(|n| n["children"][0]["text"] == text).unwrap();
+        let id = doc["content"][at]["id"].as_str().unwrap().to_string();
+        for ch in " and a few more words".chars() {
+            let text = format!("{}{ch}", doc["content"][at]["children"][0]["text"].as_str().unwrap());
+            doc["content"][at]["children"][0]["text"] = json!(text);
+            let mut dirty = rustc_hash::FxHashSet::default();
+            dirty.insert(id.clone());
+            let mut quick = None;
+            session.update_delta_fast(&doc, Some(&dirty), |page| quick = Some(page)).unwrap();
+            if let Some(quick) = quick {
+                fast += 1;
+                let full = inspect::png(session.last().unwrap(), quick.page - 1, 72.0).unwrap().0;
+                let drawn = inspect::page_png(&quick.drawn, 72.0).unwrap().0;
+                if full != drawn {
+                    std::fs::write("/tmp/full.png", &full).unwrap();
+                    std::fs::write("/tmp/fast.png", &drawn).unwrap();
+                }
+                assert!(full == drawn, "fast page differs after typing {text:?}");
+            }
+        }
+    }
+    assert!(fast >= 60, "the fast path took {fast} of 63 keystrokes");
+}
