@@ -224,6 +224,8 @@ export function FootnoteDefinitionElement(
     FootnoteReferencePlugin
   ).footnote;
   const path = usePath();
+  const [referencePickerOpen, setReferencePickerOpen] = React.useState(false);
+  // The labels quote each reference's paragraph: read only while the picker is open.
   const definitionState = useStructureSelector(() => {
     const isDuplicateDefinition =
       !!path && !!footnoteApi.isDuplicateDefinition?.({ path });
@@ -233,7 +235,7 @@ export function FootnoteDefinitionElement(
             .references({ identifier })
             .map((entry, index) => ({
               index,
-              label: getReferenceContextLabel(editor, entry[1], index),
+              label: referencePickerOpen ? getReferenceContextLabel(editor, entry[1], index) : '',
             }))
         : [];
 
@@ -245,13 +247,12 @@ export function FootnoteDefinitionElement(
       path,
       referenceItems,
     };
-  }, [identifier, path], { equalityFn: sameDefinitionState });
+  }, [identifier, path, referencePickerOpen], { equalityFn: sameDefinitionState });
   const navigationHighlight = useNavigationTarget(definitionState?.path);
   const footnoteNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;
   const duplicateReplacementIdentifier =
     definitionState?.duplicateReplacementIdentifier;
-  const [referencePickerOpen, setReferencePickerOpen] = React.useState(false);
   const referenceItems = definitionState?.referenceItems ?? [];
   const hasMultipleReferences = referenceItems.length > 1;
 
