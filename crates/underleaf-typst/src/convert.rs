@@ -179,6 +179,11 @@ fn is_text(node: &Value) -> bool {
     node.get("text").is_some_and(Value::is_string)
 }
 
+/// A table with this many columns is set in smaller type.
+const CROWDED_TABLE_COLUMNS: usize = 8;
+/// In a two-column document, a table with this many columns spans the page.
+const WIDE_TABLE_COLUMNS: usize = 6;
+
 /// Print keeps a table of at most this many rows on one page (`TABLE_KEEP_ROWS` in `src/features/page-view/block-kind.ts`).
 const TABLE_KEEP_ROWS: usize = 12;
 
@@ -415,13 +420,17 @@ fn rewrite_matrices(s: &str, envs: &mut std::vec::IntoIter<&str>) -> String {
 /// Typst never breaks inside a word, so a very long unbroken one (a hash, a path, a pasted blob) runs off the
 /// page. Adds a zero-width space every 16 characters of any word longer than 24 (URLs are left whole).
 pub(crate) fn break_long_words(s: &str) -> String {
-    if s.chars().count() <= 24 {
+    break_words_over(s, 24)
+}
+
+fn break_words_over(s: &str, longest: usize) -> String {
+    if s.chars().count() <= longest {
         return s.to_string();
     }
     let mut out = String::with_capacity(s.len() + 8);
     for token in s.split_inclusive(char::is_whitespace) {
         let word = token.trim_end();
-        if word.chars().count() > 24 && !word.contains("://") && !word.contains('\u{200b}') {
+        if word.chars().count() > longest && !word.contains("://") && !word.contains('\u{200b}') {
             for (i, c) in word.chars().enumerate() {
                 if i > 0 && i % 16 == 0 {
                     out.push('\u{200b}');
@@ -436,6 +445,52 @@ pub(crate) fn break_long_words(s: &str) -> String {
     out
 }
 
+/// How wide each column of a table with no stored widths is, as shares: at least its longest word,
+/// and more for a column of long text (by the root of its length, so it does not starve the others).
+fn column_weights(rows: &[&Value], columns: usize) -> Vec<f64> {
+    let mut word = vec![1.0_f64; columns];
+    let mut text = vec![1.0_f64; columns];
+    // Cells a row span covers from an earlier row, so later cells land in their own column.
+    let mut covered = vec![0_u64; columns];
+    for row in rows {
+        let mut at = 0;
+        for cell in children(row) {
+            while at < columns && covered[at] > 0 {
+                covered[at] -= 1;
+                at += 1;
+            }
+            if at >= columns {
+                break;
+            }
+            let span = |k: &str| cell.get(k).and_then(Value::as_u64).unwrap_or(1).max(1);
+            let across = span("colSpan") as usize;
+            if across == 1 {
+                let content = cell_measure_text(cell);
+                word[at] = word[at].max(content.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0).min(20) as f64);
+                text[at] = text[at].max(content.chars().count() as f64);
+            }
+            for column in covered.iter_mut().skip(at).take(across) {
+                *column = span("rowSpan") - 1;
+            }
+            at += across;
+        }
+    }
+    word.iter().zip(&text).map(|(w, t)| (w + 2.0).max((3.0 * t.sqrt()).min(36.0))).collect()
+}
+
+/// A cell's words for sizing its column; a formula counts as one word of about half its source.
+fn cell_measure_text(node: &Value) -> String {
+    if let Some(tex) = node.get("texExpression").and_then(Value::as_str) {
+        return "x".repeat((tex.chars().count() / 2).clamp(1, 12));
+    }
+    if let Some(t) = node.get("text").and_then(Value::as_str) {
+        return t.to_string();
+    }
+    // Paragraphs and list items in one cell are separate words; runs of text in one of them are not.
+    let blocks = children(node).iter().any(|k| !is_inline(k) && k.get("text").is_none());
+    children(node).iter().map(cell_measure_text).collect::<Vec<_>>().join(if blocks { " " } else { "" })
+}
+
 /// Whether a display equation typesets. One that falls back to its LaTeX source is neither numbered nor a
 /// reference target, as in the editor, so equation numbers match between the page and the PDF.
 fn equation_prints(node: &Value) -> bool {
@@ -445,6 +500,16 @@ fn equation_prints(node: &Value) -> bool {
 
 /// LaTeX math as Typst math, or None when it cannot be converted.
 pub fn tex_to_typst(tex: &str) -> Option<String> {
+    let (prepared, held) = crate::latex::prepare(tex, &tex_to_typst)?;
+    let mut out = convert_math(&prepared)?;
+    // Last first: a held piece may itself contain an earlier placeholder.
+    for (name, typst) in held.iter().rev() {
+        out = out.replace(name.as_str(), typst);
+    }
+    Some(out)
+}
+
+fn convert_math(tex: &str) -> Option<String> {
     let converted = tex2typst_rs::tex2typst(tex).ok()?;
     let converted = fix_matrix_delimiters(tex, converted.trim());
     let converted = converted.as_str();
@@ -465,11 +530,7 @@ pub fn tex_to_typst(tex: &str) -> Option<String> {
             while i < chars.len() && (chars[i].is_ascii_alphabetic() || (chars[i] == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_alphabetic())) {
                 i += 1;
             }
-            let mut word: String = chars[start..i].iter().collect();
-            // tex2typst-rs still writes the partial derivative symbol as `diff`; Typst 0.15 calls it `partial`.
-            if word == "diff" {
-                word = "partial".to_string();
-            }
+            let word = crate::latex::current_symbol(&chars[start..i].iter().collect::<String>());
             out.push_str(&word);
             if i < chars.len() && chars[i] == '(' && (word.contains('.') || MATH_SYMBOLS.contains(&word.as_str())) {
                 out.push(' ');
@@ -699,6 +760,16 @@ impl<'a> Converter<'a> {
         let heading = if kind.is_none() { self.heading_text.get(target).cloned() } else { None };
         self.chunk_deps.push(ChunkDep::Target { id: target.to_string(), kind, heading_text: heading.clone() });
         match kind {
+            // A theorem is not a Typst figure, so its number is read from its own counter.
+            Some(theorem @ ("theorem" | "lemma" | "proposition" | "corollary" | "definition" | "remark" | "example")) if form != "page" => {
+                let label = label_name(target);
+                let counter = match theorem {
+                    "theorem" | "lemma" | "proposition" | "corollary" => "theorem",
+                    other => other,
+                };
+                let name = if form == "number" { String::new() } else { format!("{}{}\u{a0}", theorem[..1].to_uppercase(), &theorem[1..]) };
+                write!(self.out, "#context link(<{label}>, {} + str(counter({}).at(<{label}-n>).first()))", lit(&name), lit(&format!("underleaf-{counter}"))).ok();
+            }
             Some(_) if form == "page" => {
                 let start = self.page_label_start;
                 let offset = self.page_label_offset;
@@ -962,7 +1033,8 @@ impl<'a> Converter<'a> {
                     color(self.theme.surface.rule),
                     self.theme.radius,
                     lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default(),
-                    lit(&code.join("\n")),
+                    // Code wraps at spaces; only a token too long for most of a line may break inside.
+                    lit(&break_words_over(&code.join("\n"), 48)),
                     self.label(node)
                 )
                 .ok();
@@ -1091,8 +1163,11 @@ impl<'a> Converter<'a> {
         let cols = if sizes.len() == columns {
             format!("({})", sizes.iter().map(|s| format!("{s:.2}fr")).collect::<Vec<_>>().join(", "))
         } else {
-            format!("({})", vec!["1fr"; columns].join(", "))
+            format!("({})", column_weights(&rows, columns).iter().map(|w| format!("{w:.1}fr")).collect::<Vec<_>>().join(", "))
         };
+        // Many columns leave little room each: smaller type keeps their words apart.
+        let crowded = columns >= CROWDED_TABLE_COLUMNS;
+        let inset = if crowded { "0.35em" } else { "0.55em" };
         let rule = color(self.theme.surface.rule);
         let ink = color(self.theme.surface.ink);
         let style = self.theme.tokens.table_style.as_str();
@@ -1119,8 +1194,16 @@ impl<'a> Converter<'a> {
         if keep {
             self.out.push_str("#[#show figure.where(kind: table): set block(breakable: false)\n");
         }
+        // A wide table has no room in one column of two: it floats across both, as LaTeX's `table*` does.
+        let spans = keep && columns >= WIDE_TABLE_COLUMNS && self.publishing.get("columns").and_then(Value::as_u64) == Some(2);
+        if spans {
+            self.out.push_str("#place(auto, scope: \"parent\", float: true, block(width: 100%)[\n");
+        }
+        if crowded {
+            self.out.push_str("#[#show table: set text(size: 0.8em, hyphenate: true)\n");
+        }
         write!(self.out, "#figure(kind: table, supplement: [Table], gap: 0.6em, {}", if caption.is_some() { "" } else { "outlined: false, " }).ok();
-        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: 0.55em, y: 0.4em), align: left").ok();
+        write!(self.out, "align({table_align}, table(columns: {cols}, stroke: {stroke}, fill: {fill}, inset: (x: {inset}, y: 0.4em), align: left").ok();
         for (ri, row) in rows.iter().enumerate() {
             if ri == 0 && header {
                 self.out.push_str(", table.header(");
@@ -1167,6 +1250,12 @@ impl<'a> Converter<'a> {
             self.out.push(')');
         }
         write!(self.out, "{}", self.label(node)).ok();
+        if crowded {
+            self.out.push_str("\n]");
+        }
+        if spans {
+            self.out.push_str("\n])");
+        }
         self.out.push_str(if keep { "]\n\n" } else { "\n\n" });
     }
 
@@ -1193,7 +1282,7 @@ impl<'a> Converter<'a> {
         let dots = matches!(style, "classic" | "compact");
         write!(
             self.out,
-            "#[\n#show outline.entry: it => {{\n  let __p = counter(page).at(it.element.location()).first()\n  let n = if __p < {start} {{ none }} else {{ __p - {start} + 1 + {offset} }}\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
+            "#[\n#set par(justify: false)\n#show outline.entry: it => {{\n  let __p = counter(page).at(it.element.location()).first()\n  let n = if __p < {start} {{ none }} else {{ __p - {start} + 1 + {offset} }}\n  let top = it.level == {top}\n  set text(size: {size})\n  block(above: if top {{ {lead_gap} }} else {{ {gap} }}, below: 0pt, link(it.element.location(), {{\n    h(1.5em * (it.level - {top}))\n    text(weight: if top {{ \"semibold\" }} else {{ \"regular\" }}, {{ if it.prefix() != none {{ it.prefix(); h(0.5em) }}; it.body() }})\n"
         )
         .ok();
         if pages {
@@ -1372,9 +1461,12 @@ impl<'a> Converter<'a> {
         if kind == "proof" {
             write!(self.out, "#emph({}). ", lit(title.unwrap_or("Proof"))).ok();
         } else {
+            // Marks where the counter holds this block's number, for `@` references to it.
+            let mark = str_of(node, "id").map(|id| format!("#metadata(none) <{}-n>", label_name(id))).unwrap_or_default();
             write!(
                 self.out,
-                "#counter({c}).step()#strong[#{} #context counter({c}).display(){}.] ",
+                "#counter({c}).step(){}#strong[#{} #context counter({c}).display(){}.] ",
+                mark,
                 lit(name),
                 title.map(|t| format!(" #{}", lit(&format!("({t})")))).unwrap_or_default(),
                 c = lit(&format!("underleaf-{counter}"))
@@ -1399,6 +1491,10 @@ impl<'a> Converter<'a> {
             }
         }
         if kind == "proof" {
+            // On the last line of text, never alone on the next page.
+            while self.out.ends_with(char::is_whitespace) {
+                self.out.pop();
+            }
             self.out.push_str("#h(1fr)#sym.qed");
         }
         write!(self.out, "]{}\n\n", self.label(node)).ok();
@@ -1445,6 +1541,7 @@ impl<'a> Converter<'a> {
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if self.collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                     "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                     "equation" if self.equation_numbering && equation_prints(node) => Some("equation"),
+                    "theorem" => theorem_target(node),
                     _ => None,
                 };
                 if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && self.collecting_box == 0) {
@@ -1464,6 +1561,20 @@ impl<'a> Converter<'a> {
             }
         }
     }
+}
+
+/// What a reference to a theorem-like block calls it; a proof has no number.
+fn theorem_target(node: &Value) -> Option<&'static str> {
+    Some(match str_of(node, "kind").unwrap_or("theorem") {
+        "proof" => return None,
+        "lemma" => "lemma",
+        "proposition" => "proposition",
+        "corollary" => "corollary",
+        "definition" => "definition",
+        "remark" => "remark",
+        "example" => "example",
+        _ => "theorem",
+    })
 }
 
 fn bib_escape(s: &str) -> String {
@@ -1567,7 +1678,33 @@ fn heading_numbering(pattern: &str) -> Option<(&'static str, usize)> {
 }
 
 /// The preamble: page, type and every look setting as Typst rules.
-fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> String {
+/// Which Han characters and kana a value's strings hold.
+fn scripts(value: &Value, han: &mut bool, kana_or_hangul: &mut bool) {
+    match value {
+        Value::String(text) => {
+            for c in text.chars() {
+                match c {
+                    '\u{3400}'..='\u{9fff}' => *han = true,
+                    '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}' => *kana_or_hangul = true,
+                    _ => {}
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| scripts(v, han, kana_or_hangul)),
+        Value::Object(map) => map.values().for_each(|v| scripts(v, han, kana_or_hangul)),
+        _ => {}
+    }
+}
+
+/// Chinese text (Han with no Japanese or Korean beside it) takes its glyphs from the Simplified
+/// Chinese font; left to itself, fallback takes what the Japanese one has and drops or mixes the rest.
+fn chinese_font(content: &[Value], publishing: &Value) -> &'static str {
+    let (mut han, mut other) = (false, false);
+    content.iter().chain([publishing]).for_each(|v| scripts(v, &mut han, &mut other));
+    if han && !other { "\"Noto Sans SC\", " } else { "" }
+}
+
+fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool, cjk: &str) -> String {
     let (w, h) = paper(publishing);
     let m = page_margin_mm(publishing);
     let size = positive(publishing.get("fontSize"), 11.0, 72.0);
@@ -1603,7 +1740,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
         }
         let right = if publishing.get("headerSection").and_then(Value::as_bool) == Some(true) { "#h(1fr)#section" } else { "" };
         format!(
-            "context {{ if counter(page).get().first() < {start} {{ return none }}; let before = query(heading.where(level: 1).before(here())); let section = if before.len() > 0 {{ before.last().body }} else {{ [] }}; {margin_text}; [#({}){right}] }}",
+            "context {{ if counter(page).get().first() < {start} {{ return none }}; let all = query(heading.where(level: 1, outlined: true)); let on = all.filter(h => h.location().page() == here().page()); let before = all.filter(h => h.location().page() < here().page()); let section = if on.len() > 0 {{ on.first().body }} else if before.len() > 0 {{ before.last().body }} else {{ [] }}; {margin_text}; [#({}){right}] }}",
             if parts.is_empty() { "none".into() } else { parts.join(" + ") }
         )
     } else {
@@ -1612,7 +1749,8 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let footer_text = publishing.get("footerText").and_then(Value::as_str).filter(|t| !t.trim().is_empty() && publishing.get("footer").and_then(Value::as_bool) != Some(false));
     let footer = if page_numbers || footer_text.is_some() {
         format!(
-            "context {{ let n = ul-label(counter(page).get().first()); if n == none {{ return none }}; {margin_text}; grid(columns: (1fr, auto, 1fr), {}, {}, []) }}",
+            // The page number sits in the middle; a footer text too long for its half gets the rest of the line instead of wrapping.
+            "context {{ let n = ul-label(counter(page).get().first()); if n == none {{ return none }}; {margin_text}; let t = {}; let p = {}; layout(size => if measure(t).width <= (size.width - measure(p).width) / 2 - 4pt {{ grid(columns: (1fr, auto, 1fr), t, p, []) }} else {{ grid(columns: (1fr, auto), column-gutter: 1.5em, t, p) }}) }}",
             footer_text.map(lit).unwrap_or("[]".into()),
             if page_numbers { "str(n)".to_string() } else { "[]".into() }
         )
@@ -1635,7 +1773,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     }
     writeln!(
         s,
-        "#set text(font: ({}, \"Latin Modern Roman\"), size: {size}pt, fill: {ink}, lang: \"en\", hyphenate: {justify}, top-edge: \"ascender\", bottom-edge: \"descender\")",
+        "#set text(font: ({}, \"Latin Modern Roman\", {cjk}), size: {size}pt, fill: {ink}, lang: \"en\", hyphenate: {justify}, top-edge: \"ascender\", bottom-edge: \"descender\")",
         lit(theme.body_family)
     )
     .ok();
@@ -1671,7 +1809,7 @@ fn preamble(theme: &Theme, publishing: &Value, title: &str, has_cover: bool) -> 
     let weight = if theme.tokens.heading_weight == "bold" { "\"bold\"" } else { "\"regular\"" };
     writeln!(
         s,
-        "#show heading: set text(font: ({}, \"Latin Modern Roman\"), weight: {weight}, fill: {})",
+        "#show heading: set text(font: ({}, \"Latin Modern Roman\", {cjk}), weight: {weight}, fill: {})",
         lit(theme.heading_family),
         color(&theme.heading)
     )
@@ -1786,32 +1924,43 @@ pub(crate) fn cover(c: &mut Converter, cover: &Value, title: &str, setting: bool
         c.files.push((format!("/images/cover-logo.{ext}"), Bytes::new(bytes)));
         write!(body, "#image(\"/images/cover-logo.{ext}\", width: auto, height: 30mm, fit: \"contain\")\n#v(8mm)\n").ok();
     }
+    let muted = color(if full_bleed { ink } else { c.theme.surface.muted });
     let title = get("title").unwrap_or(title);
-    write!(body, "#text(font: {}, size: 2.6em, weight: \"bold\", fill: {}, {})\n", lit(c.theme.heading_family), color(if full_bleed { ink } else { &c.theme.heading }), lit(if title.is_empty() { "Untitled" } else { title })).ok();
-    if let Some(s) = get("subject") {
-        write!(body, "#v(0.6em)\n#text(size: 1.15em, fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(s)).ok();
-    }
-    write!(body, "#v(1.6em)\n#line(length: {}, stroke: 1pt + {})\n#v(1.6em)\n", if variant == "centered" { "60%" } else { "40%" }, color(ink)).ok();
-    for k in ["author", "college", "registrationNumber"] {
-        if let Some(v) = get(k) {
-            write!(body, "#text(size: 1.1em, {})\n\n", lit(v)).ok();
-        }
-    }
-    if let Some(lines) = cover.get("lines").and_then(Value::as_array) {
-        for l in lines {
-            if let (Some(label), Some(value)) = (str_of(l, "label"), str_of(l, "value")) {
-                write!(body, "#{}\n\n", lit(&format!("{label}: {value}"))).ok();
+    let heading = format!("#text(font: {}, size: 2.6em, weight: \"bold\", fill: {}, {})\n\n", lit(c.theme.heading_family), color(if full_bleed { ink } else { &c.theme.heading }), lit(if title.is_empty() { "Untitled" } else { title }));
+    let line = |key: &str, size: &str| get(key).map(|v| format!("#text(size: {size}, {})\n\n", lit(v))).unwrap_or_default();
+    let subject = get("subject").map(|v| format!("#text(size: 1.15em, fill: {muted}, {})\n\n", lit(v))).unwrap_or_default();
+    let rule = format!("#v(0.8em)\n#line(length: {}, stroke: 1pt + {})\n#v(0.8em)\n", if variant == "centered" { "60%" } else { "40%" }, color(ink));
+    let lines: String = cover
+        .get("lines")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|l| Some(format!("#{}\n\n", lit(&format!("{}: {}", str_of(l, "label")?, str_of(l, "value")?)))))
+        .collect();
+    // The same order as the editor's cover for each layout.
+    match variant {
+        "academic" => {
+            if let Some(v) = get("college") {
+                write!(body, "#text(size: 1.45em, weight: \"bold\", {})\n\n", lit(v)).ok();
             }
+            write!(body, "{rule}{heading}{subject}#v(18mm)\n{}{}{lines}", line("author", "1.1em"), line("registrationNumber", "1em")).ok();
+        }
+        "minimal" => {
+            write!(body, "{heading}{subject}#v(14mm)\n{rule}{}{}{}{lines}", line("author", "1.1em"), line("college", "1.2em"), line("registrationNumber", "1em")).ok();
+        }
+        _ => {
+            write!(body, "{heading}#v(9mm)\n{}{}#v(12mm)\n{subject}{}{lines}", line("college", "1.2em"), line("registrationNumber", "1em"), line("author", "1.1em")).ok();
         }
     }
     if let Some(d) = get("date") {
-        write!(body, "#v(1fr)\n#text(fill: {}, {})\n", color(if full_bleed { ink } else { c.theme.surface.muted }), lit(d)).ok();
+        write!(body, "#v(1fr)\n#text(fill: {muted}, {})\n", lit(d)).ok();
     }
     let align = if variant == "centered" { "center + horizon" } else { "left + horizon" };
     if full_bleed {
-        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n{body}]))\n\n", color(bg), page_margin_mm(c.publishing), color(bg), color(ink)).ok();
+        write!(c.out, "#page(margin: 0pt, fill: {}, header: none, footer: none, background: none, columns: 1, block(width: 100%, height: 100%, inset: {}mm, fill: {}, text(fill: {})[#set align({align})\n#set par(justify: false)\n{body}]))\n\n", color(bg), page_margin_mm(c.publishing), color(bg), color(ink)).ok();
     } else {
-        write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n{body}])\n\n").ok();
+        write!(c.out, "#page(header: none, footer: none, columns: 1, block(width: 100%, height: 100%)[#set align({align})\n#set par(justify: false)\n{body}])\n\n").ok();
     }
 }
 
@@ -1933,6 +2082,7 @@ fn scan_block_meta(
                 "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if collecting_box == 0 && t[1..].parse::<usize>().unwrap_or(9) <= numbered_depth && list_style(node).is_none() => Some("heading"),
                 "img" | "mermaid" | "drawing" | "barchart" | "plot" | "terminal" | "table" => Some("figure"),
                 "equation" if equation_numbering && equation_prints(node) => Some("equation"),
+                "theorem" => theorem_target(node),
                 _ => None,
             };
             if kind == Some("heading") || (t.len() == 2 && t.starts_with('h') && collecting_box == 0) {
@@ -2266,7 +2416,8 @@ fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, mai
         current_text: None,
         text: vec![],
     };
-    c.out.push_str(&preamble(&ctx.theme, ctx.publishing_ref, &ctx.title, ctx.cover_value.is_some()));
+    let cjk = chinese_font(ctx.content, ctx.publishing_ref);
+    c.out.push_str(&preamble(&ctx.theme, ctx.publishing_ref, &ctx.title, ctx.cover_value.is_some(), cjk));
     if c.equation_numbering {
         c.out.push_str("#set math.equation(numbering: \"(1)\", supplement: [Equation])\n");
     }
@@ -2274,9 +2425,33 @@ fn new_converter<'a>(ctx: &'a DocumentContext<'a>, resources: &'a Resources, mai
     c
 }
 
+/// An empty cover field takes the title block's value (`coverWithFrontMatter` in the editor).
+fn cover_with_front_matter(cover: &Value, front: Option<&Value>) -> Value {
+    let mut merged = cover.clone();
+    let (Some(front), Some(fields)) = (front, merged.as_object_mut()) else { return merged };
+    let names: Vec<&str> = front.get("authors").and_then(Value::as_array).map(|a| a.iter().filter_map(|a| str_of(a, "name")).collect()).unwrap_or_default();
+    let authors = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => names.concat(),
+    };
+    for (key, value) in [
+        ("title", str_of(front, "title").unwrap_or("")),
+        ("author", authors.as_str()),
+        ("subject", str_of(front, "subtitle").unwrap_or("")),
+        ("date", str_of(front, "date").unwrap_or("")),
+    ] {
+        let empty = fields.get(key).and_then(Value::as_str).is_none_or(|v| v.trim().is_empty());
+        if empty && !value.trim().is_empty() {
+            fields.insert(key.to_string(), Value::String(value.trim().to_string()));
+        }
+    }
+    merged
+}
+
 fn emit_cover_and_front_matter(c: &mut Converter<'_>, ctx: &DocumentContext<'_>) {
     if let Some(cv) = ctx.cover_value {
-        cover(c, cv, &ctx.title, true);
+        let cv = cover_with_front_matter(cv, ctx.publishing_ref.get("frontMatter"));
+        cover(c, &cv, &ctx.title, true);
     }
     if let Some(fm) = ctx.publishing_ref.get("frontMatter") {
         let two = ctx.publishing_ref.get("columns").and_then(Value::as_u64) == Some(2);

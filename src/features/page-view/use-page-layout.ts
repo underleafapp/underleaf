@@ -369,6 +369,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       setPageCount((current) => (current === layout.pageCount ? current : layout.pageCount))
       const pages = new Map<string, number>()
       for (const [id, placement] of layout.placements) if (!id.startsWith("#")) pages.set(id, placement.page + 1)
+      // Contents entries and running headers name the PDF's page wherever the engine's layout is current.
+      for (const [id, hint] of hints) if (pages.has(id)) pages.set(id, hint.page + 1)
       setBlockPages(editor, pages)
 
       if (observedRoot !== root) {

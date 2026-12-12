@@ -15,9 +15,9 @@ use typst::syntax::{FileId, Span};
 use crate::Rendered;
 use crate::convert::{Diagnostic, TextSpan, page_margin_mm};
 
-/// How far past the text column something may reach before it counts (a
-/// rounding allowance, about a third of a millimetre).
-const TOLERANCE_PT: f64 = 1.0;
+/// How far past the text column something may reach before it counts: about
+/// 1.4 mm, more than hung punctuation and glyph overhang at a justified edge.
+const TOLERANCE_PT: f64 = 4.0;
 
 struct Walk {
     /// The top-level block whose content is being read, by label, and what it is.
