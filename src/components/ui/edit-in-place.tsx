@@ -140,10 +140,12 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
   React.useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    if (document.activeElement !== node && node.innerText !== value) node.textContent = value;
+    // `textContent` first: `innerText` lays the page out, and this runs on every render of every field.
+    const differs = () => node.textContent !== value && node.innerText !== value;
+    if (document.activeElement !== node && differs()) node.textContent = value;
     if (pendingFocus === fieldKey) {
       pendingFocus = null;
-      if (node.innerText !== value) node.textContent = value;
+      if (differs()) node.textContent = value;
       placeCaretAtEnd(node);
     }
   });

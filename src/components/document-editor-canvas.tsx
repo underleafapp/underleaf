@@ -16,7 +16,7 @@ import { useCoverPages } from '@/features/page-view/cover-pages';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
-import { engineLayoutStore, useEngineLayout } from '@/features/typst/typst-layout';
+import { EngineLayoutSync, engineLayoutStore } from '@/features/typst/typst-layout';
 import { useTypstPages } from '@/features/page-view/typst-pages';
 import { usePaintedPlacement } from '@/features/page-view/painted-placement';
 import { TYPST_PAINT_CSS, typstPaintDebug } from '@/features/page-view/typst-paint';
@@ -209,8 +209,6 @@ export function DocumentEditorCanvas({
     setPageLabel(editor, (physical) => pageNumberLabel(physical, publishing ?? {}, hasCover));
   }, [editor, publishing, hasCover]);
   const variables = useDocumentStore((state) => state.variables);
-  // Typst lays the document out in a worker after each edit; the page view follows its pages and lines.
-  useEngineLayout(editor, { title, publishing: publishing ?? {}, variables });
   // Typst draws the pages: every sheet is the page the PDF prints, and the editable content above it draws nothing a page shows.
   const { drawings, carets } = useTypstPages(editor, true);
   const painted = drawings.some(Boolean);
@@ -241,6 +239,8 @@ export function DocumentEditorCanvas({
 
   return (
     <>
+    {/* Typst lays the document out after each edit; the page view follows its pages and lines. */}
+    <EngineLayoutSync editor={editor} title={title} publishing={publishing ?? {}} variables={variables} />
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}

@@ -4,6 +4,7 @@ import { cellBorderStyles } from '@/editor/html-node-properties';
 'use client';
 
 import * as React from 'react';
+import { useSelectedCellIds, useTableSelectionDom } from '@/components/ui/table-selection';
 
 import { useDraggable, useDropLine } from '@platejs/dnd';
 import {
@@ -28,7 +29,6 @@ import {
   useTableColSizes,
   useTableElement,
   useTableMergeState,
-  useTableSelectionDom,
   useTableValue,
 } from '@platejs/table/react';
 import {
@@ -56,7 +56,6 @@ import {
   useComposedRef,
   useEditorPlugin,
   useEditorRef,
-  useEditorSelector,
   useElement,
   useFocusedLast,
   usePluginOption,
@@ -802,11 +801,7 @@ function TableFloatingToolbar({
   children,
   ...props
 }: React.ComponentProps<typeof PopoverContent>) {
-  const selectedCellCount = useEditorSelector(
-    (editor) =>
-      editor.getApi(TablePlugin).table.getSelectedCellIds()?.length ?? 0,
-    []
-  );
+  const selectedCellCount = useSelectedCellIds()?.length ?? 0;
   const selected = useSelected();
   const isFocusedLast = useFocusedLast();
   const [isExpandedSelectionToolbarReady, setIsExpandedSelectionToolbarReady] =

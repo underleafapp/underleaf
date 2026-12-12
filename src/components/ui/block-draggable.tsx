@@ -4,10 +4,7 @@ import * as React from 'react';
 
 import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
-import {
-  BlockMenuPlugin,
-  BlockSelectionPlugin,
-} from '@platejs/selection/react';
+import { BlockMenuPlugin, BlockSelectionPlugin } from '@platejs/selection/react';
 import { DotsSixVerticalIcon } from '@phosphor-icons/react';
 import { Plus } from "@/components/ui/icons";
 import { type TElement, getPluginByType, isType, KEYS, PathApi } from 'platejs';
@@ -19,15 +16,13 @@ import {
   useEditorRef,
   useElement,
   usePluginOption,
+  usePluginOptions,
 } from 'platejs/react';
 
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/plate/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
 import { cn } from '@/lib/utils';
 
+import { calcDragButtonTop } from './block-gutter-top';
 import { BlockSelection } from './block-selection';
 
 // A page break is the edge of a page, not a block: it gets no handle.
@@ -120,22 +115,35 @@ function Draggable(props: PlateElementProps) {
   }, [isAboutToDrag]);
 
   const [dragButtonTop, setDragButtonTop] = React.useState(0);
+  // The gutter exists only under the pointer, and the block is positioned only while something is laid over it:
+  // positioned blocks are layers, and thousands of them made every hit test, paint and commit slow.
+  const [hovered, setHovered] = React.useState(false);
+  const selected = usePluginOption(BlockSelectionPlugin, 'isSelected', element.id as string);
+  const dropTarget = usePluginOptions(DndPlugin, (options) => options.dropTarget?.id === element.id);
+  const overlaid = selected || dropTarget || hovered || isDragging || isAboutToDrag;
+  const outerRef = React.useRef<HTMLDivElement>(null);
+  // The handle sits beside the first line, measured once the gutter is there.
+  React.useLayoutEffect(() => {
+    if (hovered && !isDragging && outerRef.current) setDragButtonTop(calcDragButtonTop(editor, element, outerRef.current));
+  }, [hovered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div
       className={cn(
-        'relative',
+        'ul-block', overlaid && 'relative',
         isDragging && 'opacity-50',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group/container'
           : 'group'
       )}
-      onMouseEnter={(event) => {
-        if (isDragging) return;
-        setDragButtonTop(calcDragButtonTop(editor, element, event.currentTarget));
-      }}
-    >
-      {!isInTable && (
+      // What the page's CSS needs to know about the block, without a `:has()` (sheet-css.ts, typst-paint.ts).
+      data-ul-footnote={element.type === editor.getType(KEYS.footnoteDefinition) ? '' : undefined}
+      data-ul-list={element.listStyleType ? '' : undefined}
+      data-ul-paragraph={element.type === editor.getType(KEYS.p) && !element.listStyleType ? '' : undefined}
+      ref={outerRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}>
+      {!isInTable && (hovered || isDragging || isAboutToDrag) && (
         <Gutter>
           <div
             className={cn(
@@ -170,7 +178,7 @@ function Draggable(props: PlateElementProps) {
         ref={nodeRef}
         id={typeof element.id === 'string' ? `block-${element.id}` : undefined}
         data-block-id={typeof element.id === 'string' ? element.id : undefined}
-        className="slate-blockWrapper flow-root relative"
+        className="slate-blockWrapper flow-root"
         onContextMenu={(event) => {
           if ((event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType === 'touch' || (event.target as Element | null)?.closest?.('[data-plate-open-context-menu="false"]')) return;
           const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
@@ -243,6 +251,7 @@ function Gutter({
   return (
     <div
       {...props}
+      data-underleaf-ui=""
       className={cn(
         'slate-gutterLeft',
         isImage ? '-left-22 sm:-left-24' : '-left-14 sm:-left-16',
@@ -574,56 +583,6 @@ const calculatePreviewTop = (
       currentMarginTop;
 
     return Number.isFinite(previewElementsTopDistance) ? previewElementsTopDistance : 0;
-  } catch {
-    return 0;
-  }
-};
-
-/** The first line of editable text in a block, or null for a block with none (an image, an equation, a rule). */
-const firstLineRect = (block: HTMLElement): DOMRect | null => {
-  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) =>
-      node.textContent?.trim() && !node.parentElement?.closest('[contenteditable="false"]')
-        ? NodeFilter.FILTER_ACCEPT
-        : NodeFilter.FILTER_REJECT,
-  });
-  const text = walker.nextNode();
-  if (!text) return null;
-  const offset = text.textContent!.search(/\S/);
-  const range = document.createRange();
-  range.setStart(text, offset);
-  range.setEnd(text, offset + 1);
-  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
-  return rect.height > 0 ? rect : null;
-};
-
-/**
- * Offset that puts the handle beside the block's first line, as Notion does:
- * centered on the first line of text, or flush with the top of a block that
- * has no text. Margins, padding, space the paginator opened above the block
- * and the page zoom (a transform on the sheet) are all read from the layout.
- */
-const calcDragButtonTop = (editor: PlateEditor, element: TElement, container: HTMLElement): number => {
-  try {
-    const block = editor.api.toDOMNode(element);
-    const toolbar = container.querySelector<HTMLElement>(':scope > .slate-gutterLeft > .slate-blockToolbarWrapper');
-    if (!block || !toolbar) return 0;
-    const containerRect = container.getBoundingClientRect();
-    // Rects are in screen pixels; the margin is set in the sheet's own, unscaled pixels.
-    const scale = container.offsetHeight > 0 ? containerRect.height / container.offsetHeight : 1;
-    const toolbarHeight = toolbar.offsetHeight * scale;
-    const line = firstLineRect(block);
-    // A glyph box is shorter than its line but shares its middle.
-    let center: number;
-    if (line) {
-      center = line.top + line.height / 2;
-    } else {
-      const box = block.getBoundingClientRect();
-      center = box.top + Math.min(box.height, toolbarHeight) / 2;
-    }
-    const top = (center - toolbarHeight / 2 - containerRect.top) / scale;
-    // Negative when the handle is taller than a first line that starts the block.
-    return Number.isFinite(top) ? top : 0;
   } catch {
     return 0;
   }

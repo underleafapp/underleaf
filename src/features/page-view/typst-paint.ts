@@ -18,7 +18,9 @@ const inside = (selector: string) => `${selector} *:not([data-underleaf-ui], [da
 const pseudo = (selector: string) => ["::before", "::after", "::marker"].flatMap((part) => [`${selector}${part}`, `${inside(selector)}${part}`])
 
 const FOOTNOTE_NODE = ':is(.slate-footnoteDefinition, [data-slate-type="footnoteDefinition"])'
-const FOOTNOTE = `:is(${FOOTNOTE_NODE}, :has(${FOOTNOTE_NODE}))`
+// The block wrapper marks a footnote definition itself (`block-draggable.tsx`): a `:has()` on every
+// block made the browser restyle the whole document on each keystroke in a paragraph with inline nodes.
+const FOOTNOTE = `:is(${FOOTNOTE_NODE}, [data-ul-footnote])`
 
 export const TYPST_PAINT_CSS = `
 ${[...HIDDEN, ...HIDDEN.map(inside), ...HIDDEN.flatMap(pseudo)].join(",\n")} {
@@ -34,6 +36,24 @@ ${[...HIDDEN, ...HIDDEN.map(inside), ...HIDDEN.flatMap(pseudo)].join(",\n")} {
 }
 ${HIDDEN.flatMap((selector) => ["img", "svg", "canvas", "video", "iframe"].map((tag) => `${selector} ${tag}:not([data-underleaf-ui] ${tag})`)).join(",\n")} {
   opacity: 0 !important;
+}
+/* Blocks are moved by their top margins (painted-placement.ts): flow roots keep a margin from
+   collapsing into the block's own content. */
+.ul-sheet[data-typst-painted] [data-slate-editor],
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block {
+  display: flow-root;
+}
+/* Editor-only notes (an empty reference list, a duplicate footnote) take room Typst does not give
+   them, so over the drawn page they would sit on other text: they show while the block is hovered
+   or selected. */
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block:not(.relative) [data-ul-hint] {
+  visibility: hidden;
+}
+/* A block out of view is skipped by layout, paint and hit tests, at the height it was last
+   measured (painted-placement.ts writes both). One with something drawn over it (hovered,
+   selected, dragged) is drawn whole, since containment would clip its gutter and handles. */
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block[data-cv]:not(.relative) {
+  content-visibility: auto;
 }
 /* A field of a record block or the title block keeps the browser's caret where Typst does not report its text. */
 .ul-sheet[data-typst-painted] [data-edit-field] {

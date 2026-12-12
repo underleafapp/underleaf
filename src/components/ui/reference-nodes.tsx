@@ -1,7 +1,8 @@
 'use client';
 
+import { useStructureSelector } from '@/editor/document/structure';
 import type { PlateElementProps } from 'platejs/react';
-import { PlateElement, useEditorSelector } from 'platejs/react';
+import { PlateElement } from 'platejs/react';
 import { useStore } from 'zustand';
 import { blockPageLabel, blockPagesStore } from '@/features/page-view/block-pages-store';
 import { useDocumentStore } from '@/editor/document/store';
@@ -35,16 +36,16 @@ export function RefElement(props: PlateElementProps) {
   const element = props.element as NodeRecord;
   const publishing = useDocumentStore((state) => state.publishing);
   // Select a string so the chip re-renders only when its own label changes.
-  const label = useEditorSelector((editor) => numberingFor(editor.children, publishing).refLabel(element), [element, publishing]);
-  const detail = useEditorSelector((editor) => {
-    const target = typeof element.target === 'string' ? numberingFor(editor.children, publishing).byId.get(element.target) : undefined;
+  const label = useStructureSelector((children) => numberingFor(children, publishing).refLabel(element), [element, publishing]);
+  const detail = useStructureSelector((children) => {
+    const target = typeof element.target === 'string' ? numberingFor(children, publishing).byId.get(element.target) : undefined;
     return target?.detail.slice(0, 60) ?? '';
   }, [element, publishing]);
   const broken = label === '??';
   const target = typeof element.target === 'string' ? element.target : '';
   // A page reference shows the page its target starts on in the page view, as print fills it in.
   const pageForm = element.form === 'page' && !broken;
-  const targetBlock = useEditorSelector((editor) => (pageForm && target ? topLevelBlockOf(editor.children as Block[], target) : undefined), [pageForm, target]);
+  const targetBlock = useStructureSelector((children) => (pageForm && target ? topLevelBlockOf(children as Block[], target) : undefined), [pageForm, target]);
   const pageLabel = useStore(blockPagesStore(props.editor ?? NO_EDITOR), (state) => (targetBlock ? blockPageLabel(state, targetBlock) : undefined));
   const shown = pageForm ? (pageLabel ?? label) : label;
   return (
@@ -65,7 +66,7 @@ export function RefElement(props: PlateElementProps) {
 export function CiteElement(props: PlateElementProps) {
   const element = props.element as NodeRecord;
   const publishing = useDocumentStore((state) => state.publishing);
-  const label = useEditorSelector((editor) => numberingFor(editor.children, publishing).citeLabel(element), [element, publishing]);
+  const label = useStructureSelector((children) => numberingFor(children, publishing).citeLabel(element), [element, publishing]);
   const keys = Array.isArray(element.keys) ? element.keys.filter((key): key is string => typeof key === 'string') : [];
   const broken = label === '[?]';
   return (

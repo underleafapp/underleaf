@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import type { PlateElementProps } from 'platejs/react';
-import { PlateElement, useEditorRef, useEditorSelector, useReadOnly } from 'platejs/react';
+import { PlateElement, useEditorRef, useReadOnly } from 'platejs/react';
 import { BIBLIOGRAPHY_NODE_DATA_SCHEMA, CITATION_STYLES, type BibliographyEntry, type CitationStyle } from '@underleaf/document-core/references';
 import { formatBibliography, formatBibliographyRuns, type BibliographyRun } from '@underleaf/document-core/bibliography-format';
 import { isNumericCitationStyle } from '@underleaf/document-core/citation-format';
@@ -18,6 +18,7 @@ import { useDocumentStore } from '@/editor/document/store';
 import { entryToDraft } from '@/editor/features/references/bibliography-fields';
 import { findCitesOf, renameCiteKey } from '@/components/editor/reference-transforms';
 import { numberingFor } from '@/editor/features/references/numbering';
+import { useStructureSelector } from '@/editor/document/structure';
 
 type NodeRecord = Record<string, unknown>;
 
@@ -57,8 +58,8 @@ export function BibliographyElement(props: PlateElementProps) {
 
   const rawKeys = React.useMemo(() => (Array.isArray(element.entries) ? element.entries.flatMap((entry) => (typeof entry?.key === 'string' ? [entry.key as string] : [])) : []), [element.entries]);
   // Primitives only, so typing elsewhere does not re-render the bibliography.
-  const usage = useEditorSelector((current) => {
-    const numbering = numberingFor(current.children, publishing);
+  const usage = useStructureSelector((children) => {
+    const numbering = numberingFor(children, publishing);
     const primary = numbering.index.bibliographyId === element.id;
     return JSON.stringify({ primary, order: numbering.citationOrder, uncited: rawKeys.filter((key) => !numbering.index.citedKeys.has(key)).length, headed: numbering.index.bibliographyHeaded === true });
   }, [publishing, element.id, rawKeys]);
@@ -231,7 +232,7 @@ export function BibliographyElement(props: PlateElementProps) {
           <>
             {printed.length === 0 && uncitedEntries.length === 0 && !readOnly && (
               // Print shows nothing until an entry is cited; the editor keeps one line to find the block by.
-              <p data-underleaf-ui="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
+              <p data-underleaf-ui="" data-ul-hint="" className="text-muted-foreground">{entries!.length === 0 ? 'No references yet. Only cited entries appear in the PDF.' : 'No entry is cited yet, so the PDF shows no reference list.'}</p>
             )}
             {(printed.length > 0 || uncitedEntries.length > 0) && (
               <ol className={printedNumeric || (printed.length === 0 && numeric) ? 'ul-bib ul-bib-numeric' : 'ul-bib ul-bib-hanging'}>

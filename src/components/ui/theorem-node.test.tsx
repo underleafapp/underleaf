@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('platejs/react', () => ({
   PlateElement: ({ children, ...rest }: { children: React.ReactNode } & Record<string, unknown>) => <div data-theorem-kind={rest['data-theorem-kind'] as string}>{children}</div>,
   useEditorSelector: (selector: (editor: { children: unknown[] }) => unknown) => selector({ children: mocks.children }),
+  useEditorRef: () => ({ children: mocks.children }),
 }))
 
 const theorem = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, type: 'theorem', kind, ...extra, children: [{ type: 'p', children: [{ text: 'x' }] }] })
