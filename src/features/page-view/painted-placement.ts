@@ -395,7 +395,15 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     })
     const root = sheet.querySelector("[data-slate-editor]")
     if (root) mutations.observe(root, { childList: true, subtree: true, characterData: true, attributes: true })
-    const resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(remeasure)
+    // Only a change of width moves text. The sheet grows taller whenever a page is added or taken
+    // away, which moves no block: reading every block again then froze typing for a moment.
+    let sheetWidth: number | undefined
+    const resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver((entries) => {
+      const width = entries[entries.length - 1]?.contentRect.width
+      if (width !== undefined && width === sheetWidth) return
+      sheetWidth = width
+      remeasure()
+    })
     resizes?.observe(sheet)
     schedule()
     void document.fonts?.ready.then(remeasure)
