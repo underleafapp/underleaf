@@ -15,6 +15,7 @@ use gpui::{
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
+mod link;
 mod panels;
 mod turns;
 
@@ -29,7 +30,8 @@ actions!(
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
-        SelectWordLeft, SelectWordRight, Find, FindNext, FindPrevious, ToggleOutline, ExportPdf
+        SelectWordLeft, SelectWordRight, Find, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
+        NewDocument, GoHome, Escape
     ]
 );
 
@@ -96,6 +98,7 @@ pub struct Viewer {
     turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
     find: panels::Find,
+    link: link::LinkBar,
     /// The outline rail beside the page is shown.
     outline: bool,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
@@ -137,6 +140,7 @@ impl Viewer {
             home: cx.new(|cx| crate::home::Home::new(window, cx)),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
+            link: link::LinkBar::new(window, cx),
             outline: true,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
@@ -942,6 +946,20 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export_pdf(window, cx)))
+            .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
+            .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
+            .on_action(cx.listener(|this, _: &GoHome, window, cx| this.go_home(window, cx)))
+            .on_action(cx.listener(|this, _: &NewDocument, window, cx| {
+                this.go_home(window, cx);
+                this.home.update(cx, |home, cx| home.new_document(cx));
+            }))
+            .on_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.link.open {
+                    this.toggle_link(window, cx);
+                } else if this.find.open {
+                    this.toggle_find(window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| {
                 this.outline = !this.outline;
                 cx.notify();
@@ -985,7 +1003,7 @@ impl Render for Viewer {
             })
             .child(self.toolbar(cx))
             .when(self.document.is_none() && self.error.is_none(), |window| window.child(div().flex_1().min_h_0().child(self.home.clone())))
-            .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)))
+            .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)).children(self.link_bar(cx)))
             .when(self.document.is_some() || self.error.is_some(), |window| window.child(
                 div()
                     .flex_1()

@@ -303,6 +303,11 @@ impl Home {
             .into_any_element()
     }
 
+    /// A blank document, opened at once (File > New).
+    pub fn new_document(&mut self, cx: &mut Context<Self>) {
+        self.create(None, "Untitled", cx);
+    }
+
     fn create(&mut self, template: Option<String>, title: &str, cx: &mut Context<Self>) {
         match self.library.create(title, template.as_deref()).and_then(|path| self.library.absolute(&path)) {
             Ok(path) => cx.emit(HomeEvent::Open(path)),

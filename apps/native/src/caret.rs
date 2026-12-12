@@ -169,6 +169,47 @@ impl Editor {
         relayout(document, Some(dirty));
     }
 
+    /// The link at the caret: its address and range.
+    pub fn link(&self, document: &Document) -> Option<(String, Range<usize>)> {
+        let caret = self.caret.as_ref()?;
+        editing::link_at(&document.value, &caret.block, caret.offset)
+    }
+
+    /// Links the selection (in one block) to `url`, or the link at the caret; `None` takes the link off.
+    pub fn set_link(&mut self, document: &mut Document, url: Option<&str>) -> bool {
+        let Some(caret) = self.caret.clone() else { return false };
+        let range = match self.selection_in_block(document) {
+            Some((range, _)) if !range.is_empty() => range,
+            _ => match self.link(document) {
+                Some((_, range)) => range,
+                None => return false,
+            },
+        };
+        self.begin(document, false, false);
+        if !editing::set_link(&mut document.value, &caret.block, range, url) {
+            self.undo.pop();
+            return false;
+        }
+        let top = editing::top_level(&document.value, &caret.block).unwrap_or(caret.block);
+        relayout(document, Some(FxHashSet::from_iter([top])));
+        true
+    }
+
+    /// Cmd/Ctrl+Enter: starts a new page at the caret (the block splits there, with a page break between).
+    pub fn page_break(&mut self, document: &mut Document) {
+        let Some(caret) = self.caret.clone() else { return };
+        if !editing::is_text_block(&document.value, &caret.block) {
+            return;
+        }
+        self.newline(document);
+        if self.caret.as_ref().is_none_or(|c| c.block == caret.block) {
+            return;
+        }
+        // `newline` recorded the undo step (the whole content): the break goes in with the split.
+        editing::insert_after(&mut document.value, &caret.block, vec![editing::page_break()]);
+        relayout(document, None);
+    }
+
     /// Changes the document's publishing settings (look and layout) as one undo step.
     pub fn set_publishing(&mut self, document: &mut Document, change: impl FnOnce(&serde_json::Map<String, Value>) -> serde_json::Map<String, Value>) {
         let before = document.value.get("publishing").cloned().unwrap_or_else(|| Value::Object(Default::default()));

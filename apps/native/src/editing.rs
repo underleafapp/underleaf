@@ -272,6 +272,91 @@ pub fn set_mark(document: &mut Value, id: &str, range: Range<usize>, mark: &str,
     true
 }
 
+/// Makes a range of the element's text a link to `url`, or takes links off it (`None`).
+/// Links already in the range get the new address.
+pub fn set_link(document: &mut Value, id: &str, range: Range<usize>, url: Option<&str>) -> bool {
+    const MARK: &str = "__link";
+    if range.is_empty() || !set_mark(document, id, range, MARK, true) {
+        return false;
+    }
+    fn strip(node: &mut Value) -> bool {
+        let mut hit = node.as_object_mut().and_then(|o| o.remove(MARK)).is_some();
+        if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+            for child in children {
+                hit |= strip(child);
+            }
+        }
+        hit
+    }
+    let Some(node) = block_mut(document, id) else { return false };
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else { return false };
+    let mut out: Vec<Value> = Vec::with_capacity(children.len());
+    let mut run: Vec<Value> = Vec::new();
+    let flush = |run: &mut Vec<Value>, out: &mut Vec<Value>| {
+        if run.is_empty() {
+            return;
+        }
+        match url {
+            Some(url) => out.push(serde_json::json!({ "type": "a", "id": new_id(), "url": url, "children": std::mem::take(run) })),
+            None => out.append(run),
+        }
+    };
+    for mut child in children.drain(..) {
+        let is_leaf = child.get("text").is_some();
+        if is_leaf && child.get(MARK).is_some() {
+            strip(&mut child);
+            run.push(child);
+            continue;
+        }
+        flush(&mut run, &mut out);
+        let is_link = child.get("type").and_then(Value::as_str) == Some("a");
+        if strip(&mut child) && is_link {
+            match url {
+                Some(url) => {
+                    child["url"] = Value::String(url.to_string());
+                    out.push(child);
+                }
+                // Taking the link off: its text stays, as plain leaves.
+                None => out.extend(child.get_mut("children").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default()),
+            }
+        } else {
+            out.push(child);
+        }
+    }
+    flush(&mut run, &mut out);
+    if out.is_empty() {
+        out.push(serde_json::json!({ "text": "" }));
+    }
+    *children = out;
+    true
+}
+
+/// The link at a text offset of the element: its address and its range of the text.
+pub fn link_at(document: &Value, id: &str, offset: usize) -> Option<(String, Range<usize>)> {
+    let children = block(document, id)?.get("children")?.as_array()?;
+    let mut position = 0;
+    for child in children {
+        let length = utf16_len(&plain_text(child));
+        if child.get("type").and_then(Value::as_str) == Some("a") && offset >= position && offset <= position + length && length > 0 {
+            return child.get("url").and_then(Value::as_str).map(|url| (url.to_string(), position..position + length));
+        }
+        position += length;
+    }
+    None
+}
+
+fn plain_text(node: &Value) -> String {
+    if let Some(text) = node.get("text").and_then(Value::as_str) {
+        return text.to_string();
+    }
+    node.get("children").and_then(Value::as_array).map(|c| c.iter().map(plain_text).collect()).unwrap_or_default()
+}
+
+/// A page break before a top-level block (Cmd/Ctrl+Enter): a `pagebreak` node, as the web editor stores it.
+pub fn page_break() -> Value {
+    serde_json::json!({ "type": "pagebreak", "id": new_id(), "children": [{ "text": "" }] })
+}
+
 fn same_marks(a: &Value, b: &Value) -> bool {
     let strip = |v: &Value| v.as_object().map(|o| o.iter().filter(|(k, _)| *k != "text").map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>());
     let (mut x, mut y) = (strip(a), strip(b));
@@ -804,5 +889,24 @@ mod tests {
         assert_eq!(block_text(&d, "cell").as_deref(), Some("x"));
         assert_eq!(top_level(&d, "cell").as_deref(), Some("t"));
         assert!(new_id().len() == 36 && new_id() != new_id());
+    }
+
+    #[test]
+    fn links_wrap_and_unwrap_text() {
+        let mut doc = serde_json::json!({"content": [{"type": "p", "id": "p", "children": [{"text": "see the docs now", "bold": true}]}]});
+        assert!(set_link(&mut doc, "p", 4..12, Some("https://underleaf.xyz")));
+        let kids = doc["content"][0]["children"].as_array().unwrap();
+        assert_eq!(kids.len(), 3);
+        assert_eq!(kids[1]["type"], "a");
+        assert_eq!(kids[1]["url"], "https://underleaf.xyz");
+        assert_eq!(kids[1]["children"][0], serde_json::json!({"text": "the docs", "bold": true}));
+        assert_eq!(block_text(&doc, "p").as_deref(), Some("see the docs now"));
+        assert_eq!(link_at(&doc, "p", 6), Some(("https://underleaf.xyz".to_string(), 4..12)));
+        assert_eq!(link_at(&doc, "p", 1), None);
+        assert!(set_link(&mut doc, "p", 5..7, Some("https://example.com")));
+        assert_eq!(link_at(&doc, "p", 6).map(|l| l.0).as_deref(), Some("https://example.com"));
+        assert!(set_link(&mut doc, "p", 4..12, None));
+        assert!(doc["content"][0]["children"].as_array().unwrap().iter().all(|c| c.get("type").is_none()));
+        assert!(!serde_json::to_string(&doc).unwrap().contains("__link"));
     }
 }

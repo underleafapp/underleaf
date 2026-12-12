@@ -14,6 +14,7 @@ mod geometry;
 mod glass;
 mod home;
 mod layout;
+mod menus;
 mod pages;
 mod settings;
 mod turn;
@@ -147,6 +148,14 @@ fn main() {
                 KeyBinding::new("cmd-shift-right", viewer::SelectLineEnd, Some("Viewer")),
             ]);
         }
+        cx.bind_keys([
+            KeyBinding::new("escape", viewer::Escape, Some("Viewer")),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-k" } else { "ctrl-k" }, viewer::InsertLink, Some("Viewer")),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-enter" } else { "ctrl-enter" }, viewer::PageBreak, Some("Viewer")),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-n" } else { "ctrl-n" }, viewer::NewDocument, None),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-h" } else { "ctrl-shift-h" }, viewer::GoHome, None),
+        ]);
+        menus::install(cx);
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());
         viewer::open(cx, path.clone());
         cx.activate(true);
