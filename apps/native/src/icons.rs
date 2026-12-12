@@ -11,7 +11,9 @@ pub struct Assets;
 fn bytes(name: &str) -> Option<&'static [u8]> {
     Some(match name {
         "arrow-clockwise" => include_bytes!("../assets/icons/arrow-clockwise.svg"),
+        "arrow-counter-clockwise" => include_bytes!("../assets/icons/arrow-counter-clockwise.svg"),
         "arrow-right" => include_bytes!("../assets/icons/arrow-right.svg"),
+        "arrow-square-out" => include_bytes!("../assets/icons/arrow-square-out.svg"),
         "arrow-up" => include_bytes!("../assets/icons/arrow-up.svg"),
         "book-open" => include_bytes!("../assets/icons/book-open.svg"),
         "brackets-curly" => include_bytes!("../assets/icons/brackets-curly.svg"),
@@ -21,19 +23,25 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "chart-bar" => include_bytes!("../assets/icons/chart-bar.svg"),
         "check" => include_bytes!("../assets/icons/check.svg"),
         "check-square" => include_bytes!("../assets/icons/check-square.svg"),
+        "clock" => include_bytes!("../assets/icons/clock.svg"),
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
         "columns" => include_bytes!("../assets/icons/columns.svg"),
+        "copy" => include_bytes!("../assets/icons/copy.svg"),
         "dots-three" => include_bytes!("../assets/icons/dots-three.svg"),
         "download-simple" => include_bytes!("../assets/icons/download-simple.svg"),
         "envelope-simple" => include_bytes!("../assets/icons/envelope-simple.svg"),
         "exam" => include_bytes!("../assets/icons/exam.svg"),
         "file-code" => include_bytes!("../assets/icons/file-code.svg"),
         "file-plus" => include_bytes!("../assets/icons/file-plus.svg"),
+        "file-text" => include_bytes!("../assets/icons/file-text.svg"),
         "folder-open" => include_bytes!("../assets/icons/folder-open.svg"),
         "function" => include_bytes!("../assets/icons/function.svg"),
+        "gear-six" => include_bytes!("../assets/icons/gear-six.svg"),
         "git-fork" => include_bytes!("../assets/icons/git-fork.svg"),
         "house" => include_bytes!("../assets/icons/house.svg"),
         "image" => include_bytes!("../assets/icons/image.svg"),
+        "info" => include_bytes!("../assets/icons/info.svg"),
+        "lifebuoy" => include_bytes!("../assets/icons/lifebuoy.svg"),
         "lightbulb" => include_bytes!("../assets/icons/lightbulb.svg"),
         "lightning" => include_bytes!("../assets/icons/lightning.svg"),
         "lightning-fill" => include_bytes!("../assets/icons/lightning-fill.svg"),
@@ -50,17 +58,20 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "paragraph" => include_bytes!("../assets/icons/paragraph.svg"),
         "path" => include_bytes!("../assets/icons/path.svg"),
         "pen-nib" => include_bytes!("../assets/icons/pen-nib.svg"),
+        "pencil-simple" => include_bytes!("../assets/icons/pencil-simple.svg"),
         "plus" => include_bytes!("../assets/icons/plus.svg"),
         "quotes" => include_bytes!("../assets/icons/quotes.svg"),
         "radical" => include_bytes!("../assets/icons/radical.svg"),
         "read-cv-logo" => include_bytes!("../assets/icons/read-cv-logo.svg"),
         "receipt" => include_bytes!("../assets/icons/receipt.svg"),
+        "robot" => include_bytes!("../assets/icons/robot.svg"),
         "scissors" => include_bytes!("../assets/icons/scissors.svg"),
         "shield-check" => include_bytes!("../assets/icons/shield-check.svg"),
         "sidebar-simple" => include_bytes!("../assets/icons/sidebar-simple.svg"),
         "sigma" => include_bytes!("../assets/icons/sigma.svg"),
         "signature" => include_bytes!("../assets/icons/signature.svg"),
         "sparkle" => include_bytes!("../assets/icons/sparkle.svg"),
+        "squares-four" => include_bytes!("../assets/icons/squares-four.svg"),
         "stop" => include_bytes!("../assets/icons/stop.svg"),
         "table" => include_bytes!("../assets/icons/table.svg"),
         "terminal-window" => include_bytes!("../assets/icons/terminal-window.svg"),
@@ -71,6 +82,8 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "text-h-two" => include_bytes!("../assets/icons/text-h-two.svg"),
         "text-italic" => include_bytes!("../assets/icons/text-italic.svg"),
         "text-underline" => include_bytes!("../assets/icons/text-underline.svg"),
+        "trash" => include_bytes!("../assets/icons/trash.svg"),
+        "tray-arrow-down" => include_bytes!("../assets/icons/tray-arrow-down.svg"),
         "trend-up" => include_bytes!("../assets/icons/trend-up.svg"),
         "x" => include_bytes!("../assets/icons/x.svg"),
         _ => return None,
@@ -131,7 +144,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "arrow-right", "arrow-up", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check", "check-square", "clock-counter-clockwise", "columns", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "folder-open", "function", "git-fork", "house", "image", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "plus", "quotes", "radical", "read-cv-logo", "receipt", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }

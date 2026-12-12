@@ -788,13 +788,13 @@ impl Render for AgentPanel {
 }
 
 /// `underleaf-mcp` beside the app, else on PATH (as the Tauri app finds it).
-fn mcp_server(root: &Path) -> McpCommand {
+pub(crate) fn mcp_server(root: &Path) -> McpCommand {
     let name = if cfg!(windows) { "underleaf-mcp.exe" } else { "underleaf-mcp" };
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(name))).filter(|p| p.exists());
     McpCommand { command: beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string()), args: vec!["--root".into(), root.to_string_lossy().into_owned()] }
 }
 
-fn environment() -> underleaf_agents::process::Environment {
+pub(crate) fn environment() -> underleaf_agents::process::Environment {
     let mut env = underleaf_agents::process::child_environment();
     if let Some(path) = login_shell_path() {
         env.insert("PATH".into(), path);

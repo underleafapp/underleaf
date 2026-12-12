@@ -14,6 +14,12 @@ pub fn version() -> Option<&'static str> {
 }
 
 static UPDATER: Mutex<Option<Updater>> = Mutex::new(None);
+static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// An update is installed and waits for the app to restart.
+pub fn ready() -> bool {
+    READY.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Whether this copy can update itself at all.
 pub fn enabled() -> bool {
@@ -31,7 +37,10 @@ pub fn check() -> Option<String> {
     let mut updater = UPDATER.lock().ok()?;
     let updater = updater.get_or_insert_with(Updater::default);
     match updater.check(current) {
-        Ok(UpdateResult::Ready(version)) => Some(version),
+        Ok(UpdateResult::Ready(version)) => {
+            READY.store(true, std::sync::atomic::Ordering::Relaxed);
+            Some(version)
+        }
         Ok(_) => None,
         Err(e) => {
             log::warn!("update check failed: {e}");

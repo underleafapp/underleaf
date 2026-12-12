@@ -73,7 +73,7 @@ impl Viewer {
                 .gap_2()
                 .px_3()
                 .py_2()
-                .bg(crate::theme::desk())
+                .bg(crate::theme::desk_fill())
                 .child(div().text_xs().text_color(crate::theme::ink_muted()).child("Link"))
                 .child(div().w(px(360.0)).child(Input::new(&self.link.input)))
                 .child(button("Apply", cx.listener(|this, _, window, cx| this.apply_link(window, cx))))

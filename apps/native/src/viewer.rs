@@ -11,7 +11,7 @@ use std::time::Instant;
 use gpui::{
     App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, Focusable, ListAlignment,
     ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ClipboardItem, ObjectFit, Pixels, Render, UTF16Selection, canvas,
-    ScrollEvent, SharedString, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    ScrollEvent, SharedString, Window,
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
@@ -38,9 +38,21 @@ actions!(
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
         SelectWordLeft, SelectWordRight, Find, FindByMeaning, TakeTour, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
-        NewDocument, GoHome, Escape, CommandPalette, VersionHistory
+        NewDocument, GoHome, Escape, CommandPalette, VersionHistory, Import, OpenSettings, Save, Print, FindReplace, ZoomFit,
+        Reload, ToggleStrikethrough, ToggleCode, ToggleSubscript, ToggleSuperscript, ToggleHighlight, CloseWindow,
+        Noop, OpenAbout, Hide, HideOthers, ShowAll, Minimize, Maximize
     ]
 );
+
+/// Help > a page on the website, or mail.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = underleaf, no_json)]
+pub struct OpenLink(pub String);
+
+/// File > Open Recent > a document.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = underleaf, no_json)]
+pub struct OpenRecent(pub String);
 
 /// Points to logical pixels at 100 percent: 96 pixels per inch over 72 points per inch.
 const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -50,27 +62,6 @@ const SIDEBAR_WIDTH: f32 = 300.0;
 /// The outline's strip of desk: a 20 px inset, the 224 px list and a 20 px gap before the page.
 const OUTLINE_WIDTH: f32 = 264.0;
 const TOOLBAR_HEIGHT: f32 = 52.0;
-
-pub fn open(cx: &mut App, path: Option<PathBuf>) {
-    let bounds = Bounds::centered(None, size(px(1180.0), px(860.0)), cx);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(TitlebarOptions {
-            title: Some("Underleaf".into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(18.0), px(18.0))),
-        }),
-        // Solid: the app paints every surface itself, with no system blur or glass behind it.
-        window_background: WindowBackgroundAppearance::Opaque,
-        ..Default::default()
-    };
-    cx.open_window(options, |window, cx| {
-        let view = cx.new(|cx| Viewer::new(path, window, cx));
-        window.focus(&view.focus_handle(cx), cx);
-        view
-    })
-    .detach_and_log_err(cx);
-}
 
 pub struct Viewer {
     document: Option<Document>,
@@ -96,7 +87,6 @@ pub struct Viewer {
     /// The title being renamed in the header.
     title_edit: Option<Entity<InputState>>,
     agent: Entity<crate::agent::AgentPanel>,
-    pub(crate) home: Entity<crate::home::Home>,
     /// Blocks changed by an agent turn not yet accepted or undone, tinted on the page.
     turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
@@ -157,7 +147,6 @@ impl Viewer {
             title_edit: None,
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
             turn_blocks: Default::default(),
-            home: cx.new(|cx| crate::home::Home::new(window, cx)),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             coach: Default::default(),
@@ -185,11 +174,14 @@ impl Viewer {
             }
         })
         .detach();
-        cx.subscribe_in(&viewer.home, window, |this, _, event: &crate::home::HomeEvent, window, cx| {
-            let crate::home::HomeEvent::Open(path) = event;
-            this.open_path(path.clone(), window, cx);
-        })
-        .detach();
+        // Closing the window saves, and with no window left the Open browser comes back.
+        window.on_window_should_close(cx, |window, cx| {
+            if let Some(Some(viewer)) = window.root::<Viewer>() {
+                viewer.update(cx, |viewer, _| viewer.flush());
+            }
+            true
+        });
+        cx.on_release(|_, cx| crate::windows::editor_closed(cx)).detach();
         cx.subscribe(&viewer.agent, |this, agent, event: &crate::agent::PanelEvent, cx| this.agent_event(agent, event, cx)).detach();
         match path {
             Some(path) => viewer.load(path, window),
@@ -317,16 +309,6 @@ impl Viewer {
         self.opened_ms = started.elapsed().as_secs_f64() * 1e3;
     }
 
-    fn open_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Open".into()) });
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let _ = this.update_in(cx, |this, window, cx| this.open_path(path, window, cx));
-        })
-        .detach();
-    }
-
     /// Takes the layout thread's results as they come (the fast page of a keystroke, then the full layout).
     fn follow_layout(&mut self, cx: &mut Context<Self>) {
         let Some(mut wake) = self.document.as_mut().and_then(Document::take_wake) else { return };
@@ -348,28 +330,9 @@ impl Viewer {
         .detach();
     }
 
-    fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.load(path, window);
-        self.follow_layout(cx);
-        let file = self.document.as_ref().map(|d| d.path.clone());
-        self.agent.update(cx, |agent, cx| agent.set_file(file, cx));
-        cx.notify();
-    }
-
-    /// Saves and closes the document, back to the home screen.
-    fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.flush();
-        self.document = None;
-        self.error = None;
-        self.editor = Editor::default();
-        self.images = PageImages::default();
-        self.shown.clear();
-        self.turn_blocks.clear();
-        self.list.reset(0);
-        window.set_window_title("Underleaf");
-        self.agent.update(cx, |agent, cx| agent.set_file(None, cx));
-        self.home.update(cx, |home, cx| home.refresh(cx));
-        cx.notify();
+    /// The document this window shows.
+    pub fn path(&self) -> Option<&std::path::Path> {
+        self.document.as_ref().map(|d| d.path.as_path())
     }
 
     /// Saves 300 ms after the last edit, as the web editor did.
@@ -419,7 +382,7 @@ impl Viewer {
     }
 
     /// Saves now, on this thread (before quitting or opening another file).
-    fn flush(&mut self) {
+    pub fn flush(&mut self) {
         let Some(document) = self.document.as_mut() else { return };
         if document.dirty() {
             let job = document.save_job();
@@ -854,7 +817,7 @@ impl Viewer {
             .pl(px(if cfg!(target_os = "macos") { 84.0 } else { 14.0 }))
             .pr(px(14.0))
             // The bar takes the desk's color, so bar and desk read as one surface.
-            .bg(crate::theme::desk())
+            .bg(crate::theme::desk_fill())
             .child(div().absolute().left_0().right_0().top_0().bottom_0().flex().items_center().justify_center().child(center))
             .when_some(self.update_ready.clone(), |bar, version| {
                 bar.child(div().text_xs().text_color(crate::theme::ink_muted()).child(format!("Underleaf {version} is ready")))
@@ -995,7 +958,7 @@ impl Viewer {
             .flex_shrink_0()
             .border_l_1()
             .border_color(crate::theme::line())
-            .bg(crate::theme::surface())
+            .bg(crate::theme::desk_fill())
             .child(
                 div()
                     .id("sidebar")
@@ -1181,6 +1144,27 @@ fn switch_row(label: &'static str, on: bool, on_click: impl Fn(&gpui::ClickEvent
         .child(track)
 }
 
+/// A switch on its own (Settings rows, the agents list).
+pub(crate) fn switch(id: SharedString, on: bool, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .w(px(30.0))
+        .h(px(18.0))
+        .p(px(2.0))
+        .flex()
+        .rounded_full()
+        .bg(if on { crate::theme::brand() } else { crate::theme::line_strong() })
+        .when(on, |t| t.justify_end())
+        .on_click(on_click)
+        .child(div().size(px(14.0)).rounded_full().bg(gpui::rgb(0xffffff)).shadow_sm())
+}
+
+/// Rows on a faint inset, as a macOS settings pane groups them.
+pub(crate) fn group(content: impl IntoElement) -> gpui::Div {
+    div().px_3().rounded(px(8.0)).bg(crate::theme::surface_raised()).border_1().border_color(crate::theme::line()).child(content)
+}
+
 /// A number with a step down and a step up, as one control.
 fn stepper(id: &'static str, value: String, down: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static, up: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> gpui::Div {
     let step = |id: (&'static str, usize), icon: &'static str, f: Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)>| {
@@ -1293,7 +1277,7 @@ impl Render for Viewer {
             .relative()
             .flex_1()
             .h_full()
-            .bg(crate::theme::desk())
+            .bg(crate::theme::desk_fill())
             .on_scroll(cx.listener(Self::on_scroll))
             .child(match &self.error {
                 Some(error) => div().p_6().text_sm().child(error.clone()).into_any_element(),
@@ -1344,7 +1328,6 @@ impl Render for Viewer {
                     }
                 })
             }))
-            .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.toggle_find(window, cx)))
             .on_action(cx.listener(|this, _: &TakeTour, _, cx| this.take_tour(cx)))
             .on_action(cx.listener(|this, _: &FindByMeaning, window, cx| this.find_by_meaning(window, cx)))
@@ -1353,11 +1336,6 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export_pdf(window, cx)))
             .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
-            .on_action(cx.listener(|this, _: &GoHome, window, cx| this.go_home(window, cx)))
-            .on_action(cx.listener(|this, _: &NewDocument, window, cx| {
-                this.go_home(window, cx);
-                this.home.update(cx, |home, cx| home.new_document(cx));
-            }))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.palette.open {
                     this.close_palette(window, cx);
@@ -1393,13 +1371,19 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ToggleBold, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "bold"))))
             .on_action(cx.listener(|this, _: &ToggleItalic, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "italic"))))
             .on_action(cx.listener(|this, _: &ToggleUnderline, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "underline"))))
-            .on_action(cx.listener(|this, _: &Quit, _, cx| {
-                this.flush();
-                if this.update_ready.is_some() {
-                    crate::update::apply_on_quit();
-                }
-                cx.quit();
+            .on_action(cx.listener(|this, _: &Save, _, cx| {
+                this.save_timer = None;
+                this.save_now(cx);
             }))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, _| {
+                this.flush();
+                window.remove_window();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleStrikethrough, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "strikethrough"))))
+            .on_action(cx.listener(|this, _: &ToggleCode, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "code"))))
+            .on_action(cx.listener(|this, _: &ToggleSubscript, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "subscript"))))
+            .on_action(cx.listener(|this, _: &ToggleSuperscript, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "superscript"))))
+            .on_action(cx.listener(|this, _: &ToggleHighlight, _, cx| this.edit(cx, |e, d| e.toggle_mark(d, "highlight"))))
             .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(false, cx)))
             .on_action(cx.listener(|this, _: &Cut, _, cx| this.copy(true, cx)))
             .on_action(cx.listener(|this, _: &Paste, _, cx| this.paste(cx)))
@@ -1420,7 +1404,7 @@ impl Render for Viewer {
             .size_full()
             .flex()
             .flex_col()
-            .bg(crate::theme::window())
+            .bg(crate::theme::desk_fill())
             .text_color(crate::theme::ink())
             .child({
                 // Text input (typing and input methods) goes to the caret while the window has focus.
@@ -1433,7 +1417,6 @@ impl Render for Viewer {
                 .size_0()
             })
             .child(self.toolbar(cx))
-            .when(self.document.is_none() && self.error.is_none(), |window| window.child(div().flex_1().min_h_0().child(self.home.clone())))
             .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)).children(self.link_bar(cx)))
             .when(self.document.is_some() || self.error.is_some(), |root| root.child(
                 div()

@@ -57,10 +57,6 @@ pub fn surface() -> Rgba {
 pub fn surface_raised() -> Rgba {
     pick(0xfbfbfa, 0x252524)
 }
-/// The window behind everything where no system material shows through.
-pub fn window() -> Rgba {
-    pick(0xeeeeec, 0x1c1c1b)
-}
 /// Text on a selected pill.
 pub fn brand_ink() -> Rgba {
     pick(0x1f4fb8, 0x9dbcff)
@@ -88,4 +84,10 @@ pub fn load_fonts(cx: &mut gpui::App) {
 /// The desk the pages lie on, and the top bar above it (one color, so they read as one surface).
 pub fn desk() -> Rgba {
     pick(0xdededc, 0x2b2b2a)
+}
+
+/// The desk, the header and the side panel in the editor: clear over the window's material
+/// when the person chose Translucent (as main leaves `.bg-desk` clear), the desk color otherwise.
+pub fn desk_fill() -> Rgba {
+    if crate::prefs::translucent() { rgba(0) } else { desk() }
 }

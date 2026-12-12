@@ -36,25 +36,45 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         crate::bind_keys(cx);
         crate::menus::install(cx);
     });
+    if document.is_none() {
+        // The Open browser at its fixed size: the welcome, then each list.
+        let home = cx.open_window(size(px(880.0), px(540.0)), |window, cx| cx.new(|cx| crate::home::Home::new(window, cx)))?;
+        settle(&mut cx);
+        save(&mut cx, home.into(), &out, "welcome-hello")?;
+        for (step, name) in [(1, "welcome-name"), (2, "welcome-look"), (3, "welcome-material"), (4, "welcome-agents"), (5, "welcome-ready")] {
+            cx.update_window(home.into(), |root, window, cx| {
+                let view = root.downcast::<crate::home::Home>().expect("home");
+                view.update(cx, |home, cx| home.shots_step(step, window, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, home.into(), &out, name)?;
+        }
+        for (list, name) in [(0, "launcher-recents"), (1, "launcher-templates"), (2, "launcher-trash")] {
+            cx.update_window(home.into(), |root, _, cx| {
+                let view = root.downcast::<crate::home::Home>().expect("home");
+                view.update(cx, |home, cx| home.shots_list(list, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, home.into(), &out, name)?;
+        }
+        let settings = cx.open_window(size(px(560.0), px(440.0)), |window, cx| cx.new(|cx| crate::settings_window::SettingsWindow::new(Default::default(), window, cx)))?;
+        for (section, name) in [(crate::settings_window::Section::General, "settings-general"), (crate::settings_window::Section::Agents, "settings-agents"), (crate::settings_window::Section::Help, "settings-help"), (crate::settings_window::Section::About, "settings-about")] {
+            cx.update_window(settings.into(), |root, _, cx| {
+                let view = root.downcast::<crate::settings_window::SettingsWindow>().expect("settings");
+                view.update(cx, |s, cx| s.show(section, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, settings.into(), &out, name)?;
+        }
+        return Ok(());
+    }
     let window = cx.open_window(size(px(size_px.0), px(size_px.1)), |window, cx| {
         let view = cx.new(|cx| Viewer::new(document.clone(), window, cx));
         window.focus(&view.focus_handle(cx), cx);
         view
     })?;
     settle(&mut cx);
-    let name = if document.is_some() { "editor" } else { "home" };
-    save(&mut cx, window.into(), &out, name)?;
-    if document.is_none() {
-        for (step, name) in [(1, "welcome-name"), (2, "welcome-ready")] {
-            cx.update_window(window.into(), |root, window, cx| {
-                let view = root.downcast::<Viewer>().expect("viewer");
-                let home = view.read(cx).home.clone();
-                home.update(cx, |home, cx| home.shots_step(step, window, cx));
-            })?;
-            settle(&mut cx);
-            save(&mut cx, window.into(), &out, name)?;
-        }
-    }
+    save(&mut cx, window.into(), &out, "editor")?;
     if document.is_some() {
         // Caret in the first text block, so the dock shows its text tools.
         cx.update_window(window.into(), |root, window, cx| {

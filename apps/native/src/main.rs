@@ -5,6 +5,7 @@
 //! `underleaf-native path/to/document.underleaf`
 
 mod agent;
+mod agent_setup;
 mod approvals;
 mod block_options;
 mod caret;
@@ -17,9 +18,12 @@ mod icons;
 mod inserts;
 mod meaning;
 mod layout;
+mod material;
 mod menus;
 mod pages;
+mod prefs;
 mod settings;
+mod settings_window;
 mod stats;
 #[cfg(feature = "shots")]
 mod shots;
@@ -29,6 +33,7 @@ mod tour;
 mod turn;
 mod update;
 mod viewer;
+mod windows;
 
 use std::path::PathBuf;
 
@@ -78,13 +83,18 @@ fn main() {
         return;
     }
     let path = args.first().map(PathBuf::from);
-    gpui_platform::application().with_assets(icons::Assets).run(move |cx: &mut App| {
+    let app = gpui_platform::application().with_assets(icons::Assets).with_quit_mode(gpui::QuitMode::Explicit);
+    app.on_reopen(windows::reopen);
+    app.run(move |cx: &mut App| {
         gpui_component::init(cx);
         theme::load_fonts(cx);
         bind_keys(cx);
         menus::install(cx);
-        cx.on_action(|_: &viewer::Quit, cx| cx.quit());
-        viewer::open(cx, path.clone());
+        windows::install(cx);
+        match path.clone() {
+            Some(path) => windows::open_editor(cx, path),
+            None => windows::show_launcher(cx),
+        }
         cx.activate(true);
     });
 }
