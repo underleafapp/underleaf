@@ -16,6 +16,7 @@ use gpui::{
 };
 
 mod dock;
+mod history;
 mod link;
 mod panels;
 mod turns;
@@ -101,6 +102,7 @@ pub struct Viewer {
     find: panels::Find,
     link: link::LinkBar,
     dock_menu: Option<dock::DockMenu>,
+    history: history::History,
     /// The outline rail beside the page is shown.
     outline: bool,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
@@ -116,6 +118,7 @@ enum Tab {
     Insert,
     Block,
     Document,
+    History,
 }
 
 impl Viewer {
@@ -144,6 +147,7 @@ impl Viewer {
             find: panels::Find::new(window, cx),
             link: link::LinkBar::new(window, cx),
             dock_menu: None,
+            history: history::History::new(window, cx),
             outline: true,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
@@ -278,6 +282,9 @@ impl Viewer {
                 match result {
                     Ok(saved) => {
                         this.save_status = "Saved".into();
+                        if this.tab == Tab::History {
+                            this.load_history(cx);
+                        }
                         if document.saved(&job, saved) {
                             this.reloaded(cx);
                         }
@@ -803,6 +810,7 @@ impl Viewer {
         let insert_tab = self.insert_tab(cx);
         let block_tab = self.block_tab(cx);
         let settings = self.document_settings(cx);
+        let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
         let info = self.document.as_ref().map(|d| {
             vec![
                 format!("{} pages", d.pages.len()),
@@ -832,11 +840,15 @@ impl Viewer {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap_1()
                             .pb_2()
-                            .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document)].map(|(label, tab)| {
+                            .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document), ("History", Tab::History)].map(|(label, tab)| {
                                 toggle(label, self.tab == tab, cx.listener(move |this, _, _, cx| {
                                     this.tab = tab;
+                                    if tab == Tab::History {
+                                        this.load_history(cx);
+                                    }
                                     cx.notify();
                                 }))
                             })),
@@ -844,6 +856,7 @@ impl Viewer {
                     .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
                     .when(self.tab == Tab::Insert, |column| column.child(insert_tab))
                     .when(self.tab == Tab::Block, |column| column.child(block_tab))
+                    .children(history_tab)
                     .when(self.tab == Tab::Document, |column| {
                         column
                             .children(settings)
