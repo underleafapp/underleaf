@@ -238,6 +238,38 @@ const CITATION_STYLES: &[(&str, &str)] = &[
 pub const BULLETS: &[(&str, &str)] = &[("• Disc", "disc"), ("◦ Circle", "circle"), ("▪ Square", "square")];
 pub const NUMBERS: &[(&str, &str)] = &[("1, 2, 3", "decimal"), ("a, b, c", "lower-alpha"), ("A, B, C", "upper-alpha"), ("i, ii, iii", "lower-roman"), ("I, II, III", "upper-roman")];
 
+/// Each callout kind's fill and accent (`CALLOUT_VARIANTS`).
+pub fn callout_colors(variant: &str) -> (&'static str, &'static str) {
+    match variant {
+        "warning" => ("#fbf0e4", "#d97706"),
+        "tip" => ("#e4f3f7", "#0891b2"),
+        "note" => ("#eef0f2", "#64748b"),
+        "success" => ("#e5f5eb", "#16a34a"),
+        "error" => ("#fbe7e7", "#dc2626"),
+        _ => ("#e7eefd", "#2563eb"),
+    }
+}
+
+/// The callout's kind (`danger` is read as `error`).
+pub fn callout_variant(node: &Value) -> &'static str {
+    let v = node.get("variant").and_then(Value::as_str).unwrap_or("info");
+    let v = if v == "danger" { "error" } else { v };
+    CALLOUTS.iter().find(|(_, id)| *id == v).map_or("info", |(_, id)| id)
+}
+
+/// Fills offered beside the kind's own: the six kinds' fills.
+pub const CALLOUT_FILLS: &[&str] = &["#e7eefd", "#fbf0e4", "#e4f3f7", "#eef0f2", "#e5f5eb", "#fbe7e7"];
+
+/// Sets a callout's own fill, or removes it (`None`) so the kind's fill shows.
+pub fn set_callout_fill(node: &mut Value, fill: Option<&str>) {
+    if let Some(object) = node.as_object_mut() {
+        match fill {
+            Some(fill) => object.insert("backgroundColor".into(), json!(fill)),
+            None => object.remove("backgroundColor"),
+        };
+    }
+}
+
 /// The icon each callout kind shows (`CALLOUT_VARIANT_ICONS`): picking a kind sets it and clears a custom fill.
 pub fn callout_icon(variant: &str) -> &'static str {
     match variant {
@@ -629,6 +661,12 @@ mod tests {
         set_choice(&mut callout, "variant", "tip", None, Store::Text);
         assert_eq!(callout["icon"], "lightbulb");
         assert!(callout.get("backgroundColor").is_none());
+        set_callout_fill(&mut callout, Some("#fbe7e7"));
+        assert_eq!(callout["backgroundColor"], "#fbe7e7");
+        set_callout_fill(&mut callout, None);
+        assert!(callout.get("backgroundColor").is_none());
+        assert_eq!(callout_variant(&json!({ "variant": "danger" })), "error");
+        assert_eq!(callout_colors("tip").1, "#0891b2");
         let mut chart = json!({ "type": "barchart" });
         set_choice(&mut chart, "barRadius", "8", None, Store::Number);
         assert_eq!(chart["barRadius"], 8);

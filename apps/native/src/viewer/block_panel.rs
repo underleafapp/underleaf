@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{Context, Entity, Focusable, Window, div, prelude::*};
+use gpui::{Context, Entity, Focusable, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 use serde_json::Value;
 
@@ -18,6 +18,17 @@ pub struct OptionInputs {
     areas: HashMap<options::Data, Entity<gpui_component::input::TextareaState>>,
     /// The block the fields show.
     block: Option<String>,
+}
+
+/// A callout icon drawn in `color`, made once per pair.
+fn callout_icon_image(name: &'static str, color: &'static str) -> std::sync::Arc<gpui::Image> {
+    use std::sync::{Arc, Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<(&'static str, &'static str), Arc<gpui::Image>>>> = OnceLock::new();
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap();
+    cache
+        .entry((name, color))
+        .or_insert_with(|| Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, underleaf_typst::callout_icons::svg(name, color).into_bytes())))
+        .clone()
 }
 
 impl Viewer {
@@ -188,6 +199,49 @@ impl Viewer {
                 .id(("layout", i))
             }).collect::<Vec<_>>());
             rows.push(setting("Layout", layouts).into_any_element());
+        }
+        if kind == "callout" {
+            let variant = options::callout_variant(&node);
+            let (kind_fill, accent) = options::callout_colors(variant);
+            let icon = underleaf_typst::callout_icons::resolve(node.get("icon").and_then(Value::as_str));
+            let icons = div().flex().flex_wrap().gap_1().children(underleaf_typst::callout_icons::IDS.iter().enumerate().map(|(i, name)| {
+                let (name, id) = (*name, id.clone());
+                let color = if name == icon { accent } else { if crate::theme::dark() { "#c8c8c8" } else { "#555555" } };
+                div()
+                    .id(("callout-icon", i))
+                    .size(px(30.0))
+                    .rounded_md()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(name == icon, |d| d.bg(crate::theme::pressed()))
+                    .hover(|d| d.bg(crate::theme::hover()))
+                    .child(gpui::img(callout_icon_image(name, color)).size(px(16.0)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |e, d| e.change_block(d, &id, |c| { c["icon"] = Value::from(name); }));
+                    }))
+            }));
+            rows.push(setting("Icon", icons).into_any_element());
+            let fill = node.get("backgroundColor").and_then(Value::as_str).map(str::to_owned);
+            let shown = fill.clone().unwrap_or_else(|| kind_fill.to_owned());
+            let mut swatches = vec![];
+            for (i, color) in options::CALLOUT_FILLS.iter().enumerate() {
+                let (color, id) = (*color, id.clone());
+                let value = crate::settings::hex(color).unwrap_or(0xffffff);
+                swatches.push(div()
+                    .id(("callout-fill", i))
+                    .size(px(22.0))
+                    .rounded_full()
+                    .bg(gpui::rgb(value))
+                    .border_2()
+                    .border_color(if shown.eq_ignore_ascii_case(color) { crate::theme::ink() } else { crate::theme::line() })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let own = (color != kind_fill).then_some(color);
+                        this.edit(cx, |e, d| e.change_block(d, &id, |c| options::set_callout_fill(c, own)));
+                    }))
+                    .into_any_element());
+            }
+            rows.push(setting("Fill", div().flex().flex_wrap().gap(px(6.0)).children(swatches)).into_any_element());
         }
         if kind == "table" {
             let on = options::table_header(&node);
