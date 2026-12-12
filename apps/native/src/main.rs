@@ -105,11 +105,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-=", viewer::ZoomIn, None),
         KeyBinding::new("cmd-+", viewer::ZoomIn, None),
         KeyBinding::new("cmd--", viewer::ZoomOut, None),
-        KeyBinding::new("cmd-0", viewer::ZoomReset, None),
         KeyBinding::new("ctrl-=", viewer::ZoomIn, None),
         KeyBinding::new("ctrl-+", viewer::ZoomIn, None),
         KeyBinding::new("ctrl--", viewer::ZoomOut, None),
-        KeyBinding::new("ctrl-0", viewer::ZoomReset, None),
         KeyBinding::new("cmd-\\", viewer::ToggleSidebar, None),
         KeyBinding::new("ctrl-\\", viewer::ToggleSidebar, None),
         KeyBinding::new("cmd-q", viewer::Quit, None),
@@ -188,12 +186,26 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-shift-right", viewer::SelectLineEnd, Some("Viewer")),
         ]);
     }
+    // Main's menu shortcuts (apps/tauri menu.rs), with Cmd on macOS and Ctrl elsewhere.
+    let m = |keys: &str| -> &'static str { Box::leak(format!("{}-{keys}", if cfg!(target_os = "macos") { "cmd" } else { "ctrl" }).into_boxed_str()) };
     cx.bind_keys([
         KeyBinding::new("escape", viewer::Escape, Some("Viewer")),
-        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-k" } else { "ctrl-k" }, viewer::InsertLink, Some("Viewer")),
-        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-enter" } else { "ctrl-enter" }, viewer::PageBreak, Some("Viewer")),
-        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-n" } else { "ctrl-n" }, viewer::NewDocument, None),
-        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-h" } else { "ctrl-shift-h" }, viewer::GoHome, None),
-        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-p" } else { "ctrl-shift-p" }, viewer::CommandPalette, None),
+        KeyBinding::new(m("k"), viewer::CommandPalette, None),
+        KeyBinding::new(m("shift-p"), viewer::CommandPalette, None),
+        KeyBinding::new(m("enter"), viewer::PageBreak, Some("Viewer")),
+        KeyBinding::new(m("n"), viewer::NewDocument, None),
+        KeyBinding::new(m("shift-d"), viewer::GoHome, None),
+        KeyBinding::new(m("w"), viewer::CloseWindow, None),
+        KeyBinding::new(m("s"), viewer::Save, None),
+        KeyBinding::new(m("p"), viewer::Print, None),
+        KeyBinding::new(m("alt-y"), viewer::VersionHistory, None),
+        KeyBinding::new(m(","), viewer::OpenSettings, None),
+        KeyBinding::new(m("alt-f"), viewer::FindReplace, None),
+        KeyBinding::new(m("alt-p"), viewer::ToggleSidebar, None),
+        KeyBinding::new(m("0"), viewer::ZoomFit, None),
+        KeyBinding::new(m("r"), viewer::Reload, None),
+        KeyBinding::new(m("shift-x"), viewer::ToggleStrikethrough, Some("Viewer")),
+        KeyBinding::new(m("e"), viewer::ToggleCode, Some("Viewer")),
+        KeyBinding::new(m("shift-h"), viewer::ToggleHighlight, Some("Viewer")),
     ]);
 }

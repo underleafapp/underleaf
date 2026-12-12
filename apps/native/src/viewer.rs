@@ -281,6 +281,13 @@ impl Viewer {
     }
 
     #[cfg(feature = "shots")]
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_find(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let query = query.to_string();
+        self.find.input.update(cx, |input, cx| input.set_value(query, window, cx));
+        self.search(true, cx);
+    }
+
     pub(crate) fn shots_tab(&mut self, name: &str, cx: &mut Context<Self>) {
         self.tab = match name {
             "insert" => Tab::Insert,
@@ -464,6 +471,59 @@ impl Viewer {
             let count = self.document.as_ref().map_or(0, |d| d.pages.len());
             self.list.reset(count);
         }
+    }
+
+    /// Main's zoom control at the desk's bottom right: zoom out, the scale (click to fit the
+    /// window again), zoom in.
+    fn zoom_control(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let percent = format!("{}%", (self.zoom() * 100.0).round());
+        let step = self.zoom_step;
+        let end = |id: &'static str, name: &'static str, label: &'static str, enabled: bool| {
+            div()
+                .id(id)
+                .size(px(28.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .tooltip(crate::icons::tip(label))
+                .when(!enabled, |b| b.opacity(0.4))
+                .when(enabled, |b| b.hover(|s| s.bg(crate::theme::hover())))
+                .child(crate::icons::icon(name, crate::theme::ink_soft()).size(px(14.0)))
+        };
+        div()
+            .absolute()
+            .right(px(16.0))
+            .bottom(px(16.0))
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            .p(px(2.0))
+            .rounded_full()
+            .bg(crate::theme::surface_raised())
+            .border_1()
+            .border_color(crate::theme::line())
+            .shadow_md()
+            .occlude()
+            .child(end("zoom-out", "minus", if cfg!(target_os = "macos") { "Zoom out (⌘-)" } else { "Zoom out (Ctrl+-)" }, step > 0).on_click(cx.listener(move |this, _, _, cx| this.set_zoom_step(step.saturating_sub(1), cx))))
+            .child(
+                div()
+                    .id("zoom-fit")
+                    .h(px(28.0))
+                    .min_w(px(48.0))
+                    .px_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .text_xs()
+                    .text_color(crate::theme::ink_muted())
+                    .hover(|s| s.bg(crate::theme::hover()).text_color(crate::theme::ink()))
+                    .tooltip(crate::icons::tip(if step == 5 { "Fitted to the window" } else if cfg!(target_os = "macos") { "Fit to window (⌘0)" } else { "Fit to window (Ctrl+0)" }))
+                    .on_click(cx.listener(|this, _, _, cx| this.set_zoom_step(5, cx)))
+                    .child(percent),
+            )
+            .child(end("zoom-in", "plus", if cfg!(target_os = "macos") { "Zoom in (⌘+)" } else { "Zoom in (Ctrl+=)" }, step + 1 < ZOOM_STEPS.len()).on_click(cx.listener(move |this, _, _, cx| this.set_zoom_step(step + 1, cx))))
     }
 
     fn set_zoom_step(&mut self, step: usize, cx: &mut Context<Self>) {
@@ -1300,6 +1360,8 @@ impl Render for Viewer {
                 .into_any_element(),
             })
             .children(dock)
+            .children(self.document.is_some().then(|| self.zoom_control(cx)))
+            .children(self.find_bar(cx))
             .children(floating_outline)
             .children(coach);
         div()
@@ -1308,6 +1370,16 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.set_zoom_step(this.zoom_step + 1, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx)))
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.set_zoom_step(5, cx)))
+            .on_action(cx.listener(|this, _: &ZoomFit, _, cx| this.set_zoom_step(5, cx)))
+            .on_action(cx.listener(|this, _: &FindReplace, window, cx| this.find_replace(window, cx)))
+            .on_action(cx.listener(|this, _: &Reload, window, cx| {
+                // View > Reload: the file as it is on disk, after saving what's here.
+                if let Some(path) = this.path().map(std::path::Path::to_path_buf) {
+                    this.load(path, window);
+                    this.follow_layout(cx);
+                    cx.notify();
+                }
+            }))
             .on_action(cx.listener(|this, _: &Backspace, _, cx| this.edit(cx, |e, d| e.backspace(d))))
             .on_action(cx.listener(|this, _: &Delete, _, cx| this.edit(cx, |e, d| e.delete(d))))
             .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, false))))
@@ -1429,7 +1501,7 @@ impl Render for Viewer {
                 .size_0()
             })
             .child(self.toolbar(cx))
-            .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)).children(self.link_bar(cx)))
+            .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.link_bar(cx)))
             .when(self.document.is_some() || self.error.is_some(), |root| root.child(
                 div()
                     .flex_1()

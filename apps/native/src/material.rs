@@ -29,7 +29,7 @@ mod macos {
     use objc2::msg_send;
     use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use raw_window_handle::RawWindowHandle;
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -71,7 +71,7 @@ mod macos {
     const FILL: usize = 2 | 16;
 
     pub fn sidebar_material(window: &Window, on: bool) {
-        let Ok(handle) = window.window_handle() else { return };
+        let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) else { return };
         let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
         let Some(effect) = AnyClass::get(c"NSVisualEffectView") else { return };
         // SAFETY: AppKit calls on the main thread, on the live view GPUI draws into and its window.

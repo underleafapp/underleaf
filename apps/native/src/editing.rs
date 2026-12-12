@@ -537,8 +537,9 @@ pub fn image(bytes: &[u8], extension: &str) -> Value {
 }
 
 /// Every place `query` occurs in these elements' text, ignoring case: (element id, UTF-16 range).
-pub fn find_all(document: &Value, ids: &[&str], query: &str) -> Vec<(String, Range<usize>)> {
-    let needle: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
+pub fn find_all(document: &Value, ids: &[&str], query: &str, case: bool) -> Vec<(String, Range<usize>)> {
+    let fold = |c: char| if case { c } else { c.to_lowercase().next().unwrap_or(c) };
+    let needle: Vec<char> = query.chars().map(fold).collect();
     if needle.is_empty() {
         return Vec::new();
     }
@@ -550,7 +551,7 @@ pub fn find_all(document: &Value, ids: &[&str], query: &str) -> Vec<(String, Ran
             let mut units = 0;
             text.chars().map(|c| { let at = units; units += c.len_utf16(); (at, c) }).collect()
         };
-        let lower: Vec<char> = chars.iter().map(|(_, c)| c.to_lowercase().next().unwrap_or(*c)).collect();
+        let lower: Vec<char> = chars.iter().map(|(_, c)| fold(*c)).collect();
         let mut i = 0;
         while i + needle.len() <= lower.len() {
             if lower[i..i + needle.len()] == needle[..] {
@@ -864,8 +865,9 @@ mod tests {
     #[test]
     fn finds_text_and_headings() {
         let d = doc();
-        assert_eq!(find_all(&d, &["a", "c"], "WORLD"), vec![("a".to_string(), 6..11)]);
-        assert_eq!(find_all(&d, &["c"], "z"), vec![("c".to_string(), 3..4)], "offsets count UTF-16 units");
+        assert_eq!(find_all(&d, &["a", "c"], "WORLD", false), vec![("a".to_string(), 6..11)]);
+        assert!(find_all(&d, &["a", "c"], "WORLD", true).is_empty(), "case counts when asked");
+        assert_eq!(find_all(&d, &["c"], "z", false), vec![("c".to_string(), 3..4)], "offsets count UTF-16 units");
         let d = json!({"content": [{"id": "h", "type": "h2", "children": [{"text": "Intro"}]}, {"id": "p", "type": "p", "children": [{"text": "x"}]}]});
         assert_eq!(headings(&d), vec![("h".to_string(), 2, "Intro".to_string())]);
     }

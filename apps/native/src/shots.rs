@@ -178,6 +178,14 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "find-meaning")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::FindReplace), cx))?;
+        settle(&mut cx);
+        cx.update_window(window.into(), |root, window, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_find("attention", window, cx));
+        })?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "find-replace")?;
     }
     Ok(())
 }

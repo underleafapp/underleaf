@@ -1,6 +1,7 @@
 //! The panels around the page: the outline rail, the find bar and PDF export.
 
 use gpui::{Context, ListOffset, Window, div, prelude::*, px};
+use gpui_component::Sizable;
 use gpui_component::input::{Input, InputEvent, InputState};
 
 use super::{PX_PER_PT, Viewer};
@@ -20,11 +21,17 @@ pub struct Find {
     pub meaning: bool,
     pub asking: bool,
     pub note: Option<String>,
+    /// Match case, and the replace row (main's find bar).
+    pub case: bool,
+    pub replacing: bool,
+    pub replacement: gpui::Entity<InputState>,
+    /// What the last by-meaning question found: each passage's block and text.
+    pub passages: Vec<(String, String)>,
 }
 
 impl Find {
     pub fn new(window: &mut Window, cx: &mut Context<Viewer>) -> Find {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in document"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| match event {
             InputEvent::Change if !this.find.meaning => this.search(true, cx),
             InputEvent::PressEnter { .. } if this.find.meaning && !this.find.asking => this.search_meaning(cx),
@@ -32,7 +39,14 @@ impl Find {
             _ => {}
         })
         .detach();
-        Find { open: false, input, matches: Vec::new(), current: 0, rects: Vec::new(), meaning: false, asking: false, note: None }
+        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+        cx.subscribe_in(&replacement, window, |this, _, event: &InputEvent, _, cx| {
+            if let InputEvent::PressEnter { secondary, .. } = event {
+                if *secondary { this.replace_all(cx) } else { this.replace_current(cx) }
+            }
+        })
+        .detach();
+        Find { open: false, input, matches: Vec::new(), current: 0, rects: Vec::new(), meaning: false, asking: false, note: None, case: false, replacing: false, replacement, passages: Vec::new() }
     }
 }
 
@@ -49,7 +63,7 @@ impl Viewer {
                 *range = 0..editing::block_text(&document.value, id).map_or(0, |t| editing::utf16_len(&t));
             }
         } else {
-            self.find.matches = if self.find.open { editing::find_all(&document.value, &ids, &query) } else { Vec::new() };
+            self.find.matches = if self.find.open { editing::find_all(&document.value, &ids, &query, self.find.case) } else { Vec::new() };
         }
         self.find.current = self.find.current.min(self.find.matches.len().saturating_sub(1));
         self.find.rects = self
@@ -77,6 +91,7 @@ impl Viewer {
         let task = self.agent.update(cx, |agent, cx| agent.ask(prompt, cx));
         self.find.asking = true;
         self.find.note = None;
+        self.find.passages.clear();
         self.find.matches.clear();
         self.find.rects.clear();
         cx.notify();
@@ -86,7 +101,9 @@ impl Viewer {
                 this.find.asking = false;
                 match answer {
                     Ok(answer) => {
-                        this.find.matches = crate::meaning::parse(&answer, &passages).into_iter().map(|p| (p.block, 0..0)).collect();
+                        let found = crate::meaning::parse(&answer, &passages);
+                        this.find.passages = found.iter().map(|p| (p.block.clone(), p.text.clone())).collect();
+                        this.find.matches = found.into_iter().map(|p| (p.block, 0..0)).collect();
                         this.find.current = 0;
                         this.search(true, cx);
                     }
@@ -111,13 +128,62 @@ impl Viewer {
     fn toggle_meaning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.find.meaning = !self.find.meaning;
         self.find.note = None;
+        self.find.passages.clear();
         self.find.matches.clear();
-        let placeholder = if self.find.meaning { "Describe what you are looking for" } else { "Find in document" };
+        let placeholder = if self.find.meaning { "Describe what to find" } else { "Find" };
         self.find.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, window, cx);
             input.focus(window, cx);
         });
         self.search(false, cx);
+    }
+
+    /// Replaces the current match and moves on to the next.
+    fn replace_current(&mut self, cx: &mut Context<Self>) {
+        if self.find.meaning {
+            return;
+        }
+        let Some((id, range)) = self.find.matches.get(self.find.current).cloned() else { return };
+        let text = self.find.replacement.read(cx).value().to_string();
+        self.editor.select_range(&id, range);
+        let at = self.editor.caret_pos().map_or(0, |p| p.offset);
+        self.edit(cx, |editor, document| {
+            editor.replace(document, at..at, &text, false);
+        });
+        self.search(true, cx);
+    }
+
+    /// Replaces every match as one undo step.
+    fn replace_all(&mut self, cx: &mut Context<Self>) {
+        if self.find.meaning || self.find.matches.is_empty() {
+            return;
+        }
+        let text = self.find.replacement.read(cx).value().to_string();
+        let matches = self.find.matches.clone();
+        self.edit(cx, |editor, document| {
+            editor.change_content(document, |content| {
+                let mut value = serde_json::json!({ "content": std::mem::take(content) });
+                // Last first, so earlier offsets in the same block stay right.
+                for (id, range) in matches.iter().rev() {
+                    editing::replace(&mut value, id, range.clone(), &text);
+                }
+                *content = value["content"].as_array_mut().map(std::mem::take).unwrap_or_default();
+            });
+        });
+        self.search(false, cx);
+    }
+
+    /// Edit > Find and Replace…: the find bar with its replace row open.
+    pub(super) fn find_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.find.open {
+            self.toggle_find(window, cx);
+        }
+        if self.find.meaning {
+            self.toggle_meaning(window, cx);
+        }
+        self.find.replacing = true;
+        self.find.replacement.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
     }
 
     pub(super) fn find_step(&mut self, forward: bool, cx: &mut Context<Self>) {
@@ -158,33 +224,154 @@ impl Viewer {
         self.list.scroll_to(ListOffset { item_ix: rect.page, offset_in_item: px((rect.top * scale - 120.0).max(0.0)) });
     }
 
+    /// Main's find bar (`find-bar.tsx`): a small card at the top right of the desk with the
+    /// query, the count, find by meaning, match case, previous, next and close, and a replace
+    /// row under it.
     pub(super) fn find_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         if !self.find.open {
             return None;
         }
         let count = self.find.matches.len();
-        let status = match (&self.find.note, self.find.asking) {
-            (Some(note), _) => note.clone(),
-            (None, true) => "Looking…".to_string(),
-            (None, false) if count == 0 && self.find.meaning => "Press Return to ask".to_string(),
-            (None, false) if count == 0 => "No results".to_string(),
-            (None, false) => format!("{} of {count}", self.find.current + 1),
+        let meaning = self.find.meaning;
+        let status = if meaning {
+            String::new()
+        } else if count == 0 {
+            if self.find.input.read(cx).value().is_empty() { String::new() } else { "No results".into() }
+        } else {
+            format!("{} of {count}", self.find.current + 1)
         };
-        Some(
+        let small = |id: &'static str, name: &'static str, label: &'static str, active: bool| {
+            div()
+                .id(id)
+                .size(px(26.0))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(6.0))
+                .when(active, |b| b.bg(crate::theme::pressed()))
+                .when(!active, |b| b.hover(|s| s.bg(crate::theme::hover())))
+                .tooltip(crate::icons::tip(label))
+                .child(crate::icons::icon(name, if active { crate::theme::ink() } else { crate::theme::ink_soft() }).size(px(14.0)))
+        };
+        let replacing = self.find.replacing && !meaning;
+        let top = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(!meaning, |row| {
+                row.child(
+                    small("find-replace", if replacing { "caret-down" } else { "caret-right" }, if replacing { "Hide replace" } else { "Show replace" }, false)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.find.replacing = !this.find.replacing;
+                            if this.find.replacing {
+                                this.find.replacement.update(cx, |input, cx| input.focus(window, cx));
+                            }
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(div().flex_1().min_w_0().child(Input::new(&self.find.input).small()))
+            .when(!meaning, |row| row.child(div().w(px(64.0)).flex_shrink_0().text_center().text_xs().text_color(crate::theme::ink_muted()).child(status)))
+            .child(small("find-meaning", "sparkle", "Find by meaning", meaning).on_click(cx.listener(|this, _, window, cx| this.toggle_meaning(window, cx))))
+            .when(!meaning, |row| {
+                row.child(
+                    div()
+                        .id("find-case")
+                        .size(px(26.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.0))
+                        .text_xs()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .when(self.find.case, |b| b.bg(crate::theme::pressed()))
+                        .when(!self.find.case, |b| b.text_color(crate::theme::ink_soft()).hover(|s| s.bg(crate::theme::hover())))
+                        .tooltip(crate::icons::tip("Match case"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.find.case = !this.find.case;
+                            this.search(true, cx);
+                        }))
+                        .child("Aa"),
+                )
+                .child(small("find-previous", "arrow-up", "Previous match (Shift+Enter)", false).on_click(cx.listener(|this, _, _, cx| this.find_step(false, cx))))
+                .child(small("find-next", "arrow-down", "Next match (Enter)", false).on_click(cx.listener(|this, _, _, cx| this.find_step(true, cx))))
+            })
+            .child(small("find-done", "x", "Close (Escape)", false).on_click(cx.listener(|this, _, window, cx| this.toggle_find(window, cx))));
+        let note = |text: String| div().px_2().pb_1().text_xs().text_color(crate::theme::ink_muted()).child(text);
+        let results = meaning.then(|| match (&self.find.note, self.find.asking) {
+            (Some(error), _) => div().px_2().pb_1().text_xs().text_color(gpui::rgb(0xb42318)).child(error.clone()).into_any_element(),
+            (None, true) => note("Reading the document…".into()).into_any_element(),
+            (None, false) if self.find.passages.is_empty() && count == 0 => note("Press Enter to ask your assistant to find passages about this.".into()).into_any_element(),
+            (None, false) if self.find.passages.is_empty() => note("Nothing found.".into()).into_any_element(),
+            (None, false) => div()
+                .id("passages")
+                .max_h(px(256.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .children(self.find.passages.iter().enumerate().map(|(i, (_, text))| {
+                    div()
+                        .id(("passage", i))
+                        .px_2()
+                        .py(px(6.0))
+                        .rounded(px(6.0))
+                        .text_size(px(13.0))
+                        .line_clamp(2)
+                        .hover(|s| s.bg(crate::theme::hover()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.find.current = i;
+                            this.show_match(cx);
+                        }))
+                        .child(text.clone())
+                }))
+                .into_any_element(),
+        });
+        let replace_row = replacing.then(|| {
+            let enabled = count > 0;
+            let action = |id: &'static str, label: &'static str| {
+                div()
+                    .id(id)
+                    .h(px(24.0))
+                    .px(px(10.0))
+                    .flex()
+                    .items_center()
+                    .flex_shrink_0()
+                    .rounded_full()
+                    .text_xs()
+                    .when(!enabled, |b| b.opacity(0.4))
+                    .when(enabled, |b| b.hover(|s| s.bg(crate::theme::hover())))
+                    .child(label)
+            };
             div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_3()
-                .py_2()
-                .bg(crate::theme::desk_fill())
-                .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
-                .child(super::icon_button("find-previous", "caret-up", "Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
-                .child(super::icon_button("find-next", "caret-down", "Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
-                .child(div().text_xs().text_color(crate::theme::ink_muted()).child(status))
-                .child(div().flex_1())
-                .child(super::toggle("By meaning", self.find.meaning, cx.listener(|this, _, window, cx| this.toggle_meaning(window, cx))).id("find-meaning").gap_1().child(crate::icons::icon("sparkle", if self.find.meaning { crate::theme::brand_ink() } else { crate::theme::ink_soft() }).size(px(14.0))).flex_row_reverse())
-                .child(super::icon_button("find-done", "x", "Close", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),
+                .gap_1()
+                .pl(px(30.0))
+                .child(div().flex_1().min_w_0().child(Input::new(&self.find.replacement).small()))
+                .child(action("replace-one", "Replace").when(enabled, |b| b.on_click(cx.listener(|this, _, _, cx| this.replace_current(cx)))))
+                .child(action("replace-all", "All").when(enabled, |b| b.on_click(cx.listener(|this, _, _, cx| this.replace_all(cx)))))
+        });
+        Some(
+            div()
+                .absolute()
+                .top(px(12.0))
+                .right(px(16.0))
+                .w(px(360.0))
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .p(px(6.0))
+                .rounded(px(10.0))
+                .bg(crate::theme::surface_raised())
+                .border_1()
+                .border_color(crate::theme::line())
+                .shadow_lg()
+                .occlude()
+                .child(top)
+                .children(results)
+                .children(replace_row),
         )
     }
 
