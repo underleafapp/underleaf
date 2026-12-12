@@ -7,7 +7,7 @@ use gpui::{Context, Entity, Focusable, Window, div, prelude::*, px, rgb, rgba};
 use gpui_component::input::{Input, InputEvent, InputState};
 use serde_json::{Value, json};
 
-use super::{Viewer, pills, publish, setting, toggle};
+use super::{Viewer, choice_grid, cols_for, pills, publish, setting, toggle};
 use crate::settings as s;
 
 /// The free-text settings: running header text, footer text and watermark.
@@ -129,7 +129,7 @@ impl Viewer {
         // A row of pills for one look token.
         let token_pills = |cx: &mut Context<Self>, name: &'static str, choices: &'static [(&'static str, &'static str)]| {
             let current = s::token(p, name);
-            pills(choices.iter().enumerate().map(|(i, (label, value))| {
+            choice_grid(cols_for(choices.iter().map(|c| c.0)), choices.iter().enumerate().map(|(i, (label, value))| {
                 let value = *value;
                 toggle(label, current == value, publish(cx, move |p| s::set_token(p, name, value))).id((name, i))
             }).collect::<Vec<_>>())
@@ -137,7 +137,7 @@ impl Viewer {
         // A row of pills for one plain publishing key.
         let key_pills = |cx: &mut Context<Self>, key: &'static str, default: &str, choices: &'static [(&'static str, &'static str)]| {
             let current = s::text(p, key, default);
-            pills(choices.iter().enumerate().map(|(i, (label, value))| {
+            choice_grid(cols_for(choices.iter().map(|c| c.0)), choices.iter().enumerate().map(|(i, (label, value))| {
                 let value = *value;
                 toggle(label, current == value, publish(cx, move |p| s::set(p, key, json!(value)))).id((key, i))
             }).collect::<Vec<_>>())
@@ -148,7 +148,7 @@ impl Viewer {
         };
 
         let face = s::typeface(p);
-        let faces = pills(s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))).collect::<Vec<_>>());
+        let faces = choice_grid(cols_for(s::TYPEFACES.iter().map(|c| c.0)), s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))).collect::<Vec<_>>());
         let size = s::font_size(p);
         let size_row = div()
             .flex()
@@ -158,7 +158,7 @@ impl Viewer {
             .child(div().w(px(44.0)).text_xs().text_center().child(format!("{size} pt")))
             .child(toggle("+", false, publish(cx, move |p| s::set(p, "fontSize", s::number(s::step_font_size(size, true))))).id("size-up"));
         let spacing = s::nearest_line_spacing(s::line_spacing(p));
-        let spacings = pills(s::LINE_SPACINGS.iter().enumerate().map(|(i, (label, value))| {
+        let spacings = choice_grid(cols_for(s::LINE_SPACINGS.iter().map(|c| c.0)), s::LINE_SPACINGS.iter().enumerate().map(|(i, (label, value))| {
             let value = *value;
             toggle(label, (spacing - value).abs() < 0.01, publish(cx, move |p| s::set(p, "lineSpacing", json!(value)))).id(("spacing", i))
         }).collect::<Vec<_>>());
@@ -177,7 +177,7 @@ impl Viewer {
                 .on_click(publish(cx, move |p| s::set_token(p, "accent", &value)))
         }));
         let surface = s::token(p, "surface");
-        let surfaces = pills(s::SURFACES.iter().enumerate().map(|(i, (label, value, color))| {
+        let surfaces = choice_grid(3, s::SURFACES.iter().enumerate().map(|(i, (label, value, color))| {
             let (value, color) = (*value, *color);
             toggle(label, surface == value, publish(cx, move |p| s::set_token(p, "surface", value)))
                 .id(("surface", i))
@@ -186,12 +186,12 @@ impl Viewer {
         }).collect::<Vec<_>>());
 
         let numbering = s::text(p, "headingNumbering", "off");
-        let numberings = pills(s::NUMBERINGS.iter().enumerate().map(|(i, (label, value))| {
+        let numberings = choice_grid(cols_for(s::NUMBERINGS.iter().map(|c| c.0)), s::NUMBERINGS.iter().enumerate().map(|(i, (label, value))| {
             let value = *value;
             toggle(label, numbering == value, publish(cx, move |p| s::set_or_remove(p, "headingNumbering", (value != "off").then(|| json!(value))))).id(("numbering", i))
         }).collect::<Vec<_>>());
         let columns = s::columns(p);
-        let column_pills = pills(s::COLUMNS.iter().enumerate().map(|(i, (label, value))| {
+        let column_pills = choice_grid(cols_for(s::COLUMNS.iter().map(|c| c.0)), s::COLUMNS.iter().enumerate().map(|(i, (label, value))| {
             let value = *value;
             toggle(label, columns == value, publish(cx, move |p| s::set(p, "columns", json!(value)))).id(("columns", i))
         }).collect::<Vec<_>>());

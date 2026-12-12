@@ -701,7 +701,7 @@ impl Viewer {
                         toggle("New page", false, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.page_break(d)))),
                     ]
                 });
-                setting(group, pills(tiles).children(extra.into_iter().flatten()))
+                setting(group, choice_grid(2, tiles).children(extra.into_iter().flatten()))
             }))
     }
 
@@ -875,19 +875,11 @@ impl Viewer {
                 .flex_col()
                 .gap_2()
                 .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Text"))
-                .when(style.is_some(), |tools| tools.child(div().flex().flex_wrap().gap_1().children(styles)))
-                .child(div().flex().flex_wrap().gap_1().children(marks))
+                .when(style.is_some(), |tools| tools.child(setting("Style", choice_grid(3, styles))))
+                .child(setting("Marks", choice_grid(3, marks)))
                 .when(style.is_some(), |tools| {
-                    tools.child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_1()
-                            .children(lists)
-                            .when_some(checked, |row, checked| {
-                                row.child(toggle("Done", checked, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.toggle_checked(d)))))
-                            }),
-                    )
+                    let done = checked.map(|checked| toggle("Done", checked, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.toggle_checked(d)))));
+                    tools.child(setting("List", choice_grid(3, lists).children(done)))
                 }),
         )
     }
@@ -936,9 +928,10 @@ impl Viewer {
                     .child(
                         div()
                             .flex()
-                            .flex_wrap()
-                            .gap_1()
-                            .pb_2()
+                            .p(px(2.0))
+                            .mb_2()
+                            .rounded_full()
+                            .bg(crate::theme::hover())
                             .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document), ("History", Tab::History)].map(|(label, tab)| {
                                 toggle(label, self.tab == tab, cx.listener(move |this, _, _, cx| {
                                     this.tab = tab;
@@ -947,6 +940,9 @@ impl Viewer {
                                     }
                                     cx.notify();
                                 }))
+                                .flex_grow(1.0)
+                                .px_2()
+                                .when(self.tab == tab, |t| t.bg(crate::theme::surface_raised()).text_color(crate::theme::ink()).shadow_sm())
                             })),
                     )
                     .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
@@ -973,8 +969,13 @@ fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent
         .px_3()
         .flex()
         .items_center()
+        .justify_center()
         .rounded_full()
         .text_xs()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
         .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
         .when(!active, |pill| pill.hover(|style| style.bg(crate::theme::hover())))
         .active(|style| style.bg(crate::theme::pressed()))
@@ -996,6 +997,20 @@ fn setting(label: &'static str, control: impl IntoElement) -> impl IntoElement {
 
 fn pills(items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
     div().flex().flex_wrap().gap_1().children(items)
+}
+
+/// Choices in even columns, so rows line up instead of wrapping raggedly.
+fn choice_grid(columns: u16, items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
+    div().grid().grid_cols(columns).gap_1().children(items)
+}
+
+/// How many columns of choices fit the sidebar, by the longest label.
+fn cols_for<'a>(labels: impl Iterator<Item = &'a str>) -> u16 {
+    match labels.map(|l| l.chars().count()).max().unwrap_or(0) {
+        0..=9 => 3,
+        10..=20 => 2,
+        _ => 1,
+    }
 }
 
 fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {

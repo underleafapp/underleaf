@@ -7,7 +7,7 @@ use gpui::{Context, Entity, Focusable, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 use serde_json::Value;
 
-use super::{Viewer, pills, setting, toggle};
+use super::{Viewer, choice_grid, cols_for, pills, setting, toggle};
 use crate::block_options::{self as options, Control};
 use crate::editing;
 
@@ -114,7 +114,7 @@ impl Viewer {
             let row = match field.control {
                 Control::Choice { key, choices, default, unset, store } => {
                     let value = options::current(&node, key, default);
-                    let pills_row = pills(choices.iter().enumerate().map(|(i, (label, choice))| {
+                    let pills_row = choice_grid(cols_for(choices.iter().map(|c| c.0)), choices.iter().enumerate().map(|(i, (label, choice))| {
                         let (choice, id) = (*choice, id.clone());
                         toggle(label, value == choice, cx.listener(move |this, _, _, cx| {
                             this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_choice(node, key, choice, unset, store)));
@@ -166,7 +166,7 @@ impl Viewer {
             // A list's marker is the whole list's, as in the web panel.
             let numbered = options::NUMBERS.iter().any(|(_, v)| *v == marker);
             let markers = if numbered { options::NUMBERS } else { options::BULLETS };
-            let marker_row = pills(markers.iter().enumerate().map(|(i, (label, value))| {
+            let marker_row = choice_grid(cols_for(markers.iter().map(|c| c.0)), markers.iter().enumerate().map(|(i, (label, value))| {
                 let (value, id) = (*value, id.clone());
                 toggle(label, marker == value, cx.listener(move |this, _, _, cx| {
                     this.edit(cx, |e, d| {
@@ -191,7 +191,7 @@ impl Viewer {
         }
         if kind == "column_group" {
             let current = options::column_layout(&node);
-            let layouts = pills(options::COLUMN_LAYOUTS.iter().enumerate().map(|(i, (label, _))| {
+            let layouts = choice_grid(cols_for(options::COLUMN_LAYOUTS.iter().map(|c| c.0)), options::COLUMN_LAYOUTS.iter().enumerate().map(|(i, (label, _))| {
                 let id = id.clone();
                 toggle(label, current == Some(i), cx.listener(move |this, _, _, cx| {
                     this.edit(cx, |e, d| e.change_block(d, &id, |group| options::set_column_layout(group, i, editing::new_id)));

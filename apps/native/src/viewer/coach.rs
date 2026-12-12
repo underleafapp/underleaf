@@ -164,7 +164,8 @@ impl Viewer {
                 .id("tour-coach")
                 .absolute()
                 .left_4()
-                .bottom_4()
+                // Above the dock, which sits at the bottom of the desk.
+                .bottom(px(84.0))
                 .w(px(320.0))
                 .p_3()
                 .flex()

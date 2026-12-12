@@ -237,7 +237,7 @@ impl Home {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(div().w(px(280.0)).child(Input::new(&self.name)))
+                .child(div().w_full().child(Input::new(&self.name)))
                 .child(
                     div()
                         .flex()
