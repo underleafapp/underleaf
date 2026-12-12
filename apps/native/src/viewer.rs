@@ -16,6 +16,7 @@ use gpui::{
 };
 
 mod block_panel;
+mod coach;
 mod dock;
 mod document_tab;
 mod history;
@@ -35,7 +36,7 @@ actions!(
         ZoomIn, ZoomOut, ZoomReset, ToggleSidebar, Quit, Backspace, Delete, Left, Right, Up, Down, SelectLeft, SelectRight,
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
-        SelectWordLeft, SelectWordRight, Find, FindByMeaning, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
+        SelectWordLeft, SelectWordRight, Find, FindByMeaning, TakeTour, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
         NewDocument, GoHome, Escape, CommandPalette
     ]
 );
@@ -111,6 +112,7 @@ pub struct Viewer {
     turn_blocks: rustc_hash::FxHashSet<String>,
     tab: Tab,
     find: panels::Find,
+    coach: coach::Coach,
     link: link::LinkBar,
     palette: palette::Palette,
     dock_menu: Option<dock::DockMenu>,
@@ -167,6 +169,7 @@ impl Viewer {
             home: cx.new(|cx| crate::home::Home::new(window, cx)),
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
+            coach: Default::default(),
             link: link::LinkBar::new(window, cx),
             palette: palette::Palette::new(window, cx),
             dock_menu: None,
@@ -1025,6 +1028,8 @@ impl Render for Viewer {
         let this: Entity<Self> = cx.entity();
         let dock = self.dock(cx);
         let floating_outline = self.floating_outline(cx);
+        self.tour_check(cx);
+        let coach = self.coach_card(window, cx);
         let desk = div()
             .relative()
             .flex_1()
@@ -1040,7 +1045,8 @@ impl Render for Viewer {
                 .into_any_element(),
             })
             .children(dock)
-            .children(floating_outline);
+            .children(floating_outline)
+            .children(coach);
         div()
             .key_context("Viewer")
             .track_focus(&self.focus)
@@ -1081,6 +1087,7 @@ impl Render for Viewer {
             }))
             .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.open_dialog(window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.toggle_find(window, cx)))
+            .on_action(cx.listener(|this, _: &TakeTour, _, cx| this.take_tour(cx)))
             .on_action(cx.listener(|this, _: &FindByMeaning, window, cx| this.find_by_meaning(window, cx)))
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.find_step(true, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.find_step(false, cx)))

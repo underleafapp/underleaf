@@ -250,6 +250,7 @@ impl Viewer {
     /// Writes the document as a PDF where the person picks, from the layout already on screen.
     pub(super) fn export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = &self.document else { return };
+        self.coach.exports += 1;
         // The layout thread makes it once the edits so far are laid out.
         let pdf = document.pdf();
         let directory = document.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();

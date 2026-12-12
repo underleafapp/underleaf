@@ -25,6 +25,7 @@ mod stats;
 mod shots;
 mod tables;
 mod theme;
+mod tour;
 mod turn;
 mod update;
 mod viewer;
