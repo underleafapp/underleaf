@@ -3,8 +3,9 @@
 import * as React from 'react';
 
 import type { TFootnoteElement } from '@platejs/footnote';
-import { PathApi, type Path } from 'platejs';
+import type { Path } from 'platejs';
 import { sameDefinitionState } from '@/components/ui/footnote-definition-state';
+import { CaretInside, useNavigationTarget } from '@/components/ui/footnote-hooks';
 import { footnoteCalls } from '@underleaf/document-export/print/page-features/footnotes';
 import { useStructureSelector } from '@/editor/document/structure';
 import { FootnoteReferencePlugin } from '@platejs/footnote/react';
@@ -12,9 +13,8 @@ import {
   type PlateEditor,
   type PlateElementProps,
   PlateElement,
-  useEditorSelector,
   useFocused,
-  useNavigationHighlight,
+  type useNavigationHighlight,
   usePath,
   useSelected,
 } from 'platejs/react';
@@ -107,40 +107,28 @@ export function FootnoteReferenceElement(
   const [hoverOpen, setHoverOpen] = React.useState(false);
   const focused = useFocused();
   const path = usePath();
-  const navigationHighlight = useNavigationHighlight(path);
+  const navigationHighlight = useNavigationTarget(path);
   const fallbackResolved =
     identifier && footnoteApi ? footnoteApi.isResolved({ identifier }) : false;
   const fallbackPreviewText =
     identifier && footnoteApi
       ? footnoteApi.definitionText({ identifier })
       : undefined;
-  const livePreview = useEditorSelector(() => {
+  // Read again on structure changes only; footnote definitions are never plain paragraphs.
+  const livePreview = useStructureSelector(() => {
     if (!hoverOpen || !identifier) return null;
 
     return {
       isResolved: footnoteApi.isResolved({ identifier }),
       previewText: footnoteApi.definitionText({ identifier }),
     };
-  }, [hoverOpen, identifier]);
+  }, [hoverOpen, identifier], { equalityFn: (a, b) => a?.isResolved === b?.isResolved && a?.previewText === b?.previewText });
   const isResolved = livePreview?.isResolved ?? fallbackResolved;
   const previewText = livePreview?.previewText ?? fallbackPreviewText;
   // Print numbers footnotes 1, 2, 3 in order of first call; a later call repeats its number.
   const callNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const selected = useSelected();
-  const isSelectionInsideAtom = useEditorSelector(
-    (currentEditor) => {
-      const selection = currentEditor.selection;
-
-      if (!path || !selection) return false;
-
-      return (
-        PathApi.equals(selection.anchor.path, path.concat([0])) &&
-        PathApi.equals(selection.focus.path, path.concat([0])) &&
-        selection.anchor.offset === selection.focus.offset
-      );
-    },
-    [path]
-  );
+  const [isSelectionInsideAtom, setSelectionInsideAtom] = React.useState(false);
 
   return (
     <PlateElement
@@ -155,6 +143,7 @@ export function FootnoteReferenceElement(
       }}
     >
       {props.children}
+      {selected && <CaretInside path={path} onChange={setSelectionInsideAtom} />}
       <HoverCard open={hoverOpen} onOpenChange={setHoverOpen} openDelay={150}>
         <HoverCardTrigger asChild>
           <button
@@ -257,7 +246,7 @@ export function FootnoteDefinitionElement(
       referenceItems,
     };
   }, [identifier, path], { equalityFn: sameDefinitionState });
-  const navigationHighlight = useNavigationHighlight(definitionState?.path);
+  const navigationHighlight = useNavigationTarget(definitionState?.path);
   const footnoteNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;
   const duplicateReplacementIdentifier =

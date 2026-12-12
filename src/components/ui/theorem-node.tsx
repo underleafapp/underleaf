@@ -1,7 +1,8 @@
 'use client';
 
+import { useStructureSelector } from '@/editor/document/structure';
 import type { PlateElementProps } from 'platejs/react';
-import { PlateElement, useEditorSelector } from 'platejs/react';
+import { PlateElement } from 'platejs/react';
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
 import { THEOREM_ITALIC_KINDS, THEOREM_KINDS, THEOREM_NAMES, theoremKindOf, type TheoremKind } from '@underleaf/document-core/theorem';
@@ -20,8 +21,8 @@ export function TheoremElement(props: PlateElementProps) {
   const title = typeof element.title === 'string' ? element.title : '';
   const proof = kind === 'proof';
   // Select a string so the header re-renders only when its own label changes.
-  const label = useEditorSelector(
-    (current) => proof ? THEOREM_NAMES.proof : numberingFor(current.children, publishing).byId.get(id)?.label ?? THEOREM_NAMES[kind],
+  const label = useStructureSelector(
+    (children) => proof ? THEOREM_NAMES.proof : numberingFor(children, publishing).byId.get(id)?.label ?? THEOREM_NAMES[kind],
     [id, kind, proof, publishing],
   );
 

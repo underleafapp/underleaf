@@ -10,6 +10,7 @@ vi.mock('platejs/react', () => ({
     <div className={className} data-testid="heading" {...attributes}>{children}</div>
   ),
   useEditorSelector: (selector: (editor: { children: unknown[] }) => unknown) => selector({ children: mocks.children }),
+  useEditorRef: () => ({ children: mocks.children }),
 }))
 
 const heading = (id: string, level: number, value: string) => ({ id, type: `h${level}`, children: [{ text: value }] })
