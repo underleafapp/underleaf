@@ -894,12 +894,22 @@ impl Viewer {
         let settings = (self.tab == Tab::Document).then(|| self.document_settings(window, cx)).flatten();
         let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
         let info = self.document.as_ref().map(|d| {
-            vec![
-                format!("{} pages", d.pages.len()),
-                format!("Last layout {:.1} ms", d.layout_ms),
-                format!("Window ready in {:.0} ms", self.opened_ms),
-                d.path.display().to_string(),
-            ]
+            let s = crate::stats::stats(&d.value["content"]);
+            let mut lines = vec![
+                ("Words", crate::stats::grouped(s.words)),
+                ("Characters", crate::stats::grouped(s.characters)),
+                ("Reading time", if s.reading_minutes == 0 { "—".to_string() } else { format!("{} min", s.reading_minutes) }),
+                ("Pages", d.pages.len().to_string()),
+                ("Headings", s.headings.to_string()),
+                ("Figures", s.figures.to_string()),
+                ("Tables", s.tables.to_string()),
+                ("Equations", s.equations.to_string()),
+            ];
+            if std::env::var_os("UNDERLEAF_TYPST_TIMING").is_some() {
+                lines.push(("Last layout", format!("{:.1} ms", d.layout_ms)));
+                lines.push(("Window ready", format!("{:.0} ms", self.opened_ms)));
+            }
+            lines
         });
         // Clear on purpose: the system material (glass, blur or Mica) is the sidebar's background.
         div()
@@ -943,7 +953,9 @@ impl Viewer {
                         column
                             .children(settings)
                             .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
-                            .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(crate::theme::ink_soft()).child(line)))
+                            .children(info.unwrap_or_default().into_iter().map(|(label, value)| {
+                                div().flex().justify_between().text_xs().child(div().text_color(crate::theme::ink_soft()).child(label)).child(value)
+                            }))
                     }),
             )
     }

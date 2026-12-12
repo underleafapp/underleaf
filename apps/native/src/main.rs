@@ -19,6 +19,7 @@ mod layout;
 mod menus;
 mod pages;
 mod settings;
+mod stats;
 #[cfg(feature = "shots")]
 mod shots;
 mod tables;
