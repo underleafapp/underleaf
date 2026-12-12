@@ -14,6 +14,8 @@ use crate::editing;
 #[derive(Default)]
 pub struct OptionInputs {
     inputs: HashMap<(&'static str, &'static str), Entity<InputState>>,
+    /// Multi-line data (a chart's table, a graph's functions).
+    areas: HashMap<options::Data, Entity<gpui_component::input::TextareaState>>,
     /// The block the fields show.
     block: Option<String>,
 }
@@ -33,7 +35,8 @@ impl Viewer {
         editing::top_level(&document.value, caret)
     }
 
-    fn option_input(&mut self, key: &'static str, placeholder: &'static str, rich: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+    /// A one-line field; `data` writes it as data (a range) instead of as the text of `key`.
+    fn option_input(&mut self, key: &'static str, placeholder: &'static str, rich: bool, data: Option<options::Data>, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
         if let Some(input) = self.option_inputs.inputs.get(&(key, placeholder)) {
             return input.clone();
         }
@@ -42,12 +45,34 @@ impl Viewer {
             if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                 let text = input.read(cx).value().trim().to_string();
                 let Some(id) = this.option_inputs.block.clone() else { return };
-                this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_text(node, key, &text, rich)));
+                this.edit(cx, |e, d| {
+                    e.change_block(d, &id, |node| match data {
+                        Some(data) => options::set_data(node, data, &text),
+                        None => options::set_text(node, key, &text, rich),
+                    })
+                });
             }
         })
         .detach();
         self.option_inputs.inputs.insert((key, placeholder), input.clone());
         input
+    }
+
+    fn data_area(&mut self, data: options::Data, window: &mut Window, cx: &mut Context<Self>) -> Entity<gpui_component::input::TextareaState> {
+        if let Some(area) = self.option_inputs.areas.get(&data) {
+            return area.clone();
+        }
+        let area = cx.new(|cx| gpui_component::input::TextareaState::new(window, cx));
+        cx.subscribe(&area, move |this, area, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Blur) {
+                let text = area.read(cx).value().to_string();
+                let Some(id) = this.option_inputs.block.clone() else { return };
+                this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_data(node, data, &text)));
+            }
+        })
+        .detach();
+        self.option_inputs.areas.insert(data, area.clone());
+        area
     }
 
     pub(super) fn block_options(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -79,8 +104,26 @@ impl Viewer {
                     .id(("option", index * 100))])
                     .into_any_element()
                 }
+                Control::Data { data, placeholder } if data.multiline() => {
+                    let area = self.data_area(data, window, cx);
+                    let value = options::data_text(&node, data);
+                    if (changed_block || !area.focus_handle(cx).is_focused(window)) && area.read(cx).value() != value.as_str() {
+                        area.update(cx, |area, cx| area.set_value(value, window, cx));
+                    }
+                    let _ = placeholder;
+                    setting(field.label, gpui_component::input::Textarea::new(&area).h(gpui::px(120.0))).into_any_element()
+                }
+                Control::Data { data, placeholder } => {
+                    let key = if data == options::Data::XRange { "xRange" } else { "yRange" };
+                    let input = self.option_input(key, placeholder, false, Some(data), window, cx);
+                    let value = options::data_text(&node, data);
+                    if (changed_block || !input.focus_handle(cx).is_focused(window)) && input.read(cx).value() != value.as_str() {
+                        input.update(cx, |input, cx| input.set_value(value, window, cx));
+                    }
+                    setting(field.label, Input::new(&input)).into_any_element()
+                }
                 Control::Text { key, placeholder, rich } => {
-                    let input = self.option_input(key, placeholder, rich, window, cx);
+                    let input = self.option_input(key, placeholder, rich, None, window, cx);
                     let value = options::text_of(&node, key);
                     if (changed_block || !input.focus_handle(cx).is_focused(window)) && input.read(cx).value() != value.as_str() {
                         input.update(cx, |input, cx| input.set_value(value, window, cx));

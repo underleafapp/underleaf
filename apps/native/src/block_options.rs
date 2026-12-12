@@ -19,6 +19,115 @@ pub enum Control {
     Switch { key: &'static str, default: bool },
     /// Free text; empty removes the field. `rich` stores it as text leaves (`[{text}]`).
     Text { key: &'static str, placeholder: &'static str, rich: bool },
+    /// Data written as lines of text (a chart's table, a graph's functions or range).
+    Data { data: Data, placeholder: &'static str },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Data {
+    /// `Label, Series, …` then one row per label.
+    ChartTable,
+    /// One expression per line.
+    Functions,
+    /// `low, high` for x or y; empty fits y to the curves.
+    XRange,
+    YRange,
+}
+
+impl Data {
+    pub fn multiline(self) -> bool {
+        matches!(self, Data::ChartTable | Data::Functions)
+    }
+}
+
+const fn data(label: &'static str, data: Data, placeholder: &'static str) -> Field {
+    Field { label, control: Control::Data { data, placeholder } }
+}
+
+fn num(value: &Value) -> String {
+    value.as_f64().map(|n| if n.fract() == 0.0 { format!("{}", n as i64) } else { n.to_string() }).unwrap_or_default()
+}
+
+/// The data as the text the field shows.
+pub fn data_text(node: &Value, data: Data) -> String {
+    match data {
+        Data::ChartTable => {
+            let datasets = node.get("datasets").and_then(Value::as_array).cloned().unwrap_or_default();
+            let mut lines = vec![std::iter::once("Label".to_string()).chain(datasets.iter().map(|d| d.get("label").and_then(Value::as_str).unwrap_or("Series").to_string())).collect::<Vec<_>>().join(", ")];
+            for (row, label) in node.get("labels").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                let cells = datasets.iter().map(|d| d.pointer(&format!("/data/{row}")).map(num).unwrap_or_default());
+                lines.push(std::iter::once(label.as_str().unwrap_or_default().to_string()).chain(cells).collect::<Vec<_>>().join(", "));
+            }
+            lines.join("\n")
+        }
+        Data::Functions => node.get("functions").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f.get("expression").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        Data::XRange | Data::YRange => {
+            let (low, high) = if data == Data::XRange { ("xMin", "xMax") } else { ("yMin", "yMax") };
+            match (node.get(low), node.get(high)) {
+                (Some(l), Some(h)) => format!("{}, {}", num(l), num(h)),
+                _ => String::new(),
+            }
+        }
+    }
+}
+
+/// Writes the field's text back; text that doesn't read leaves the node as it was.
+pub fn set_data(node: &mut Value, data: Data, text: &str) {
+    let Some(object) = node.as_object_mut() else { return };
+    match data {
+        Data::ChartTable => {
+            let mut rows = text.lines().map(|l| l.split(',').map(|c| c.trim().to_string()).collect::<Vec<_>>()).filter(|r| r.iter().any(|c| !c.is_empty()));
+            let Some(header) = rows.next() else { return };
+            let series: Vec<String> = header.into_iter().skip(1).collect();
+            let rows: Vec<Vec<String>> = rows.collect();
+            let old = object.get("datasets").and_then(Value::as_array).cloned().unwrap_or_default();
+            let datasets: Vec<Value> = series
+                .iter()
+                .enumerate()
+                .map(|(i, label)| {
+                    let mut dataset = old.get(i).cloned().unwrap_or_else(|| json!({}));
+                    dataset["label"] = json!(label);
+                    dataset["data"] = json!(rows.iter().map(|r| r.get(i + 1).and_then(|c| c.parse::<f64>().ok()).unwrap_or(0.0)).collect::<Vec<_>>());
+                    dataset
+                })
+                .collect();
+            object.insert("labels".into(), json!(rows.iter().map(|r| r[0].clone()).collect::<Vec<_>>()));
+            object.insert("datasets".into(), json!(datasets));
+        }
+        Data::Functions => {
+            let old = object.get("functions").and_then(Value::as_array).cloned().unwrap_or_default();
+            let functions: Vec<Value> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .take(8)
+                .enumerate()
+                .map(|(i, expression)| {
+                    let mut function = old.get(i).cloned().unwrap_or_else(|| json!({}));
+                    function["expression"] = json!(expression);
+                    function
+                })
+                .collect();
+            if !functions.is_empty() {
+                object.insert("functions".into(), json!(functions));
+            }
+        }
+        Data::XRange | Data::YRange => {
+            let (low, high) = if data == Data::XRange { ("xMin", "xMax") } else { ("yMin", "yMax") };
+            let parts: Vec<f64> = text.split([',', ' ']).filter(|p| !p.is_empty() && *p != "to").filter_map(|p| p.trim().parse().ok()).collect();
+            match parts.as_slice() {
+                [l, h] if l < h => {
+                    object.insert(low.into(), json!(l));
+                    object.insert(high.into(), json!(h));
+                }
+                [] if data == Data::YRange => {
+                    object.remove(low);
+                    object.remove(high);
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 pub struct Field {
@@ -123,6 +232,9 @@ pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
             let pie = matches!(node.get("chartType").and_then(Value::as_str), Some("pie" | "donut"));
             let series = node.get("datasets").and_then(Value::as_array).map_or(0, Vec::len);
             let mut extra = vec![choice("Type", "chartType", CHART_TYPES, "bar", None), text("Title", "title", "None")];
+            if node.get("chartType").and_then(Value::as_str) != Some("scatter") {
+                extra.push(data("Data", Data::ChartTable, "Label, Series"));
+            }
             if !pie {
                 extra.push(text("X axis", "xAxisLabel", "No label"));
                 extra.push(text("Y axis", "yAxisLabel", "No label"));
@@ -141,6 +253,9 @@ pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
             figure(
                 "Graph",
                 vec![
+                    data("Functions", Data::Functions, "sin(x)"),
+                    data("x from, to", Data::XRange, "-10, 10"),
+                    data("y from, to", Data::YRange, "Fit the curves"),
                     text("Title", "title", "None"),
                     text("X axis", "xAxisLabel", "No label"),
                     text("Y axis", "yAxisLabel", "No label"),
@@ -272,5 +387,18 @@ mod tests {
         assert_eq!(text_of(&img, "caption"), "A cat");
         assert!(fields(&json!({ "type": "p", "listStyleType": "decimal" })).is_some());
         assert!(fields(&json!({ "type": "p" })).is_none());
+        let mut chart = json!({ "type": "barchart", "labels": ["Q1", "Q2"], "datasets": [{ "label": "A", "data": [1, 2], "color": "#f00" }] });
+        assert_eq!(data_text(&chart, Data::ChartTable), "Label, A\nQ1, 1\nQ2, 2");
+        set_data(&mut chart, Data::ChartTable, "Label, A, B\nQ1, 3, 4\nQ3, 5, x");
+        assert_eq!(chart["labels"], json!(["Q1", "Q3"]));
+        assert_eq!(chart["datasets"][0], json!({ "label": "A", "data": [3.0, 5.0], "color": "#f00" }));
+        assert_eq!(chart["datasets"][1]["data"], json!([4.0, 0.0]));
+        let mut plot = json!({ "type": "plot", "functions": [{ "expression": "x", "color": "red" }], "xMin": -10, "xMax": 10 });
+        set_data(&mut plot, Data::Functions, "x^2\ncos(x)");
+        assert_eq!(plot["functions"][0], json!({ "expression": "x^2", "color": "red" }));
+        set_data(&mut plot, Data::XRange, "0 to 5");
+        assert_eq!(data_text(&plot, Data::XRange), "0, 5");
+        set_data(&mut plot, Data::YRange, "");
+        assert_eq!(data_text(&plot, Data::YRange), "");
     }
 }

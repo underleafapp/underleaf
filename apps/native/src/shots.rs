@@ -81,7 +81,15 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             settle(&mut cx);
             save(&mut cx, window.into(), &out, &format!("tab-{tab}"))?;
         }
-        for kind in ["table", "callout", "bibliography"] {
+        cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| {
+                viewer.insert_item(&crate::inserts::GROUPS[2].1[4], cx);
+                viewer.insert_item(&crate::inserts::GROUPS[2].1[5], cx);
+            });
+        })?;
+        settle(&mut cx);
+        for kind in ["table", "callout", "bibliography", "barchart", "plot"] {
             cx.update_window(window.into(), |root, _, cx| {
                 let view = root.downcast::<Viewer>().expect("viewer");
                 view.update(cx, |viewer, cx| {

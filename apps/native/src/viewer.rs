@@ -678,7 +678,7 @@ impl Viewer {
     }
 
     /// Adds one of the Insert tab's blocks where it belongs.
-    pub(super) fn insert_item(&mut self, item: &'static crate::inserts::Item, cx: &mut Context<Self>) {
+    pub(crate) fn insert_item(&mut self, item: &'static crate::inserts::Item, cx: &mut Context<Self>) {
         self.edit(cx, |e, d| e.insert_blocks_at(d, crate::inserts::blocks(item), item.place == crate::inserts::Place::First));
     }
 
