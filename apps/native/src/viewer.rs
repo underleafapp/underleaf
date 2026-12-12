@@ -15,6 +15,7 @@ use gpui::{
     actions, div, img, list, point, prelude::*, px, rgb, rgba, size,
 };
 
+mod block_panel;
 mod dock;
 mod document_tab;
 mod history;
@@ -115,6 +116,7 @@ pub struct Viewer {
     dock_menu: Option<dock::DockMenu>,
     history: history::History,
     fields: document_tab::DocumentFields,
+    option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
     outline: bool,
     /// The window is wide enough for the outline beside the page.
@@ -168,6 +170,7 @@ impl Viewer {
             dock_menu: None,
             history: history::History::new(window, cx),
             fields: document_tab::DocumentFields::new(window, cx),
+            option_inputs: Default::default(),
             outline: true,
             outline_fits: true,
             fit: 1.0,
@@ -246,6 +249,18 @@ impl Viewer {
     pub(crate) fn shots_place_caret(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_ref() else { return };
         self.editor.place(document, 0, 120.0, 260.0, false);
+        cx.notify();
+    }
+
+    /// Selects the first top-level block of a type (screenshots).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_select(&mut self, kind: &str, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else { return };
+        let id = document.value["content"].as_array().into_iter().flatten().find(|b| b["type"] == kind).and_then(|b| b["id"].as_str()).map(str::to_string);
+        if let Some(id) = id {
+            self.editor.select_block_whole(&id);
+            self.editor.refresh(document);
+        }
         cx.notify();
     }
 
@@ -683,7 +698,9 @@ impl Viewer {
             }))
     }
 
-    fn block_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn block_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let options = self.block_options(window, cx);
+        let has_options = options.is_some();
         let document = self.document.as_ref();
         let kind = self.source_block.as_ref().and_then(|id| editing::block(&document?.value, id)?.get("type")?.as_str().map(str::to_string));
         let label = match kind.as_deref() {
@@ -698,12 +715,13 @@ impl Viewer {
             .flex()
             .flex_col()
             .gap_3()
+            .children(options)
             .children(text_tools)
             .when(kind.is_some(), |tab| {
                 tab.child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child(label))
                     .child(gpui_component::input::Textarea::new(&self.source).h(px(200.0)))
             })
-            .when(kind.is_none() && self.editor.caret.is_none(), |tab| {
+            .when(kind.is_none() && self.editor.caret.is_none() && !has_options, |tab| {
                 tab.child(div().text_xs().text_color(crate::theme::ink_soft()).child("Click text, an equation, a diagram or code on the page."))
             })
     }
@@ -872,7 +890,7 @@ impl Viewer {
 
     fn sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let insert_tab = self.insert_tab(cx);
-        let block_tab = self.block_tab(cx);
+        let block_tab = self.block_tab(window, cx);
         let settings = (self.tab == Tab::Document).then(|| self.document_settings(window, cx)).flatten();
         let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
         let info = self.document.as_ref().map(|d| {

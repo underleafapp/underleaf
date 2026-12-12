@@ -6,6 +6,7 @@
 
 mod agent;
 mod approvals;
+mod block_options;
 mod caret;
 mod chipi;
 mod document;

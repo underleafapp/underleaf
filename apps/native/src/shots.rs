@@ -81,6 +81,17 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             settle(&mut cx);
             save(&mut cx, window.into(), &out, &format!("tab-{tab}"))?;
         }
+        for kind in ["table", "callout", "bibliography"] {
+            cx.update_window(window.into(), |root, _, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| {
+                    viewer.shots_select(kind, cx);
+                    viewer.shots_tab("block", cx);
+                });
+            })?;
+            settle(&mut cx);
+            save(&mut cx, window.into(), &out, &format!("block-{kind}"))?;
+        }
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::CommandPalette), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "palette")?;

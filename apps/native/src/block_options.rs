@@ -1,0 +1,276 @@
+//! The settings a block stores, shown in the Block tab while the block is
+//! selected or holds the caret: the web panel's block options
+//! (block-options*.tsx) as data, so the native tab and the web one list the
+//! same fields with the same defaults.
+
+use serde_json::{Value, json};
+
+/// How a choice is stored.
+#[derive(Clone, Copy)]
+pub enum Store {
+    Text,
+    Number,
+}
+
+pub enum Control {
+    /// One of a few values; `unset` is the value stored as no field at all.
+    Choice { key: &'static str, choices: &'static [(&'static str, &'static str)], default: &'static str, unset: Option<&'static str>, store: Store },
+    /// On or off; `default` is what no field means, and the default is stored as no field.
+    Switch { key: &'static str, default: bool },
+    /// Free text; empty removes the field. `rich` stores it as text leaves (`[{text}]`).
+    Text { key: &'static str, placeholder: &'static str, rich: bool },
+}
+
+pub struct Field {
+    pub label: &'static str,
+    pub control: Control,
+}
+
+const fn choice(label: &'static str, key: &'static str, choices: &'static [(&'static str, &'static str)], default: &'static str, unset: Option<&'static str>) -> Field {
+    Field { label, control: Control::Choice { key, choices, default, unset, store: Store::Text } }
+}
+const fn number(label: &'static str, key: &'static str, choices: &'static [(&'static str, &'static str)], default: &'static str) -> Field {
+    Field { label, control: Control::Choice { key, choices, default, unset: None, store: Store::Number } }
+}
+const fn switch(label: &'static str, key: &'static str, default: bool) -> Field {
+    Field { label, control: Control::Switch { key, default } }
+}
+const fn text(label: &'static str, key: &'static str, placeholder: &'static str) -> Field {
+    Field { label, control: Control::Text { key, placeholder, rich: false } }
+}
+const fn rich(label: &'static str, key: &'static str, placeholder: &'static str) -> Field {
+    Field { label, control: Control::Text { key, placeholder, rich: true } }
+}
+
+const WIDTHS: &[(&str, &str)] = &[("¼", "25%"), ("½", "50%"), ("¾", "75%"), ("Full", "100%")];
+const PLACEMENTS: &[(&str, &str)] = &[("Left", "left"), ("Center", "center"), ("Right", "right")];
+const MERMAID_THEMES: &[(&str, &str)] = &[("Document", "default"), ("Neutral", "neutral"), ("Forest", "forest"), ("Dark", "dark")];
+const CHART_TYPES: &[(&str, &str)] = &[
+    ("Bar", "bar"),
+    ("Horizontal bar", "horizontalBar"),
+    ("Stacked bar", "stackedBar"),
+    ("Stacked horizontal bar", "stackedHorizontalBar"),
+    ("Line", "line"),
+    ("Area", "area"),
+    ("Scatter", "scatter"),
+    ("Pie", "pie"),
+    ("Donut", "donut"),
+];
+const BAR_RADII: &[(&str, &str)] = &[("Square", "0"), ("Soft", "3"), ("Round", "8")];
+const TERMINAL_THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Light", "light")];
+const TERMINAL_WINDOWS: &[(&str, &str)] = &[("Window", "mac"), ("Title only", "plain"), ("None", "none")];
+const CALLOUTS: &[(&str, &str)] = &[("Info", "info"), ("Warning", "warning"), ("Tip", "tip"), ("Note", "note"), ("Success", "success"), ("Error", "error")];
+const THEOREMS: &[(&str, &str)] = &[
+    ("Theorem", "theorem"),
+    ("Lemma", "lemma"),
+    ("Proposition", "proposition"),
+    ("Corollary", "corollary"),
+    ("Definition", "definition"),
+    ("Remark", "remark"),
+    ("Example", "example"),
+    ("Proof", "proof"),
+];
+const TOC_STYLES: &[(&str, &str)] = &[("Classic", "classic"), ("Minimal", "minimal"), ("Compact", "compact"), ("Plain", "plain")];
+const TOC_LEVELS: &[(&str, &str)] = &[("Headings only", "1"), ("2", "2"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6")];
+const DIVIDERS: &[(&str, &str)] = &[("Line", "solid"), ("Thick line", "thick"), ("Double line", "double"), ("Dashed", "dashed"), ("Dotted", "dotted"), ("Blank space", "space")];
+const DIVIDER_COLORS: &[(&str, &str)] = &[("Light", "rule"), ("Text", "ink"), ("Accent", "accent")];
+const DIVIDER_WIDTHS: &[(&str, &str)] = &[("Full width", "full"), ("Short", "short")];
+const CITATION_STYLES: &[(&str, &str)] = &[
+    ("IEEE", "ieee"),
+    ("APA", "apa"),
+    ("Chicago (author-date)", "chicago-author-date"),
+    ("MLA", "mla"),
+    ("Nature", "nature"),
+    ("Vancouver", "vancouver"),
+    ("Harvard", "harvard-cite-them-right"),
+    ("ACM", "association-for-computing-machinery"),
+    ("APS", "american-physics-society"),
+    ("Springer", "springer-basic"),
+];
+const BULLETS: &[(&str, &str)] = &[("• Disc", "disc"), ("◦ Circle", "circle"), ("▪ Square", "square")];
+const NUMBERS: &[(&str, &str)] = &[("1, 2, 3", "decimal"), ("a, b, c", "lower-alpha"), ("A, B, C", "upper-alpha"), ("i, ii, iii", "lower-roman"), ("I, II, III", "upper-roman")];
+
+/// The icon each callout kind shows (`CALLOUT_VARIANT_ICONS`): picking a kind sets it and clears a custom fill.
+pub fn callout_icon(variant: &str) -> &'static str {
+    match variant {
+        "warning" => "warning",
+        "tip" => "lightbulb",
+        "note" => "note",
+        "success" => "check",
+        "error" => "flame",
+        _ => "info",
+    }
+}
+
+/// The block's section title and fields, by its type (and, for list items, its marker).
+pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
+    let kind = node.get("type")?.as_str()?;
+    let figure = |title: &'static str, mut extra: Vec<Field>| {
+        let mut all = vec![choice("Width", "width", WIDTHS, "", None), choice("Position", "align", PLACEMENTS, "center", None)];
+        all.push(if kind == "img" { rich("Caption", "caption", "No caption") } else { text("Caption", "caption", "No caption") });
+        all.append(&mut extra);
+        Some((title, all))
+    };
+    match kind {
+        "img" => figure("Image", vec![text("Alt text", "alt", "Describe the image for screen readers")]),
+        "mermaid" => figure("Diagram", vec![choice("Colors", "theme", MERMAID_THEMES, "default", None)]),
+        "drawing" => figure("Drawing", vec![]),
+        "terminal" => figure(
+            "Terminal",
+            vec![text("Title", "title", "None"), choice("Theme", "theme", TERMINAL_THEMES, "dark", None), choice("Frame", "chrome", TERMINAL_WINDOWS, "mac", None)],
+        ),
+        "barchart" => {
+            let pie = matches!(node.get("chartType").and_then(Value::as_str), Some("pie" | "donut"));
+            let series = node.get("datasets").and_then(Value::as_array).map_or(0, Vec::len);
+            let mut extra = vec![choice("Type", "chartType", CHART_TYPES, "bar", None), text("Title", "title", "None")];
+            if !pie {
+                extra.push(text("X axis", "xAxisLabel", "No label"));
+                extra.push(text("Y axis", "yAxisLabel", "No label"));
+            }
+            extra.push(switch("Show values", "showValues", pie));
+            extra.push(switch("Legend", "showLegend", series > 1));
+            if !pie {
+                extra.push(switch("Grid lines", "showGrid", true));
+                extra.push(switch("Start at zero", "beginAtZero", false));
+                extra.push(number("Bar corners", "barRadius", BAR_RADII, "3"));
+            }
+            figure("Chart", extra)
+        }
+        "plot" => {
+            let functions = node.get("functions").and_then(Value::as_array).map_or(0, Vec::len);
+            figure(
+                "Graph",
+                vec![
+                    text("Title", "title", "None"),
+                    text("X axis", "xAxisLabel", "No label"),
+                    text("Y axis", "yAxisLabel", "No label"),
+                    switch("Grid lines", "showGrid", true),
+                    switch("Legend", "showLegend", functions > 1),
+                ],
+            )
+        }
+        "code_block" => Some(("Code", vec![text("Language", "lang", "Plain text"), switch("Syntax highlighting", "highlight", true)])),
+        "table" => Some(("Table", vec![rich("Caption", "caption", "No caption")])),
+        "equation" => Some(("Equation", vec![text("Caption", "caption", "No caption")])),
+        "callout" => Some(("Callout", vec![choice("Kind", "variant", CALLOUTS, "info", None), text("Title", "title", "None")])),
+        "theorem" => Some(("Theorem", vec![choice("Kind", "kind", THEOREMS, "theorem", None), text("Title", "title", "None")])),
+        "toc" => Some(("Table of contents", vec![text("Title", "title", "Contents"), choice("Style", "style", TOC_STYLES, "classic", Some("classic")), number("Levels", "depth", TOC_LEVELS, "3")])),
+        "hr" => Some((
+            "Divider",
+            vec![choice("Style", "variant", DIVIDERS, "solid", Some("solid")), choice("Color", "color", DIVIDER_COLORS, "rule", Some("rule")), choice("Length", "width", DIVIDER_WIDTHS, "full", Some("full"))],
+        )),
+        "bibliography" => Some(("Bibliography", vec![choice("Citation style", "style", CITATION_STYLES, "ieee", None), text("Title", "title", "References")])),
+        _ => {
+            let marker = node.get("listStyleType").and_then(Value::as_str)?;
+            let numbered = NUMBERS.iter().any(|(_, v)| *v == marker);
+            (BULLETS.iter().any(|(_, v)| *v == marker) || numbered).then(|| ("List", vec![choice("Marker", "listStyleType", if numbered { NUMBERS } else { BULLETS }, "", None)]))
+        }
+    }
+}
+
+/// The value a choice shows: the stored one, or its default.
+pub fn current(node: &Value, key: &str, default: &str) -> String {
+    match node.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ if key == "variant" && node.get("type").and_then(Value::as_str) == Some("hr") => {
+            // Older dividers keep their line in `style`.
+            node.get("style").and_then(Value::as_str).map(|s| if s == "spacer" || s == "invisible" { "space".to_string() } else { s.to_string() }).unwrap_or_else(|| default.to_string())
+        }
+        _ => default.to_string(),
+    }
+}
+
+pub fn switched(node: &Value, key: &str, default: bool) -> bool {
+    node.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// The text a text field shows (`[{text}]` leaves joined).
+pub fn text_of(node: &Value, key: &str) -> String {
+    match node.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(leaves)) => leaves.iter().filter_map(|l| l.get("text").and_then(Value::as_str)).collect(),
+        _ => String::new(),
+    }
+}
+
+/// Applies a choice to a node.
+pub fn set_choice(node: &mut Value, key: &str, value: &str, unset: Option<&str>, store: Store) {
+    let Some(object) = node.as_object_mut() else { return };
+    if unset == Some(value) {
+        object.remove(key);
+    } else {
+        let stored = match store {
+            Store::Text => json!(value),
+            Store::Number => value.parse::<f64>().map(|n| if n.fract() == 0.0 { json!(n as i64) } else { json!(n) }).unwrap_or(json!(value)),
+        };
+        object.insert(key.into(), stored);
+    }
+    let kind = object.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+    if kind == "callout" && key == "variant" {
+        object.insert("icon".into(), json!(callout_icon(value)));
+        object.remove("backgroundColor");
+    }
+    if kind == "hr" && key == "variant" {
+        object.remove("style");
+    }
+}
+
+pub fn set_switch(node: &mut Value, key: &str, on: bool, default: bool) {
+    let Some(object) = node.as_object_mut() else { return };
+    if on == default {
+        object.remove(key);
+    } else {
+        object.insert(key.into(), json!(on));
+    }
+}
+
+pub fn set_text(node: &mut Value, key: &str, text: &str, rich: bool) {
+    let Some(object) = node.as_object_mut() else { return };
+    if text.is_empty() {
+        object.remove(key);
+    } else {
+        object.insert(key.into(), if rich { json!([{ "text": text }]) } else { json!(text) });
+    }
+}
+
+/// A table's header row: every cell of its first row is a header cell.
+pub fn table_header(table: &Value) -> bool {
+    let cells = table.pointer("/children/0/children").and_then(Value::as_array);
+    cells.is_some_and(|cells| !cells.is_empty() && cells.iter().all(|c| c.get("type").and_then(Value::as_str) == Some("th")))
+}
+
+pub fn set_table_header(table: &mut Value, on: bool) {
+    if let Some(cells) = table.pointer_mut("/children/0/children").and_then(Value::as_array_mut) {
+        for cell in cells {
+            cell["type"] = json!(if on { "th" } else { "td" });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_store_only_what_differs() {
+        let mut hr = json!({ "type": "hr", "style": "dashed", "children": [{ "text": "" }] });
+        assert_eq!(current(&hr, "variant", "solid"), "dashed", "older dividers read their style");
+        set_choice(&mut hr, "variant", "solid", Some("solid"), Store::Text);
+        assert!(hr.get("variant").is_none() && hr.get("style").is_none());
+        let mut callout = json!({ "type": "callout", "backgroundColor": "#fff" });
+        set_choice(&mut callout, "variant", "tip", None, Store::Text);
+        assert_eq!(callout["icon"], "lightbulb");
+        assert!(callout.get("backgroundColor").is_none());
+        let mut chart = json!({ "type": "barchart" });
+        set_choice(&mut chart, "barRadius", "8", None, Store::Number);
+        assert_eq!(chart["barRadius"], 8);
+        set_switch(&mut chart, "showGrid", true, true);
+        assert!(chart.get("showGrid").is_none());
+        let mut img = json!({ "type": "img" });
+        set_text(&mut img, "caption", "A cat", true);
+        assert_eq!(text_of(&img, "caption"), "A cat");
+        assert!(fields(&json!({ "type": "p", "listStyleType": "decimal" })).is_some());
+        assert!(fields(&json!({ "type": "p" })).is_none());
+    }
+}

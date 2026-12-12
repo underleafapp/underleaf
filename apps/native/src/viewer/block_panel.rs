@@ -1,0 +1,116 @@
+//! The Block tab's settings for the block at the caret or the selected block
+//! (`crate::block_options` lists them per type).
+
+use std::collections::HashMap;
+
+use gpui::{Context, Entity, Focusable, Window, div, prelude::*};
+use gpui_component::input::{Input, InputEvent, InputState};
+use serde_json::Value;
+
+use super::{Viewer, pills, setting, toggle};
+use crate::block_options::{self as options, Control};
+use crate::editing;
+
+#[derive(Default)]
+pub struct OptionInputs {
+    inputs: HashMap<(&'static str, &'static str), Entity<InputState>>,
+    /// The block the fields show.
+    block: Option<String>,
+}
+
+impl Viewer {
+    /// The block whose settings the tab shows: the selected block, a list item at the caret, or the caret's top-level block.
+    fn options_block(&self) -> Option<String> {
+        let document = self.document.as_ref()?;
+        if let Some(id) = &self.editor.block {
+            return Some(id.clone());
+        }
+        let caret = &self.editor.caret.as_ref()?.block;
+        let node = editing::block(&document.value, caret)?;
+        if node.get("listStyleType").is_some() {
+            return Some(caret.clone());
+        }
+        editing::top_level(&document.value, caret)
+    }
+
+    fn option_input(&mut self, key: &'static str, placeholder: &'static str, rich: bool, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some(input) = self.option_inputs.inputs.get(&(key, placeholder)) {
+            return input.clone();
+        }
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+        cx.subscribe(&input, move |this, input, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                let text = input.read(cx).value().trim().to_string();
+                let Some(id) = this.option_inputs.block.clone() else { return };
+                this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_text(node, key, &text, rich)));
+            }
+        })
+        .detach();
+        self.option_inputs.inputs.insert((key, placeholder), input.clone());
+        input
+    }
+
+    pub(super) fn block_options(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let id = self.options_block()?;
+        let node = editing::block(&self.document.as_ref()?.value, &id)?.clone();
+        let (title, fields) = options::fields(&node)?;
+        let changed_block = self.option_inputs.block.as_deref() != Some(id.as_str());
+        self.option_inputs.block = Some(id.clone());
+        let mut rows = Vec::new();
+        for (index, field) in fields.into_iter().enumerate() {
+            let row = match field.control {
+                Control::Choice { key, choices, default, unset, store } => {
+                    let value = options::current(&node, key, default);
+                    let pills_row = pills(choices.iter().enumerate().map(|(i, (label, choice))| {
+                        let (choice, id) = (*choice, id.clone());
+                        toggle(label, value == choice, cx.listener(move |this, _, _, cx| {
+                            this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_choice(node, key, choice, unset, store)));
+                        }))
+                        .id(("option", index * 100 + i))
+                    }).collect::<Vec<_>>());
+                    setting(field.label, pills_row).into_any_element()
+                }
+                Control::Switch { key, default } => {
+                    let on = options::switched(&node, key, default);
+                    let id = id.clone();
+                    pills([toggle(field.label, on, cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |e, d| e.change_block(d, &id, |node| options::set_switch(node, key, !on, default)));
+                    }))
+                    .id(("option", index * 100))])
+                    .into_any_element()
+                }
+                Control::Text { key, placeholder, rich } => {
+                    let input = self.option_input(key, placeholder, rich, window, cx);
+                    let value = options::text_of(&node, key);
+                    if (changed_block || !input.focus_handle(cx).is_focused(window)) && input.read(cx).value() != value.as_str() {
+                        input.update(cx, |input, cx| input.set_value(value, window, cx));
+                    }
+                    setting(field.label, Input::new(&input)).into_any_element()
+                }
+            };
+            rows.push(row);
+        }
+        let kind = node.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+        if kind == "table" {
+            let on = options::table_header(&node);
+            let id = id.clone();
+            rows.insert(0, pills([toggle("Header row", on, cx.listener(move |this, _, _, cx| {
+                this.edit(cx, |e, d| e.change_block(d, &id, |table| options::set_table_header(table, !on)));
+            }))
+            .id("table-header")])
+            .into_any_element());
+        }
+        if kind == "equation" {
+            // Equation numbering is one switch for the whole document, kept where equations are.
+            let numbered = self.document.as_ref().and_then(|d| d.value.pointer("/publishing/equationNumbering")).and_then(Value::as_bool) != Some(false);
+            rows.insert(0, pills([toggle("Number equations", numbered, cx.listener(move |this, _, _, cx| {
+                this.edit(cx, |e, d| {
+                    e.set_publishing(d, |p| crate::settings::set_or_remove(p, "equationNumbering", numbered.then_some(Value::Bool(false))))
+                });
+            }))
+            .id("equation-numbering")])
+            .into_any_element());
+        }
+        Some(div().flex().flex_col().gap_3().child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child(title)).children(rows))
+    }
+}
