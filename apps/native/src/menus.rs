@@ -40,6 +40,8 @@ pub fn install(cx: &mut App) {
             MenuItem::action("Outdent", Outdent),
         ]),
         Menu::new("View").items([
+            MenuItem::action("Command Palette", CommandPalette),
+            MenuItem::separator(),
             MenuItem::action("Outline", ToggleOutline),
             MenuItem::action("Sidebar", ToggleSidebar),
             MenuItem::separator(),

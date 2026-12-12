@@ -73,6 +73,9 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "editor-caret")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::CommandPalette), cx))?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "palette")?;
     }
     Ok(())
 }

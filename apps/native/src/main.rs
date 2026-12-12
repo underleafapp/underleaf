@@ -167,6 +167,7 @@ fn main() {
             KeyBinding::new(if cfg!(target_os = "macos") { "cmd-enter" } else { "ctrl-enter" }, viewer::PageBreak, Some("Viewer")),
             KeyBinding::new(if cfg!(target_os = "macos") { "cmd-n" } else { "ctrl-n" }, viewer::NewDocument, None),
             KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-h" } else { "ctrl-shift-h" }, viewer::GoHome, None),
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-p" } else { "ctrl-shift-p" }, viewer::CommandPalette, None),
         ]);
         menus::install(cx);
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());

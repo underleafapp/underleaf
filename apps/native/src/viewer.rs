@@ -18,6 +18,7 @@ use gpui::{
 mod dock;
 mod history;
 mod link;
+mod palette;
 mod panels;
 mod turns;
 
@@ -33,7 +34,7 @@ actions!(
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
         SelectWordLeft, SelectWordRight, Find, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
-        NewDocument, GoHome, Escape
+        NewDocument, GoHome, Escape, CommandPalette
     ]
 );
 
@@ -109,6 +110,7 @@ pub struct Viewer {
     tab: Tab,
     find: panels::Find,
     link: link::LinkBar,
+    palette: palette::Palette,
     dock_menu: Option<dock::DockMenu>,
     history: history::History,
     /// The outline rail beside the page is shown.
@@ -160,6 +162,7 @@ impl Viewer {
             tab: Tab::Agent,
             find: panels::Find::new(window, cx),
             link: link::LinkBar::new(window, cx),
+            palette: palette::Palette::new(window, cx),
             dock_menu: None,
             history: history::History::new(window, cx),
             outline: true,
@@ -1030,8 +1033,17 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &Delete, _, cx| this.edit(cx, |e, d| e.delete(d))))
             .on_action(cx.listener(|this, _: &Left, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, false))))
             .on_action(cx.listener(|this, _: &Right, _, cx| this.edit(cx, |e, d| e.horizontal(d, true, false))))
-            .on_action(cx.listener(|this, _: &Up, _, cx| this.edit(cx, |e, d| e.vertical(d, false, false))))
-            .on_action(cx.listener(|this, _: &Down, _, cx| this.edit(cx, |e, d| e.vertical(d, true, false))))
+            .on_action(cx.listener(|this, _: &Up, _, cx| {
+                if !this.palette_step(false, cx) {
+                    this.edit(cx, |e, d| e.vertical(d, false, false));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Down, _, cx| {
+                if !this.palette_step(true, cx) {
+                    this.edit(cx, |e, d| e.vertical(d, true, false));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette(window, cx)))
             .on_action(cx.listener(|this, _: &SelectLeft, _, cx| this.edit(cx, |e, d| e.horizontal(d, false, true))))
             .on_action(cx.listener(|this, _: &SelectRight, _, cx| this.edit(cx, |e, d| e.horizontal(d, true, true))))
             .on_action(cx.listener(|this, _: &SelectUp, _, cx| this.edit(cx, |e, d| e.vertical(d, false, true))))
@@ -1062,7 +1074,9 @@ impl Render for Viewer {
                 this.home.update(cx, |home, cx| home.new_document(cx));
             }))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.link.open {
+                if this.palette.open {
+                    this.close_palette(window, cx);
+                } else if this.link.open {
                     this.toggle_link(window, cx);
                 } else if this.find.open {
                     this.toggle_find(window, cx);
@@ -1103,6 +1117,7 @@ impl Render for Viewer {
                 this.sidebar = !this.sidebar;
                 cx.notify();
             }))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -1131,6 +1146,7 @@ impl Render for Viewer {
                     .child(desk)
                     .when(self.sidebar, |row| row.child(self.sidebar(cx))),
             ))
+            .children(self.palette_view(cx))
     }
 }
 
