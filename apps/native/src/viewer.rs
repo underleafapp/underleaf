@@ -26,6 +26,7 @@ mod panels;
 mod turns;
 
 use crate::caret::Editor;
+use gpui_component::input::{Input, InputEvent, InputState};
 use crate::document::Document;
 use crate::editing;
 use crate::pages::{Density, PageImages, Slot, rasterize};
@@ -37,7 +38,7 @@ actions!(
         SelectUp, SelectDown, LineStart, LineEnd, SelectLineStart, SelectLineEnd, SelectAll, Newline, SoftBreak, Copy, Cut,
         Paste, Undo, Redo, OpenFile, ToggleBold, ToggleItalic, ToggleUnderline, Indent, Outdent, WordLeft, WordRight,
         SelectWordLeft, SelectWordRight, Find, FindByMeaning, TakeTour, FindNext, FindPrevious, ToggleOutline, ExportPdf, InsertLink, PageBreak,
-        NewDocument, GoHome, Escape, CommandPalette
+        NewDocument, GoHome, Escape, CommandPalette, VersionHistory
     ]
 );
 
@@ -92,6 +93,8 @@ pub struct Viewer {
     saving: bool,
     /// Shown in the toolbar: saved, saving, or why a save failed.
     save_status: SharedString,
+    /// The title being renamed in the header.
+    title_edit: Option<Entity<InputState>>,
     agent: Entity<crate::agent::AgentPanel>,
     pub(crate) home: Entity<crate::home::Home>,
     /// Blocks changed by an agent turn not yet accepted or undone, tinted on the page.
@@ -151,6 +154,7 @@ impl Viewer {
             save_timer: None,
             saving: false,
             save_status: SharedString::default(),
+            title_edit: None,
             agent: cx.new(|cx| crate::agent::AgentPanel::new(window, cx)),
             turn_blocks: Default::default(),
             home: cx.new(|cx| crate::home::Home::new(window, cx)),
@@ -814,23 +818,44 @@ impl Viewer {
         cx.stop_propagation();
     }
 
+    /// The editor's header, as main draws it: the title centered (double-click to rename), and on the
+    /// right the command palette, version history, Download and the side panel.
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let title: SharedString = self.document.as_ref().map_or("Underleaf".into(), |d| d.title.clone().into());
+        let title: SharedString = self.document.as_ref().map_or("Underleaf".into(), |d| if d.title.trim().is_empty() { "Untitled document".into() } else { d.title.clone().into() });
+        let center = match &self.title_edit {
+            Some(input) => div().w(px(340.0)).child(Input::new(input)).into_any_element(),
+            None => div()
+                .id("title")
+                .max_w(px(340.0))
+                .px_1()
+                .truncate()
+                .font_family(crate::theme::TITLE_FONT)
+                .text_base()
+                .text_color(crate::theme::ink())
+                .when(self.document.is_some(), |t| {
+                    t.cursor_text().tooltip(crate::icons::tip("Double-click to rename")).on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                        if event.click_count == 2 {
+                            this.rename_title(window, cx);
+                        }
+                    }))
+                })
+                .child(title)
+                .into_any_element(),
+        };
         div()
+            .relative()
             .h(px(TOOLBAR_HEIGHT))
             .flex_shrink_0()
             .flex()
             .items_center()
-            .gap_2()
+            .justify_end()
+            .gap_1()
             // Room for the macOS window buttons.
-            .pl(px(if cfg!(target_os = "macos") { 92.0 } else { 16.0 }))
-            .pr_3()
-            // Over a document the bar takes the desk's color, so bar and desk read as one surface.
-            .when(self.document.is_some() || self.error.is_some(), |bar| bar.bg(crate::theme::desk()))
-            .when(self.document.is_some() || self.error.is_some(), |bar| {
-                bar.child(icon_button("home", "caret-left", "Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
-            })
-            .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
+            .pl(px(if cfg!(target_os = "macos") { 84.0 } else { 14.0 }))
+            .pr(px(14.0))
+            // The bar takes the desk's color, so bar and desk read as one surface.
+            .bg(crate::theme::desk())
+            .child(div().absolute().left_0().right_0().top_0().bottom_0().flex().items_center().justify_center().child(center))
             .when_some(self.update_ready.clone(), |bar, version| {
                 bar.child(div().text_xs().text_color(crate::theme::ink_muted()).child(format!("Underleaf {version} is ready")))
                     .child(button("Restart", cx.listener(|this, _, _, _| {
@@ -838,23 +863,18 @@ impl Viewer {
                         crate::update::restart();
                     })))
             })
-            .when(self.document.is_none(), |bar| bar.child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx)))))
+            // Only a failed save is worth a word: every other save is silent, as in main.
+            .when(self.save_status.starts_with("Not saved"), |bar| bar.child(div().text_xs().text_color(gpui::rgb(0xb42318)).child(self.save_status.clone())))
             .when(self.document.is_some(), |bar| bar.child(self.document_tools(cx)))
     }
 
     fn document_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let zoom = format!("{}%", (self.zoom() * 100.0).round());
         div()
             .flex()
             .items_center()
-            .gap_2()
-            .child(div().text_xs().text_color(crate::theme::ink_muted()).child(self.save_status.clone()))
-            .child(icon_button("outline", "list-dashes", "Outline", cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(ToggleOutline), cx))))
-            .child(icon_button("find", "magnifying-glass", "Find", cx.listener(|this, _, window, cx| this.toggle_find(window, cx))))
-            .child(icon_button("open", "folder-open", "Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
-            .child(icon_button("zoom-out", "minus", "Zoom out", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
-            .child(div().w(px(44.0)).text_xs().text_center().text_color(crate::theme::ink_muted()).child(zoom))
-            .child(icon_button("zoom-in", "plus", "Zoom in", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
+            .gap(px(6.0))
+            .child(icon_button("palette", "magnifying-glass", "Command palette", cx.listener(|this, _, window, cx| this.toggle_palette(window, cx))))
+            .child(icon_button("history", "clock-counter-clockwise", "Version history", cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(VersionHistory), cx))))
             .child(
                 div()
                     .id("export")
@@ -862,21 +882,53 @@ impl Viewer {
                     .px_3()
                     .flex()
                     .items_center()
-                    .gap_1()
+                    .gap(px(6.0))
                     .rounded_full()
                     .text_sm()
-                    .border_1()
-                    .border_color(crate::theme::line())
-                    .hover(|style| style.bg(crate::theme::hover()))
-                    .active(|style| style.bg(crate::theme::pressed()))
+                    .bg(crate::theme::ink())
+                    .text_color(crate::theme::surface_raised())
+                    .hover(|style| style.opacity(0.9))
+                    .tooltip(crate::icons::tip("Download a PDF or the Underleaf file"))
                     .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx)))
-                    .child(crate::icons::icon("download-simple", crate::theme::ink()))
-                    .child("Export"),
+                    .child(crate::icons::icon("download-simple", crate::theme::surface_raised()))
+                    .child("Download"),
             )
-            .child(icon_button("sidebar", "sidebar-simple", "Side panel", cx.listener(|this, _, _, cx| {
+            .child(icon_button("sidebar", "sidebar-simple", if self.sidebar { "Hide panel" } else { "Show panel" }, cx.listener(|this, _, _, cx| {
                 this.sidebar = !this.sidebar;
                 cx.notify();
             })))
+    }
+
+    /// Puts a field in place of the title; Enter or leaving it keeps the name.
+    fn rename_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else { return };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(document.title.clone()));
+        cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
+            InputEvent::PressEnter { .. } | InputEvent::Blur => this.commit_title(window, cx),
+            _ => {}
+        })
+        .detach();
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+        self.title_edit = Some(input);
+        cx.notify();
+    }
+
+    fn commit_title(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.title_edit.take() else { return };
+        let next = input.read(cx).value().trim().to_string();
+        window.focus(&self.focus, cx);
+        if !next.is_empty() && self.document.as_ref().is_some_and(|d| d.title != next) {
+            window.set_window_title(&next);
+            self.edit(cx, move |_, d| {
+                d.value["title"] = serde_json::Value::String(next.clone());
+                d.title = next;
+                let _ = d.relayout(None);
+            });
+        }
+        cx.notify();
     }
 
     /// Text tools for the caret: its block's style and the marks.
@@ -1354,6 +1406,12 @@ impl Render for Viewer {
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, _| this.dragging = false))
             .on_action(cx.listener(|this, _: &Undo, _, cx| this.edit(cx, |e, d| e.undo(d))))
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.edit(cx, |e, d| e.redo(d))))
+            .on_action(cx.listener(|this, _: &VersionHistory, _, cx| {
+                this.sidebar = true;
+                this.tab = Tab::History;
+                this.load_history(cx);
+                cx.notify();
+            }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
                 this.sidebar = !this.sidebar;
                 cx.notify();
