@@ -92,8 +92,6 @@ enum Step {
     Name,
     /// Light, dark or the system's.
     Look,
-    /// The platform's material or a solid window (macOS and Windows only).
-    Material,
     /// Install and sign in to the agents, as main's welcome.
     Agents,
     Ready,
@@ -101,12 +99,7 @@ enum Step {
 
 /// The welcome's steps on this platform.
 fn steps() -> Vec<Step> {
-    let mut steps = vec![Step::Hello, Step::Name, Step::Look];
-    if crate::prefs::has_material() {
-        steps.push(Step::Material);
-    }
-    steps.extend([Step::Agents, Step::Ready]);
-    steps
+    vec![Step::Hello, Step::Name, Step::Look, Step::Agents, Step::Ready]
 }
 
 fn next(step: Step) -> Step {
@@ -266,7 +259,6 @@ impl Home {
             Step::Hello => ("Hi, I'm Chipi".into(), "I help you write in Underleaf. Your documents stay on this computer, and the AI is your own Claude or Codex."),
             Step::Name => ("What should I call you?".into(), "Only this computer keeps your name."),
             Step::Look => ("How should it look?".into(), "Light, dark, or whatever your computer is set to. You can change it any time."),
-            Step::Material => ("Glass or solid?".into(), "Let the window pick up a little of your desktop, or keep the editor calm and opaque."),
             Step::Agents => ("Bring your own AI".into(), "Underleaf works with Claude, Codex, Antigravity or OpenCode on this computer. Install and connect the ones you use."),
             Step::Ready => (
                 match &name {
@@ -305,7 +297,7 @@ impl Home {
                         .child(primary("continue", "Continue").on_click(cx.listener(|this, _, _, cx| this.save_name(cx))))
                         .child(quiet("skip-name", "Skip").on_click(cx.listener(|this, _, window, cx| this.go(Step::Look, window, cx)))),
                 ),
-            Step::Look | Step::Material => {
+            Step::Look => {
                 let prefs = crate::prefs::get();
                 let choice = |id: &'static str, label: &'static str, hint: &'static str, selected: bool, swatch: gpui::Div, pick: Box<dyn Fn(&mut gpui::App)>| {
                     div()
@@ -325,22 +317,13 @@ impl Home {
                         .child(div().text_xs().text_color(crate::theme::ink_muted()).child(hint))
                 };
                 let set_theme = |t: crate::prefs::Theme| -> Box<dyn Fn(&mut gpui::App)> { Box::new(move |cx| crate::prefs::set(cx, |p| p.theme = t)) };
-                let set_material = |m: crate::prefs::Material| -> Box<dyn Fn(&mut gpui::App)> { Box::new(move |cx| crate::prefs::set(cx, |p| p.material = m)) };
-                use crate::prefs::{Material, Theme};
-                let options = if self.step == Step::Look {
-                    div()
+                use crate::prefs::Theme;
+                let options = div()
                         .flex()
                         .gap_3()
                         .child(choice("light", "Light", "Bright and paper-like", prefs.theme == Theme::Light, div().bg(rgb(0xf4f4f2)), set_theme(Theme::Light)))
                         .child(choice("dark", "Dark", "Easy on the eyes", prefs.theme == Theme::Dark, div().bg(rgb(0x1f1f1e)), set_theme(Theme::Dark)))
-                        .child(choice("auto", "Automatic", "Follows your system", prefs.theme == Theme::System, div().flex().child(div().flex_1().h_full().bg(rgb(0xf4f4f2))).child(div().flex_1().h_full().bg(rgb(0x1f1f1e))), set_theme(Theme::System)))
-                } else {
-                    div()
-                        .flex()
-                        .gap_3()
-                        .child(choice("translucent", "Translucent", "Soft glass around the page", prefs.material == Material::Translucent, div().bg(rgba(0x8080_8033)), set_material(Material::Translucent)))
-                        .child(choice("opaque", "Opaque", "Solid and quiet", prefs.material == Material::Opaque, div().bg(crate::theme::desk()), set_material(Material::Opaque)))
-                };
+                        .child(choice("auto", "Automatic", "Follows your system", prefs.theme == Theme::System, div().flex().child(div().flex_1().h_full().bg(rgb(0xf4f4f2))).child(div().flex_1().h_full().bg(rgb(0x1f1f1e))), set_theme(Theme::System)));
                 let step = self.step;
                 div()
                     .flex()
@@ -714,8 +697,7 @@ impl Home {
             .pt(px(56.0))
             .border_r_1()
             .border_color(crate::theme::line())
-            // Clear over the platform's sidebar material, as main leaves it.
-            .when(!crate::prefs::has_material(), |s| s.bg(crate::theme::desk()))
+            .bg(crate::theme::desk())
             .child(
                 div()
                     .flex()

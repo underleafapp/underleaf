@@ -2,6 +2,7 @@
 //! printed to PDF, all in-process. See docs/tauri-typst-plan.md (milestone 2).
 
 pub mod callout_icons;
+pub mod code_language;
 pub mod compress;
 pub mod convert;
 mod entry;

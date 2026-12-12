@@ -1,6 +1,5 @@
 //! The app's own settings, as main keeps them: the appearance (light, dark or the
-//! system's) and the window material (the platform's translucent material, or
-//! opaque). Kept in <data dir>/Underleaf/settings.json.
+//! system's) and the assistants. Kept in <data dir>/Underleaf/settings.json.
 
 use std::sync::Mutex;
 
@@ -15,22 +14,10 @@ pub enum Theme {
     System,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Material {
-    Translucent,
-    #[default]
-    Opaque,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Prefs {
     #[serde(default)]
     pub theme: Theme,
-    /// Stored as `window`: the older `material` key (translucent by default) is left behind,
-    /// so every window starts opaque until the person picks the material again.
-    #[serde(default, rename = "window")]
-    pub material: Material,
     /// The agents the person switched off (Settings > AI agents). All are on until then.
     #[serde(default)]
     pub agents_off: Vec<String>,
@@ -70,16 +57,6 @@ pub fn set(cx: &mut App, change: impl FnOnce(&mut Prefs)) {
             window.refresh();
         });
     }
-}
-
-/// Whether this platform has a window material to show (macOS's sidebar material, Windows 11's Mica).
-pub fn has_material() -> bool {
-    cfg!(any(target_os = "macos", target_os = "windows"))
-}
-
-/// Whether the editor's window shows the material around the page.
-pub fn translucent() -> bool {
-    has_material() && get().material == Material::Translucent
 }
 
 /// Light or dark: the chosen appearance, or the system's (`UNDERLEAF_THEME=light|dark` overrides both).

@@ -41,7 +41,7 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         let home = cx.open_window(size(px(880.0), px(540.0)), |window, cx| cx.new(|cx| crate::home::Home::new(window, cx)))?;
         settle(&mut cx);
         save(&mut cx, home.into(), &out, "welcome-hello")?;
-        for (step, name) in [(1, "welcome-name"), (2, "welcome-look"), (3, "welcome-material"), (4, "welcome-agents"), (5, "welcome-ready")] {
+        for (step, name) in [(1, "welcome-name"), (2, "welcome-look"), (3, "welcome-agents"), (4, "welcome-ready")] {
             cx.update_window(home.into(), |root, window, cx| {
                 let view = root.downcast::<crate::home::Home>().expect("home");
                 view.update(cx, |home, cx| home.shots_step(step, window, cx));

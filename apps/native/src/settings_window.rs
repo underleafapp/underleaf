@@ -3,7 +3,7 @@
 
 use gpui::{Context, Entity, FocusHandle, IntoElement, Render, SharedString, Window, div, prelude::*, px};
 
-use crate::prefs::{Material, Theme};
+use crate::prefs::Theme;
 use crate::viewer::{group, switch};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,29 +87,11 @@ impl SettingsWindow {
             }))
         };
         let theme = |t: Theme| -> Box<dyn Fn(&mut gpui::App)> { Box::new(move |cx| crate::prefs::set(cx, |p| p.theme = t)) };
-        let material = |m: Material| -> Box<dyn Fn(&mut gpui::App)> {
-            Box::new(move |cx| {
-                crate::prefs::set(cx, |p| p.material = m);
-                // The editor windows take the new material at once.
-                for handle in cx.windows() {
-                    if handle.downcast::<crate::viewer::Viewer>().is_some() {
-                        let _ = handle.update(cx, |_, window, _| crate::material::apply(window, m == Material::Translucent));
-                    }
-                }
-            })
-        };
         let mut rows = vec![row(
             "Appearance",
             Some("Light, dark, or follow the system."),
             segmented("theme", vec![("Light", prefs.theme == Theme::Light, theme(Theme::Light)), ("Dark", prefs.theme == Theme::Dark, theme(Theme::Dark)), ("Auto", prefs.theme == Theme::System, theme(Theme::System))]).into_any_element(),
         )];
-        if crate::prefs::has_material() {
-            rows.push(row(
-                "Window",
-                Some("Let the window pick up a little of your desktop."),
-                segmented("material", vec![("Translucent", prefs.material == Material::Translucent, material(Material::Translucent)), ("Opaque", prefs.material == Material::Opaque, material(Material::Opaque))]).into_any_element(),
-            ));
-        }
         if let Some(status) = &self.telemetry {
             let (enabled, locked) = (status.enabled, status.locked);
             let hint = if locked {
@@ -238,7 +220,7 @@ impl Render for SettingsWindow {
                     .pb_2()
                     .border_b_1()
                     .border_color(crate::theme::line())
-                    .when(!crate::prefs::has_material(), |h| h.bg(crate::theme::desk()))
+                    .bg(crate::theme::desk())
                     .child(div().text_center().text_size(px(13.0)).font_weight(gpui::FontWeight::SEMIBOLD).child(SharedString::from(title)))
                     .child(div().mt(px(6.0)).flex().justify_center().gap(px(2.0)).px_4().children(tabs)),
             )

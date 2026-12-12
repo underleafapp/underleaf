@@ -70,7 +70,6 @@ pub fn open_editor(cx: &mut App, path: PathBuf) {
             };
             let opened = cx.open_window(options, |window, cx| {
                 let view = cx.new(|cx| Viewer::new(Some(path), window, cx));
-                crate::material::apply(window, crate::prefs::translucent());
                 window.focus(&gpui::Focusable::focus_handle(view.read(cx), cx), cx);
                 view
             });
@@ -100,10 +99,7 @@ pub fn show_launcher(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
-        let home = cx.new(|cx| Home::new(window, cx));
-        // The launcher always stands on the platform's sidebar material, as in main.
-        crate::material::apply(window, true);
-        home
+        cx.new(|cx| Home::new(window, cx))
     });
     opened.detach_and_log_err(cx);
 }
@@ -129,9 +125,7 @@ pub fn show_settings(cx: &mut App, section: Option<Section>) {
         ..Default::default()
     };
     let opened = cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| SettingsWindow::new(section.unwrap_or_default(), window, cx));
-        crate::material::apply(window, true);
-        view
+        cx.new(|cx| SettingsWindow::new(section.unwrap_or_default(), window, cx))
     });
     opened.detach_and_log_err(cx);
 }

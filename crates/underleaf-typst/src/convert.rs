@@ -981,7 +981,9 @@ impl<'a> Converter<'a> {
                 let lines = children(node);
                 let code: Vec<String> = lines.iter().map(plain_text).collect();
                 // `highlight: false` prints the code in one color.
-                let lang = str_of(node, "lang").filter(|l| *l != "plaintext" && *l != "text" && node.get("highlight") != Some(&Value::Bool(false)));
+                // A block with no language (or "auto") is highlighted as the language it looks like, as main's editor labels it.
+                let lang = crate::code_language::effective(str_of(node, "lang"), &code.join("\n"));
+                let lang = lang.as_deref().filter(|l| *l != "plaintext" && *l != "text" && node.get("highlight") != Some(&Value::Bool(false)));
                 write!(
                     self.out,
                     "#block(width: 100%, fill: {}, stroke: 0.5pt + {}, radius: {}pt, inset: (x: 0.9em, y: 0.7em), above: 0.9em, below: 0.9em)[",

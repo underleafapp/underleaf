@@ -20,7 +20,6 @@ mod icons;
 mod inserts;
 mod meaning;
 mod layout;
-mod material;
 mod menus;
 mod pages;
 mod prefs;

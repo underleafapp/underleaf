@@ -6801,6 +6801,7 @@ dependencies = [
  "fast_image_resize",
  "image",
  "rayon",
+ "regex",
  "rustc-hash",
  "serde",
  "serde_json",

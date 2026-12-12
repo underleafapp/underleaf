@@ -23,39 +23,39 @@ fn pick_a(light: u32, dark: u32) -> Rgba {
     rgba(if self::dark() { dark } else { light })
 }
 
-/// Body text.
+/// Main's tokens (`src/index.css`, oklch converted to sRGB): body text is `--foreground`.
 pub fn ink() -> Rgba {
-    pick(0x1f1f1f, 0xe8e8e6)
+    pick(0x161616, 0xeeeeee)
 }
 /// Secondary text: labels, quiet buttons.
 pub fn ink_soft() -> Rgba {
-    pick(0x5c5c5c, 0xb4b4b0)
+    pick(0x454545, 0xc4c4c4)
 }
 /// Hints, counts, captions.
 pub fn ink_muted() -> Rgba {
-    pick(0x6b6b6b, 0x9a9a96)
+    pick(0x636363, 0x989898)
 }
 /// Hairlines and borders.
 pub fn line() -> Rgba {
-    pick_a(0x0000_0014, 0xffff_ff1a)
+    pick_a(0x0000_0012, 0xffff_ff14)
 }
 pub fn line_strong() -> Rgba {
-    pick(0xd4d4d4, 0x4a4a48)
+    pick_a(0x0000_001f, 0xffff_ff21)
 }
 /// A row or button under the pointer.
 pub fn hover() -> Rgba {
-    pick_a(0x0000_000d, 0xffff_ff12)
+    pick_a(0x0000_000b, 0xffff_ff0f)
 }
 pub fn pressed() -> Rgba {
-    pick_a(0x0000_001f, 0xffff_ff24)
+    pick_a(0x0000_0014, 0xffff_ff1a)
 }
 /// Menus, cards and the dock.
 pub fn surface() -> Rgba {
-    pick(0xffffff, 0x2a2a29)
+    pick(0xffffff, 0x1f1f1f)
 }
 /// The welcome card.
 pub fn surface_raised() -> Rgba {
-    pick(0xfbfbfa, 0x252524)
+    pick(0xffffff, 0x222222)
 }
 /// Text on a selected pill.
 pub fn brand_ink() -> Rgba {
@@ -67,7 +67,7 @@ pub fn brand() -> Rgba {
 }
 /// The chosen segment of a segmented control (side panel tabs).
 pub fn segment() -> Rgba {
-    pick(0xffffff, 0x45454a)
+    pick(0xffffff, 0x2e2e2e)
 }
 
 /// The title face, as the web app's `font-title`: names and headings in the app's own UI.
@@ -83,11 +83,10 @@ pub fn load_fonts(cx: &mut gpui::App) {
 
 /// The desk the pages lie on, and the top bar above it (one color, so they read as one surface).
 pub fn desk() -> Rgba {
-    pick(0xdededc, 0x2b2b2a)
+    pick(0xf6f6f6, 0x151515)
 }
 
-/// The desk, the header and the side panel in the editor: clear over the window's material
-/// when the person chose Translucent (as main leaves `.bg-desk` clear), the desk color otherwise.
+/// The desk, the header and the side panel in the editor.
 pub fn desk_fill() -> Rgba {
-    if crate::prefs::translucent() { rgba(0) } else { desk() }
+    desk()
 }
