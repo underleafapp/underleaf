@@ -1,7 +1,7 @@
 //! Cmd/Ctrl+K: link the selected text, change the address of the link at the
 //! caret, or take it off (an empty address).
 
-use gpui::{Context, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 
 use super::{Viewer, button};
@@ -74,8 +74,8 @@ impl Viewer {
                 .px_3()
                 .py_2()
                 .border_b_1()
-                .border_color(gpui::rgba(0x0000_0014))
-                .child(div().text_xs().text_color(rgb(0x6b6b6b)).child("Link"))
+                .border_color(crate::theme::line())
+                .child(div().text_xs().text_color(crate::theme::ink_muted()).child("Link"))
                 .child(div().w(px(360.0)).child(Input::new(&self.link.input)))
                 .child(button("Apply", cx.listener(|this, _, window, cx| this.apply_link(window, cx))))
                 .child(button("Remove", cx.listener(|this, _, window, cx| {

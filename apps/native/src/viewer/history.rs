@@ -3,7 +3,7 @@
 //! which puts a version's content and settings back as one undoable edit (the
 //! next save records it as a version of its own).
 
-use gpui::{Context, SharedString, Window, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, SharedString, Window, div, prelude::*, px, rgb};
 use gpui_component::input::{Input, InputEvent, InputState};
 use serde_json::Value;
 
@@ -166,8 +166,8 @@ impl Viewer {
                     .child(button("Save", cx.listener(|this, _, window, cx| this.save_checkpoint(window, cx)))),
             )
             .children(self.history.error.clone().map(|e| div().text_xs().text_color(rgb(0xb42318)).child(e)))
-            .when(self.history.versions.is_none(), |c| c.child(div().text_xs().text_color(rgb(0x6b6b6b)).child("Loading…")))
-            .when(self.history.versions.as_ref().is_some_and(Vec::is_empty), |c| c.child(div().text_xs().text_color(rgb(0x6b6b6b)).child("Versions appear here as you edit.")))
+            .when(self.history.versions.is_none(), |c| c.child(div().text_xs().text_color(crate::theme::ink_muted()).child("Loading…")))
+            .when(self.history.versions.as_ref().is_some_and(Vec::is_empty), |c| c.child(div().text_xs().text_color(crate::theme::ink_muted()).child("Versions appear here as you edit.")))
             .children(rows.into_iter().enumerate().map(|(i, v)| {
                 let number = v.number;
                 div()
@@ -178,7 +178,7 @@ impl Viewer {
                     .px_2()
                     .py(px(6.0))
                     .rounded(px(6.0))
-                    .hover(|s| s.bg(rgba(0x0000_000a)))
+                    .hover(|s| s.bg(crate::theme::hover()))
                     .child(
                         div()
                             .flex_1()
@@ -186,7 +186,7 @@ impl Viewer {
                             .flex()
                             .flex_col()
                             .child(div().text_sm().truncate().when(v.label, |t| t.font_weight(gpui::FontWeight::SEMIBOLD)).child(v.summary.clone()))
-                            .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(format!("{} · {}", v.who, v.when))),
+                            .child(div().text_xs().text_color(crate::theme::ink_muted()).child(format!("{} · {}", v.who, v.when))),
                     )
                     .when(i > 0, |row| {
                         row.child(
@@ -198,7 +198,7 @@ impl Viewer {
                                 .items_center()
                                 .rounded_full()
                                 .text_xs()
-                                .hover(|s| s.bg(rgba(0x0000_0012)))
+                                .hover(|s| s.bg(crate::theme::line()))
                                 .on_click(cx.listener(move |this, _, _, cx| this.restore(number, cx)))
                                 .child("Restore"),
                         )

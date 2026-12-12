@@ -196,7 +196,22 @@ impl Viewer {
         viewer.follow_layout(cx);
         viewer.watch(cx);
         viewer.check_for_updates(cx);
+        Self::apply_appearance(window, cx);
+        cx.observe_window_appearance(window, |_, window, cx| Self::apply_appearance(window, cx)).detach();
         viewer
+    }
+
+    /// Light or dark with the system (`UNDERLEAF_THEME=light|dark` overrides it).
+    fn apply_appearance(window: &mut Window, cx: &mut Context<Self>) {
+        let dark = match std::env::var("UNDERLEAF_THEME").as_deref() {
+            Ok("dark") => true,
+            Ok("light") => false,
+            _ => matches!(window.appearance(), gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark),
+        };
+        crate::theme::set_dark(dark);
+        let mode = if dark { gpui_component::ThemeMode::Dark } else { gpui_component::ThemeMode::Light };
+        gpui_component::Theme::change(mode, None, cx);
+        cx.notify();
     }
 
     /// Looks for a newer release 30 seconds after launch, then every 6 hours, as the Tauri app does.
@@ -668,7 +683,7 @@ impl Viewer {
                     .child(gpui_component::input::Textarea::new(&self.source).h(px(200.0)))
             })
             .when(kind.is_none() && self.editor.caret.is_none(), |tab| {
-                tab.child(div().text_xs().text_color(rgb(0x5c5c5c)).child("Click text, an equation, a diagram or code on the page."))
+                tab.child(div().text_xs().text_color(crate::theme::ink_soft()).child("Click text, an equation, a diagram or code on the page."))
             })
     }
 
@@ -760,7 +775,7 @@ impl Viewer {
             })
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
             .when_some(self.update_ready.clone(), |bar, version| {
-                bar.child(div().text_xs().text_color(rgb(0x6b6b6b)).child(format!("Underleaf {version} is ready")))
+                bar.child(div().text_xs().text_color(crate::theme::ink_muted()).child(format!("Underleaf {version} is ready")))
                     .child(button("Restart", cx.listener(|this, _, _, _| {
                         this.flush();
                         crate::update::restart();
@@ -776,7 +791,7 @@ impl Viewer {
             .flex()
             .items_center()
             .gap_2()
-            .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(self.save_status.clone()))
+            .child(div().text_xs().text_color(crate::theme::ink_muted()).child(self.save_status.clone()))
             .child(button("Outline", cx.listener(|this, _, _, cx| {
                 this.outline = !this.outline;
                 cx.notify();
@@ -785,7 +800,7 @@ impl Viewer {
             .child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx))))
             .child(button("Export PDF…", cx.listener(|this, _, window, cx| this.export_pdf(window, cx))))
             .child(button("−", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step.saturating_sub(1), cx))))
-            .child(div().w(px(48.0)).text_xs().text_center().text_color(rgb(0x6b6b6b)).child(zoom))
+            .child(div().w(px(48.0)).text_xs().text_center().text_color(crate::theme::ink_muted()).child(zoom))
             .child(button("+", cx.listener(|this, _, _, cx| this.set_zoom_step(this.zoom_step + 1, cx))))
             .child(button("Sidebar", cx.listener(|this, _, _, cx| {
                 this.sidebar = !this.sidebar;
@@ -905,7 +920,7 @@ impl Viewer {
             .h_full()
             .flex_shrink_0()
             .border_l_1()
-            .border_color(rgba(0x0000_0014))
+            .border_color(crate::theme::line())
             .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
             .child(
                 div()
@@ -940,7 +955,7 @@ impl Viewer {
                         column
                             .children(settings)
                             .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
-                            .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(rgb(0x5c5c5c)).child(line)))
+                            .children(info.unwrap_or_default().into_iter().map(|line| div().text_xs().text_color(crate::theme::ink_soft()).child(line)))
                     }),
             )
     }
@@ -956,9 +971,9 @@ fn toggle(label: &'static str, active: bool, on_click: impl Fn(&gpui::ClickEvent
         .items_center()
         .rounded_full()
         .text_xs()
-        .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
-        .when(!active, |pill| pill.hover(|style| style.bg(rgba(0x0000_000f))))
-        .active(|style| style.bg(rgba(0x0000_001f)))
+        .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
+        .when(!active, |pill| pill.hover(|style| style.bg(crate::theme::hover())))
+        .active(|style| style.bg(crate::theme::pressed()))
         .on_click(on_click)
         .child(label)
 }
@@ -972,7 +987,7 @@ fn publish(cx: &mut Context<Viewer>, change: impl Fn(&Publishing) -> Publishing 
 
 /// A labelled row of settings.
 fn setting(label: &'static str, control: impl IntoElement) -> impl IntoElement {
-    div().flex().flex_col().gap_1().child(div().text_xs().text_color(rgb(0x5c5c5c)).child(label)).child(control)
+    div().flex().flex_col().gap_1().child(div().text_xs().text_color(crate::theme::ink_soft()).child(label)).child(control)
 }
 
 fn pills(items: impl IntoIterator<Item = impl IntoElement>) -> gpui::Div {
@@ -990,8 +1005,8 @@ fn button(label: &'static str, on_click: impl Fn(&gpui::ClickEvent, &mut Window,
         .justify_center()
         .rounded_full()
         .text_sm()
-        .hover(|style| style.bg(rgba(0x0000_000f)))
-        .active(|style| style.bg(rgba(0x0000_001f)))
+        .hover(|style| style.bg(crate::theme::hover()))
+        .active(|style| style.bg(crate::theme::pressed()))
         .on_click(on_click)
         .child(label)
 }
@@ -1121,8 +1136,8 @@ impl Render for Viewer {
             .size_full()
             .flex()
             .flex_col()
-            .when(!translucent(), |root| root.bg(rgb(0xeeeeec)))
-            .text_color(rgb(0x1f1f1f))
+            .when(!translucent(), |root| root.bg(crate::theme::window()))
+            .text_color(crate::theme::ink())
             .child({
                 // Text input (typing and input methods) goes to the caret while the window has focus.
                 let entity = cx.entity();

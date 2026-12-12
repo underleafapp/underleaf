@@ -327,7 +327,7 @@ fn tool_label(name: &str, action: Option<&str>) -> String {
 impl AgentPanel {
     fn entry(&self, index: usize, entry: &Entry, cx: &mut Context<Self>) -> gpui::AnyElement {
         match entry {
-            Entry::You(text) => div().self_end().max_w(px(240.0)).px_3().py_2().rounded_lg().bg(rgba(0x0000_000d)).text_sm().child(text.clone()).into_any_element(),
+            Entry::You(text) => div().self_end().max_w(px(240.0)).px_3().py_2().rounded_lg().bg(crate::theme::hover()).text_sm().child(text.clone()).into_any_element(),
             Entry::Text(text) => {
                 let panel = cx.entity().downgrade();
                 TextView::markdown(("reply", index), text.clone())
@@ -349,20 +349,20 @@ impl AgentPanel {
                     Some(true) => "✓",
                     Some(false) => "✕",
                 };
-                div().text_xs().text_color(rgb(0x5c5c5c)).child(format!("{mark} {label}")).into_any_element()
+                div().text_xs().text_color(crate::theme::ink_soft()).child(format!("{mark} {label}")).into_any_element()
             }
             Entry::Error(text) => div().text_xs().text_color(rgb(0xb42318)).child(text.clone()).into_any_element(),
             Entry::Changes(turn) => self.review_bar(*turn, cx),
             Entry::Approval { id, command, cwd, answer } => {
-                let card = div().flex().flex_col().gap_2().p_3().rounded_lg().border_1().border_color(rgba(0x0000_0014)).text_xs();
+                let card = div().flex().flex_col().gap_2().p_3().rounded_lg().border_1().border_color(crate::theme::line()).text_xs();
                 let card = card
-                    .child(div().text_color(rgb(0x5c5c5c)).child(match answer {
+                    .child(div().text_color(crate::theme::ink_soft()).child(match answer {
                         None => "Run this command?",
                         Some(true) => "Allowed",
                         Some(false) => "Refused",
                     }))
-                    .child(div().px_2().py_1().rounded_md().bg(rgba(0x0000_000a)).font_family(MONO).child(command.clone()))
-                    .child(div().text_color(rgb(0x8a8a8a)).truncate().child(format!("in {cwd}")));
+                    .child(div().px_2().py_1().rounded_md().bg(crate::theme::hover()).font_family(MONO).child(command.clone()))
+                    .child(div().text_color(crate::theme::ink_muted()).truncate().child(format!("in {cwd}")));
                 if answer.is_some() {
                     return card.into_any_element();
                 }
@@ -383,17 +383,17 @@ impl AgentPanel {
     fn review_bar(&self, index: usize, cx: &mut Context<Self>) -> gpui::AnyElement {
         let Some(turn) = self.turns.get(index) else { return div().into_any_element() };
         let count = turn::block_count(turn.changes.len());
-        let row = div().flex().items_center().gap_2().px_3().py_2().rounded_lg().border_1().border_color(rgba(0x0000_0014)).text_xs();
+        let row = div().flex().items_center().gap_2().px_3().py_2().rounded_lg().border_1().border_color(crate::theme::line()).text_xs();
         match turn.review {
             Review::Pending => row
                 .child(div().flex_1().child(format!("Changed {count}")))
                 .child(pill(("undo-turn", index), "Undo", false).on_click(cx.listener(move |_, _, _, cx| cx.emit(PanelEvent::Undo(index)))))
                 .child(pill(("accept-turn", index), "Accept", true).on_click(cx.listener(move |this, _, _, cx| this.accept(index, cx))))
                 .into_any_element(),
-            Review::Accepted => row.text_color(rgb(0x5c5c5c)).child(format!("Accepted changes to {count}")).into_any_element(),
-            Review::Undone => row.text_color(rgb(0x5c5c5c)).child(format!("Undid changes to {count}")).into_any_element(),
+            Review::Accepted => row.text_color(crate::theme::ink_soft()).child(format!("Accepted changes to {count}")).into_any_element(),
+            Review::Undone => row.text_color(crate::theme::ink_soft()).child(format!("Undid changes to {count}")).into_any_element(),
             Review::PartlyUndone => row
-                .text_color(rgb(0x5c5c5c))
+                .text_color(crate::theme::ink_soft())
                 .child(format!("Undid what it could. {} edited since stayed as {}.", turn::block_count(turn.kept), if turn.kept == 1 { "it is" } else { "they are" }))
                 .into_any_element(),
         }
@@ -413,8 +413,8 @@ impl AgentPanel {
                 .items_center()
                 .rounded_full()
                 .text_xs()
-                .when(active, |p| p.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
-                .when(!active, |p| p.text_color(rgb(0x5c5c5c)).hover(|s| s.bg(rgba(0x0000_000f))))
+                .when(active, |p| p.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
+                .when(!active, |p| p.text_color(crate::theme::ink_soft()).hover(|s| s.bg(crate::theme::hover())))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.commands = mode;
                     cx.notify();
@@ -436,7 +436,7 @@ fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> g
         .items_center()
         .rounded_full()
         .when(primary, |p| p.bg(rgb(0x2f6fec)).text_color(rgb(0xffffff)))
-        .when(!primary, |p| p.bg(rgba(0x0000_000d)).hover(|s| s.bg(rgba(0x0000_0017))))
+        .when(!primary, |p| p.bg(crate::theme::hover()).hover(|s| s.bg(crate::theme::line())))
         .child(label)
 }
 
@@ -453,8 +453,8 @@ impl Render for AgentPanel {
                 .items_center()
                 .rounded_full()
                 .text_xs()
-                .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
-                .when(!active, |pill| pill.hover(|s| s.bg(rgba(0x0000_000f))))
+                .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
+                .when(!active, |pill| pill.hover(|s| s.bg(crate::theme::hover())))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.chosen != Some(agent) {
                         this.chosen = Some(agent);
@@ -500,10 +500,10 @@ impl Render for AgentPanel {
             .flex_col()
             .gap_3()
             .child(div().flex().flex_wrap().gap_1().children(pickers))
-            .children(status.map(|s| div().text_xs().text_color(rgb(0x5c5c5c)).child(s)))
+            .children(status.map(|s| div().text_xs().text_color(crate::theme::ink_soft()).child(s)))
             .children(welcome)
             .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)).collect::<Vec<_>>())
-            .children(working.map(|chipi| div().flex().items_center().gap_2().text_xs().text_color(rgb(0x5c5c5c)).child(chipi).child("Working…")))
+            .children(working.map(|chipi| div().flex().items_center().gap_2().text_xs().text_color(crate::theme::ink_soft()).child(chipi).child("Working…")))
             .children(done)
             .child(Textarea::new(&self.input).h(px(84.0)))
             .child(

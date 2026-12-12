@@ -298,7 +298,8 @@ fn draw(look: Look, pose: &Pose, _cx: &App) -> gpui::AnyElement {
         .rounded(px(RADIUS * s * pose.scale))
         .bg(face)
         .border_1()
-        .border_color(rgba(0x0000_002e))
+        // A light rim on a dark window, so the dark body keeps its outline.
+        .border_color(rgba(if crate::theme::dark() { 0xffff_ff2e } else { 0x0000_002e }))
         .shadow_xs();
     if detail {
         // The top light: the face mixed 16 % toward white, fading out halfway down.

@@ -229,7 +229,7 @@ impl Home {
             div().id(id).h(px(32.0)).px_4().flex().items_center().rounded_full().text_sm().bg(rgb(crate::chipi::BRAND)).text_color(rgb(0xffffff)).child(label)
         };
         let quiet = |id: &'static str, label: &'static str| {
-            div().id(id).h(px(32.0)).px_4().flex().items_center().rounded_full().text_sm().text_color(rgb(0x5c5c5c)).hover(|s| s.bg(rgba(0x0000_000d))).child(label)
+            div().id(id).h(px(32.0)).px_4().flex().items_center().rounded_full().text_sm().text_color(crate::theme::ink_soft()).hover(|s| s.bg(crate::theme::hover())).child(label)
         };
         let actions = match self.step {
             Step::Hello => div().flex().gap_2().child(primary("hello", "Hi Chipi").on_click(cx.listener(|this, _, window, cx| this.go(Step::Name, window, cx)))),
@@ -252,7 +252,7 @@ impl Home {
                 .child(quiet("look-around", "Look around first").on_click(cx.listener(|this, _, _, cx| this.finish_welcome(false, cx)))),
         };
         let dots = [Step::Hello, Step::Name, Step::Ready].map(|step| {
-            div().w(px(if step == self.step { 18.0 } else { 6.0 })).h(px(6.0)).rounded_full().bg(if step == self.step { rgb(crate::chipi::BRAND) } else { rgb(0xd4d4d4) })
+            div().w(px(if step == self.step { 18.0 } else { 6.0 })).h(px(6.0)).rounded_full().bg(if step == self.step { rgb(crate::chipi::BRAND) } else { crate::theme::line_strong() })
         });
         div()
             .size_full()
@@ -265,7 +265,7 @@ impl Home {
                     .h(px(540.0))
                     .flex()
                     .rounded_xl()
-                    .bg(rgb(0xfbfbfa))
+                    .bg(crate::theme::surface_raised())
                     .shadow_lg()
                     .overflow_hidden()
                     .child(div().w(px(300.0)).h_full().flex().items_center().justify_center().bg(rgba(0x2f6f_ec0a)).child(chipi))
@@ -285,15 +285,15 @@ impl Home {
                                     .relative()
                                     .p_5()
                                     .rounded_xl()
-                                    .bg(rgb(0xffffff))
+                                    .bg(crate::theme::surface())
                                     .border_1()
-                                    .border_color(rgba(0x0000_0014))
+                                    .border_color(crate::theme::line())
                                     .shadow_sm()
                                     .flex()
                                     .flex_col()
                                     .gap_2()
                                     .child(div().text_xl().font_weight(gpui::FontWeight::SEMIBOLD).child(title))
-                                    .child(div().text_sm().text_color(rgb(0x4a4a4a)).child(typed)),
+                                    .child(div().text_sm().text_color(crate::theme::ink_soft()).child(typed)),
                             )
                             .child(actions)
                             .child(div().flex().gap_1().children(dots)),
@@ -364,10 +364,10 @@ fn thumbnail(preview: &[(String, Option<String>)]) -> gpui::Div {
         .shadow_md()
         .children(preview.iter().take(7).map(|(kind, text)| match (kind.as_str(), text) {
             ("heading", Some(text)) => div().text_size(px(11.0)).font_weight(gpui::FontWeight::SEMIBOLD).line_clamp(2).child(text.clone()),
-            ("code", Some(text)) => div().p_1().rounded_sm().bg(rgba(0x0000_000a)).text_size(px(7.0)).text_color(rgb(0x5c5c5c)).line_clamp(3).child(text.clone()),
-            ("divider", _) => div().h(px(1.0)).bg(rgba(0x0000_001f)),
-            ("media", _) | ("table", None) => div().h(px(40.0)).rounded_sm().bg(rgba(0x0000_000d)),
-            (_, Some(text)) => div().text_size(px(7.5)).text_color(rgb(0x5c5c5c)).line_clamp(4).child(text.clone()),
+            ("code", Some(text)) => div().p_1().rounded_sm().bg(crate::theme::hover()).text_size(px(7.0)).text_color(crate::theme::ink_soft()).line_clamp(3).child(text.clone()),
+            ("divider", _) => div().h(px(1.0)).bg(crate::theme::pressed()),
+            ("media", _) | ("table", None) => div().h(px(40.0)).rounded_sm().bg(crate::theme::hover()),
+            (_, Some(text)) => div().text_size(px(7.5)).text_color(crate::theme::ink_soft()).line_clamp(4).child(text.clone()),
             _ => div(),
         }))
 }
@@ -387,8 +387,8 @@ impl Render for Home {
                 .items_center()
                 .rounded_full()
                 .text_sm()
-                .when(active, |p| p.bg(rgba(0x0000_0012)))
-                .when(!active, |p| p.text_color(rgb(0x5c5c5c)).hover(|s| s.bg(rgba(0x0000_000a))))
+                .when(active, |p| p.bg(crate::theme::line()))
+                .when(!active, |p| p.text_color(crate::theme::ink_soft()).hover(|s| s.bg(crate::theme::hover())))
                 .child(label)
         };
         let showing_templates = self.showing_templates;
@@ -434,7 +434,7 @@ impl Render for Home {
                 .gap_6()
                 .children(categories.into_iter().map(|category| {
                     let cards = self.templates.iter().filter(|t| t.category == category).cloned().collect::<Vec<_>>();
-                    div().flex().flex_col().gap_3().child(div().text_sm().text_color(rgb(0x5c5c5c)).child(category)).child(grid().children(cards.into_iter().map(|t| {
+                    div().flex().flex_col().gap_3().child(div().text_sm().text_color(crate::theme::ink_soft()).child(category)).child(grid().children(cards.into_iter().map(|t| {
                         let (id, name) = (t.id.clone(), t.name.to_string());
                         div()
                             .id(SharedString::from(format!("template-{}", t.id)))
@@ -446,20 +446,20 @@ impl Render for Home {
                             .on_click(cx.listener(move |this, _, _, cx| this.create(Some(id.clone()), &name, cx)))
                             .child(thumbnail(&t.preview))
                             .child(div().text_sm().font_weight(gpui::FontWeight::MEDIUM).child(t.name.clone()))
-                            .child(div().text_xs().text_color(rgb(0x6b6b6b)).line_clamp(2).child(t.description.clone()))
+                            .child(div().text_xs().text_color(crate::theme::ink_muted()).line_clamp(2).child(t.description.clone()))
                     })))
                 }))
                 .into_any_element()
         } else {
             match &self.files {
-                None => div().text_sm().text_color(rgb(0x6b6b6b)).child("Loading…").into_any_element(),
+                None => div().text_sm().text_color(crate::theme::ink_muted()).child("Loading…").into_any_element(),
                 Some(files) if files.is_empty() => div()
                     .pt_8()
                     .flex()
                     .flex_col()
                     .gap_2()
                     .child(div().text_base().child("No documents yet"))
-                    .child(div().text_sm().text_color(rgb(0x6b6b6b)).child("Start a new one, or pick a template."))
+                    .child(div().text_sm().text_color(crate::theme::ink_muted()).child("Start a new one, or pick a template."))
                     .into_any_element(),
                 Some(files) => grid()
                     .children(files.iter().cloned().map(|card| {
@@ -474,7 +474,7 @@ impl Render for Home {
                             .on_click(cx.listener(move |this, _, _, cx| this.open(&path, cx)))
                             .child(thumbnail(&card.preview))
                             .child(div().text_sm().font_weight(gpui::FontWeight::MEDIUM).truncate().child(card.title.clone()))
-                            .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(card.when.clone()))
+                            .child(div().text_xs().text_color(crate::theme::ink_muted()).child(card.when.clone()))
                     }))
                     .into_any_element(),
             }

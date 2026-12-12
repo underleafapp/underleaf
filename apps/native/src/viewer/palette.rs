@@ -1,7 +1,7 @@
 //! The command palette (Cmd/Ctrl+Shift+P, View > Command Palette): every
 //! command by name, typed to filter, Enter or a click to run it.
 
-use gpui::{Action, Context, Window, div, px, rgb, rgba};
+use gpui::{Action, Context, Window, div, px, rgba};
 use gpui_component::input::{Input, InputEvent, InputState};
 
 use super::*;
@@ -140,7 +140,7 @@ impl Viewer {
                 .rounded(px(6.0))
                 .text_sm()
                 .when(i == selected, |row| row.bg(rgba(0x2f6f_ec1f)))
-                .hover(|row| row.bg(rgba(0x0000_000d)))
+                .hover(|row| row.bg(crate::theme::hover()))
                 .child(command.label)
                 .on_click(cx.listener(move |this, _, window, cx| this.run_command(i, window, cx)))
         });
@@ -155,9 +155,9 @@ impl Viewer {
                     .flex_col()
                     .gap_1()
                     .rounded_xl()
-                    .bg(rgb(0xffffff))
+                    .bg(crate::theme::surface())
                     .border_1()
-                    .border_color(rgba(0x0000_0014))
+                    .border_color(crate::theme::line())
                     .shadow_lg()
                     .overflow_hidden()
                     .occlude()

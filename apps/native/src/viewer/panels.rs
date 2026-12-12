@@ -1,6 +1,6 @@
 //! The panels around the page: the outline rail, the find bar and PDF export.
 
-use gpui::{Context, ListOffset, Window, div, prelude::*, px, rgb};
+use gpui::{Context, ListOffset, Window, div, prelude::*, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 
 use super::{PX_PER_PT, Viewer, button};
@@ -104,9 +104,9 @@ impl Viewer {
                 .px_3()
                 .py_2()
                 .border_b_1()
-                .border_color(gpui::rgba(0x0000_0014))
+                .border_color(crate::theme::line())
                 .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
-                .child(div().text_xs().text_color(rgb(0x6b6b6b)).child(status))
+                .child(div().text_xs().text_color(crate::theme::ink_muted()).child(status))
                 .child(button("Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
                 .child(button("Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
                 .child(button("Done", cx.listener(|this, _, window, cx| this.toggle_find(window, cx)))),
@@ -132,9 +132,9 @@ impl Viewer {
                 .gap_1()
                 .p_3()
                 .border_r_1()
-                .border_color(gpui::rgba(0x0000_0014))
+                .border_color(crate::theme::line())
                 .child(div().pb_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Outline"))
-                .when(headings.is_empty(), |rail| rail.child(div().text_xs().text_color(rgb(0x6b6b6b)).child("Headings appear here.")))
+                .when(headings.is_empty(), |rail| rail.child(div().text_xs().text_color(crate::theme::ink_muted()).child("Headings appear here.")))
                 .children(headings.into_iter().enumerate().map(|(i, (id, level, text))| {
                     let active = current.as_deref() == Some(id.as_str());
                     div()
@@ -146,7 +146,7 @@ impl Viewer {
                         .text_xs()
                         .truncate()
                         .when(active, |row| row.bg(gpui::rgba(0x2f6f_ec1f)))
-                        .hover(|row| row.bg(gpui::rgba(0x0000_000d)))
+                        .hover(|row| row.bg(crate::theme::hover()))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             window.focus(&this.focus, cx);
                             let Some(document) = &this.document else { return };

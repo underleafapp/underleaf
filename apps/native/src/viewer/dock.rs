@@ -3,7 +3,7 @@
 //! Text tools show only while the caret is in text; the style picker only in
 //! top-level text blocks.
 
-use gpui::{Context, SharedString, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, SharedString, div, prelude::*, px, rgba};
 
 use super::Viewer;
 use crate::editing;
@@ -26,14 +26,14 @@ fn tool(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: 
         .justify_center()
         .rounded_full()
         .text_sm()
-        .when(active, |t| t.bg(rgba(0x2f6f_ec29)).text_color(rgb(0x1f4fb8)))
-        .when(!active, |t| t.hover(|s| s.bg(rgba(0x0000_000f))))
-        .active(|s| s.bg(rgba(0x0000_001f)))
+        .when(active, |t| t.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
+        .when(!active, |t| t.hover(|s| s.bg(crate::theme::hover())))
+        .active(|s| s.bg(crate::theme::pressed()))
         .child(label.into())
 }
 
 fn divider() -> gpui::Div {
-    div().w(px(1.0)).h(px(18.0)).mx_1().bg(rgba(0x0000_001a))
+    div().w(px(1.0)).h(px(18.0)).mx_1().bg(crate::theme::line())
 }
 
 fn menu_row(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: bool) -> gpui::Stateful<gpui::Div> {
@@ -44,7 +44,7 @@ fn menu_row(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, acti
         .rounded(px(6.0))
         .text_sm()
         .when(active, |r| r.bg(rgba(0x2f6f_ec1f)))
-        .hover(|s| s.bg(rgba(0x0000_000d)))
+        .hover(|s| s.bg(crate::theme::hover()))
         .child(label.into())
 }
 
@@ -71,9 +71,9 @@ impl Viewer {
             .px_2()
             .py_1()
             .rounded_full()
-            .bg(rgb(0xffffff))
+            .bg(crate::theme::surface())
             .border_1()
-            .border_color(rgba(0x0000_0014))
+            .border_color(crate::theme::line())
             .shadow_lg();
         if in_text {
             if style.is_some() {
@@ -104,7 +104,7 @@ impl Viewer {
             .child(tool("dock-more", "⋯", self.dock_menu == Some(DockMenu::More)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::More, cx))));
 
         let menu = self.dock_menu.map(|menu| {
-            let panel = div().flex().flex_col().gap(px(2.0)).p_1().min_w(px(180.0)).rounded_lg().bg(rgb(0xffffff)).border_1().border_color(rgba(0x0000_0014)).shadow_lg();
+            let panel = div().flex().flex_col().gap(px(2.0)).p_1().min_w(px(180.0)).rounded_lg().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg();
             match menu {
                 DockMenu::Style => panel.children(editing::STYLES.iter().map(|(kind, label)| {
                     let kind = *kind;
@@ -139,7 +139,7 @@ impl Viewer {
                                     this.edit(cx, |e, d| e.table_edit(d, edit));
                                 }))
                             }))
-                            .child(div().h(px(1.0)).my_1().bg(rgba(0x0000_0014)))
+                            .child(div().h(px(1.0)).my_1().bg(crate::theme::line()))
                     })
                     .child(menu_row("more-indent", "Indent", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.indent(d, 1)))))
                     .child(menu_row("more-outdent", "Outdent", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.indent(d, -1)))))

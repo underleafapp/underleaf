@@ -20,6 +20,7 @@ mod settings;
 #[cfg(feature = "shots")]
 mod shots;
 mod tables;
+mod theme;
 mod turn;
 mod update;
 mod viewer;
