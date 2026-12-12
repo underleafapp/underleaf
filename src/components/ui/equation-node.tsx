@@ -1,5 +1,6 @@
 'use client';
 
+import { useStructureSelector } from '@/editor/document/structure';
 import * as React from 'react';
 import TextareaAutosize, {
   type TextareaAutosizeProps,
@@ -55,6 +56,7 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
 
   return (
     <PlateElement className="my-1" {...props}>
+      {selected && <OpenWhenCaretEnters onOpen={() => setOpen(true)} />}
       <Popover open={open} onOpenChange={setOpen} modal={false}>
         <PopoverTrigger asChild>
           <div
@@ -104,10 +106,22 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
 /** "(3)", as print numbers this display equation; nothing while unnumbered. */
 function useEquationNumber(id: string | undefined): string | undefined {
   const publishing = useDocumentStore((state) => state.publishing);
-  return useEditorSelector((editor) => {
-    const target = id ? numberingFor(editor.children, publishing).byId.get(id) : undefined;
+  return useStructureSelector((children) => {
+    const target = id ? numberingFor(children, publishing).byId.get(id) : undefined;
     return target && !target.provisional ? target.numberLabel : undefined;
   }, [publishing, id]);
+}
+
+/**
+ * Opens the inline equation's popover when a collapsed caret enters it. Mounted only while the
+ * equation is selected, so a long document does not run a selector per equation on every key.
+ */
+function OpenWhenCaretEnters({ onOpen }: { onOpen: () => void }) {
+  const isCollapsed = useEditorSelector((editor) => editor.api.isCollapsed(), []);
+  React.useEffect(() => {
+    if (isCollapsed) onOpen();
+  }, [isCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 export function InlineEquationElement(
@@ -119,18 +133,7 @@ export function InlineEquationElement(
       : '';
   const katexRef = React.useRef<HTMLDivElement | null>(null);
   const selected = useSelected();
-  const isCollapsed = useEditorSelector(
-    (editor) => editor.api.isCollapsed(),
-    []
-  );
-  const [open, setOpen] = React.useState(selected && isCollapsed);
-
-  React.useEffect(() => {
-    if (selected && isCollapsed) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Open the inline equation popover when editor selection enters it.
-      setOpen(true);
-    }
-  }, [selected, isCollapsed]);
+  const [open, setOpen] = React.useState(false);
 
   useEquationPreview(katexRef, texExpression, false);
 

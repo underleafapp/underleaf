@@ -1,6 +1,5 @@
-import { useMemo, type DependencyList } from "react"
-import { useEditorSelector } from "platejs/react"
-import type { PlateEditor } from "platejs/react"
+import { useCallback, useMemo, useSyncExternalStore, type DependencyList } from "react"
+import { useEditorRef, type PlateEditor } from "platejs/react"
 
 /**
  * Slate replaces `editor.children` on every keystroke, so anything computed
@@ -42,26 +41,46 @@ export function structureToken(children: readonly unknown[]): object {
   return token
 }
 
+const listeners = new WeakMap<object, Set<() => void>>()
+const notified = new WeakMap<object, object>()
+
 /**
- * `useEditorSelector` for a value computed from the document's structure: the
- * selector runs again only when something other than a plain paragraph's text
- * changed (or `deps` did).
+ * Tells `useStructureSelector` hooks that the document changed. Called on every change
+ * (`StructurePlugin`); it wakes them only when the structure did, so typing in a plain
+ * paragraph runs none of them.
+ */
+export function notifyStructure(editor: { children: readonly unknown[] }): void {
+  const token = structureToken(editor.children)
+  if (notified.get(editor) === token) return
+  notified.set(editor, token)
+  for (const listener of listeners.get(editor) ?? []) listener()
+}
+
+/**
+ * A value computed from the document's structure: the selector runs again only
+ * when something other than a plain paragraph's text changed (or `deps` did).
+ * One subscription per hook, outside Plate's per-change selector atoms.
  */
 export function useStructureSelector<T>(select: (children: PlateEditor["children"], editor: PlateEditor) => T, deps: DependencyList, options?: { equalityFn?: (a: T, b: T) => boolean }): T {
-  // A new cache whenever `deps` change, like the selector itself.
+  const editor = useEditorRef()
+  // A new cache whenever `deps` change, like `useEditorSelector`.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const cache = useMemo<{ token?: object; value?: T }>(() => ({}), deps)
-  return useEditorSelector(
-    (editor) => {
-      const token = structureToken(editor.children)
-      if (cache.token !== token) {
-        cache.value = select(editor.children, editor)
-        cache.token = token
-      }
-      return cache.value as T
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cache],
-    options,
-  )
+  const cache = useMemo<{ token?: object; value?: T }>(() => ({}), [editor, ...deps])
+  const subscribe = useCallback((listener: () => void) => {
+    let set = listeners.get(editor)
+    if (!set) listeners.set(editor, (set = new Set()))
+    set.add(listener)
+    return () => { set.delete(listener) }
+  }, [editor])
+  const equal = options?.equalityFn ?? Object.is
+  const snapshot = () => {
+    const token = structureToken(editor.children)
+    if (cache.token !== token) {
+      const value = select(editor.children, editor)
+      if (cache.token === undefined || !equal(cache.value as T, value)) cache.value = value
+      cache.token = token
+    }
+    return cache.value as T
+  }
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
 }

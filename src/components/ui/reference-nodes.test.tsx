@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ children: [] as unknown[] }))
 vi.mock('platejs/react', () => ({
   PlateElement: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   useEditorSelector: (selector: (editor: { children: unknown[] }) => unknown) => selector({ children: mocks.children }),
+  useEditorRef: () => ({ children: mocks.children }),
 }))
 
 const text = (value: string) => ({ text: value })

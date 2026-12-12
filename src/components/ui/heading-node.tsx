@@ -1,10 +1,11 @@
 'use client';
 
 
+import { useStructureSelector } from '@/editor/document/structure';
 import type { PlateElementProps } from 'platejs/react';
 
 import { type VariantProps, cva } from 'class-variance-authority';
-import { PlateElement, useEditorSelector } from 'platejs/react';
+import { PlateElement } from 'platejs/react';
 
 import { useDocumentStore } from '@/editor/document/store';
 import { numberingFor } from '@/editor/features/references/numbering';
@@ -33,8 +34,8 @@ export function HeadingElement({
   // The number the PDF prints; selecting a string re-renders only when it changes.
   // The PDF numbers only as many levels as the pattern has parts ("1" numbers h1 alone, "1.1" h1 and h2).
   const depth = publishing.headingNumbering ? publishing.headingNumbering.split('.').length : 0;
-  const number = useEditorSelector(
-    (current) => Number(variant!.slice(1)) <= depth ? numberingFor(current.children, publishing).headingNumbers.get(props.element) : undefined,
+  const number = useStructureSelector(
+    (children) => Number(variant!.slice(1)) <= depth ? numberingFor(children, publishing).headingNumbers.get(props.element) : undefined,
     [publishing, props.element, depth, variant],
   );
   return (
