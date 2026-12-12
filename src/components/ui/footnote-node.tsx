@@ -214,6 +214,12 @@ export function FootnoteReferenceElement(
   );
 }
 
+/** Where `element` sits in `children` now: top level by identity, else the last rendered path. */
+function currentPath(children: readonly unknown[], element: object, path: number[] | undefined): number[] | undefined {
+  const index = children.indexOf(element);
+  return index >= 0 ? [index] : path;
+}
+
 export function FootnoteDefinitionElement(
   props: PlateElementProps<TFootnoteElement>
 ) {
@@ -226,9 +232,13 @@ export function FootnoteDefinitionElement(
   const path = usePath();
   const [referencePickerOpen, setReferencePickerOpen] = React.useState(false);
   // The labels quote each reference's paragraph: read only while the picker is open.
-  const definitionState = useStructureSelector(() => {
+  const definitionState = useStructureSelector((children) => {
+    // The path from the last render is stale once a block is added or removed
+    // above this definition: read the duplicate state at where it is now, or
+    // definitions after an Enter flash as duplicates for one frame.
+    const at = currentPath(children, element, path);
     const isDuplicateDefinition =
-      !!path && !!footnoteApi.isDuplicateDefinition?.({ path });
+      !!at && !!footnoteApi.isDuplicateDefinition?.({ path: at });
     const referenceItems =
       !isDuplicateDefinition && identifier
         ? footnoteApi
@@ -244,10 +254,10 @@ export function FootnoteDefinitionElement(
         ? footnoteApi.nextId?.()
         : undefined,
       isDuplicateDefinition,
-      path,
+      path: at,
       referenceItems,
     };
-  }, [identifier, path, referencePickerOpen], { equalityFn: sameDefinitionState });
+  }, [identifier, element, path, referencePickerOpen], { equalityFn: sameDefinitionState });
   const navigationHighlight = useNavigationTarget(definitionState?.path);
   const footnoteNumber = useStructureSelector((children) => footnoteCalls(children).numbers.get(identifier), [identifier]);
   const isDuplicateDefinition = !!definitionState?.isDuplicateDefinition;
