@@ -517,16 +517,6 @@ pub fn set_source(document: &mut Value, id: &str, text: &str) -> bool {
     true
 }
 
-/// Blocks the Insert tab adds, written as Underleaf Markdown and read by the engine's codec.
-pub const INSERTS: &[(&str, &str)] = &[
-    ("Paragraph", ""),
-    ("Table", "| Column | Column |\n| --- | --- |\n|  |  |"),
-    ("Code", "```\ncode\n```"),
-    ("Equation", "$$\nE = mc^2\n$$"),
-    ("Diagram", "```mermaid\nflowchart LR\n  A --> B\n```"),
-    ("Callout", "::: {.callout variant=\"note\"}\nNote\n:::"),
-];
-
 /// A new empty paragraph.
 pub fn paragraph() -> Value {
     serde_json::json!({ "id": new_id(), "type": "p", "children": [{ "text": "" }] })
@@ -869,9 +859,6 @@ mod tests {
         assert!(set_source(&mut d, "c", "a\nb"));
         assert_eq!(source_of(&d, "c").as_deref(), Some("a\nb"));
         assert_eq!(d["content"][1]["children"][0]["id"], "l1", "the first line keeps its id");
-        for (_, markdown) in INSERTS.iter().filter(|(_, m)| !m.is_empty()) {
-            assert_eq!(parse_markdown(&d, markdown).len(), 1, "{markdown}");
-        }
     }
 
     #[test]

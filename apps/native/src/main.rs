@@ -13,6 +13,7 @@ mod editing;
 mod geometry;
 mod glass;
 mod home;
+mod inserts;
 mod layout;
 mod menus;
 mod pages;

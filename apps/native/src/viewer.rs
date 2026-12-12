@@ -646,13 +646,6 @@ impl Viewer {
         self.source.update(cx, |source, cx| source.set_value(text, window, cx));
     }
 
-    fn insert(&mut self, markdown: &'static str, cx: &mut Context<Self>) {
-        self.edit(cx, |e, d| {
-            let blocks = if markdown.is_empty() { vec![editing::paragraph()] } else { editing::parse_markdown(&d.value, markdown) };
-            e.insert_blocks(d, blocks);
-        });
-    }
-
     fn insert_image(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Insert".into()) });
         cx.spawn_in(window, async move |this, cx| {
@@ -665,17 +658,29 @@ impl Viewer {
         .detach();
     }
 
+    /// Adds one of the Insert tab's blocks where it belongs.
+    pub(super) fn insert_item(&mut self, item: &'static crate::inserts::Item, cx: &mut Context<Self>) {
+        self.edit(cx, |e, d| e.insert_blocks_at(d, crate::inserts::blocks(item), item.place == crate::inserts::Place::First));
+    }
+
     fn insert_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let items = editing::INSERTS.iter().map(|(label, markdown)| {
-            let markdown = *markdown;
-            toggle(label, false, cx.listener(move |this, _, _, cx| this.insert(markdown, cx)))
-        });
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(div().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Insert after the caret"))
-            .child(pills(items).child(toggle("Image…", false, cx.listener(|this, _, window, cx| this.insert_image(window, cx)))))
+            .gap_3()
+            .children(crate::inserts::GROUPS.iter().enumerate().map(|(g, (group, items))| {
+                let tiles = items.iter().enumerate().map(|(i, item)| {
+                    toggle(item.label, false, cx.listener(move |this, _, _, cx| this.insert_item(item, cx))).id(("insert", g * 100 + i))
+                });
+                let tiles: Vec<_> = tiles.collect();
+                let extra = (*group == "Basic blocks").then(|| {
+                    vec![
+                        toggle("Image…", false, cx.listener(|this, _, window, cx| this.insert_image(window, cx))),
+                        toggle("New page", false, cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.page_break(d)))),
+                    ]
+                });
+                setting(group, pills(tiles).children(extra.into_iter().flatten()))
+            }))
     }
 
     fn block_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

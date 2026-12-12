@@ -702,16 +702,33 @@ impl Editor {
     /// Adds blocks after the caret's or the selected block's top-level block, then puts the
     /// caret in the first new text, or selects the first new block when it has no text.
     pub fn insert_blocks(&mut self, document: &mut Document, blocks: Vec<Value>) {
+        self.insert_blocks_at(document, blocks, false);
+    }
+
+    /// As `insert_blocks`; with `first`, at the very start of the document (a cover page).
+    pub fn insert_blocks_at(&mut self, document: &mut Document, blocks: Vec<Value>, first: bool) {
         let at = self.block.clone().or_else(|| self.caret.as_ref().map(|c| c.block.clone()));
         let top = at.and_then(|id| editing::top_level(&document.value, &id)).or_else(|| {
             document.value["content"].as_array()?.last()?.get("id")?.as_str().map(str::to_string)
         });
-        let Some(top) = top else { return };
+        if top.is_none() && !first {
+            return;
+        }
         let pos = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
         self.undo.push(Step { saved: Saved::Content(document.value["content"].clone()), caret: pos });
         self.redo.clear();
         self.coalesce = false;
-        let ids = editing::insert_after(&mut document.value, &top, blocks);
+        let ids = if first {
+            let ids: Vec<String> = blocks.iter().filter_map(|b| b.get("id").and_then(Value::as_str).map(str::to_string)).collect();
+            if let Some(content) = document.value["content"].as_array_mut() {
+                for (index, block) in blocks.into_iter().enumerate() {
+                    content.insert(index, block);
+                }
+            }
+            ids
+        } else {
+            editing::insert_after(&mut document.value, top.as_deref().unwrap_or_default(), blocks)
+        };
         relayout(document, None);
         let Some(first) = ids.first() else { return };
         let text = document.map.as_ref().and_then(|m| {
@@ -1315,7 +1332,7 @@ mod tests {
         editor.set_source(&mut document, "eq-cost", "x^2");
         assert_eq!(editing::source_of(&document.value, "eq-cost").as_deref(), Some("x^2"));
         // Insert a table after it: the caret lands in its first cell.
-        let table = editing::parse_markdown(&document.value, editing::INSERTS[1].1);
+        let table = crate::inserts::blocks(&crate::inserts::GROUPS[0].1[4]);
         editor.insert_blocks(&mut document, table);
         let cell = editor.caret.as_ref().unwrap().block.clone();
         assert_eq!(editing::top_level(&document.value, &cell).map(|t| editing::block(&document.value, &t).unwrap()["type"].clone()), Some(serde_json::json!("table")));

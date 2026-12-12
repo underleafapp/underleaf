@@ -104,7 +104,7 @@ impl Viewer {
             .child(tool("dock-more", "⋯", self.dock_menu == Some(DockMenu::More)).on_click(cx.listener(|this, _, _, cx| this.toggle_dock_menu(DockMenu::More, cx))));
 
         let menu = self.dock_menu.map(|menu| {
-            let panel = div().flex().flex_col().gap(px(2.0)).p_1().min_w(px(180.0)).rounded_lg().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg();
+            let panel = div().id("dock-menu").max_h(px(420.0)).overflow_y_scroll().flex().flex_col().gap(px(2.0)).p_1().min_w(px(180.0)).rounded_lg().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg();
             match menu {
                 DockMenu::Style => panel.children(editing::STYLES.iter().map(|(kind, label)| {
                     let kind = *kind;
@@ -114,13 +114,17 @@ impl Viewer {
                     }))
                 })),
                 DockMenu::Insert => panel
-                    .children(editing::INSERTS.iter().map(|(label, markdown)| {
-                        let markdown: &'static str = markdown;
-                        menu_row(SharedString::from(format!("insert-{label}")), *label, false).on_click(cx.listener(move |this, _, _, cx| {
-                            this.dock_menu = None;
-                            this.insert(markdown, cx);
+                    .children(crate::inserts::GROUPS.iter().flat_map(|(group, items)| {
+                        let heading = div().px_2().pt_2().pb_1().text_xs().text_color(crate::theme::ink_muted()).child(*group).into_any_element();
+                        std::iter::once(heading).chain(items.iter().map(|item| {
+                            menu_row(SharedString::from(format!("insert-{}", item.label)), item.label, false)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.dock_menu = None;
+                                    this.insert_item(item, cx);
+                                }))
+                                .into_any_element()
                         }))
-                    }))
+                    }).collect::<Vec<_>>())
                     .child(menu_row("insert-image", "Image…", false).on_click(cx.listener(|this, _, window, cx| {
                         this.dock_menu = None;
                         this.insert_image(window, cx);
