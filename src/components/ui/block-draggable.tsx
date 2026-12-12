@@ -251,6 +251,7 @@ function Gutter({
   return (
     <div
       {...props}
+      data-underleaf-ui=""
       className={cn(
         'slate-gutterLeft',
         isImage ? '-left-22 sm:-left-24' : '-left-14 sm:-left-16',
