@@ -31,7 +31,7 @@ pub fn kind(path: &std::path::Path) -> Dropped {
 
 impl Viewer {
     /// The top-level block nearest a point in the window, and whether the point is below its middle.
-    fn block_near(&self, position: gpui::Point<gpui::Pixels>) -> Option<(String, bool)> {
+    pub(super) fn block_near(&self, position: gpui::Point<gpui::Pixels>) -> Option<(String, bool)> {
         let page = self.page_bounds.borrow().iter().find(|(_, b)| b.contains(&position)).map(|(page, _)| *page)?;
         let (_, y) = self.page_point(page, position)?;
         let document = self.document.as_ref()?;

@@ -3,9 +3,7 @@
 //! the callout's color and the diagram's theme, Indent, Outdent, Alignment, Move up, Move down
 //! and Delete, each one undoable step on the block's top-level node.
 
-use gpui::{Context, WeakEntity, Window, div, prelude::*, px};
-use gpui_component::button::ButtonVariants;
-use gpui_component::menu::DropdownMenu;
+use gpui::{Context, Focusable, WeakEntity, Window, div, prelude::*, px};
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use serde_json::{Value, json};
 
@@ -128,21 +126,55 @@ impl Viewer {
     pub(super) fn block_handle(&self, page: usize, scale: f32, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         let hover = self.hover.as_ref().filter(|h| h.page == page)?;
         let id = hover.id.clone();
-        let viewer = cx.entity().downgrade();
+        let dragged = self.dragged_block(&id);
         Some(
             div()
+                .id("block-drag")
+                .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| super::block_drag::DragPreview(dragged.label.clone())))
                 .absolute()
                 .left(px((hover.left * scale - 26.0).max(2.0)))
                 .top(px(hover.top * scale - 1.0))
+                .size(px(22.0))
+                .rounded(px(6.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_grab()
+                .hover(|s| s.bg(crate::theme::hover()))
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
-                    gpui_component::button::Button::new("block-handle")
-                        .ghost()
-                        .compact()
-                        .child(crate::icons::icon("dots-six-vertical", crate::theme::ink_muted()).size(px(16.0)))
-                        .tooltip("Drag to move, click for options")
-                        .dropdown_menu(move |menu, window, cx| block_menu(menu, viewer.clone(), id.clone(), window, cx)),
-                )
+                .on_click(cx.listener(move |viewer, event: &gpui::ClickEvent, window, cx| {
+                    viewer.open_handle_menu(id.clone(), event.position(), window, cx);
+                }))
+                .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new("Drag to move, click for options").build(window, cx))
+                .child(crate::icons::icon("dots-six-vertical", crate::theme::ink_muted()).size(px(16.0)))
+                .into_any_element(),
+        )
+    }
+
+    /// Opens the block menu at the handle (a click, not a drag).
+    pub(super) fn open_handle_menu(&mut self, id: String, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        // Built after this update: the menu reads the viewer while it builds its rows.
+        let this = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let viewer = this.downgrade();
+            let menu = PopupMenu::build(window, cx, move |menu, window, cx| block_menu(menu, viewer, id, window, cx));
+            menu.focus_handle(cx).focus(window, cx);
+            this.update(cx, |viewer, cx| {
+                let dismissed = cx.subscribe_in(&menu, window, |viewer, _, _: &gpui::DismissEvent, _, cx| {
+                    viewer.handle_menu = None;
+                    cx.notify();
+                });
+                viewer.handle_menu = Some((menu, at, dismissed));
+                cx.notify();
+            });
+        });
+    }
+
+    pub(super) fn handle_menu_layer(&self) -> Option<gpui::AnyElement> {
+        let (menu, at, _) = self.handle_menu.as_ref()?;
+        Some(
+            gpui::deferred(gpui::anchored().position(*at).snap_to_window_with_margin(px(8.0)).child(menu.clone()))
+                .with_priority(2)
                 .into_any_element(),
         )
     }

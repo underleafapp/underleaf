@@ -26,6 +26,7 @@ mod selection_bar;
 mod drop;
 mod colors;
 mod refs;
+mod block_drag;
 
 pub(crate) fn dropped_document(path: &std::path::Path) -> bool {
     drop::kind(path) == drop::Dropped::Document
@@ -120,6 +121,10 @@ pub struct Viewer {
     selection_bar: selection_bar::SelectionBar,
     /// The reference and citation picker.
     refs: refs::Picker,
+    /// Where a dragged block would land: beside this block, after it or not.
+    drop_line: Option<(String, bool)>,
+    /// The block handle's open menu, where it was opened (window pixels).
+    handle_menu: Option<(Entity<gpui_component::menu::PopupMenu>, gpui::Point<Pixels>, gpui::Subscription)>,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
@@ -182,6 +187,8 @@ impl Viewer {
             slash: None,
             selection_bar: selection_bar::SelectionBar::new(window, cx),
             refs: refs::Picker::new(window, cx),
+            drop_line: None,
+            handle_menu: None,
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
             outline: true,
@@ -346,6 +353,27 @@ impl Viewer {
         let bounds = self.page_bounds.borrow().get(&0).copied()?;
         let scale = PX_PER_PT * self.zoom();
         Some(point(bounds.left() + px(x * scale), bounds.top() + px(y * scale)))
+    }
+
+    /// The hovered block's handle in the window, and the top-level order (screenshots).
+    #[cfg(feature = "shots")]
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_close_handle_menu(&mut self, cx: &mut Context<Self>) {
+        eprintln!("handle menu open: {}", self.handle_menu.is_some());
+        self.handle_menu = None;
+        cx.notify();
+    }
+
+    pub(crate) fn shots_handle_point(&self) -> Option<gpui::Point<Pixels>> {
+        let hover = self.hover.as_ref()?;
+        let bounds = self.page_bounds.borrow().get(&hover.page).copied()?;
+        let scale = PX_PER_PT * self.zoom();
+        Some(point(bounds.left() + px((hover.left * scale - 26.0).max(2.0) + 12.0), bounds.top() + px(hover.top * scale + 10.0)))
+    }
+
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_order(&self) -> Vec<String> {
+        self.document.as_ref().and_then(|d| d.value["content"].as_array().cloned()).unwrap_or_default().iter().take(6).filter_map(|b| b["id"].as_str().map(|s| s.chars().take(8).collect())).collect()
     }
 
     #[cfg(feature = "shots")]
@@ -715,6 +743,7 @@ impl Viewer {
         let bounds_store = self.page_bounds.clone();
         let focus = self.focus.clone();
         let handle = self.block_handle(index, scale, cx);
+        let drop_line = self.drop_line_on(index).map(|top| top * scale);
         div()
             .w_full()
             .flex()
@@ -765,7 +794,10 @@ impl Viewer {
                             this.track_hover(index, event.position, cx);
                         }
                     }))
-                    .children(handle),
+                    .children(handle)
+                    .when_some(drop_line, |page, top| {
+                        page.child(div().absolute().left(px(40.0 * scale)).right(px(40.0 * scale)).top(px(top - 1.0)).h(px(2.0)).rounded_full().bg(crate::theme::brand()))
+                    }),
             )
             .into_any_element()
     }
@@ -1466,6 +1498,8 @@ impl Render for Viewer {
         let desk = div()
             .id("desk")
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| this.drop_files(paths, window, cx)))
+            .on_drag_move(cx.listener(|this, event: &gpui::DragMoveEvent<block_drag::DraggedBlock>, _, cx| this.drag_moved(event.event.position, cx)))
+            .on_drop(cx.listener(|this, dragged: &block_drag::DraggedBlock, window, cx| this.drop_block(dragged, window, cx)))
             .drag_over::<gpui::ExternalPaths>(|style, _, _, _| style.bg(crate::theme::hover()))
             .relative()
             .flex_1()
@@ -1670,6 +1704,7 @@ impl Render for Viewer {
             .children(self.slash_menu(cx))
             .children(self.selection_bar(cx))
             .children(self.refs_picker(cx))
+            .children(self.handle_menu_layer())
             .children(self.history_dialog(cx))
             .children(self.download_dialog(cx))
             .children(self.palette_view(cx))

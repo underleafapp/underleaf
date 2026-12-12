@@ -119,6 +119,54 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "block-handle")?;
+        // Drag the hovered block by its handle down the page.
+        let (handle, target) = cx.update_window(window.into(), |root, _, cx| {
+            let v = root.downcast::<Viewer>().expect("viewer");
+            let v = v.read(cx);
+            eprintln!("order before drag: {:?}", v.shots_order());
+            (v.shots_handle_point(), v.shots_page_point(150.0, 640.0))
+        })?;
+        if let (Some(from), Some(to)) = (handle, target) {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: from, modifiers: Default::default(), pressed_button: None }), cx);
+                window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { position: from, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1, first_mouse: false }), cx);
+            })?;
+            settle(&mut cx);
+            for step in 1..=6 {
+                let at = gpui::point(from.x + (to.x - from.x) * (step as f32 / 6.0), from.y + (to.y - from.y) * (step as f32 / 6.0));
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: at, modifiers: Default::default(), pressed_button: Some(gpui::MouseButton::Left) }), cx);
+                })?;
+                settle(&mut cx);
+            }
+            save(&mut cx, window.into(), &out, "block-drag")?;
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position: to, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1 }), cx);
+            })?;
+            settle(&mut cx);
+            cx.update_window(window.into(), |root, _, cx| eprintln!("order after drag: {:?}", root.downcast::<Viewer>().expect("viewer").read(cx).shots_order()))?;
+        }
+        // A click on the handle (no drag) opens the block menu.
+        let handle = cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, cx| viewer.shots_hover(cx));
+            view.read(cx).shots_handle_point()
+        })?;
+        settle(&mut cx);
+        if let Some(at) = handle {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: at, modifiers: Default::default(), pressed_button: None }), cx);
+                window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { position: at, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1, first_mouse: false }), cx);
+                window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position: at, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1 }), cx);
+            })?;
+            settle(&mut cx);
+            save(&mut cx, window.into(), &out, "block-menu")?;
+            cx.update_window(window.into(), |root, _, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_close_handle_menu(cx));
+            })?;
+            settle(&mut cx);
+        }
         for (talk, name) in [(false, "agent-welcome"), (true, "agent-turn")] {
             cx.update_window(window.into(), |root, _, cx| {
                 let view = root.downcast::<Viewer>().expect("viewer");
