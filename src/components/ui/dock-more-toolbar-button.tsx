@@ -7,7 +7,8 @@ import type { Alignment } from '@platejs/basic-styles';
 import { TextAlignPlugin } from '@platejs/basic-styles/react';
 import { useIndentButton, useOutdentButton } from '@platejs/indent/react';
 import { KEYS } from 'platejs';
-import { useEditorPlugin, useEditorRef, useEditorSelector, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorPlugin, useEditorRef, useEditorSelector } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import {
   DropdownMenu,
@@ -77,7 +78,7 @@ export function DockMoreToolbarButton({ inText }: { inText: boolean }) {
 /** The same menu as a system menu, in the app. */
 function NativeDockMoreButton({ inText }: { inText: boolean }) {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
-  const raw = useSelectionFragmentProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
+  const raw = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
   const align = raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
   const indent = useIndentButton().props;
   const outdent = useOutdentButton().props;
@@ -191,7 +192,7 @@ function PageDockMoreButton({ inText }: { inText: boolean }) {
 
 function AlignmentSubmenu() {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
-  const raw = useSelectionFragmentProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
+  const raw = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
   const value = raw === 'start' ? 'left' : raw === 'end' ? 'right' : raw;
   const current = ALIGNMENTS.find((item) => item.value === value) ?? ALIGNMENTS[0];
   return (
