@@ -1706,7 +1706,20 @@ impl EntityInputHandler for Viewer {
     }
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        crate::input_log::log(format!("text input {:?} caret={:?}", text.chars().count(), self.editor.caret_pos()));
+        crate::input_log::log(format!("text input {:?} caret={:?}", text.escape_debug().to_string(), self.editor.caret_pos()));
+        // macOS's input system can hand Return in as text ("\r" or "\n") instead of a key press:
+        // it starts a new block, as the Return key does, never a stray control character.
+        if !text.is_empty() && text.chars().all(|c| c == '\r' || c == '\n') {
+            if !self.slash_enter(window, cx) {
+                self.edit(cx, |e, d| e.newline(d));
+            }
+            return;
+        }
+        let cleaned: String = text.chars().filter(|c| !c.is_control() || *c == '\t').collect();
+        let text = cleaned.as_str();
+        if text.is_empty() {
+            return;
+        }
         let Some(caret) = self.editor.caret.clone() else { return };
         let range = range.or(caret.marked.clone()).unwrap_or(caret.offset..caret.offset);
         self.edit(cx, |editor, document| {
