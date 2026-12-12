@@ -732,6 +732,18 @@ impl Editor {
                 self.coalesce = false;
             }
         }
+        // Main's typing shortcuts: substitutions, Markdown marks and `$x$` math.
+        if !mark
+            && range.is_empty()
+            && self.caret.as_ref().is_some_and(|c| c.block == block && c.offset == end)
+            && let Some(applied) = crate::autoformat::apply(&mut document.value, &block, end, text)
+        {
+            self.caret = Some(Caret { block: applied.block.unwrap_or_else(|| block.clone()), offset: applied.caret, marked: None });
+            self.coalesce = false;
+            if let Some(mark) = applied.mark_off {
+                self.pending = vec![(mark.to_string(), false)];
+            }
+        }
         dirty.insert(editing::top_level(&document.value, &block).unwrap_or(block));
         relayout(document, Some(dirty));
         true
