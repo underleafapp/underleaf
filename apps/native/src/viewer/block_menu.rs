@@ -127,13 +127,48 @@ impl Viewer {
         let hover = self.hover.as_ref().filter(|h| h.page == page)?;
         let id = hover.id.clone();
         let dragged = self.dragged_block(&id);
+        let handle = self.handle_element(id.clone(), dragged, cx);
+        let add_id = id.clone();
+        let add = div()
+            .id("block-add")
+            .size(px(22.0))
+            .rounded(px(6.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(|s| s.bg(crate::theme::hover()))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |viewer, _, window, cx| viewer.add_block_below(&add_id, window, cx)))
+            .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new("Click to add block below").build(window, cx))
+            .child(crate::icons::icon("plus", crate::theme::ink_muted()).size(px(16.0)));
         Some(
+            div()
+                .absolute()
+                .left(px((hover.left * scale - 50.0).max(2.0)))
+                .top(px(hover.top * scale - 1.0))
+                .flex()
+                .child(add)
+                .child(handle)
+                .into_any_element(),
+        )
+    }
+
+    /// Main's quick add: an empty paragraph below the block, with the caret in it.
+    pub(super) fn add_block_below(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let id = id.to_string();
+        self.edit(cx, move |editor, document| {
+            editor.select_block_whole(&id);
+            editor.insert_blocks(document, vec![editing::paragraph()]);
+        });
+        window.focus(&self.focus, cx);
+    }
+
+    fn handle_element(&self, id: String, dragged: super::block_drag::DraggedBlock, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        {
             div()
                 .id("block-drag")
                 .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| super::block_drag::DragPreview(dragged.label.clone())))
-                .absolute()
-                .left(px((hover.left * scale - 26.0).max(2.0)))
-                .top(px(hover.top * scale - 1.0))
                 .size(px(22.0))
                 .rounded(px(6.0))
                 .flex()
@@ -147,8 +182,7 @@ impl Viewer {
                 }))
                 .tooltip(|window, cx| gpui_component::tooltip::Tooltip::new("Drag to move, click for options").build(window, cx))
                 .child(crate::icons::icon("dots-six-vertical", crate::theme::ink_muted()).size(px(16.0)))
-                .into_any_element(),
-        )
+        }
     }
 
     /// Opens the block menu at the handle (a click, not a drag).

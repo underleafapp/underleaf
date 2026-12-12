@@ -70,6 +70,11 @@ impl Geometry {
         lines.iter().flat_map(|line| line.stops.iter().filter(|s| s.0 <= offset).map(move |s| (s.0, rect(line, s.1)))).max_by_key(|(stop, _)| *stop).map(|(_, r)| r)
     }
 
+    /// Whether a line of text on the page (1-based) spans the height `y`.
+    pub fn line_at(&self, page: usize, y: f64) -> bool {
+        self.pages.get(page.wrapping_sub(1)).is_some_and(|blocks| blocks.iter().any(|(_, lines)| lines.iter().any(|l| y >= l.top && y <= l.bottom && !l.stops.is_empty())))
+    }
+
     /// The text element and offset under a point on a 1-based page: the nearest line, then its nearest stop.
     pub fn hit_test(&self, page: usize, x: f64, y: f64) -> Option<(String, usize)> {
         let mut best: Option<(f64, &str, usize)> = None;

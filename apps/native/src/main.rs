@@ -29,6 +29,8 @@ mod settings_window;
 mod stats;
 #[cfg(feature = "shots")]
 mod shots;
+#[cfg(feature = "shots")]
+mod flow;
 mod tables;
 mod theme;
 mod tour;
@@ -74,6 +76,14 @@ fn main() {
                 std::process::exit(1);
             }
         }
+    }
+    #[cfg(feature = "shots")]
+    if args.first().is_some_and(|a| a == "--flow") {
+        if let Err(e) = flow::run(args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("flow"))) {
+            eprintln!("error: {e:#}");
+            std::process::exit(1);
+        }
+        return;
     }
     #[cfg(feature = "shots")]
     if args.first().is_some_and(|a| a == "--shots") {

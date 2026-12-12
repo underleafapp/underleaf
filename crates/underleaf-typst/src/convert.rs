@@ -575,7 +575,13 @@ impl<'a> Converter<'a> {
                 parts.push("linebreak()".to_string());
             }
             if !piece.is_empty() {
-                parts.push(if flag("code") { format!("raw({})", lit(piece)) } else { lit(&break_long_words(piece)) });
+                // Inline code as raw sets it (the mono face at raw's size), but with its literal left in
+                // markup so the editor can find its glyphs (a literal handed to `raw` loses its span).
+                parts.push(if flag("code") {
+                    format!("text(font: ({}, \"JetBrains Mono\"), size: 0.8em * 0.9, hyphenate: false, ligatures: false)[#{}]", lit(self.theme.mono_family), lit(piece))
+                } else {
+                    lit(&break_long_words(piece))
+                });
             }
         }
         // A literal handed to a function loses its source span; one embedded in markup keeps it, which
@@ -766,7 +772,12 @@ impl<'a> Converter<'a> {
     fn block_inlines(&mut self, node: &'a Value) {
         let kids = children(node);
         let restore = self.track_text(node);
-        self.block_inlines_inner(node, kids);
+        let tracked = self.current_text.as_ref().is_some_and(|(id, _)| Some(id.as_str()) == str_of(node, "id"));
+        if tracked && Self::is_empty_text(node) {
+            self.empty_line();
+        } else {
+            self.block_inlines_inner(node, kids);
+        }
         if let Some(outer) = restore {
             self.current_text = outer;
         }
@@ -784,6 +795,18 @@ impl<'a> Converter<'a> {
                 if is_inline(k) { self.inline(k) } else { self.block_inlines(k) }
             }
         }
+    }
+
+    /// An empty text block still takes a line, with a place for the caret: a no-break space (Typst
+    /// drops zero-width characters and spaces at a line's end, so they leave no glyph to find),
+    /// mapped to offset 0 of the block's text like any typed text.
+    fn empty_line(&mut self) {
+        let Some((block, offset)) = self.current_text.clone() else { return };
+        let literal = lit("\u{a0}");
+        let start = self.out.len() + 1;
+        self.text.push(TextSpan { file_id: self.current_file_id, range: start..start + literal.len(), block, offset, value: "\u{a0}".to_string() });
+        self.out.push('#');
+        self.out.push_str(&literal);
     }
 
     fn is_empty_text(node: &Value) -> bool {
@@ -916,12 +939,8 @@ impl<'a> Converter<'a> {
         if let Some(n) = pad {
             write!(self.out, "#pad(left: {}em)[", n as f64 * 1.5).ok();
         }
-        if Self::is_empty_text(node) {
-            // An empty paragraph still takes a line, as in the editor.
-            self.out.push_str("#box(height: 1em)");
-        } else {
-            self.block_inlines(node);
-        }
+        // An empty paragraph still takes a line, as in the editor (`empty_line`).
+        self.block_inlines(node);
         if pad.is_some() {
             self.out.push(']');
         }
@@ -1002,7 +1021,9 @@ impl<'a> Converter<'a> {
                 }
                 write!(self.out, "#raw(block: true{}, ", lang.map(|l| format!(", lang: {}", lit(l))).unwrap_or_default()).ok();
                 let literal_start = self.out.len();
-                self.out.push_str(&lit(&code.join("\n")));
+                // An empty line holds a no-break space, so it has a glyph for the editor's caret (see `empty_line`).
+                let shown: Vec<&str> = code.iter().map(|line| if line.is_empty() { "\u{a0}" } else { line.as_str() }).collect();
+                self.out.push_str(&lit(&shown.join("\n")));
                 if ids.iter().all(Option::is_some) {
                     // One text span per line, so the line's id resolves to its text; the range points inside the
                     // string literal, where no other literal can start, so no glyph ever resolves to it by span.
@@ -1094,7 +1115,7 @@ impl<'a> Converter<'a> {
             "double" => format!("stack(spacing: 1.5pt, line(length: {length}, stroke: {s}), line(length: {length}, stroke: {s}))", s = stroke("0.5pt", None)),
             _ => format!("line(length: {length}, stroke: {})", stroke("0.6pt", None)),
         };
-        write!(self.out, "#block(above: 1.2em, below: 1.2em, align(center, {line}))\n\n").ok();
+        write!(self.out, "#block(above: 1.2em, below: 1.2em, align(center, {line})){}\n\n", self.label(node)).ok();
     }
 
     fn cell_content(&mut self, cell: &'a Value) {
@@ -1267,9 +1288,10 @@ impl<'a> Converter<'a> {
         }
         write!(
             self.out,
-            "  }}))\n}}\n#set outline.entry(fill: {})\n#outline(title: {}, depth: {depth}, indent: 0pt)\n]\n\n",
+            "  }}))\n}}\n#set outline.entry(fill: {})\n#outline(title: {}, depth: {depth}, indent: 0pt){}\n]\n\n",
             if dots { "repeat(gap: 0.3em)[.]" } else { "none" },
-            lit(title)
+            lit(title),
+            self.label(node)
         )
         .ok();
     }
@@ -1306,7 +1328,11 @@ impl<'a> Converter<'a> {
         if children(node).iter().all(is_inline) {
             // The callout's own text: mapped like a paragraph's, so the editor finds its lines.
             let restore = str_of(node, "id").map(|id| self.current_text.replace((id.to_string(), 0)));
-            self.inlines(children(node));
+            if restore.is_some() && Self::is_empty_text(node) {
+                self.empty_line();
+            } else {
+                self.inlines(children(node));
+            }
             if let Some(outer) = restore {
                 self.current_text = outer;
             }

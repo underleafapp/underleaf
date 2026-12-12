@@ -129,7 +129,9 @@ fn code_lines_get_caret_stops_and_print_as_before() {
     let rendered = marked.last().unwrap();
     let carets = inspect::page_carets(rendered, 1);
     let ids: Vec<&str> = carets.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(ids, ["p0", "l1", "l3", "l4", "p1"], "elements in reading order; the empty line has no glyphs");
+    assert_eq!(ids, ["p0", "l1", "l2", "l3", "l4", "p1"], "elements in reading order; the empty line has a place for the caret");
+    let l2 = &carets.iter().find(|(id, _)| id == "l2").unwrap().1;
+    assert_eq!(l2[0].stops[0].0, 0);
     let l3 = &carets.iter().find(|(id, _)| id == "l3").unwrap().1;
     assert_eq!(l3.len(), 1);
     let offsets: Vec<usize> = l3[0].stops.iter().map(|s| s.0).collect();
@@ -382,4 +384,28 @@ fn typing_in_list_items_keeps_every_fast_page_true() {
         }
     }
     assert!(fast >= 60, "the fast path took {fast} of 63 keystrokes");
+}
+
+#[test]
+fn empty_text_blocks_get_a_caret_line() {
+    let doc = json!({"title": "t", "variables": [], "publishing": {}, "content": [
+        para("p0", "Before."),
+        para("p1", ""),
+        {"id": "h1", "type": "h2", "children": [{"text": ""}]},
+        {"id": "li", "type": "p", "indent": 1, "listStyleType": "disc", "children": [{"text": ""}]},
+        para("p2", "After."),
+    ]});
+    let mut session = Session::new(fonts());
+    session.update(&doc).unwrap();
+    let rendered = session.last().unwrap();
+    for id in ["p1", "h1", "li"] {
+        let lines = inspect::caret_lines(rendered, id);
+        assert_eq!(lines.len(), 1, "{id}: one caret line, got {lines:?}");
+        assert_eq!(lines[0].stops.first().map(|s| s.0), Some(0), "{id}: a stop at 0: {:?}", lines[0].stops);
+        assert!(inspect::caret_rect(rendered, id, 0).is_some(), "{id}: a caret rect");
+    }
+    let before = inspect::caret_lines(rendered, "p0")[0].bottom;
+    let empty = &inspect::caret_lines(rendered, "p1")[0];
+    let after = inspect::caret_lines(rendered, "p2")[0].top;
+    assert!(empty.top >= before && empty.bottom <= after && empty.bottom - empty.top > 5.0, "the empty line sits between its neighbours: {before} {empty:?} {after}");
 }

@@ -496,12 +496,16 @@ impl Editor {
     /// Puts the caret at the character nearest a point (in points) on a 0-based page.
     pub fn place(&mut self, document: &Document, page: usize, x: f32, y: f32, extend: bool) {
         self.goal_x = None;
-        if !extend && let Some(id) = Self::block_at(document, page, y) {
+        // A click on a line of text goes to that text, even inside a quote, table or theorem; the
+        // block itself is selected only where there is no text (a figure, a divider).
+        if !extend && !document.geometry.line_at(page + 1, y as f64) && let Some(id) = Self::block_at(document, page, y) {
             self.select_block_whole(&id);
             return;
         }
         if let Some((block, offset)) = document.geometry.hit_test(page + 1, x as f64, y as f64) {
-            self.set_caret(Pos { block, offset }, extend);
+            // An empty line's caret place is a no-break space the text doesn't have: keep to the text.
+            let len = editing::block_text(&document.value, &block).map_or(offset, |t| editing::utf16_len(&t));
+            self.set_caret(Pos { block, offset: offset.min(len) }, extend);
             return;
         }
         // Nothing mapped near the point: the start of the nearest line.
@@ -798,16 +802,46 @@ impl Editor {
             editing::insert_after(&mut document.value, top.as_deref().unwrap_or_default(), blocks)
         };
         relayout(document, None);
-        let Some(first) = ids.first() else { return };
-        let text = document.map.as_ref().and_then(|m| {
-            let node = editing::block(&document.value, first)?;
-            let mut nested = vec![first.clone()];
+        self.enter_first(document, &ids);
+    }
+
+    /// Replaces the top-level block `top` with `blocks` as one undo step (a slash menu pick on an
+    /// empty line), then puts the caret in the first new text.
+    pub fn replace_top(&mut self, document: &mut Document, top: &str, blocks: Vec<Value>) {
+        let Some(index) = document.value["content"].as_array().and_then(|c| c.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(top))) else { return };
+        let pos = self.caret_pos().unwrap_or(Pos { block: String::new(), offset: 0 });
+        self.undo.push(Step { saved: Saved::Content(document.value["content"].clone()), caret: pos });
+        self.redo.clear();
+        self.coalesce = false;
+        let ids: Vec<String> = blocks.iter().filter_map(|b| b.get("id").and_then(Value::as_str).map(str::to_string)).collect();
+        if let Some(content) = document.value["content"].as_array_mut() {
+            content.splice(index..=index, blocks);
+        }
+        self.block = None;
+        self.anchor = None;
+        relayout(document, None);
+        self.enter_first(document, &ids);
+    }
+
+    /// Puts the caret in the first text inside the first of `ids`, or selects that block whole.
+    pub fn enter_first(&mut self, document: &Document, ids: &[String]) {
+        // A page block starts with a page break: the block that matters is the one after it.
+        let kind = |id: &String| editing::block(&document.value, id).and_then(|b| b.get("type")).and_then(Value::as_str).map(str::to_string);
+        let Some(first) = ids.iter().find(|id| kind(id).as_deref() != Some("pagebreak")).or(ids.first()) else { return };
+        // The first node that holds text, from the document itself: the layout may not have caught up.
+        // (A divider comes with an empty line after it, where the caret goes.)
+        let text = ids.iter().find_map(|top| {
+            let node = editing::block(&document.value, top)?;
+            let mut nested = vec![top.clone()];
             collect_ids(node, &mut nested);
-            nested.into_iter().find(|id| m.blocks.iter().any(|b| &b.id == id && !b.lines.is_empty()))
+            nested.into_iter().find(|id| editing::block(&document.value, id).is_some_and(editing::holds_text))
         });
         match text {
-            Some(block) => self.set_caret(Pos { block, offset: 0 }, false),
-            None if editing::is_text_block(&document.value, first) => self.set_caret(Pos { block: first.clone(), offset: 0 }, false),
+            Some(block) => {
+                self.block = None;
+                self.anchor = None;
+                self.set_caret(Pos { block, offset: 0 }, false);
+            }
             None => self.select_block_whole(first),
         }
     }
@@ -1061,8 +1095,31 @@ impl Editor {
                 (Saved::Block { id: id.clone(), value: current }, Some(FxHashSet::from_iter([id])))
             }
         };
+        // Where the step's caret was, by top-level index, in case its block is gone (redoing an insert
+        // that replaced the line the caret was on): the caret goes into the block now at that index.
+        let gone_index = match &back {
+            Saved::Content(previous) if !step.caret.block.is_empty() && editing::block(&document.value, &step.caret.block).is_none() => {
+                let wrapper = serde_json::json!({ "content": previous });
+                editing::top_level(&wrapper, &step.caret.block).and_then(|top| previous.as_array()?.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(top.as_str())))
+            }
+            _ => None,
+        };
         let back = Step { saved: back, caret: caret_now };
         if undo { self.redo.push(back) } else { self.undo.push(back) }
+        if let Some(index) = gone_index {
+            let content = document.value["content"].as_array().cloned().unwrap_or_default();
+            let at = index.min(content.len().saturating_sub(1));
+            // Two blocks, so a page block's leading page break is stepped over.
+            let ids: Vec<String> = content.iter().skip(at).take(2).filter_map(|b| b.get("id").and_then(Value::as_str).map(str::to_string)).collect();
+            relayout(document, dirty);
+            if ids.is_empty() {
+                self.caret = None;
+            } else {
+                self.enter_first(document, &ids);
+            }
+            self.goal_x = None;
+            return;
+        }
         if step.caret.block.is_empty() {
             self.caret = None;
         } else if editing::source_of(&document.value, &step.caret.block).is_some() {

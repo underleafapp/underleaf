@@ -28,6 +28,12 @@ mod colors;
 mod refs;
 mod block_drag;
 
+/// Every slash menu row with its group (the editor test inserts each).
+#[cfg(feature = "shots")]
+pub(crate) fn slash_items() -> Vec<(&'static str, &'static crate::inserts::Item)> {
+    slash::matches("")
+}
+
 pub(crate) fn dropped_document(path: &std::path::Path) -> bool {
     drop::kind(path) == drop::Dropped::Document
 }
@@ -123,6 +129,8 @@ pub struct Viewer {
     refs: refs::Picker,
     /// Where a dragged block would land: beside this block, after it or not.
     drop_line: Option<(String, bool)>,
+    /// The caret as last drawn, so the desk scrolls to it when it moves out of view.
+    followed: Option<(String, usize)>,
     /// The block handle's open menu, where it was opened (window pixels).
     handle_menu: Option<(Entity<gpui_component::menu::PopupMenu>, gpui::Point<Pixels>, gpui::Subscription)>,
     fields: document_tab::DocumentFields,
@@ -188,6 +196,7 @@ impl Viewer {
             selection_bar: selection_bar::SelectionBar::new(window, cx),
             refs: refs::Picker::new(window, cx),
             drop_line: None,
+            followed: None,
             handle_menu: None,
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
@@ -298,6 +307,85 @@ impl Viewer {
 
     /// The caret's block and its text (screenshots check typing with it).
     #[cfg(feature = "shots")]
+    /// The first top-level block with text (the editor test clicks into it).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_first_text_block(&self) -> Option<String> {
+        let value = &self.document.as_ref()?.value;
+        value["content"].as_array()?.iter().filter_map(|b| b["id"].as_str()).find(|id| editing::block_text(value, id).is_some_and(|t| !t.is_empty())).map(str::to_string)
+    }
+
+    /// What the editor test checks after each step.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_probe(&self, window: &Window) -> crate::flow::Probe {
+        let document = self.document.as_ref();
+        let value = document.map(|d| &d.value);
+        let caret = self.editor.caret.as_ref().map(|c| (c.block.clone(), c.offset));
+        let top_of = |id: &str| value.and_then(|v| editing::top_level(v, id));
+        let kind_of = |id: &str| top_of(id).and_then(|t| value.and_then(|v| editing::block(v, &t)).and_then(|b| b["type"].as_str().map(str::to_string)));
+        let focus = caret.as_ref().map(|c| c.0.clone()).or(self.editor.block.clone());
+        let viewport = window.viewport_size();
+        let on_screen = |b: Bounds<Pixels>| b.top() >= px(TOOLBAR_HEIGHT) && b.bottom() <= viewport.height && b.left() >= px(0.0) && b.right() <= viewport.width;
+        let caret_shown = self.caret_bounds().is_some_and(on_screen);
+        let block_shown = self.editor.block_rect.is_some() && self.editor.block.is_some();
+        crate::flow::Probe {
+            text: caret.as_ref().and_then(|c| value.and_then(|v| editing::block_text(v, &c.0))),
+            caret,
+            caret_rect: self.editor.rect.is_some(),
+            caret_shown,
+            selected: self.editor.block.clone(),
+            block_shown,
+            kind: focus.as_deref().and_then(kind_of),
+            types: value.and_then(|v| v["content"].as_array()).map(|c| c.iter().map(|b| b["type"].as_str().unwrap_or("?").to_string()).collect()).unwrap_or_default(),
+            selection: self.editor.selection_rects.len(),
+            slash_open: self.slash.is_some(),
+        }
+    }
+
+    /// Test setup: an empty paragraph at the end of the document, with the caret in it.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_end_paragraph(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else { return };
+        let last = document.value["content"].as_array().and_then(|c| c.last()).cloned().unwrap_or_default();
+        let empty_p = last["type"] == "p" && last.get("listStyleType").is_none() && last["id"].as_str().and_then(|id| editing::block_text(&document.value, id)).is_some_and(|t| t.is_empty());
+        if !empty_p {
+            self.edit(cx, |editor, document| editor.change_content(document, |content| content.push(editing::paragraph())));
+        }
+        let Some(document) = self.document.as_ref() else { return };
+        let Some(id) = document.value["content"].as_array().and_then(|c| c.last()).and_then(|b| b["id"].as_str()).map(str::to_string) else { return };
+        self.slash = None;
+        self.editor.block = None;
+        self.editor.select_range(&id, 0..0);
+        self.editor.refresh(document);
+        self.reveal_caret();
+        cx.notify();
+    }
+
+    /// Scrolls so a block's text is in view (the editor test, before clicking it).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_scroll_to(&mut self, block: &str, cx: &mut Context<Self>) {
+        let Some((page, _, top, _)) = self.document.as_ref().and_then(|d| d.geometry.caret_rect(block, 0)) else { return };
+        let scale = PX_PER_PT * self.zoom();
+        self.list.scroll_to(gpui::ListOffset { item_ix: page.saturating_sub(1), offset_in_item: px((top as f32 * scale - 200.0).max(0.0)) });
+        cx.notify();
+    }
+
+    /// Where a click lands on a block's text at `offset` (the middle of its caret line), in the window.
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_point_of(&self, block: &str, offset: usize) -> Option<gpui::Point<Pixels>> {
+        let document = self.document.as_ref()?;
+        let (page, x, top, bottom) = document.geometry.caret_rect(block, offset)?;
+        let bounds = self.page_bounds.borrow().get(&page.saturating_sub(1)).copied()?;
+        let scale = PX_PER_PT * self.zoom();
+        Some(point(bounds.left() + px(x as f32 * scale + 1.0), bounds.top() + px(((top + bottom) / 2.0) as f32 * scale)))
+    }
+
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_text_input(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui::EntityInputHandler;
+        self.replace_text_in_range(None, text, window, cx);
+    }
+
+    #[cfg(feature = "shots")]
     pub(crate) fn shots_caret_text(&self) -> Option<(String, usize, String)> {
         let caret = self.editor.caret.as_ref()?;
         let text = editing::block_text(&self.document.as_ref()?.value, &caret.block)?;
@@ -356,7 +444,6 @@ impl Viewer {
     }
 
     /// The hovered block's handle in the window, and the top-level order (screenshots).
-    #[cfg(feature = "shots")]
     #[cfg(feature = "shots")]
     pub(crate) fn shots_close_handle_menu(&mut self, cx: &mut Context<Self>) {
         eprintln!("handle menu open: {}", self.handle_menu.is_some());
@@ -970,6 +1057,21 @@ impl Viewer {
     }
 
     /// The caret's rectangle in the window, for the input method's candidate window.
+    /// When the caret moved (typing, Return, arrows, a pick) and is now off screen, scrolls to it.
+    fn follow_caret(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let now = self.editor.caret.as_ref().map(|c| (c.block.clone(), c.offset));
+        if now == self.followed || self.editor.rect.is_none() {
+            return;
+        }
+        self.followed = now;
+        let viewport = window.viewport_size();
+        let shown = self.caret_bounds().is_some_and(|b| b.top() >= px(TOOLBAR_HEIGHT) && b.bottom() <= viewport.height - px(72.0));
+        if !shown {
+            self.reveal_caret();
+            cx.notify();
+        }
+    }
+
     fn caret_bounds(&self) -> Option<Bounds<Pixels>> {
         let rect = self.editor.rect?;
         let page = self.page_bounds.borrow().get(&rect.page).copied()?;
@@ -1490,6 +1592,7 @@ impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_source(window, cx);
         self.fit_desk(window);
+        self.follow_caret(window, cx);
         let this: Entity<Self> = cx.entity();
         let dock = self.dock(cx);
         let floating_outline = self.floating_outline(cx);

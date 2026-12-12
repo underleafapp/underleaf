@@ -11,7 +11,7 @@ use gpui::{px, size, AppContext, Focusable, HeadlessAppContext};
 use crate::viewer::Viewer;
 
 /// Lets the layout thread and image decoding finish, then the app's tasks.
-fn settle(cx: &mut HeadlessAppContext) {
+pub(crate) fn settle(cx: &mut HeadlessAppContext) {
     for _ in 0..40 {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(50));
@@ -19,7 +19,7 @@ fn settle(cx: &mut HeadlessAppContext) {
     cx.run_until_parked();
 }
 
-fn save(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, out: &Path, name: &str) -> anyhow::Result<()> {
+pub(crate) fn save(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, out: &Path, name: &str) -> anyhow::Result<()> {
     let image = cx.capture_screenshot(window)?;
     let path = out.join(format!("{name}.png"));
     image.save(&path)?;
@@ -166,6 +166,16 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
                 view.update(cx, |viewer, cx| viewer.shots_close_handle_menu(cx));
             })?;
             settle(&mut cx);
+            // The "+" left of the handle adds an empty paragraph below.
+            let plus = gpui::point(at.x - px(22.0), at.y);
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent { position: plus, modifiers: Default::default(), pressed_button: None }), cx);
+                window.dispatch_event(gpui::PlatformInput::MouseDown(gpui::MouseDownEvent { position: plus, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1, first_mouse: false }), cx);
+                window.dispatch_event(gpui::PlatformInput::MouseUp(gpui::MouseUpEvent { position: plus, button: gpui::MouseButton::Left, modifiers: Default::default(), click_count: 1 }), cx);
+            })?;
+            settle(&mut cx);
+            cx.update_window(window.into(), |root, _, cx| eprintln!("order after plus: {:?}", root.downcast::<Viewer>().expect("viewer").read(cx).shots_order()))?;
+            save(&mut cx, window.into(), &out, "block-plus")?;
         }
         for (talk, name) in [(false, "agent-welcome"), (true, "agent-turn")] {
             cx.update_window(window.into(), |root, _, cx| {
@@ -342,3 +352,4 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
     }
     Ok(())
 }
+

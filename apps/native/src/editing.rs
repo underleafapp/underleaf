@@ -81,6 +81,15 @@ pub fn is_text_block(document: &Value, id: &str) -> bool {
     })
 }
 
+/// A node that holds typed text itself: a text type whose children are all text or inline nodes.
+pub fn holds_text(node: &Value) -> bool {
+    let kind = node.get("type").and_then(Value::as_str).unwrap_or("p");
+    matches!(kind, "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "callout" | "code_line" | "lic" | "td" | "th")
+        && node.get("children").and_then(Value::as_array).is_some_and(|children| {
+            !children.is_empty() && children.iter().all(|c| c.get("text").is_some() || c.get("type").and_then(Value::as_str).is_some_and(|t| INLINE.contains(&t)))
+        })
+}
+
 fn text_len(node: &Value) -> usize {
     let mut leaves = Vec::new();
     collect_leaves(node, &mut leaves);

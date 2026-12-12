@@ -132,17 +132,17 @@ impl Viewer {
         if let Some(kind) = turns(item.label) {
             self.change_top(&top, cx, |content, i| content[i] = super::block_menu::turn_into(&content[i], kind));
             if let Some(document) = &self.document {
-                self.editor.select_range(&slash.block, 0..0);
+                // The caret goes into the turned block's text (a quote keeps it in a paragraph inside).
+                self.editor.enter_first(document, std::slice::from_ref(&top));
                 self.editor.refresh(document);
             }
         } else if empty {
             let blocks = crate::inserts::blocks(item);
-            self.change_top(&top, cx, move |content, i| {
-                content.splice(i..=i, blocks);
-            });
+            self.edit(cx, move |editor, document| editor.replace_top(document, &top, blocks));
         } else {
             self.insert_item(item, cx);
         }
+        self.reveal_caret();
         cx.notify();
     }
 
