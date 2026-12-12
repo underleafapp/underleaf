@@ -6811,7 +6811,6 @@ dependencies = [
  "typst-library",
  "typst-pdf",
  "typst-render",
- "typst-svg",
  "typst-timing",
  "typst-utils",
 ]
