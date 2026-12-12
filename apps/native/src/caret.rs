@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use rustc_hash::FxHashSet;
 use serde_json::Value;
-use underleaf_typst::inspect::{self, LinePos};
+use underleaf_typst::inspect::LinePos;
 
 use crate::document::Document;
 use crate::editing;
@@ -287,7 +287,7 @@ impl Editor {
     /// Recomputes `rect` and `selection_rects` from the last layout. Call after the caret or the document changed.
     pub fn refresh(&mut self, document: &Document) {
         self.rect = self.caret.as_ref().and_then(|caret| {
-            let exact = document.rendered().and_then(|r| inspect::caret_rect(r, &caret.block, caret.offset));
+            let exact = document.geometry.caret_rect(&caret.block, caret.offset);
             let (page, x, top, bottom) = match exact {
                 Some(rect) => rect,
                 // Blocks the engine has no stops for (code, bibliography) fall back to the line start.
@@ -330,7 +330,7 @@ impl Editor {
             self.select_block_whole(&id);
             return;
         }
-        if let Some((block, offset)) = document.rendered().and_then(|r| inspect::hit_test(r, page + 1, x as f64, y as f64)) {
+        if let Some((block, offset)) = document.geometry.hit_test(page + 1, x as f64, y as f64) {
             self.set_caret(Pos { block, offset }, extend);
             return;
         }
@@ -394,7 +394,7 @@ impl Editor {
         };
         let x = self.goal_x.or(self.rect.map(|r| r.x as f64)).unwrap_or(line.left);
         let middle = (line.top + line.bottom) / 2.0;
-        let hit = document.rendered().and_then(|r| inspect::hit_test(r, line.page, x, middle)).filter(|(block, _)| block == id);
+        let hit = document.geometry.hit_test(line.page, x, middle).filter(|(block, _)| block == id);
         let (block, offset) = hit.unwrap_or_else(|| (id.to_string(), line.start));
         self.set_caret(Pos { block, offset }, extend);
         self.goal_x = Some(x);
@@ -403,8 +403,7 @@ impl Editor {
     /// To the start or end of the caret's line.
     pub fn line_edge(&mut self, document: &Document, end: bool, extend: bool) {
         let Some(caret) = self.caret_pos() else { return };
-        let Some(rendered) = document.rendered() else { return };
-        let lines = inspect::caret_lines(rendered, &caret.block);
+        let lines = document.geometry.caret_lines(&caret.block);
         let line = lines
             .iter()
             .find(|l| l.stops.first().is_some_and(|s| s.0 == caret.offset))
@@ -877,14 +876,14 @@ fn order(document: &Document, a: &Pos, b: &Pos) -> Ordering {
 }
 
 pub fn selection_rects(document: &Document, start: &Pos, end: &Pos) -> Vec<SelectionRect> {
-    let (Some(rendered), Some(map)) = (document.rendered(), document.map.as_ref()) else { return Vec::new() };
+    let Some(map) = document.map.as_ref() else { return Vec::new() };
     let blocks: Vec<_> = map.blocks.iter().filter(|b| !b.lines.is_empty()).collect();
     let (Some(a), Some(b)) = (blocks.iter().position(|x| x.id == start.block), blocks.iter().position(|x| x.id == end.block)) else { return Vec::new() };
     let mut rects = Vec::new();
     let mut column_right: f64 = 0.0;
     // The two end blocks are measured glyph by glyph (each lookup walks the pages once).
     let mut exact = |id: &str, from: usize, to: usize, rects: &mut Vec<SelectionRect>| {
-        for line in inspect::caret_lines(rendered, id) {
+        for line in document.geometry.caret_lines(id) {
             let inside: Vec<f64> = line.stops.iter().filter(|s| s.0 >= from && s.0 <= to).map(|s| s.1).collect();
             column_right = column_right.max(line.stops.last().map_or(0.0, |s| s.1));
             let (Some(left), Some(right)) = (inside.iter().copied().reduce(f64::min), inside.iter().copied().reduce(f64::max)) else { continue };
@@ -1100,7 +1099,7 @@ mod tests {
     fn clicks_type_and_move_at_glyph_positions() {
         let (mut document, original) = paper();
         let block = long_paragraph(&document);
-        let lines = inspect::caret_lines(document.rendered().unwrap(), &block);
+        let lines = document.geometry.caret_lines(&block).to_vec();
         let line = &lines[0];
         let (offset, x) = line.stops[3];
 
@@ -1271,16 +1270,31 @@ mod timing {
         std::fs::write(&long, serde_json::to_string(&value).unwrap()).unwrap();
         let mut document = Document::open(&long).unwrap();
         println!("{} pages", document.pages.len());
-        let block = document.map.as_ref().unwrap().blocks.iter().rev().find(|b| b.lines.len() > 2 && editing::is_text_block(&document.value, &b.id)).unwrap().id.clone();
+        // A long paragraph of plain text late in the document (one with citations takes the full layout).
+        let plain = |id: &str| editing::block(&document.value, id).is_some_and(|b| b["type"] == "p" && b["children"].as_array().is_some_and(|k| k.iter().all(|c| c.get("text").is_some() || c["type"] == "inline_equation" || c["type"] == "a")));
+        let block = document.map.as_ref().unwrap().blocks.iter().rev().find(|b| !b.lines.is_empty() && plain(&b.id) && editing::top_level(&document.value, &b.id).as_deref() == Some(b.id.as_str())).unwrap().id.clone();
         let mut editor = Editor::default();
         editor.caret = Some(Caret { block, offset: 3, marked: None });
-        for round in 0..5 {
+        // As in the app: the window's thread waits only briefly for the fast page.
+        document.sync = false;
+        let (mut fast, mut total) = (0, std::time::Duration::ZERO);
+        for round in 0..30 {
+            let bands = document.bands.len();
             let t = std::time::Instant::now();
             let at = editor.caret.as_ref().unwrap().offset;
-            editor.replace(&mut document, at..at, "x", false);
+            editor.replace(&mut document, at..at, if round % 6 == 5 { " " } else { "x" }, false);
             let edit = t.elapsed();
             editor.refresh(&document);
-            println!("round {round}: edit+layout {:?}, caret refresh {:?}", edit, t.elapsed() - edit);
+            let took = t.elapsed();
+            total += took;
+            let drawn = document.bands.len() > bands || document.laid_revision == document.revision;
+            fast += drawn as usize;
+            println!("key {round}: window thread {:?} (refresh {:?}), drawn in frame: {drawn}", took, took - edit);
+            // Typing at about 10 keys a second.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            document.poll();
+            document.bands.clear();
         }
+        println!("{fast}/30 drawn in the keystroke's frame, mean window time {:?}, last full layout {:.1} ms", total / 30, document.layout_ms);
     }
 }

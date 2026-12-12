@@ -2,10 +2,29 @@
 
 use std::path::{Path, PathBuf};
 
+use std::sync::Arc;
+use std::time::Instant;
+
+use gpui::RenderImage;
+use rustc_hash::FxHashSet;
 use serde_json::Value;
 use typst_layout::Page;
 use underleaf_typst::inspect::PageMap;
-use underleaf_typst::{Fonts, Rendered, Session};
+use underleaf_typst::{Fonts, Session};
+
+use crate::geometry::Geometry;
+use crate::layout::{Change, Reply, Worker};
+use crate::pages::Density;
+
+/// A strip of a page redrawn by a keystroke, laid over the page's last image until its new one is ready.
+pub struct Band {
+    /// 0-based.
+    pub page: usize,
+    /// Points from the page's top.
+    pub top: f32,
+    pub height: f32,
+    pub image: Arc<RenderImage>,
+}
 
 /// A document file and its laid-out pages.
 pub struct Document {
@@ -18,7 +37,19 @@ pub struct Document {
     pub saved_revision: u64,
     pub title: String,
     pub value: Value,
-    session: Session,
+    layout: Worker,
+    /// Where every character sits on the pages, for the caret and clicks.
+    pub geometry: Geometry,
+    /// Strips redrawn by the fast path, newest last.
+    pub bands: Vec<Band>,
+    /// The revision the pages show (the last full layout taken).
+    pub laid_revision: u64,
+    /// The pixel density bands are drawn at (the window's, times the zoom).
+    pub density: Density,
+    /// Wait for every full layout (tests).
+    pub sync: bool,
+    /// The top-level block ids the layout thread holds, in order: while they match, an edit sends only its blocks.
+    sent_order: Vec<String>,
     pub pages: Vec<Page>,
     /// Each page's content hash (`pages::page_hash`).
     pub hashes: Vec<u128>,
@@ -41,28 +72,133 @@ impl Document {
             .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
         let mut session = Session::new(Fonts::embedded());
         session.resources = resources(&value, path);
-        let started = std::time::Instant::now();
-        let pages = session.update(&value).map_err(anyhow::Error::msg)?.document.pages().to_vec();
-        let hashes = pages.iter().map(crate::pages::page_hash).collect();
-        let layout_ms = started.elapsed().as_secs_f64() * 1e3;
+        let started = Instant::now();
+        let rendered = session.update(&value).map_err(anyhow::Error::msg)?;
+        let pages = rendered.document.pages().to_vec();
+        let mut geometry = Geometry::default();
+        geometry.update(pages.len(), underleaf_typst::inspect::pages_carets(rendered, |_| true));
+        let hashes: Vec<u128> = pages.iter().map(crate::pages::page_hash).collect();
         let map = session.page_map();
-        Ok(Document { path: path.to_path_buf(), digest: opened.file_digest, revision: 0, saved_revision: 0, title, value, session, pages, hashes, map, layout_ms })
+        let layout_ms = started.elapsed().as_secs_f64() * 1e3;
+        let layout = Worker::spawn(session, value.clone(), path.to_path_buf(), hashes.clone());
+        let sent_order = value["content"].as_array().into_iter().flatten().map(|b| b.get("id").and_then(Value::as_str).unwrap_or("").to_string()).collect();
+        Ok(Document {
+            path: path.to_path_buf(),
+            digest: opened.file_digest,
+            revision: 0,
+            saved_revision: 0,
+            title,
+            value,
+            layout,
+            geometry,
+            bands: Vec::new(),
+            laid_revision: 0,
+            density: Density::new(2.0),
+            sync: cfg!(test),
+            sent_order,
+            pages,
+            hashes,
+            map,
+            layout_ms,
+        })
     }
 
-    /// Lays the document out again after `value` changed (phase 2 calls this per keystroke).
-    pub fn relayout(&mut self, dirty: Option<&rustc_hash::FxHashSet<String>>) -> anyhow::Result<()> {
+    /// Sends the edit to the layout thread. `dirty` names the top-level blocks that changed (None: any).
+    /// Waits a moment for the edited paragraph's page, so a keystroke is drawn in the frame it was typed in.
+    pub fn relayout(&mut self, dirty: Option<&FxHashSet<String>>) -> anyhow::Result<()> {
         self.revision += 1;
         // Images and drawn figures (diagrams, charts, graphs) only change with a block that isn't text.
-        let figures_changed = dirty.is_none_or(|ids| ids.iter().any(|id| !crate::editing::is_text_block(&self.value, id)));
-        if figures_changed {
-            self.session.resources = resources(&self.value, &self.path);
+        let figures = dirty.is_none_or(|ids| ids.iter().any(|id| !crate::editing::is_text_block(&self.value, id)));
+        let ids = || self.value["content"].as_array().into_iter().flatten().map(|b| b.get("id").and_then(Value::as_str).unwrap_or(""));
+        let same_order = self.sent_order.len() == ids().count() && ids().zip(&self.sent_order).all(|(a, b)| a == b);
+        let blocks: Option<Vec<Value>> = dirty.filter(|_| same_order).and_then(|ids| ids.iter().map(|id| crate::editing::top_level_block(&self.value, id).cloned()).collect());
+        if blocks.is_none() {
+            self.sent_order = ids().map(str::to_string).collect();
         }
-        let started = std::time::Instant::now();
-        self.pages = self.session.update_delta(&self.value, dirty).map_err(anyhow::Error::msg)?.document.pages().to_vec();
-        self.hashes = self.pages.iter().map(crate::pages::page_hash).collect();
-        self.layout_ms = started.elapsed().as_secs_f64() * 1e3;
-        self.map = self.session.page_map();
+        let change = match blocks {
+            Some(blocks) => Change::Blocks(blocks),
+            None => Change::Whole(self.value.clone()),
+        };
+        self.layout.request(self.revision, change, dirty.cloned(), figures, self.density);
+        let revision = self.revision;
+        let deadline = Instant::now() + if self.sync { std::time::Duration::from_secs(120) } else { crate::layout::FAST_WAIT };
+        while let Some(reply) = self.layout.next(Some(deadline)) {
+            let done = match &reply {
+                Reply::Fast { revision: r, .. } => *r == revision && !self.sync,
+                Reply::Full { revision: r, .. } => *r == revision,
+            };
+            self.take_reply(reply);
+            if done {
+                break;
+            }
+        }
         Ok(())
+    }
+
+    /// Takes the layout thread's replies that are waiting. True when the pages changed.
+    pub fn poll(&mut self) -> bool {
+        let mut changed = false;
+        while let Some(reply) = self.layout.next(None) {
+            changed |= self.take_reply(reply);
+        }
+        changed
+    }
+
+    /// Wakes the window when a reply is waiting (take once).
+    pub fn take_wake(&mut self) -> Option<futures::channel::mpsc::UnboundedReceiver<()>> {
+        self.layout.take_wake()
+    }
+
+    /// The PDF of the document once its edits so far are laid out.
+    pub fn pdf(&self) -> std::sync::mpsc::Receiver<Result<Vec<u8>, String>> {
+        self.layout.pdf()
+    }
+
+    fn take_reply(&mut self, reply: Reply) -> bool {
+        match reply {
+            Reply::Fast { revision, fast: Some(fast) } if revision > self.laid_revision => {
+                let index = fast.page - 1;
+                if index >= self.pages.len() {
+                    return false;
+                }
+                // The paragraph's lines kept their boxes: only where each line starts in the text moved.
+                if let Some(map) = self.map.as_mut() {
+                    for (id, lines) in &fast.carets {
+                        let Some(block) = map.blocks.iter_mut().find(|b| &b.id == id) else { continue };
+                        let on_page: Vec<_> = block.lines.iter_mut().filter(|l| l.page == fast.page).collect();
+                        if on_page.len() == lines.len() {
+                            for (line, caret) in on_page.into_iter().zip(lines) {
+                                if let Some(first) = caret.stops.first() {
+                                    line.start = first.0;
+                                }
+                            }
+                        }
+                    }
+                }
+                self.geometry.update(self.pages.len(), [(fast.page, fast.carets)]);
+                self.pages[index] = fast.drawn;
+                self.hashes[index] = fast.hash;
+                let (top, height) = (fast.band_top as f32, fast.band_height as f32);
+                self.bands.retain(|b| !(b.page == index && b.top < top + height && top < b.top + b.height));
+                self.bands.push(Band { page: index, top, height, image: fast.band });
+                true
+            }
+            Reply::Fast { .. } => false,
+            Reply::Full { revision, result: Ok(full) } => {
+                self.laid_revision = revision;
+                self.geometry.update(full.pages.len(), full.carets);
+                self.pages = full.pages;
+                self.hashes = full.hashes;
+                self.map = full.map;
+                self.layout_ms = full.ms;
+                self.bands.retain(|b| b.page < self.pages.len());
+                true
+            }
+            Reply::Full { result: Err(e), .. } => {
+                log::warn!("layout failed: {e}");
+                false
+            }
+        }
     }
 
     /// What the file stores: the editor's part of the document.
@@ -121,10 +257,6 @@ impl Document {
         }
     }
 
-    /// The last layout, for caret positions and hit testing.
-    pub fn rendered(&self) -> Option<&Rendered> {
-        self.session.last()
-    }
 }
 
 /// A save of the document, run with `run` off the main thread.
@@ -161,7 +293,7 @@ fn store(path: &Path) -> anyhow::Result<(underleaf_editor::Editor, String)> {
 /// The pictures the page draws: images (beside the document or inline) and the
 /// figures Typst can't draw itself (Mermaid, charts, graphs, drawings, terminals),
 /// as SVG from the engine's renderer. Both are cached by content.
-fn resources(value: &Value, path: &Path) -> underleaf_typst::Resources {
+pub fn resources(value: &Value, path: &Path) -> underleaf_typst::Resources {
     static MEDIA: std::sync::OnceLock<underleaf_render::media::MediaCache> = std::sync::OnceLock::new();
     static FIGURES: std::sync::OnceLock<underleaf_render::figures::FigureCache> = std::sync::OnceLock::new();
     let mut resources = underleaf_typst::Resources::default();

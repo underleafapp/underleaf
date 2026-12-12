@@ -55,6 +55,12 @@ pub fn top_level(document: &Value, id: &str) -> Option<String> {
     document["content"][path[0]].get("id").and_then(Value::as_str).map(str::to_string)
 }
 
+/// The top-level block that holds `id` (itself when it is top level).
+pub fn top_level_block<'a>(document: &'a Value, id: &str) -> Option<&'a Value> {
+    let path = path_of(document, id)?;
+    document["content"].get(path[0])
+}
+
 fn top_index(document: &Value, id: &str) -> Option<usize> {
     document.get("content")?.as_array()?.iter().position(|b| b.get("id").and_then(Value::as_str) == Some(id))
 }

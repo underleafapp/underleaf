@@ -73,6 +73,8 @@ pub struct Viewer {
     zoom_step: usize,
     sidebar: bool,
     images: PageImages,
+    /// The last image drawn for each page, shown while a changed page renders (never a blank page).
+    shown: HashMap<usize, std::sync::Arc<gpui::RenderImage>>,
     list: ListState,
     focus: FocusHandle,
     opened_ms: f64,
@@ -119,6 +121,7 @@ impl Viewer {
             zoom_step: 5,
             sidebar: true,
             images: PageImages::default(),
+            shown: HashMap::new(),
             list: ListState::new(0, ListAlignment::Top, px(800.0)),
             focus: cx.focus_handle(),
             opened_ms: 0.0,
@@ -159,6 +162,7 @@ impl Viewer {
         }
         let file = viewer.document.as_ref().map(|d| d.path.clone());
         viewer.agent.update(cx, |agent, cx| agent.set_file(file, cx));
+        viewer.follow_layout(cx);
         viewer.watch(cx);
         viewer
     }
@@ -179,6 +183,7 @@ impl Viewer {
         }
         self.editor = Editor::default();
         self.images = PageImages::default();
+        self.shown.clear();
         self.opened_ms = started.elapsed().as_secs_f64() * 1e3;
     }
 
@@ -192,8 +197,30 @@ impl Viewer {
         .detach();
     }
 
+    /// Takes the layout thread's results as they come (the fast page of a keystroke, then the full layout).
+    fn follow_layout(&mut self, cx: &mut Context<Self>) {
+        let Some(mut wake) = self.document.as_mut().and_then(Document::take_wake) else { return };
+        cx.spawn(async move |this, cx| {
+            use futures::StreamExt;
+            while wake.next().await.is_some() {
+                let alive = this.update(cx, |this, cx| {
+                    let Some(document) = this.document.as_mut() else { return };
+                    if document.poll() {
+                        this.editor.refresh(document);
+                        this.edited(cx);
+                    }
+                });
+                if alive.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
     fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.load(path, window);
+        self.follow_layout(cx);
         let file = self.document.as_ref().map(|d| d.path.clone());
         self.agent.update(cx, |agent, cx| agent.set_file(file, cx));
         cx.notify();
@@ -206,6 +233,7 @@ impl Viewer {
         self.error = None;
         self.editor = Editor::default();
         self.images = PageImages::default();
+        self.shown.clear();
         self.turn_blocks.clear();
         self.list.reset(0);
         window.set_window_title("Underleaf");
@@ -332,15 +360,24 @@ impl Viewer {
     }
 
     /// The page's image at the window's density, rendered in the background on first sight.
-    fn page_image(&mut self, index: usize, density: Density, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
-        let document = self.document.as_ref()?;
-        let hash = *document.hashes.get(index)?;
+    /// The page's image at this density. While it renders, the last image drawn for the page stands in
+    /// (with the fast path's bands over it), so a page never goes blank. The bool is true when the image
+    /// is the page as it is now.
+    fn page_image(&mut self, index: usize, density: Density, cx: &mut Context<Self>) -> (Option<std::sync::Arc<gpui::RenderImage>>, bool) {
+        let Some(document) = self.document.as_mut() else { return (None, false) };
+        document.density = density;
+        let Some(&hash) = document.hashes.get(index) else { return (None, false) };
         match self.images.get(hash, density) {
-            Some(Slot::Ready(image)) => return Some(image.clone()),
-            Some(Slot::Pending) => return self.images.nearest(hash),
+            Some(Slot::Ready(image)) => {
+                let image = image.clone();
+                self.shown.insert(index, image.clone());
+                document.bands.retain(|b| b.page != index);
+                return (Some(image), true);
+            }
+            Some(Slot::Pending) => return (self.images.nearest(hash).or_else(|| self.shown.get(&index).cloned()), false),
             None => {}
         }
-        let page = document.pages.get(index)?.clone();
+        let Some(page) = document.pages.get(index).cloned() else { return (None, false) };
         self.images.start(hash, density);
         let task = cx.background_executor().spawn(async move { rasterize(&page, density) });
         cx.spawn(async move |this, cx| {
@@ -351,7 +388,7 @@ impl Viewer {
             });
         })
         .detach();
-        self.images.nearest(hash)
+        (self.images.nearest(hash).or_else(|| self.shown.get(&index).cloned()), false)
     }
 
     fn render_page(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -362,7 +399,13 @@ impl Viewer {
         let scale = PX_PER_PT * self.zoom();
         let (width, height) = (page_size.x.to_pt() as f32 * scale, page_size.y.to_pt() as f32 * scale);
         let density = Density::new(scale * window.scale_factor());
-        let image = self.page_image(index, density, cx);
+        let (image, current) = self.page_image(index, density, cx);
+        // Strips the keystroke fast path redrew, over the page's last image until the new one is ready.
+        let bands: Vec<_> = if current {
+            Vec::new()
+        } else {
+            self.document.as_ref().map(|d| d.bands.iter().filter(|b| b.page == index).map(|b| (b.top * scale, b.height * scale, b.image.clone())).collect()).unwrap_or_default()
+        };
         let caret = self
             .editor
             .rect
@@ -402,6 +445,7 @@ impl Viewer {
                     .shadow_md()
                     .relative()
                     .when_some(image, |page, image| page.child(img(image).size_full().object_fit(ObjectFit::Fill)))
+                    .children(bands.into_iter().map(|(top, height, image)| img(image).absolute().left_0().top(px(top)).w_full().h(px(height)).object_fit(ObjectFit::Fill)))
                     // Records where the page sits in the window this frame.
                     .child(
                         canvas(move |bounds, _, _| { bounds_store.borrow_mut().insert(index, bounds); }, |_, _, _, _| {})
@@ -1009,7 +1053,7 @@ impl EntityInputHandler for Viewer {
         let (page, bounds) = self.page_bounds.borrow().iter().find(|(_, b)| b.contains(&point)).map(|(p, b)| (*p, *b))?;
         let scale = PX_PER_PT * self.zoom();
         let (x, y) = ((point.x - bounds.left()).as_f32() / scale, (point.y - bounds.top()).as_f32() / scale);
-        let (block, offset) = underleaf_typst::inspect::hit_test(self.document.as_ref()?.rendered()?, page + 1, x as f64, y as f64)?;
+        let (block, offset) = self.document.as_ref()?.geometry.hit_test(page + 1, x as f64, y as f64)?;
         (block == caret.block).then_some(offset)
     }
 }
