@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react"
 import { useStore } from "zustand"
-import { useEditorSelector, type PlateEditor } from "platejs/react"
+import type { PlateEditor } from "platejs/react"
+import { useStructureSelector } from "@/editor/document/structure"
 import { blockPagesStore } from "./block-pages-store"
 
 interface SectionHeading {
@@ -42,8 +43,8 @@ export function runningSections(headings: readonly SectionHeading[], pages: Read
 /** The section text for each sheet (index 0 is the first sheet). */
 export function useRunningSections(editor: PlateEditor, pageCount: number): Array<string | undefined> {
   const previous = useRef<SectionHeading[]>([])
-  const headings = useEditorSelector((current) => {
-    const next = current.children
+  const headings = useStructureSelector((children) => {
+    const next = children
       .filter((node) => node.type === "h1" && typeof node.id === "string")
       .map((node) => ({ id: node.id as string, text: textOf(node).trim() }))
     if (sameHeadings(previous.current, next)) return previous.current

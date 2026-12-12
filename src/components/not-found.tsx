@@ -12,7 +12,7 @@ export function NotFoundPage() {
           <span className="font-pixel text-[8rem] leading-none tracking-tighter text-foreground/10 select-none">
             404
           </span>
-          <span className="text-xs font-pixel uppercase tracking-widest text-muted-foreground">
+          <span className="text-xs font-pixel text-muted-foreground">
             Page not found
           </span>
         </div>

@@ -126,10 +126,10 @@ export const QUESTS: Quest[] = [
   },
   {
     id: "agent",
-    title: "Meet your writing buddy",
-    prompt: "Open the Agent tab in the side panel and click into the message box. Claude or Codex on your computer can draft, fix and restyle this document with you.",
+    title: "Find me in the Agent tab",
+    prompt: "Open the Agent tab in the side panel and click into the message box. That's where I live: I can draft, fix and restyle this document with you, thinking with the AI on your computer.",
     hint: "Press the panel button at the top right, pick the Agent tab, then click the box that says \"Ask for an edit\". No need to send anything.",
-    cheer: "Say hi anytime. It reads and edits this very file.",
+    cheer: "That's my spot. Say hi anytime; I read and edit this very file.",
     only: "app",
     target: panelTarget("agent", AGENT_COMPOSER),
     // Clicking into the box, so a panel already open on Agent doesn't finish the quest by itself.

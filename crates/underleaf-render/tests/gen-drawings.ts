@@ -30,6 +30,8 @@ const erased = [
 const junk = [{ id: "x", pen: "pen" }, { id: 1, pen: "pen", color: "#000", size: 1, opacity: 1, points: [] }, { id: 2, pen: "pen", color: "#000", size: 1, opacity: 1, points: [[1, "a"]] }, null, 5]
 const shaped = compileDrawingShapes(DRAWING_SHAPE_EXAMPLE as never)
 const sets: unknown[][] = [[], strokes, erased, junk, [...strokes.slice(0, 4), ...junk], shaped, [...shaped, ...erased]]
-const cases = sets.flatMap((s) => [undefined, "#e8e6e3"].map((ink) => ({ strokes: s, ink, svg: renderDrawingSvg(s, undefined, ink ? { ink } : {}).svg })))
-writeFileSync(new URL("drawings.json", import.meta.url), JSON.stringify({ cases }))
-console.log("recorded", cases.length)
+export const cases = sets.flatMap((s) => [undefined, "#e8e6e3"].map((ink) => ({ strokes: s, ink, svg: renderDrawingSvg(s, undefined, ink ? { ink } : {}).svg })))
+if (import.meta.main) {
+  writeFileSync(new URL("drawings.json", import.meta.url), JSON.stringify({ cases }))
+  console.log("recorded", cases.length)
+}

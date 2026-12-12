@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react';
 import { NodeApi, type DecoratedRange, type TElement, type TText } from 'platejs';
 import { createPlatePlugin, PlateLeaf, type PlateLeafProps } from 'platejs/react';
-import { engineLayoutStore, freshBlock } from '@/features/typst/typst-layout';
+import { blockLines, engineLayoutStore } from '@/features/typst/typst-layout';
 
 /**
  * The PDF's own line breaks on the page: a top-level paragraph, heading or
@@ -14,8 +14,8 @@ import { engineLayoutStore, freshBlock } from '@/features/typst/typst-layout';
  * text gets the word spacing the page view measures for it
  * (`applyWordSpacing` in use-page-layout.ts).
  *
- * A block that has been edited since the engine laid it out has no
- * decorations, so it wraps on its own until the engine answers.
+ * A block that has been edited since the engine laid it out keeps the lines
+ * it had, carried over the edit (`blockLines`), until the engine answers.
  */
 
 const TEXT_BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote']);
@@ -76,13 +76,13 @@ export const TypstLinesPlugin = createPlatePlugin({
     if (path.length !== 1) return undefined;
     const block = node as TElement;
     if (typeof block.type !== 'string' || !TEXT_BLOCKS.has(block.type)) return undefined;
-    const engine = freshBlock(engineLayoutStore(editor).getState(), block);
-    if (!engine || engine.lines.length < 2) return undefined;
+    const lines = blockLines(engineLayoutStore(editor).getState(), block);
+    if (!lines || lines.length < 2) return undefined;
     const blockIndex = path[0]!;
     const cached = cachedLineRanges.get(block);
-    if (cached && cached.index === blockIndex && cached.lines === engine.lines) return cached.ranges;
-    const ranges = engineLineRanges(block, path, engine.lines) as DecoratedRange[];
-    cachedLineRanges.set(block, { index: blockIndex, lines: engine.lines, ranges });
+    if (cached && cached.index === blockIndex && cached.lines === lines) return cached.ranges;
+    const ranges = engineLineRanges(block, path, lines) as DecoratedRange[];
+    cachedLineRanges.set(block, { index: blockIndex, lines, ranges });
     return ranges;
   },
 });

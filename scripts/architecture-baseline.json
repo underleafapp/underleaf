@@ -28,6 +28,9 @@
   "forbiddenImportExceptions": [],
   "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
+    "src/components/editor-dock.tsx": {
+      "design-handwritten-shadow": 1
+    },
     "src/components/error-boundary.tsx": {
       "design-arbitrary-font-size": 1
     },
@@ -52,6 +55,12 @@
     "src/components/ui/input-borderless.tsx": {
       "design-raw-palette-color": 1
     },
+    "src/components/ui/kbd-node-static.tsx": {
+      "design-handwritten-shadow": 2
+    },
+    "src/components/ui/kbd-node.tsx": {
+      "design-handwritten-shadow": 2
+    },
     "src/components/ui/media-file-node-static.tsx": {
       "design-raw-palette-color": 3
     },
@@ -68,6 +77,12 @@
       "design-arbitrary-font-size": 1,
       "design-raw-palette-color": 6
     },
+    "src/components/ui/sheet.tsx": {
+      "design-handwritten-shadow": 1
+    },
+    "src/components/ui/switch.tsx": {
+      "design-handwritten-shadow": 1
+    },
     "src/components/ui/toc-node-static.tsx": {
       "design-raw-palette-color": 1
     },
@@ -81,6 +96,9 @@
     "src/features/help/help-blocks.tsx": {
       "design-arbitrary-font-size": 4
     },
+    "src/features/image-crop/image-cropper.tsx": {
+      "design-handwritten-shadow": 2
+    },
     "src/features/inline-ai/inline-ai-diff-review.tsx": {
       "design-raw-palette-color": 25,
       "design-arbitrary-font-size": 2
@@ -88,11 +106,26 @@
     "src/features/local/local-document-card.tsx": {
       "design-arbitrary-font-size": 4
     },
+    "src/features/page-settings/block-options-text.tsx": {
+      "design-handwritten-shadow": 1
+    },
+    "src/features/page-settings/document-tab.tsx": {
+      "design-handwritten-shadow": 1
+    },
+    "src/features/page-settings/look-controls.tsx": {
+      "design-handwritten-shadow": 2
+    },
+    "src/features/page-view/zoom-control.tsx": {
+      "design-handwritten-shadow": 1
+    },
     "src/features/sponsor/data.tsx": {
       "design-arbitrary-font-size": 2
     },
     "src/lib/performance.ts": {
       "browser-raw-fetch": 1
+    },
+    "src/routes/design.tsx": {
+      "design-handwritten-shadow": 3
     },
     "src/routes/help/index.tsx": {
       "design-arbitrary-font-size": 3

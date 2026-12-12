@@ -15,8 +15,8 @@
 //
 // macOS builds are ad-hoc signed, never notarized: install them with --install,
 // the install script or the app's own updater, never as a browser download
-// (see CLAUDE.md, CLI distribution). Linux needs WebKitGTK to build and run
-// (apps/tauri/README.md).
+// (see CLAUDE.md, Distribution). Linux needs WebKitGTK to build and run
+// (libwebkit2gtk-4.1-dev, as in .github/workflows/desktop.yml).
 //
 //   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--install]
 import { execFile } from "node:child_process"

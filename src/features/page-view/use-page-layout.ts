@@ -88,8 +88,7 @@ export function engineHints(children: readonly object[], layout: EngineLayout, m
     const id = (node as { id?: unknown }).id
     if (typeof id !== "string" || layout.order[index] !== id || layout.nodes.get(id) !== node) break
     const block = layout.byId.get(id)
-    // Blocks Typst prints elsewhere (a footnote's text goes to the foot of its page) have no place of their own.
-    if (!block) continue
+    if (!block) break
     const breaks: number[] = []
     block.lines.forEach((line, lineIndex) => {
       if (lineIndex > 0 && line.page !== block.lines[lineIndex - 1]!.page) breaks.push(lineIndex)
@@ -110,17 +109,14 @@ export interface PageLayoutOptions {
   chapterBreaks: boolean
   /** Changes whenever something outside the blocks moves them (cover, title block, stylesheet). */
   revision: string
-  /** Typst draws the pages: every block it laid out goes where its drawing is. */
-  painted?: boolean
 }
 
-export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks, revision, painted = false }: PageLayoutOptions): number {
+export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks, revision }: PageLayoutOptions): number {
   const [pageCount, setPageCount] = useState(1)
 
   useEffect(() => {
     const sheet = sheetRef.current
-    // Where Typst draws the pages it has decided them; the editing layer is placed by `usePaintedPlacement`.
-    if (!sheet || painted || typeof ResizeObserver === "undefined") return
+    if (!sheet || typeof ResizeObserver === "undefined") return
     const applied = new WeakMap<HTMLElement, Applied>()
     resetWordSpacing()
     let frame = 0
@@ -373,6 +369,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       setPageCount((current) => (current === layout.pageCount ? current : layout.pageCount))
       const pages = new Map<string, number>()
       for (const [id, placement] of layout.placements) if (!id.startsWith("#")) pages.set(id, placement.page + 1)
+      // Contents entries and running headers name the PDF's page wherever the engine's layout is current.
+      for (const [id, hint] of hints) if (pages.has(id)) pages.set(id, hint.page + 1)
       setBlockPages(editor, pages)
 
       if (observedRoot !== root) {
@@ -457,7 +455,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (inner.dataset.slateType === "pagebreak" || inner.classList.contains("slate-pagebreak")) inner.style.height = ""
       }
     }
-  }, [editor, sheetRef, geometry, zoom, chapterBreaks, revision, painted])
+  }, [editor, sheetRef, geometry, zoom, chapterBreaks, revision])
 
   return pageCount
 }
