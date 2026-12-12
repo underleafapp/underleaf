@@ -162,7 +162,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
         {active && (quest || cheering) && (
           <CoachCard key="quest" label="Onboarding quest">
             <div className="flex items-center gap-2">
-              <span className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">Quest {Math.min(step + 1, quests.length)} of {quests.length}</span>
+              <span className="text-2xs font-medium text-muted-foreground">Quest {Math.min(step + 1, quests.length)} of {quests.length}</span>
               <div className="ml-auto flex items-center">
                 <Button variant="ghost" size="icon-xs" aria-label="Hide the tour for now" title="Hide for now" onClick={pause}><MinusIcon className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label="End the tour" title="End the tour" onClick={() => { Analytics.tourSkipped(); dismiss(); }}><XIcon className="size-3.5" /></Button>

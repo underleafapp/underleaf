@@ -55,7 +55,7 @@ export function PageBreakElement({
         )}
       >
         <div className="h-px flex-1 border-t border-dashed border-(--ul-faint,var(--border))" />
-        <span className="font-sans text-2xs font-medium uppercase tracking-[0.08em] text-(--ul-faint,var(--muted-foreground))">Page break</span>
+        <span className="font-sans text-2xs font-medium text-(--ul-faint,var(--muted-foreground))">Page break</span>
         <button
           type="button"
           onClick={handleDelete}

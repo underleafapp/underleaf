@@ -17,9 +17,9 @@ const GoogleLogo = ({ className }: { className?: string }) => (
 const LaTeXLogo = ({ className }: { className?: string }) => (
   <div className={cn("flex items-center justify-center font-serif font-bold tracking-tight select-none text-foreground/45 dark:text-foreground/35 hover:text-foreground/80 dark:hover:text-foreground/75 transition-colors duration-300", className)}>
     <span className="text-lg">L</span>
-    <span className="text-[0.65em] -translate-y-[0.25em] -ml-[0.05em] -mr-[0.03em] uppercase">a</span>
+    <span className="text-[0.65em] -translate-y-[0.25em] -ml-[0.05em] -mr-[0.03em]">A</span>
     <span className="text-lg -ml-[0.03em]">T</span>
-    <span className="text-[0.8em] translate-y-[0.15em] -ml-[0.05em] -mr-[0.05em] uppercase">e</span>
+    <span className="text-[0.8em] translate-y-[0.15em] -ml-[0.05em] -mr-[0.05em]">E</span>
     <span className="text-lg">X</span>
   </div>
 )

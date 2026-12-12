@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasLikelyMarkdownRecoveryHazard as hazard, hasUnsafeMarkdownPasteSyntax as unsafe, isClearlyStructuredMarkdown as structured, normalizePastedMathArtifacts as normalize } from '@underleaf/document-export/markdown-paste-heuristics'
 
-// Each numbered case is a separately reproducible editor regression; see docs/editor-audit.md.
+// Each numbered case is a separately reproducible editor regression.
 describe('Markdown clipboard audit', () => {
   it('H01: accepts fenced JavaScript imports as code', () => expect(unsafe("```js\nimport React from 'react'\n```" )).toBe(false))
   it('H02: ignores code braces during MDX error recovery', () => expect(unsafe('import raw materials\n\n```js\n{\n```')).toBe(false))

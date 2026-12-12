@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <span className="font-pixel text-[8rem] leading-none tracking-tighter text-foreground/10 select-none">
                 500
               </span>
-              <span className="text-xs font-pixel uppercase tracking-widest text-muted-foreground">
+              <span className="text-xs font-pixel text-muted-foreground">
                 Something went wrong
               </span>
             </div>

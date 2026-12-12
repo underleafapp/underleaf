@@ -128,7 +128,7 @@ export function InlineAiDiffReview({
             <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
               {original && (
                 <div className="overflow-hidden rounded-lg border border-rose-500/20 bg-rose-500/[0.04] p-2.5">
-                  <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Original</div>
+                  <div className="mb-1 text-2xs font-semibold text-rose-600 dark:text-rose-400">Original</div>
                   <div className="whitespace-pre-wrap break-words font-sans text-foreground/80">
                     {textDiff.tokens.filter((token) => token.type === "equal" || token.type === "removed").map((token, index) => (
                       <span key={index} className={token.type === "removed" ? "rounded-xs bg-rose-500/20 px-0.5 text-rose-900 dark:text-rose-100" : ""}>{token.text}</span>
@@ -138,7 +138,7 @@ export function InlineAiDiffReview({
               )}
               {proposed && (
                 <div className="overflow-hidden rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-2.5">
-                  <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Proposed</div>
+                  <div className="mb-1 text-2xs font-semibold text-emerald-600 dark:text-emerald-400">Proposed</div>
                   <div className="whitespace-pre-wrap break-words font-sans text-foreground/90">
                     {textDiff.tokens.filter((token) => token.type === "equal" || token.type === "added").map((token, index) => (
                       <span key={index} className={token.type === "added" ? "rounded-xs bg-emerald-500/25 px-0.5 font-medium text-emerald-950 dark:text-emerald-100" : ""}>{token.text}</span>
