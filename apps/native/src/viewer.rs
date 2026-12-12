@@ -500,7 +500,7 @@ impl Viewer {
         self.dock_menu = None;
         let Some((x, y)) = self.page_point(page, event.position) else { return };
         // Cmd/Ctrl+click opens a link.
-        if event.modifiers.secondary()
+        if event.modifiers.secondary(cx)
             && let Some(document) = &self.document
             && let Some((block, offset)) = document.geometry.hit_test(page + 1, x as f64, y as f64)
             && let Some((url, _)) = editing::link_at(&document.value, &block, offset)
