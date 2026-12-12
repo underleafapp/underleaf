@@ -43,6 +43,12 @@ ${HIDDEN.flatMap((selector) => ["img", "svg", "canvas", "video", "iframe"].map((
 .ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block {
   display: flow-root;
 }
+/* Editor-only notes (an empty reference list, a duplicate footnote) take room Typst does not give
+   them, so over the drawn page they would sit on other text: they show while the block is hovered
+   or selected. */
+.ul-sheet[data-typst-painted] [data-slate-editor] > .ul-block:not(.relative) [data-ul-hint] {
+  visibility: hidden;
+}
 /* A block out of view is skipped by layout, paint and hit tests, at the height it was last
    measured (painted-placement.ts writes both). One with something drawn over it (hovered,
    selected, dragged) is drawn whole, since containment would clip its gutter and handles. */

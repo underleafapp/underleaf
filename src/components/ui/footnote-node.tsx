@@ -358,6 +358,7 @@ export function FootnoteDefinitionElement(
                 type="button"
                 variant="outline"
                 size="sm"
+                data-ul-hint=""
                 className="h-6 rounded-xs border-amber-500/40 px-2 text-2xs text-amber-700 hover:bg-amber-500/10 hover:text-amber-800"
                 onClick={(event) => {
                   event.preventDefault();

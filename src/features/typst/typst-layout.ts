@@ -203,4 +203,14 @@ export function useEngineLayout(editor: PlateEditor, { title, publishing, variab
   }, [editor, children, title, publishing, variables, disabled])
 }
 
+/**
+ * `useEngineLayout` in a component of its own: it reads the document on every
+ * change, and a host that called it directly (the editor canvas, with its pages)
+ * rendered again on every keystroke.
+ */
+export function EngineLayoutSync({ editor, ...options }: Options & { editor: PlateEditor }): null {
+  useEngineLayout(editor, options)
+  return null
+}
+
 const sendRef = new WeakMap<object, (document: { title: string; content: Value; publishing: Partial<PublishingSettings>; variables: readonly unknown[] }) => void>()
