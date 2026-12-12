@@ -8621,7 +8621,6 @@ dependencies = [
  "gpui-pre-platform",
  "image",
  "log",
- "objc2 0.6.5",
  "rustc-hash 2.1.4",
  "serde",
  "serde_json",

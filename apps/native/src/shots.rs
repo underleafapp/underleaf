@@ -32,6 +32,7 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
     let mut cx = HeadlessAppContext::with_platform(gpui_platform::bench_text_system(), Arc::new(crate::icons::Assets), gpui_platform::current_headless_renderer);
     cx.update(|cx| {
         gpui_component::init(cx);
+        crate::bind_keys(cx);
         crate::menus::install(cx);
     });
     let window = cx.open_window(size(px(size_px.0), px(size_px.1)), |window, cx| {
@@ -61,6 +62,24 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "editor-caret")?;
+        // Real keystrokes through the keymap and the text input path, as a person types.
+        for key in ["enter", "h", "i", "space", "t", "h", "e", "r", "e", "enter", "o", "k"] {
+            cx.update_window(window.into(), |_, window, cx| {
+                let stroke = gpui::Keystroke::parse(key).expect("key");
+                window.dispatch_keystroke(stroke, cx);
+            })?;
+            settle(&mut cx);
+        }
+        cx.update_window(window.into(), |root, _, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, _| eprintln!("typed: {:?}", viewer.shots_caret_text()));
+        })?;
+        save(&mut cx, window.into(), &out, "editor-typed")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
+        settle(&mut cx);
+        save(&mut cx, window.into(), &out, "outline")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
+        settle(&mut cx);
         for tab in ["insert", "block", "document", "history"] {
             cx.update_window(window.into(), |root, _, cx| {
                 let view = root.downcast::<Viewer>().expect("viewer");

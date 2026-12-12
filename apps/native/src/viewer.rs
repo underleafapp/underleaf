@@ -46,15 +46,9 @@ const PX_PER_PT: f32 = 96.0 / 72.0;
 const ZOOM_STEPS: [f32; 11] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
 const PAGE_GAP: f32 = 24.0;
 const SIDEBAR_WIDTH: f32 = 300.0;
-const OUTLINE_WIDTH: f32 = 220.0;
+/// The outline's strip of desk: a 20 px inset, the 224 px list and a 20 px gap before the page.
+const OUTLINE_WIDTH: f32 = 264.0;
 const TOOLBAR_HEIGHT: f32 = 52.0;
-
-/// The system material shows through the window (macOS blur, Mica on Windows).
-/// Linux has no dependable blur (most desktops draw a clear window black), so
-/// the window paints its own desk there.
-pub fn translucent() -> bool {
-    !cfg!(target_os = "linux") && std::env::var_os("UNDERLEAF_OPAQUE").is_none()
-}
 
 pub fn open(cx: &mut App, path: Option<PathBuf>) {
     let bounds = Bounds::centered(None, size(px(1180.0), px(860.0)), cx);
@@ -65,14 +59,8 @@ pub fn open(cx: &mut App, path: Option<PathBuf>) {
             appears_transparent: true,
             traffic_light_position: Some(point(px(18.0), px(18.0))),
         }),
-        // The system material shows through the clear parts (macOS blur, Mica on Windows).
-        window_background: if !translucent() {
-            WindowBackgroundAppearance::Opaque
-        } else if cfg!(target_os = "windows") {
-            WindowBackgroundAppearance::MicaBackdrop
-        } else {
-            WindowBackgroundAppearance::Blurred
-        },
+        // Solid: the app paints every surface itself, with no system blur or glass behind it.
+        window_background: WindowBackgroundAppearance::Opaque,
         ..Default::default()
     };
     cx.open_window(options, |window, cx| {
@@ -94,8 +82,6 @@ pub struct Viewer {
     list: ListState,
     focus: FocusHandle,
     opened_ms: f64,
-    /// The system glass under the sidebar (macOS 26 and later).
-    glass: Option<gpui::NativeView>,
     editor: Editor,
     /// Where each visible page was drawn in the window this frame, for clicks and the IME.
     page_bounds: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
@@ -159,7 +145,6 @@ impl Viewer {
             list: ListState::new(0, ListAlignment::Top, px(800.0)),
             focus: cx.focus_handle(),
             opened_ms: 0.0,
-            glass: crate::glass::sidebar_glass(window, cx),
             editor: Editor::default(),
             page_bounds: Rc::default(),
             dragging: false,
@@ -279,6 +264,14 @@ impl Viewer {
     pub(crate) fn shots_open_select(&mut self, key: Option<&'static str>, cx: &mut Context<Self>) {
         self.open_select = key;
         cx.notify();
+    }
+
+    /// The caret's block and its text (screenshots check typing with it).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_caret_text(&self) -> Option<(String, usize, String)> {
+        let caret = self.editor.caret.as_ref()?;
+        let text = editing::block_text(&self.document.as_ref()?.value, &caret.block)?;
+        Some((caret.block.clone(), caret.offset, text))
     }
 
     #[cfg(feature = "shots")]
@@ -941,7 +934,7 @@ impl Viewer {
             .flex_shrink_0()
             .border_l_1()
             .border_color(crate::theme::line())
-            .when_some(self.glass.clone(), |sidebar, glass| sidebar.child(div().absolute().inset_0().child(glass)))
+            .bg(crate::theme::surface())
             .child(
                 div()
                     .id("sidebar")
@@ -1359,7 +1352,7 @@ impl Render for Viewer {
             .size_full()
             .flex()
             .flex_col()
-            .when(!translucent(), |root| root.bg(crate::theme::window()))
+            .bg(crate::theme::window())
             .text_color(crate::theme::ink())
             .child({
                 // Text input (typing and input methods) goes to the caret while the window has focus.

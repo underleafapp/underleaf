@@ -44,9 +44,6 @@ log = "0.4"
 # `--shots <dir> [document]`: draw the window off screen and save PNGs.
 shots = ["gpui/test-support", "gpui_platform/test-support", "gpui_platform/bench-support"]
 
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-
 [profile.release]
 codegen-units = 16
 

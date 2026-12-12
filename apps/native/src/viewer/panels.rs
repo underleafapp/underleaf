@@ -202,50 +202,72 @@ impl Viewer {
         if self.outline_fits || !self.outline_float {
             return None;
         }
-        Some(div().absolute().top_2().left_2().bottom_2().rounded_xl().bg(crate::theme::surface()).border_1().border_color(crate::theme::line()).shadow_lg().occlude().child(self.outline_rail(true, cx)))
+        Some(div().absolute().top_2().left_2().bottom_2().rounded_xl().bg(crate::theme::surface_raised()).border_1().border_color(crate::theme::line()).shadow_lg().occlude().child(self.outline_rail(true, cx)))
     }
 
+    /// The shipped editor's outline (`outline-rail.tsx`): plain labels on the desk, level with the
+    /// top of the page, on a thin line that marks the current heading.
     fn outline_rail(&self, floating: bool, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let headings = self.document.as_ref().map(|d| editing::headings(&d.value)).unwrap_or_default();
-        let current = self.editor.caret.as_ref().map(|c| c.block.clone());
-        {
-            div()
-                .id("outline")
-                .w(px(super::OUTLINE_WIDTH))
-                .h_full()
-                .flex_shrink_0()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .p_3()
-                .when(!floating, |rail| rail.border_r_1().border_color(crate::theme::line()))
-                .child(div().pb_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Outline"))
-                .when(headings.is_empty(), |rail| rail.child(div().text_xs().text_color(crate::theme::ink_muted()).child("Headings appear here.")))
-                .children(headings.into_iter().enumerate().map(|(i, (id, level, text))| {
-                    let active = current.as_deref() == Some(id.as_str());
-                    div()
-                        .id(("heading", i))
-                        .pl(px(8.0 + 12.0 * (level.saturating_sub(1)) as f32))
-                        .pr_2()
-                        .py_1()
-                        .rounded_md()
-                        .text_xs()
-                        .truncate()
-                        .when(active, |row| row.bg(gpui::rgba(0x2f6f_ec1f)))
-                        .hover(|row| row.bg(crate::theme::hover()))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            window.focus(&this.focus, cx);
-                            let Some(document) = &this.document else { return };
-                            this.editor.select_range(&id, 0..0);
-                            this.editor.refresh(document);
-                            this.reveal_caret();
-                            this.outline_float = false;
-                            cx.notify();
-                        }))
-                        .child(text)
-                }))
+        let current = self.current_heading(&headings);
+        let list = div()
+            .flex()
+            .flex_col()
+            .border_l_1()
+            .border_color(crate::theme::line())
+            .children(headings.into_iter().enumerate().map(|(i, (id, level, text))| {
+                let active = current.as_deref() == Some(id.as_str());
+                div()
+                    .id(("heading", i))
+                    .ml(px(-1.0))
+                    .pl(px(12.0 + 12.0 * level.clamp(1, 4) as f32))
+                    .pr_2()
+                    .py(px(3.0))
+                    .border_l_1()
+                    .border_color(if active { crate::theme::ink() } else { gpui::rgba(0x0000_0000) })
+                    .text_size(px(13.0))
+                    .line_height(px(20.0))
+                    .truncate()
+                    .text_color(if active { crate::theme::ink() } else { crate::theme::ink_muted() })
+                    .hover(|row| row.text_color(crate::theme::ink()))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&this.focus, cx);
+                        let Some(document) = &this.document else { return };
+                        this.editor.select_range(&id, 0..0);
+                        this.editor.refresh(document);
+                        this.reveal_caret();
+                        this.outline_float = false;
+                        cx.notify();
+                    }))
+                    .child(text)
+            }));
+        div()
+            .id("outline")
+            .w(px(super::OUTLINE_WIDTH))
+            .h_full()
+            .flex_shrink_0()
+            .overflow_y_scroll()
+            .when(!floating, |rail| rail.bg(gpui::rgba(0x8080_8026)).pl(px(20.0)).pr(px(20.0)).pt(px(64.0)))
+            .when(floating, |rail| rail.p_4())
+            .child(list)
+    }
+
+    /// The heading the caret is under: the last heading at or above the caret's block.
+    fn current_heading(&self, headings: &[(String, usize, String)]) -> Option<String> {
+        let document = self.document.as_ref()?;
+        let caret = editing::top_level(&document.value, &self.editor.caret.as_ref()?.block)?;
+        let content = document.value.get("content")?.as_array()?;
+        let mut current = None;
+        for block in content {
+            let id = block.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
+            if headings.iter().any(|(h, ..)| h == id) {
+                current = Some(id.to_string());
+            }
+            if id == caret {
+                break;
+            }
         }
+        current
     }
 
     /// Writes the document as a PDF where the person picks, from the layout already on screen.

@@ -12,7 +12,6 @@ mod chipi;
 mod document;
 mod editing;
 mod geometry;
-mod glass;
 mod home;
 mod icons;
 mod inserts;
@@ -81,104 +80,109 @@ fn main() {
     let path = args.first().map(PathBuf::from);
     gpui_platform::application().with_assets(icons::Assets).run(move |cx: &mut App| {
         gpui_component::init(cx);
-        cx.bind_keys([
-            KeyBinding::new("cmd-=", viewer::ZoomIn, None),
-            KeyBinding::new("cmd-+", viewer::ZoomIn, None),
-            KeyBinding::new("cmd--", viewer::ZoomOut, None),
-            KeyBinding::new("cmd-0", viewer::ZoomReset, None),
-            KeyBinding::new("ctrl-=", viewer::ZoomIn, None),
-            KeyBinding::new("ctrl-+", viewer::ZoomIn, None),
-            KeyBinding::new("ctrl--", viewer::ZoomOut, None),
-            KeyBinding::new("ctrl-0", viewer::ZoomReset, None),
-            KeyBinding::new("cmd-\\", viewer::ToggleSidebar, None),
-            KeyBinding::new("ctrl-\\", viewer::ToggleSidebar, None),
-            KeyBinding::new("cmd-q", viewer::Quit, None),
-            KeyBinding::new("backspace", viewer::Backspace, Some("Viewer")),
-            KeyBinding::new("delete", viewer::Delete, Some("Viewer")),
-            KeyBinding::new("left", viewer::Left, Some("Viewer")),
-            KeyBinding::new("right", viewer::Right, Some("Viewer")),
-            KeyBinding::new("up", viewer::Up, Some("Viewer")),
-            KeyBinding::new("down", viewer::Down, Some("Viewer")),
-            KeyBinding::new("cmd-z", viewer::Undo, Some("Viewer")),
-            KeyBinding::new("cmd-shift-z", viewer::Redo, Some("Viewer")),
-            KeyBinding::new("ctrl-z", viewer::Undo, Some("Viewer")),
-            KeyBinding::new("ctrl-y", viewer::Redo, Some("Viewer")),
-            KeyBinding::new("ctrl-shift-z", viewer::Redo, Some("Viewer")),
-            KeyBinding::new("ctrl-q", viewer::Quit, None),
-            KeyBinding::new("shift-left", viewer::SelectLeft, Some("Viewer")),
-            KeyBinding::new("shift-right", viewer::SelectRight, Some("Viewer")),
-            KeyBinding::new("shift-up", viewer::SelectUp, Some("Viewer")),
-            KeyBinding::new("shift-down", viewer::SelectDown, Some("Viewer")),
-            KeyBinding::new("home", viewer::LineStart, Some("Viewer")),
-            KeyBinding::new("end", viewer::LineEnd, Some("Viewer")),
-            KeyBinding::new("shift-home", viewer::SelectLineStart, Some("Viewer")),
-            KeyBinding::new("shift-end", viewer::SelectLineEnd, Some("Viewer")),
-            KeyBinding::new("enter", viewer::Newline, Some("Viewer")),
-            KeyBinding::new("shift-enter", viewer::SoftBreak, Some("Viewer")),
-            KeyBinding::new("tab", viewer::Indent, Some("Viewer")),
-            KeyBinding::new("shift-tab", viewer::Outdent, Some("Viewer")),
-        ]);
-        // The platform's own modifier for the clipboard and select all.
-        if cfg!(target_os = "macos") {
-            cx.bind_keys([
-                KeyBinding::new("cmd-o", viewer::OpenFile, None),
-                KeyBinding::new("cmd-f", viewer::Find, None),
-                KeyBinding::new("cmd-g", viewer::FindNext, None),
-                KeyBinding::new("cmd-shift-g", viewer::FindPrevious, None),
-                KeyBinding::new("cmd-shift-e", viewer::ExportPdf, None),
-                KeyBinding::new("cmd-shift-o", viewer::ToggleOutline, None),
-                KeyBinding::new("cmd-b", viewer::ToggleBold, Some("Viewer")),
-                KeyBinding::new("cmd-i", viewer::ToggleItalic, Some("Viewer")),
-                KeyBinding::new("cmd-u", viewer::ToggleUnderline, Some("Viewer")),
-                KeyBinding::new("cmd-a", viewer::SelectAll, Some("Viewer")),
-                KeyBinding::new("cmd-c", viewer::Copy, Some("Viewer")),
-                KeyBinding::new("cmd-x", viewer::Cut, Some("Viewer")),
-                KeyBinding::new("cmd-v", viewer::Paste, Some("Viewer")),
-            ]);
-        } else {
-            cx.bind_keys([
-                KeyBinding::new("ctrl-o", viewer::OpenFile, None),
-                KeyBinding::new("ctrl-f", viewer::Find, None),
-                KeyBinding::new("f3", viewer::FindNext, None),
-                KeyBinding::new("shift-f3", viewer::FindPrevious, None),
-                KeyBinding::new("ctrl-shift-e", viewer::ExportPdf, None),
-                KeyBinding::new("ctrl-shift-o", viewer::ToggleOutline, None),
-                KeyBinding::new("ctrl-b", viewer::ToggleBold, Some("Viewer")),
-                KeyBinding::new("ctrl-i", viewer::ToggleItalic, Some("Viewer")),
-                KeyBinding::new("ctrl-u", viewer::ToggleUnderline, Some("Viewer")),
-                KeyBinding::new("ctrl-left", viewer::WordLeft, Some("Viewer")),
-                KeyBinding::new("ctrl-right", viewer::WordRight, Some("Viewer")),
-                KeyBinding::new("ctrl-shift-left", viewer::SelectWordLeft, Some("Viewer")),
-                KeyBinding::new("ctrl-shift-right", viewer::SelectWordRight, Some("Viewer")),
-                KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
-                KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
-                KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),
-                KeyBinding::new("ctrl-v", viewer::Paste, Some("Viewer")),
-            ]);
-        }
-        if cfg!(target_os = "macos") {
-            cx.bind_keys([
-                KeyBinding::new("alt-left", viewer::WordLeft, Some("Viewer")),
-                KeyBinding::new("alt-right", viewer::WordRight, Some("Viewer")),
-                KeyBinding::new("alt-shift-left", viewer::SelectWordLeft, Some("Viewer")),
-                KeyBinding::new("alt-shift-right", viewer::SelectWordRight, Some("Viewer")),
-                KeyBinding::new("cmd-left", viewer::LineStart, Some("Viewer")),
-                KeyBinding::new("cmd-right", viewer::LineEnd, Some("Viewer")),
-                KeyBinding::new("cmd-shift-left", viewer::SelectLineStart, Some("Viewer")),
-                KeyBinding::new("cmd-shift-right", viewer::SelectLineEnd, Some("Viewer")),
-            ]);
-        }
-        cx.bind_keys([
-            KeyBinding::new("escape", viewer::Escape, Some("Viewer")),
-            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-k" } else { "ctrl-k" }, viewer::InsertLink, Some("Viewer")),
-            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-enter" } else { "ctrl-enter" }, viewer::PageBreak, Some("Viewer")),
-            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-n" } else { "ctrl-n" }, viewer::NewDocument, None),
-            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-h" } else { "ctrl-shift-h" }, viewer::GoHome, None),
-            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-p" } else { "ctrl-shift-p" }, viewer::CommandPalette, None),
-        ]);
+        bind_keys(cx);
         menus::install(cx);
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());
         viewer::open(cx, path.clone());
         cx.activate(true);
     });
+}
+
+/// The editor's keys (shared with the screenshot run, so its typing goes through them too).
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-=", viewer::ZoomIn, None),
+        KeyBinding::new("cmd-+", viewer::ZoomIn, None),
+        KeyBinding::new("cmd--", viewer::ZoomOut, None),
+        KeyBinding::new("cmd-0", viewer::ZoomReset, None),
+        KeyBinding::new("ctrl-=", viewer::ZoomIn, None),
+        KeyBinding::new("ctrl-+", viewer::ZoomIn, None),
+        KeyBinding::new("ctrl--", viewer::ZoomOut, None),
+        KeyBinding::new("ctrl-0", viewer::ZoomReset, None),
+        KeyBinding::new("cmd-\\", viewer::ToggleSidebar, None),
+        KeyBinding::new("ctrl-\\", viewer::ToggleSidebar, None),
+        KeyBinding::new("cmd-q", viewer::Quit, None),
+        KeyBinding::new("backspace", viewer::Backspace, Some("Viewer")),
+        KeyBinding::new("delete", viewer::Delete, Some("Viewer")),
+        KeyBinding::new("left", viewer::Left, Some("Viewer")),
+        KeyBinding::new("right", viewer::Right, Some("Viewer")),
+        KeyBinding::new("up", viewer::Up, Some("Viewer")),
+        KeyBinding::new("down", viewer::Down, Some("Viewer")),
+        KeyBinding::new("cmd-z", viewer::Undo, Some("Viewer")),
+        KeyBinding::new("cmd-shift-z", viewer::Redo, Some("Viewer")),
+        KeyBinding::new("ctrl-z", viewer::Undo, Some("Viewer")),
+        KeyBinding::new("ctrl-y", viewer::Redo, Some("Viewer")),
+        KeyBinding::new("ctrl-shift-z", viewer::Redo, Some("Viewer")),
+        KeyBinding::new("ctrl-q", viewer::Quit, None),
+        KeyBinding::new("shift-left", viewer::SelectLeft, Some("Viewer")),
+        KeyBinding::new("shift-right", viewer::SelectRight, Some("Viewer")),
+        KeyBinding::new("shift-up", viewer::SelectUp, Some("Viewer")),
+        KeyBinding::new("shift-down", viewer::SelectDown, Some("Viewer")),
+        KeyBinding::new("home", viewer::LineStart, Some("Viewer")),
+        KeyBinding::new("end", viewer::LineEnd, Some("Viewer")),
+        KeyBinding::new("shift-home", viewer::SelectLineStart, Some("Viewer")),
+        KeyBinding::new("shift-end", viewer::SelectLineEnd, Some("Viewer")),
+        KeyBinding::new("enter", viewer::Newline, Some("Viewer")),
+        KeyBinding::new("shift-enter", viewer::SoftBreak, Some("Viewer")),
+        KeyBinding::new("tab", viewer::Indent, Some("Viewer")),
+        KeyBinding::new("shift-tab", viewer::Outdent, Some("Viewer")),
+    ]);
+    // The platform's own modifier for the clipboard and select all.
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("cmd-o", viewer::OpenFile, None),
+            KeyBinding::new("cmd-f", viewer::Find, None),
+            KeyBinding::new("cmd-g", viewer::FindNext, None),
+            KeyBinding::new("cmd-shift-g", viewer::FindPrevious, None),
+            KeyBinding::new("cmd-shift-e", viewer::ExportPdf, None),
+            KeyBinding::new("cmd-shift-o", viewer::ToggleOutline, None),
+            KeyBinding::new("cmd-b", viewer::ToggleBold, Some("Viewer")),
+            KeyBinding::new("cmd-i", viewer::ToggleItalic, Some("Viewer")),
+            KeyBinding::new("cmd-u", viewer::ToggleUnderline, Some("Viewer")),
+            KeyBinding::new("cmd-a", viewer::SelectAll, Some("Viewer")),
+            KeyBinding::new("cmd-c", viewer::Copy, Some("Viewer")),
+            KeyBinding::new("cmd-x", viewer::Cut, Some("Viewer")),
+            KeyBinding::new("cmd-v", viewer::Paste, Some("Viewer")),
+        ]);
+    } else {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-o", viewer::OpenFile, None),
+            KeyBinding::new("ctrl-f", viewer::Find, None),
+            KeyBinding::new("f3", viewer::FindNext, None),
+            KeyBinding::new("shift-f3", viewer::FindPrevious, None),
+            KeyBinding::new("ctrl-shift-e", viewer::ExportPdf, None),
+            KeyBinding::new("ctrl-shift-o", viewer::ToggleOutline, None),
+            KeyBinding::new("ctrl-b", viewer::ToggleBold, Some("Viewer")),
+            KeyBinding::new("ctrl-i", viewer::ToggleItalic, Some("Viewer")),
+            KeyBinding::new("ctrl-u", viewer::ToggleUnderline, Some("Viewer")),
+            KeyBinding::new("ctrl-left", viewer::WordLeft, Some("Viewer")),
+            KeyBinding::new("ctrl-right", viewer::WordRight, Some("Viewer")),
+            KeyBinding::new("ctrl-shift-left", viewer::SelectWordLeft, Some("Viewer")),
+            KeyBinding::new("ctrl-shift-right", viewer::SelectWordRight, Some("Viewer")),
+            KeyBinding::new("ctrl-a", viewer::SelectAll, Some("Viewer")),
+            KeyBinding::new("ctrl-c", viewer::Copy, Some("Viewer")),
+            KeyBinding::new("ctrl-x", viewer::Cut, Some("Viewer")),
+            KeyBinding::new("ctrl-v", viewer::Paste, Some("Viewer")),
+        ]);
+    }
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("alt-left", viewer::WordLeft, Some("Viewer")),
+            KeyBinding::new("alt-right", viewer::WordRight, Some("Viewer")),
+            KeyBinding::new("alt-shift-left", viewer::SelectWordLeft, Some("Viewer")),
+            KeyBinding::new("alt-shift-right", viewer::SelectWordRight, Some("Viewer")),
+            KeyBinding::new("cmd-left", viewer::LineStart, Some("Viewer")),
+            KeyBinding::new("cmd-right", viewer::LineEnd, Some("Viewer")),
+            KeyBinding::new("cmd-shift-left", viewer::SelectLineStart, Some("Viewer")),
+            KeyBinding::new("cmd-shift-right", viewer::SelectLineEnd, Some("Viewer")),
+        ]);
+    }
+    cx.bind_keys([
+        KeyBinding::new("escape", viewer::Escape, Some("Viewer")),
+        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-k" } else { "ctrl-k" }, viewer::InsertLink, Some("Viewer")),
+        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-enter" } else { "ctrl-enter" }, viewer::PageBreak, Some("Viewer")),
+        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-n" } else { "ctrl-n" }, viewer::NewDocument, None),
+        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-h" } else { "ctrl-shift-h" }, viewer::GoHome, None),
+        KeyBinding::new(if cfg!(target_os = "macos") { "cmd-shift-p" } else { "ctrl-shift-p" }, viewer::CommandPalette, None),
+    ]);
 }
