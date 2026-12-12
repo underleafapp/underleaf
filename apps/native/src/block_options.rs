@@ -32,11 +32,15 @@ pub enum Data {
     /// `low, high` for x or y; empty fits y to the curves.
     XRange,
     YRange,
+    /// A long text field, newlines kept.
+    Long(&'static str),
+    /// A list of records, one per line, their fields split by ` | `.
+    Rows(&'static str, &'static [&'static str]),
 }
 
 impl Data {
     pub fn multiline(self) -> bool {
-        matches!(self, Data::ChartTable | Data::Functions)
+        matches!(self, Data::ChartTable | Data::Functions | Data::Long(_) | Data::Rows(..))
     }
 }
 
@@ -61,6 +65,15 @@ pub fn data_text(node: &Value, data: Data) -> String {
             lines.join("\n")
         }
         Data::Functions => node.get("functions").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f.get("expression").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        Data::Long(key) => node.get(key).and_then(Value::as_str).unwrap_or_default().to_string(),
+        Data::Rows(key, columns) => node
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|row| columns.iter().map(|c| row.get(*c).and_then(Value::as_str).unwrap_or_default()).collect::<Vec<_>>().join(" | ").trim_end_matches([' ', '|']).to_string())
+            .collect::<Vec<_>>()
+            .join("\n"),
         Data::XRange | Data::YRange => {
             let (low, high) = if data == Data::XRange { ("xMin", "xMax") } else { ("yMin", "yMax") };
             match (node.get(low), node.get(high)) {
@@ -111,6 +124,26 @@ pub fn set_data(node: &mut Value, data: Data, text: &str) {
             if !functions.is_empty() {
                 object.insert("functions".into(), json!(functions));
             }
+        }
+        Data::Long(key) => {
+            if text.trim().is_empty() {
+                object.remove(key);
+            } else {
+                object.insert(key.into(), json!(text.trim_end()));
+            }
+        }
+        Data::Rows(key, columns) => {
+            let rows: Vec<Value> = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(|line| {
+                    let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+                    let row: serde_json::Map<String, Value> =
+                        columns.iter().zip(cells).filter(|(_, cell)| !cell.is_empty()).map(|(c, cell)| (c.to_string(), json!(cell))).collect();
+                    Value::Object(row)
+                })
+                .collect();
+            object.insert(key.into(), json!(rows));
         }
         Data::XRange | Data::YRange => {
             let (low, high) = if data == Data::XRange { ("xMin", "xMax") } else { ("yMin", "yMax") };
@@ -274,6 +307,7 @@ pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
             "Divider",
             vec![choice("Style", "variant", DIVIDERS, "solid", Some("solid")), choice("Color", "color", DIVIDER_COLORS, "rule", Some("rule")), choice("Length", "width", DIVIDER_WIDTHS, "full", Some("full"))],
         )),
+        "entry" => entry_fields(node),
         "bibliography" => Some(("Bibliography", vec![choice("Citation style", "style", CITATION_STYLES, "ieee", None), text("Title", "title", "References")])),
         _ => {
             let marker = node.get("listStyleType").and_then(Value::as_str)?;
@@ -281,6 +315,72 @@ pub fn fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
             (BULLETS.iter().any(|(_, v)| *v == marker) || numbered).then(|| ("List", vec![choice("Marker", "listStyleType", if numbered { NUMBERS } else { BULLETS }, "", None)]))
         }
     }
+}
+
+/// A record block's layout and fields (`ENTRY_KIND_DEFINITIONS` in entry.ts). The web editor edits
+/// them in place on the page; here they are a form, with lists one record per line.
+fn entry_fields(node: &Value) -> Option<(&'static str, Vec<Field>)> {
+    const PROBLEM: &[(&str, &str)] = &[("Standard", "standard"), ("Boxed", "boxed")];
+    const STATS: &[(&str, &str)] = &[("Plain", "plain"), ("Cards", "cards")];
+    const TIMELINE: &[(&str, &str)] = &[("Vertical", "vertical"), ("Compact", "compact")];
+    const SIGNATURE: &[(&str, &str)] = &[("Side by side", "side-by-side"), ("Stacked", "stacked")];
+    const COVER: &[(&str, &str)] = &[("Centered", "centered"), ("Minimal", "minimal"), ("Academic", "academic")];
+    let layout = |choices: &'static [(&'static str, &'static str)]| choice("Layout", "variant", choices, choices[0].1, Some(choices[0].1));
+    Some(match node.get("kind")?.as_str()? {
+        "problem" => ("Problem", vec![layout(PROBLEM), text("Title", "title", "Optional, shown after the number"), data("Question", Data::Long("question"), ""), data("Solution", Data::Long("solution"), "")]),
+        "stats" => ("Key figures", vec![layout(STATS), text("Caption", "title", "Optional, shown above the figures"), data("Figures: value | label", Data::Rows("figures", &["value", "label"]), "")]),
+        "timeline" => ("Timeline", vec![layout(TIMELINE), text("Caption", "title", "Optional, shown above the timeline"), data("Milestones: date | milestone", Data::Rows("milestones", &["date", "event"]), "")]),
+        "memo" => (
+            "Memo header",
+            vec![
+                layout(PROBLEM),
+                text("Heading", "title", "Memorandum"),
+                text("To", "to", "All staff"),
+                text("From", "from", "Jane Doe, CEO"),
+                text("Cc", "cc", ""),
+                text("Date", "date", "28 November 2026"),
+                text("Subject", "subject", "Office move"),
+            ],
+        ),
+        "signature" => (
+            "Signatures",
+            vec![
+                layout(SIGNATURE),
+                text("Caption", "title", "Optional, e.g. Agreed and accepted"),
+                data("Signers: name | title", Data::Rows("signers", &["name", "role"]), ""),
+                switch("Date line under each signature", "dateLine", false),
+            ],
+        ),
+        "cover" => (
+            "Cover page",
+            vec![
+                layout(COVER),
+                text("Title", "title", "Untitled"),
+                text("Subject", "subject", "Subject or subtitle"),
+                text("Author", "author", "Author"),
+                text("Organization", "college", "University or organization"),
+                text("Registration number", "registrationNumber", "Registration or ID number"),
+                text("Date", "date", "Date"),
+            ],
+        ),
+        "invoice" => (
+            "Invoice",
+            vec![
+                text("Title", "title", "Invoice"),
+                text("Number", "number", "INV-0042"),
+                text("Issued", "issued", "1 Dec 2026"),
+                text("Due", "due", "31 Dec 2026"),
+                text("Currency", "currency", "$"),
+                text("Tax rate (%)", "taxRate", "10"),
+                data("From", Data::Long("from"), ""),
+                data("Bill to", Data::Long("billTo"), ""),
+                data("Items: description | quantity | price", Data::Rows("items", &["description", "quantity", "price"]), ""),
+                data("Notes", Data::Long("notes"), ""),
+            ],
+        ),
+        "resume" => ("Resume", vec![text("Name", "name", "Jane Doe")]),
+        _ => return None,
+    })
 }
 
 /// The value a choice shows: the stored one, or its default.
@@ -400,5 +500,10 @@ mod tests {
         assert_eq!(data_text(&plot, Data::XRange), "0, 5");
         set_data(&mut plot, Data::YRange, "");
         assert_eq!(data_text(&plot, Data::YRange), "");
+        let mut stats = json!({ "type": "entry", "kind": "stats" });
+        set_data(&mut stats, Data::Rows("figures", &["value", "label"]), "42% | Growth\n18");
+        assert_eq!(stats["figures"], json!([{ "value": "42%", "label": "Growth" }, { "value": "18" }]));
+        assert_eq!(data_text(&stats, Data::Rows("figures", &["value", "label"])), "42% | Growth\n18");
+        assert!(fields(&json!({ "type": "entry", "kind": "invoice" })).is_some());
     }
 }
