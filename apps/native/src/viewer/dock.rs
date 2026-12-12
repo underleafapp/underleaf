@@ -15,7 +15,7 @@ pub enum DockMenu {
     More,
 }
 
-fn tool(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: bool) -> gpui::Stateful<gpui::Div> {
+pub(super) fn tool(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .h(px(30.0))
@@ -33,16 +33,16 @@ fn tool(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: 
 }
 
 /// A dock tool drawn as an icon, named on hover.
-fn icon_tool(id: &'static str, icon: &'static str, tip: &'static str, active: bool) -> gpui::Stateful<gpui::Div> {
+pub(super) fn icon_tool(id: &'static str, icon: &'static str, tip: &'static str, active: bool) -> gpui::Stateful<gpui::Div> {
     let color = if active { crate::theme::brand_ink() } else { crate::theme::ink() };
     tool(id, "", active).px_0().child(crate::icons::icon(icon, color)).tooltip(crate::icons::tip(tip))
 }
 
-fn divider() -> gpui::Div {
+pub(super) fn divider() -> gpui::Div {
     div().w(px(1.0)).h(px(18.0)).mx_1().bg(crate::theme::line())
 }
 
-fn menu_row(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: bool) -> gpui::Stateful<gpui::Div> {
+pub(super) fn menu_row(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, active: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .px_3()

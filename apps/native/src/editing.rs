@@ -331,6 +331,69 @@ pub fn set_link(document: &mut Value, id: &str, range: Range<usize>, url: Option
     true
 }
 
+/// Replaces a range of the element's plain text with one inline equation whose TeX is that text
+/// (main's inline equation button on a selection). False when the range holds anything but leaves.
+pub fn set_inline_math(document: &mut Value, id: &str, range: Range<usize>) -> bool {
+    const MARK: &str = "__math";
+    if range.is_empty() || !set_mark(document, id, range, MARK, true) {
+        return false;
+    }
+    let Some(node) = block_mut(document, id) else { return false };
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else { return false };
+    // Only top-level leaves are taken; a mark inside a link is left as it was.
+    let nested = children.iter().any(|c| c.get("text").is_none() && serde_json::to_string(c).is_ok_and(|s| s.contains(MARK)));
+    let mut out: Vec<Value> = Vec::with_capacity(children.len() + 2);
+    let mut tex = String::new();
+    let mut placed = false;
+    for mut child in children.drain(..) {
+        if child.get("text").is_some() && child.get(MARK).is_some() && !nested {
+            tex.push_str(child["text"].as_str().unwrap_or(""));
+            if !placed {
+                placed = true;
+                out.push(Value::Null);
+            }
+            continue;
+        }
+        strip_mark(&mut child, MARK);
+        out.push(child);
+    }
+    if nested || !placed {
+        for child in out.iter_mut() {
+            strip_mark(child, MARK);
+        }
+        out.retain(|c| !c.is_null());
+        *children = out;
+        return false;
+    }
+    let equation = serde_json::json!({ "type": "inline_equation", "id": new_id(), "texExpression": tex.trim(), "children": [{ "text": "" }] });
+    let mut done: Vec<Value> = Vec::with_capacity(out.len() + 2);
+    for child in out {
+        if child.is_null() {
+            // Text on both sides keeps the caret able to stand before and after the equation.
+            if !done.last().is_some_and(|c: &Value| c.get("text").is_some()) {
+                done.push(serde_json::json!({ "text": "" }));
+            }
+            done.push(equation.clone());
+            done.push(serde_json::json!({ "text": "" }));
+        } else {
+            done.push(child);
+        }
+    }
+    *children = done;
+    true
+}
+
+fn strip_mark(node: &mut Value, mark: &str) {
+    if let Some(o) = node.as_object_mut() {
+        o.remove(mark);
+    }
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        for child in children {
+            strip_mark(child, mark);
+        }
+    }
+}
+
 /// The link at a text offset of the element: its address and its range of the text.
 pub fn link_at(document: &Value, id: &str, offset: usize) -> Option<(String, Range<usize>)> {
     let children = block(document, id)?.get("children")?.as_array()?;
@@ -897,5 +960,17 @@ mod tests {
         assert!(set_link(&mut doc, "p", 4..12, None));
         assert!(doc["content"][0]["children"].as_array().unwrap().iter().all(|c| c.get("type").is_none()));
         assert!(!serde_json::to_string(&doc).unwrap().contains("__link"));
+    }
+
+    #[test]
+    fn selections_become_inline_math() {
+        let mut doc = serde_json::json!({"content": [{"type": "p", "id": "p", "children": [{"text": "so x^2 + 1 holds"}]}]});
+        assert!(set_inline_math(&mut doc, "p", 3..10));
+        let kids = doc["content"][0]["children"].as_array().unwrap();
+        let eq = kids.iter().find(|c| c["type"] == "inline_equation").unwrap();
+        assert_eq!(eq["texExpression"], "x^2 + 1");
+        assert_eq!(block_text(&doc, "p").as_deref(), Some("so  holds"));
+        assert!(!serde_json::to_string(&doc).unwrap().contains("__math"));
+        assert!(!set_inline_math(&mut doc, "p", 2..2));
     }
 }

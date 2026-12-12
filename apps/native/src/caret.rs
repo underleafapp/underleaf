@@ -183,6 +183,27 @@ impl Editor {
         editing::link_at(&document.value, &caret.block, caret.offset)
     }
 
+    /// Selects from `start` to `end` (a selection saved earlier, such as the one inline AI answers).
+    pub fn select_between(&mut self, start: Pos, end: Pos) {
+        self.set_caret(start, false);
+        self.set_caret(end, true);
+    }
+
+    /// Turns the selection (in one block) into inline math whose TeX is the selected text.
+    pub fn inline_math(&mut self, document: &mut Document) -> bool {
+        let Some(caret) = self.caret.clone() else { return false };
+        let Some((range, _)) = self.selection_in_block(document).filter(|(r, _)| !r.is_empty()) else { return false };
+        self.begin(document, false, false);
+        if !editing::set_inline_math(&mut document.value, &caret.block, range.clone()) {
+            self.undo.pop();
+            return false;
+        }
+        self.set_caret(Pos { block: caret.block.clone(), offset: range.start }, false);
+        let top = editing::top_level(&document.value, &caret.block).unwrap_or(caret.block);
+        relayout(document, Some(FxHashSet::from_iter([top])));
+        true
+    }
+
     /// Links the selection (in one block) to `url`, or the link at the caret; `None` takes the link off.
     pub fn set_link(&mut self, document: &mut Document, url: Option<&str>) -> bool {
         let Some(caret) = self.caret.clone() else { return false };

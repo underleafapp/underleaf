@@ -189,7 +189,7 @@ impl Viewer {
         self.change_top(id, cx, move |content, i| content[i] = turn_into(&content[i], &kind));
     }
 
-    fn set_block_key(&mut self, id: &str, key: &'static str, value: Value, cx: &mut Context<Self>) {
+    pub(super) fn set_block_key(&mut self, id: &str, key: &'static str, value: Value, cx: &mut Context<Self>) {
         self.change_top(id, cx, move |content, i| {
             if let Some(object) = content[i].as_object_mut() {
                 object.insert(key.into(), value);

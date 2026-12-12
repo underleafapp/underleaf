@@ -29,6 +29,7 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "check-square" => include_bytes!("../assets/icons/check-square.svg"),
         "clock" => include_bytes!("../assets/icons/clock.svg"),
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
+        "code" => include_bytes!("../assets/icons/code.svg"),
         "columns" => include_bytes!("../assets/icons/columns.svg"),
         "copy" => include_bytes!("../assets/icons/copy.svg"),
         "dots-six-vertical" => include_bytes!("../assets/icons/dots-six-vertical.svg"),
@@ -43,6 +44,8 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "function" => include_bytes!("../assets/icons/function.svg"),
         "gear-six" => include_bytes!("../assets/icons/gear-six.svg"),
         "git-fork" => include_bytes!("../assets/icons/git-fork.svg"),
+        "graduation-cap" => include_bytes!("../assets/icons/graduation-cap.svg"),
+        "highlighter" => include_bytes!("../assets/icons/highlighter.svg"),
         "house" => include_bytes!("../assets/icons/house.svg"),
         "image" => include_bytes!("../assets/icons/image.svg"),
         "info" => include_bytes!("../assets/icons/info.svg"),
@@ -81,11 +84,20 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "table" => include_bytes!("../assets/icons/table.svg"),
         "terminal-window" => include_bytes!("../assets/icons/terminal-window.svg"),
         "text-aa" => include_bytes!("../assets/icons/text-aa.svg"),
+        "text-align-center" => include_bytes!("../assets/icons/text-align-center.svg"),
+        "text-align-justify" => include_bytes!("../assets/icons/text-align-justify.svg"),
+        "text-align-left" => include_bytes!("../assets/icons/text-align-left.svg"),
+        "text-align-right" => include_bytes!("../assets/icons/text-align-right.svg"),
         "text-b" => include_bytes!("../assets/icons/text-b.svg"),
         "text-h-one" => include_bytes!("../assets/icons/text-h-one.svg"),
         "text-h-three" => include_bytes!("../assets/icons/text-h-three.svg"),
         "text-h-two" => include_bytes!("../assets/icons/text-h-two.svg"),
+        "text-indent" => include_bytes!("../assets/icons/text-indent.svg"),
         "text-italic" => include_bytes!("../assets/icons/text-italic.svg"),
+        "text-outdent" => include_bytes!("../assets/icons/text-outdent.svg"),
+        "text-strikethrough" => include_bytes!("../assets/icons/text-strikethrough.svg"),
+        "text-subscript" => include_bytes!("../assets/icons/text-subscript.svg"),
+        "text-superscript" => include_bytes!("../assets/icons/text-superscript.svg"),
         "text-underline" => include_bytes!("../assets/icons/text-underline.svg"),
         "trash" => include_bytes!("../assets/icons/trash.svg"),
         "tray-arrow-down" => include_bytes!("../assets/icons/tray-arrow-down.svg"),
@@ -155,7 +167,7 @@ pub fn tip_owned(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-down", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "bookmark", "brackets-curly", "caret-down", "caret-left", "caret-right", "caret-up", "chart-bar", "check", "check-circle", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-six-vertical", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-down", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "bookmark", "brackets-curly", "caret-down", "caret-left", "caret-right", "caret-up", "chart-bar", "check", "check-circle", "check-square", "clock", "clock-counter-clockwise", "code", "columns", "copy", "dots-six-vertical", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "graduation-cap", "highlighter", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-align-center", "text-align-justify", "text-align-left", "text-align-right", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-indent", "text-italic", "text-outdent", "text-strikethrough", "text-subscript", "text-superscript", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }

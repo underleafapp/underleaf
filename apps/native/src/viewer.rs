@@ -22,6 +22,7 @@ mod document_tab;
 mod block_menu;
 mod download;
 mod slash;
+mod selection_bar;
 mod history;
 pub(crate) use history::when;
 mod link;
@@ -108,6 +109,8 @@ pub struct Viewer {
     hover: Option<block_menu::Hover>,
     /// The slash menu, while open.
     slash: Option<slash::Slash>,
+    /// The floating toolbar over selected text.
+    selection_bar: selection_bar::SelectionBar,
     fields: document_tab::DocumentFields,
     option_inputs: block_panel::OptionInputs,
     /// The outline rail beside the page is shown.
@@ -168,6 +171,7 @@ impl Viewer {
             download: download::Download::default(),
             hover: None,
             slash: None,
+            selection_bar: selection_bar::SelectionBar::new(window, cx),
             fields: document_tab::DocumentFields::new(window, cx),
             option_inputs: Default::default(),
             outline: true,
@@ -297,6 +301,21 @@ impl Viewer {
 
     /// Screenshots: the pointer over the first heading, showing its handle.
     #[cfg(feature = "shots")]
+    pub(crate) fn shots_selection_menu(&mut self, menu: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection_bar.reset();
+        let menu = match menu {
+            "ai" => selection_bar::Menu::Ai,
+            "more" => selection_bar::Menu::More,
+            _ => {
+                cx.notify();
+                return;
+            }
+        };
+        self.selection_bar.menu = Some(menu);
+        let _ = window;
+        cx.notify();
+    }
+
     pub(crate) fn shots_hover(&mut self, cx: &mut Context<Self>) {
         let Some(document) = &self.document else { return };
         let Some(id) = editing::headings(&document.value).first().map(|h| h.0.clone()) else { return };
@@ -699,6 +718,7 @@ impl Viewer {
     fn click(&mut self, page: usize, event: &MouseDownEvent, cx: &mut Context<Self>) {
         self.dock_menu = None;
         self.slash = None;
+        self.selection_bar.reset();
         let Some((x, y)) = self.page_point(page, event.position) else { return };
         // Cmd/Ctrl+click opens a link.
         if event.modifiers.secondary(cx)
@@ -1479,6 +1499,10 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.slash_close(cx) {
+                } else if this.selection_bar.menu.is_some() {
+                    this.selection_bar.reset();
+                    window.focus(&this.focus, cx);
+                    cx.notify();
                 } else if this.download.open {
                     this.close_download(cx);
                 } else if this.history.open {
@@ -1570,6 +1594,7 @@ impl Render for Viewer {
                     .when(self.sidebar, |row| row.child(self.sidebar(window, cx))),
             ))
             .children(self.slash_menu(cx))
+            .children(self.selection_bar(cx))
             .children(self.history_dialog(cx))
             .children(self.download_dialog(cx))
             .children(self.palette_view(cx))

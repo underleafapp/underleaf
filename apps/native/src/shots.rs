@@ -134,6 +134,24 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             settle(&mut cx);
         }
         save(&mut cx, window.into(), &out, "slash-picked")?;
+        // Selected text gets main's floating toolbar, with AI and More.
+        for key in ["w", "o", "r", "l", "d", "shift-left", "shift-left", "shift-left", "shift-left", "shift-left"] {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("key"), cx);
+            })?;
+            settle(&mut cx);
+        }
+        save(&mut cx, window.into(), &out, "selection-bar")?;
+        for menu in ["ai", "more", ""] {
+            cx.update_window(window.into(), |root, window, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_selection_menu(menu, window, cx));
+            })?;
+            settle(&mut cx);
+            if !menu.is_empty() {
+                save(&mut cx, window.into(), &out, &format!("selection-{menu}"))?;
+            }
+        }
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "outline")?;

@@ -262,6 +262,20 @@ impl AgentPanel {
         })
     }
 
+    /// Main's inline AI on a selection (`inline_ai`: rewrite, grammar, formal, summarize, custom),
+    /// answered by the agent picked in the composer, on a background thread.
+    pub fn inline(&self, request: underleaf_agents::inline_ai::InlineAiRequest, cx: &mut Context<Self>) -> gpui::Task<Result<String, String>> {
+        let (agent, env) = (self.chosen, self.env.clone());
+        cx.background_executor().spawn(async move {
+            let env = env.unwrap_or_else(environment);
+            let host = Host::new(mcp_server(&std::env::temp_dir())).with_environment(env, models::Env::from_process());
+            let cancel = Cancel::new();
+            underleaf_agents::inline_ai::run_inline_ai(&request, |prompt| host.complete(agent, prompt, &cancel))
+                .map(|output| output.result)
+                .map_err(|e| e.message)
+        })
+    }
+
     fn look_for_agents(&self, cx: &mut Context<Self>) {
         let task = cx.background_executor().spawn(async move {
             let env = environment();
