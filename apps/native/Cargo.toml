@@ -23,6 +23,7 @@ underleaf-document = { path = "../../crates/underleaf-document" }
 underleaf-render = { path = "../../crates/underleaf-render" }
 underleaf-markdown = { path = "../../crates/underleaf-markdown" }
 underleaf-editor = { path = "../../crates/underleaf-editor" }
+underleaf-updater = { path = "../../crates/underleaf-updater" }
 underleaf-typst = { path = "../../crates/underleaf-typst", features = ["embedded-fonts"] }
 typst-render = "0.15.1"
 typst-utils = "0.15.1"

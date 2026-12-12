@@ -117,6 +117,8 @@ pub struct Viewer {
     outline_fits: bool,
     /// The page scaled down to fit the desk (1 when it fits).
     fit: f32,
+    /// A newer Underleaf is installed and waits for a restart.
+    update_ready: Option<SharedString>,
     /// The selected block's source (TeX, Mermaid, code), edited in the Block tab.
     source: Entity<gpui_component::input::TextareaState>,
     /// Which block `source` holds.
@@ -163,6 +165,7 @@ impl Viewer {
             outline: true,
             outline_fits: true,
             fit: 1.0,
+            update_ready: None,
             source: cx.new(|cx| gpui_component::input::TextareaState::new(window, cx)),
             source_block: None,
         };
@@ -189,7 +192,32 @@ impl Viewer {
         viewer.agent.update(cx, |agent, cx| agent.set_file(file, cx));
         viewer.follow_layout(cx);
         viewer.watch(cx);
+        viewer.check_for_updates(cx);
         viewer
+    }
+
+    /// Looks for a newer release 30 seconds after launch, then every 6 hours, as the Tauri app does.
+    fn check_for_updates(&self, cx: &mut Context<Self>) {
+        if !crate::update::enabled() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(underleaf_updater::FIRST_CHECK).await;
+            loop {
+                let ready = cx.background_executor().spawn(async { crate::update::check() }).await;
+                if let Some(version) = ready {
+                    let shown = this.update(cx, |this, cx| {
+                        this.update_ready = Some(version.into());
+                        cx.notify();
+                    });
+                    if shown.is_err() {
+                        return;
+                    }
+                }
+                cx.background_executor().timer(underleaf_updater::CHECK_EVERY).await;
+            }
+        })
+        .detach();
     }
 
     /// Puts the caret in the first page's text, as a click there would (screenshots).
@@ -728,6 +756,13 @@ impl Viewer {
                 bar.child(button("Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
             })
             .child(div().flex_1().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).truncate().child(title))
+            .when_some(self.update_ready.clone(), |bar, version| {
+                bar.child(div().text_xs().text_color(rgb(0x6b6b6b)).child(format!("Underleaf {version} is ready")))
+                    .child(button("Restart", cx.listener(|this, _, _, _| {
+                        this.flush();
+                        crate::update::restart();
+                    })))
+            })
             .when(self.document.is_none(), |bar| bar.child(button("Open…", cx.listener(|this, _, window, cx| this.open_dialog(window, cx)))))
             .when(self.document.is_some(), |bar| bar.child(self.document_tools(cx)))
     }

@@ -15,7 +15,7 @@ mod mcp;
 mod menu;
 mod print;
 mod typst;
-mod updater;
+use underleaf_updater as updater;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -28,7 +28,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::menu::MenuState;
-use crate::updater::{UpdateResult, Updater};
+use underleaf_updater::{UpdateResult, Updater};
 
 /// The Open browser's window; the editor windows are `editor`, `editor-2`, ...
 const LAUNCHER: &str = "launcher";
@@ -712,6 +712,7 @@ fn unique_path(folder: &std::path::Path, name: &str) -> PathBuf {
 }
 
 pub fn run() {
+    updater::set_development(tauri::is_dev());
     let opened: Vec<PathBuf> = documents::document_arguments(&std::env::args().collect::<Vec<_>>()).into_iter().map(PathBuf::from).collect();
 
     let app = tauri::Builder::default()

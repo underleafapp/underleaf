@@ -17,7 +17,7 @@ talks to the engine through Tauri commands and events (`window.__UNDERLEAF_APP__
 | `src-tauri/src/mcp.rs` | Connect or disconnect an agent to `underleaf-mcp`, which ships beside the app |
 | `src-tauri/src/typst.rs`, `print.rs` | In-process page layout for the editor, PDF export and the Save panel |
 | `src-tauri/src/menu.rs` | The menu bar |
-| `src-tauri/src/updater.rs` | The latest GitHub release `v<version>`: download the app archive, check it against `SHA256SUMS`, swap it in |
+| `crates/underleaf-updater` (shared with the native app) | The latest GitHub release `v<version>`: download the app archive, check it against `SHA256SUMS`, swap it in |
 
 Every app command needs an `allow-*` permission: add it to `build.rs` and
 `capabilities/default.json` when you add a command.

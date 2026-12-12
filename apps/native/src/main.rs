@@ -21,6 +21,7 @@ mod settings;
 mod shots;
 mod tables;
 mod turn;
+mod update;
 mod viewer;
 
 use std::path::PathBuf;
