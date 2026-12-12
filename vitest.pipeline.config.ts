@@ -1,12 +1,10 @@
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import path from "node:path"
+import { PIPELINE_FILES } from "./scripts/test-tier-manifest.mjs"
 
-const pipelineFiles = [
-  "src/editor/export/markdown.test.ts",
-  "src/editor/export/codec-audit.test.ts",
-  "src/editor/export/media/media.test.ts",
-]
+// The one list of pipeline files lives in the tier manifest, so the two cannot drift.
+const pipelineFiles = [...PIPELINE_FILES]
 
 export default defineConfig({
   plugins: [react()],

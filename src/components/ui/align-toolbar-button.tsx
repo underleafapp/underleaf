@@ -5,7 +5,8 @@ import * as React from 'react';
 import type { Alignment } from '@platejs/basic-styles';
 
 import { TextAlignPlugin } from '@platejs/basic-styles/react';
-import { useEditorPlugin, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorPlugin } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import {
   DropdownMenu,
@@ -45,7 +46,7 @@ const items = [
 export function AlignToolbarButton(props: React.ComponentProps<typeof DropdownMenu>) {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
   const value =
-    useSelectionFragmentProp({
+    useSelectionProp({
       defaultValue: 'left',
       getProp: (node) => node.align,
     }) ?? 'left';

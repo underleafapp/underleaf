@@ -1,19 +1,13 @@
 // Builds a test corpus of plain-text blocks (paragraphs, headings, list items)
 // from the repo's own Markdown, so the spike measures real prose.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type Block = { id: string; kind: "p" | "h1" | "h2" | "li"; text: string };
 
 const ROOT = join(import.meta.dir, "../..");
-const SOURCES = [
-  "PRD.md",
-  "FEATURES.md",
-  "docs/live-editing.md",
-  "docs/academic-references.md",
-  "docs/underleaf-render-feasibility.md",
-  "docs/styles-redesign.md",
-];
+// The marketplace templates' Markdown: real document prose that stays in the repo.
+const SOURCES = readdirSync(join(ROOT, "templates/marketplace")).map((id) => `templates/marketplace/${id}/template.md`);
 
 function plain(s: string): string {
   return s

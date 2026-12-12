@@ -21,7 +21,8 @@ import {
   QuoteIcon,
 } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
-import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorRef } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import {
   DropdownMenu,
@@ -121,7 +122,7 @@ export function TurnIntoToolbarButton(props: React.ComponentProps<typeof Dropdow
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
 
-  const value = useSelectionFragmentProp({
+  const value = useSelectionProp({
     defaultValue: KEYS.p,
     getProp: (node) => getBlockType(node as TElement),
   });

@@ -4,7 +4,8 @@ import * as React from 'react';
 
 import type { TElement } from 'platejs';
 import { KEYS } from 'platejs';
-import { useEditorRef, useEditorSelector, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorRef, useEditorSelector } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import { getBlockType, setBlockType } from '@/components/editor/transforms';
 import {
@@ -71,7 +72,7 @@ export function useTextContext(): TextContext {
 export function TextStyleToolbarButton(props: React.ComponentProps<typeof DropdownMenu>) {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
-  const value = useSelectionFragmentProp({
+  const value = useSelectionProp({
     defaultValue: KEYS.p,
     getProp: (node) => getBlockType(node as TElement),
   }) ?? KEYS.p;

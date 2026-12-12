@@ -25,9 +25,135 @@ releases="${UNDERLEAF_RELEASES_URL:-https://github.com/underleafapp/underleaf/re
 releases="${releases%/}"
 install_dir="${UNDERLEAF_INSTALL_DIR:-$HOME/.underleaf/bin}"
 
-say() { printf '%s\n' "$*" >&2; }
-fail() { say "error: $*"; exit 1; }
+# Output. Everything goes to stderr. On a terminal it is drawn in color with
+# a live progress bar; piped, logged or with NO_COLOR / TERM=dumb it falls
+# back to plain lines, and without a UTF-8 locale to plain ASCII.
+tty=0; color=0; utf8=0
+if [ -t 2 ] && [ "${TERM:-dumb}" != dumb ]; then
+  tty=1
+  [ -z "${NO_COLOR:-}" ] && color=1
+fi
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) utf8=1 ;; esac
+esc=$(printf '\033')
+if [ "$color" = 1 ]; then
+  bold="${esc}[1m"; dim="${esc}[2m"; reset="${esc}[0m"
+  red="${esc}[31m"; green="${esc}[32m"; yellow="${esc}[33m"
+  # The app's accent, oklch(0.64 0.19 45).
+  case "${COLORTERM:-}" in
+    truecolor | 24bit) accent="${esc}[38;2;229;91;0m" ;;
+    *) case "${TERM:-}" in *256color*) accent="${esc}[38;5;202m" ;; *) accent="${esc}[33m" ;; esac ;;
+  esac
+else
+  bold=; dim=; reset=; red=; green=; yellow=; accent=
+fi
+if [ "$utf8" = 1 ]; then
+  g_ok='✓'; g_fail='✗'; g_warn='!'; g_leaf='❧'; g_dot='·'; g_full='━'; g_empty='─'; g_ell='…'
+else
+  g_ok='+'; g_fail='x'; g_warn='!'; g_leaf='*'; g_dot='-'; g_full='#'; g_empty='-'; g_ell='...'
+fi
+cols=$( { stty size </dev/tty | cut -d' ' -f2; } 2>/dev/null || true)
+case "$cols" in '' | *[!0-9]*) cols=$(tput cols 2>/dev/null || echo 80) ;; esac
+case "$cols" in '' | 0 | *[!0-9]*) cols=80 ;; esac
+
+live=0      # 1 while a spinner or progress line is on screen
+bg_pid=     # the background job a spinner is watching
+clear_line() { if [ "$live" = 1 ]; then printf '\r%s[2K' "$esc" >&2; live=0; fi; }
+say() { clear_line; printf '%s\n' "$*" >&2; }
+# A finished step: a check, a label padded to one column, and a dim detail.
+ok() { clear_line; printf '  %s%s%s %-28s %s%s%s\n' "$green" "$g_ok" "$reset" "$1" "$dim" "${2:-}" "$reset" >&2; }
+warn() { clear_line; printf '  %s%s%s %s\n' "$yellow" "$g_warn" "$reset" "$*" >&2; }
+fail() { clear_line; printf '  %s%s %s%s\n\n' "$red" "$g_fail" "$*" "$reset" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "'$1' is required to install Underleaf."; }
+# $HOME/x is shown as ~/x.
+# shellcheck disable=SC2088 # a literal ~ for display
+tilde() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; *) printf '%s' "$1" ;; esac; }
+nap() { sleep 0.08 2>/dev/null || sleep 1; }
+
+frame=0
+# Called in $(...), so the caller advances $frame.
+spin_glyph() {
+  if [ "$utf8" = 1 ]; then
+    case $(( frame % 10 )) in 0) s='⠋' ;; 1) s='⠙' ;; 2) s='⠹' ;; 3) s='⠸' ;; 4) s='⠼' ;; 5) s='⠴' ;; 6) s='⠦' ;; 7) s='⠧' ;; 8) s='⠇' ;; *) s='⠏' ;; esac
+  else
+    # shellcheck disable=SC1003 # a lone backslash
+    case $(( frame % 4 )) in 0) s='|' ;; 1) s='/' ;; 2) s='-' ;; *) s='\' ;; esac
+  fi
+  printf '%s%s%s' "$accent" "$s" "$reset"
+}
+
+# Runs a command in the background with a spinner beside the label; returns its status.
+run_step() {
+  label="$1"; shift
+  if [ "$tty" = 0 ]; then "$@"; return; fi
+  "$@" 2>/dev/null &
+  bg_pid=$!
+  while kill -0 "$bg_pid" 2>/dev/null; do
+    frame=$(( (frame + 1) % 20 ))
+    printf '\r%s[2K  %s %s%s' "$esc" "$(spin_glyph)" "$label" "$g_ell" >&2
+    live=1
+    nap
+  done
+  rc=0; wait "$bg_pid" || rc=$?
+  bg_pid=
+  return "$rc"
+}
+
+# 61400000 -> 61.4 MB
+human() {
+  b="$1"
+  if [ "$b" -ge 1000000 ]; then t=$(( (b + 50000) / 100000 )); printf '%s.%s MB' $(( t / 10 )) $(( t % 10 ))
+  else printf '%s KB' $(( (b + 500) / 1000 )); fi
+}
+
+# Downloads a URL to a file. On a terminal it draws a progress bar from the
+# size curl has written so far and the Content-Length of the last response.
+# Sets fetched_bytes.
+download() {
+  url="$1"; out="$2"; label="$3"
+  fetched_bytes=0
+  if [ "$tty" = 0 ]; then
+    curl -fsSL "$url" -o "$out" || return 1
+    fetched_bytes=$(wc -c <"$out" | tr -d ' ')
+    return 0
+  fi
+  : >"$tmp/headers"
+  curl -fsSL -D "$tmp/headers" "$url" -o "$out" 2>/dev/null &
+  bg_pid=$!
+  total=0
+  width=$(( cols - 66 )); [ "$width" -gt 30 ] && width=30
+  while kill -0 "$bg_pid" 2>/dev/null; do
+    got=$( { wc -c <"$out" | tr -d ' '; } 2>/dev/null) || got=0
+    [ -n "$got" ] || got=0
+    # The body starts after the final response's headers, so its length is known.
+    if [ "$total" = 0 ] && [ "$got" -gt 0 ]; then
+      total=$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "content-length:" { n = $2 } END { print n + 0 }')
+    fi
+    frame=$(( (frame + 1) % 20 ))
+    line="  $(spin_glyph) $(printf '%-28s' "$label")"
+    if [ "$total" -gt 0 ]; then
+      pct=$(( got * 100 / total )); [ "$pct" -gt 100 ] && pct=100
+      if [ "$width" -ge 10 ]; then
+        filled=$(( pct * width / 100 ))
+        full=; empty=; i=0
+        while [ "$i" -lt "$width" ]; do
+          if [ "$i" -lt "$filled" ]; then full="$full$g_full"; else empty="$empty$g_empty"; fi
+          i=$(( i + 1 ))
+        done
+        line="$line $accent$full$reset$dim$empty$reset"
+      fi
+      line="$line $(printf '%3s' "$pct")%  $dim$(human "$got") of $(human "$total")$reset"
+    else
+      line="$line $dim$(human "$got")$reset"
+    fi
+    printf '\r%s[2K%s' "$esc" "$line" >&2
+    live=1
+    nap
+  done
+  rc=0; wait "$bg_pid" || rc=$?
+  bg_pid=
+  [ "$rc" = 0 ] || return 1
+  fetched_bytes=$(wc -c <"$out" | tr -d ' ')
+}
 
 need curl
 need tar
@@ -54,19 +180,42 @@ if [ "$os" = linux ] && { ldd --version 2>&1 || true; } | grep -qi musl; then
   fail "Underleaf needs glibc; musl-based distributions such as Alpine are not supported yet."
 fi
 
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t underleaf)
+cleanup() {
+  [ -n "$bg_pid" ] && kill "$bg_pid" 2>/dev/null
+  clear_line
+  [ "$tty" = 1 ] && printf '%s[?25h' "$esc" >&2
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'cleanup; trap - EXIT; printf "\n" >&2; exit 130' INT TERM
+[ "$tty" = 1 ] && printf '%s[?25l' "$esc" >&2
+
+case "$os-$arch" in
+  darwin-arm64) platform="macOS on Apple silicon" ;;
+  darwin-x64) platform="macOS on Intel" ;;
+  linux-arm64) platform="Linux on ARM" ;;
+  *) platform="Linux on x64" ;;
+esac
+
+say ""
+say "  $accent$g_leaf$reset ${bold}Underleaf$reset"
+say ""
+
 if [ -n "${UNDERLEAF_VERSION:-}" ]; then
   version="$UNDERLEAF_VERSION"
 else
   # /releases/latest redirects to /releases/tag/v<version>.
-  version=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$releases/latest" | sed -n 's|.*/tag/v\{0,1\}||p') || true
+  run_step "Finding the latest release" \
+    curl -fsSLI -o "$tmp/latest" -w '%{url_effective}' "$releases/latest" >"$tmp/latest-url" || true
+  version=$(sed -n 's|.*/tag/v\{0,1\}||p' "$tmp/latest-url" 2>/dev/null) || true
   [ -n "$version" ] || fail "Could not read the latest Underleaf version from $releases."
 fi
 base="$releases/download/v$version"
 
-tmp=$(mktemp -d 2>/dev/null || mktemp -d -t underleaf)
-trap 'rm -rf "$tmp"' EXIT INT TERM
-
-curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" || fail "Underleaf $version has no release at $releases."
+run_step "Finding the latest release" curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" \
+  || fail "Underleaf $version has no release at $releases."
+ok "Found Underleaf $version" "$platform"
 
 sha256() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
@@ -76,7 +225,6 @@ sha256() {
 }
 
 install_mac_app() {
-  app_dir="${UNDERLEAF_APP_DIR:-$HOME/Applications}"
   mkdir -p "$app_dir"
   # ditto keeps the app's signature; nothing here sets the quarantine flag, so
   # Gatekeeper lets the ad-hoc signed app open without a warning.
@@ -86,12 +234,9 @@ install_mac_app() {
   mv "$app_dir/.Underleaf.app.new" "$app_dir/Underleaf.app"
   # Tell Launch Services (Launchpad, Spotlight, Open With) about it now.
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app_dir/Underleaf.app" >/dev/null 2>&1 || true
-  say "Installed Underleaf.app to $app_dir"
 }
 
 install_linux_app() {
-  app_home="${UNDERLEAF_APP_DIR:-$HOME/.local/share/underleaf}"
-  data="${XDG_DATA_HOME:-$HOME/.local/share}"
   mkdir -p "$app_home" "$data/applications" "$data/icons/hicolor/512x512/apps" "$data/mime/packages"
   rm -rf "$app_home/.Underleaf.new" "$app_home/.Underleaf.old"
   cp -R "$tmp/app/Underleaf" "$app_home/.Underleaf.new"
@@ -99,10 +244,6 @@ install_linux_app() {
   mv "$app_home/.Underleaf.new" "$app_home/Underleaf"
   rm -rf "$app_home/.Underleaf.old"
   cp "$app_home/Underleaf/resources/icon.png" "$data/icons/hicolor/512x512/apps/underleaf.png"
-  # The app draws its window with the system's WebKitGTK.
-  if ! ldconfig -p 2>/dev/null | grep -q libwebkit2gtk-4.1; then
-    say "The Underleaf app needs WebKitGTK 4.1 (Debian and Ubuntu: sudo apt install libwebkit2gtk-4.1-0)."
-  fi
   cat > "$data/applications/underleaf.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -126,16 +267,16 @@ DESKTOP
 MIME
   command -v update-mime-database >/dev/null 2>&1 && update-mime-database "$data/mime" >/dev/null 2>&1 || true
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data/applications" >/dev/null 2>&1 || true
-  say "Installed the Underleaf app to $app_home/Underleaf"
 }
 
-# Downloads one release asset and checks it against SHA256SUMS; prints nothing, returns 1 on any problem.
+# Downloads one release asset and checks it against SHA256SUMS; returns 1 on any problem.
 fetch() {
-  name="$1"; out="$2"
+  name="$1"; out="$2"; label="$3"
   expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1; exit }' "$tmp/SHA256SUMS")
   [ -n "$expected" ] || return 1
-  curl -fL --progress-bar "$base/$name" -o "$out" || return 1
-  [ "$(sha256 "$out")" = "$expected" ]
+  download "$base/$name" "$out" "$label" || return 1
+  # shasum is Perl, which warns on stderr about a locale the system lacks.
+  [ "$(sha256 "$out" 2>/dev/null)" = "$expected" ]
 }
 
 app_installed=0
@@ -144,29 +285,43 @@ want_app=1
 # A Linux machine without a desktop session (a server over SSH) gets the command line only.
 if [ "$os" = linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then want_app=0; fi
 if [ "$want_app" = 1 ]; then
-  say "Downloading the Underleaf app $version ($os-$arch)…"
-  if fetch "underleaf-desktop-$os-$arch.tar.gz" "$tmp/app.tgz"; then
-    mkdir -p "$tmp/app"
-    tar -xzf "$tmp/app.tgz" -C "$tmp/app"
-    if [ "$os" = darwin ]; then install_mac_app; else install_linux_app; fi
-    app_installed=1
+  if [ "$os" = darwin ]; then
+    app_dir="${UNDERLEAF_APP_DIR:-$HOME/Applications}"; app_path="$app_dir/Underleaf.app"
   else
-    say "The app download for $os-$arch failed or does not match its checksum."
+    app_home="${UNDERLEAF_APP_DIR:-$HOME/.local/share/underleaf}"; app_path="$app_home/Underleaf"
+    data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  fi
+  if fetch "underleaf-desktop-$os-$arch.tar.gz" "$tmp/app.tgz" "Downloading the app"; then
+    app_size=$fetched_bytes
+    mkdir -p "$tmp/app"
+    if [ "$os" = darwin ]; then step=install_mac_app; else step=install_linux_app; fi
+    if run_step "Installing the app" tar -xzf "$tmp/app.tgz" -C "$tmp/app" && run_step "Installing the app" "$step"; then
+      ok "Installed the app" "$(tilde "$app_path") $g_dot $(human "$app_size")"
+      app_installed=1
+      # The app draws its window with the system's WebKitGTK.
+      if [ "$os" = linux ] && ! ldconfig -p 2>/dev/null | grep -q libwebkit2gtk-4.1; then
+        warn "The app needs WebKitGTK 4.1. On Debian and Ubuntu: ${bold}sudo apt install libwebkit2gtk-4.1-0$reset"
+      fi
+    else
+      warn "Could not install the app to $(tilde "$app_path")."
+    fi
+  else
+    warn "The app download for $os-$arch failed or does not match its checksum."
   fi
 fi
 
 cli_installed=0
 if [ "${UNDERLEAF_NO_CLI:-0}" != 1 ]; then
-  if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf"; then
+  if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf" "Downloading the command line"; then
     mkdir -p "$install_dir"
     # Replace by rename so a running copy keeps working.
     cp "$tmp/underleaf" "$install_dir/.underleaf.new"
     chmod 755 "$install_dir/.underleaf.new"
     mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
-    say "Installed the underleaf command line to $install_dir/underleaf"
+    ok "Installed the command line" "$(tilde "$install_dir/underleaf") $g_dot $(human "$fetched_bytes")"
     cli_installed=1
   else
-    say "The command line download for $os-$arch failed or does not match its checksum."
+    warn "The command line download for $os-$arch failed or does not match its checksum."
   fi
 fi
 [ "$app_installed" = 1 ] || [ "$cli_installed" = 1 ] || fail "Nothing was installed."
@@ -175,28 +330,44 @@ case ":$PATH:" in
   *":$install_dir:"*) on_path=1 ;;
   *) on_path=0 ;;
 esac
+path_added=0
 if [ "$cli_installed" = 1 ] && [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PATH:-0}" != 1 ]; then
   line="export PATH=\"$install_dir:\$PATH\""
+  touched=
   for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
     case "$rc" in
       */.zshrc) [ "$(basename "${SHELL:-}")" = zsh ] || [ -f "$rc" ] || continue ;;
       *) [ -f "$rc" ] || continue ;;
     esac
-    grep -qsF "$install_dir" "$rc" || printf '\n# Underleaf\n%s\n' "$line" >> "$rc"
+    if ! grep -qsF "$install_dir" "$rc"; then
+      printf '\n# Underleaf\n%s\n' "$line" >> "$rc"
+      touched="$touched${touched:+, }$(tilde "$rc")"
+    fi
   done
   if [ -d "$HOME/.config/fish" ]; then
     mkdir -p "$HOME/.config/fish/conf.d"
     printf 'fish_add_path "%s"\n' "$install_dir" > "$HOME/.config/fish/conf.d/underleaf.fish"
+    touched="$touched${touched:+, }fish"
   fi
-  say "Added $install_dir to PATH in your shell startup files; open a new terminal to use 'underleaf'."
+  if [ -n "$touched" ]; then ok "Added it to your PATH" "$touched"; path_added=1; fi
 fi
 
-
+# What to do next, with commands in the accent color.
+cmd() { printf '%s%s%s' "$accent" "$1" "$reset"; }
 say ""
 if [ "$app_installed" = 1 ]; then
-  if [ "$os" = darwin ]; then say "Done. Open Underleaf from Launchpad or Spotlight."
-  else say "Done. Open Underleaf from your applications menu."; fi
-  say "Connect Claude or Codex from the app's welcome screen, or run: underleaf mcp serve"
+  say "  ${bold}Underleaf is ready.$reset"
+  say ""
+  if [ "$os" = darwin ]; then
+    say "  Open it from Launchpad or Spotlight, or run $(cmd "open -a Underleaf")"
+  else
+    say "  Open it from your applications menu."
+  fi
+  say "  Connect Claude or Codex in the app, or run $(cmd "underleaf mcp serve")"
 else
-  say "Done. Try: underleaf --help"
+  say "  ${bold}The Underleaf command line is ready.$reset"
+  say ""
+  say "  Try $(cmd "underleaf --help")"
 fi
+[ "$path_added" = 1 ] && say "  ${dim}Open a new terminal first so your shell finds underleaf.$reset"
+say ""

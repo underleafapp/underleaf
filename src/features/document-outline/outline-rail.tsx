@@ -1,6 +1,7 @@
 import { HEADER_PX } from '@/components/progressive-fade';
+import { useStructureSelector } from '@/editor/document/structure';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { useEditorRef, useEditorSelector, type PlateEditor } from 'platejs/react';
+import { useEditorRef, type PlateEditor } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
 import { extractStructuredOutline, findOutlineTarget, normalizedOutlineId, scrollToOutlineTarget, type StructuredOutlineItem } from './outline';
@@ -112,8 +113,8 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
 }) {
   const previous = useRef<StructuredOutlineItem[]>([]);
   // Typing inside a paragraph leaves the outline as it was, so the list does not re-render per key.
-  const items = useEditorSelector((editor) => {
-    const next = extractStructuredOutline(editor.children);
+  const items = useStructureSelector((children) => {
+    const next = extractStructuredOutline(children);
     if (sameOutline(previous.current, next)) return previous.current;
     previous.current = next;
     return next;
