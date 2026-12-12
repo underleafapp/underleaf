@@ -20,10 +20,62 @@ pub const TYPEFACES: &[(&str, &str, &str, &str)] = &[
     ("IBM Plex", "ibm-plex-sans", "ibm-plex-sans", "ibm-plex-mono"),
 ];
 
-pub const LINE_SPACINGS: &[(&str, f64)] = &[("Tight", 0.5), ("Normal", 0.65), ("Relaxed", 0.8), ("Loose", 1.0)];
-pub const PAPERS: &[(&str, &str)] = &[("A4", "a4"), ("US Letter", "us-letter"), ("A5", "a5")];
-pub const MARGINS: &[(&str, &str)] = &[("Compact", "compact"), ("Normal", "normal"), ("Wide", "wide")];
+// The choices below are the web Document tab's (document-tab.tsx, page-section.tsx, look-controls.tsx).
+pub const FONT_SIZES: &[f64] = &[9.0, 10.0, 10.5, 11.0, 12.0, 13.0, 14.0];
+pub const LINE_SPACINGS: &[(&str, f64)] = &[("Tight", 0.5), ("Normal", 0.65), ("Relaxed", 0.8), ("Double", 1.0)];
+pub const PAPERS: &[(&str, &str)] = &[("A4", "a4"), ("US Letter", "us-letter"), ("Legal", "legal"), ("A3", "a3"), ("A5", "a5"), ("B5", "b5")];
+pub const MARGINS: &[(&str, &str)] = &[("Narrow", "compact"), ("Normal", "normal"), ("Wide", "wide")];
 pub const COLUMNS: &[(&str, u64)] = &[("One", 1), ("Two", 2)];
+pub const SPACINGS: &[(&str, &str)] = &[("Less", "tight"), ("Normal", "normal"), ("More", "airy")];
+pub const ACCENTS: &[u32] = &[0x1d4ed8, 0x4f46e5, 0x7c3aed, 0x0f766e, 0x059669, 0xbe123c, 0x7f1d1d, 0x9a3412, 0x3f3f46];
+/// Light pages: (label, token, color).
+pub const SURFACES: &[(&str, &str, u32)] = &[("White", "white", 0xffffff), ("Ivory", "ivory", 0xfbf8f1), ("Mist", "mist", 0xf6f8fa)];
+pub const TYPE_SCALES: &[(&str, &str)] = &[("Small", "compact"), ("Medium", "standard"), ("Large", "expressive")];
+pub const HEADING_WEIGHTS: &[(&str, &str)] = &[("Regular", "regular"), ("Bold", "bold")];
+pub const HEADING_COLORS: &[(&str, &str)] = &[("Text", "ink"), ("Accent", "accent")];
+pub const TABLE_STYLES: &[(&str, &str)] = &[("Minimal", "minimal"), ("Lined", "lined"), ("Striped", "striped"), ("Grid", "grid")];
+pub const CORNERS: &[(&str, &str)] = &[("Square", "square"), ("Soft", "soft"), ("Round", "round")];
+/// Heading numbering patterns ("off" stores nothing).
+pub const NUMBERINGS: &[(&str, &str)] = &[("None", "off"), ("1, 2, 3", "1"), ("1.1", "1.1"), ("1.1.1", "1.1.1"), ("I, II, III", "I"), ("I.1", "I.1"), ("a, b, c", "a"), ("a.1", "a.1")];
+
+/// `#1d4ed8` as a number.
+pub fn hex(color: &str) -> Option<u32> {
+    u32::from_str_radix(color.strip_prefix('#')?, 16).ok()
+}
+
+/// Sets one look token, stored as a difference from the preset.
+pub fn set_token(publishing: &Map<String, Value>, name: &str, value: &str) -> Map<String, Value> {
+    let patch: Map<String, Value> = [(name.to_string(), json!(value))].into_iter().collect();
+    theme::apply_style_patch(publishing, ThemeChange::Keep, StyleChange::Merge(&patch))
+}
+
+pub fn flag(publishing: &Value, key: &str, default: bool) -> bool {
+    publishing.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// Sets a key, or takes it away for `None` (the web panel's `patch` with undefined).
+pub fn set_or_remove(publishing: &Map<String, Value>, key: &str, value: Option<Value>) -> Map<String, Value> {
+    let mut next = publishing.clone();
+    match value {
+        Some(value) => next.insert(key.to_string(), value),
+        None => next.remove(key),
+    };
+    next
+}
+
+/// The next size step up or down from the current size (sizes between steps go to the nearest one past them).
+pub fn step_font_size(size: f64, up: bool) -> f64 {
+    if up {
+        FONT_SIZES.iter().copied().find(|s| *s > size + 0.01).unwrap_or(size)
+    } else {
+        FONT_SIZES.iter().rev().copied().find(|s| *s < size - 0.01).unwrap_or(size)
+    }
+}
+
+/// The step closest to a stored line spacing (older documents use values between steps).
+pub fn nearest_line_spacing(value: f64) -> f64 {
+    LINE_SPACINGS.iter().map(|(_, v)| *v).min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs())).unwrap_or(0.65)
+}
 
 /// A look token's value: the document's override, else its preset's.
 pub fn token(publishing: &Value, name: &str) -> String {
@@ -88,5 +140,11 @@ mod tests {
         assert!(back.get("style").is_none());
         assert_eq!(font_size(&json!({ "theme": "memo" })), 10.5);
         assert_eq!(number(11.0), json!(11));
+        assert_eq!(step_font_size(11.0, true), 12.0);
+        assert_eq!(step_font_size(10.75, false), 10.5);
+        assert_eq!(nearest_line_spacing(0.55), 0.5);
+        let ruled = Value::Object(set_token(json!({ "theme": "classic" }).as_object().unwrap(), "headingStyle", "rule"));
+        assert_eq!(token(&ruled, "headingStyle"), "rule");
+        assert_eq!(hex("#1d4ed8"), Some(0x1d4ed8));
     }
 }

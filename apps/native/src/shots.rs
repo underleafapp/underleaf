@@ -73,6 +73,14 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "editor-caret")?;
+        for tab in ["insert", "block", "document", "history"] {
+            cx.update_window(window.into(), |root, _, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_tab(tab, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, window.into(), &out, &format!("tab-{tab}"))?;
+        }
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::CommandPalette), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "palette")?;

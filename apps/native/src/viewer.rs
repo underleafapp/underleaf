@@ -16,6 +16,7 @@ use gpui::{
 };
 
 mod dock;
+mod document_tab;
 mod history;
 mod link;
 mod palette;
@@ -113,6 +114,7 @@ pub struct Viewer {
     palette: palette::Palette,
     dock_menu: Option<dock::DockMenu>,
     history: history::History,
+    fields: document_tab::DocumentFields,
     /// The outline rail beside the page is shown.
     outline: bool,
     /// The window is wide enough for the outline beside the page.
@@ -165,6 +167,7 @@ impl Viewer {
             palette: palette::Palette::new(window, cx),
             dock_menu: None,
             history: history::History::new(window, cx),
+            fields: document_tab::DocumentFields::new(window, cx),
             outline: true,
             outline_fits: true,
             fit: 1.0,
@@ -243,6 +246,19 @@ impl Viewer {
     pub(crate) fn shots_place_caret(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_ref() else { return };
         self.editor.place(document, 0, 120.0, 260.0, false);
+        cx.notify();
+    }
+
+    /// Shows a side panel tab by name (screenshots).
+    #[cfg(feature = "shots")]
+    pub(crate) fn shots_tab(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.tab = match name {
+            "insert" => Tab::Insert,
+            "block" => Tab::Block,
+            "document" => Tab::Document,
+            "history" => Tab::History,
+            _ => Tab::Agent,
+        };
         cx.notify();
     }
 
@@ -849,61 +865,10 @@ impl Viewer {
         )
     }
 
-    /// Whole-document look and layout, as the web panel's Document tab.
-    fn document_settings(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        use crate::settings as s;
-        let publishing = self.document.as_ref()?.value.get("publishing").cloned().unwrap_or_default();
-        let face = s::typeface(&publishing);
-        let faces = s::TYPEFACES.iter().enumerate().map(|(i, (label, ..))| {
-            toggle(label, face == Some(i), publish(cx, move |p| s::set_typeface(p, i))).id(("face", i))
-        }).collect::<Vec<_>>();
-        let size = s::font_size(&publishing);
-        let size_row = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(toggle("−", false, publish(cx, move |p| s::set(p, "fontSize", s::number((size - 0.5).max(8.0))))).id("size-down"))
-            .child(div().w(px(44.0)).text_xs().text_center().child(format!("{size} pt")))
-            .child(toggle("+", false, publish(cx, move |p| s::set(p, "fontSize", s::number((size + 0.5).min(16.0))))).id("size-up"));
-        let spacing = s::line_spacing(&publishing);
-        let spacings = s::LINE_SPACINGS.iter().enumerate().map(|(i, (label, value))| {
-            let value = *value;
-            toggle(label, (spacing - value).abs() < 0.01, publish(cx, move |p| s::set(p, "lineSpacing", serde_json::json!(value)))).id(("spacing", i))
-        }).collect::<Vec<_>>();
-        let paper = s::text(&publishing, "paperSize", "a4");
-        let papers = s::PAPERS.iter().enumerate().map(|(i, (label, value))| {
-            let value = *value;
-            toggle(label, paper == value, publish(cx, move |p| s::set(p, "paperSize", serde_json::json!(value)))).id(("paper", i))
-        }).collect::<Vec<_>>();
-        let margin = s::text(&publishing, "margin", "normal");
-        let margins = s::MARGINS.iter().enumerate().map(|(i, (label, value))| {
-            let value = *value;
-            toggle(label, margin == value, publish(cx, move |p| s::set(p, "margin", serde_json::json!(value)))).id(("margin", i))
-        }).collect::<Vec<_>>();
-        let columns = s::columns(&publishing);
-        let column_pills = s::COLUMNS.iter().enumerate().map(|(i, (label, value))| {
-            let value = *value;
-            toggle(label, columns == value, publish(cx, move |p| s::set(p, "columns", serde_json::json!(value)))).id(("columns", i))
-        }).collect::<Vec<_>>();
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Document"))
-                .child(setting("Typeface", pills(faces)))
-                .child(setting("Size", size_row))
-                .child(setting("Line spacing", pills(spacings)))
-                .child(setting("Paper", pills(papers)))
-                .child(setting("Margins", pills(margins)))
-                .child(setting("Columns", pills(column_pills))),
-        )
-    }
-
-    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let insert_tab = self.insert_tab(cx);
         let block_tab = self.block_tab(cx);
-        let settings = self.document_settings(cx);
+        let settings = (self.tab == Tab::Document).then(|| self.document_settings(window, cx)).flatten();
         let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
         let info = self.document.as_ref().map(|d| {
             vec![
@@ -1151,7 +1116,7 @@ impl Render for Viewer {
             .child(self.toolbar(cx))
             .when(self.document.is_none() && self.error.is_none(), |window| window.child(div().flex_1().min_h_0().child(self.home.clone())))
             .when(self.document.is_some() || self.error.is_some(), |window| window.children(self.find_bar(cx)).children(self.link_bar(cx)))
-            .when(self.document.is_some() || self.error.is_some(), |window| window.child(
+            .when(self.document.is_some() || self.error.is_some(), |root| root.child(
                 div()
                     .flex_1()
                     .min_h_0()
@@ -1159,7 +1124,7 @@ impl Render for Viewer {
                     .flex_row()
                     .children(self.outline(cx))
                     .child(desk)
-                    .when(self.sidebar, |row| row.child(self.sidebar(cx))),
+                    .when(self.sidebar, |row| row.child(self.sidebar(window, cx))),
             ))
             .children(self.palette_view(cx))
     }
