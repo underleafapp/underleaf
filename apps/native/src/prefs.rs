@@ -35,6 +35,13 @@ pub struct Prefs {
     /// Models hidden from the picker, as `agent/model`.
     #[serde(default)]
     pub models_off: Vec<String>,
+    /// The assistant picked last, and each assistant's picked model and thinking level.
+    #[serde(default)]
+    pub agent: Option<String>,
+    #[serde(default)]
+    pub models: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub efforts: std::collections::BTreeMap<String, String>,
 }
 
 static PREFS: Mutex<Option<Prefs>> = Mutex::new(None);

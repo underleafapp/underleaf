@@ -26,12 +26,20 @@ use underleaf_agents::{Agent, models};
 pub enum Entry {
     You(String),
     Text(String),
-    Tool { id: String, label: String, ok: Option<bool> },
+    /// A tool the agent used: its own name and action (as main saves them) and how it is shown.
+    Tool { id: String, name: String, action: Option<String>, label: String, ok: Option<bool> },
     Error(String),
     /// The Accept / Undo bar of a turn that changed the document.
     Changes(usize),
     /// A command the agent asked to run; `answer` once the person chose.
     Approval { id: String, command: String, cwd: String, answer: Option<bool> },
+}
+
+impl Entry {
+    pub fn tool(id: String, name: String, action: Option<String>, ok: Option<bool>) -> Entry {
+        let label = tool_label(&name, action.as_deref());
+        Entry::Tool { id, name, action, label, ok }
+    }
 }
 
 /// Whether the agent may run commands: ask before each one (the default), or run them without asking.
@@ -57,6 +65,10 @@ pub enum PanelEvent {
 
 /// One run's effect on the document.
 pub struct Turn {
+    id: String,
+    agent: Agent,
+    started: u64,
+    ended: Option<u64>,
     before: Option<Vec<Value>>,
     changes: Vec<Change>,
     review: Review,
@@ -82,6 +94,15 @@ pub struct AgentPanel {
     requests: mpsc::UnboundedSender<crate::approvals::Request>,
     input: Entity<TextareaState>,
     picker_open: bool,
+    /// The assistant whose models the picker shows; `None` lists the assistants.
+    picker_view: Option<Agent>,
+    /// The open chat's id and when it began, once it has a turn.
+    chat: Option<(String, u64)>,
+    /// Earlier chats saved beside the document, newest first, and whether their list is open.
+    saved: Vec<crate::chats::Summary>,
+    history_open: bool,
+    /// A reopened chat's text, sent before the next request when the agent can't resume it.
+    restored: Option<String>,
     scroll: gpui::ScrollHandle,
     /// Entries and last reply length at the last render, to follow new text down.
     seen: (usize, usize),
@@ -130,6 +151,11 @@ impl AgentPanel {
             requests,
             input,
             picker_open: false,
+            picker_view: None,
+            chat: None,
+            saved: Vec::new(),
+            history_open: false,
+            restored: None,
             scroll: Default::default(),
             seen: (0, 0),
             env: None,
@@ -150,8 +176,80 @@ impl AgentPanel {
             self.entries.clear();
             self.turns.clear();
             self.resume = None;
+            self.chat = None;
+            self.restored = None;
+            self.history_open = false;
+            self.load_saved();
             cx.notify();
         }
+    }
+
+    fn load_saved(&mut self) {
+        self.saved = self.file.as_deref().map(|f| crate::chats::summaries(&crate::chats::load(f))).unwrap_or_default();
+    }
+
+    /// Writes the open chat into the document's chat file (main's shape), then reads the list again.
+    fn save_chat(&mut self) {
+        let (Some(file), Some((id, created))) = (self.file.clone(), self.chat.clone()) else { return };
+        let infos: Vec<crate::chats::TurnInfo> = self
+            .turns
+            .iter()
+            .map(|t| crate::chats::TurnInfo { id: t.id.clone(), agent: t.agent, started: t.started, ended: t.ended, changes: t.changes.clone(), review: t.review })
+            .collect();
+        let turns = crate::chats::to_turns(&self.entries, &infos);
+        let Some(first) = turns.first() else { return };
+        let agent = self.turns.last().map_or(Agent::Claude, |t| t.agent);
+        let mut chat = serde_json::json!({
+            "id": id,
+            "title": crate::chats::title(first["prompt"].as_str().unwrap_or_default()),
+            "agent": agent.id(),
+            "createdAt": created,
+            "updatedAt": crate::chats::now(),
+            "turns": turns,
+        });
+        if let Some(resume) = &self.resume {
+            chat["resume"] = serde_json::json!(resume);
+        }
+        if let Err(e) = crate::chats::save(&file, Some(chat), None) {
+            eprintln!("could not save the chat: {e}");
+        }
+        self.load_saved();
+    }
+
+    /// Reopens a saved chat to read or carry on.
+    fn open_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(file) = self.file.clone() else { return };
+        if self.running.is_some() {
+            return;
+        }
+        let chats = crate::chats::load(&file);
+        let Some(chat) = chats.iter().find(|c| c["id"].as_str() == Some(id)) else { return };
+        let turns = chat["turns"].as_array().cloned().unwrap_or_default();
+        let (entries, infos) = crate::chats::from_turns(&turns);
+        self.entries = entries;
+        self.turns = infos
+            .into_iter()
+            .map(|i| Turn { id: i.id, agent: i.agent, started: i.started, ended: i.ended, before: None, changes: i.changes, review: i.review, kept: 0 })
+            .collect();
+        self.chosen = chat["agent"].as_str().and_then(Agent::parse).or(self.chosen);
+        self.resume = chat["resume"].as_str().map(str::to_string);
+        self.restored = Some(crate::chats::replay(&turns));
+        self.chat = Some((id.to_string(), chat["createdAt"].as_u64().unwrap_or_else(crate::chats::now)));
+        self.history_open = false;
+        cx.emit(PanelEvent::Reviewed);
+        cx.notify();
+    }
+
+    fn delete_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(file) = self.file.clone() else { return };
+        if let Err(e) = crate::chats::save(&file, None, Some(id)) {
+            eprintln!("could not delete the chat: {e}");
+        }
+        if self.chat.as_ref().is_some_and(|(open, _)| open == id) && self.running.is_none() {
+            self.new_chat(cx);
+        }
+        self.load_saved();
+        cx.notify();
     }
 
     /// One tool-free question to the agent picked in the composer (the inline AI), run on a background thread.
@@ -173,7 +271,10 @@ impl AgentPanel {
         cx.spawn(async move |this, cx| {
             let (env, agents) = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.chosen = this.chosen.or_else(|| agents.iter().find(|a| a.available).and_then(|a| Agent::parse(a.id)));
+                // The assistant picked last time, else the first installed one that is switched on.
+                let usable = |a: &&AgentInfo| a.available && crate::prefs::agent_on(a.id);
+                let remembered = crate::prefs::get().agent.and_then(|id| agents.iter().filter(usable).find(|a| a.id == id).and_then(|a| Agent::parse(a.id)));
+                this.chosen = this.chosen.or(remembered).or_else(|| agents.iter().find(usable).and_then(|a| Agent::parse(a.id)));
                 this.agents = Some(agents);
                 this.env = Some(env);
                 cx.notify();
@@ -192,7 +293,10 @@ impl AgentPanel {
         let _ = std::fs::write(intro_path(), "1");
         self.entries.push(Entry::You(prompt.clone()));
         self.working.set_mood(crate::chipi::Mood::Thinking);
-        self.turns.push(Turn { before: None, changes: Vec::new(), review: Review::Pending, kept: 0 });
+        if self.chat.is_none() {
+            self.chat = Some((crate::editing::new_id(), crate::chats::now()));
+        }
+        self.turns.push(Turn { id: crate::editing::new_id(), agent, started: crate::chats::now(), ended: None, before: None, changes: Vec::new(), review: Review::Pending, kept: 0 });
         cx.emit(PanelEvent::Started);
         let cancel = Cancel::new();
         self.running = Some(cancel.clone());
@@ -206,7 +310,14 @@ impl AgentPanel {
                 mcp.args.extend(["--approval".into(), address]);
             }
         }
-        let request = RunRequest { agent, file, prompt, model: None, effort: None, resume: self.resume.clone(), selection: None };
+        // A reopened chat the agent can't pick back up itself goes along as text (main's replayContext).
+        let prompt = match (&self.resume, self.restored.take()) {
+            (None, Some(earlier)) => format!("{earlier}{prompt}"),
+            _ => prompt,
+        };
+        let model = self.picked_model(agent).map(|m| m.choice.id).filter(|id| id != "default");
+        let effort = self.picked_effort(agent).filter(|id| id != "default");
+        let request = RunRequest { agent, file, prompt, model, effort, resume: self.resume.clone(), selection: None };
         let (sender, mut events) = mpsc::unbounded::<AgentEvent>();
         // The run blocks while the agent's process works; it streams events back here.
         cx.background_executor()
@@ -226,6 +337,10 @@ impl AgentPanel {
             let _ = this.update(cx, |this, cx| {
                 this.running = None;
                 this.done.cheer();
+                if let Some(turn) = this.turns.last_mut() {
+                    turn.ended = Some(crate::chats::now());
+                }
+                this.save_chat();
                 cx.emit(PanelEvent::Finished);
                 cx.notify();
             });
@@ -255,6 +370,7 @@ impl AgentPanel {
         if !turn.changes.is_empty() {
             self.entries.push(Entry::Changes(index));
         }
+        self.save_chat();
         cx.emit(PanelEvent::Reviewed);
         cx.notify();
     }
@@ -273,6 +389,7 @@ impl AgentPanel {
             t.review = if kept > 0 { Review::PartlyUndone } else { Review::Undone };
             t.kept = kept;
         }
+        self.save_chat();
         cx.emit(PanelEvent::Reviewed);
         cx.notify();
     }
@@ -293,6 +410,7 @@ impl AgentPanel {
         if let Some(t) = self.turns.get_mut(turn) {
             t.review = Review::Accepted;
         }
+        self.save_chat();
         cx.emit(PanelEvent::Reviewed);
         cx.notify();
     }
@@ -316,7 +434,7 @@ pub fn apply(entries: &mut Vec<Entry>, resume: &mut Option<String>, event: Agent
             Some(Entry::Text(last)) => last.push_str(&text),
             _ => entries.push(Entry::Text(text)),
         },
-        AgentEvent::Tool { id, name, action } => entries.push(Entry::Tool { id, label: tool_label(&name, action.as_deref()), ok: None }),
+        AgentEvent::Tool { id, name, action } => entries.push(Entry::tool(id, name, action, None)),
         AgentEvent::ToolResult { id, ok, .. } => {
             if let Some(Entry::Tool { ok: slot, .. }) = entries.iter_mut().rev().find(|e| matches!(e, Entry::Tool { id: i, .. } if *i == id)) {
                 *slot = Some(ok);
@@ -541,8 +659,49 @@ impl AgentPanel {
     }
 
     /// The agent picker in the composer: the name, and a menu of the installed agents above it.
+    /// The models an agent offers in the picker (the default always; the rest unless switched off in Settings).
+    fn models_of(&self, agent: Agent) -> Vec<models::Model> {
+        self.agents
+            .iter()
+            .flatten()
+            .find(|a| a.id == agent.id())
+            .map(|a| a.models.iter().filter(|m| m.choice.id == "default" || crate::prefs::model_on(agent.id(), &m.choice.id)).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// The picked model of an agent, or its first (the default) when the remembered one is gone.
+    fn picked_model(&self, agent: Agent) -> Option<models::Model> {
+        let models = self.models_of(agent);
+        let remembered = crate::prefs::get().models.get(agent.id()).cloned();
+        models.iter().find(|m| Some(&m.choice.id) == remembered.as_ref()).or(models.first()).cloned()
+    }
+
+    fn picked_effort(&self, agent: Agent) -> Option<String> {
+        let model = self.picked_model(agent)?;
+        let effort = crate::prefs::get().efforts.get(agent.id()).cloned()?;
+        model.efforts.as_ref()?.iter().any(|e| e.id == effort).then_some(effort)
+    }
+
+    /// What the picker reads, as main's `agentPickerLabel`: "Sonnet 5.5 · High".
+    fn picker_label(&self, agent: Agent) -> String {
+        let picked = self.picked_model(agent);
+        let setting = |c: Option<&models::Choice>| c.and_then(|c| c.description.strip_prefix("Your ").and_then(|d| d.split_once(" setting: ")).map(|(_, name)| name.to_string()));
+        let is_default = picked.as_ref().is_none_or(|m| m.choice.id == "default");
+        let name = if is_default { setting(picked.as_ref().map(|m| &m.choice)).unwrap_or_else(|| agent.name().to_string()) } else { picked.as_ref().map(|m| m.choice.label.clone()).unwrap_or_default() };
+        let effort = self.picked_effort(agent);
+        let efforts = picked.as_ref().and_then(|m| m.efforts.clone()).unwrap_or_default();
+        let level = efforts.iter().find(|e| Some(&e.id) == effort.as_ref() && e.id != "default").map(|e| e.label.clone()).or_else(|| if is_default { setting(efforts.first()) } else { None });
+        match level {
+            Some(level) => format!("{name} · {level}"),
+            None => name,
+        }
+    }
+
+    /// Main's picker: which assistant and model answer and how hard it thinks. The menu lists the
+    /// assistants, then the chosen one's thinking levels and models.
     fn picker(&self, available: &[(Agent, &'static str)], cx: &mut Context<Self>) -> gpui::AnyElement {
-        let name = available.iter().find(|(agent, _)| Some(*agent) == self.chosen).or(available.first()).map(|&(_, name)| name).unwrap_or("Agent");
+        let chosen = self.chosen.filter(|c| available.iter().any(|(a, _)| a == c)).or(available.first().map(|(a, _)| *a));
+        let Some(agent) = chosen else { return div().into_any_element() };
         let open = self.picker_open;
         let running = self.running.is_some();
         let trigger = div()
@@ -552,56 +711,209 @@ impl AgentPanel {
             .flex()
             .items_center()
             .gap(px(6.0))
+            .min_w_0()
             .rounded_full()
             .text_xs()
             .text_color(if open { crate::theme::ink() } else { crate::theme::ink_soft() })
             .when(open, |t| t.bg(crate::theme::hover()))
             .hover(|t| t.bg(crate::theme::hover()).text_color(crate::theme::ink()))
-            .on_click(cx.listener(|this, _, _, cx| {
+            .tooltip(crate::icons::tip("Model and thinking"))
+            .on_click(cx.listener(move |this, _, _, cx| {
                 this.picker_open = !this.picker_open;
+                this.picker_view = Some(agent);
                 cx.notify();
             }))
-            .child(name)
+            .child(crate::icons::icon("robot", crate::theme::ink_muted()).size(px(14.0)))
+            .child(div().truncate().child(self.picker_label(agent)))
             .child(crate::icons::icon("caret-down", crate::theme::ink_muted()).size(px(12.0)));
         let menu = open.then(|| {
-            let rows = available.iter().map(|&(agent, name)| {
-                let current = self.chosen == Some(agent);
-                let blocked = running && !current;
-                div()
-                    .id(name)
-                    .h(px(30.0))
-                    .px_2()
+            let body = match self.picker_view.filter(|v| available.iter().any(|(a, _)| a == v)) {
+                None => div()
+                    .p_1()
                     .flex()
-                    .items_center()
-                    .gap_2()
-                    .rounded(px(6.0))
-                    .text_size(px(13.0))
-                    .when(current, |row| row.bg(crate::theme::hover()))
-                    .when(!blocked, |row| row.hover(|s| s.bg(crate::theme::hover())))
-                    .when(blocked, |row| row.text_color(crate::theme::ink_muted()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.picker_open = false;
-                        if !blocked && this.chosen != Some(agent) {
-                            this.chosen = Some(agent);
-                            this.resume = None;
-                        }
-                        cx.notify();
+                    .flex_col()
+                    .children(available.iter().map(|&(each, name)| {
+                        let blocked = running && each != agent;
+                        div()
+                            .id(name)
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py(px(7.0))
+                            .rounded(px(8.0))
+                            .text_size(px(13.0))
+                            .when(blocked, |r| r.opacity(0.45))
+                            .when(!blocked, |r| {
+                                r.hover(|s| s.bg(crate::theme::hover())).on_click(cx.listener(move |this, _, _, cx| {
+                                    this.picker_view = Some(each);
+                                    cx.notify();
+                                }))
+                            })
+                            .child(crate::icons::icon("robot", crate::theme::ink_soft()).size(px(16.0)))
+                            .child(div().flex_1().min_w_0().truncate().font_weight(gpui::FontWeight::MEDIUM).child(name))
+                            .when(each == agent, |r| r.child(div().truncate().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child(self.picker_label(agent))))
+                            .when(blocked, |r| r.child(div().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child("Busy")))
+                            .child(crate::icons::icon("caret-right", crate::theme::ink_muted()).size(px(12.0)))
                     }))
-                    .child(div().flex_1().child(name))
-                    .when(blocked, |row| row.child(div().text_size(px(11.0)).child("Busy")))
-                    .when(current, |row| row.child(crate::icons::icon("check", crate::theme::ink_soft()).size(px(14.0))))
-            });
+                    .into_any_element(),
+                Some(viewing) => {
+                    let own = viewing == agent;
+                    let models = self.models_of(viewing);
+                    let picked = if own { self.picked_model(agent) } else { None };
+                    let efforts = if own { picked.as_ref().and_then(|m| m.efforts.clone()).unwrap_or_default() } else { Vec::new() };
+                    let effort = self.picked_effort(agent).unwrap_or_else(|| "default".into());
+                    let back = (available.len() > 1).then(|| {
+                        div()
+                            .id("picker-back")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .px(px(10.0))
+                            .py_2()
+                            .border_b_1()
+                            .border_color(crate::theme::line())
+                            .text_size(px(11.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(crate::theme::ink_muted())
+                            .hover(|s| s.text_color(crate::theme::ink()))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.picker_view = None;
+                                cx.notify();
+                            }))
+                            .child(crate::icons::icon("caret-left", crate::theme::ink_muted()).size(px(12.0)))
+                            .child(viewing.name())
+                            .child(div().flex_1())
+                            .child(div().font_weight(gpui::FontWeight::NORMAL).child("All assistants"))
+                    });
+                    let thinking = if !efforts.is_empty() {
+                        let count = efforts.len();
+                        Some(
+                            div()
+                                .px(px(10.0))
+                                .py_2()
+                                .border_b_1()
+                                .border_color(crate::theme::line())
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(div().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child("Thinking"))
+                                .child(
+                                    div().flex().p(px(2.0)).rounded_full().bg(crate::theme::pressed()).children(efforts.into_iter().enumerate().map(|(i, e)| {
+                                        let on = e.id == effort;
+                                        let id = e.id.clone();
+                                        let short = match e.label.as_str() {
+                                            "Default" => "Auto".to_string(),
+                                            "Minimal" => "Min".to_string(),
+                                            "Medium" => "Med".to_string(),
+                                            "Extra high" => "XHigh".to_string(),
+                                            other => other.to_string(),
+                                        };
+                                        div()
+                                            .id(("effort", i))
+                                            .flex_1()
+                                            .min_w_0()
+                                            .h(px(26.0))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded_full()
+                                            .text_size(px(11.0))
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .when(on, |b| b.bg(crate::theme::surface_raised()).shadow_xs())
+                                            .when(!on, |b| b.text_color(crate::theme::ink_muted()).hover(|s| s.text_color(crate::theme::ink())))
+                                            .tooltip(crate::icons::tip_owned(if e.description.is_empty() { e.label.clone() } else { e.description.clone() }))
+                                            .on_click(cx.listener(move |_, _, _, cx| {
+                                                let id = id.clone();
+                                                crate::prefs::set(cx, |p| {
+                                                    p.efforts.insert(agent.id().to_string(), id);
+                                                });
+                                                cx.notify();
+                                            }))
+                                            .child(div().truncate().child(short))
+                                    }).collect::<Vec<_>>()).when(count == 0, |d| d),
+                                )
+                                .into_any_element(),
+                        )
+                    } else if let Some(m) = picked.as_ref() {
+                        Some(
+                            div()
+                                .flex()
+                                .justify_between()
+                                .px(px(10.0))
+                                .py_2()
+                                .border_b_1()
+                                .border_color(crate::theme::line())
+                                .text_size(px(11.0))
+                                .text_color(crate::theme::ink_muted())
+                                .child("Thinking")
+                                .child(format!("Fixed for {}", m.choice.label))
+                                .into_any_element(),
+                        )
+                    } else {
+                        None
+                    };
+                    let mut list = div().id("models").max_h(px(320.0)).overflow_y_scroll().p_1().flex().flex_col();
+                    let mut header: Option<String> = None;
+                    for (i, model) in models.into_iter().enumerate() {
+                        if model.choice.group.is_some() && model.choice.group != header {
+                            header = model.choice.group.clone();
+                            list = list.child(div().px_2().pt(px(6.0)).pb(px(2.0)).text_size(px(11.0)).text_color(crate::theme::ink_muted()).child(header.clone().unwrap_or_default()));
+                        }
+                        let selected = own && picked.as_ref().is_some_and(|p| p.choice.id == model.choice.id);
+                        let blocked = running && !own;
+                        let id = model.choice.id.clone();
+                        list = list.child(
+                            div()
+                                .id(("model", i))
+                                .flex()
+                                .items_start()
+                                .gap_2()
+                                .px_2()
+                                .py(px(6.0))
+                                .rounded(px(8.0))
+                                .when(selected, |r| r.bg(crate::theme::pressed()))
+                                .when(blocked, |r| r.opacity(0.45))
+                                .when(!blocked && !selected, |r| r.hover(|s| s.bg(crate::theme::hover())))
+                                .when(!blocked, |r| {
+                                    r.on_click(cx.listener(move |this, _, _, cx| {
+                                        let id = id.clone();
+                                        if this.chosen != Some(viewing) {
+                                            this.chosen = Some(viewing);
+                                            this.resume = None;
+                                        }
+                                        crate::prefs::set(cx, |p| {
+                                            p.agent = Some(viewing.id().to_string());
+                                            p.models.insert(viewing.id().to_string(), id);
+                                        });
+                                        this.picker_open = false;
+                                        cx.notify();
+                                    }))
+                                })
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(div().truncate().text_size(px(13.0)).font_weight(gpui::FontWeight::MEDIUM).child(model.choice.label.clone()))
+                                        .when(!model.choice.description.is_empty(), |d| d.child(div().text_size(px(11.0)).line_clamp(2).text_color(crate::theme::ink_muted()).child(model.choice.description.clone()))),
+                                )
+                                .when(selected, |r| r.child(div().mt(px(2.0)).child(crate::icons::icon("check", crate::theme::brand()).size(px(14.0))))),
+                        );
+                    }
+                    div().flex().flex_col().children(back).children(thinking).child(list).into_any_element()
+                }
+            };
             gpui::deferred(
                 div()
                     .id("agent-menu")
                     .absolute()
                     .bottom(px(34.0))
                     .left_0()
-                    .w(px(220.0))
-                    .p_1()
+                    .w(px(308.0))
                     .flex()
                     .flex_col()
-                    .gap(px(2.0))
                     .rounded(px(10.0))
                     .bg(crate::theme::surface_raised())
                     .border_1()
@@ -612,11 +924,145 @@ impl AgentPanel {
                         this.picker_open = false;
                         cx.notify();
                     }))
-                    .children(rows.collect::<Vec<_>>()),
+                    .child(body),
             )
             .with_priority(1)
         });
-        div().relative().child(trigger).children(menu).into_any_element()
+        div().relative().min_w_0().child(trigger).children(menu).into_any_element()
+    }
+
+    /// Main's chat history button: this document's earlier chats; picking one reopens it.
+    fn history_button(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let current = self.chat.as_ref().map(|(id, _)| id.clone());
+        if self.saved.is_empty() && current.is_none() {
+            return None;
+        }
+        let open = self.history_open;
+        let running = self.running.is_some();
+        let trigger = div()
+            .id("chat-history")
+            .size(px(28.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .when(open, |t| t.bg(crate::theme::hover()))
+            .hover(|s| s.bg(crate::theme::hover()))
+            .tooltip(crate::icons::tip("Chat history"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.history_open = !this.history_open;
+                cx.notify();
+            }))
+            .child(crate::icons::icon("clock-counter-clockwise", crate::theme::ink_soft()).size(px(14.0)));
+        let menu = open.then(|| {
+            let mut rows: Vec<crate::chats::Summary> = self.saved.clone();
+            // The open chat first, saved or not.
+            if let Some(id) = &current {
+                if let Some(i) = rows.iter().position(|r| &r.id == id) {
+                    let row = rows.remove(i);
+                    rows.insert(0, row);
+                }
+            }
+            let count = rows.len();
+            let list = rows.into_iter().enumerate().map(|(i, chat)| {
+                let active = current.as_deref() == Some(chat.id.as_str());
+                let blocked = running && !active;
+                let (open_id, delete_id) = (chat.id.clone(), chat.id.clone());
+                div()
+                    .id(("chat", i))
+                    .group("chat-row")
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id(("chat-open", i))
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_start()
+                            .gap_2()
+                            .px_2()
+                            .py(px(6.0))
+                            .rounded(px(8.0))
+                            .when(active, |r| r.bg(crate::theme::pressed()))
+                            .when(!active && !blocked, |r| r.hover(|s| s.bg(crate::theme::hover())))
+                            .when(blocked, |r| r.opacity(0.5))
+                            .when(!blocked, |r| {
+                                r.on_click(cx.listener(move |this, _, _, cx| {
+                                    if !active {
+                                        this.open_chat(&open_id, cx);
+                                    }
+                                    this.history_open = false;
+                                    cx.notify();
+                                }))
+                            })
+                            .child(div().mt(px(3.0)).child(crate::icons::icon("robot", if active { crate::theme::brand() } else { crate::theme::ink_muted() }).size(px(14.0))))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(div().truncate().text_size(px(13.0)).font_weight(gpui::FontWeight::MEDIUM).child(chat.title.clone()))
+                                    .child(div().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child(format!("{} · {}", chat.agent.name(), crate::viewer::when(chat.updated as i64)))),
+                            ),
+                    )
+                    .when(!(running && active), |row| {
+                        row.child(
+                            div()
+                                .id(("chat-delete", i))
+                                .size(px(24.0))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_full()
+                                .invisible()
+                                .group_hover("chat-row", |s| s.visible())
+                                .hover(|s| s.bg(crate::theme::pressed()))
+                                .tooltip(crate::icons::tip("Delete"))
+                                .on_click(cx.listener(move |this, _, _, cx| this.delete_chat(&delete_id, cx)))
+                                .child(crate::icons::icon("trash", crate::theme::ink_soft()).size(px(14.0))),
+                        )
+                    })
+            });
+            gpui::deferred(
+                div()
+                    .id("chat-menu")
+                    .absolute()
+                    .bottom(px(34.0))
+                    .right_0()
+                    .w(px(308.0))
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(10.0))
+                    .bg(crate::theme::surface_raised())
+                    .border_1()
+                    .border_color(crate::theme::line())
+                    .shadow_lg()
+                    .occlude()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.history_open = false;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .px_2()
+                            .pt_1()
+                            .pb(px(6.0))
+                            .text_size(px(11.0))
+                            .text_color(crate::theme::ink_muted())
+                            .child("Earlier chats in this document")
+                            .child(count.to_string()),
+                    )
+                    .child(div().id("chat-list").max_h(px(288.0)).overflow_y_scroll().flex().flex_col().gap(px(2.0)).children(list.collect::<Vec<_>>())),
+            )
+            .with_priority(1)
+        });
+        Some(div().relative().child(trigger).children(menu).into_any_element())
     }
 
     /// Ask first or Turbo, one button that switches between them, as in the web composer.
@@ -701,6 +1147,7 @@ impl AgentPanel {
                         .gap_1()
                         .when(!no_agent, |row| row.child(self.picker(available, cx)).child(self.command_mode(cx)))
                         .child(div().flex_1())
+                        .children(self.history_button(cx))
                         .children(new_chat)
                         .child(send),
                 ),
@@ -711,6 +1158,8 @@ impl AgentPanel {
         self.entries.clear();
         self.turns.clear();
         self.resume = None;
+        self.chat = None;
+        self.restored = None;
         self.chipi.enter();
         cx.notify();
     }
@@ -719,16 +1168,37 @@ impl AgentPanel {
 #[cfg(feature = "shots")]
 impl AgentPanel {
     /// Screenshots: two installed agents, then (with `talk`) a short finished turn.
+    /// Screenshots: the picker on Codex's models, or the chat history list.
+    pub(crate) fn shots_menu(&mut self, menu: &str, cx: &mut Context<Self>) {
+        self.picker_open = menu == "picker";
+        self.history_open = menu == "history";
+        if menu == "picker" {
+            self.chosen = Some(Agent::Codex);
+            self.picker_view = Some(Agent::Codex);
+        }
+        if menu == "history" {
+            self.chat = Some(("c1".into(), crate::chats::now()));
+            let now = crate::chats::now();
+            self.saved = vec![
+                crate::chats::Summary { id: "c1".into(), title: "Tighten the introduction".into(), agent: Agent::Claude, updated: now },
+                crate::chats::Summary { id: "c2".into(), title: "Add a results table from the CSV".into(), agent: Agent::Codex, updated: now - 3_600_000 * 5 },
+                crate::chats::Summary { id: "c3".into(), title: "Check every citation has an entry".into(), agent: Agent::Claude, updated: now - 86_400_000 * 2 },
+            ];
+        }
+        cx.notify();
+    }
+
     pub(crate) fn shots_fake(&mut self, talk: bool, cx: &mut Context<Self>) {
-        let info = |id, name| AgentInfo { id, name, available: true, signed_in: Some(true), models: Vec::new() };
-        self.agents = Some(vec![info("claude", "Claude"), info("codex", "Codex")]);
+        let env = models::Env::default();
+        let info = |id, name, agent| AgentInfo { id, name, available: true, signed_in: Some(true), models: models::agent_models(agent, &env, &[]) };
+        self.agents = Some(vec![info("claude", "Claude", Agent::Claude), info("codex", "Codex", Agent::Codex)]);
         self.chosen = Some(Agent::Claude);
         if talk {
             self.entries = vec![
                 Entry::You("Tighten the introduction".into()),
-                Entry::Tool { id: "t1".into(), label: "Read the document".into(), ok: Some(true) },
+                Entry::tool("t1".into(), "underleaf_read".into(), None, Some(true)),
                 Entry::Text("I cut the opening paragraph from 120 to 70 words and moved the claim to the first sentence. See [Introduction](#block-intro).".into()),
-                Entry::Tool { id: "t2".into(), label: "Edited the document".into(), ok: Some(true) },
+                Entry::tool("t2".into(), "underleaf_apply".into(), None, Some(true)),
             ];
         }
         cx.notify();
@@ -737,7 +1207,7 @@ impl AgentPanel {
 
 impl Render for AgentPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let available: Vec<(Agent, &'static str)> = self.agents.iter().flatten().filter(|a| a.available).filter_map(|a| Some((Agent::parse(a.id)?, a.name))).collect();
+        let available: Vec<(Agent, &'static str)> = self.agents.iter().flatten().filter(|a| a.available && crate::prefs::agent_on(a.id)).filter_map(|a| Some((Agent::parse(a.id)?, a.name))).collect();
         let empty = self.entries.is_empty();
         let running = self.running.is_some();
         use crate::chipi::Look;
@@ -854,7 +1324,7 @@ mod tests {
             vec![
                 Entry::You("Tighten the intro".into()),
                 Entry::Text("Reading it.".into()),
-                Entry::Tool { id: "t1".into(), label: "Edited the document".into(), ok: Some(true) },
+                Entry::tool("t1".into(), "mcp__underleaf__underleaf_apply".into(), Some("insertMarkdown".into()), Some(true)),
                 Entry::Text("Done.".into()),
             ]
         );

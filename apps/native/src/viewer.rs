@@ -21,6 +21,7 @@ mod dock;
 mod document_tab;
 mod download;
 mod history;
+pub(crate) use history::when;
 mod link;
 mod palette;
 mod panels;
@@ -59,7 +60,7 @@ pub struct OpenRecent(pub String);
 const PX_PER_PT: f32 = 96.0 / 72.0;
 const ZOOM_STEPS: [f32; 11] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0];
 const PAGE_GAP: f32 = 24.0;
-const SIDEBAR_WIDTH: f32 = 300.0;
+const SIDEBAR_WIDTH: f32 = 380.0;
 /// The outline's strip of desk: a 20 px inset, the 224 px list and a 20 px gap before the page.
 const OUTLINE_WIDTH: f32 = 264.0;
 const TOOLBAR_HEIGHT: f32 = 52.0;
@@ -281,6 +282,10 @@ impl Viewer {
     }
 
     #[cfg(feature = "shots")]
+    pub(crate) fn shots_agent_menu(&mut self, menu: &str, cx: &mut Context<Self>) {
+        self.agent.update(cx, |agent, cx| agent.shots_menu(menu, cx));
+    }
+
     #[cfg(feature = "shots")]
     pub(crate) fn shots_find(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let query = query.to_string();

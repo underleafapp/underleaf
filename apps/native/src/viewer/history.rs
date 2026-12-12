@@ -73,7 +73,7 @@ fn date(created_ms: i64) -> String {
 }
 
 /// "just now", "5 min ago", "3 h ago", else the date.
-fn when(created_ms: i64) -> String {
+pub(crate) fn when(created_ms: i64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     let minutes = (now - created_ms).max(0) / 60_000;
     match minutes {

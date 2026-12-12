@@ -144,6 +144,12 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
     move |_, cx| cx.new(|_| Tip(text.into())).into()
 }
 
+/// A tooltip with text made at run time.
+pub fn tip_owned(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text: SharedString = text.into();
+    move |_, cx| cx.new(|_| Tip(text.clone())).into()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

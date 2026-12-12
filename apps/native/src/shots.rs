@@ -91,6 +91,16 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             settle(&mut cx);
             save(&mut cx, window.into(), &out, name)?;
         }
+        for menu in ["picker", "history", ""] {
+            cx.update_window(window.into(), |root, _, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_agent_menu(menu, cx));
+            })?;
+            settle(&mut cx);
+            if !menu.is_empty() {
+                save(&mut cx, window.into(), &out, &format!("agent-{menu}"))?;
+            }
+        }
         // Real keystrokes through the keymap and the text input path, as a person types.
         for key in ["enter", "h", "i", "space", "t", "h", "e", "r", "e", "enter", "o", "k"] {
             cx.update_window(window.into(), |_, window, cx| {

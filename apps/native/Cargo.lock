@@ -8635,6 +8635,7 @@ dependencies = [
  "underleaf-editor",
  "underleaf-markdown",
  "underleaf-render",
+ "underleaf-store",
  "underleaf-typst",
  "underleaf-updater",
 ]

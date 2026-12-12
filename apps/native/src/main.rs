@@ -7,6 +7,7 @@
 mod agent;
 mod agent_setup;
 mod approvals;
+mod chats;
 mod block_options;
 mod caret;
 mod chipi;
