@@ -61,7 +61,8 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     // offsets of elements between them. It changes only when the element's content does, so a
     // keystroke measures one block instead of walking every block's text.
     const anchors = new WeakMap<HTMLElement, Anchor>()
-    const nestedOf = new WeakMap<HTMLElement, HTMLElement[]>()
+    // Elements inside a block that carry a block id, with the id (read once: `dataset` is slow).
+    const nestedOf = new WeakMap<HTMLElement, Array<{ element: HTMLElement; id: string | undefined }>>()
     const innerOf = new WeakMap<HTMLElement, HTMLElement>()
     const idOf = new WeakMap<HTMLElement, string | undefined>()
     const staleOf = new WeakMap<HTMLElement, boolean>()
@@ -169,8 +170,8 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
     const placedFor = new WeakMap<HTMLElement, EngineBlock>()
     const unchanged = (outer: HTMLElement, block: EngineBlock, layout: EngineLayout) => {
       if (placedFor.get(outer) !== block || kindOf(outer) === "transform") return false
-      for (const element of nestedOf.get(outer) ?? []) {
-        const nestedBlock = element.dataset.blockId ? layout.byId.get(element.dataset.blockId) : undefined
+      for (const { element, id } of nestedOf.get(outer) ?? []) {
+        const nestedBlock = id ? layout.byId.get(id) : undefined
         if (nestedBlock?.lines.length && placedFor.get(element) !== nestedBlock) return false
       }
       return true
@@ -267,11 +268,11 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
           if (kindOf(outer) === "margin") sizes.push([outer, height])
           anchors.delete(outer)
           naturals.delete(outer)
-          for (const element of nestedOf.get(outer) ?? []) { anchors.delete(element); naturals.delete(element); relOf.delete(element) }
+          for (const { element } of nestedOf.get(outer) ?? []) { anchors.delete(element); naturals.delete(element); relOf.delete(element) }
           const inner = innerElement(outer)
           innerOf.set(outer, inner)
           idOf.set(outer, inner.dataset.blockId ?? outer.dataset.blockId)
-          nestedOf.set(outer, Array.from(outer.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => element !== inner && element !== outer))
+          nestedOf.set(outer, Array.from(outer.querySelectorAll<HTMLElement>("[data-block-id]")).filter((element) => element !== inner && element !== outer).map((element) => ({ element, id: element.dataset.blockId })))
           clean.add(outer)
         }
         const inner = innerOf.get(outer)!
@@ -281,7 +282,7 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
         if ((staleOf.get(outer) ?? outer.hasAttribute("data-stale")) === isFresh) stale.push([outer, !isFresh])
         if (!isFresh || id === undefined) {
           // Not placed now, so its cached positions would miss this pass's shift: read them next time.
-          if (shift !== 0) for (const element of [outer, ...(nestedOf.get(outer) ?? [])]) naturals.delete(element)
+          if (shift !== 0) for (const element of [outer, ...(nestedOf.get(outer) ?? []).map((entry) => entry.element)]) naturals.delete(element)
           continue
         }
         const block = layout.byId.get(id)
@@ -293,8 +294,8 @@ export function usePaintedPlacement({ editor, sheetRef, geometry, zoom, enabled 
         const nested = nestedOf.get(outer)!
         if (nested.length === 0) continue
         const frames = new Map<HTMLElement, { current: Offset; next: Offset }>()
-        for (const element of nested) {
-          const nestedBlock = element.dataset.blockId ? layout.byId.get(element.dataset.blockId) : undefined
+        for (const { element, id: nestedId } of nested) {
+          const nestedBlock = nestedId ? layout.byId.get(nestedId) : undefined
           if (!nestedBlock?.lines.length) continue
           let parent = base
           for (let up = element.parentElement; up && up !== outer; up = up.parentElement) {

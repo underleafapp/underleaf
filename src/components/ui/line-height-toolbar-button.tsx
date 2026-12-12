@@ -4,7 +4,8 @@ import * as React from 'react';
 
 
 import { LineHeightPlugin } from '@platejs/basic-styles/react';
-import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorRef } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import {
   DropdownMenu,
@@ -23,7 +24,7 @@ export function LineHeightToolbarButton(props: React.ComponentProps<typeof Dropd
   const { defaultNodeValue, validNodeValues: values = [] } =
     editor.getInjectProps(LineHeightPlugin);
 
-  const value = useSelectionFragmentProp({
+  const value = useSelectionProp({
     defaultValue: defaultNodeValue,
     getProp: (node) => node.lineHeight,
   });

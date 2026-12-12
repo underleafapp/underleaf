@@ -4,7 +4,8 @@ import { KEYS } from 'platejs';
 import type { Alignment } from '@platejs/basic-styles';
 import { TextAlignPlugin } from '@platejs/basic-styles/react';
 import { useIndentButton, useOutdentButton } from '@platejs/indent/react';
-import { useEditorPlugin, useEditorRef, useEditorSelector, useMarkToolbarButton, useMarkToolbarButtonState, useSelectionFragmentProp } from 'platejs/react';
+import { useEditorPlugin, useEditorRef, useEditorSelector, useMarkToolbarButton, useMarkToolbarButtonState } from 'platejs/react';
+import { useSelectionProp } from '@/components/ui/selection-prop';
 
 import { getBlockType, setBlockType } from '@/components/editor/transforms';
 import { BoldIcon, ItalicIcon } from '@/components/ui/icons';
@@ -57,7 +58,7 @@ const ICON_BUTTON = 'flex h-7 min-w-0 flex-1 cursor-pointer items-center justify
 export function BlockTab() {
   const editor = useEditorRef();
   const hasSelection = useEditorSelector((current) => current.selection !== null, []);
-  const blockType = useSelectionFragmentProp({ defaultValue: KEYS.p, getProp: (node) => getBlockType(node as TElement) }) ?? KEYS.p;
+  const blockType = useSelectionProp({ defaultValue: KEYS.p, getProp: (node) => getBlockType(node as TElement) }) ?? KEYS.p;
   const optionsBlock = useOptionsBlock();
   const listItem = useListItem();
   // Marks, alignment and "turn into" act on ordinary text: not on code lines, equations or figures.
@@ -154,7 +155,7 @@ function IndentButton({ direction }: { direction: 'in' | 'out' }) {
 
 function AlignmentControl() {
   const { editor, tf } = useEditorPlugin(TextAlignPlugin);
-  const value = useSelectionFragmentProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
+  const value = useSelectionProp({ defaultValue: 'left', getProp: (node) => node.align }) ?? 'left';
   const normalized = value === 'start' ? 'left' : value === 'end' ? 'right' : value;
   return (
     <Segmented
