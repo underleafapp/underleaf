@@ -123,7 +123,7 @@ enum Tab {
     Insert,
     Block,
     Document,
-    History,
+    Info,
 }
 
 impl Viewer {
@@ -283,7 +283,7 @@ impl Viewer {
             "insert" => Tab::Insert,
             "block" => Tab::Block,
             "document" => Tab::Document,
-            "history" => Tab::History,
+            "info" => Tab::Info,
             _ => Tab::Agent,
         };
         cx.notify();
@@ -372,7 +372,7 @@ impl Viewer {
                 }
                 if this.document.as_ref().is_some_and(Document::dirty) {
                     this.schedule_save(cx);
-                } else if this.tab == Tab::History {
+                } else if this.history.open {
                     this.load_history(cx);
                 }
                 cx.notify();
@@ -931,14 +931,12 @@ impl Viewer {
         let insert_tab = (self.tab == Tab::Insert).then(|| self.insert_tab(cx));
         let block_tab = (self.tab == Tab::Block).then(|| self.block_tab(window, cx));
         let settings = (self.tab == Tab::Document).then(|| self.document_settings(window, cx)).flatten();
-        let history_tab = (self.tab == Tab::History).then(|| self.history_tab(cx));
-        let info = self.document.as_ref().filter(|_| self.tab == Tab::Document).map(|d| {
+        let info = self.document.as_ref().filter(|_| self.tab == Tab::Info).map(|d| {
             let s = crate::stats::stats(&d.value["content"]);
             let mut lines = vec![
                 ("Words", crate::stats::grouped(s.words)),
                 ("Characters", crate::stats::grouped(s.characters)),
                 ("Reading time", if s.reading_minutes == 0 { "—".to_string() } else { format!("{} min", s.reading_minutes) }),
-                ("Pages", d.pages.len().to_string()),
                 ("Headings", s.headings.to_string()),
                 ("Figures", s.figures.to_string()),
                 ("Tables", s.tables.to_string()),
@@ -976,12 +974,9 @@ impl Viewer {
                             .mb_2()
                             .rounded_full()
                             .bg(crate::theme::hover())
-                            .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document), ("History", Tab::History)].map(|(label, tab)| {
+                            .children([("Agent", Tab::Agent), ("Insert", Tab::Insert), ("Block", Tab::Block), ("Document", Tab::Document), ("Info", Tab::Info)].map(|(label, tab)| {
                                 toggle(label, self.tab == tab, cx.listener(move |this, _, _, cx| {
                                     this.tab = tab;
-                                    if tab == Tab::History {
-                                        this.load_history(cx);
-                                    }
                                     cx.notify();
                                 }))
                                 .flex_grow(1.0)
@@ -992,14 +987,28 @@ impl Viewer {
                     .when(agent_tab, |column| column.child(div().flex_1().min_h_0().child(self.agent.clone())))
                     .children(insert_tab)
                     .children(block_tab)
-                    .children(history_tab)
-                    .when(self.tab == Tab::Document, |column| {
+                    .when(self.tab == Tab::Document, |column| column.children(settings))
+                    .when(self.tab == Tab::Info, |column| {
+                        // As main's Info tab: Length, Contents, then the document itself.
+                        let lines = info.unwrap_or_default();
+                        let stat = |(label, value): (&'static str, String)| {
+                            div().min_h(px(28.0)).px_1().flex().items_center().justify_between().text_size(px(13.0)).child(div().text_color(crate::theme::ink_soft()).child(label)).child(div().text_color(crate::theme::ink_muted()).child(value))
+                        };
+                        let section = |title: &'static str| div().pt_2().pb_1().px_1().text_size(px(13.0)).font_weight(gpui::FontWeight::SEMIBOLD).child(title);
+                        let status = match self.document.as_ref() {
+                            Some(d) if self.save_status.starts_with("Not saved") || d.dirty() => if self.saving { "Saving…" } else if self.save_status.starts_with("Not saved") { "Not saved" } else { "Unsaved changes" },
+                            _ => "Saved",
+                        };
+                        let mut lines = lines.into_iter();
                         column
-                            .children(settings)
-                            .child(div().pt_2().text_sm().font_weight(gpui::FontWeight::SEMIBOLD).child("Info"))
-                            .children(info.unwrap_or_default().into_iter().map(|(label, value)| {
-                                div().flex().justify_between().text_xs().child(div().text_color(crate::theme::ink_soft()).child(label)).child(value)
-                            }))
+                            .child(section("Length"))
+                            .children(lines.by_ref().take(3).map(stat))
+                            .child(section("Contents"))
+                            .children(lines.by_ref().take(4).map(stat))
+                            .child(section("Document"))
+                            .child(stat(("Pages", self.document.as_ref().map_or(0, |d| d.pages.len()).to_string())))
+                            .child(stat(("Status", status.to_string())))
+                            .children(lines.map(stat))
                     }),
             )
     }
@@ -1337,7 +1346,9 @@ impl Render for Viewer {
             .on_action(cx.listener(|this, _: &InsertLink, window, cx| this.toggle_link(window, cx)))
             .on_action(cx.listener(|this, _: &PageBreak, _, cx| this.edit(cx, |e, d| e.page_break(d))))
             .on_action(cx.listener(|this, _: &Escape, window, cx| {
-                if this.palette.open {
+                if this.history.open {
+                    this.close_history(cx);
+                } else if this.palette.open {
                     this.close_palette(window, cx);
                 } else if this.link.open {
                     this.toggle_link(window, cx);
@@ -1390,12 +1401,7 @@ impl Render for Viewer {
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, _| this.dragging = false))
             .on_action(cx.listener(|this, _: &Undo, _, cx| this.edit(cx, |e, d| e.undo(d))))
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.edit(cx, |e, d| e.redo(d))))
-            .on_action(cx.listener(|this, _: &VersionHistory, _, cx| {
-                this.sidebar = true;
-                this.tab = Tab::History;
-                this.load_history(cx);
-                cx.notify();
-            }))
+            .on_action(cx.listener(|this, _: &VersionHistory, _, cx| this.open_history(cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
                 this.sidebar = !this.sidebar;
                 cx.notify();
@@ -1428,6 +1434,7 @@ impl Render for Viewer {
                     .child(desk)
                     .when(self.sidebar, |row| row.child(self.sidebar(window, cx))),
             ))
+            .children(self.history_dialog(cx))
             .children(self.palette_view(cx))
     }
 }

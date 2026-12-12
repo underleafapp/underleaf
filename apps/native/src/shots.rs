@@ -109,7 +109,7 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         save(&mut cx, window.into(), &out, "outline")?;
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::ToggleSidebar), cx))?;
         settle(&mut cx);
-        for tab in ["insert", "block", "document", "history"] {
+        for tab in ["insert", "block", "document", "info"] {
             cx.update_window(window.into(), |root, _, cx| {
                 let view = root.downcast::<Viewer>().expect("viewer");
                 view.update(cx, |viewer, cx| viewer.shots_tab(tab, cx));
@@ -149,6 +149,18 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
             settle(&mut cx);
             save(&mut cx, window.into(), &out, &format!("block-{kind}"))?;
         }
+        cx.update_window(window.into(), |root, window, cx| {
+            let view = root.downcast::<Viewer>().expect("viewer");
+            view.update(cx, |viewer, _| viewer.flush());
+            window.dispatch_action(Box::new(crate::viewer::VersionHistory), cx)
+        })?;
+        for _ in 0..40 {
+            settle(&mut cx);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        save(&mut cx, window.into(), &out, "history")?;
+        cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::Escape), cx))?;
+        settle(&mut cx);
         cx.update_window(window.into(), |_, window, cx| window.dispatch_action(Box::new(crate::viewer::CommandPalette), cx))?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "palette")?;

@@ -16,12 +16,14 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "arrow-square-out" => include_bytes!("../assets/icons/arrow-square-out.svg"),
         "arrow-up" => include_bytes!("../assets/icons/arrow-up.svg"),
         "book-open" => include_bytes!("../assets/icons/book-open.svg"),
+        "bookmark" => include_bytes!("../assets/icons/bookmark.svg"),
         "brackets-curly" => include_bytes!("../assets/icons/brackets-curly.svg"),
         "caret-down" => include_bytes!("../assets/icons/caret-down.svg"),
         "caret-left" => include_bytes!("../assets/icons/caret-left.svg"),
         "caret-up" => include_bytes!("../assets/icons/caret-up.svg"),
         "chart-bar" => include_bytes!("../assets/icons/chart-bar.svg"),
         "check" => include_bytes!("../assets/icons/check.svg"),
+        "check-circle" => include_bytes!("../assets/icons/check-circle.svg"),
         "check-square" => include_bytes!("../assets/icons/check-square.svg"),
         "clock" => include_bytes!("../assets/icons/clock.svg"),
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
@@ -144,7 +146,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "arrow-counter-clockwise", "arrow-right", "arrow-square-out", "arrow-up", "book-open", "bookmark", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check", "check-circle", "check-square", "clock", "clock-counter-clockwise", "columns", "copy", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "file-text", "folder-open", "function", "gear-six", "git-fork", "house", "image", "info", "lifebuoy", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "pencil-simple", "plus", "quotes", "radical", "read-cv-logo", "receipt", "robot", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "squares-four", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trash", "tray-arrow-down", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }
