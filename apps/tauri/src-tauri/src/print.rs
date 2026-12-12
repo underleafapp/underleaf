@@ -3,33 +3,19 @@
 //! writes the file. No webview printing is involved, on any platform.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use serde::Deserialize;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use rayon::prelude::*;
-use underleaf_render::{
-    figures::{self, FigureCache},
-    media::{self, MediaCache},
-};
+use underleaf_render::figures;
+use underleaf_render::live::{figure_cache, media_cache};
+use underleaf_render::media;
 use underleaf_typst::{Fonts, Resources};
-
-static FONTS: OnceLock<Fonts> = OnceLock::new();
-static MEDIA_CACHE: OnceLock<MediaCache> = OnceLock::new();
-static FIGURE_CACHE: OnceLock<FigureCache> = OnceLock::new();
 
 /// The bundled fonts, parsed once (start warming them early).
 pub fn fonts() -> &'static Fonts {
-    FONTS.get_or_init(Fonts::embedded)
-}
-
-pub fn media_cache() -> &'static MediaCache {
-    MEDIA_CACHE.get_or_init(MediaCache::default)
-}
-
-pub fn figure_cache() -> &'static FigureCache {
-    FIGURE_CACHE.get_or_init(FigureCache::default)
+    underleaf_render::fonts()
 }
 
 #[derive(Deserialize)]

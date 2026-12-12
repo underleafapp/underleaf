@@ -11,6 +11,7 @@ pub mod plot;
 pub mod terminal;
 pub mod jsnum;
 pub mod media;
+pub mod live;
 
 use std::path::Path;
 use std::sync::OnceLock;

@@ -1,0 +1,18 @@
+[package]
+name = "underleaf-e2e-bridge"
+version = "0.0.0"
+description = "Serves the built pages with the app's engine behind them, for the end-to-end editor tests (e2e/)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+tiny_http = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+parking_lot = "0.12"
+underleaf-document = { path = "../underleaf-document" }
+underleaf-editor = { path = "../underleaf-editor" }
+underleaf-markdown = { path = "../underleaf-markdown" }
+underleaf-render = { path = "../underleaf-render" }
+underleaf-service = { path = "../underleaf-service" }
