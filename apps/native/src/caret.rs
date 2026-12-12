@@ -23,6 +23,14 @@ pub struct Caret {
     pub marked: Option<Range<usize>>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TableEdit {
+    RowBelow,
+    ColumnRight,
+    RemoveRow,
+    RemoveColumn,
+}
+
 /// A place in the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pos {
@@ -193,6 +201,71 @@ impl Editor {
         let top = editing::top_level(&document.value, &caret.block).unwrap_or(caret.block);
         relayout(document, Some(FxHashSet::from_iter([top])));
         true
+    }
+
+    /// Tab and Shift+Tab in a table: to the next or previous cell; Tab in the last cell adds a row.
+    /// False when the caret isn't in a table.
+    pub fn tab(&mut self, document: &mut Document, back: bool) -> bool {
+        let Some(caret) = self.caret.clone() else { return false };
+        let Some((table, row, column)) = crate::tables::cell_of(&document.value, &caret.block) else { return false };
+        let (rows, columns) = crate::tables::size(&document.value, &table);
+        let next = if back {
+            if column > 0 { Some((row, column - 1)) } else if row > 0 { Some((row - 1, columns - 1)) } else { None }
+        } else if column + 1 < columns {
+            Some((row, column + 1))
+        } else if row + 1 < rows {
+            Some((row + 1, 0))
+        } else {
+            None
+        };
+        let target = match next {
+            Some((r, c)) => crate::tables::cell_paragraph(&document.value, &table, r, c),
+            None if back => return true,
+            None => {
+                self.begin(document, true, false);
+                let first = crate::tables::add_row(&mut document.value, &table, row);
+                relayout(document, Some(FxHashSet::from_iter([table.clone()])));
+                first
+            }
+        };
+        if let Some(block) = target {
+            let end = editing::utf16_len(&editing::block_text(&document.value, &block).unwrap_or_default());
+            self.anchor = None;
+            self.set_caret(Pos { block, offset: end }, false);
+        }
+        true
+    }
+
+    /// Adds or removes a row or column of the table the caret is in, as one undo step.
+    pub fn table_edit(&mut self, document: &mut Document, change: TableEdit) {
+        let Some(caret) = self.caret.clone() else { return };
+        let Some((table, row, column)) = crate::tables::cell_of(&document.value, &caret.block) else { return };
+        self.begin(document, true, false);
+        let v = &mut document.value;
+        let (changed, target) = match change {
+            TableEdit::RowBelow => {
+                let first = crate::tables::add_row(v, &table, row);
+                (first.is_some(), first.map(|b| (b, 0)))
+            }
+            TableEdit::ColumnRight => (crate::tables::add_column(v, &table, column), None),
+            TableEdit::RemoveRow => (crate::tables::remove_row(v, &table, row), None),
+            TableEdit::RemoveColumn => (crate::tables::remove_column(v, &table, column), None),
+        };
+        if !changed {
+            self.undo.pop();
+            return;
+        }
+        if editing::block(&document.value, &caret.block).is_none() {
+            // Its cell went: the caret goes to the nearest cell left.
+            let (rows, columns) = crate::tables::size(&document.value, &table);
+            let fallback = crate::tables::cell_paragraph(&document.value, &table, row.min(rows.saturating_sub(1)), column.min(columns.saturating_sub(1)));
+            self.caret = fallback.map(|block| Caret { block, offset: 0, marked: None });
+            self.anchor = None;
+        }
+        if let Some((block, offset)) = target {
+            self.caret = Some(Caret { block, offset, marked: None });
+        }
+        relayout(document, Some(FxHashSet::from_iter([table])));
     }
 
     /// Cmd/Ctrl+Enter: starts a new page at the caret (the block splits there, with a page break between).
@@ -1198,6 +1271,36 @@ mod tests {
             editor.undo(&mut document);
         }
         assert_eq!(document.value, original);
+    }
+
+    #[test]
+    fn tabs_through_table_cells_and_adds_rows() {
+        let (mut document, _) = paper();
+        let table = document.value["content"].as_array().unwrap().iter().find(|b| b["type"] == "table").unwrap()["id"].as_str().unwrap().to_string();
+        let (rows, columns) = crate::tables::size(&document.value, &table);
+        let first = crate::tables::cell_paragraph(&document.value, &table, 0, 0).unwrap();
+        let mut editor = Editor::default();
+        editor.caret = Some(Caret { block: first.clone(), offset: 0, marked: None });
+        assert!(editor.tab(&mut document, false));
+        assert_eq!(editor.caret.as_ref().unwrap().block, crate::tables::cell_paragraph(&document.value, &table, 0, 1).unwrap());
+        assert!(editor.tab(&mut document, true));
+        assert_eq!(editor.caret.as_ref().unwrap().block, first);
+        // Tab in the last cell adds a row.
+        editor.caret = Some(Caret { block: crate::tables::cell_paragraph(&document.value, &table, rows - 1, columns - 1).unwrap(), offset: 0, marked: None });
+        assert!(editor.tab(&mut document, false));
+        assert_eq!(crate::tables::size(&document.value, &table), (rows + 1, columns));
+        editor.replace(&mut document, 0..0, "new", false);
+        editor.table_edit(&mut document, TableEdit::ColumnRight);
+        assert_eq!(crate::tables::size(&document.value, &table), (rows + 1, columns + 1));
+        editor.table_edit(&mut document, TableEdit::RemoveRow);
+        assert_eq!(crate::tables::size(&document.value, &table).0, rows);
+        assert!(editor.caret.is_some());
+        editor.undo(&mut document);
+        assert_eq!(crate::tables::size(&document.value, &table).0, rows + 1);
+        // Outside a table, Tab is not taken.
+        let paragraph = document.value["content"].as_array().unwrap().iter().find(|b| b["type"] == "p").unwrap()["id"].as_str().unwrap().to_string();
+        editor.caret = Some(Caret { block: paragraph, offset: 0, marked: None });
+        assert!(!editor.tab(&mut document, false));
     }
 
     #[test]

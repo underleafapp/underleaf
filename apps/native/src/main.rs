@@ -17,6 +17,7 @@ mod layout;
 mod menus;
 mod pages;
 mod settings;
+mod tables;
 mod turn;
 mod viewer;
 

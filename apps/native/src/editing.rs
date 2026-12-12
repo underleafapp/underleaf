@@ -29,7 +29,7 @@ pub fn block_mut<'a>(document: &'a mut Value, id: &str) -> Option<&'a mut Value>
 }
 
 /// Indices from `content` down to the element with this id.
-fn path_of(document: &Value, id: &str) -> Option<Vec<usize>> {
+pub fn path_of(document: &Value, id: &str) -> Option<Vec<usize>> {
     fn search(nodes: &[Value], id: &str, path: &mut Vec<usize>) -> bool {
         for (index, node) in nodes.iter().enumerate() {
             path.push(index);

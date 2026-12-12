@@ -982,8 +982,16 @@ impl Render for Viewer {
                 this.outline = !this.outline;
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, d| e.indent(d, 1))))
-            .on_action(cx.listener(|this, _: &Outdent, _, cx| this.edit(cx, |e, d| e.indent(d, -1))))
+            .on_action(cx.listener(|this, _: &Indent, _, cx| this.edit(cx, |e, d| {
+                if !e.tab(d, false) {
+                    e.indent(d, 1);
+                }
+            })))
+            .on_action(cx.listener(|this, _: &Outdent, _, cx| this.edit(cx, |e, d| {
+                if !e.tab(d, true) {
+                    e.indent(d, -1);
+                }
+            })))
             .on_action(cx.listener(|this, _: &WordLeft, _, cx| this.edit(cx, |e, d| e.word(d, false, false))))
             .on_action(cx.listener(|this, _: &WordRight, _, cx| this.edit(cx, |e, d| e.word(d, true, false))))
             .on_action(cx.listener(|this, _: &SelectWordLeft, _, cx| this.edit(cx, |e, d| e.word(d, false, true))))

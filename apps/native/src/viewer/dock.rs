@@ -62,6 +62,7 @@ impl Viewer {
         let list = self.editor.list(document);
         let mark = |m: &str| self.editor.mark_active(document, m);
         let linked = self.editor.link(document).is_some();
+        let in_table = self.editor.caret.as_ref().is_some_and(|c| crate::tables::cell_of(&document.value, &c.block).is_some());
 
         let mut pill = div()
             .flex()
@@ -129,6 +130,17 @@ impl Viewer {
                         this.edit(cx, |e, d| e.page_break(d));
                     }))),
                 DockMenu::More => panel
+                    .when(in_table, |panel| {
+                        use crate::caret::TableEdit as T;
+                        panel
+                            .children([(T::RowBelow, "Add row below"), (T::ColumnRight, "Add column right"), (T::RemoveRow, "Delete row"), (T::RemoveColumn, "Delete column")].map(|(edit, label)| {
+                                menu_row(SharedString::from(format!("table-{label}")), label, false).on_click(cx.listener(move |this, _, _, cx| {
+                                    this.dock_menu = None;
+                                    this.edit(cx, |e, d| e.table_edit(d, edit));
+                                }))
+                            }))
+                            .child(div().h(px(1.0)).my_1().bg(rgba(0x0000_0014)))
+                    })
                     .child(menu_row("more-indent", "Indent", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.indent(d, 1)))))
                     .child(menu_row("more-outdent", "Outdent", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.indent(d, -1)))))
                     .child(menu_row("more-undo", "Undo", false).on_click(cx.listener(|this, _, _, cx| this.edit(cx, |e, d| e.undo(d)))))
