@@ -32,6 +32,7 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
     let mut cx = HeadlessAppContext::with_platform(gpui_platform::bench_text_system(), Arc::new(crate::icons::Assets), gpui_platform::current_headless_renderer);
     cx.update(|cx| {
         gpui_component::init(cx);
+        crate::theme::load_fonts(cx);
         crate::bind_keys(cx);
         crate::menus::install(cx);
     });
@@ -62,6 +63,14 @@ pub fn run(out: PathBuf, document: Option<PathBuf>, size_px: (f32, f32)) -> anyh
         })?;
         settle(&mut cx);
         save(&mut cx, window.into(), &out, "editor-caret")?;
+        for (talk, name) in [(false, "agent-welcome"), (true, "agent-turn")] {
+            cx.update_window(window.into(), |root, _, cx| {
+                let view = root.downcast::<Viewer>().expect("viewer");
+                view.update(cx, |viewer, cx| viewer.shots_agent(talk, cx));
+            })?;
+            settle(&mut cx);
+            save(&mut cx, window.into(), &out, name)?;
+        }
         // Real keystrokes through the keymap and the text input path, as a person types.
         for key in ["enter", "h", "i", "space", "t", "h", "e", "r", "e", "enter", "o", "k"] {
             cx.update_window(window.into(), |_, window, cx| {

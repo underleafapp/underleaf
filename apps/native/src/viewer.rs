@@ -275,6 +275,13 @@ impl Viewer {
     }
 
     #[cfg(feature = "shots")]
+    pub(crate) fn shots_agent(&mut self, talk: bool, cx: &mut Context<Self>) {
+        self.tab = Tab::Agent;
+        self.agent.update(cx, |agent, cx| agent.shots_fake(talk, cx));
+        cx.notify();
+    }
+
+    #[cfg(feature = "shots")]
     pub(crate) fn shots_tab(&mut self, name: &str, cx: &mut Context<Self>) {
         self.tab = match name {
             "insert" => Tab::Insert,
@@ -818,6 +825,8 @@ impl Viewer {
             // Room for the macOS window buttons.
             .pl(px(if cfg!(target_os = "macos") { 92.0 } else { 16.0 }))
             .pr_3()
+            // Over a document the bar takes the desk's color, so bar and desk read as one surface.
+            .when(self.document.is_some() || self.error.is_some(), |bar| bar.bg(crate::theme::desk()))
             .when(self.document.is_some() || self.error.is_some(), |bar| {
                 bar.child(icon_button("home", "caret-left", "Home", cx.listener(|this, _, window, cx| this.go_home(window, cx))))
             })
@@ -926,7 +935,7 @@ impl Viewer {
             }
             lines
         });
-        // Clear on purpose: the system material (glass, blur or Mica) is the sidebar's background.
+        let agent_tab = self.tab == Tab::Agent;
         div()
             .relative()
             .w(px(SIDEBAR_WIDTH))
@@ -939,15 +948,16 @@ impl Viewer {
                 div()
                     .id("sidebar")
                     .size_full()
-                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .p_4()
+                    // The Agent tab scrolls its conversation and keeps the composer at the bottom.
+                    .when(!agent_tab, |s| s.overflow_y_scroll().gap_2().p_4())
                     .child(
                         div()
                             .flex()
+                            .flex_shrink_0()
                             .p(px(2.0))
+                            .when(agent_tab, |row| row.mx_4().mt_4())
                             .mb_2()
                             .rounded_full()
                             .bg(crate::theme::hover())
@@ -964,7 +974,7 @@ impl Viewer {
                                 .when(self.tab == tab, |t| t.bg(crate::theme::segment()).text_color(crate::theme::ink()).shadow_sm())
                             })),
                     )
-                    .when(self.tab == Tab::Agent, |column| column.child(self.agent.clone()))
+                    .when(agent_tab, |column| column.child(div().flex_1().min_h_0().child(self.agent.clone())))
                     .children(insert_tab)
                     .children(block_tab)
                     .children(history_tab)
@@ -1231,7 +1241,7 @@ impl Render for Viewer {
             .relative()
             .flex_1()
             .h_full()
-            .bg(rgba(0x8080_8026))
+            .bg(crate::theme::desk())
             .on_scroll(cx.listener(Self::on_scroll))
             .child(match &self.error {
                 Some(error) => div().p_6().text_sm().child(error.clone()).into_any_element(),

@@ -177,8 +177,7 @@ impl Viewer {
                 .gap_2()
                 .px_3()
                 .py_2()
-                .border_b_1()
-                .border_color(crate::theme::line())
+                .bg(crate::theme::desk())
                 .child(div().w(px(280.0)).child(Input::new(&self.find.input)))
                 .child(super::icon_button("find-previous", "caret-up", "Previous", cx.listener(|this, _, _, cx| this.find_step(false, cx))))
                 .child(super::icon_button("find-next", "caret-down", "Next", cx.listener(|this, _, _, cx| this.find_step(true, cx))))
@@ -247,7 +246,7 @@ impl Viewer {
             .h_full()
             .flex_shrink_0()
             .overflow_y_scroll()
-            .when(!floating, |rail| rail.bg(gpui::rgba(0x8080_8026)).pl(px(20.0)).pr(px(20.0)).pt(px(64.0)))
+            .when(!floating, |rail| rail.bg(crate::theme::desk()).pl(px(20.0)).pr(px(20.0)).pt(px(64.0)))
             .when(floating, |rail| rail.p_4())
             .child(list)
     }

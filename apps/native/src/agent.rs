@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
-use gpui::{Context, Entity, EventEmitter, SharedString, Window, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, Entity, EventEmitter, SharedString, Window, div, prelude::*, px, rgb};
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use gpui_component::text::TextView;
 use serde_json::Value;
@@ -81,6 +81,10 @@ pub struct AgentPanel {
     approvals: crate::approvals::Approvals,
     requests: mpsc::UnboundedSender<crate::approvals::Request>,
     input: Entity<TextareaState>,
+    picker_open: bool,
+    scroll: gpui::ScrollHandle,
+    /// Entries and last reply length at the last render, to follow new text down.
+    seen: (usize, usize),
     /// The login shell's PATH, found once: apps opened from Finder get a bare one.
     env: Option<underleaf_agents::process::Environment>,
 }
@@ -125,6 +129,9 @@ impl AgentPanel {
             approvals: Default::default(),
             requests,
             input,
+            picker_open: false,
+            scroll: Default::default(),
+            seen: (0, 0),
             env: None,
         };
         panel.look_for_agents(cx);
@@ -182,6 +189,7 @@ impl AgentPanel {
             return;
         }
         self.input.update(cx, |input, cx| input.set_value("", window, cx));
+        let _ = std::fs::write(intro_path(), "1");
         self.entries.push(Entry::You(prompt.clone()));
         self.working.set_mood(crate::chipi::Mood::Thinking);
         self.turns.push(Turn { before: None, changes: Vec::new(), review: Review::Pending, kept: 0 });
@@ -337,7 +345,7 @@ fn tool_label(name: &str, action: Option<&str>) -> String {
 impl AgentPanel {
     fn entry(&self, index: usize, entry: &Entry, cx: &mut Context<Self>) -> gpui::AnyElement {
         match entry {
-            Entry::You(text) => div().self_end().max_w(px(240.0)).px_3().py_2().rounded_lg().bg(crate::theme::hover()).text_sm().child(text.clone()).into_any_element(),
+            Entry::You(text) => div().flex().justify_end().child(div().max_w(px(260.0)).px_3().py_2().rounded(px(14.0)).bg(crate::theme::hover()).text_size(px(13.0)).line_height(px(20.0)).child(text.clone())).into_any_element(),
             Entry::Text(text) => {
                 let panel = cx.entity().downgrade();
                 TextView::markdown(("reply", index), text.clone())
@@ -410,31 +418,6 @@ impl AgentPanel {
     }
 }
 
-impl AgentPanel {
-    /// Ask first, or Turbo: how commands the agent wants to run are handled.
-    fn command_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let option = |mode: Commands, label: &'static str, cx: &mut Context<Self>| {
-            let active = self.commands == mode;
-            div()
-                .id(label)
-                .h(px(24.0))
-                .px_2()
-                .flex()
-                .items_center()
-                .rounded_full()
-                .text_xs()
-                .when(active, |p| p.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
-                .when(!active, |p| p.text_color(crate::theme::ink_soft()).hover(|s| s.bg(crate::theme::hover())))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.commands = mode;
-                    cx.notify();
-                }))
-                .child(label)
-        };
-        div().flex().gap_1().child(option(Commands::Ask, "Ask first", cx)).child(option(Commands::Turbo, "Turbo", cx))
-    }
-}
-
 const MONO: &str = if cfg!(target_os = "macos") { "Menlo" } else if cfg!(windows) { "Consolas" } else { "DejaVu Sans Mono" };
 
 fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
@@ -450,88 +433,357 @@ fn pill(id: impl Into<gpui::ElementId>, label: &'static str, primary: bool) -> g
         .child(label)
 }
 
-impl Render for AgentPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let available: Vec<(Agent, &'static str)> = self.agents.iter().flatten().filter(|a| a.available).filter_map(|a| Some((Agent::parse(a.id)?, a.name))).collect();
-        let pickers = available.iter().map(|&(agent, name)| {
-            let active = self.chosen == Some(agent);
-            div()
-                .id(name)
-                .h(px(26.0))
-                .px_3()
-                .flex()
-                .items_center()
-                .rounded_full()
-                .text_xs()
-                .when(active, |pill| pill.bg(rgba(0x2f6f_ec29)).text_color(crate::theme::brand_ink()))
-                .when(!active, |pill| pill.hover(|s| s.bg(crate::theme::hover())))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.chosen != Some(agent) {
-                        this.chosen = Some(agent);
-                        this.resume = None;
-                        cx.notify();
-                    }
-                }))
-                .child(name)
-        }).collect::<Vec<_>>();
-        let status: Option<SharedString> = match &self.agents {
-            None => Some("Looking for Claude, Codex and other agents on this computer…".into()),
-            Some(_) if available.is_empty() => Some("No agent found. Install Claude Code or Codex, then open Underleaf again.".into()),
-            _ => None,
-        };
-        let empty = self.entries.is_empty();
-        let running = self.running.is_some();
+/// Starters that fill the composer, as the web Agent tab offers them.
+const IDEAS: [(&str, &str); 4] = [
+    ("scissors", "Tighten the introduction"),
+    ("list-checks", "Check references and citations"),
+    ("text-aa", "Suggest a clearer title"),
+    ("list-bullets", "Outline the next section"),
+];
+
+fn intro_path() -> PathBuf {
+    crate::home::user_data_dir().join("agent-intro-seen")
+}
+
+impl AgentPanel {
+    /// Puts a starter in the composer, ready to send or change.
+    fn pick_idea(&mut self, idea: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            input.set_value(idea, window, cx);
+            input.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    /// The empty conversation: Chipi, a question, and numbered starters.
+    fn welcome(&mut self, no_agent: bool, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         use crate::chipi::{Look, Mood};
-        let no_agent = self.agents.as_ref().is_some_and(|_| available.is_empty());
-        let welcome = (empty && self.agents.is_some()).then(|| {
-            if no_agent {
-                self.chipi.set_mood(Mood::Sleepy);
-            } else if self.chipi.mood() == Mood::Sleepy {
-                self.chipi.set_mood(Mood::Idle);
-            }
-            let chipi = self.chipi.render(if no_agent { Look::stage(48.0) } else { Look::stage(52.0) }, window, cx);
-            let question: SharedString = match self.profile.first_name() {
-                Some(name) => format!("What should we work on, {name}?").into(),
-                None => "What should we work on?".into(),
-            };
+        if no_agent {
+            self.chipi.set_mood(Mood::Sleepy);
+        } else if self.chipi.mood() == Mood::Sleepy {
+            self.chipi.set_mood(Mood::Idle);
+        }
+        let chipi = self.chipi.render(Look::new(50.0), window, cx);
+        let column = div().min_h_full().flex().flex_col().justify_center().gap_5().px_4().py_6();
+        let head = |title: SharedString, note: &'static str| {
             div()
-                .pt_6()
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap_2()
+                .gap_3()
+                .text_center()
                 .child(chipi)
-                .when(!no_agent, |column| column.child(div().text_base().font_weight(gpui::FontWeight::SEMIBOLD).text_center().child(question)))
-        });
-        let working = running.then(|| self.working.render(Look::new(20.0), window, cx));
-        let done = (!running && !empty && matches!(self.entries.last(), Some(Entry::Text(_) | Entry::Changes(_)))).then(|| self.done.render(Look::new(16.0), window, cx));
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(div().flex().flex_wrap().gap_1().children(pickers))
-            .children(status.map(|s| div().text_xs().text_color(crate::theme::ink_soft()).child(s)))
-            .children(welcome)
-            .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)).collect::<Vec<_>>())
-            .children(working.map(|chipi| div().flex().items_center().gap_2().text_xs().text_color(crate::theme::ink_soft()).child(chipi).child("Working…")))
-            .children(done)
-            .child(Textarea::new(&self.input).h(px(84.0)))
-            .child(
-                div().flex().items_center().gap_1().child(self.command_toggle(cx)).child(div().flex_1()).child(
+                .child(
                     div()
-                        .id("send")
-                        .h(px(28.0))
-                        .px_3()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_1()
+                        .child(div().font_family(crate::theme::TITLE_FONT).text_lg().line_height(px(24.0)).text_color(crate::theme::ink()).child(title))
+                        .child(div().max_w(px(256.0)).text_size(px(13.0)).line_height(px(20.0)).text_color(crate::theme::ink_muted()).child(note)),
+                )
+        };
+        if no_agent {
+            return column
+                .child(head("No agent found".into(), "Install Claude Code or Codex, then open Underleaf again."))
+                .into_any_element();
+        }
+        let title: SharedString = match self.profile.first_name() {
+            Some(name) => format!("What should we work on, {name}?").into(),
+            None => "What should we work on?".into(),
+        };
+        let note = if intro_path().exists() {
+            "Ask about the whole document, or a part of it."
+        } else {
+            "Ask for a draft, a rewrite or a check. Edits show up on the page as they happen, and every one is kept in History."
+        };
+        let ideas = IDEAS.iter().enumerate().map(|(index, &(icon, text))| {
+            div()
+                .id(("idea", index))
+                .group("idea")
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .px_3()
+                .py_2()
+                .text_size(px(13.0))
+                .text_color(crate::theme::ink_soft())
+                .when(index > 0, |row| row.border_t_1().border_color(crate::theme::line()))
+                .hover(|row| row.bg(crate::theme::hover()).text_color(crate::theme::ink()))
+                .active(|row| row.bg(crate::theme::pressed()))
+                .on_click(cx.listener(move |this, _, window, cx| this.pick_idea(text, window, cx)))
+                .child(div().w_3().flex_shrink_0().text_center().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child((index + 1).to_string()))
+                .child(crate::icons::icon(icon, crate::theme::ink_muted()).size(px(14.0)).flex_shrink_0())
+                .child(div().flex_1().min_w_0().truncate().child(text))
+                .child(
+                    div()
+                        .invisible()
+                        .group_hover("idea", |s| s.visible())
+                        .child(crate::icons::icon("arrow-right", crate::theme::ink_muted()).size(px(14.0))),
+                )
+        });
+        column
+            .child(head(title, note))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .rounded(px(12.0))
+                    .bg(crate::theme::surface_raised())
+                    .border_1()
+                    .border_color(crate::theme::line())
+                    .shadow_xs()
+                    .children(ideas.collect::<Vec<_>>()),
+            )
+            .child(div().text_center().text_size(px(11.0)).text_color(crate::theme::ink_muted()).child("Enter to send"))
+            .into_any_element()
+    }
+
+    /// The agent picker in the composer: the name, and a menu of the installed agents above it.
+    fn picker(&self, available: &[(Agent, &'static str)], cx: &mut Context<Self>) -> gpui::AnyElement {
+        let name = available.iter().find(|(agent, _)| Some(*agent) == self.chosen).or(available.first()).map(|&(_, name)| name).unwrap_or("Agent");
+        let open = self.picker_open;
+        let running = self.running.is_some();
+        let trigger = div()
+            .id("agent-picker")
+            .h(px(28.0))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .rounded_full()
+            .text_xs()
+            .text_color(if open { crate::theme::ink() } else { crate::theme::ink_soft() })
+            .when(open, |t| t.bg(crate::theme::hover()))
+            .hover(|t| t.bg(crate::theme::hover()).text_color(crate::theme::ink()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.picker_open = !this.picker_open;
+                cx.notify();
+            }))
+            .child(name)
+            .child(crate::icons::icon("caret-down", crate::theme::ink_muted()).size(px(12.0)));
+        let menu = open.then(|| {
+            let rows = available.iter().map(|&(agent, name)| {
+                let current = self.chosen == Some(agent);
+                let blocked = running && !current;
+                div()
+                    .id(name)
+                    .h(px(30.0))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded(px(6.0))
+                    .text_size(px(13.0))
+                    .when(current, |row| row.bg(crate::theme::hover()))
+                    .when(!blocked, |row| row.hover(|s| s.bg(crate::theme::hover())))
+                    .when(blocked, |row| row.text_color(crate::theme::ink_muted()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.picker_open = false;
+                        if !blocked && this.chosen != Some(agent) {
+                            this.chosen = Some(agent);
+                            this.resume = None;
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().flex_1().child(name))
+                    .when(blocked, |row| row.child(div().text_size(px(11.0)).child("Busy")))
+                    .when(current, |row| row.child(crate::icons::icon("check", crate::theme::ink_soft()).size(px(14.0))))
+            });
+            gpui::deferred(
+                div()
+                    .id("agent-menu")
+                    .absolute()
+                    .bottom(px(34.0))
+                    .left_0()
+                    .w(px(220.0))
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .rounded(px(10.0))
+                    .bg(crate::theme::surface_raised())
+                    .border_1()
+                    .border_color(crate::theme::line())
+                    .shadow_lg()
+                    .occlude()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.picker_open = false;
+                        cx.notify();
+                    }))
+                    .children(rows.collect::<Vec<_>>()),
+            )
+            .with_priority(1)
+        });
+        div().relative().child(trigger).children(menu).into_any_element()
+    }
+
+    /// Ask first or Turbo, one button that switches between them, as in the web composer.
+    fn command_mode(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let turbo = self.commands == Commands::Turbo;
+        let color = if turbo { crate::theme::brand_ink() } else { crate::theme::ink_soft() };
+        div()
+            .id("command-mode")
+            .h(px(28.0))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_1()
+            .rounded_full()
+            .text_size(px(11.0))
+            .text_color(color)
+            .hover(|s| s.bg(crate::theme::hover()))
+            .tooltip(crate::icons::tip(if turbo { "The agent runs commands without asking. Click to ask first." } else { "The agent asks before it runs a command. Click for Turbo." }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.commands = if this.commands == Commands::Turbo { Commands::Ask } else { Commands::Turbo };
+                cx.notify();
+            }))
+            .child(crate::icons::icon(if turbo { "lightning-fill" } else { "shield-check" }, color).size(px(14.0)))
+            .child(if turbo { "Turbo" } else { "Ask first" })
+    }
+
+    /// The composer card at the bottom of the tab: the message, then the picker, command mode, new chat and send.
+    fn composer(&mut self, available: &[(Agent, &'static str)], no_agent: bool, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let running = self.running.is_some();
+        let draft = !self.input.read(cx).value().trim().is_empty();
+        let can_send = draft && !no_agent;
+        let focused = gpui::Focusable::focus_handle(self.input.read(cx), cx).contains_focused(window, cx);
+        let new_chat = (!self.entries.is_empty() && !running).then(|| {
+            div()
+                .id("new-chat")
+                .size(px(28.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .hover(|s| s.bg(crate::theme::hover()))
+                .tooltip(crate::icons::tip("New chat"))
+                .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx)))
+                .child(crate::icons::icon("note-pencil", crate::theme::ink_soft()).size(px(14.0)))
+        });
+        let stop = running && !draft;
+        let send = div()
+            .id("send")
+            .ml(px(2.0))
+            .size(px(28.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .when(can_send || stop, |b| b.bg(crate::theme::ink()).shadow_xs().hover(|s| s.opacity(0.9)))
+            .when(!(can_send || stop), |b| b.bg(crate::theme::hover()))
+            .tooltip(crate::icons::tip(if stop { "Stop" } else { "Send (Enter)" }))
+            .on_click(cx.listener(move |this, _, window, cx| if stop { this.stop(cx) } else { this.send(window, cx) }))
+            .child(if stop {
+                crate::icons::icon("stop", crate::theme::surface_raised()).size(px(12.0))
+            } else {
+                crate::icons::icon("arrow-up", if can_send { crate::theme::surface_raised() } else { crate::theme::ink_muted() }).size(px(14.0))
+            });
+        div().flex_shrink_0().px(px(10.0)).pt_1().pb(px(10.0)).child(
+            div()
+                .flex()
+                .flex_col()
+                .rounded(px(12.0))
+                .bg(crate::theme::surface_raised())
+                .border_1()
+                .border_color(if focused { crate::theme::line_strong() } else { crate::theme::line() })
+                .shadow_xs()
+                .when(no_agent, |card| card.opacity(0.75))
+                .child(div().px(px(4.0)).pt_1().child(Textarea::new(&self.input).appearance(false).h(px(64.0)).text_size(px(13.0))))
+                .child(
+                    div()
+                        .h_9()
+                        .px(px(6.0))
+                        .pb_1()
                         .flex()
                         .items_center()
-                        .rounded_full()
-                        .text_xs()
-                        .bg(rgb(0x2f6fec))
-                        .text_color(rgb(0xffffff))
-                        .on_click(cx.listener(move |this, _, window, cx| if running { this.stop(cx) } else { this.send(window, cx) }))
-                        .child(if running { "Stop" } else { "Send" }),
+                        .gap_1()
+                        .when(!no_agent, |row| row.child(self.picker(available, cx)).child(self.command_mode(cx)))
+                        .child(div().flex_1())
+                        .children(new_chat)
+                        .child(send),
                 ),
-            )
+        )
+    }
+
+    fn new_chat(&mut self, cx: &mut Context<Self>) {
+        self.entries.clear();
+        self.turns.clear();
+        self.resume = None;
+        self.chipi.enter();
+        cx.notify();
+    }
+}
+
+#[cfg(feature = "shots")]
+impl AgentPanel {
+    /// Screenshots: two installed agents, then (with `talk`) a short finished turn.
+    pub(crate) fn shots_fake(&mut self, talk: bool, cx: &mut Context<Self>) {
+        let info = |id, name| AgentInfo { id, name, available: true, signed_in: Some(true), models: Vec::new() };
+        self.agents = Some(vec![info("claude", "Claude"), info("codex", "Codex")]);
+        self.chosen = Some(Agent::Claude);
+        if talk {
+            self.entries = vec![
+                Entry::You("Tighten the introduction".into()),
+                Entry::Tool { id: "t1".into(), label: "Read the document".into(), ok: Some(true) },
+                Entry::Text("I cut the opening paragraph from 120 to 70 words and moved the claim to the first sentence. See [Introduction](#block-intro).".into()),
+                Entry::Tool { id: "t2".into(), label: "Edited the document".into(), ok: Some(true) },
+            ];
+        }
+        cx.notify();
+    }
+}
+
+impl Render for AgentPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let available: Vec<(Agent, &'static str)> = self.agents.iter().flatten().filter(|a| a.available).filter_map(|a| Some((Agent::parse(a.id)?, a.name))).collect();
+        let empty = self.entries.is_empty();
+        let running = self.running.is_some();
+        use crate::chipi::Look;
+        let no_agent = self.agents.as_ref().is_some_and(|_| available.is_empty());
+        // Follow the conversation as it grows.
+        let seen = (self.entries.len(), match self.entries.last() { Some(Entry::Text(text)) => text.len(), _ => 0 });
+        if seen != self.seen {
+            self.seen = seen;
+            self.scroll.scroll_to_bottom();
+        }
+        let body = if empty {
+            match &self.agents {
+                None => div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .px_4()
+                    .text_size(px(13.0))
+                    .text_color(crate::theme::ink_muted())
+                    .child("Looking for Claude, Codex and other agents on this computer…")
+                    .into_any_element(),
+                Some(_) => self.welcome(no_agent, window, cx),
+            }
+        } else {
+            let working = running.then(|| self.working.render(Look::new(20.0), window, cx));
+            let done = (!running && matches!(self.entries.last(), Some(Entry::Text(_) | Entry::Changes(_)))).then(|| self.done.render(Look::new(16.0), window, cx));
+            div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .px_3()
+                .pt_1()
+                .pb_4()
+                .children(self.entries.iter().enumerate().map(|(i, e)| self.entry(i, e, cx)).collect::<Vec<_>>())
+                .children(working.map(|chipi| div().flex().items_center().gap_2().text_xs().text_color(crate::theme::ink_soft()).child(chipi).child("Working…")))
+                .children(done)
+                .into_any_element()
+        };
+        let composer = self.composer(&available, no_agent, window, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().id("agent-scroll").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll).child(body))
+            .child(composer)
     }
 }
 

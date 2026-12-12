@@ -73,3 +73,19 @@ pub fn brand() -> Rgba {
 pub fn segment() -> Rgba {
     pick(0xffffff, 0x45454a)
 }
+
+/// The title face, as the web app's `font-title`: names and headings in the app's own UI.
+pub const TITLE_FONT: &str = "Source Serif 4";
+
+/// Loads the fonts the app's UI draws with (the system fonts cover the rest).
+pub fn load_fonts(cx: &mut gpui::App) {
+    let fonts = vec![std::borrow::Cow::Borrowed(&include_bytes!("../../../public/fonts/catalog/source-serif-4/regular.ttf")[..])];
+    if let Err(error) = cx.text_system().add_fonts(fonts) {
+        eprintln!("underleaf: could not load the title font: {error}");
+    }
+}
+
+/// The desk the pages lie on, and the top bar above it (one color, so they read as one surface).
+pub fn desk() -> Rgba {
+    pick(0xdededc, 0x2b2b2a)
+}

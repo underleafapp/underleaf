@@ -11,12 +11,15 @@ pub struct Assets;
 fn bytes(name: &str) -> Option<&'static [u8]> {
     Some(match name {
         "arrow-clockwise" => include_bytes!("../assets/icons/arrow-clockwise.svg"),
+        "arrow-right" => include_bytes!("../assets/icons/arrow-right.svg"),
+        "arrow-up" => include_bytes!("../assets/icons/arrow-up.svg"),
         "book-open" => include_bytes!("../assets/icons/book-open.svg"),
         "brackets-curly" => include_bytes!("../assets/icons/brackets-curly.svg"),
         "caret-down" => include_bytes!("../assets/icons/caret-down.svg"),
         "caret-left" => include_bytes!("../assets/icons/caret-left.svg"),
         "caret-up" => include_bytes!("../assets/icons/caret-up.svg"),
         "chart-bar" => include_bytes!("../assets/icons/chart-bar.svg"),
+        "check" => include_bytes!("../assets/icons/check.svg"),
         "check-square" => include_bytes!("../assets/icons/check-square.svg"),
         "clock-counter-clockwise" => include_bytes!("../assets/icons/clock-counter-clockwise.svg"),
         "columns" => include_bytes!("../assets/icons/columns.svg"),
@@ -32,13 +35,18 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "house" => include_bytes!("../assets/icons/house.svg"),
         "image" => include_bytes!("../assets/icons/image.svg"),
         "lightbulb" => include_bytes!("../assets/icons/lightbulb.svg"),
+        "lightning" => include_bytes!("../assets/icons/lightning.svg"),
+        "lightning-fill" => include_bytes!("../assets/icons/lightning-fill.svg"),
         "link-simple" => include_bytes!("../assets/icons/link-simple.svg"),
         "list" => include_bytes!("../assets/icons/list.svg"),
+        "list-bullets" => include_bytes!("../assets/icons/list-bullets.svg"),
+        "list-checks" => include_bytes!("../assets/icons/list-checks.svg"),
         "list-dashes" => include_bytes!("../assets/icons/list-dashes.svg"),
         "list-magnifying-glass" => include_bytes!("../assets/icons/list-magnifying-glass.svg"),
         "list-numbers" => include_bytes!("../assets/icons/list-numbers.svg"),
         "magnifying-glass" => include_bytes!("../assets/icons/magnifying-glass.svg"),
         "minus" => include_bytes!("../assets/icons/minus.svg"),
+        "note-pencil" => include_bytes!("../assets/icons/note-pencil.svg"),
         "paragraph" => include_bytes!("../assets/icons/paragraph.svg"),
         "path" => include_bytes!("../assets/icons/path.svg"),
         "pen-nib" => include_bytes!("../assets/icons/pen-nib.svg"),
@@ -48,12 +56,15 @@ fn bytes(name: &str) -> Option<&'static [u8]> {
         "read-cv-logo" => include_bytes!("../assets/icons/read-cv-logo.svg"),
         "receipt" => include_bytes!("../assets/icons/receipt.svg"),
         "scissors" => include_bytes!("../assets/icons/scissors.svg"),
+        "shield-check" => include_bytes!("../assets/icons/shield-check.svg"),
         "sidebar-simple" => include_bytes!("../assets/icons/sidebar-simple.svg"),
         "sigma" => include_bytes!("../assets/icons/sigma.svg"),
         "signature" => include_bytes!("../assets/icons/signature.svg"),
         "sparkle" => include_bytes!("../assets/icons/sparkle.svg"),
+        "stop" => include_bytes!("../assets/icons/stop.svg"),
         "table" => include_bytes!("../assets/icons/table.svg"),
         "terminal-window" => include_bytes!("../assets/icons/terminal-window.svg"),
+        "text-aa" => include_bytes!("../assets/icons/text-aa.svg"),
         "text-b" => include_bytes!("../assets/icons/text-b.svg"),
         "text-h-one" => include_bytes!("../assets/icons/text-h-one.svg"),
         "text-h-three" => include_bytes!("../assets/icons/text-h-three.svg"),
@@ -120,7 +131,7 @@ pub fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 mod tests {
     #[test]
     fn every_icon_is_an_svg() {
-        for name in ["arrow-clockwise", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check-square", "clock-counter-clockwise", "columns", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "folder-open", "function", "git-fork", "house", "image", "lightbulb", "link-simple", "list", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "paragraph", "path", "pen-nib", "plus", "quotes", "radical", "read-cv-logo", "receipt", "scissors", "sidebar-simple", "sigma", "signature", "sparkle", "table", "terminal-window", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trend-up", "x"] {
+        for name in ["arrow-clockwise", "arrow-right", "arrow-up", "book-open", "brackets-curly", "caret-down", "caret-left", "caret-up", "chart-bar", "check", "check-square", "clock-counter-clockwise", "columns", "dots-three", "download-simple", "envelope-simple", "exam", "file-code", "file-plus", "folder-open", "function", "git-fork", "house", "image", "lightbulb", "lightning", "lightning-fill", "link-simple", "list", "list-bullets", "list-checks", "list-dashes", "list-magnifying-glass", "list-numbers", "magnifying-glass", "minus", "note-pencil", "paragraph", "path", "pen-nib", "plus", "quotes", "radical", "read-cv-logo", "receipt", "scissors", "shield-check", "sidebar-simple", "sigma", "signature", "sparkle", "stop", "table", "terminal-window", "text-aa", "text-b", "text-h-one", "text-h-three", "text-h-two", "text-italic", "text-underline", "trend-up", "x"] {
             let svg = std::str::from_utf8(super::bytes(name).unwrap()).unwrap();
             assert!(svg.starts_with("<svg") && svg.contains("currentColor"), "{name}");
         }

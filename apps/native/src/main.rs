@@ -80,6 +80,7 @@ fn main() {
     let path = args.first().map(PathBuf::from);
     gpui_platform::application().with_assets(icons::Assets).run(move |cx: &mut App| {
         gpui_component::init(cx);
+        theme::load_fonts(cx);
         bind_keys(cx);
         menus::install(cx);
         cx.on_action(|_: &viewer::Quit, cx| cx.quit());
