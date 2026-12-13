@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/plate/popover';
 import { ToolbarButton } from './toolbar';
 import { executeAiTransform, type AiAction } from '@/editor/ai/transforms';
+import { isAppRequiredError, requireApp } from '@/features/browser-editor/app-required';
+import { isBrowserEditor } from '@/lib/product-mode';
 
 export function AiToolbarButton() {
   const editor = useEditorRef();
@@ -27,6 +29,7 @@ export function AiToolbarButton() {
       setOpen(false);
       setCustomPrompt('');
     } catch (err: unknown) {
+      if (isAppRequiredError(err)) { setOpen(false); return; }
       toast.error('AI transform failed. Please try again.');
     } finally {
       setLoading(false);
@@ -34,7 +37,13 @@ export function AiToolbarButton() {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => {
+      // In the browser editor AI needs the app: say so instead of opening the menu.
+      if (next && isBrowserEditor()) {
+        try { requireApp('ai_toolbar'); } catch { return; }
+      }
+      setOpen(next);
+    }}>
       <PopoverTrigger asChild>
         <ToolbarButton pressed={open} tooltip="Ask AI" className="gap-1 text-primary hover:text-primary">
           <PenNibIcon className="size-3.5 text-primary" />

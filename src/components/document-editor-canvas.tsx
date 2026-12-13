@@ -20,7 +20,8 @@ import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
-import { PRINT_MODE, whenPrintReady } from '@/lib/print-mode';
+import { BROWSER_PRINT, PRINT_MODE, whenPrintReady } from '@/lib/print-mode';
+import { printWhenReady } from '@/features/browser-editor/browser-print';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -217,6 +218,7 @@ export function DocumentEditorCanvas({
     if (!PRINT_MODE) return;
     (window as unknown as { underleafPrintReady?: () => Promise<unknown> }).underleafPrintReady = () =>
       whenPrintReady(() => sheetRef.current, () => ({ pageCount: printState.current.pageCount, widthPx: printState.current.geometry.widthPx, heightPx: printState.current.geometry.heightPx }));
+    if (BROWSER_PRINT) printWhenReady((window as unknown as { underleafPrintReady: () => Promise<{ widthPx: number; heightPx: number }> }).underleafPrintReady);
   }, []);
 
   const sections = useRunningSections(editor, pageCount);
