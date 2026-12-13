@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, systemPreferences, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import { engine } from "./engine"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
@@ -45,13 +45,30 @@ const isDocumentFile = (file: string) => DOCUMENT_EXTENSIONS.includes(path.extna
 const material: "vibrancy" | "mica" | null =
   mac ? "vibrancy" : process.platform === "win32" && Number(os.release().split(".")[2] ?? 0) >= 22621 ? "mica" : null
 
+/** The person's accent color (macOS and Windows) as RRGGBBAA, for highlights drawn as the system draws them. */
+function accentColor(): string {
+  try {
+    return mac || process.platform === "win32" ? systemPreferences.getAccentColor() : ""
+  } catch {
+    return ""
+  }
+}
+
 function background(): string {
   if (material) return "#00000000"
   return nativeTheme.shouldUseDarkColors ? "#151515" : "#f6f6f6"
 }
 
+/*
+ * macOS: the under-window background material (NSVisualEffectMaterialUnderWindowBackground, blended
+ * behind the window). It is one of the window-background materials that macOS tints from the desktop
+ * picture around the window ("Allow wallpaper tinting in windows"), whatever other windows sit behind
+ * it, as Finder and Notes are. The sidebar material instead blurs whatever is directly behind
+ * the window, so over another window it turns flat gray. "followWindow" dims it in an inactive window,
+ * as AppKit does.
+ */
 const materialOptions: BrowserWindowConstructorOptions =
-  material === "vibrancy" ? { vibrancy: "sidebar", visualEffectState: "followWindow" }
+  material === "vibrancy" ? { vibrancy: "under-window", visualEffectState: "followWindow" }
   : material === "mica" ? { backgroundMaterial: "mica" }
   : {}
 
@@ -89,7 +106,7 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
       sandbox: true,
       spellcheck: true,
       backgroundThrottling: false,
-      additionalArguments: [`--underleaf-material=${material ?? "none"}`],
+      additionalArguments: [`--underleaf-material=${material ?? "none"}`, `--underleaf-accent=${accentColor()}`],
     },
     ...options,
   })
@@ -322,7 +339,10 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "agents_setup": {
       const id = args.__stream
       const { __stream: _, ...rest } = args
-      return engine.call(cmd, rest, (event) => { if (!sender.isDestroyed()) sender.send("underleaf:stream", id, event) })
+      const send = (channel: string, ...payload: unknown[]) => { if (!sender.isDestroyed()) sender.send(channel, id, ...payload) }
+      // The reply to `invoke` and these messages travel on different channels and may arrive in either order, so the
+      // stream ends with a message of its own, after its last event; the page waits for both (preload.ts).
+      return engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
     }
     case "pdf_render":
       return pdf.render(args.request as pdf.PrintRequest)

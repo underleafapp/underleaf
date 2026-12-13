@@ -354,10 +354,11 @@ const MENU_MAX_HEIGHT = 340;
 const InlineComboboxContent = ({
   align = 'center',
   className,
+  native = false,
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof Combobox.Popup> &
-  Pick<React.ComponentProps<typeof Combobox.Positioner>, 'align' | 'sideOffset'>) => {
+  Pick<React.ComponentProps<typeof Combobox.Positioner>, 'align' | 'sideOffset'> & { /** Drawn as the system's menu (`native-menu`). */ native?: boolean }) => {
   const { anchorRef } = React.useContext(InlineComboboxContext);
   // The side is chosen once, when the menu opens. Filtering changes the
   // menu's height, and re-deciding then would flip it across the line.
@@ -381,7 +382,8 @@ const InlineComboboxContent = ({
       >
         <Combobox.Popup
           className={cn(
-            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] scroll-py-1 overflow-y-auto overscroll-contain rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
+            'z-500 max-h-[min(340px,var(--available-height))] w-[300px] scroll-py-1 overflow-y-auto overscroll-contain',
+            native ? 'native-menu' : 'rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',
             // A short fade only: no scale or slide, so the menu does not jump while you type.
             'transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none',
             className
@@ -417,9 +419,10 @@ function InlineComboboxItem({
   group,
   keywords,
   label,
+  native = false,
   onClick,
   ...props
-}: InlineComboboxItemProps & Required<Pick<InlineComboboxItemProps, 'value'>>) {
+}: InlineComboboxItemProps & Required<Pick<InlineComboboxItemProps, 'value'>> & { native?: boolean }) {
   const { filter, removeInput, search } = React.useContext(InlineComboboxContext);
   const editor = useEditorRef();
   const value = props.value;
@@ -434,7 +437,7 @@ function InlineComboboxItem({
 
   return (
     <Combobox.Item
-      className={cn(comboboxItemVariants(), className)}
+      className={cn(native ? 'native-menu-row relative flex cursor-default select-none items-center outline-none [&_svg]:shrink-0' : comboboxItemVariants(), className)}
       onClick={(event) => {
         removeInput(focusEditor);
         onClick?.(event);

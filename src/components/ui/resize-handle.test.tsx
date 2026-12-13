@@ -6,6 +6,7 @@ vi.mock('@platejs/resizable', () => ({
   useResizableValue: () => 220,
   useResizeHandleState: (options: any) => ({ ...state, direction: options.direction, isHorizontal: true, isResizing: false }),
   useResizeHandle: () => ({ props: {} }),
+  useResizeHandleValue: () => state.onResize,
 }))
 import { ResizeHandle, Resizable } from './resize-handle'
 beforeEach(() => { state.onResize.mockReset(); state.readOnly = false })
@@ -14,7 +15,7 @@ it.each(['left', 'right'] as const)('B05: %s media handle is named, focusable an
   const handle = screen.getByRole('slider', { name: `Resize media ${direction}` })
   expect(handle).toHaveAttribute('tabindex', '0')
   expect(handle).toHaveAttribute('aria-valuenow', '220')
-  vi.spyOn(handle.parentElement!, 'getBoundingClientRect').mockReturnValue({ width: 220 } as DOMRect)
+  Object.defineProperty(handle.parentElement!, 'offsetWidth', { configurable: true, value: 220 })
   fireEvent.keyDown(handle, { key: 'ArrowRight' })
   expect(state.onResize).toHaveBeenCalledWith({ initialSize: 220, delta: direction === 'left' ? -5 : 5, direction, finished: true })
   fireEvent.keyDown(handle, { key: 'Home' })
@@ -29,7 +30,7 @@ it('B05: read-only media has no interactive resize handles', () => {
 it.each([[100, '100%', 1200], [300, 550, 550]] as const)('B67: keyboard bounds use the media minimum %s and its actual maximum', (minimum, maximum, expectedMaximum) => {
   render(<Resizable options={{ minWidth: minimum, maxWidth: maximum }}><ResizeHandle options={{ direction: 'right' }} /></Resizable>)
   const handle = screen.getByRole('slider')
-  vi.spyOn(handle.parentElement!, 'getBoundingClientRect').mockReturnValue({ width: 220 } as DOMRect)
+  Object.defineProperty(handle.parentElement!, 'offsetWidth', { configurable: true, value: 220 })
   expect(handle).toHaveAttribute('aria-valuemin', String(minimum))
   expect(handle).toHaveAttribute('aria-valuemax', String(expectedMaximum))
   fireEvent.keyDown(handle, { key: 'Home' })

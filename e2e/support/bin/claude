@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// A stand-in for the Claude command line, so the end-to-end tests run a whole agent turn through the app: the
+// engine starts it as it starts Claude (`claude -p --output-format stream-json …`, prompt on stdin), it writes the
+// document in three steps with the `underleaf` command line (as Claude does through the Underleaf MCP server) and
+// prints Claude's stream-json events. Its first write fails on a stale revision and is made again, as real agents do.
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+const args = process.argv.slice(2)
+if (args[0] === "auth" && args[1] === "status") {
+  process.stdout.write(JSON.stringify({ loggedIn: true }) + "\n")
+  process.exit(0)
+}
+if (args[0] === "--version") {
+  process.stdout.write("2.0.0 (Claude Code)\n")
+  process.exit(0)
+}
+
+const root = path.resolve(__dirname, "../../..")
+const cli = process.env.UNDERLEAF_E2E_CLI ?? path.join(root, "target/debug/underleaf")
+const say = (event) => process.stdout.write(JSON.stringify(event) + "\n")
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+function tool(name, input) {
+  let out
+  try {
+    out = execFileSync(cli, ["tool", name, "-"], { input: JSON.stringify(input), cwd: path.dirname(input.target.path) }).toString()
+  } catch (error) {
+    // The command line exits non-zero when the tool answers with an error; its answer is still on stdout.
+    out = error.stdout?.toString() ?? "{}"
+  }
+  return JSON.parse(out)
+}
+
+async function main() {
+  let prompt = ""
+  for await (const chunk of process.stdin) prompt += chunk
+  const file = (prompt.match(/(\/[^\s"'`]+\.underleaf)\b/) ?? [])[1]
+  say({ type: "system", subtype: "init", session_id: "e2e-session" })
+  if (!file) {
+    say({ type: "result", subtype: "error", is_error: true, result: "No document path in the prompt." })
+    return
+  }
+  const sections = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
+  const chunks = [sections.slice(0, 2).join("\n"), sections.slice(2, 4).join("\n"), sections.slice(4).join("\n")]
+  const target = { kind: "local", path: file }
+  let step = 0
+  const revision = () => JSON.stringify(tool("underleaf_read", { action: "document_read", target })).match(/"revision":"([^"]+)"/)[1]
+  const apply = async (markdown, expectedRevision) => {
+    const id = `tool-${++step}`
+    say({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "mcp__underleaf__underleaf_apply", input: { action: "operations" } }] } })
+    const result = tool("underleaf_apply", { action: "operations", apiVersion: 1, target, expectedRevision, operations: [{ name: "insertMarkdown", args: { markdown } }] })
+    await sleep(300)
+    say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: result.ok !== true, content: [{ type: "text", text: result.ok ? "ok" : result.error?.code ?? "failed" }] }] } })
+    return result.ok === true
+  }
+  say({ type: "assistant", message: { content: [{ type: "text", text: "I'll write the guide in three parts." }] } })
+  // The first write names a revision that is not the file's: it fails, and the agent reads again and retries.
+  await apply(chunks[0], "sha256:stale")
+  for (const chunk of chunks) {
+    if (!(await apply(chunk, revision()))) {
+      say({ type: "result", subtype: "error", is_error: true, result: "A write failed." })
+      return
+    }
+    await sleep(400)
+  }
+  say({ type: "assistant", message: { content: [{ type: "text", text: "I created a visual guide to the heart in five sections." }] } })
+  say({ type: "result", subtype: "success", is_error: false, result: "Done." })
+}
+main()

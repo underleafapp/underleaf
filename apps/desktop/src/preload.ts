@@ -15,11 +15,17 @@ const invoke = <T = unknown>(cmd: string, args: Record<string, unknown> = {}): P
 /** A command that streams events back; resolves when it ends. */
 let nextStream = 1
 const streams = new Map<number, Listener>()
+const ended = new Map<number, () => void>()
 ipcRenderer.on("underleaf:stream", (_event, id: number, payload: unknown) => streams.get(id)?.(payload))
+ipcRenderer.on("underleaf:stream-end", (_event, id: number) => ended.get(id)?.())
 const stream = (cmd: string, args: Record<string, unknown>, onEvent: Listener): Promise<unknown> => {
   const id = nextStream++
   streams.set(id, onEvent)
-  return invoke(cmd, { ...args, __stream: id }).finally(() => streams.delete(id))
+  // Every event has arrived once the stream's own end message has: the command's reply can overtake them.
+  const end = new Promise<void>((resolve) => ended.set(id, resolve))
+  const answer = invoke(cmd, { ...args, __stream: id })
+  const settled = answer.then(() => end, () => Promise.race([end, new Promise<void>((resolve) => setTimeout(resolve, 2000))]))
+  return settled.then(() => answer).finally(() => { streams.delete(id); ended.delete(id) })
 }
 
 /** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`). */
@@ -42,6 +48,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   titlebar: platform === "darwin" ? { height: 52, inset: 84 } : null,
   /** The window's material behind sidebars ("vibrancy" on macOS, "mica" on Windows 11), or null. */
   material: ((value) => (value === "vibrancy" || value === "mica" ? value : null))(process.argv.find((arg) => arg.startsWith("--underleaf-material="))?.split("=")[1]),
+  /** The person's accent color as RRGGBBAA (macOS and Windows), or null. */
+  accent: ((value) => (value && /^[0-9a-f]{6,8}$/i.test(value) ? value : null))(process.argv.find((arg) => arg.startsWith("--underleaf-accent="))?.split("=")[1]),
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
   setWindowMode: () => Promise.resolve(),

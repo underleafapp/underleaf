@@ -145,14 +145,9 @@ export function Chipi({
     return () => window.clearTimeout(timer);
   }, [lid, reduce, spec]);
 
-  // Breathing, for the bigger Chipis.
-  const breath = useMotionValue(1);
-  useEffect(() => {
-    if (reduce || !detailed || mood === 'sleepy') return;
-    const run = animate(breath, [1, 1 + CHIPI_MOTION.breath, 1], { duration: CHIPI_MOTION.breathPeriod, repeat: Infinity, ease: 'easeInOut' });
-    return () => run.stop();
-  }, [breath, detailed, mood, reduce]);
-  const bodyScaleY = useTransform([scaleY, breath], ([s, b]) => (s as number) * (b as number));
+  // Breathing, for the bigger Chipis: a CSS animation on the `scale` property, so it runs on the compositor and
+  // never touches the DOM (a script-driven loop rewrote the style 60 times a second for as long as Chipi was shown).
+  const breathing = !reduce && detailed && mood !== 'sleepy';
 
   const shadowScale = useTransform(bodyY, (v) => Math.max(0.35, 1 + v / (size * 0.9)));
   const shadowOpacity = useTransform([bodyY, opacity], ([v, o]) => Math.max(0.15, 1 + (v as number) / (size * 0.9)) * (o as number));
@@ -167,7 +162,7 @@ export function Chipi({
       aria-hidden={label ? undefined : true}
       data-chipi=""
       className={className ? `relative grid shrink-0 place-items-center ${className}` : 'relative grid shrink-0 place-items-center'}
-      style={{ width: size, height: size, y: bodyY, rotate, scaleX, scaleY: bodyScaleY, opacity, originY: 1 } as unknown as CSSProperties}
+      style={{ width: size, height: size, y: bodyY, rotate, scaleX, scaleY, opacity, originY: 1, animation: breathing ? `chipi-breathe ${CHIPI_MOTION.breathPeriod}s ease-in-out infinite` : undefined, '--chipi-breath': 1 + CHIPI_MOTION.breath } as unknown as CSSProperties}
     >
       <span
         className="absolute inset-0 shadow-xs ring-1 ring-line-strong"

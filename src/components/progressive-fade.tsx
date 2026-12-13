@@ -27,7 +27,7 @@ function maskFor(edge: Edge, hold: number, end: number): string {
  * Place inside a positioned scroll area. The top fade is tall enough to sit
  * behind the header, which has no fill of its own.
  */
-export function ProgressiveFade({ edge = 'top', size, solid: solidSize, className }: { edge?: Edge; size?: number; /** Length of the fully opaque stretch at the edge. */ solid?: number; className?: string }) {
+export function ProgressiveFade({ edge = 'top', size, solid: solidSize, className, style }: { edge?: Edge; size?: number; /** Length of the fully opaque stretch at the edge. */ solid?: number; className?: string; style?: React.CSSProperties }) {
   const extent = size ?? (edge === 'top' ? TOP_FADE_PX : SIDE_FADE_PX);
   const solid = solidSize ?? (edge === 'top' ? HEADER_PX : Math.round(extent * 0.35));
   return (
@@ -41,7 +41,7 @@ export function ProgressiveFade({ edge = 'top', size, solid: solidSize, classNam
         edge === 'right' && 'inset-y-0 right-0 z-10',
         className,
       )}
-      style={edge === 'top' || edge === 'bottom' ? { height: extent } : { width: extent }}
+      style={{ ...style, ...(edge === 'top' || edge === 'bottom' ? { height: extent } : { width: extent }) }}
     >
       {edge === 'top' && (
         <div
