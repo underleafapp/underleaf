@@ -105,16 +105,51 @@ export class App {
   async idle(quietMs = 400): Promise<void> {
     let last = ""
     let since = Date.now()
+    const started = Date.now()
     for (;;) {
+      if (process.env.E2E_SLOW_IDLE && Date.now() - started > 3000 && Date.now() - started < 3100) console.warn(`busy page: ${await this.churn()}`)
+      if (Date.now() - started > 20_000) throw new Error(`The page never went quiet: ${await this.churn()}`)
       const count = `${await this.page.evaluate(() => document.body.innerHTML.length)}:${this.path ? this.mtime() : 0}`
       if (count !== last) {
         last = count
         since = Date.now()
       } else if (Date.now() - since >= quietMs) {
+        if (process.env.E2E_SLOW_IDLE && Date.now() - started > 3000) console.warn(`slow idle ${Date.now() - started} ms`)
         return
       }
       await this.page.waitForTimeout(50)
     }
+  }
+
+  /** What the page keeps changing, for a page that never goes quiet. */
+  async churn(): Promise<string> {
+    return this.page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const seen = new Map<string, number>()
+          const describe = (node: Node | null): string => {
+            const el = node instanceof Element ? node : node?.parentElement
+            if (!el) return "?"
+            const parts: string[] = []
+            for (let at: Element | null = el; at && parts.length < 4; at = at.parentElement) {
+              const label = at.getAttribute("aria-label") ?? at.getAttribute("data-slot") ?? at.getAttribute("data-block-id")
+              parts.push(`${at.tagName.toLowerCase()}${label ? `[${label}]` : ""}.${String(at.className).slice(0, 40)}`)
+            }
+            return parts.join(" < ")
+          }
+          const observer = new MutationObserver((records) => {
+            for (const record of records) {
+              const key = `${record.type}${record.attributeName ? `:${record.attributeName}` : ""} ${describe(record.target)}`
+              seen.set(key, (seen.get(key) ?? 0) + 1)
+            }
+          })
+          observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+          setTimeout(() => {
+            observer.disconnect()
+            resolve([...seen].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${n}× ${k}`).join(" | ") || "no mutations (file mtime changing?)")
+          }, 1000)
+        }),
+    )
   }
 
   /** The document as saved to disk, once the editor's autosave has caught up. */
@@ -249,6 +284,8 @@ export const test = base.extend<{ app: App; page: Page }, { electron: { app: Ele
         args: [path.join(root, "apps/desktop")],
         env: {
           ...process.env,
+          // A stand-in `claude` (support/bin) comes first on PATH, so the agent tests run a whole turn without an account.
+          PATH: `${path.join(root, "e2e/support/bin")}${path.delimiter}${process.env.PATH ?? ""}`,
           UNDERLEAF_PAGES: process.env.E2E_PAGES ?? path.join(root, "dist"),
           UNDERLEAF_ENGINE: enginePath,
           UNDERLEAF_USER_DATA: userData,

@@ -71,6 +71,8 @@ export interface DesktopApp {
   titlebar?: { height: number, inset: number } | null
   /** The window's platform material behind sidebars, when it has one. */
   material?: "vibrancy" | "mica" | null
+  /** The person's accent color as RRGGBBAA (macOS and Windows), or null. */
+  accent?: string | null
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print?: boolean
   /** PDFs: Chromium prints the editor's own pages in a hidden window. */
@@ -173,4 +175,8 @@ export function installDesktopAppChrome(): void {
   }
   if (app.titlebar) document.documentElement.classList.add("mac-app")
   if (app.material) document.documentElement.classList.add("window-material")
+  // The platform, for controls drawn as the system draws them (menus, highlights).
+  if (app.platform === "darwin") document.documentElement.classList.add("os-mac")
+  if (app.platform === "win32") document.documentElement.classList.add("os-win")
+  if (app.accent) document.documentElement.style.setProperty("--os-accent", `#${app.accent.slice(0, 6)}`)
 }

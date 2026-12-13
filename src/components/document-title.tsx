@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 
 import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
  * leaving the field keeps the new name, Escape puts the old one back.
  * Read-only documents show the name only.
  */
-export function DocumentTitle({ className, editable }: { className?: string; editable: boolean }) {
+export function DocumentTitle({ className, editable, style }: { className?: string; editable: boolean; style?: CSSProperties }) {
   const stored = useDocumentStore((s) => s.title);
   const setTitle = useDocumentStore((s) => s.setTitle);
   const title = stored || 'Untitled document';
@@ -28,6 +28,7 @@ export function DocumentTitle({ className, editable }: { className?: string; edi
         data-tour="title"
         autoFocus
         value={draft}
+        style={style}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
@@ -43,6 +44,7 @@ export function DocumentTitle({ className, editable }: { className?: string; edi
   return (
     <span
       data-tour="title"
+      style={style}
       title={editable ? 'Double-click to rename' : undefined}
       onDoubleClick={editable ? () => setDraft(title) : undefined}
       className={cn(className, 'truncate select-none', editable ? 'cursor-text [-webkit-app-region:no-drag]' : 'pointer-events-none')}

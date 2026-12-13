@@ -33,3 +33,78 @@ for (const side of ["right", "left"] as const) {
     await expect(panel).not.toBeInViewport()
   })
 }
+
+/** The side panel's edge drags like a split view's divider; the width is clamped and remembered. */
+for (const side of ["right", "left"] as const) {
+  test(`the side panel resizes from its ${side === "right" ? "left" : "right"} edge and keeps the width`, async ({ app, page }) => {
+    await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
+    await page.evaluate((chosen) => { localStorage.setItem("underleaf-sidebar-side", chosen); localStorage.removeItem("underleaf-sidebar-width") }, side)
+    await page.reload()
+    await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
+    const panel = page.getByRole("complementary", { name: "Document panel" })
+    if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+    await expect(panel).toBeVisible()
+    await page.waitForTimeout(450)
+    try {
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(380)
+      const handle = page.getByRole("separator", { name: "Resize side panel" })
+      const drag = async (dx: number) => {
+        const h = (await handle.boundingBox())!
+        const x = h.x + h.width / 2, y = h.y + h.height / 2
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y)
+        await page.mouse.up()
+      }
+      const toward = side === "right" ? -1 : 1
+      await drag(100 * toward)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(480)
+      // The page stays clear of the wider panel.
+      const box = (await panel.boundingBox())!
+      const sheet = (await page.locator(".ul-sheet").boundingBox())!
+      if (side === "right") expect(sheet.x + sheet.width).toBeLessThanOrEqual(box.x + 1)
+      else expect(sheet.x).toBeGreaterThanOrEqual(box.x + box.width - 1)
+      // Clamped at both ends.
+      await drag(600 * toward)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(600)
+      await drag(-800 * toward)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(300)
+      await drag(120 * toward)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(420)
+      // Remembered after a reload.
+      await page.reload()
+      await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
+      if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+      await page.waitForTimeout(450)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(420)
+      // Double-click puts the standard width back.
+      await handle.dblclick()
+      await page.waitForTimeout(450)
+      expect(Math.round((await panel.boundingBox())!.width)).toBe(380)
+    } finally {
+      await page.evaluate(() => { localStorage.removeItem("underleaf-sidebar-width"); localStorage.removeItem("underleaf-sidebar-side") })
+    }
+  })
+}
+
+/** An open panel at rest leaves the page alone: nothing redraws by script every frame (Chipi breathes in CSS). */
+test("the open side panel at rest does not keep changing the page", async ({ app, page }) => {
+  await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
+  const panel = page.getByRole("complementary", { name: "Document panel" })
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+  await expect(panel).toBeVisible()
+  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.waitForTimeout(1500)
+  const mutations = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let count = 0
+        const observer = new MutationObserver((records) => { count += records.length })
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+        setTimeout(() => { observer.disconnect(); resolve(count) }, 2000)
+      }),
+  )
+  // A blink is a handful of changes; a per-frame loop is over a hundred in two seconds.
+  expect(mutations).toBeLessThan(40)
+  await page.getByRole("button", { name: "Side panel" }).click()
+})

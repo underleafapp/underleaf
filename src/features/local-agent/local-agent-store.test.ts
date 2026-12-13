@@ -143,3 +143,16 @@ describe('accept and undo', () => {
     vi.doUnmock('./local-agent-client');
   });
 });
+
+describe('unrecoveredFailures', () => {
+  it('drops a failure the agent made good with the same tool later', async () => {
+    const { unrecoveredFailures } = await import('./agent-step-label');
+    const steps = [
+      { id: '1', name: 'underleaf_apply', status: 'failed' as const, error: 'STALE_REVISION' },
+      { id: '2', name: 'underleaf_read', status: 'done' as const },
+      { id: '3', name: 'underleaf_apply', status: 'done' as const },
+      { id: '4', name: 'web_search', status: 'failed' as const },
+    ];
+    expect(unrecoveredFailures(steps).map((step) => step.id)).toEqual(['4']);
+  });
+});

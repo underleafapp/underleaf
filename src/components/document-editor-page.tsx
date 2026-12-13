@@ -14,9 +14,10 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
 import { FindBar } from '@/features/find/find-bar';
-import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
+import { HEADER_PX } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
-import { SIDEBAR_EASE, useSidebarSide } from '@/features/page-settings/sidebar-side';
+import { SIDEBAR_EASE as PANEL_EASE, useSidebarSide, useSidebarWidth } from '@/features/page-settings/sidebar-side';
+import { SidebarResizer } from '@/features/page-settings/sidebar-resizer';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
   useDocument,
@@ -41,7 +42,7 @@ import { useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
-import { PAGE_SETTINGS_DOCK_QUERY, PAGE_SETTINGS_PANEL_PX, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
+import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 
@@ -145,7 +146,11 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
-  const panelPx = pagePanelDocked ? PAGE_SETTINGS_PANEL_PX : 0;
+  const panelWidth = useSidebarWidth();
+  const panelPx = pagePanelDocked ? panelWidth : 0;
+  // While the panel's edge is dragged, what moves with it follows the pointer at once.
+  const [resizingPanel, setResizingPanel] = useState(false);
+  const SIDEBAR_EASE = resizingPanel ? '' : PANEL_EASE;
   const sidebarSide = useSidebarSide();
   const outlineSide = sidebarSide === 'right' ? 'left' : 'right';
   // The panel is built once, while the editor is idle, and only shown and hidden after: opening it
@@ -235,14 +240,17 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 <DocumentEditorHeader
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
-                  className={SIDEBAR_EASE}
+                  titleCenterPx={pagePlacement?.centerPx}
+                  // A toolbar as the system draws one: the page scrolls on under it, blurred, behind a veil of the desk's color.
+                  className={cn(SIDEBAR_EASE, 'bg-desk/80 backdrop-blur-xl')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
-                  <ProgressiveFade />
-                  {outlineOpen && <ProgressiveFade edge={outlineSide} size={OUTLINE_RAIL_RESERVE_PX} />}
+                  {/* The outline's strip, like the toolbar band: the desk's color over a blur, so a page zoomed under it
+                      shows through softly behind a straight edge instead of a gradient over its text. */}
+                  {outlineOpen && <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-20 bg-desk/85 backdrop-blur-xl print:hidden', outlineSide === 'left' ? 'left-0' : 'right-0')} style={{ width: OUTLINE_RAIL_RESERVE_PX, ...(outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx : 0 } : { right: sidebarSide === 'right' ? panelPx : 0 }) }} />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
@@ -252,6 +260,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
                     panelPx={panelPx}
                     panelSide={sidebarSide}
+                    instant={resizingPanel}
                     onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen && (
@@ -279,12 +288,17 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
-                      // Over the window's material it paints nothing: the platform's sidebar material as it is.
-                      'material:bg-transparent',
+                      // Over the window's material it paints no fill: the platform's material as it is where nothing is
+                      // under the panel, and a zoomed page that runs on under it shows through blurred, as in Preview.
+                      'material:bg-transparent material:backdrop-blur-2xl material:backdrop-saturate-150',
+                      // Only while a zoomed page runs on under it: a veil of the desk's color, as the system's material
+                      // tints what it blurs, so the panel's text stays readable over the white page.
+                      pagePlacement?.underPanel && 'material:bg-desk/80',
                     )}
-                    style={{ width: PAGE_SETTINGS_PANEL_PX }}
+                    style={{ width: panelWidth }}
                   />
                 )}
+                {pagePanelDocked && <SidebarResizer side={sidebarSide} width={panelWidth} onResizing={setResizingPanel} />}
                 <HeaderActions
                   side={sidebarSide}
                   onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}

@@ -36,10 +36,13 @@ export function DocumentEditorHeader({
   inBrowser = false,
   className,
   style,
+  titleCenterPx,
 }: {
   editable: boolean;
   inBrowser?: boolean;
   className?: string;
+  /** Where the page's middle is, from the header's left edge: the title is centered over the page, not the window. */
+  titleCenterPx?: number;
   /** Margins that keep the title centered on the desk beside the side panel. */
   style?: CSSProperties;
 }) {
@@ -72,6 +75,7 @@ export function DocumentEditorHeader({
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
         <DocumentTitle
           editable={editable}
+          style={titleCenterPx === undefined ? undefined : { left: titleCenterPx }}
           className="min-w-0 flex-1 px-1 font-title text-base text-foreground sm:absolute sm:left-1/2 sm:w-auto sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
         />
 

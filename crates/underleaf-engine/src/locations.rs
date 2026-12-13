@@ -30,9 +30,22 @@ pub fn config_dir() -> PathBuf {
     dirs::home_dir().unwrap_or_else(std::env::temp_dir).join(".config").join("underleaf")
 }
 
-/// Apps opened from Finder or a desktop launcher get a bare PATH; agents
-/// (claude, codex) live on the login shell's.
-pub fn login_shell_path() -> Option<String> {
+/// The app's own PATH followed by the login shell's folders it lacks. Apps opened from Finder or a desktop
+/// launcher get a bare PATH and agents (claude, codex) live on the login shell's; a PATH the app was started
+/// with (a terminal, a test) still comes first, so what it names is what runs.
+pub fn agent_path() -> Option<String> {
+    let shell = login_shell_path()?;
+    let own = std::env::var_os("PATH").unwrap_or_default();
+    let mut folders: Vec<std::path::PathBuf> = std::env::split_paths(&own).filter(|p| !p.as_os_str().is_empty()).collect();
+    for folder in std::env::split_paths(&shell) {
+        if !folder.as_os_str().is_empty() && !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    std::env::join_paths(folders).ok().map(|joined| joined.to_string_lossy().into_owned())
+}
+
+fn login_shell_path() -> Option<String> {
     if cfg!(windows) {
         return None;
     }

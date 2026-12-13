@@ -202,22 +202,40 @@ export function ColumnsOptions({ block }: { block: TElement }) {
   );
 }
 
+/** What a caption starts with when switched on, by record kind. */
+const ENTRY_CAPTION_START: Partial<Record<string, string>> = { stats: 'Key figures', timeline: 'Timeline', signature: 'Agreed and accepted' };
+
+/**
+ * A record block's settings: its layout, its caption, its switches and the optional parts it can add. They sit here
+ * rather than in a bar over the block, which covered the text above it.
+ */
 export function EntryOptions({ block }: { block: TElement }) {
   const set = useBlockSetter(block);
   const node = block as TElement & Fields;
-  const definition = ENTRY_KIND_DEFINITIONS[entryKindOf(node)];
-  if (definition.variants.length < 2) return null;
+  const kind = entryKindOf(node);
+  const definition = ENTRY_KIND_DEFINITIONS[kind];
+  if (definition.page && kind !== 'cover') return null;
   const variant = text(node.variant) || definition.variants[0]!;
+  const captionStart = ENTRY_CAPTION_START[kind];
+  const toggles = definition.fields.filter((field) => field.input === 'toggle');
   return (
     <PanelSection title={definition.name}>
-      <PanelField label="Layout">
-        <Segmented
-          label="Layout"
-          value={variant}
-          options={definition.variants.map((value) => ({ value, label: value.replace(/-/g, ' ').replace(/^./, (first) => first.toUpperCase()) }))}
-          onChange={(next) => set({ variant: next === definition.variants[0] ? undefined : next })}
-        />
-      </PanelField>
+      {definition.variants.length > 1 && (
+        <PanelField label="Layout">
+          <Segmented
+            label="Layout"
+            value={variant}
+            options={definition.variants.map((value) => ({ value, label: value.replace(/-/g, ' ').replace(/^./, (first) => first.toUpperCase()) }))}
+            onChange={(next) => set({ variant: next === definition.variants[0] ? undefined : next })}
+          />
+        </PanelField>
+      )}
+      {captionStart && <SwitchRow id={`entry-caption-${node.id}`} label="Caption" checked={!!text(node.title)} onChange={(on) => set({ title: on ? captionStart : undefined })} />}
+      {kind === 'problem' && <SwitchRow id={`entry-title-${node.id}`} label="Title" checked={!!text(node.title)} onChange={(on) => set({ title: on ? 'Title' : undefined })} />}
+      {kind === 'problem' && <SwitchRow id={`entry-solution-${node.id}`} label="Solution" checked={!!text(node.solution)} onChange={(on) => set({ solution: on ? 'Solution' : undefined })} />}
+      {toggles.map((field) => (
+        <SwitchRow key={field.key} id={`entry-${field.key}-${node.id}`} label={field.label} checked={node[field.key] === true} onChange={(on) => set({ [field.key]: on || undefined })} />
+      ))}
     </PanelSection>
   );
 }

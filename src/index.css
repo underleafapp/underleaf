@@ -140,6 +140,12 @@
     --radius-4xl: 24px;
 }
 
+/* Chipi breathing (src/features/chipi/chipi.tsx): the individual `scale` property, so it composes with the transform motion writes. */
+@keyframes chipi-breathe {
+  0%, 100% { scale: 1 1; }
+  50% { scale: 1 var(--chipi-breath, 1.025); }
+}
+
 @keyframes accordion-down {
   from { height: 0; }
   to { height: var(--accordion-panel-height); }
@@ -507,6 +513,73 @@ html.vt-anchor-end::view-transition-new(app-main) {
   border-radius: 9999px;
   background-image: radial-gradient(closest-side, color-mix(in oklab, var(--brand) 16%, transparent), transparent);
 }
+/* A menu drawn as the system draws one (the slash menu). macOS: the menu's translucent
+   material, 13px rows 22px tall, 5px inset, a rounded highlight in the person's accent
+   color with white text, thin separators between groups. Windows 11 (html.os-win):
+   8px corners, taller rows and a quiet gray highlight, as its context menus have. */
+@utility native-menu {
+  padding: 5px;
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--popover) 78%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+  color: var(--popover-foreground);
+  box-shadow: 0 0 0 0.5px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.08);
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0;
+  --menu-highlight: var(--os-accent, oklch(0.55 0.2 257));
+  --menu-highlight-ink: white;
+}
+@utility native-menu-row {
+  height: 22px;
+  gap: 7px;
+  padding-inline: 9px;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 16px;
+  &:is([data-highlighted], :hover) {
+    background-color: var(--menu-highlight);
+    color: var(--menu-highlight-ink);
+  }
+  &:is([data-highlighted], :hover) :is(svg, [data-menu-hint]) {
+    color: inherit;
+    opacity: 0.85;
+  }
+}
+@utility native-menu-label {
+  display: flex;
+  height: 22px;
+  align-items: center;
+  padding-inline: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+@utility native-menu-separator {
+  height: 1px;
+  margin: 5px 9px;
+  background-color: var(--line);
+}
+html.os-win .native-menu {
+  padding: 4px;
+  border-radius: 8px;
+  background-color: var(--popover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 14px;
+  line-height: 20px;
+  --menu-highlight: var(--fill-hover);
+  --menu-highlight-ink: var(--popover-foreground);
+}
+html.os-win .native-menu .native-menu-row {
+  height: 30px;
+  gap: 10px;
+  padding-inline: 10px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
 /* A row in a menu, list or palette: 28px, 13px type, the shared hover. */
 @utility menu-row {
   display: flex;
