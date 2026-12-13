@@ -1,9 +1,8 @@
 import {
   FileCodeIcon,
-  FileDocIcon,
+  BooksIcon,
   FilePdfIcon,
   LeafIcon,
-  PrinterIcon,
   ShieldIcon,
   UploadSimpleIcon,
 } from "@phosphor-icons/react"
@@ -12,15 +11,14 @@ import { Reveal } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
 
 const INPUTS = [
-  { icon: FileDocIcon, label: "DOCX" },
-  { icon: FilePdfIcon, label: "PDF" },
-  { icon: FileCodeIcon, label: "Markdown & HTML" },
+  { icon: FileCodeIcon, label: "Markdown" },
   { icon: UploadSimpleIcon, label: "Images" },
+  { icon: BooksIcon, label: "BibTeX" },
+  { icon: LeafIcon, label: "Underleaf file" },
 ]
 
 const OUTPUTS = [
   { icon: FilePdfIcon, label: "PDF" },
-  { icon: PrinterIcon, label: "Print" },
   { icon: LeafIcon, label: "Underleaf file" },
 ]
 
@@ -62,7 +60,7 @@ function Formats({ items, align }: { items: ReadonlyArray<{ icon: ElementType; l
 /** Files come in on the left, pass through the page, and leave on the right. */
 export function ImportExport() {
   return (
-    <div className="mt-20 md:mt-28" aria-label="Import and export in Underleaf">
+    <div className="w-full" aria-label="Import and export in Underleaf">
       <Reveal className="mx-auto grid max-w-3xl grid-cols-2 gap-6 md:grid-cols-[1fr_auto_auto_auto_1fr] md:items-end md:gap-0">
         <div className="md:pr-2">
           <p className="mb-1 text-xs font-semibold text-muted-foreground md:text-right">Bring in</p>
@@ -80,7 +78,7 @@ export function ImportExport() {
       </Reveal>
       <Reveal delay={120} className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-3 text-center text-sm text-muted-foreground">
         <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" weight="regular" />
-        <p className="text-left"><span className="font-medium text-foreground">Private where it matters.</span> Imports and exports, PDF included, are made on your own computer, so your writing never has to leave it.</p>
+        <p className="text-left"><span className="font-medium text-foreground">Private where it matters.</span> Imports and exports, PDF included, happen on your own computer, so your writing never has to leave it.</p>
       </Reveal>
     </div>
   )

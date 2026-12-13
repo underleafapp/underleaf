@@ -1,28 +1,23 @@
 import type { ReactNode } from "react"
-import { ChapterAi, ChapterClosed, ChapterFast, ChapterMade, ChapterPrint, ChapterYours } from "./story/story-sections"
 import { BlockLibrary } from "./block-library"
 import { LandingFeatures } from "./landing-features"
 import { TemplatesShowcase } from "./templates-showcase"
+import { OpenSourceBand } from "./open-source-band"
 import { LandingTestimonials } from "./landing-testimonials"
 import { LandingFaq } from "./landing-faq"
-import { LandingFooter } from "./landing-footer"
+import { CommunityCta } from "./community-cta"
 
-/** One tour, in order: the story's chapters with the showcases set between them. */
+/** Everything below the hero, in order. */
 export function LandingSections(): ReactNode {
   return (
-    <>
-      <ChapterPrint />
-      <ChapterFast />
-      <ChapterMade />
-      <BlockLibrary />
-      <ChapterAi />
-      <ChapterClosed />
+    <div className="flex w-full flex-col gap-24 pt-24 md:gap-36 md:pt-36">
       <LandingFeatures />
+      <BlockLibrary />
       <TemplatesShowcase />
+      <OpenSourceBand />
       <LandingTestimonials />
-      <ChapterYours />
       <LandingFaq />
-      <LandingFooter />
-    </>
+      <CommunityCta />
+    </div>
   )
 }
