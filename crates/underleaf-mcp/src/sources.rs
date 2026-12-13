@@ -12,8 +12,15 @@ use base64::Engine;
 use serde_json::{json, Value};
 
 pub const TOOL: &str = "underleaf_sources";
-const MAX_LISTED: usize = 400;
-const MAX_DEPTH: usize = 6;
+/// Entries one `list` answer shows; ask again with `offset` for more.
+const PAGE: usize = 200;
+/// Matches one `search` answer shows.
+const MAX_MATCHES: usize = 100;
+/// How far a walk goes, so a huge folder stays cheap: files looked at, and folders deep.
+const MAX_WALKED: usize = 20_000;
+const MAX_DEPTH: usize = 12;
+/// Files larger than this are not searched (read them in parts instead).
+const MAX_SEARCH_BYTES: u64 = 4 * 1024 * 1024;
 const CHUNK_CHARS: usize = 40_000;
 const MAX_READ_BYTES: u64 = 60 * 1024 * 1024;
 /// Images larger than this, or wider or taller than `VIEW_EDGE`, are sent to the agent scaled down as JPEG.
@@ -48,13 +55,16 @@ fn failure(message: impl Into<String>) -> SourceOutput {
 pub fn definition() -> Value {
     json!({
         "name": TOOL,
-        "description": "Read the material the person gave you for this document: files attached to their message and the document's source folders (read-only). Actions: list{} (every file, with its kind and size) read{path, offset?} (a text, Markdown, CSV, code, PDF or Word file's text, 40,000 characters at a time from offset; an image to look at, with the Markdown that places it in the document). Use what you read in your writing; place images with the Markdown read returns, beside the text they belong to.",
+        "description": "The material the person gave you for this document (read-only): files attached to their message and the document's source folders. Nothing is read until you ask, so open only what the request needs. Actions: list{path?, glob?, offset?} (without glob: one folder's files and subfolders, the source folders themselves when path is left out; with glob such as \"**/*.md\" or \"*valve*\": every matching file below path), search{pattern, glob?, path?, ignoreCase?} (a regular expression over the text, Markdown, code, CSV and Word files, answering path:line: text; PDFs are not searched, read them), read{path, offset?} (a text, PDF or Word file's text, 40,000 characters at a time from offset; an image to look at, with the Markdown that places it in the document). Place images with the Markdown read returns, beside the text they belong to.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ["list", "read"] },
-                "path": { "type": "string", "description": "A path as list returned it." },
-                "offset": { "type": "integer", "minimum": 0, "description": "For a long text: the character to start from (read tells the next one)." }
+                "action": { "type": "string", "enum": ["list", "search", "read"] },
+                "path": { "type": "string", "description": "A file (read) or folder (list, search) as list returned it." },
+                "glob": { "type": "string", "description": "list and search: only files whose path below the folder matches, e.g. \"**/*.md\", \"notes/*\", \"*.{png,jpg}\". Without a slash it matches the file name." },
+                "pattern": { "type": "string", "description": "search: a regular expression (Rust syntax)." },
+                "ignoreCase": { "type": "boolean" },
+                "offset": { "type": "integer", "minimum": 0, "description": "read: the character to start from. list: the entry to start from." }
             },
             "required": ["action"],
             "additionalProperties": false
@@ -109,29 +119,35 @@ fn skipped(name: &str) -> bool {
     name.starts_with('.') || matches!(name, "node_modules" | "target" | "__pycache__" | "dist" | "build")
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    if depth > MAX_DEPTH || out.len() >= MAX_LISTED {
-        return;
+/// Files below `dir` (hidden folders and build output skipped), in name order, at most `limit` looked at.
+fn walk(dir: &Path, depth: usize, limit: &mut usize, visit: &mut dyn FnMut(&Path) -> bool) -> bool {
+    if depth > MAX_DEPTH {
+        return true;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else { return true };
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
-        if out.len() >= MAX_LISTED {
-            return;
+        if *limit == 0 {
+            return false;
         }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if skipped(&name) {
+        if skipped(&entry.file_name().to_string_lossy()) {
             continue;
         }
         let path = entry.path();
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_dir() {
-            walk(&path, depth + 1, out);
+            if !walk(&path, depth + 1, limit, visit) {
+                return false;
+            }
         } else if kind.is_file() {
-            out.push(path);
+            *limit -= 1;
+            if !visit(&path) {
+                return false;
+            }
         }
     }
+    true
 }
 
 fn size_label(bytes: u64) -> String {
@@ -144,26 +160,203 @@ fn size_label(bytes: u64) -> String {
     }
 }
 
-fn list(config: &SourcesConfig) -> SourceOutput {
+fn file_line(file: &Path) -> String {
+    let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
+    format!("{}\t{}\t{}", file.to_string_lossy(), kind_of(file).label(), size_label(size))
+}
+
+/// A glob as a regular expression over a path with `/` separators: `**` any folders, `*` and `?` within a name,
+/// `{a,b}` either. Without a slash the glob matches the file name alone.
+fn glob_regex(glob: &str) -> Result<regex::Regex, String> {
+    let mut out = String::from("(?i)^");
+    if !glob.contains('/') {
+        out.push_str("(?:.*/)?");
+    }
+    let chars: Vec<char> = glob.chars().collect();
+    let mut i = 0;
+    let mut braces = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '*' if chars.get(i + 1) == Some(&'*') => {
+                i += 1;
+                if chars.get(i + 1) == Some(&'/') {
+                    i += 1;
+                    out.push_str("(?:.*/)?");
+                } else {
+                    out.push_str(".*");
+                }
+            }
+            '*' => out.push_str("[^/]*"),
+            '?' => out.push_str("[^/]"),
+            '{' => {
+                braces += 1;
+                out.push_str("(?:");
+            }
+            '}' if braces > 0 => {
+                braces -= 1;
+                out.push(')');
+            }
+            ',' if braces > 0 => out.push('|'),
+            c => out.push_str(&regex::escape(&c.to_string())),
+        }
+        i += 1;
+    }
+    out.push('$');
+    regex::Regex::new(&out).map_err(|_| format!("{glob} is not a glob this tool reads."))
+}
+
+fn relative(root: &Path, file: &Path) -> String {
+    file.strip_prefix(root).unwrap_or(file).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+}
+
+/// The folders a `list` or `search` looks in: the one named (inside a source folder), or every source folder.
+fn roots(config: &SourcesConfig, path: Option<&str>) -> Result<Vec<PathBuf>, String> {
+    match path {
+        Some(path) if !path.trim().is_empty() => {
+            let folder = std::fs::canonicalize(path).map_err(|_| format!("{path} is not a folder you were given. Use a path from list."))?;
+            let inside = config.folders.iter().filter_map(|f| std::fs::canonicalize(f).ok()).any(|root| folder.starts_with(&root));
+            if !inside || !folder.is_dir() {
+                return Err(format!("{path} is not a folder you were given. Use a path from list."));
+            }
+            Ok(vec![folder])
+        }
+        _ => Ok(config.folders.iter().filter(|f| f.is_dir()).cloned().collect()),
+    }
+}
+
+fn page(lines: Vec<String>, offset: usize, more: bool, what: &str) -> SourceOutput {
+    let total = lines.len();
+    let shown: Vec<String> = lines.into_iter().skip(offset).take(PAGE).collect();
+    let mut text = if shown.is_empty() { format!("No {what}.") } else { shown.join("\n") };
+    let end = offset + shown.len();
+    if end < total {
+        text.push_str(&format!("\n[{total} {what}{}; list again with offset {end} for more]", if more { " or more" } else { "" }));
+    } else if more {
+        text.push_str("\n[the folder is too large to look through completely; narrow it with path or glob]");
+    }
+    SourceOutput { text, image: None, is_error: false }
+}
+
+fn list(config: &SourcesConfig, path: Option<&str>, glob: Option<&str>, offset: usize) -> SourceOutput {
+    let roots = match roots(config, path) {
+        Ok(roots) => roots,
+        Err(message) => return failure(message),
+    };
+    if let Some(glob) = glob.filter(|g| !g.trim().is_empty()) {
+        let matcher = match glob_regex(glob) {
+            Ok(m) => m,
+            Err(message) => return failure(message),
+        };
+        let mut lines = Vec::new();
+        let mut complete = true;
+        for root in &roots {
+            let mut limit = MAX_WALKED;
+            complete &= walk(root, 0, &mut limit, &mut |file| {
+                if matcher.is_match(&relative(root, file)) {
+                    lines.push(file_line(file));
+                }
+                true
+            });
+        }
+        return page(lines, offset, !complete, "matching files");
+    }
+    // Without a glob: one level. Folders show how many files they hold, counted cheaply up to a limit.
     let mut lines = Vec::new();
-    let mut total = 0;
-    for folder in &config.folders {
-        let mut files = Vec::new();
-        walk(folder, 0, &mut files);
-        total += files.len();
-        lines.push(format!("{}:", folder.to_string_lossy()));
-        if files.is_empty() {
-            lines.push("  (empty)".into());
+    let top = path.is_none_or(|p| p.trim().is_empty());
+    for root in &roots {
+        if top {
+            lines.push(format!("{}/\tfolder\t{}", root.to_string_lossy(), count_label(root)));
+            continue;
         }
-        for file in files {
-            let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-            lines.push(format!("  {}\t{}\t{}", file.to_string_lossy(), kind_of(&file).label(), size_label(size)));
+        let Ok(entries) = std::fs::read_dir(root) else { continue };
+        let mut entries: Vec<_> = entries.flatten().filter(|e| !skipped(&e.file_name().to_string_lossy())).collect();
+        entries.sort_by_key(|e| (!e.path().is_dir(), e.file_name()));
+        for entry in entries {
+            let path = entry.path();
+            if path.is_dir() {
+                lines.push(format!("{}/\tfolder\t{}", path.to_string_lossy(), count_label(&path)));
+            } else if path.is_file() {
+                lines.push(file_line(&path));
+            }
         }
     }
-    if total >= MAX_LISTED {
-        lines.push(format!("(only the first {MAX_LISTED} files of a folder are listed)"));
+    page(lines, offset, false, "entries")
+}
+
+fn count_label(folder: &Path) -> String {
+    let mut limit = 2_000;
+    let mut count = 0;
+    let complete = walk(folder, 0, &mut limit, &mut |_| {
+        count += 1;
+        true
+    });
+    if complete { format!("{count} files") } else { format!("{count}+ files") }
+}
+
+fn search(config: &SourcesConfig, pattern: &str, glob: Option<&str>, path: Option<&str>, ignore_case: bool) -> SourceOutput {
+    let roots = match roots(config, path) {
+        Ok(roots) => roots,
+        Err(message) => return failure(message),
+    };
+    let matcher = match regex::RegexBuilder::new(pattern).case_insensitive(ignore_case).size_limit(1 << 20).build() {
+        Ok(m) => m,
+        Err(_) => return failure(format!("{pattern} is not a regular expression this tool reads.")),
+    };
+    let only = match glob.filter(|g| !g.trim().is_empty()).map(glob_regex).transpose() {
+        Ok(only) => only,
+        Err(message) => return failure(message),
+    };
+    let mut lines = Vec::new();
+    let mut files = 0;
+    let mut complete = true;
+    for root in &roots {
+        let mut limit = MAX_WALKED;
+        complete &= walk(root, 0, &mut limit, &mut |file| {
+            if only.as_ref().is_some_and(|g| !g.is_match(&relative(root, file))) {
+                return true;
+            }
+            let text = match kind_of(file) {
+                Kind::Text if std::fs::metadata(file).map(|m| m.len()).unwrap_or(u64::MAX) <= MAX_SEARCH_BYTES => match std::fs::read(file) {
+                    Ok(bytes) if !bytes.contains(&0) => String::from_utf8_lossy(&bytes).into_owned(),
+                    _ => return true,
+                },
+                Kind::Word => match word_text(file) {
+                    Ok(text) => text,
+                    Err(_) => return true,
+                },
+                _ => return true,
+            };
+            let mut hit = false;
+            for (number, line) in text.lines().enumerate() {
+                if matcher.is_match(line) {
+                    hit = true;
+                    let line: String = line.trim().chars().take(300).collect();
+                    lines.push(format!("{}:{}: {line}", file.to_string_lossy(), number + 1));
+                    if lines.len() >= MAX_MATCHES {
+                        return false;
+                    }
+                }
+            }
+            files += usize::from(hit);
+            true
+        });
+        if lines.len() >= MAX_MATCHES {
+            break;
+        }
     }
-    SourceOutput { text: lines.join("\n"), image: None, is_error: false }
+    if lines.is_empty() {
+        let note = if complete { "" } else { " (the folder is too large to search completely; narrow it with path or glob)" };
+        return SourceOutput { text: format!("No matches for {pattern}{note}."), image: None, is_error: false };
+    }
+    let mut text = lines.join("\n");
+    if lines.len() >= MAX_MATCHES {
+        text.push_str(&format!("\n[the first {MAX_MATCHES} matches; narrow the search with a longer pattern, path or glob]"));
+    } else if !complete {
+        text.push_str("\n[the folder is too large to search completely; narrow it with path or glob]");
+    } else {
+        text.push_str(&format!("\n[{} matches in {files} files]", lines.len()));
+    }
+    SourceOutput { text, image: None, is_error: false }
 }
 
 /// The file, if it lies inside one of the folders (after following links and `..`).
@@ -326,12 +519,27 @@ fn caption_of(name: &str) -> String {
 
 pub fn run(config: &SourcesConfig, arguments: &Value) -> SourceOutput {
     match arguments.get("action").and_then(Value::as_str) {
-        Some("list") => list(config),
+        Some("list") => list(
+            config,
+            arguments.get("path").and_then(Value::as_str),
+            arguments.get("glob").and_then(Value::as_str),
+            arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize,
+        ),
+        Some("search") => match arguments.get("pattern").and_then(Value::as_str).filter(|p| !p.is_empty()) {
+            Some(pattern) => search(
+                config,
+                pattern,
+                arguments.get("glob").and_then(Value::as_str),
+                arguments.get("path").and_then(Value::as_str),
+                arguments.get("ignoreCase").and_then(Value::as_bool).unwrap_or(false),
+            ),
+            None => failure("search needs a pattern."),
+        },
         Some("read") => match arguments.get("path").and_then(Value::as_str) {
             Some(path) => read(config, path, arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize),
             None => failure("read needs a path from list."),
         },
-        _ => failure("Use action list or read."),
+        _ => failure("Use action list, search or read."),
     }
 }
 
@@ -358,14 +566,67 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_files_and_skips_hidden_ones() {
+    fn lists_one_folder_at_a_time_and_skips_hidden_ones() {
         let (_dir, config) = setup();
-        let out = run(&config, &json!({ "action": "list" }));
+        let top = run(&config, &json!({ "action": "list" }));
+        assert!(!top.is_error);
+        assert!(top.text.contains("attachments/\tfolder\t1 files"), "{}", top.text);
+        assert!(top.text.contains("material/\tfolder\t2 files"), "{}", top.text);
+        let material = config.folders[1].to_string_lossy().into_owned();
+        let inside = run(&config, &json!({ "action": "list", "path": material }));
+        assert!(inside.text.contains("notes/\tfolder\t1 files"), "{}", inside.text);
+        assert!(inside.text.contains("heart photo.png\timage"));
+        assert!(!inside.text.contains("valves.md") && !inside.text.contains(".hidden"));
+        let all = run(&config, &json!({ "action": "list", "glob": "**/*" }));
+        assert!(all.text.contains("valves.md\ttext") && all.text.contains("scan.png\timage"), "{}", all.text);
+        let images = run(&config, &json!({ "action": "list", "glob": "*.{png,jpg}" }));
+        assert!(images.text.contains("heart photo.png") && images.text.contains("scan.png") && !images.text.contains("valves.md"), "{}", images.text);
+        let notes = run(&config, &json!({ "action": "list", "glob": "notes/*.md" }));
+        assert!(notes.text.contains("valves.md") && !notes.text.contains(".png"), "{}", notes.text);
+        let parent = config.folders[1].parent().unwrap().to_string_lossy().into_owned();
+        assert!(run(&config, &json!({ "action": "list", "path": parent })).is_error);
+    }
+
+    #[test]
+    fn searches_the_text_of_the_files() {
+        let (_dir, config) = setup();
+        let out = run(&config, &json!({ "action": "search", "pattern": "four VALVES", "ignoreCase": true }));
         assert!(!out.is_error);
-        assert!(out.text.contains("valves.md\ttext"), "{}", out.text);
-        assert!(out.text.contains("heart photo.png\timage"));
-        assert!(out.text.contains("scan.png\timage"));
-        assert!(!out.text.contains(".hidden"));
+        assert!(out.text.contains("valves.md:3: Four valves keep blood moving one way."), "{}", out.text);
+        assert!(out.text.contains("1 matches in 1 files"));
+        assert!(run(&config, &json!({ "action": "search", "pattern": "four valves" })).text.starts_with("No matches"));
+        assert!(run(&config, &json!({ "action": "search", "pattern": "secret" })).text.starts_with("No matches"));
+        assert!(run(&config, &json!({ "action": "search", "pattern": "Four", "glob": "*.txt" })).text.starts_with("No matches"));
+        assert!(run(&config, &json!({ "action": "search", "pattern": "(" })).is_error);
+    }
+
+    #[test]
+    fn a_large_folder_stays_cheap() {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in 0..30 {
+            let sub = dir.path().join(format!("chapter {folder:02}"));
+            std::fs::create_dir_all(&sub).unwrap();
+            for file in 0..100 {
+                std::fs::write(sub.join(format!("note {file:03}.md")), format!("Note {folder}-{file}: the heart beats.\n")).unwrap();
+            }
+        }
+        let config = SourcesConfig { folders: vec![dir.path().to_path_buf()], document: None };
+        let started = std::time::Instant::now();
+        let top = run(&config, &json!({ "action": "list" }));
+        assert!(top.text.contains("2000+ files"), "{}", top.text);
+        let one = run(&config, &json!({ "action": "list", "path": dir.path() }));
+        assert_eq!(one.text.lines().filter(|l| l.contains("\tfolder\t100 files")).count(), 30);
+        let all = run(&config, &json!({ "action": "list", "glob": "**/*.md" }));
+        assert_eq!(all.text.lines().filter(|l| l.contains("\ttext\t")).count(), PAGE);
+        assert!(all.text.contains("[3000 matching files; list again with offset 200 for more]"), "{}", all.text.lines().last().unwrap());
+        let next = run(&config, &json!({ "action": "list", "glob": "**/*.md", "offset": 200 }));
+        assert!(next.text.starts_with(&dir.path().join("chapter 02").join("note 000.md").to_string_lossy().into_owned()), "{}", next.text.lines().next().unwrap());
+        let found = run(&config, &json!({ "action": "search", "pattern": "heart" }));
+        assert_eq!(found.text.lines().filter(|l| l.contains(".md:1: ")).count(), MAX_MATCHES);
+        assert!(found.text.contains("narrow the search"));
+        let narrow = run(&config, &json!({ "action": "search", "pattern": "Note 17-42:" }));
+        assert!(narrow.text.contains("1 matches in 1 files"), "{}", narrow.text);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]

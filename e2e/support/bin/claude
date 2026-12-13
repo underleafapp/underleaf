@@ -81,27 +81,30 @@ function mcpServer() {
  * `underleaf_sources` tool, then writes a section that places every image with the Markdown read returned and
  * quotes the first line of each text file.
  */
-async function arrangeMaterial(file) {
+async function arrangeMaterial(file, prompt) {
   const server = mcpServer()
   const tools = await server.start()
   if (!tools.includes("underleaf_sources")) {
     say({ type: "result", subtype: "error", is_error: true, result: `No underleaf_sources tool: ${tools.join(", ")}` })
     return server.stop()
   }
-  const listing = (await server.call("underleaf_sources", { action: "list" })).content[0].text
-  const paths = [...listing.matchAll(/^ {2}(.+?)\t(\w+)\t/gm)].map((match) => ({ path: match[1], kind: match[2] }))
+  // As a modern agent does: nothing was read into the prompt; it finds what it needs with search and globs.
+  if (/two leaflets|Stroke volume rises/.test(prompt)) throw new Error("the prompt carried the files' text")
+  const pathsIn = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((match) => match[1]))]
+  const text = async (input) => (await server.call("underleaf_sources", input)).content[0].text
+  const found = pathsIn(await text({ action: "search", pattern: "valve", ignoreCase: true }), /^(.+?):\d+: /gm)
+  const pdfs = pathsIn(await text({ action: "list", glob: "**/*.pdf" }), /^(.+?)\t/gm)
+  const pictures = pathsIn(await text({ action: "list", glob: "**/*.{png,jpg,jpeg,gif,webp}" }), /^(.+?)\t/gm)
   const images = []
   const notes = []
-  for (const entry of paths) {
-    const answer = await server.call("underleaf_sources", { action: "read", path: entry.path })
-    const text = answer.content[0].text
-    if (answer.isError) continue
-    if (entry.kind === "image") {
-      if (!answer.content.some((part) => part.type === "image")) throw new Error(`no picture for ${entry.path}`)
-      images.push(text.match(/!\[[^\]]*\]\(<[^>]+>\)/)[0])
-    } else {
-      notes.push(text.split("\n").find((line) => line.trim() && !line.startsWith("[")) ?? "")
-    }
+  for (const path of [...found, ...pdfs]) {
+    const answer = await server.call("underleaf_sources", { action: "read", path })
+    if (!answer.isError) notes.push(answer.content[0].text.split("\n").find((line) => line.trim() && !line.startsWith("[")) ?? "")
+  }
+  for (const path of pictures) {
+    const answer = await server.call("underleaf_sources", { action: "read", path })
+    if (!answer.content.some((part) => part.type === "image")) throw new Error(`no picture for ${path}`)
+    images.push(answer.content[0].text.match(/!\[[^\]]*\]\(<[^>]+>\)/)[0])
   }
   server.stop()
   const markdown = ["# Material", ...notes.map((note) => `From the sources: ${note}`), ...images].join("\n\n")
@@ -127,7 +130,7 @@ async function main() {
     say({ type: "result", subtype: "error", is_error: true, result: "No document path in the prompt." })
     return
   }
-  if (/attached these files|source folders/.test(prompt)) return arrangeMaterial(file)
+  if (/attached these files|source folders/.test(prompt)) return arrangeMaterial(file, prompt)
   const sections = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
   const chunks = [sections.slice(0, 2).join("\n"), sections.slice(2, 4).join("\n"), sections.slice(4).join("\n")]
   const target = { kind: "local", path: file }
