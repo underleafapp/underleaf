@@ -11,11 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BlogRouteImport } from './routes/blog'
-import { Route as DesignRouteImport } from './routes/design'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
-import { Route as WriteRouteImport } from './routes/write'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
@@ -32,11 +30,6 @@ const BlogRoute = BlogRouteImport.update({
   path: '/blog',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DesignRoute = DesignRouteImport.update({
-  id: '/design',
-  path: '/design',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -50,11 +43,6 @@ const SettingsRoute = SettingsRouteImport.update({
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
   path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WriteRoute = WriteRouteImport.update({
-  id: '/write',
-  path: '/write',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
@@ -86,11 +74,9 @@ const LiveSessionIdRoute = LiveSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
-  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -99,11 +85,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -114,11 +98,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/blog': typeof BlogRouteWithChildren
-  '/design': typeof DesignRoute
   '/privacy': typeof PrivacyRoute
   '/settings': typeof SettingsRoute
   '/terms': typeof TermsRoute
-  '/write': typeof WriteRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
@@ -130,11 +112,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/blog'
-    | '/design'
     | '/privacy'
     | '/settings'
     | '/terms'
-    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -143,11 +123,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/design'
     | '/privacy'
     | '/settings'
     | '/terms'
-    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -157,11 +135,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/blog'
-    | '/design'
     | '/privacy'
     | '/settings'
     | '/terms'
-    | '/write'
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
@@ -172,11 +148,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BlogRoute: typeof BlogRouteWithChildren
-  DesignRoute: typeof DesignRoute
   PrivacyRoute: typeof PrivacyRoute
   SettingsRoute: typeof SettingsRoute
   TermsRoute: typeof TermsRoute
-  WriteRoute: typeof WriteRoute
   HelpTopicRoute: typeof HelpTopicRoute
   LiveSessionIdRoute: typeof LiveSessionIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
@@ -198,13 +172,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/design': {
-      id: '/design'
-      path: '/design'
-      fullPath: '/design'
-      preLoaderRoute: typeof DesignRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -224,13 +191,6 @@ declare module '@tanstack/react-router' {
       path: '/terms'
       fullPath: '/terms'
       preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/write': {
-      id: '/write'
-      path: '/write'
-      fullPath: '/write'
-      preLoaderRoute: typeof WriteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog/': {
@@ -286,11 +246,9 @@ const BlogRouteWithChildren = BlogRoute._addFileChildren(BlogRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BlogRoute: BlogRouteWithChildren,
-  DesignRoute: DesignRoute,
   PrivacyRoute: PrivacyRoute,
   SettingsRoute: SettingsRoute,
   TermsRoute: TermsRoute,
-  WriteRoute: WriteRoute,
   HelpTopicRoute: HelpTopicRoute,
   LiveSessionIdRoute: LiveSessionIdRoute,
   HelpIndexRoute: HelpIndexRoute,

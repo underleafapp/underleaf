@@ -3,7 +3,6 @@ import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } fro
 
 import { ChipiGlyph } from '@/features/chipi/chipi';
 import { cn } from '@/lib/utils';
-import type { WindowMaterial } from '@/lib/window-look';
 
 /**
  * The welcome flow's room: a warm light where Chipi stands, a faint dotted
@@ -136,21 +135,8 @@ function ThemePane({ dark }: { dark: boolean }) {
   );
 }
 
-/** What each choice looks like: a theme, both halves for Automatic, or the window material. */
-export function ChoicePreview({ theme, material }: { theme?: 'light' | 'dark' | 'system'; material?: WindowMaterial }) {
-  if (material) {
-    const glass = material === 'translucent';
-    return (
-      <div className="relative h-full overflow-hidden rounded-[7px]" style={{ backgroundImage: 'linear-gradient(to bottom right, #7dd3fc, #c4b5fd, #fda4af)' }}>
-        <div className={cn('absolute inset-2 flex overflow-hidden rounded-md shadow-md', glass ? 'bg-background/50 backdrop-blur-md' : 'bg-desk')}>
-          <div className="my-2 ml-2 flex-1 rounded-[3px] bg-background shadow-sm" />
-          <div className="flex w-1/3 flex-col items-center pt-3">
-            <ChipiGlyph size={13} face="var(--foreground)" eye="var(--background)" />
-          </div>
-        </div>
-      </div>
-    );
-  }
+/** What each choice looks like: a theme, or both halves for Automatic. */
+export function ChoicePreview({ theme }: { theme: 'light' | 'dark' | 'system' }) {
   return (
     <div className="flex h-full overflow-hidden rounded-[7px]">
       {theme === 'system' ? <><ThemePane dark={false} /><ThemePane dark /></> : <ThemePane dark={theme === 'dark'} />}

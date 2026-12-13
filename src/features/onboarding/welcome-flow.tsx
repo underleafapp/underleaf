@@ -7,12 +7,11 @@ import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
 import { AgentSetupList } from '@/features/local-agent/agent-setup';
 import { useThemeStore } from '@/lib/theme-store';
 import { cn } from '@/lib/utils';
-import { hasWindowMaterial, useWindowLook } from '@/lib/window-look';
 
 import { Choice, ChoicePreview, EditorPreview, SpeechBubble, WelcomeBackdrop } from './welcome-scene';
 
 
-type Step = 'hello' | 'name' | 'theme' | 'window' | 'agents' | 'ready';
+type Step = 'hello' | 'name' | 'theme' | 'agents' | 'ready';
 type Theme = 'light' | 'dark' | 'system';
 
 const ease = [0.23, 1, 0.32, 1] as const;
@@ -27,8 +26,6 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
         : { title: 'What should I call you?', line: 'A first name is plenty. You can skip this too.' };
     case 'theme':
       return { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. Pick one and watch the room change.' };
-    case 'window':
-      return { title: 'Glass or solid?', line: 'Let the window pick up a little of your desktop, or keep the editor calm and opaque.' };
     case 'agents':
       return { title: 'Now lend me a brain.', line: 'I think with the AI you already use on this computer. Connect any you like, and switch off the ones you don’t.' };
     case 'ready':
@@ -42,21 +39,18 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
 /**
  * First-run welcome in the launcher window, hosted by Chipi, the same
  * character that waits in the editor's Agent panel. Chipi drops in, asks the
- * person's name, then the look (theme), the window material and the AI
+ * person's name, then the look (theme) and the AI
  * agents. Each choice applies live and persists (`theme-store`,
  * `window-look`, `chipi-store`). On the last step Chipi hops into a drawing of
  * the editor, to the spot where the person will meet it again.
  */
 export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'home') => void }) {
   const still = useReducedMotion();
-  const material = hasWindowMaterial();
-  const steps: Step[] = material ? ['hello', 'name', 'theme', 'window', 'agents', 'ready'] : ['hello', 'name', 'theme', 'agents', 'ready'];
+  const steps: Step[] = ['hello', 'name', 'theme', 'agents', 'ready'];
   const [index, setIndex] = useState(0);
   const step = steps[index] ?? 'hello';
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const windowMaterial = useWindowLook((s) => s.material);
-  const setMaterial = useWindowLook((s) => s.setMaterial);
   const storedName = useChipiStore((s) => s.name);
   const [nameDraft, setNameDraft] = useState(storedName);
   const name = firstName(nameDraft);
@@ -159,12 +153,6 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                     <Choice id="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered} onSelect={() => choose(() => setTheme('light'))}><ChoicePreview theme="light" /></Choice>
                     <Choice id="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered} onSelect={() => choose(() => setTheme('dark'))}><ChoicePreview theme="dark" /></Choice>
                     <Choice id="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered} onSelect={() => choose(() => setTheme('system'))}><ChoicePreview theme="system" /></Choice>
-                  </div>
-                ) : null}
-                {step === 'window' ? (
-                  <div role="radiogroup" aria-label="Window" className="flex gap-3">
-                    <Choice id="translucent" selected={windowMaterial === 'translucent'} label="Translucent" hint="Soft glass around the page" onHover={setHovered} onSelect={() => choose(() => setMaterial('translucent'))}><ChoicePreview material="translucent" /></Choice>
-                    <Choice id="opaque" selected={windowMaterial === 'opaque'} label="Opaque" hint="Solid and quiet" onHover={setHovered} onSelect={() => choose(() => setMaterial('opaque'))}><ChoicePreview material="opaque" /></Choice>
                   </div>
                 ) : null}
                 {step === 'agents' ? <AgentsStep onReady={() => react('happy', 1400)} /> : null}

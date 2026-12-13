@@ -66,9 +66,9 @@ jobs:
         with:
           key: release-${{ matrix.platform }}
           cache-on-failure: true
-      - name: WebKitGTK and a display for the desktop app (Linux)
+      - name: A display for the desktop app (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev
+        run: sudo apt-get update && sudo apt-get install -y xvfb
       # The release link (fat LTO, one codegen unit) needs more memory than the Linux runners have:
       # the arm64 runner was shut down mid-link (exit 143). Swap gives it room. (A runner can
       # already have /swapfile in use, so this one has its own name.)
@@ -80,8 +80,8 @@ jobs:
           sudo mkswap /swapfile-build
           sudo swapon /swapfile-build
           free -h
-      # The desktop app is one Rust program with the pages embedded (macOS: ad-hoc signed).
-      # The same build produces the `underleaf` command line in target/release.
+      # The desktop app is Electron with the pages inside and the Rust engine (`underleaf-mcp`)
+      # beside it (macOS: ad-hoc signed). The same build produces the `underleaf` command line.
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop

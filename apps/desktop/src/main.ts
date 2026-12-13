@@ -312,7 +312,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return openEditor(String(args.url))
     case "open_settings":
       return showSettings(args.section as string | undefined)
-    case "set_window_look": {
+    case "set_window_theme": {
       const theme = String(args.theme)
       nativeTheme.themeSource = theme === "light" || theme === "dark" ? theme : "system"
       for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(background())

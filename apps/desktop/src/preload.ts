@@ -45,7 +45,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   setWindowMode: () => Promise.resolve(),
   openEditor: (url: string) => invoke("open_editor", { url }),
   openSettings: (section?: string) => invoke("open_settings", { section }),
-  setWindowLook: (material: string, theme: string) => invoke("set_window_look", { material, theme }),
+  setWindowTheme: (theme: string) => invoke("set_window_theme", { theme }),
   restartToUpdate: () => invoke("restart_to_update"),
   closeWindow: () => invoke("close_window"),
   pdf: {
