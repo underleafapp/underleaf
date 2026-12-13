@@ -2,7 +2,7 @@
  * What the page sees of the app: `window.__UNDERLEAF_APP__` (src/lib/desktop-app.ts reads it).
  * Every call goes to the main process (main.ts), which answers it or hands it to the engine.
  */
-import { contextBridge, ipcRenderer } from "electron"
+import { contextBridge, ipcRenderer, webUtils } from "electron"
 
 type Listener = (payload: unknown) => void
 
@@ -103,6 +103,11 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     setup: (agent: string, login: boolean, onEvent: Listener) => stream("agents_setup", { agent, login }, onEvent),
     cancelSetup: (agent: string) => invoke("agents_setup_cancel", { agent }),
     inlineAi: (request: unknown) => invoke("inline_ai", { request }),
+    attach: (path: string, name: string, contentType: string, bytes: ArrayBuffer) => invoke("agents_attach", { path, name, contentType, bytes: new Uint8Array(bytes) }),
+    pickFiles: (path: string) => invoke("agents_pick_files", { path }),
+    pickFolder: () => invoke("agents_pick_folder"),
+    /** Where a dropped file or folder is on disk ("" for pasted data). */
+    pathOf: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return "" } },
   },
   mcp: {
     status: (agent: string) => invoke("mcp_status", { agent }),

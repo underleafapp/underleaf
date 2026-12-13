@@ -23,7 +23,11 @@ import { editorBridge, setDocumentBridge } from './document-bridge';
 import { usableAgents, useEnabledAgents } from './enabled-agents';
 import { listLocalAgents } from './local-agent-client';
 import { currentChat, useLocalAgentStore } from './local-agent-store';
+import { useAgentAttachments } from './agent-attachments';
 import { PendingHighlights } from './turn-review';
+
+/** The request sent when the person attaches files and writes nothing. */
+const ARRANGE_ATTACHMENTS = 'Put these into the document and arrange them.';
 
 type Selection = NonNullable<LocalAgentRunRequest['selection']>;
 
@@ -163,8 +167,12 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   };
 
   const submit = () => {
-    const prompt = draft.trim();
-    if (!prompt || !available) return;
+    const pending = useAgentAttachments.getState();
+    const attaching = pending.sessionId === liveSessionId ? pending.items : [];
+    if (!available || attaching.some((item) => item.status === 'saving')) return;
+    const attachments = attaching.some((item) => item.status === 'ready') ? pending.take() : [];
+    const prompt = draft.trim() || (attachments.length > 0 ? ARRANGE_ATTACHMENTS : '');
+    if (!prompt) return;
     const selection = includeSelection ? readSelection(editor) : undefined;
     setDraft('');
     markIntroSeen();
@@ -172,6 +180,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
       sessionId: liveSessionId,
       prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX),
       ...(selection ? { selection } : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
     });
   };
 

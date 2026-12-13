@@ -156,3 +156,29 @@ describe('unrecoveredFailures', () => {
     expect(unrecoveredFailures(steps).map((step) => step.id)).toEqual(['4']);
   });
 });
+
+describe('attachments and source folders', () => {
+  it('sends the attached files and the document folders with a request, and shows the files on the turn', async () => {
+    vi.resetModules();
+    const requests: Array<Record<string, unknown>> = [];
+    vi.doMock('./local-agent-client', () => ({
+      runLocalAgent: async (request: Record<string, unknown>, onEvent: (event: unknown) => void) => {
+        requests.push(request);
+        onEvent({ type: 'done', ok: true });
+      },
+    }));
+    const { useLocalAgentStore } = await import('./local-agent-store');
+    const store = useLocalAgentStore;
+    await store.getState().send({ sessionId: 'file:/docs/Heart.underleaf', prompt: 'warm up' });
+    store.getState().addSource('/research/heart');
+    store.getState().addSource('/research/heart');
+    const scan = { path: '/docs/Heart.assets/attachments/a1-scan.png', name: 'scan.png', kind: 'image' as const, url: 'Heart.assets/attachments/a1-scan.png' };
+    await store.getState().send({ sessionId: 'file:/docs/Heart.underleaf', prompt: 'Place it', attachments: [scan] });
+    expect(requests[0]).not.toHaveProperty('attachments');
+    expect(requests[1]).toMatchObject({ attachments: [{ path: scan.path, name: 'scan.png' }], sources: ['/research/heart'] });
+    expect(store.getState().turns.at(-1)?.attachments).toEqual([{ name: 'scan.png', kind: 'image', url: scan.url }]);
+    store.getState().removeSource('/research/heart');
+    expect(store.getState().sources).toEqual([]);
+    vi.doUnmock('./local-agent-client');
+  });
+});

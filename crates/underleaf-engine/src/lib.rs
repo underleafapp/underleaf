@@ -86,6 +86,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "editor_checkpoint" => to(editor::checkpoint(arg(args, "path")?, arg(args, "label")?)),
         "editor_chats" => editor::chats(arg(args, "path")?).map(|c| c.unwrap_or(Value::Null)),
         "editor_save_chats" => to(editor::save_chats(arg(args, "path")?, arg(args, "chats")?)),
+        "agents_attach" => editor::attach(arg(args, "path")?, arg::<Option<String>>(args, "name")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
         "editor_upload" => editor::upload(arg(args, "path")?, arg::<Option<String>>(args, "key")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
         "markdown_parse_paste" => editor::parse_paste(arg(args, "request")?),
         "library_list" => library::list(&e.sessions, arg(args, "trashed")?),

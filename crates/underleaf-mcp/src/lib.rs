@@ -12,10 +12,11 @@ pub mod run_command;
 pub mod runtime;
 pub mod server;
 pub mod shape;
+pub mod sources;
 pub mod template_ops;
 
 pub use runtime::Runtime;
-pub use server::{serve_stdio, serve_stdio_with};
+pub use server::{serve_stdio, serve_stdio_full, serve_stdio_with};
 
 /// Per-user state shared with the app: `UNDERLEAF_CONFIG_DIR`, else `~/.config/underleaf`.
 pub fn state_directory() -> std::path::PathBuf {

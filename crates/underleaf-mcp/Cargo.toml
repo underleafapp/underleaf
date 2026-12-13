@@ -28,6 +28,9 @@ time = { version = "0.3", features = ["formatting"] }
 underleaf-service = { path = "../underleaf-service" }
 underleaf-store = { path = "../underleaf-store" }
 underleaf-engine = { path = "../underleaf-engine" }
+zip = { version = "5", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+pdf-extract = "0.9"
 
 [dev-dependencies]
 tempfile = "3"
