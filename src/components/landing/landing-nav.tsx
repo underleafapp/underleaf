@@ -74,7 +74,7 @@ export function LandingNav() {
         <a href={GITHUB_URL} target="_blank" rel="noreferrer" aria-label="GitHub" className="flex size-8 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white">
           <GithubLogoIcon className="size-4" />
         </a>
-        <a href="#install" className={cn("rounded-full bg-white text-sm font-medium text-[#1c1b1a] transition-[padding,margin,opacity] hover:opacity-90", SPRING, compact ? "ml-0.5 px-3.5 py-1" : "ml-1 px-4 py-1.5")}>
+        <a href="#install" className={cn("flex items-center rounded-full bg-white text-sm font-medium text-[#1c1b1a] transition-[height,padding,margin,opacity] hover:opacity-90", SPRING, compact ? "ml-0.5 h-8 px-3.5" : "ml-1 h-9 px-4")}>
           Install
         </a>
       </div>
