@@ -64,7 +64,7 @@ export function OpenSourceBand() {
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
         <div>
           <Reveal as="h2" className="font-display text-[clamp(2.25rem,4.4vw,3.6rem)] leading-[1.06] font-normal tracking-[-0.02em] text-balance">
-            Open source, and <span className="italic text-[#f3b35a]">private by design.</span>
+            Open source, and <span className="text-[#f3b35a]">private by design.</span>
           </Reveal>
           <Reveal as="p" delay={120} className="mt-5 max-w-lg text-lg leading-relaxed text-white/65 text-balance">
             Underleaf is free under the GPL. Your documents stay on your computer, and anyone can read the code that handles them.
