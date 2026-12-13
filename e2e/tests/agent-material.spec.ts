@@ -38,6 +38,27 @@ async function givePictures(page: import("@playwright/test").Page, how: "paste" 
   }, { how, names })
 }
 
+/**
+ * Opens the composer's "+" system menu and picks `label`. A system menu can't be clicked from a test, so the
+ * menu is answered in the app as the person would: the row's own click runs, then the menu closes.
+ */
+async function chooseFromAddMenu(app: import("@playwright/test").ElectronApplication, page: import("@playwright/test").Page, label: string) {
+  await app.evaluate(({ Menu }, wanted) => {
+    const original = Menu.prototype.popup
+    Menu.prototype.popup = function (this: Electron.Menu, options?: Electron.PopupOptions) {
+      Menu.prototype.popup = original
+      const rows = this.items.map((item) => item.label)
+      ;(globalThis as Record<string, unknown>).__menuRows = rows
+      const item = this.items.find((candidate) => candidate.label === wanted)
+      item?.click()
+      options?.callback?.()
+    }
+  }, label)
+  await page.getByRole("button", { name: "Add files or a folder" }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as Record<string, unknown>).__menuRows)).toEqual(["Attach Files…", "Add Folder…"])
+  await app.evaluate(() => { delete (globalThis as Record<string, unknown>).__menuRows })
+}
+
 test("pictures pasted and dropped in the Agent chat are placed on the pages, and a folder added to the document is read", async ({ app, page, electron }) => {
   test.setTimeout(120_000)
   await app.open([p("Start")], "Heart.underleaf")
@@ -62,7 +83,7 @@ test("pictures pasted and dropped in the Agent chat are placed on the pages, and
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [chosen] })) as typeof dialog.showOpenDialog
   }, folder)
   try {
-    await page.getByRole("button", { name: "Add a folder" }).click()
+    await chooseFromAddMenu(electron.app, page, "Add Folder…")
   } finally {
     await electron.app.evaluate(() => (globalThis as Record<string, () => void>).__restoreOpenDialog?.())
   }
