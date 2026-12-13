@@ -265,7 +265,7 @@ fn reason(value: &serde_json::Value) -> Option<String> {
 /// mcp_underleaf_underleaf_read", "File Untitled 22.pdf"), so the Underleaf tool is picked out of it and
 /// everything else is named by its kind, never by the title.
 pub fn tool_name(title: &str, kind: Option<&ToolKind>) -> String {
-    if let Some(found) = Regex::new(r"(?i)underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job)\b").unwrap().captures(title) {
+    if let Some(found) = Regex::new(r"(?i)underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job|run)\b").unwrap().captures(title) {
         return format!("underleaf_{}", found[1].to_lowercase());
     }
     match kind {
@@ -279,8 +279,17 @@ pub fn tool_name(title: &str, kind: Option<&ToolKind>) -> String {
 }
 
 /// The answer to a permission request: allow the Underleaf tools, refuse commands and file changes.
+/// An Underleaf tool is allowed whatever kind the agent files it under: Antigravity labels MCP calls
+/// that write (and sometimes ones that read) as edits or commands, and refusing them broke every run.
+/// `underleaf_run` asks the person itself (Ask first) or runs (Turbo), so it is allowed here too.
 pub fn permission_choice(request: &RequestPermissionRequest, deny_all: bool) -> Option<agent_client_protocol::v1::schema::PermissionOptionId> {
-    let risky = matches!(request.tool_call.fields.kind, Some(ToolKind::Execute | ToolKind::Edit | ToolKind::Delete | ToolKind::Move));
+    // Without a title, the call's other fields (its raw input) say which tool it is.
+    let described = match request.tool_call.fields.title.as_deref() {
+        Some(title) if !title.trim().is_empty() => title.to_string(),
+        _ => serde_json::to_string(&request.tool_call).unwrap_or_default(),
+    };
+    let underleaf = tool_name(&described, None).starts_with("underleaf_");
+    let risky = !underleaf && matches!(request.tool_call.fields.kind, Some(ToolKind::Execute | ToolKind::Edit | ToolKind::Delete | ToolKind::Move));
     let wanted: [PermissionOptionKind; 2] = if deny_all || risky { [PermissionOptionKind::RejectOnce, PermissionOptionKind::RejectAlways] } else { [PermissionOptionKind::AllowOnce, PermissionOptionKind::AllowAlways] };
     wanted.iter().find_map(|kind| request.options.iter().find(|o| o.kind == *kind).map(|o| o.option_id.clone()))
 }
@@ -433,4 +442,39 @@ async fn send_prompt(connection: &ConnectionTo<Agent>, session: &SessionId, canc
         }
     };
     Ok(Some(finished.stop_reason))
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    fn request(title: &str, kind: &str) -> RequestPermissionRequest {
+        serde_json::from_value(serde_json::json!({
+            "sessionId": "s",
+            "toolCall": { "toolCallId": "t", "title": title, "kind": kind },
+            "options": [
+                { "optionId": "allow", "name": "Allow", "kind": "allow_once" },
+                { "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+            ]
+        }))
+        .unwrap()
+    }
+
+    fn choice(title: &str, kind: &str, deny_all: bool) -> String {
+        permission_choice(&request(title, kind), deny_all).unwrap().0.to_string()
+    }
+
+    #[test]
+    fn underleaf_tools_are_allowed_whatever_their_kind() {
+        assert_eq!(choice("underleaf/underleaf_read", "execute", false), "allow");
+        assert_eq!(choice("mcp_underleaf_underleaf_apply", "edit", false), "allow");
+        assert_eq!(choice("underleaf/underleaf_run", "execute", false), "allow");
+    }
+
+    #[test]
+    fn commands_and_file_changes_are_refused() {
+        assert_eq!(choice("ls -la ~/.gemini/antigravity-cli/mcp/underleaf", "execute", false), "reject");
+        assert_eq!(choice("Edit notes.md", "edit", false), "reject");
+        assert_eq!(choice("underleaf/underleaf_read", "read", true), "reject");
+    }
 }

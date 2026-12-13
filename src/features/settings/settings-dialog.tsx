@@ -10,6 +10,7 @@ import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { useThemeStore } from "@/lib/theme-store"
+import { setSidebarSide, useSidebarSide } from "@/features/page-settings/sidebar-side"
 import { cn } from "@/lib/utils"
 
 import { useSettingsStore, type SettingsSection } from "./settings-store"
@@ -62,10 +63,14 @@ function General() {
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
   const analytics = useAnalyticsChoice()
+  const sidebarSide = useSidebarSide()
   return (
     <Group>
       <Row title="Appearance" hint="Light, dark, or follow the system.">
         <Segmented label="Appearance" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Auto" }]} />
+      </Row>
+      <Row title="Sidebar" hint="The side the document panel opens on. The outline takes the other side.">
+        <Segmented label="Sidebar" value={sidebarSide} onChange={setSidebarSide} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
       </Row>
       {analytics.state ? (
         <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>

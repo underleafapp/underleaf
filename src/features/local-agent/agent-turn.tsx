@@ -308,18 +308,22 @@ function TurnFooter({ turn, isLatest }: { turn: AgentTurn; isLatest: boolean }) 
     (item) => item.kind === 'step' && item.step.name === 'underleaf_apply' && item.step.status === 'done',
   ).length;
   const stopped = turn.status === 'cancelled';
+  // A run whose steps failed did not simply finish: say so instead of a plain "Done".
+  const failedSteps = turn.items.filter((item) => item.kind === 'step' && item.step.status === 'failed').length;
   const facts = [
-    stopped ? 'Stopped' : 'Done',
+    stopped ? 'Stopped' : failedSteps > 0 ? `Finished with ${failedSteps === 1 ? '1 failed step' : `${failedSteps} failed steps`}` : 'Done',
     turn.startedAt !== undefined ? formatSeconds(elapsed) : undefined,
     edits > 0 ? `${edits === 1 ? '1 edit' : `${edits} edits`}, kept in History` : undefined,
   ].filter(Boolean);
 
   return (
     <div className="dt-tnum flex animate-fade-in items-center gap-1.5 text-2xs text-ink-faint">
-      {isLatest && !stopped ? (
+      {isLatest && !stopped && failedSteps === 0 ? (
         <Chipi size={16} mood="happy" />
       ) : stopped ? (
         <StopIcon className="size-3" weight="fill" />
+      ) : failedSteps > 0 ? (
+        <WarningCircleIcon className="size-3 text-destructive" />
       ) : (
         <CheckIcon className="dt-ok size-3" />
       )}

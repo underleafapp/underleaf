@@ -36,7 +36,7 @@ export function usePageZoomShortcuts(shownZoom: number) {
 }
 
 /** Zoom out, the scale (click to fit the window again), zoom in. Sits at the desk's bottom right. */
-export function ZoomControl({ shownZoom, className }: { shownZoom: number; className?: string }) {
+export function ZoomControl({ shownZoom, className, style }: { shownZoom: number; className?: string; style?: React.CSSProperties }) {
   const zoom = usePageZoom((state) => state.zoom);
   const setZoom = usePageZoom((state) => state.setZoom);
   const percent = `${Math.round(shownZoom * 100)}%`;
@@ -46,6 +46,7 @@ export function ZoomControl({ shownZoom, className }: { shownZoom: number; class
     <div
       role="group"
       aria-label="Zoom"
+      style={style}
       className={cn('pointer-events-auto flex items-center gap-0.5 rounded-lg bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
     >
       <Tooltip>

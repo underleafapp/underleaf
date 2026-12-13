@@ -12,6 +12,9 @@ import {
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
+import type { SidebarSide } from '@/features/page-settings/sidebar-side';
+import { cn } from '@/lib/utils';
+import type { CSSProperties } from 'react';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -26,25 +29,27 @@ export interface DocumentEditorHeaderProps {
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
-  /** A draft kept in this browser: back goes to the website, not the folder. */
-  inBrowser?: boolean;
 }
 
 export function DocumentEditorHeader({
-  onOpenCommandMenu,
-  onOpenExportDialog,
-  onOpenVersionHistory,
-  versionHistoryOpen = false,
-  pageSettingsOpen = false,
-  onTogglePageSettings,
+  editable,
   inBrowser = false,
-}: DocumentEditorHeaderProps) {
+  className,
+  style,
+}: {
+  editable: boolean;
+  inBrowser?: boolean;
+  className?: string;
+  /** Margins that keep the title centered on the desk beside the side panel. */
+  style?: CSSProperties;
+}) {
   return (
     <>
       <header
         data-translucent="true"
         data-app-drag
-        className="sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]"
+        style={style}
+        className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', className)}
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
         {inDesktopApp() ? <div className="shrink-0" /> : (
@@ -66,12 +71,34 @@ export function DocumentEditorHeader({
         {/* Center: Document Title */}
         {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
         <DocumentTitle
-          editable={Boolean(onTogglePageSettings)}
+          editable={editable}
           className="min-w-0 flex-1 px-1 font-title text-base text-foreground sm:absolute sm:left-1/2 sm:w-auto sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
         />
 
-        {/* Right: Actions */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-1 sm:ml-2">
+        {/* The actions live in a corner of the window of their own (HeaderActions), over the side panel's top bar when it is open. */}
+      </header>
+    </>
+  );
+}
+
+/**
+ * The window's actions: search, history, download and the side panel. They stay put in the
+ * window's corner on the side panel's side, and sit in the panel's top bar while it is open.
+ */
+export function HeaderActions({
+  onOpenCommandMenu,
+  onOpenExportDialog,
+  onOpenVersionHistory,
+  versionHistoryOpen = false,
+  pageSettingsOpen = false,
+  onTogglePageSettings,
+  side,
+}: DocumentEditorHeaderProps & { side: SidebarSide }) {
+  return (
+    <div
+      data-app-drag
+      className={cn('absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden', side === 'right' ? 'right-2.5 sm:right-3.5' : 'left-2.5 flex-row-reverse sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px]')}
+    >
           <Button
             variant="ghost"
             size="icon-sm"
@@ -120,12 +147,10 @@ export function DocumentEditorHeader({
               aria-pressed={pageSettingsOpen}
               className={HEADER_ICON_BUTTON}
             >
-              <SidebarSimpleIcon className="size-4 -scale-x-100" />
+              <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
             </Button>
           )}
 
         </div>
-      </header>
-    </>
   );
 }
