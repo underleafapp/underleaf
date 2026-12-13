@@ -72,32 +72,3 @@ export function OnboardingPicture() {
     </div>
   )
 }
-
-const TERMINAL: ReadonlyArray<{ text: string; kind: "prompt" | "ok" | "quiet" }> = [
-  { text: "Write up this week's lab results in Underleaf", kind: "prompt" },
-  { text: "Created Lab results.underleaf", kind: "ok" },
-  { text: "Added three sections and a chart", kind: "ok" },
-  { text: "Underleaf isn't open. It didn't need to be.", kind: "quiet" },
-]
-
-/** An agent working in a terminal, the app nowhere on screen. */
-export function TerminalPicture() {
-  const ref = useRef<HTMLDivElement>(null)
-  const frame = useLoop(ref, TERMINAL.length + 4, 1400)
-  return (
-    <div ref={ref} className="story-terminal mx-auto w-full max-w-3xl text-left">
-      <div className="flex gap-2 px-5 pt-4" aria-hidden>
-        <i className="size-3 rounded-full bg-[#ff5f57]" /><i className="size-3 rounded-full bg-[#febc2e]" /><i className="size-3 rounded-full bg-[#28c840]" />
-      </div>
-      <div className="space-y-4 px-6 pt-6 pb-9 font-mono text-[15px] md:text-lg leading-relaxed">
-        {TERMINAL.map((line, index) => (
-          <p key={line.text} className="landing-step" data-on={index <= frame || undefined}>
-            {line.kind === "prompt" && <><span className="text-[#f0a46e]">&gt; </span><span className="text-white">{line.text}</span></>}
-            {line.kind === "ok" && <><span className="text-[#5fd08a]">✓ </span><span className="text-white/80">{line.text}</span></>}
-            {line.kind === "quiet" && <span className="text-white/45">{line.text}</span>}
-          </p>
-        ))}
-      </div>
-    </div>
-  )
-}
