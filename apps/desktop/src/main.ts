@@ -5,6 +5,7 @@
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import { engine } from "./engine"
@@ -37,9 +38,22 @@ let ready = false
 
 const isDocumentFile = (file: string) => DOCUMENT_EXTENSIONS.includes(path.extname(file).toLowerCase())
 
+/**
+ * The platform's window material behind sidebars: macOS vibrancy, Windows 11 (22H2 and later) Mica.
+ * Linux has no common one, so its windows stay solid.
+ */
+const material: "vibrancy" | "mica" | null =
+  mac ? "vibrancy" : process.platform === "win32" && Number(os.release().split(".")[2] ?? 0) >= 22621 ? "mica" : null
+
 function background(): string {
+  if (material) return "#00000000"
   return nativeTheme.shouldUseDarkColors ? "#151515" : "#f6f6f6"
 }
+
+const materialOptions: BrowserWindowConstructorOptions =
+  material === "vibrancy" ? { vibrancy: "sidebar", visualEffectState: "followWindow" }
+  : material === "mica" ? { backgroundMaterial: "mica" }
+  : {}
 
 // ---- windows ------------------------------------------------------------------
 
@@ -67,6 +81,7 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
     title: "Underleaf",
     show: false,
     backgroundColor: background(),
+    ...materialOptions,
     ...(mac ? { titleBarStyle: "hidden" as const, trafficLightPosition: { x: 18, y: 18 } } : { autoHideMenuBar: false }),
     webPreferences: {
       preload: path.join(app.getAppPath(), "build", "preload.cjs"),
@@ -74,6 +89,7 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
       sandbox: true,
       spellcheck: true,
       backgroundThrottling: false,
+      additionalArguments: [`--underleaf-material=${material ?? "none"}`],
     },
     ...options,
   })

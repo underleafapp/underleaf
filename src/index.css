@@ -19,6 +19,7 @@
 @custom-variant dark (&:is(.dark *):where(:not(.ul-sheet:not([data-dark-paper]) *)));
 @custom-variant mac (&:where(html.mac, html.mac *));
 /* The macOS desktop app with its transparent title bar (not in full screen): leave room for the traffic lights. */
+@custom-variant material (&:where(html.window-material, html.window-material *));
 @custom-variant mac-app (&:where(html.mac-app:not(.mac-fullscreen), html.mac-app:not(.mac-fullscreen) *));
 
 @theme inline {
@@ -921,13 +922,13 @@ html.launcher-window {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-html.mac-app.launcher-window,
-html.mac-app.launcher-window body {
+/* A window with the platform's material (macOS vibrancy, Windows 11 Mica): the root paints nothing,
+   so sidebars that leave their background clear show it. The page, the desk around it and every
+   popover stay solid. */
+html.window-material,
+html.window-material body,
+html.window-material [data-app-root] {
   background: transparent;
-}
-
-html.mac-app.launcher-window [data-app-root] {
-  background-color: transparent;
 }
 /* The fade under the header is a gradient to the desk color. */
 .desk-fade {

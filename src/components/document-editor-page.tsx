@@ -176,12 +176,12 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     <TooltipProvider>
       {/* overflow-clip, not hidden: these shells never scroll, and a clipped box cannot be scrolled by
           the browser revealing the caret or a focused control, which nudged the whole editor. */}
-      <div className="flex h-dvh flex-col overflow-clip select-text bg-desk">
-      <div className="flex min-h-0 flex-1 overflow-clip bg-desk">
+      <div className="flex h-dvh flex-col overflow-clip select-text bg-desk material:bg-transparent">
+      <div className="flex min-h-0 flex-1 overflow-clip bg-desk material:bg-transparent">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
-            "flex-1 flex flex-col min-w-0 min-h-0 overflow-clip relative bg-desk"
+            "flex-1 flex flex-col min-w-0 min-h-0 overflow-clip relative bg-desk material:bg-transparent"
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
@@ -192,15 +192,19 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onExport={() => setExportOpen(true)}
                 onAskAgent={!isReadOnly ? askAgent : undefined}
               />
-              <DocumentEditorHeader
-                onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
-                onOpenExportDialog={() => setExportOpen(true)}
-                onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
-                versionHistoryOpen={versionHistoryOpen}
-                pageSettingsOpen={pagePanelOpen && !isReadOnly}
-                onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
-              />
-              <div className="flex flex-1 min-h-0 overflow-clip bg-desk">
+              {/* The page's column (header, desk and page) is solid; beside it the panel runs the full
+                  height of the window as a sidebar, over the window's material where it has one. */}
+              <div className="flex flex-1 min-h-0 overflow-clip">
+              <div className="relative flex min-w-0 flex-1 flex-col bg-desk">
+                <DocumentEditorHeader
+                  onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
+                  onOpenExportDialog={() => setExportOpen(true)}
+                  onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
+                  versionHistoryOpen={versionHistoryOpen}
+                  pageSettingsOpen={pagePanelOpen && !isReadOnly}
+                  onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
+                />
+                <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
                   <ProgressiveFade />
@@ -224,13 +228,15 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   <FindBar />
                   <EditorDock placement={pagePlacement} />
                 </div>
+                </div>
+              </div>
                 {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}
                 {(pagePanelDocked || (pagePanelBuilt && pagePanelFits && !isReadOnly)) && (
                   <PageSettingsPanel
                     tab={panelTab}
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
-                    className={cn('shrink-0 bg-desk print:hidden', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
+                    className={cn('shrink-0 bg-desk print:hidden material:bg-transparent', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
                     style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
                 )}

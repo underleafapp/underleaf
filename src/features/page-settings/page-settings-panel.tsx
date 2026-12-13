@@ -80,9 +80,10 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = 
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
-    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
+    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && 'border-l border-black/[0.07] dark:border-white/[0.07]', className)}>
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
-        <div className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet && 'pr-11')}>
+        {/* Docked, the panel runs up into the title bar: its tab row sits in the bar's height and the space around the tabs moves the window. */}
+        <div data-app-drag={inSheet ? undefined : true} className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet ? 'pr-11' : 'mac-app:h-13 mac-app:items-center mac-app:py-0')}>
           {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
           <TabsList className="h-7 min-w-0 flex-1 rounded-full bg-secondary p-0 group-data-horizontal/tabs:h-7">
             {tabs.map((candidate) => (

@@ -116,8 +116,8 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
     >
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
       {picker}
-      {/* On macOS this side paints nothing: the window's sidebar material shows through. */}
-      <aside className="flex w-[232px] shrink-0 flex-col border-r border-black/[0.08] bg-desk px-3 pb-4 pt-14 dark:border-white/[0.08] mac-app:bg-transparent">
+      {/* With a window material this side paints nothing: the material shows through. */}
+      <aside className="flex w-[232px] shrink-0 flex-col border-r border-black/[0.08] bg-desk px-3 pb-4 pt-14 dark:border-white/[0.08] material:bg-transparent">
         <div className="flex flex-col items-center px-2 text-center">
           {/* A 512 px raster of the icon: an SVG with filters is drawn at 1x by WebKit and looks soft on a Retina display. */}
           <img src="/underleaf-app-icon-512.png" alt="" draggable={false} className="size-[72px]" />
