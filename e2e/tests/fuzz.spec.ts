@@ -40,8 +40,17 @@ function expectValid(doc: SavedDocument): void {
 
 /** After abuse the editor must still take a click and typing, and save it. */
 async function expectStillEditable(app: App): Promise<void> {
+  // Keys must never reach the header's buttons (Tab used to walk there and Enter opened
+  // Version history); if a dialog is open anyway, Escape must close it.
+  const openDialog = app.page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible')
   await app.page.keyboard.press("Escape")
   await app.page.keyboard.press("Escape")
+  for (let attempt = 0; attempt < 4 && (await openDialog.count()) > 0; attempt++) {
+    await app.page.waitForTimeout(150)
+    await app.page.keyboard.press("Escape")
+  }
+  const dialogInfo = await app.page.evaluate(() => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].map((d) => `${(d as HTMLElement).innerText.slice(0, 60).replace(/\s+/g, " ")} [state=${d.getAttribute("data-state")}, focus inside=${d.contains(document.activeElement)}, active=${document.activeElement?.tagName}]`).join(" | "))
+  await expect(openDialog, `Escape closes every dialog (${dialogInfo})`).toHaveCount(0)
   const clickLastText = async () => {
     const point = await app.editor.evaluate((editor) => {
       const strings = [...editor.querySelectorAll("[data-slate-string], [data-slate-zero-width]")].filter((el) => el.getBoundingClientRect().height > 0 && !el.closest("[contenteditable=false]"))
@@ -49,7 +58,10 @@ async function expectStillEditable(app: App): Promise<void> {
       if (!last) return null
       last.scrollIntoView({ block: "center" })
       const r = last.getBoundingClientRect()
-      return { x: r.right - 1, y: r.top + r.height / 2 }
+      // Click at the right of the line, inside its block: an empty line's text has no width,
+      // and a point just left of it is the block's drag handle.
+      const block = last.closest('[data-slate-node="element"]')?.getBoundingClientRect() ?? r
+      return { x: block.right - 4 > r.right ? block.right - 4 : r.right - 1, y: r.top + r.height / 2 }
     })
     expect(point, "the page still has a line to click").not.toBeNull()
     await app.page.mouse.click(point!.x, point!.y)
@@ -59,7 +71,8 @@ async function expectStillEditable(app: App): Promise<void> {
   await clickLastText()
   // A click that only closes something left open (a menu, the find bar) is fine; the next one must land.
   for (let attempt = 0; attempt < 2 && !(await editorHasFocus()); attempt++) await clickLastText()
-  expect(await editorHasFocus(), "a click puts the caret back in the page").toBe(true)
+  const focused = await app.page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName} ${a.getAttribute("role") ?? ""} ${(a as HTMLElement).innerText?.slice(0, 160).replace(/\s+/g, " ")}` : "none" })
+  expect(await editorHasFocus(), `a click puts the caret back in the page (focus is on ${focused})`).toBe(true)
   await app.page.keyboard.press(`${mod}+End`)
   await app.page.keyboard.type("Zq7")
   const saved = await app.saved()

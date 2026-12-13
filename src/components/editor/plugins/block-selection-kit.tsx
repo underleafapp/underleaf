@@ -1,8 +1,9 @@
 'use client'
 
 import { BlockSelectionPlugin } from '@platejs/selection/react'
-import { KEYS, type TElement } from 'platejs'
-import { createPlatePlugin } from 'platejs/react'
+import { KEYS, type SlateEditor, type TElement } from 'platejs'
+import { useEffect } from 'react'
+import { createPlatePlugin, useEditorRef } from 'platejs/react'
 
 import { BlockMenu } from '@/components/ui/block-menu'
 
@@ -24,10 +25,68 @@ function isSelectableBlock(element: TElement): boolean {
   return !new Set<string>([KEYS.column, KEYS.codeLine, KEYS.td]).has(element.type)
 }
 
+/**
+ * Keys pressed while blocks are selected go to Plate's hidden input. Two of
+ * them would otherwise leave the page: Tab moves focus on to the header's
+ * buttons (so a later Enter presses one), and the Escape that clears the
+ * selection left focus in that hidden input, where typing went nowhere.
+ * Escape now puts the caret back at the end of the block that was selected.
+ */
+function keepKeysInPage(editor: SlateEditor, event: KeyboardEvent): void {
+  if (event.key === 'Tab') {
+    event.preventDefault()
+    return
+  }
+  if (event.key !== 'Escape') return
+  const ids = editor.getOption(BlockSelectionPlugin, 'selectedIds') as Set<string> | undefined
+  const first = ids?.values().next().value
+  const entry = first === undefined ? undefined : editor.api.node<TElement>({ at: [], block: true, match: (node) => (node as TElement).id === first })
+  requestAnimationFrame(() => {
+    if (editor.getOption(BlockSelectionPlugin, 'isSelectingSome')) return
+    const at = entry && editor.api.node(entry[1]) ? entry[1] : undefined
+    editor.meta._forceFocus = true
+    try {
+      if (at) editor.tf.focus({ at, edge: 'end' })
+      else editor.tf.focus({ edge: 'end' })
+    } finally {
+      editor.meta._forceFocus = undefined
+    }
+  })
+}
+
+/**
+ * Undo or a removed block can take focus with it, leaving it on the page's
+ * body, where typing and Tab went nowhere (Tab then walked into the header).
+ * A key pressed with nothing focused goes back to the page, at its last caret.
+ */
+function BodyKeysToPage() {
+  const editor = useEditorRef()
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (document.activeElement !== document.body && document.activeElement !== null) return
+      if (event.defaultPrevented || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
+      if (editor.api.isReadOnly() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      if (editor.getOption(BlockSelectionPlugin, 'isSelectingSome')) return
+      if (event.key === 'Tab') event.preventDefault()
+      editor.meta._forceFocus = true
+      try {
+        if (editor.selection) editor.tf.focus()
+        else editor.tf.focus({ edge: 'end' })
+      } finally {
+        editor.meta._forceFocus = undefined
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [editor])
+  return null
+}
+
 export const BlockSelectionKit = [
   BlockSelectionPlugin.configure(({ editor }) => ({
     options: {
       enableContextMenu: true,
+      onKeyDownSelecting: keepKeysInPage,
       isSelectable: (element) => isSelectableBlock(element),
       areaOptions: (() => {
         const scrollSelector = editorScrollSelector(editor.meta.uid ?? 'underleaf-editor')
@@ -62,7 +121,12 @@ export const BlockSelectionKit = [
   createPlatePlugin({
     key: 'underleaf-block-menu',
     render: {
-      afterEditable: () => <BlockMenu />,
+      afterEditable: () => (
+        <>
+          <BlockMenu />
+          <BodyKeysToPage />
+        </>
+      ),
     },
   }),
 ]
