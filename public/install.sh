@@ -298,10 +298,6 @@ if [ "$want_app" = 1 ]; then
     if run_step "Installing the app" tar -xzf "$tmp/app.tgz" -C "$tmp/app" && run_step "Installing the app" "$step"; then
       ok "Installed the app" "$(tilde "$app_path") $g_dot $(human "$app_size")"
       app_installed=1
-      # The app draws its window with the system's WebKitGTK.
-      if [ "$os" = linux ] && ! ldconfig -p 2>/dev/null | grep -q libwebkit2gtk-4.1; then
-        warn "The app needs WebKitGTK 4.1. On Debian and Ubuntu: ${bold}sudo apt install libwebkit2gtk-4.1-0$reset"
-      fi
     else
       warn "Could not install the app to $(tilde "$app_path")."
     fi

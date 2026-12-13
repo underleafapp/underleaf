@@ -59,6 +59,9 @@ function installRoot(): string {
   return process.platform === "darwin" ? path.resolve(exe, "../../..") : path.dirname(exe)
 }
 
+/** What starts the app: on Linux the `underleaf-desktop` script beside the Electron binary (it adds `--no-sandbox`). */
+const launcher = () => (process.platform === "linux" ? "underleaf-desktop" : path.basename(process.execPath))
+
 const staging = (root: string) => path.join(path.dirname(root), ".underleaf-update")
 const previous = (root: string) => path.join(path.dirname(root), `.${path.basename(root)}.old`)
 
@@ -144,7 +147,7 @@ async function stage(version: string): Promise<string> {
     if (unpack.status !== 0) throw new Error(`Could not unpack ${asset}.`)
     rmSync(archive, { force: true })
     const unpacked = path.join(folder, path.basename(root))
-    const exe = path.basename(process.execPath)
+    const exe = launcher()
     const binary = process.platform === "darwin" ? path.join(unpacked, "Contents", "MacOS", exe) : path.join(unpacked, exe)
     if (!existsSync(binary)) throw new Error(`${asset} does not hold ${path.relative(folder, binary)}.`)
     return unpacked
@@ -163,7 +166,7 @@ export function applyOnQuit(relaunch: boolean): void {
   if (!ready || !existsSync(ready.unpacked)) return
   const root = installRoot()
   const old = previous(root)
-  const exe = process.platform === "darwin" ? root : path.join(root, path.basename(process.execPath))
+  const exe = process.platform === "darwin" ? root : path.join(root, launcher())
   if (process.platform === "win32") {
     const q = (p: string) => `'${p.replace(/'/g, "''")}'`
     const script = path.join(app.getPath("temp"), `underleaf-update-${process.pid}.ps1`)

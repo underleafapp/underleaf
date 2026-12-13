@@ -53,7 +53,7 @@ const [packed] = await packager({
   dir: stage,
   out: path.join(out, ".packager"),
   name: "Underleaf",
-  executableName: platform === "linux" ? "underleaf-desktop" : "Underleaf",
+  executableName: platform === "linux" ? "underleaf-desktop-bin" : "Underleaf",
   platform,
   arch,
   electronVersion,
@@ -91,7 +91,16 @@ await rm(path.join(out, ".packager"), { recursive: true, force: true })
 const beside = platform === "darwin" ? path.join(bundle, "Contents", "MacOS") : bundle
 await copyFile(path.join(root, "target/release", mcpName), path.join(beside, mcpName))
 await chmod(path.join(beside, mcpName), 0o755)
-if (platform === "linux") await copyFile(path.join(icons, "icon.png"), path.join(bundle, "resources", "icon.png"))
+if (platform === "linux") {
+  await copyFile(path.join(icons, "icon.png"), path.join(bundle, "resources", "icon.png"))
+  // Chromium's sandbox needs unprivileged user namespaces or a setuid helper, which many distributions
+  // (Ubuntu 24.04 and later) and root don't allow, and it must be turned off before any app code runs.
+  // `underleaf-desktop`, the name installs and the updater start, is a script that starts the app without it.
+  const script = path.join(bundle, "underleaf-desktop")
+  await writeFile(script, '#!/bin/sh\nhere="$(dirname "$(readlink -f "$0")")"\nexec "$here/underleaf-desktop-bin" --no-sandbox "$@"\n')
+  await chmod(script, 0o755)
+  await rm(path.join(bundle, "chrome-sandbox"), { force: true })
+}
 if (platform === "darwin") {
   await run("codesign", ["--force", "--deep", "--sign", "-", bundle], { maxBuffer: 10_000_000 })
   await run("codesign", ["--verify", "--deep", "--strict", bundle], { maxBuffer: 10_000_000 })
