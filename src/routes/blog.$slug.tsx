@@ -11,6 +11,18 @@ import { LineNav, type LineNavItem } from "@/components/line-nav"
 import { getBlogPost, extractHeadings } from "@/lib/blog-content"
 import { cn } from "@/lib/utils"
 
+
+const BLOG_PROSE = `prose prose-neutral dark:prose-invert max-w-none
+  prose-headings:scroll-mt-24 prose-headings:font-medium
+  prose-code:text-sm
+  prose-pre:bg-muted prose-pre:border
+  prose-a:text-primary prose-a:no-underline hover:prose-a:underline
+  prose-strong:text-foreground prose-strong:font-medium
+  prose-h2:text-xl prose-h2:mt-10
+  prose-h3:text-lg prose-h3:mt-6
+  prose-p:text-foreground/80
+  prose-li:text-foreground/80
+  prose-blockquote:text-muted-foreground prose-blockquote:border-l-primary/40`
 export const Route = createFileRoute("/blog/$slug")({
   component: BlogPostPage,
   notFoundComponent: NotFound,
@@ -125,23 +137,13 @@ function BlogPostPage() {
                 </h1>
               </header>
 
-              <div className="prose prose-neutral dark:prose-invert max-w-none
-                prose-headings:scroll-mt-24 prose-headings:font-medium
-                prose-code:text-sm
-                prose-pre:bg-muted prose-pre:border
-                prose-a:text-primary prose-a:no-underline hover:prose-a:underline
-                prose-strong:text-foreground prose-strong:font-medium
-                prose-h2:text-xl prose-h2:mt-10
-                prose-h3:text-lg prose-h3:mt-6
-                prose-p:text-foreground/80
-                prose-li:text-foreground/80
-                prose-blockquote:text-muted-foreground prose-blockquote:border-l-primary/40
-              ">
+              <div>
                 {post.blocks.map((block, i) => {
                   if (block.type === "md") {
                     return (
+                      // Prose only around the Markdown: its styles have no not-prose escape (index.css).
+                      <div key={i} className={BLOG_PROSE}>
                       <ReactMarkdown
-                        key={i}
                         remarkPlugins={[remarkGfm]}
                         components={{
                           h2: ({ children, ...props }) => (
@@ -167,12 +169,13 @@ function BlogPostPage() {
                       >
                         {block.content}
                       </ReactMarkdown>
+                      </div>
                     )
                   }
 
                   const Component = block.component
                   return (
-                    <div key={i} className="not-prose">
+                    <div key={i}>
                       <Component />
                     </div>
                   )

@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
+import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-prompt';
 import { cn } from '@/lib/utils';
 import { BlockTab } from './block-tab';
 import { DocumentTab } from './document-tab';
@@ -66,31 +67,35 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
  * the Agent tab, which hands requests to Claude or Codex on this computer.
+ * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
+ * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = false, className, style }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, inSheet = false, className, style }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
+  agentDownloadPrompt?: boolean;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
-  const tabs = agentSessionId ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
+  const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
-    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', className)}>
+    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && 'border-l border-black/[0.07] dark:border-white/[0.07]', className)}>
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
-        <div className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet && 'pr-11')}>
+        {/* Docked, the panel runs up into the title bar: its tab row sits in the bar's height and the space around the tabs moves the window. */}
+        <div data-app-drag={inSheet ? undefined : true} className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet ? 'pr-11' : 'mac-app:h-13 mac-app:items-center mac-app:py-0')}>
           {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
-          <TabsList className="h-7 min-w-0 flex-1 rounded-full bg-secondary p-0 group-data-horizontal/tabs:h-7">
+          <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
             {tabs.map((candidate) => (
               <TabsTrigger
                 key={candidate.id}
                 value={candidate.id}
                 data-tour={`panel-tab-${candidate.id}`}
-                className="h-full rounded-full border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
+                className="h-full rounded-[5px] border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
               >
                 {candidate.label}
                 {/* The agent keeps working while another tab is open: say so on its tab. */}
@@ -112,6 +117,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, inSheet = 
             className={candidate.id === 'agent' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
           >
             {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
+            {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
             {candidate.id === 'insert' && <InsertTab />}
             {candidate.id === 'block' && <BlockTab />}
             {candidate.id === 'document' && <DocumentTab />}

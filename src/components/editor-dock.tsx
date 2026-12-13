@@ -74,7 +74,7 @@ export function EditorDock({ className, placement }: {
           if (event.target === event.currentTarget) event.preventDefault();
         }}
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
-        className="pointer-events-auto max-w-full justify-center rounded-full bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
+        className="pointer-events-auto max-w-full justify-center rounded-xl bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>

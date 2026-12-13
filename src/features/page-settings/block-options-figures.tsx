@@ -193,7 +193,7 @@ function PlotOptions({ block }: { block: TElement }) {
                   aria-label={`Remove function ${index + 1}`}
                   disabled={functions.length <= 1}
                   onClick={() => setFunctions(functions.filter((_, i) => i !== index))}
-                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-30"
+                  className="flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-30"
                 >
                   <TrashIcon className="size-3.5" />
                 </button>
@@ -205,7 +205,7 @@ function PlotOptions({ block }: { block: TElement }) {
             type="button"
             disabled={functions.length >= MAX_FUNCTIONS}
             onClick={() => setFunctions([...functions, { expression: '' }])}
-            className="flex h-7 cursor-pointer items-center gap-1.5 self-start rounded-full px-2 text-xs text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-40"
+            className="flex h-7 cursor-default items-center gap-1.5 self-start rounded-md px-2 text-xs text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:cursor-default disabled:opacity-40"
           >
             <PlusIcon className="size-3.5" />Add function
           </button>

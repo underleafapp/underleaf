@@ -23,8 +23,12 @@ import {
   type DocumentSource,
   type UseDocumentResult,
 } from '@/editor/document/use-document';
+import { useBrowserAutosave } from '@/features/browser-editor/use-browser-document';
+import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
+import { DownloadDialog } from '@/features/browser-editor/download-dialog';
 import { cn } from '@/lib/utils';
 import { PRINT_MODE } from '@/lib/print-mode';
+import { setBrowserEditorActive } from '@/lib/product-mode';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
@@ -42,7 +46,9 @@ const VersionHistoryDialog = lazy(() => import('@/components/version-history-dia
 
 /**
  * The Underleaf editing surface: a V2 UnderleafDocument hydrated into a Plate
- * editor: a local file, bound to the file's room.
+ * editor. In the app it is a local file opened with `underleaf open`, bound to
+ * the file's room; on the website it is a draft kept in this browser, with the
+ * agent and inline AI pointing to the app.
  *
  * The editor is the page view: header, canvas and a docked toolbar. PDFs come
  * from Export / print.
@@ -55,6 +61,11 @@ const EDITOR_ICONS = { weight: 'regular' } as const;
 
 export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
   const document = useDocument(source);
+  const inBrowser = source.kind === 'browser';
+  useEffect(() => {
+    setBrowserEditorActive(inBrowser);
+    return () => setBrowserEditorActive(false);
+  }, [inBrowser]);
 
   if (!document.isLoaded) {
     return (
@@ -71,23 +82,32 @@ export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
         <p className="text-base font-semibold text-foreground">Unable to open document</p>
-        <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-          The file could not be read. Open it again from the Underleaf window.
-        </p>
+        {source.kind === 'browser' ? (
+          <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
+            This browser can't keep documents here (private windows often can't). Download Underleaf to keep your documents as files on your computer.
+          </p>
+        ) : (
+          <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
+            This editor session has ended or the file could not be read. Run
+            <code className="mx-1 font-mono">underleaf open</code>
+            again to keep editing.
+          </p>
+        )}
       </div>
     );
   }
 
   return (
     <PlateDndProvider>
-      <DocumentEditor key={document.id} document={document} liveSessionId={source.sessionId} />
+      <DocumentEditor key={document.id} document={document} liveSessionId={source.kind === 'live' ? source.sessionId : undefined} />
     </PlateDndProvider>
   );
 }
 
 interface DocumentEditorSurfaceProps {
   document: UseDocumentResult;
-  liveSessionId: string;
+  /** Absent for a draft kept in this browser. */
+  liveSessionId?: string;
 }
 
 function DocumentEditor(props: DocumentEditorSurfaceProps) {
@@ -98,11 +118,18 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const editor = useUnderleafEditor({
     value: document.initialContent ?? [{ type: 'p', children: [{ text: '' }] }],
   });
-  const { onValueChange, saveNow } = useDocumentAutosave();
+  const inBrowser = liveSessionId === undefined;
+  const { onValueChange, saveNow: saveRoomNow } = useDocumentAutosave();
+  const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
+  const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
   useDesktopRoom(editor);
   const [exportOpen, setExportOpen] = useState(false);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
-  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  // History lives beside the file, so a browser draft has none.
+  const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
+  const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
+    if (!inBrowser) setVersionHistoryOpenState(next);
+  }, [inBrowser]);
   useBlockAnchor(document.id);
   // The page panel works like the outline: docked beside the page it is a
   // standing preference; in a narrow window it is a sheet, opened on request.
@@ -133,7 +160,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
   // It and the page panel can both stay docked: the page moves over to clear them.
   const outlineOpen = useOutlineRailFits();
-  // The file can hand requests to Claude or Codex on this computer.
+  // The file can hand requests to Claude or Codex on this computer; in a
+  // browser the Agent tab asks the person to download the app instead.
   const agentSessionId = liveSessionId;
   const askAgent = useCallback(() => {
     setPanelTab('agent');
@@ -176,12 +204,14 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     <TooltipProvider>
       {/* overflow-clip, not hidden: these shells never scroll, and a clipped box cannot be scrolled by
           the browser revealing the caret or a focused control, which nudged the whole editor. */}
-      <div className="flex h-dvh flex-col overflow-clip select-text bg-desk">
-      <div className="flex min-h-0 flex-1 overflow-clip bg-desk">
+      <div className="flex h-dvh flex-col overflow-clip bg-desk material:bg-transparent">
+      {inBrowser && <AppDownloadBanner />}
+      {inBrowser && <DownloadDialog />}
+      <div className="flex min-h-0 flex-1 overflow-clip bg-desk material:bg-transparent">
         {/* Flat document workspace canvas */}
         <main
           className={cn(
-            "flex-1 flex flex-col min-w-0 min-h-0 overflow-clip relative bg-desk"
+            "flex-1 flex flex-col min-w-0 min-h-0 overflow-clip relative bg-desk material:bg-transparent"
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
@@ -192,15 +222,20 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onExport={() => setExportOpen(true)}
                 onAskAgent={!isReadOnly ? askAgent : undefined}
               />
-              <DocumentEditorHeader
-                onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
-                onOpenExportDialog={() => setExportOpen(true)}
-                onOpenVersionHistory={() => !isMutationLocked && setVersionHistoryOpen(true)}
-                versionHistoryOpen={versionHistoryOpen}
-                pageSettingsOpen={pagePanelOpen && !isReadOnly}
-                onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
-              />
-              <div className="flex flex-1 min-h-0 overflow-clip bg-desk">
+              {/* The page's column (header, desk and page) is solid; beside it the panel runs the full
+                  height of the window as a sidebar, over the window's material where it has one. */}
+              <div className="flex flex-1 min-h-0 overflow-clip">
+              <div className="relative flex min-w-0 flex-1 flex-col bg-desk">
+                <DocumentEditorHeader
+                  onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
+                  onOpenExportDialog={() => setExportOpen(true)}
+                  onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                  inBrowser={inBrowser}
+                  versionHistoryOpen={versionHistoryOpen}
+                  pageSettingsOpen={pagePanelOpen && !isReadOnly}
+                  onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
+                />
+                <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
                   <ProgressiveFade />
@@ -224,19 +259,22 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   <FindBar />
                   <EditorDock placement={pagePlacement} />
                 </div>
+                </div>
+              </div>
                 {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}
                 {(pagePanelDocked || (pagePanelBuilt && pagePanelFits && !isReadOnly)) && (
                   <PageSettingsPanel
                     tab={panelTab}
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
-                    className={cn('shrink-0 bg-desk print:hidden', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
+                    agentDownloadPrompt={inBrowser}
+                    className={cn('shrink-0 bg-desk print:hidden material:bg-transparent', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
                     style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
                 )}
               </div>
               {!isReadOnly && (
-                <TourCoach surface="app" panelOpen={pagePanelOpen} panelTab={panelTab} exportOpen={exportOpen} />
+                <TourCoach surface={inBrowser ? 'browser' : 'app'} panelOpen={pagePanelOpen} panelTab={panelTab} exportOpen={exportOpen} />
               )}
               {/* A narrow window has no room beside the page: the panel opens as a sheet, still inside Plate for the editor tabs. */}
               <Sheet open={pagePanelSheetOpen && !pagePanelFits && !isReadOnly} onOpenChange={setPagePanelSheetOpen}>
@@ -245,7 +283,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     <SheetTitle>Document panel</SheetTitle>
                     <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
                   </SheetHeader>
-                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} inSheet className="h-full" />
+                  <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} agentDownloadPrompt={inBrowser} inSheet className="h-full" />
                 </SheetContent>
               </Sheet>
           </Plate>
