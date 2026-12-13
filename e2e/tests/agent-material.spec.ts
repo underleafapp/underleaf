@@ -46,6 +46,11 @@ test("pictures pasted and dropped in the Agent chat are placed on the pages, and
   writeFileSync(path.join(folder, "valves.md"), "The mitral valve has two leaflets.\n\nThe aortic valve has three.\n")
   writeFileSync(path.join(folder, ".cache", "hidden.md"), "Never read this.\n")
   cpSync(path.join(root, "crates/underleaf-mcp/tests/fixtures/stroke-volume.pdf"), path.join(folder, "stroke volume.pdf"))
+  // A big archive beside them: the agent finds the two notes it needs without reading the rest.
+  for (let year = 0; year < 6; year++) {
+    mkdirSync(path.join(folder, "archive", `${2020 + year}`), { recursive: true })
+    for (let note = 0; note < 100; note++) writeFileSync(path.join(folder, "archive", `${2020 + year}`, `entry ${note}.md`), `Ward round ${note}: nothing new.\n`)
+  }
 
   await setPanel(page, true)
   await page.getByRole("tab", { name: "Agent" }).click()

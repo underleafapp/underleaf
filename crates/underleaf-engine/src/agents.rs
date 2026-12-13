@@ -276,14 +276,52 @@ impl Material {
             );
         }
         if !self.folders.is_empty() {
-            note.push_str("This document's source folders (its material, like a project's knowledge):\n");
+            note.push_str("This document has source folders, its material like a project's knowledge. Nothing in them has been read for you: when the request needs them, find what bears on it with underleaf_sources (search for words, list with a glob, list a folder) and read only those files. Quote or cite the file a fact comes from when it matters.\n");
             for folder in &self.folders {
-                note.push_str(&format!("- {}\n", folder.display()));
+                note.push_str(&overview(folder));
             }
-            note.push_str("List them with underleaf_sources (list{}) and read what bears on the request; base your writing on them and say which file a fact comes from when it matters.\n");
         }
         format!("{note}\n{prompt}")
     }
+}
+
+const OVERVIEW_ENTRIES: usize = 12;
+const OVERVIEW_COUNT: usize = 2_000;
+
+/// One folder in a few lines: where it is, about how many files, and its first entries. Costs a bounded walk.
+fn overview(folder: &std::path::Path) -> String {
+    let hidden = |name: &str| name.starts_with('.') || matches!(name, "node_modules" | "target" | "__pycache__" | "dist" | "build");
+    let mut count = 0;
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            if count >= OVERVIEW_COUNT {
+                break;
+            }
+            if hidden(&entry.file_name().to_string_lossy()) {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => stack.push(entry.path()),
+                Ok(kind) if kind.is_file() => count += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut top: Vec<(bool, String)> = std::fs::read_dir(folder)
+        .map(|entries| entries.flatten().filter(|e| !hidden(&e.file_name().to_string_lossy())).map(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().into_owned())).collect())
+        .unwrap_or_default();
+    top.sort();
+    let shown: Vec<String> = top.iter().take(OVERVIEW_ENTRIES).map(|(file, name)| if *file { name.clone() } else { format!("{name}/") }).collect();
+    let more = top.len().saturating_sub(OVERVIEW_ENTRIES);
+    let files = if count >= OVERVIEW_COUNT { format!("{OVERVIEW_COUNT}+ files") } else { format!("{count} files") };
+    let mut line = format!("- {} ({files})", folder.display());
+    if !shown.is_empty() {
+        line.push_str(&format!(": {}{}", shown.join(", "), if more > 0 { format!(", and {more} more") } else { String::new() }));
+    }
+    line.push('\n');
+    line
 }
 
 #[cfg(test)]
@@ -308,8 +346,13 @@ mod material_tests {
         let material = Material::gather(&file, &attachments, &[sources.to_string_lossy().into(), dir.join("missing").to_string_lossy().into()]);
         assert_eq!(material.attachments.len(), 1);
         assert_eq!(material.folders.len(), 1);
+        std::fs::write(sources.join("valves.md"), b"Four valves").unwrap();
+        std::fs::create_dir_all(sources.join("Scans")).unwrap();
         let prompt = material.prompt("Arrange these".into());
         assert!(prompt.contains("scan.png") && !prompt.contains("secret") && prompt.ends_with("Arrange these"));
+        // The folder is named with a glance at it; its files are not read into the message.
+        assert!(prompt.contains("Research (1 files): Scans/, valves.md"), "{prompt}");
+        assert!(!prompt.contains("Four valves"));
         let mut server = crate::mcp::server(&dir);
         material.add_to(&mut server, &file);
         let args = server.args.join(" ");
