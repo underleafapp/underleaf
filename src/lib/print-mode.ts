@@ -33,9 +33,12 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
       await Promise.all(images.map((img) => new Promise((done) => { img.addEventListener("load", done, { once: true }); img.addEventListener("error", done, { once: true }) })))
       const settle = () => {
         const now = performance.now()
-        if (now - last >= QUIET_MS || now - started > LONGEST_MS) {
+        const size = pageSize()
+        // The pages are laid out once the content fits in them: a slow machine can pause longer than
+        // the quiet time between loading the document and placing its blocks on pages.
+        const fits = root.scrollHeight <= size.pageCount * size.heightPx + 2
+        if ((now - last >= QUIET_MS && fits) || now - started > LONGEST_MS) {
           observer.disconnect()
-          const size = pageSize()
           splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
           // Two frames, so the pages are painted before the picture and the print.
           requestAnimationFrame(() => requestAnimationFrame(() => resolve(size)))

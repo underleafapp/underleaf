@@ -85,6 +85,9 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
     else openOutside(url)
     return { action: "deny" }
   })
+  // A page's beforeunload guard would silently keep the window (and the app) from closing: Electron
+  // shows no prompt. The editor writes pending edits on pagehide, so let the window go.
+  contents.on("will-prevent-unload", (event) => event.preventDefault())
   contents.on("will-navigate", (event, url) => {
     if (url.startsWith(BASE)) return
     event.preventDefault()

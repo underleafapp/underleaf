@@ -75,7 +75,7 @@ export class App {
 
   /** The editor's text box. */
   get editor(): Locator {
-    return this.page.locator('[data-slate-editor="true"]')
+    return this.page.locator('[data-slate-editor="true"][aria-label="Document editor"]')
   }
 
   /** Writes the document to a file of its own and opens it as the app opens a document window. */
@@ -156,7 +156,7 @@ export class App {
    */
   async caret(): Promise<{ visible: boolean; reason: string; blockId: string | null; text: string; offset: number }> {
     return this.page.evaluate(() => {
-      const editor = document.querySelector('[data-slate-editor="true"]') as HTMLElement | null
+      const editor = document.querySelector('[data-slate-editor="true"][aria-label="Document editor"]') as HTMLElement | null
       const selection = window.getSelection()
       const none = (reason: string) => ({ visible: false, reason, blockId: null, text: "", offset: -1 })
       if (!editor || !selection || selection.rangeCount === 0) return none("no selection")
@@ -188,7 +188,12 @@ export class App {
   }
 
   async expectCaretVisible(where?: string): Promise<void> {
-    const caret = await this.caret()
+    // Within a few frames, as a person would see it: focus can come back a frame after a menu closes.
+    let caret = await this.caret()
+    for (let tries = 0; !caret.visible && tries < 10; tries++) {
+      await this.page.waitForTimeout(50)
+      caret = await this.caret()
+    }
     expect(caret.visible, `caret should be visible${where ? ` ${where}` : ""}: ${caret.reason}`).toBe(true)
   }
 
@@ -259,7 +264,9 @@ export const test = base.extend<{ app: App; page: Page }, { electron: { app: Ele
       // No tour card over the page, as for someone who has seen it.
       await page.evaluate(() => localStorage.setItem("underleaf-onboarding", JSON.stringify({ status: "dismissed", finished: [] })))
       await use({ app, page, pdfDir })
-      await app.close().catch(() => {})
+      // Closing must not hang the run; if the app does not quit in time, end its process.
+      const closed = await Promise.race([app.close().then(() => true, () => true), new Promise<boolean>((done) => setTimeout(() => done(false), 15_000))])
+      if (!closed) app.process().kill("SIGKILL")
       rmSync(userData, { recursive: true, force: true })
     },
     { scope: "worker" },
