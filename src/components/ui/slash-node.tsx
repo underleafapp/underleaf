@@ -305,6 +305,18 @@ const itemSets: SlashItemSet[] = [
 
 type SlashItem = SlashItemSet['items'][number] & { group: string };
 
+/** The Markdown that makes the same block as you type, shown beside it as a hint. */
+const MARKDOWN_HINTS: Record<string, string> = {
+  [KEYS.h1]: '#',
+  [KEYS.h2]: '##',
+  [KEYS.h3]: '###',
+  [KEYS.ul]: '-',
+  [KEYS.ol]: '1.',
+  [KEYS.blockquote]: '>',
+  [KEYS.codeBlock]: '```',
+  [KEYS.hr]: '---',
+};
+
 const allItems: SlashItem[] = itemSets.flatMap(({ group, items }) =>
   items.map((item) => ({ ...item, group }))
 );
@@ -372,11 +384,16 @@ export function SlashInputElement(
       group={group}
       focusEditor={focusEditor}
       keywords={keywords}
-      className="gap-2.5"
+      className="h-6 gap-2 rounded-[5px] px-1.5 text-ui [&_svg]:size-3.5"
     >
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background text-muted-foreground [&_svg]:size-3.5">{icon}</span>
+      {/* A menu row as the system draws one: a plain icon, the name, and a quiet hint at the end. */}
+      <span className="flex shrink-0 items-center text-muted-foreground in-data-[highlighted]:text-current">{icon}</span>
       <span className="truncate">{label}</span>
-      {searching && <span className="ml-auto pl-3 text-muted-foreground text-xs">{group}</span>}
+      {searching ? (
+        <span className="ml-auto pl-3 text-2xs text-muted-foreground">{group}</span>
+      ) : MARKDOWN_HINTS[value] ? (
+        <span className="ml-auto pl-3 font-mono text-2xs text-muted-foreground">{MARKDOWN_HINTS[value]}</span>
+      ) : null}
     </InlineComboboxItem>
   );
 
@@ -391,7 +408,7 @@ export function SlashInputElement(
       >
         <InlineComboboxInput />
 
-        <InlineComboboxContent align="start" className="w-72">
+        <InlineComboboxContent align="start" className="max-h-[min(420px,var(--available-height))] w-60 rounded-lg p-1">
           <InlineComboboxEmpty>No matching blocks</InlineComboboxEmpty>
 
           {/* A search lists the best match first; browsing keeps the groups. */}
@@ -399,7 +416,7 @@ export function SlashInputElement(
             ? rankSlashItems(search, available).map(renderItem)
             : itemSets.map(({ group }) => (
                 available.some((item) => item.group === group) && <InlineComboboxGroup key={group}>
-                  <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
+                  <InlineComboboxGroupLabel className="px-1.5 pt-1 pb-0.5 text-2xs">{group}</InlineComboboxGroupLabel>
                   {available.filter((item) => item.group === group).map(renderItem)}
                 </InlineComboboxGroup>
               ))}

@@ -19,6 +19,7 @@ import { usePageLayout } from '@/features/page-view/use-page-layout';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
+import { SIDEBAR_EASE, type SidebarSide } from '@/features/page-settings/sidebar-side';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
 import { BROWSER_PRINT, PRINT_MODE, whenPrintReady } from '@/lib/print-mode';
 import { printWhenReady } from '@/features/browser-editor/browser-print';
@@ -31,16 +32,21 @@ interface DocumentEditorCanvasProps {
   isMutationLocked?: boolean;
   /** View-only access: not dimmed like a lock, just not editable. */
   readOnly?: boolean;
-  /** Desk on the left covered by something docked over it (the outline); the page keeps clear of it. */
-  leftReservePx?: number;
-  /** Whether a panel is docked on the right of the desk; centers between the outline and panel instead of on the full desk. */
-  rightPanelDocked?: boolean;
+  /** Desk on the outline's side covered by the outline; the page keeps clear of it. */
+  outlinePx?: number;
+  /**
+   * Width of the side panel docked over one edge of the desk (0 when hidden). The page centers
+   * between the outline and the panel; a page zoomed wider than that goes on behind the panel.
+   */
+  panelPx?: number;
+  /** The panel's side; the outline sits on the other one. */
+  panelSide?: SidebarSide;
   /** Told where the page's center sits on the desk, so the floating toolbar can sit under it. */
   onPagePlaced?: (placement: PagePlacement) => void;
 }
 
 export interface PagePlacement {
-  /** Horizontal center of the page, from the desk's left edge. */
+  /** Horizontal center of the page, from the left edge of the desk beside the panel. */
   centerPx: number;
   deskWidthPx: number;
   /** Desk on the right kept clear for the zoom buttons, so the toolbar never runs under them. */
@@ -69,16 +75,18 @@ export function placePage(
   leftReserve: number,
   chosenZoom: number | null = null,
   rightDocked = false,
+  rightReserve = 0,
 ): { zoom: number; pageLeft: number | undefined } {
   // Not measured yet: centered at full size.
   if (deskWidth <= 0) return { zoom: chosenZoom ?? 1, pageLeft: undefined };
   const left = Math.max(DESK_GUTTER_PX, leftReserve);
-  const zoom = chosenZoom ?? Math.min(1, Math.max(0.25, (deskWidth - left - DESK_GUTTER_PX) / pageWidth));
+  const right = Math.max(DESK_GUTTER_PX, rightReserve);
+  const zoom = chosenZoom ?? Math.min(1, Math.max(0.25, (deskWidth - left - right) / pageWidth));
   const width = pageWidth * zoom;
   // Whole pixels, so the paper's edges and text are not drawn at a half pixel.
   const pageLeft = rightDocked
-    ? Math.round(left + Math.max(0, (deskWidth - left - DESK_GUTTER_PX - width) / 2))
-    : Math.max(left, Math.round((deskWidth - width) / 2));
+    ? Math.round(left + Math.max(0, (deskWidth - left - right - width) / 2))
+    : Math.max(left, Math.min(Math.round((deskWidth - width) / 2), Math.round(deskWidth - right - width)));
   return { zoom, pageLeft };
 }
 
@@ -94,8 +102,9 @@ export function DocumentEditorCanvas({
   onEditorPaste,
   isMutationLocked,
   readOnly,
-  leftReservePx = 0,
-  rightPanelDocked = false,
+  outlinePx = 0,
+  panelPx = 0,
+  panelSide = 'right',
   onPagePlaced,
 }: DocumentEditorCanvasProps) {
   // Each block is a drop target for its own box only. The canvas catches
@@ -127,21 +136,26 @@ export function DocumentEditorCanvas({
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
   // Only a page the person zoomed past the desk scrolls sideways.
-  const [deskWidth, setDeskWidth] = useState(0);
+  // The desk is the whole width under the canvas, side panel included: the canvas itself
+  // narrows to clear the panel only while the page fits beside it.
+  const [fullDeskWidth, setFullDeskWidth] = useState(0);
   useEffect(() => {
-    const canvas = scrollContainerRef.current;
-    if (!canvas || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setDeskWidth(canvas.clientWidth);
+    const desk = scrollContainerRef.current?.parentElement;
+    if (!desk || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setFullDeskWidth(desk.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(canvas);
+    observer.observe(desk);
     return () => observer.disconnect();
   }, [scrollContainerRef]);
+  const deskWidth = Math.max(0, fullDeskWidth - panelPx);
+  const outlineLeft = panelSide === 'right' ? outlinePx : 0;
+  const outlineRight = panelSide === 'left' ? outlinePx : 0;
   const chosenZoom = usePageZoom((state) => state.zoom);
   const setChosenZoom = usePageZoom((state) => state.setZoom);
   const { zoom, pageLeft } = useMemo(
-    () => PRINT_MODE ? { zoom: 1, pageLeft: 0 } : placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked),
-    [deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked],
+    () => PRINT_MODE ? { zoom: 1, pageLeft: 0 } : placePage(fullDeskWidth > 0 ? deskWidth : 0, geometry.widthPx, outlineLeft, chosenZoom, panelPx > 0, outlineRight),
+    [fullDeskWidth, deskWidth, geometry.widthPx, outlineLeft, outlineRight, chosenZoom, panelPx],
   );
   usePageZoomShortcuts(zoom);
 
@@ -175,6 +189,16 @@ export function DocumentEditorCanvas({
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [scrollContainerRef, setChosenZoom]);
+  const showZoomControl = !PRINT_MODE && deskWidth >= ZOOM_CONTROL_MIN_DESK_PX;
+  // The page glides to its new place while the panel's edge travels, and only then: a page
+  // that eased on every window resize or zoom would trail behind the window.
+  // Known in the same render as the change, so the move itself is the one that eases.
+  const [settledPanelPx, setSettledPanelPx] = useState(panelPx);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettledPanelPx(panelPx), 320);
+    return () => window.clearTimeout(timer);
+  }, [panelPx]);
+  const gliding = panelPx !== settledPanelPx;
   useEffect(() => {
     if (deskWidth <= 0) return;
     const width = geometry.widthPx * zoom;
@@ -237,11 +261,14 @@ export function DocumentEditorCanvas({
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className={PRINT_MODE ? 'ul-print-canvas' : 'group/canvas absolute inset-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto'}
+      className={PRINT_MODE ? 'ul-print-canvas' : cn('group/canvas absolute inset-y-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto', gliding && SIDEBAR_EASE)}
+      // The desk ends at the panel: a page zoomed wider than the room beside it goes on behind the panel
+      // (the panel is the platform's sidebar material, which shows the desktop, not the page) and scrolls.
+      style={PRINT_MODE ? undefined : panelSide === 'right' ? { left: 0, right: panelPx } : { left: panelPx, right: 0 }}
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
-      <main className={PRINT_MODE ? undefined : 'pb-28'} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
@@ -287,7 +314,7 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
-    {!PRINT_MODE && deskWidth >= ZOOM_CONTROL_MIN_DESK_PX && <ZoomControl shownZoom={zoom} className="absolute right-4 bottom-4 z-40" />}
+    {showZoomControl && <ZoomControl shownZoom={zoom} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
     </>
   );
 }

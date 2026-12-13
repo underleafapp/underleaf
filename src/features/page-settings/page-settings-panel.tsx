@@ -62,7 +62,7 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  * The column beside the page, in tabs: insert blocks, the block at the caret,
  * the whole document (look, page, header and footer), and counts. Document
  * writes `publishing`, so the page and the PDF change together.
- * Docked flush to the right of the desk in a wide window (closed from the header), or the body of a sheet.
+ * Docked over one edge of the desk in a wide window (the side is a setting), or the body of a sheet.
  * Render inside `<Plate>`: Insert, Format and Info work on the editor.
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
@@ -70,24 +70,29 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
  * With `agentDownloadPrompt` (the browser editor) the Agent tab is still there,
  * asking the person to get the app.
  */
-export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, inSheet = false, className, style }: {
+export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownloadPrompt = false, inSheet = false, side = 'right', className, style, ...rest }: {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
   agentSessionId?: string;
   agentDownloadPrompt?: boolean;
   /** In a sheet, whose close button sits in the top right corner beside the tabs. */
   inSheet?: boolean;
+  /** The window edge it docks to. */
+  side?: 'left' | 'right';
   className?: string;
   style?: CSSProperties;
+  inert?: boolean;
+  'aria-hidden'?: boolean;
 }) {
   const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
-    <aside aria-label="Document panel" style={style} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && 'border-l border-black/[0.07] dark:border-white/[0.07]', className)}>
+    <aside aria-label="Document panel" style={style} {...rest} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && (side === 'right' ? 'border-l' : 'border-r'), !inSheet && 'border-black/[0.07] dark:border-white/[0.07]', className)}>
+      {/* Docked, the panel runs up into the title bar: its top bar holds the window's actions (HeaderActions sits over it) and moves the window. */}
+      {!inSheet && <div data-app-drag aria-hidden className="h-13 shrink-0" />}
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
-        {/* Docked, the panel runs up into the title bar: its tab row sits in the bar's height and the space around the tabs moves the window. */}
-        <div data-app-drag={inSheet ? undefined : true} className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet ? 'pr-11' : 'mac-app:h-13 mac-app:items-center mac-app:py-0')}>
+        <div className={cn('flex shrink-0 px-2.5 pb-1.5', inSheet ? 'pt-2.5 pr-11' : 'pt-0.5')}>
           {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
           <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
             {tabs.map((candidate) => (
