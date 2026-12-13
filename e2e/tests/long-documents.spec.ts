@@ -49,9 +49,20 @@ test.describe("long, rich documents", () => {
     const markdown = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
     const target = { kind: "local", path: app.path }
     for (const part of [markdown.slice(0, 2), markdown.slice(2, 4), markdown.slice(4)]) {
-      const read = execFileSync(cli, ["tool", "underleaf_read", "-"], { input: JSON.stringify({ action: "document_read", target }), cwd: path.dirname(app.path) }).toString()
-      const revision = read.match(/"revision":\s*"([^"]+)"/)![1]
-      execFileSync(cli, ["tool", "underleaf_apply", "-"], { input: JSON.stringify({ action: "operations", apiVersion: 1, target, expectedRevision: revision, operations: [{ name: "insertMarkdown", args: { markdown: part.join("\n") } }] }), cwd: path.dirname(app.path) })
+      // As an agent does: read the revision, write against it, and read again if the editor saved in between
+      // (the write is then refused as stale, never applied over the editor's change).
+      for (let attempt = 1; ; attempt++) {
+        const read = execFileSync(cli, ["tool", "underleaf_read", "-"], { input: JSON.stringify({ action: "document_read", target }), cwd: path.dirname(app.path) }).toString()
+        const revision = read.match(/"revision":\s*"([^"]+)"/)![1]
+        try {
+          execFileSync(cli, ["tool", "underleaf_apply", "-"], { input: JSON.stringify({ action: "operations", apiVersion: 1, target, expectedRevision: revision, operations: [{ name: "insertMarkdown", args: { markdown: part.join("\n") } }] }), cwd: path.dirname(app.path), stdio: "pipe" })
+          break
+        } catch (error) {
+          const answer = String((error as { stdout?: Buffer }).stdout ?? "")
+          if (attempt >= 5 || !/revision|stale|conflict/i.test(answer)) throw new Error(`the write failed: ${answer}`)
+          await page.waitForTimeout(200)
+        }
+      }
       await page.waitForTimeout(250)
     }
     await expect(page.getByText("Ventricular Contraction").first()).toBeVisible({ timeout: 15_000 })
@@ -121,12 +132,19 @@ test.describe("long, rich documents", () => {
 
   test("a page zoomed wider than the room beside the side panel goes on behind it and scrolls out", async ({ app, page }) => {
     await app.open(heartDocument())
+    // As on a Mac: the panel shows the window's material. Its look must not change when a page goes under it.
+    await page.evaluate(() => document.documentElement.classList.add("window-material"))
+    const panel = page.getByRole("complementary", { name: "Document panel" })
+    const look = () => panel.evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.backdropFilter}` })
+    await setPanel(page, true)
+    await page.waitForTimeout(500)
+    const clear = await look()
     await setPanel(page, false)
     await zoomTo(page, 200)
     await setPanel(page, true)
-    const panel = page.getByRole("complementary", { name: "Document panel" })
     await expect(panel).toBeInViewport()
     await page.waitForTimeout(500)
+    expect(await look(), "the panel looks the same with the page under it").toBe(clear)
     const panelBox = (await panel.boundingBox())!
     const sheet = (await page.locator('[data-page-sheet="1"]').boundingBox())!
     expect(sheet.x + sheet.width, "the zoomed page runs on under the panel").toBeGreaterThan(panelBox.x + 40)
@@ -135,6 +153,7 @@ test.describe("long, rich documents", () => {
     await page.waitForTimeout(200)
     const scrolled = (await page.locator('[data-page-sheet="1"]').boundingBox())!
     expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(panelBox.x)
+    await page.evaluate(() => document.documentElement.classList.remove("window-material"))
   })
 
   for (const side of ["right", "left"] as const) {
