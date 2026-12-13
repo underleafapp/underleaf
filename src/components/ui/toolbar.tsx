@@ -175,6 +175,7 @@ export const ToolbarSplitButton = React.forwardRef<
     <div
       ref={ref}
       role="group"
+      data-slot="toolbar-split"
       data-pressed={pressed ? 'true' : undefined}
       className={cn('inline-flex items-center rounded-md border border-input bg-transparent shadow-xs', className)}
       {...props}

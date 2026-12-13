@@ -121,12 +121,19 @@ test.describe("long, rich documents", () => {
 
   test("a page zoomed wider than the room beside the side panel goes on behind it and scrolls out", async ({ app, page }) => {
     await app.open(heartDocument())
+    // As on a Mac: the panel shows the window's material. Its look must not change when a page goes under it.
+    await page.evaluate(() => document.documentElement.classList.add("window-material"))
+    const panel = page.getByRole("complementary", { name: "Document panel" })
+    const look = () => panel.evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.backdropFilter}` })
+    await setPanel(page, true)
+    await page.waitForTimeout(500)
+    const clear = await look()
     await setPanel(page, false)
     await zoomTo(page, 200)
     await setPanel(page, true)
-    const panel = page.getByRole("complementary", { name: "Document panel" })
     await expect(panel).toBeInViewport()
     await page.waitForTimeout(500)
+    expect(await look(), "the panel looks the same with the page under it").toBe(clear)
     const panelBox = (await panel.boundingBox())!
     const sheet = (await page.locator('[data-page-sheet="1"]').boundingBox())!
     expect(sheet.x + sheet.width, "the zoomed page runs on under the panel").toBeGreaterThan(panelBox.x + 40)
@@ -135,6 +142,7 @@ test.describe("long, rich documents", () => {
     await page.waitForTimeout(200)
     const scrolled = (await page.locator('[data-page-sheet="1"]').boundingBox())!
     expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(panelBox.x)
+    await page.evaluate(() => document.documentElement.classList.remove("window-material"))
   })
 
   for (const side of ["right", "left"] as const) {

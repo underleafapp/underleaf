@@ -222,9 +222,15 @@ function MermaidElementBase({
                   className={cn(
                     'ul-diagram-drawing w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
                     // Unsized diagrams keep their natural size, as print draws them (shrunk and capped in height the same way,
-                    // so the page view takes the PDF's room); a resized one fills its frame at the width it was given, however
-                    // tall that makes it (a height cap there would undo the resize of a tall diagram).
-                    sized ? '[&>svg]:w-full' : maxWidth === undefined ? '[&>svg]:max-h-[26rem] [&>svg]:w-auto' : '[&>svg]:w-[min(100%,var(--ul-diagram-max))]',
+                    // so the page view takes the PDF's room); a resized one fills its frame at the width it was given.
+                    // Whatever its size, a diagram is never taller than one page's text block less room for its caption
+                    // (`--ul-content-h`, the sheet's): a tall flowchart scales down to fit a page instead of running across
+                    // the gap. The editor's page is what prints, so the PDF gets the same.
+                    sized
+                      ? '[&>svg]:w-full [&>svg]:max-h-[calc(var(--ul-content-h,100vh)-5rem)]'
+                      : maxWidth === undefined
+                        ? '[&>svg]:max-h-[min(26rem,calc(var(--ul-content-h,100vh)-5rem))] [&>svg]:w-auto'
+                        : '[&>svg]:w-[min(100%,var(--ul-diagram-max))] [&>svg]:max-h-[calc(var(--ul-content-h,100vh)-5rem)]',
                   )}
                   style={!sized && maxWidth !== undefined ? ({ '--ul-diagram-max': `${maxWidth}px` } as React.CSSProperties) : undefined}
                   dangerouslySetInnerHTML={{ __html: shownSvg }}

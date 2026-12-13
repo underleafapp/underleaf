@@ -108,3 +108,38 @@ test("the open side panel at rest does not keep changing the page", async ({ app
   expect(mutations).toBeLessThan(40)
   await page.getByRole("button", { name: "Side panel" }).click()
 })
+
+/** Search, history and download stay in the window's right-hand corner whichever side the panel docks on. */
+for (const side of ["right", "left"] as const) {
+  test(`search, history and download stay on the right with the panel on the ${side}`, async ({ app, page }) => {
+    await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
+    await page.evaluate((chosen) => localStorage.setItem("underleaf-sidebar-side", chosen), side)
+    await page.reload()
+    await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
+    try {
+      const width = await page.evaluate(() => window.innerWidth)
+      const toggle = page.getByRole("button", { name: "Side panel" })
+      const names = ["Command palette", "Version history", "Download"]
+      const check = async (when: string) => {
+        for (const name of names) {
+          const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!
+          expect(box.x, `${name} on the right ${when}`).toBeGreaterThan(width - 200)
+        }
+        const t = (await toggle.boundingBox())!
+        if (side === "right") expect(t.x, `the toggle on the right ${when}`).toBeGreaterThan(width - 80)
+        else expect(t.x, `the toggle on the left ${when}`).toBeLessThan(200)
+      }
+      const panel = page.getByRole("complementary", { name: "Document panel" })
+      if (await panel.isVisible()) { await toggle.click(); await page.waitForTimeout(450) }
+      await check("with the panel closed")
+      await toggle.click()
+      await expect(panel).toBeVisible()
+      await page.waitForTimeout(450)
+      await check("with the panel open")
+      await toggle.click()
+      await page.waitForTimeout(450)
+    } finally {
+      await page.evaluate(() => localStorage.removeItem("underleaf-sidebar-side"))
+    }
+  })
+}

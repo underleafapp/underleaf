@@ -1,5 +1,5 @@
 import { test, expect } from "../support/app"
-import { heartDocument, resetView, zoomTo } from "../support/layout"
+import { heartDocument, layoutProblems, resetView, zoomTo } from "../support/layout"
 
 test.afterEach(async ({ page }) => resetView(page))
 
@@ -38,5 +38,66 @@ for (const [id, zoom] of [["fig-conduction", 100], ["fig-flow", 100], ["fig-flow
     expect(saved.width, "the new width is saved").toBeTruthy()
     const smaller = await dragHandle(page, figure, "right", -50)
     expect(smaller.after.width, "narrower after dragging it back in").toBeLessThan(smaller.before.width - 40)
+  })
+}
+
+/** The flowchart an agent drew for the heart guide: two circuits, one box under another, far taller than a page. */
+const TALL_FLOW = `flowchart TD
+  A[Body Tissues] --> B[Superior and Inferior Venae Cavae]
+  subgraph R[Right Heart and Pulmonary Circuit]
+    B --> C[Right Atrium]
+    C -->|Tricuspid Valve| D[Right Ventricle]
+    D -->|Pulmonary Valve| E[Pulmonary Arteries]
+    E --> F[Lungs - Gas Exchange]
+  end
+  F --> G[Pulmonary Veins]
+  subgraph L[Left Heart and Systemic Circuit]
+    G --> H[Left Atrium]
+    H -->|Mitral Valve| I[Left Ventricle]
+    I -->|Aortic Valve| J[Aorta]
+    J --> K[Arteries]
+    K --> M[Arterioles]
+    M --> N[Capillaries]
+    N --> O[Venules]
+    O --> P[Veins]
+  end
+  P --> A`
+
+for (const [label, extra] of [["at its natural size", {}], ["resized to the full width", { width: "100%" }], ["resized to half the width", { width: "50%" }]] as const) {
+  for (const filler of [0, 12]) {
+    test(`a diagram taller than a page scales to fit one page (${label}, ${filler} lines before it)`, async ({ app, page }) => {
+      const lines = Array.from({ length: filler }, (_, index) => ({ type: "p", children: [{ text: `A line before the diagram (${index + 1}).` }] }))
+      await app.open([
+        { type: "h1", children: [{ text: "Blood flow" }] },
+        ...lines,
+        { type: "mermaid", id: "tall-flow", source: TALL_FLOW, caption: "Sequential pathway of blood through the heart", ...extra, children: [{ text: "" }] },
+        { type: "p", children: [{ text: "After the diagram." }] },
+      ])
+      const drawing = page.locator('[data-block-id="tall-flow"] .ul-diagram-drawing > svg').first()
+      await expect(drawing).toBeVisible()
+      await app.idle()
+      const sheet = (await page.locator("[data-page-sheet]").first().boundingBox())!
+      const box = (await drawing.boundingBox())!
+      expect(box.height, "the drawing is shorter than a page").toBeLessThan(sheet.height * 0.9)
+      expect(box.height, "and still drawn large").toBeGreaterThan(sheet.height * 0.3)
+      expect(await layoutProblems(page)).toEqual([])
+    })
+  }
+}
+
+for (const extra of [{}, { width: "100%" }] as const) {
+  test(`a terminal block longer than a page scales to fit one page (${"width" in extra ? "full width" : "natural size"})`, async ({ app, page }) => {
+    const output = Array.from({ length: 140 }, (_, index) => `line ${index + 1}: compiling module_${index}.rs ... ok`).join("\n")
+    await app.open([
+      { type: "h1", children: [{ text: "Build log" }] },
+      { type: "terminal", id: "long-log", source: `$ cargo build\n${output}`, title: "zsh", ...extra, children: [{ text: "" }] },
+      { type: "p", children: [{ text: "After the log." }] },
+    ])
+    const drawing = page.locator('[data-block-id="long-log"] svg').first()
+    await expect(drawing).toBeVisible()
+    await app.idle()
+    const sheet = (await page.locator("[data-page-sheet]").first().boundingBox())!
+    expect((await drawing.boundingBox())!.height).toBeLessThan(sheet.height * 0.9)
+    expect(await layoutProblems(page)).toEqual([])
   })
 }

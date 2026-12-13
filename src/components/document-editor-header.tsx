@@ -86,8 +86,8 @@ export function DocumentEditorHeader({
 }
 
 /**
- * The window's actions: search, history, download and the side panel. They stay put in the
- * window's corner on the side panel's side, and sit in the panel's top bar while it is open.
+ * The window's actions: search, history and download always in the right-hand corner, and the side panel's toggle
+ * in the corner on the panel's side, in the panel's top bar while it is open. None of them move when the panel does.
  */
 export function HeaderActions({
   onOpenCommandMenu,
@@ -98,11 +98,8 @@ export function HeaderActions({
   onTogglePageSettings,
   side,
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
-  return (
-    <div
-      data-app-drag
-      className={cn('absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden', side === 'right' ? 'right-2.5 sm:right-3.5' : 'left-2.5 flex-row-reverse sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px]')}
-    >
+  const actions = (
+    <>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -141,6 +138,10 @@ export function HeaderActions({
             <ExportIcon className="size-4" />
           </Button>
 
+    </>
+  );
+  const toggle = (
+    <>
           {onTogglePageSettings && (
             <Button
               variant="ghost"
@@ -154,7 +155,24 @@ export function HeaderActions({
               <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
             </Button>
           )}
-
-        </div>
+    </>
+  );
+  const group = 'absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden';
+  const right = 'right-2.5 sm:right-3.5';
+  if (side === 'right') {
+    return (
+      <div data-app-drag className={cn(group, right)}>
+        {actions}
+        {toggle}
+      </div>
+    );
+  }
+  // With the panel on the left only its toggle goes with it, beside the window's own buttons; search, history and
+  // download keep their place on the right, where they are with the panel on the right.
+  return (
+    <>
+      <div data-app-drag className={cn(group, 'left-2.5 sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px]')}>{toggle}</div>
+      <div data-app-drag className={cn(group, right)}>{actions}</div>
+    </>
   );
 }
