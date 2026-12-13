@@ -30,7 +30,7 @@ const FAQ_ITEMS = [
     value: "agents",
     question: "Which agents work with Underleaf?",
     answer:
-      "Claude, Codex, Antigravity and OpenCode. Underleaf installs and signs in to the ones you choose the first time you open it, and you pick one in the side panel. Claude and Codex can also use Underleaf from your terminal, without the app open.",
+      "Claude, Codex, Antigravity and OpenCode. Underleaf installs and signs in to the ones you choose the first time you open it, and you pick one in the side panel. Claude, Codex, OpenCode and any other agent that speaks MCP can also use Underleaf from your terminal, without the app open.",
   },
   {
     value: "platforms",

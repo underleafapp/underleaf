@@ -101,7 +101,7 @@ export function InstallPrompt() {
             {AGENT_INSTALL_PROMPT}
           </p>
         </div>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">Paste it into Claude or Codex. It installs Underleaf and connects itself.</p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">Paste it into Claude, Codex or OpenCode. It installs Underleaf and connects itself.</p>
       </Step>
 
       <Step title="Or download the app">

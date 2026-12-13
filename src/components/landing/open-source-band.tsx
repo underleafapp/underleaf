@@ -85,7 +85,7 @@ export function OpenSourceBand() {
 
       <div className="mt-10 grid gap-4 md:mt-14 md:grid-cols-2 md:gap-5">
         <DarkCard title="Ask from your terminal" art={<CommandsArt />}>
-          Claude and Codex can write Underleaf documents through the command line and its MCP server, without the app open.
+          Claude, Codex, OpenCode or any agent that speaks MCP can write Underleaf documents through the command line and its MCP server, without the app open.
         </DarkCard>
         <DarkCard title="Your files, in your folders" art={<FilesArt />} delay={120}>
           Each document is a file with its history beside it. Back it up, sync it or keep it in git, like anything else you own.
