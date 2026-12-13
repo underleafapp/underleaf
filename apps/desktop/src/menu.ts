@@ -27,8 +27,11 @@ const editorCommand = (command: string) => `window.underleafEditor && window.und
 
 export function buildMenu(state: MenuState, a: MenuActions): Menu {
   const item = (label: string, click: () => void, accelerator?: string): MenuItemConstructorOptions => ({ label, click, accelerator })
+  // Shortcuts the page handles itself: on Windows and Linux the key goes to the page (the menu only
+  // shows it), so the editor sees it with its selection and focus as they are.
+  const page = (options: MenuItemConstructorOptions): MenuItemConstructorOptions => (mac ? options : { ...options, registerAccelerator: false })
   const editor = (label: string, command: string, accelerator?: string) => item(label, () => a.run(editorCommand(command)), accelerator)
-  const mark = (label: string, name: string, accelerator?: string) => item(label, () => a.run(`window.underleafEditor && window.underleafEditor.mark(${JSON.stringify(name)})`), accelerator)
+  const mark = (label: string, name: string, accelerator?: string) => page(item(label, () => a.run(`window.underleafEditor && window.underleafEditor.mark(${JSON.stringify(name)})`), accelerator))
   const link = (label: string, target: string) => item(label, () => a.openLink(target.startsWith("/") ? `${SITE}${target}` : target))
 
   const recent: MenuItemConstructorOptions[] = state.recent.length
@@ -76,20 +79,20 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     {
       label: "Edit",
       submenu: [
-        { role: "undo" },
-        { role: "redo" },
+        page({ role: "undo" }),
+        page({ role: "redo" }),
         { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
+        page({ role: "cut" }),
+        page({ role: "copy" }),
+        page({ role: "paste" }),
+        page({ role: "selectAll" }),
         { type: "separator" },
-        editor("Find…", "editor.find", "CmdOrCtrl+F"),
-        editor("Find Next", "editor.find-next", "CmdOrCtrl+G"),
-        editor("Find Previous", "editor.find-previous", "CmdOrCtrl+Shift+G"),
-        editor("Find and Replace…", "editor.find-replace", "CmdOrCtrl+Alt+F"),
+        page(editor("Find…", "editor.find", "CmdOrCtrl+F")),
+        page(editor("Find Next", "editor.find-next", "CmdOrCtrl+G")),
+        page(editor("Find Previous", "editor.find-previous", "CmdOrCtrl+Shift+G")),
+        page(editor("Find and Replace…", "editor.find-replace", "CmdOrCtrl+Alt+F")),
         { type: "separator" },
-        item("Command Menu…", () => a.run("window.dispatchEvent(new Event('underleaf:command-menu-open'))"), "CmdOrCtrl+K"),
+        page(item("Command Menu…", () => a.run("window.dispatchEvent(new Event('underleaf:command-menu-open'))"), "CmdOrCtrl+K")),
       ],
     },
     {

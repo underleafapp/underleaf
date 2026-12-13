@@ -6,16 +6,14 @@ import { createPlateEditor } from 'platejs/react'
 import { ExportDialog } from './export-dialog'
 import { resetDocumentStore, useDocumentStore } from '@/editor/document/store'
 
-const { previewFirstPage, pdfSizes, savePdf, downloadBlob } = vi.hoisted(() => ({
-  previewFirstPage: vi.fn(),
-  pdfSizes: vi.fn(async () => null as number[] | null),
+const { renderPdf, savePdf, downloadBlob } = vi.hoisted(() => ({
+  renderPdf: vi.fn(),
   savePdf: vi.fn(async () => true),
   downloadBlob: vi.fn(),
 }))
 
 vi.mock('@/editor/export/print/print-document', () => ({
-  previewFirstPage,
-  pdfSizes,
+  renderPdf,
   savePdf,
 }))
 vi.mock('@/lib/file-download', () => ({ downloadBlob }))
@@ -42,9 +40,8 @@ describe('ExportDialog', () => {
       publishing: { paperSize: 'a4', margin: 'normal', style: { bodyFont: 'inter', headingFont: 'inter' }, pageNumbers: true },
       variables: [],
     })
-    previewFirstPage.mockClear().mockResolvedValue({ url: 'blob:page-1', pageCount: 1 })
+    renderPdf.mockClear().mockResolvedValue({ token: 'job-1', pageCount: 2, byteLength: 120_000, preview: 'data:image/png;base64,' })
     savePdf.mockClear()
-    pdfSizes.mockReset().mockResolvedValue(null)
     downloadBlob.mockClear()
   })
 
@@ -63,19 +60,9 @@ describe('ExportDialog', () => {
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   })
 
-  it('offers a compression slider when images can be made smaller, and saves with the chosen level', async () => {
-    pdfSizes.mockResolvedValue([4_000_000, 2_000_000, 900_000, 400_000])
+  it('shows the page count and size of the printed PDF', async () => {
     renderDialog()
-
-    const slider = await screen.findByRole('slider', {}, { timeout: 2000 })
-    expect(screen.getByText('about 3.8 MB')).toBeInTheDocument()
-    slider.focus()
-    await userEvent.setup().keyboard('{ArrowRight}{ArrowRight}')
-    expect(await screen.findByText('about 879 KB')).toBeInTheDocument()
-
-    await waitFor(() => expect(screen.getByRole('button', { name: /Download PDF/i })).toBeEnabled(), { timeout: 1000 })
-    await userEvent.setup().click(screen.getByRole('button', { name: /Download PDF/i }))
-    expect(savePdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ compression: 2 }))
+    expect(await screen.findByText(/2 pages, about/, {}, { timeout: 1000 })).toBeInTheDocument()
   })
 
   it('saves the PDF once the preview is ready', async () => {
@@ -85,14 +72,15 @@ describe('ExportDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Download PDF/i })).toBeEnabled(), { timeout: 1000 })
     await userEvent.setup().click(screen.getByRole('button', { name: /Download PDF/i }))
 
-    expect(savePdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }))
+    expect(savePdf).toHaveBeenCalledWith('job-1')
+    expect(renderPdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }), expect.anything())
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('prints the saved cover page as the document holds it', async () => {
     useDocumentStore.setState((state) => ({ publishing: { ...state.publishing, coverPage: { enabled: true, author: 'Ada' } } }))
     renderDialog()
-    await waitFor(() => expect(previewFirstPage).toHaveBeenCalledWith(editor.children,
+    await waitFor(() => expect(renderPdf).toHaveBeenCalledWith(editor.children,
       expect.objectContaining({ publishing: expect.objectContaining({ coverPage: { enabled: true, author: 'Ada' } }) }),
       expect.anything(),
     ), { timeout: 1000 })
@@ -109,7 +97,7 @@ describe('ExportDialog', () => {
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {
-    previewFirstPage.mockRejectedValueOnce('cannot reference align')
+    renderPdf.mockRejectedValueOnce('cannot reference align')
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 

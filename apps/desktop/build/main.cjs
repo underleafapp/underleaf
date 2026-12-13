@@ -133,8 +133,9 @@ var mac = process.platform === "darwin";
 var editorCommand = (command) => `window.underleafEditor && window.underleafEditor.run(${JSON.stringify(command)})`;
 function buildMenu(state, a) {
   const item = (label, click, accelerator) => ({ label, click, accelerator });
+  const page = (options) => mac ? options : { ...options, registerAccelerator: false };
   const editor = (label, command, accelerator) => item(label, () => a.run(editorCommand(command)), accelerator);
-  const mark = (label, name, accelerator) => item(label, () => a.run(`window.underleafEditor && window.underleafEditor.mark(${JSON.stringify(name)})`), accelerator);
+  const mark = (label, name, accelerator) => page(item(label, () => a.run(`window.underleafEditor && window.underleafEditor.mark(${JSON.stringify(name)})`), accelerator));
   const link = (label, target) => item(label, () => a.openLink(target.startsWith("/") ? `${SITE}${target}` : target));
   const recent = state.recent.length ? state.recent.map((doc) => item(doc.title.trim() || "Untitled", () => a.openRecent(doc.path))) : [{ label: "No Recent Documents", enabled: false }];
   const update = state.updateReady ? item(`Restart to Update to ${state.updateReady}`, a.restartToUpdate) : { label: state.checking ? "Checking for Updates…" : "Check for Updates…", enabled: !state.checking, click: a.checkForUpdates };
@@ -173,20 +174,20 @@ function buildMenu(state, a) {
     {
       label: "Edit",
       submenu: [
-        { role: "undo" },
-        { role: "redo" },
+        page({ role: "undo" }),
+        page({ role: "redo" }),
         { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
+        page({ role: "cut" }),
+        page({ role: "copy" }),
+        page({ role: "paste" }),
+        page({ role: "selectAll" }),
         { type: "separator" },
-        editor("Find…", "editor.find", "CmdOrCtrl+F"),
-        editor("Find Next", "editor.find-next", "CmdOrCtrl+G"),
-        editor("Find Previous", "editor.find-previous", "CmdOrCtrl+Shift+G"),
-        editor("Find and Replace…", "editor.find-replace", "CmdOrCtrl+Alt+F"),
+        page(editor("Find…", "editor.find", "CmdOrCtrl+F")),
+        page(editor("Find Next", "editor.find-next", "CmdOrCtrl+G")),
+        page(editor("Find Previous", "editor.find-previous", "CmdOrCtrl+Shift+G")),
+        page(editor("Find and Replace…", "editor.find-replace", "CmdOrCtrl+Alt+F")),
         { type: "separator" },
-        item("Command Menu…", () => a.run("window.dispatchEvent(new Event('underleaf:command-menu-open'))"), "CmdOrCtrl+K")
+        page(item("Command Menu…", () => a.run("window.dispatchEvent(new Event('underleaf:command-menu-open'))"), "CmdOrCtrl+K"))
       ]
     },
     {
@@ -450,7 +451,7 @@ async function render(request) {
     const pdf = await window.webContents.printToPDF({
       printBackground: true,
       preferCSSPageSize: true,
-      margins: { marginType: "none" },
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
       pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
       generateDocumentOutline: true,
       generateTaggedPDF: true
@@ -710,6 +711,8 @@ var EDITOR_SIZE = { width: 1280, height: 860 };
 var EDITOR_MIN = { width: 720, height: 480 };
 var DOCUMENT_EXTENSIONS = [".uleaf", ".underleaf"];
 var mac2 = process.platform === "darwin";
+if (process.platform === "linux")
+  import_electron6.app.commandLine.appendSwitch("no-sandbox");
 if (process.env.UNDERLEAF_USER_DATA)
   import_electron6.app.setPath("userData", import_node_path5.default.resolve(process.env.UNDERLEAF_USER_DATA, "chromium"));
 registerScheme();

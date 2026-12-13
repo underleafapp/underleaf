@@ -11,7 +11,6 @@ import type { PlateElementProps } from 'platejs/react';
 
 import { useEquationInput } from '@platejs/math/react';
 import { useEquationPreview } from './use-equation-preview';
-import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { CornerDownLeftIcon, RadicalIcon } from "@/components/ui/icons";
 import {
   createPrimitiveComponent,
@@ -213,13 +212,8 @@ const EquationPopoverContent = ({
   const onClose = () => {
     setOpen(false);
 
-    if (isInline) {
-      editor.tf.select(element, { focus: true, next: true });
-    } else {
-      editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection.set(element.id as string);
-    }
+    // The caret goes back to the page just after the equation, so typing carries on.
+    editor.tf.select(element, { focus: true, next: true });
   };
 
   return (

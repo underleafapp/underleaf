@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "schemaRevision": 2,
+  "id": "92de7cd7-b0b7-42a1-8e27-99159eeb03a5",
+  "title": "Test document",
+  "content": [
+    {
+      "id": "bmxlbpfwm6",
+      "type": "p",
+      "children": [
+        {
+          "text": "helloX"
+        }
+      ]
+    },
+    {
+      "id": "bmxlbpfwm7",
+      "type": "p",
+      "children": [
+        {
+          "text": "world"
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "publishing": {},
+  "createdAt": "2026-12-13T04:07:59.686Z",
+  "updatedAt": "2026-12-13T04:08:01.974Z"
+}

@@ -28,6 +28,7 @@ import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { UndoPausePlugin } from "@/components/editor/plugins/undo-pause-plugin"
+import { SelectionSyncPlugin } from "@/components/editor/plugins/selection-sync-plugin"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
 import { FindKit } from "@/components/editor/plugins/find-kit"
 
@@ -44,7 +45,7 @@ const customFeatureBindings = Object.fromEntries(
 /** Interactive package bindings projected through the canonical descriptor order. */
 const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "block-selection": BlockSelectionKit,
-  history: [HistoryPlugin, UndoPausePlugin],
+  history: [HistoryPlugin, UndoPausePlugin, SelectionSyncPlugin],
   "basic-blocks": BasicBlocksKit,
   "code-block": CodeBlockKit,
   table: TableKit,

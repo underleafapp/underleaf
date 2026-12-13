@@ -1,8 +1,20 @@
 import type { Value } from "platejs"
+import { Scrubber } from "slate"
 
 import { NavigationFeedbackPlugin, usePlateEditor } from "platejs/react"
 
 import { EditorKit } from "./editor-kit"
+
+/**
+ * Slate puts the whole document, as JSON, in the message of every "no node at this path" error,
+ * and Plate's `getIf` lookups catch such errors all the time. On a long document that stringify
+ * was most of the cost of a big paste (14 s of 22 s at 1,500 paragraphs). Messages now name the
+ * node without its contents.
+ */
+Scrubber.setScrubber((key, value) => {
+  if (key === "" && value && typeof value === "object" && typeof (value as { apply?: unknown }).apply === "function") return "[editor]"
+  return key === "children" && Array.isArray(value) ? `[${value.length} children]` : value
+})
 
 /**
  * Plate's navigation feedback (footnote and contents jumps flash their target)
