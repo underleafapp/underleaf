@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   shell: "electron",
   platform,
   titlebar: platform === "darwin" ? { height: 52, inset: 84 } : null,
+  /** The window's material behind sidebars ("vibrancy" on macOS, "mica" on Windows 11), or null. */
+  material: ((value) => (value === "vibrancy" || value === "mica" ? value : null))(process.argv.find((arg) => arg.startsWith("--underleaf-material="))?.split("=")[1]),
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
   setWindowMode: () => Promise.resolve(),

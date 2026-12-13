@@ -69,6 +69,8 @@ export interface DesktopApp {
   closeWindow?(): Promise<void>
   platform?: string
   titlebar?: { height: number, inset: number } | null
+  /** The window's platform material behind sidebars, when it has one. */
+  material?: "vibrancy" | "mica" | null
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print?: boolean
   /** PDFs: Chromium prints the editor's own pages in a hidden window. */
@@ -170,4 +172,5 @@ export function installDesktopAppChrome(): void {
     return
   }
   if (app.titlebar) document.documentElement.classList.add("mac-app")
+  if (app.material) document.documentElement.classList.add("window-material")
 }

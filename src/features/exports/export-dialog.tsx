@@ -25,6 +25,10 @@ import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
+import { isBrowserEditor } from '@/lib/product-mode';
+import { printInBrowser } from '@/features/browser-editor/browser-print';
+import { sheetGeometry } from '@/features/page-view/sheet-css';
+import type { UnderleafDocument } from '@/editor/document/schema';
 
 export interface ExportDialogProps {
   open: boolean;
@@ -66,6 +70,8 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const variables = useDocumentStore((s) => s.variables);
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
+  // On the website the browser's own print window makes the PDF (browser-print.ts), so there is no preview.
+  const inBrowser = isBrowserEditor();
 
   // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Download only saves it.
   const [rendered, setRendered] = React.useState<RenderedPdf | null>(null);
@@ -75,7 +81,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
-    if (!open || format !== 'pdf') return;
+    if (!open || format !== 'pdf' || inBrowser) return;
     let cancelled = false;
     const controller = new AbortController();
     setPreviewState('compiling');
@@ -117,6 +123,25 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   };
 
   const handleExport = async () => {
+    if (format === 'pdf' && inBrowser) {
+      setBusy(true);
+      try {
+        const now = new Date().toISOString();
+        const document: UnderleafDocument = {
+          version: 2, schemaRevision: 2, id: id || crypto.randomUUID(), title, variables, publishing,
+          content: value() as unknown as UnderleafDocument['content'], createdAt: createdAt || now, updatedAt: now,
+        };
+        onOpenChange(false);
+        await printInBrowser(document, sheetGeometry(publishing).widthPx);
+        Analytics.exportPdf();
+      } catch (err) {
+        const detail = errorDetail(err);
+        toast.error(detail ? `Could not print the PDF: ${detail}` : 'Could not print the PDF. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (format === 'pdf') {
       setBusy(true);
       try {
@@ -147,7 +172,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
 
   const selected = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
   const exportDisabled = busy
-    || (format === 'pdf' && (previewState === 'compiling' || previewState === 'error' || isUploadingImages));
+    || (format === 'pdf' && (isUploadingImages || (!inBrowser && (previewState === 'compiling' || previewState === 'error'))));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
@@ -160,7 +185,10 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
           <Segmented label="Format" value={format} options={FORMATS} onChange={setFormat} />
           {selected.description && <p className="text-xs text-muted-foreground">{selected.description}</p>}
 
-          {format === 'pdf' && (
+          {format === 'pdf' && inBrowser && (
+            <p className="text-xs text-muted-foreground">Your browser's print window opens with the pages as you see them. Choose Save as PDF there.</p>
+          )}
+          {format === 'pdf' && !inBrowser && (
             <div className="flex items-start gap-4">
               <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
                 {rendered && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
@@ -186,7 +214,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         <DialogFooter className="m-0 shrink-0 flex-row items-center justify-end gap-2 rounded-none border-t bg-background px-5 py-3">
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button size="sm" onClick={() => void handleExport()} disabled={exportDisabled}>
-            {busy || (format === 'pdf' && previewState === 'compiling')
+            {busy || (format === 'pdf' && !inBrowser && previewState === 'compiling')
               ? <SpinnerGapIcon className="animate-spin" data-icon="inline-start" />
               : <DownloadSimpleIcon data-icon="inline-start" />}
             {selected.action}

@@ -170,6 +170,8 @@ function Draggable(props: PlateElementProps) {
         className="slate-blockWrapper flow-root relative"
         onContextMenu={(event) => {
           if ((event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType === 'touch' || (event.target as Element | null)?.closest?.('[data-plate-open-context-menu="false"]')) return;
+          // On text, the system's own text menu (spelling, Cut, Copy, Paste, apps/desktop/src/menu.ts); the block menu is on the handle.
+          if ((event.target as Element | null)?.closest?.('[data-slate-node="text"]')) return;
           const blockSelection = editor.getApi(BlockSelectionPlugin).blockSelection;
           blockSelection.addOnContextMenu({ element, event });
           if (!element.id) return;

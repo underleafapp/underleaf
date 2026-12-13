@@ -92,8 +92,7 @@
       font-size: 0.8125em;
       line-height: 1.5;
       font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: 0.02em;
       color: var(--typeset-muted);
       margin-block-start: calc(var(--typeset-flow) / 0.8125);
     }
@@ -102,8 +101,10 @@
       scroll-margin-block-start: var(--typeset-flow);
     }
 
-    /* Headings own the space below them. */
-    &:where(h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *) {
+    /* Headings own the space below them: the element after one starts closer. The subject is a list
+       of tags (never a bare div), so the browser does not check the siblings of every element on the
+       page; `* + *` style rules made the editor restyle the whole document on each Enter. */
+    &:where(:is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, pre, blockquote, table, figure, dl, details, hr, img, h1, h2, h3, h4, h5, h6, .typeset-scroll)) {
       margin-block-start: 1em;
     }
     &:where(:is(h1, h2, h3, h4) :is(code)) {

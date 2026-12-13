@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
  * editor while avoiding a second tooltip runtime.
  */
 function TooltipProvider({
-  delayDuration = 0,
+  // After a short rest, as the system shows tooltips; moving between controls then shows them at once.
+  delayDuration = 500,
   ...props
 }: TooltipPrimitive.Provider.Props & { delayDuration?: number }) {
   return (

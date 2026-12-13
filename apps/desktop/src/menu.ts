@@ -1,5 +1,5 @@
 /** The menu bar, and the system popup menus and alerts the page asks for (`src/lib/native-ui.ts`). */
-import { BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from "electron"
+import { BrowserWindow, clipboard, dialog, Menu, type MenuItemConstructorOptions } from "electron"
 
 const SITE = "https://underleaf.xyz"
 const mac = process.platform === "darwin"
@@ -200,4 +200,45 @@ export async function confirmDialog(window: BrowserWindow, request: { title: str
     cancelId: 1,
   })
   return response === 0
+}
+
+/**
+ * The system's text menu on a right-click (Electron shows none of its own): spelling suggestions,
+ * Cut, Copy, Paste and Select All, and on macOS Look Up. Menus the page draws itself (the block
+ * menu) cancel the event in the page, so this only opens for text and fields.
+ */
+export function textContextMenu(window: BrowserWindow, params: Electron.ContextMenuParams): void {
+  const contents = window.webContents
+  const template: MenuItemConstructorOptions[] = []
+  if (params.misspelledWord) {
+    for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
+      template.push({ label: suggestion, click: () => contents.replaceMisspelling(suggestion) })
+    }
+    if (params.dictionarySuggestions.length === 0) template.push({ label: "No Guesses Found", enabled: false })
+    template.push(
+      { label: "Learn Spelling", click: () => contents.session.addWordToSpellCheckerDictionary(params.misspelledWord) },
+      { type: "separator" },
+    )
+  }
+  const selected = params.selectionText.trim()
+  if (mac && selected && selected.length < 60) {
+    template.push({ label: `Look Up “${selected.length > 24 ? `${selected.slice(0, 24)}…` : selected}”`, click: () => contents.showDefinitionForSelection() }, { type: "separator" })
+  }
+  if (params.linkURL && !params.linkURL.startsWith("underleaf://")) {
+    template.push({ label: "Copy Link", click: () => clipboard.writeText(params.linkURL) }, { type: "separator" })
+  }
+  const flags = params.editFlags
+  if (params.isEditable) {
+    template.push(
+      { role: "cut", enabled: flags.canCut },
+      { role: "copy", enabled: flags.canCopy },
+      { role: "paste", enabled: flags.canPaste },
+      { type: "separator" },
+      { role: "selectAll", enabled: flags.canSelectAll },
+    )
+  } else if (selected) {
+    template.push({ role: "copy", enabled: flags.canCopy })
+  }
+  while (template.at(-1)?.type === "separator") template.pop()
+  if (template.length > 0) Menu.buildFromTemplate(template).popup({ window })
 }

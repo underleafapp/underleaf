@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react"
 
 import { LegalPageLayout } from "@/components/legal-page-layout"
 import { PROSE_CLASS_NAME } from "@/features/legal/legal-document"
-import { HelpBlock } from "@/features/help/help-blocks"
+import { HelpBlock, proseRuns } from "@/features/help/help-blocks"
 import { HelpGuideNav } from "@/features/help/help-guide-nav"
 import { guideContent, guides } from "@/lib/help-content"
 import { slugify } from "@/lib/help-search"
@@ -58,11 +58,18 @@ function HelpTopicPage() {
           {guide && <p className="mt-2 text-muted-foreground">{guide.description}</p>}
         </div>
 
-        <div className={PROSE_CLASS_NAME}>
+        <div>
           {content.sections.map((section) => (
-            <section key={section.heading}>
-              <h2 id={slugify(section.heading)}>{section.heading}</h2>
-              {section.content.map((block, index) => <HelpBlock key={index} block={block} />)}
+            <section key={section.heading} className="mt-10 first:mt-0">
+              {/* The heading opens the first prose run, so it keeps prose's spacing. */}
+              {proseRuns(section.content, true).map((run, runIndex) => run.prose
+                ? (
+                  <div key={runIndex} className={PROSE_CLASS_NAME}>
+                    {runIndex === 0 && <h2 id={slugify(section.heading)}>{section.heading}</h2>}
+                    {run.blocks.map((block, index) => <HelpBlock key={index} block={block} />)}
+                  </div>
+                )
+                : run.blocks.map((block, index) => <HelpBlock key={`${runIndex}-${index}`} block={block} />))}
             </section>
           ))}
         </div>
