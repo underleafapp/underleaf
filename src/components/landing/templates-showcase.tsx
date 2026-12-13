@@ -1,8 +1,7 @@
 import { useRef, useState } from "react"
-import { SectionHeading } from "@/components/landing/section-heading"
+import { SectionTitle } from "@/components/landing/landing-card"
 import { TemplatePage, type TemplateVariant } from "@/components/landing/template-page"
 import { Reveal, useLoop } from "@/components/landing/motion"
-import { ImportExport } from "@/components/landing/import-export"
 import { cn } from "@/lib/utils"
 
 const TEMPLATES: ReadonlyArray<{ variant: TemplateVariant; name: string; detail: string }> = [
@@ -22,13 +21,12 @@ export function TemplatesShowcase() {
   const current = picked ?? frame
 
   return (
-    <section id="templates" className="w-full max-w-5xl mx-auto scroll-mt-24" aria-labelledby="templates-heading">
-      <SectionHeading
-        title="Start from a template, or the file you have"
-        description="Switch layouts any time. Your writing follows."
-      />
+    <section id="templates" className="w-full scroll-mt-28" aria-labelledby="templates-heading">
+      <SectionTitle id="templates-heading" title="Start from a template.">
+        Switch layouts any time. Your writing follows.
+      </SectionTitle>
 
-      <div ref={ref} className="mt-10 md:mt-16 grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-16">
+      <div ref={ref} className="mt-10 grid items-center gap-10 rounded-[24px] bg-white p-6 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:mt-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-16 md:p-12">
         <div className="order-2 md:order-1" role="tablist" aria-label="Templates">
           {TEMPLATES.map((template, index) => (
             <button
@@ -50,16 +48,13 @@ export function TemplatesShowcase() {
               <span className={cn("mt-1 block text-sm text-muted-foreground transition-opacity duration-300", current === index ? "opacity-100" : "opacity-60")}>{template.detail}</span>
             </button>
           ))}
-          <p className="mt-5 text-sm text-muted-foreground">Or start from scratch, or from a file you import.</p>
+          <p className="mt-5 text-sm text-muted-foreground">More in the app, from lab reports to project proposals. Or start from a blank page.</p>
         </div>
 
-        <Reveal className="order-1 mx-auto w-full max-w-[400px] md:order-2">
+        <Reveal className="order-1 mx-auto w-full max-w-[400px] rounded-[18px] md:order-2">
           <TemplatePage variant={TEMPLATES[current]!.variant} />
         </Reveal>
       </div>
-
-      <ImportExport />
-      <div id="templates-heading" className="sr-only">Underleaf templates</div>
     </section>
   )
 }
