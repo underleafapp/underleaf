@@ -53,6 +53,11 @@ describe('agentStepLabel', () => {
     expect(agentStepLabel({ id: '1', name: 'Run mcp_underleaf_underleaf_apply', action: 'set_publishing', status: 'done' })).toBe('Updated publishing settings');
     expect(agentStepLabel({ id: '1', name: 'underleaf_render', action: 'start', status: 'done' })).toBe('Exported the PDF');
     expect(agentStepLabel({ id: '1', name: 'file_change', status: 'running' })).toBe('Changing files…');
+    expect(agentStepLabel({ id: '1', name: 'underleaf_sources', action: 'search', status: 'done' })).toBe('Read your files');
+    expect(agentStepLabel({ id: '1', name: 'underleaf/underleaf_sources', action: 'list', status: 'running' })).toBe('Looking through your files…');
+    // A path that mentions Underleaf is not one of its tools.
+    expect(agentStepLabel({ id: '1', name: 'ReadFolder /Users/a/Underleaf/Documents', status: 'done' })).toBe('Worked on it');
+    expect(agentStepLabel({ id: '1', name: 'Read Untitled.assets/shot.png', status: 'done' })).toBe('Worked on it');
   });
 });
 

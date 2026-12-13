@@ -292,3 +292,41 @@ fn result_text(content: Option<&Value>) -> String {
         _ => "The tool call failed.".into(),
     }
 }
+
+#[cfg(test)]
+mod tool_permission_tests {
+    use super::*;
+    use crate::acp::{underleaf_tool, UNDERLEAF_TOOLS};
+
+    /// Every tool the Underleaf server can offer: the recorded ones and the two it adds on request.
+    fn server_tools() -> Vec<String> {
+        let recorded: Value = serde_json::from_str(include_str!("../../underleaf-mcp/assets/tools.json")).unwrap();
+        let mut names: Vec<String> = recorded.as_array().or_else(|| recorded.get("tools").and_then(Value::as_array)).unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        let constant = regex::Regex::new(r#"pub const TOOL: &str = "(underleaf_\w+)""#).unwrap();
+        for source in [include_str!("../../underleaf-mcp/src/run_command.rs"), include_str!("../../underleaf-mcp/src/sources.rs")] {
+            names.push(constant.captures(source).unwrap()[1].to_string());
+        }
+        names
+    }
+
+    #[test]
+    fn every_agent_may_use_every_underleaf_tool() {
+        let tools = server_tools();
+        assert!(tools.contains(&"underleaf_sources".to_string()) && tools.contains(&"underleaf_read".to_string()));
+        // Antigravity and OpenCode (ACP): each tool is recognized, so its permission request is allowed.
+        for tool in &tools {
+            assert_eq!(underleaf_tool(&format!("underleaf/{tool}")).as_deref(), Some(tool.as_str()), "{tool} is missing from UNDERLEAF_TOOLS");
+        }
+        assert!(UNDERLEAF_TOOLS.len() >= tools.len());
+        let mcp = McpCommand { command: "underleaf-mcp".into(), args: vec!["--sources".into(), "/tmp/Research".into()] };
+        let options = ArgumentOptions { resume: None, model: None, effort: None };
+        // Claude: the whole Underleaf server is allowed, whatever tools it lists.
+        let claude = agent_arguments(Agent::Claude, &mcp, &options);
+        let allowed = claude.iter().position(|a| a == "--allowedTools").map(|i| claude[i + 1].clone()).unwrap();
+        assert_eq!(allowed, "mcp__underleaf");
+        // Codex: every tool of the server is approved without asking.
+        let codex = agent_arguments(Agent::Codex, &mcp, &options);
+        assert!(codex.contains(&"mcp_servers.underleaf.default_tools_approval_mode=\"approve\"".to_string()), "{codex:?}");
+        assert!(!codex.iter().any(|a| a.contains("enabled_tools") || a.contains("disabled_tools")));
+    }
+}

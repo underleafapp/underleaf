@@ -47,6 +47,37 @@ fn shell(windows: bool, script: &str) -> CommandLine {
     if windows { line(&["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]) } else { line(&["bash", "-c", script]) }
 }
 
+/// Codex's standalone build for this computer into `~/.local/bin`, where Underleaf looks for agents.
+const CODEX_RELEASE_UNIX: &str = r#"set -e
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) target=aarch64-apple-darwin ;;
+  Darwin-x86_64) target=x86_64-apple-darwin ;;
+  Linux-x86_64) target=x86_64-unknown-linux-musl ;;
+  Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-musl ;;
+  *) echo "OpenAI has no Codex build for this computer."; exit 1 ;;
+esac
+echo "Downloading Codex from https://github.com/openai/codex/releases"
+folder="$(mktemp -d)"
+curl -fsSL "https://github.com/openai/codex/releases/latest/download/codex-$target.tar.gz" | tar -xz -C "$folder"
+mkdir -p "$HOME/.local/bin"
+mv "$folder/codex-$target" "$HOME/.local/bin/codex"
+chmod +x "$HOME/.local/bin/codex"
+rm -rf "$folder"
+"$HOME/.local/bin/codex" --version"#;
+
+const CODEX_RELEASE_WINDOWS: &str = r#"$ErrorActionPreference = 'Stop'
+$target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+Write-Output 'Downloading Codex from https://github.com/openai/codex/releases'
+$folder = Join-Path $env:TEMP ('codex-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Force -Path $folder | Out-Null
+Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/openai/codex/releases/latest/download/codex-$target.exe.zip" -OutFile (Join-Path $folder 'codex.zip')
+Expand-Archive -Force -Path (Join-Path $folder 'codex.zip') -DestinationPath $folder
+$bin = Join-Path $env:USERPROFILE '.local\bin'
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+Move-Item -Force -Path (Join-Path $folder "codex-$target.exe") -Destination (Join-Path $bin 'codex.exe')
+Remove-Item -Recurse -Force $folder
+& (Join-Path $bin 'codex.exe') --version"#;
+
 /// The ways to install an agent, tried in order until one works. `find` says where a helper (npm,
 /// Homebrew) is. Empty when there is no way on this computer.
 pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &dyn Fn(&str) -> Option<String>) -> Vec<CommandLine> {
@@ -98,6 +129,8 @@ pub fn install_commands(agent: Agent, windows: bool, home: Option<&str>, find: &
                     commands.push(vec![brew, "install".into(), "codex".into()]);
                 }
             }
+            // A new computer often has neither npm nor Homebrew: OpenAI's own build from its GitHub releases.
+            commands.push(shell(windows, if windows { CODEX_RELEASE_WINDOWS } else { CODEX_RELEASE_UNIX }));
             commands
         }
     }

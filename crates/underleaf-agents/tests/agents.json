@@ -529,9 +529,20 @@
           "/bin/brew",
           "install",
           "codex"
+        ],
+        [
+          "bash",
+          "-c",
+          "set -e\ncase \"$(uname -s)-$(uname -m)\" in\n  Darwin-arm64) target=aarch64-apple-darwin ;;\n  Darwin-x86_64) target=x86_64-apple-darwin ;;\n  Linux-x86_64) target=x86_64-unknown-linux-musl ;;\n  Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-musl ;;\n  *) echo \"OpenAI has no Codex build for this computer.\"; exit 1 ;;\nesac\necho \"Downloading Codex from https://github.com/openai/codex/releases\"\nfolder=\"$(mktemp -d)\"\ncurl -fsSL \"https://github.com/openai/codex/releases/latest/download/codex-$target.tar.gz\" | tar -xz -C \"$folder\"\nmkdir -p \"$HOME/.local/bin\"\nmv \"$folder/codex-$target\" \"$HOME/.local/bin/codex\"\nchmod +x \"$HOME/.local/bin/codex\"\nrm -rf \"$folder\"\n\"$HOME/.local/bin/codex\" --version"
         ]
       ],
-      "withoutHelpers": []
+      "withoutHelpers": [
+        [
+          "bash",
+          "-c",
+          "set -e\ncase \"$(uname -s)-$(uname -m)\" in\n  Darwin-arm64) target=aarch64-apple-darwin ;;\n  Darwin-x86_64) target=x86_64-apple-darwin ;;\n  Linux-x86_64) target=x86_64-unknown-linux-musl ;;\n  Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-musl ;;\n  *) echo \"OpenAI has no Codex build for this computer.\"; exit 1 ;;\nesac\necho \"Downloading Codex from https://github.com/openai/codex/releases\"\nfolder=\"$(mktemp -d)\"\ncurl -fsSL \"https://github.com/openai/codex/releases/latest/download/codex-$target.tar.gz\" | tar -xz -C \"$folder\"\nmkdir -p \"$HOME/.local/bin\"\nmv \"$folder/codex-$target\" \"$HOME/.local/bin/codex\"\nchmod +x \"$HOME/.local/bin/codex\"\nrm -rf \"$folder\"\n\"$HOME/.local/bin/codex\" --version"
+        ]
+      ]
     },
     {
       "agent": "codex",
@@ -545,9 +556,26 @@
           "install",
           "-g",
           "@openai/codex"
+        ],
+        [
+          "powershell.exe",
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'\n$target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }\nWrite-Output 'Downloading Codex from https://github.com/openai/codex/releases'\n$folder = Join-Path $env:TEMP ('codex-' + [guid]::NewGuid())\nNew-Item -ItemType Directory -Force -Path $folder | Out-Null\nInvoke-WebRequest -UseBasicParsing -Uri \"https://github.com/openai/codex/releases/latest/download/codex-$target.exe.zip\" -OutFile (Join-Path $folder 'codex.zip')\nExpand-Archive -Force -Path (Join-Path $folder 'codex.zip') -DestinationPath $folder\n$bin = Join-Path $env:USERPROFILE '.local\\bin'\nNew-Item -ItemType Directory -Force -Path $bin | Out-Null\nMove-Item -Force -Path (Join-Path $folder \"codex-$target.exe\") -Destination (Join-Path $bin 'codex.exe')\nRemove-Item -Recurse -Force $folder\n& (Join-Path $bin 'codex.exe') --version"
         ]
       ],
-      "withoutHelpers": []
+      "withoutHelpers": [
+        [
+          "powershell.exe",
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'\n$target = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }\nWrite-Output 'Downloading Codex from https://github.com/openai/codex/releases'\n$folder = Join-Path $env:TEMP ('codex-' + [guid]::NewGuid())\nNew-Item -ItemType Directory -Force -Path $folder | Out-Null\nInvoke-WebRequest -UseBasicParsing -Uri \"https://github.com/openai/codex/releases/latest/download/codex-$target.exe.zip\" -OutFile (Join-Path $folder 'codex.zip')\nExpand-Archive -Force -Path (Join-Path $folder 'codex.zip') -DestinationPath $folder\n$bin = Join-Path $env:USERPROFILE '.local\\bin'\nNew-Item -ItemType Directory -Force -Path $bin | Out-Null\nMove-Item -Force -Path (Join-Path $folder \"codex-$target.exe\") -Destination (Join-Path $bin 'codex.exe')\nRemove-Item -Recurse -Force $folder\n& (Join-Path $bin 'codex.exe') --version"
+        ]
+      ]
     },
     {
       "agent": "antigravity",
