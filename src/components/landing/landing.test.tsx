@@ -37,6 +37,18 @@ describe("landing components", () => {
     expect(screen.queryByText(/sign in|pricing/i)).not.toBeInTheDocument()
   })
 
+  it("LandingNav tucks in like an island once the page scrolls", async () => {
+    const { container } = render(<LandingNav />)
+    const pill = container.querySelector("nav > div")!
+    expect(pill).not.toHaveAttribute("data-compact")
+    Object.defineProperty(window, "scrollY", { value: 400, configurable: true })
+    window.dispatchEvent(new Event("scroll"))
+    await vi.waitFor(() => expect(pill).toHaveAttribute("data-compact"))
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true })
+    window.dispatchEvent(new Event("scroll"))
+    await vi.waitFor(() => expect(pill).not.toHaveAttribute("data-compact"))
+  })
+
   it("LandingFooter renders contact and product links", () => {
     render(<LandingFooter />)
     expect(screen.getAllByText(/underleaf/i).length).toBeGreaterThan(0)
