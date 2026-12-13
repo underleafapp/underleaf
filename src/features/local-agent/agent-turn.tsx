@@ -15,6 +15,7 @@ import {
   TerminalWindowIcon,
   WarningCircleIcon,
   type Icon,
+  FileTextIcon,
 } from '@phosphor-icons/react';
 import { motion, useReducedMotion } from 'motion/react';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
@@ -67,12 +68,33 @@ export function Request({ turn }: { turn: AgentTurn }) {
                   {turn.selection}
                 </div>
               )}
+              {turn.attachments && <TurnAttachments attachments={turn.attachments} />}
               {turn.prompt}
             </BubbleContent>
           </Bubble>
         </motion.div>
       </MessageContent>
     </Message>
+  );
+}
+
+/** The files sent with a request: images as small pictures (served beside the document), other files by name. */
+function TurnAttachments({ attachments }: { attachments: NonNullable<AgentTurn['attachments']> }) {
+  return (
+    <ul className="mb-1.5 flex flex-wrap justify-end gap-1" aria-label="Attached files">
+      {attachments.map((file, index) => (
+        <li key={`${file.name}:${index}`} title={file.name}>
+          {file.kind === 'image' && file.url ? (
+            <img src={encodeURI(file.url)} alt={file.name} className="size-10 rounded-md object-cover ring-1 ring-line" draggable={false} />
+          ) : (
+            <span className="flex h-6 max-w-40 items-center gap-1 rounded-md bg-background/70 px-1.5 text-2xs ring-1 ring-line">
+              <FileTextIcon className="size-3 shrink-0 text-muted-foreground" />
+              <span className="truncate">{file.name}</span>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

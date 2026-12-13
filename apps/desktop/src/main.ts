@@ -305,6 +305,25 @@ const ENGINE_COMMANDS = new Set([
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "mcp_status", "mcp_connect",
 ])
 
+/** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
+async function pickAttachments(window: BrowserWindow | null, documentPath: string): Promise<unknown[]> {
+  const options = {
+    title: "Attach files",
+    buttonLabel: "Attach",
+    properties: ["openFile" as const, "multiSelections" as const],
+    filters: [
+      { name: "Images, PDFs, documents and text", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "heic", "avif", "pdf", "docx", "txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml", "xml", "html", "htm", "tex", "bib", "rtf", "py", "js", "ts", "rs", "r", "log"] },
+    ],
+  }
+  const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+  if (chosen.canceled) return []
+  const attached: unknown[] = []
+  for (const file of chosen.filePaths.slice(0, 50)) {
+    attached.push(await engine.call("agents_attach", { path: documentPath, name: path.basename(file), contentType: "", bytes: readFileSync(file).toString("base64") }))
+  }
+  return attached
+}
+
 async function answer(sender: WebContents, cmd: string, args: Record<string, unknown>): Promise<unknown> {
   const window = BrowserWindow.fromWebContents(sender)
   const printing = pdf.printJobFor(sender.id)
@@ -325,6 +344,7 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       if ([...editors.values()].filter((w) => !w.isDestroyed() && documentKey(w.webContents.getURL()).includes(String(args.path))).length > 1) return null
       return engine.call("editor_close", args)
     case "editor_upload":
+    case "agents_attach":
     case "library_import":
       return engine.call(cmd, { ...args, bytes: Buffer.from(args.bytes as Uint8Array).toString("base64") })
     case "library_export": {
@@ -343,6 +363,13 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       // The reply to `invoke` and these messages travel on different channels and may arrive in either order, so the
       // stream ends with a message of its own, after its last event; the page waits for both (preload.ts).
       return engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
+    }
+    case "agents_pick_files":
+      return pickAttachments(window, String(args.path))
+    case "agents_pick_folder": {
+      const options = { title: "Add a folder", buttonLabel: "Add Folder", properties: ["openDirectory" as const, "createDirectory" as const] }
+      const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
+      return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
     }
     case "pdf_render":
       return pdf.render(args.request as pdf.PrintRequest)

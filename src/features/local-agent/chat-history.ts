@@ -1,6 +1,6 @@
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId } from '@underleaf/contracts/agent/local-agent';
 
-import type { AgentTurn, AgentTurnItem } from './local-agent-store';
+import type { AgentTurn, AgentTurnItem, TurnAttachment } from './local-agent-store';
 import type { BlockChange, BlockNode, TurnReview } from './turn-changes';
 
 /** One saved conversation with an agent about a document. */
@@ -19,7 +19,11 @@ export interface SavedChat {
 export interface ChatFile {
   version: 1;
   chats: SavedChat[];
+  /** Folders the person added to the document as the agent's sources. */
+  sources?: string[];
 }
+
+export const MAX_SOURCES = 20;
 
 export const MAX_SAVED_CHATS = 50;
 export const MAX_SAVED_TURNS = 200;
@@ -73,6 +77,26 @@ function parseChanges(raw: unknown): BlockChange[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+function parseAttachments(raw: unknown): TurnAttachment[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw.slice(0, 50).flatMap((entry): TurnAttachment[] => {
+    const name = isRecord(entry) ? text(entry.name, 512) : undefined;
+    if (!isRecord(entry) || !name) return [];
+    const url = text(entry.url, 4096);
+    // Only a file kept beside the document is shown from disk.
+    const safe = url && !url.includes('..') && !/^[a-z]+:|^[\\/]/i.test(url) ? url : undefined;
+    return [{ name, kind: entry.kind === 'image' ? 'image' : 'file', ...(safe ? { url: safe } : {}) }];
+  });
+  return out.length > 0 ? out : undefined;
+}
+
+/** The document's source folders as saved, dropping anything that is not a path. */
+export function parseSources(raw: unknown): string[] {
+  if (!isRecord(raw) || !Array.isArray(raw.sources)) return [];
+  const paths = raw.sources.flatMap((entry) => typeof entry === 'string' && entry.length > 0 && entry.length <= 4096 ? [entry] : []);
+  return [...new Set(paths)].slice(0, MAX_SOURCES);
+}
+
 const REVIEWS: readonly TurnReview[] = ['pending', 'accepted', 'undone', 'partly-undone'];
 
 function parseTurn(raw: unknown): AgentTurn | undefined {
@@ -89,12 +113,14 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
   const changes = parseChanges(raw.changes);
   const review = REVIEWS.find((candidate) => candidate === raw.review);
   const reviewNote = text(raw.reviewNote, 500);
+  const attachments = parseAttachments(raw.attachments);
   return {
     id, agent, prompt, status,
     ...(changes ? { changes, review: review ?? 'pending' } : {}),
     ...(reviewNote ? { reviewNote } : {}),
     items: raw.items.flatMap((item) => parseItem(item) ?? []),
     ...(selection ? { selection } : {}),
+    ...(attachments ? { attachments } : {}),
     ...(error ? { error } : {}),
     ...(startedAt !== undefined ? { startedAt } : {}),
     ...(endedAt !== undefined ? { endedAt } : {}),
@@ -127,8 +153,12 @@ export function newestFirst(chats: readonly SavedChat[]): SavedChat[] {
   return [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function toChatFile(chats: readonly SavedChat[]): ChatFile {
-  return { version: 1, chats: newestFirst(chats).slice(0, MAX_SAVED_CHATS).map((chat) => ({ ...chat, turns: chat.turns.slice(-MAX_SAVED_TURNS) })) };
+export function toChatFile(chats: readonly SavedChat[], sources: readonly string[] = []): ChatFile {
+  return {
+    version: 1,
+    chats: newestFirst(chats).slice(0, MAX_SAVED_CHATS).map((chat) => ({ ...chat, turns: chat.turns.slice(-MAX_SAVED_TURNS) })),
+    ...(sources.length > 0 ? { sources: sources.slice(0, MAX_SOURCES) } : {}),
+  };
 }
 
 /** The path of the open file, from the page's `file:<path>` session id. */

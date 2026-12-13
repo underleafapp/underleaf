@@ -61,6 +61,15 @@ export interface MarkdownPasteRequest {
   hasBibliography?: boolean
 }
 
+/** A file attached to an Agent message, saved beside the document. */
+export interface AgentAttachment {
+  path: string
+  name: string
+  kind: "image" | "file"
+  /** Relative to the document's folder, where the page shows the document's own images from. */
+  url: string
+}
+
 export interface DesktopApp {
   version: number
   /** The app's release number, e.g. "0.4.0" (the app). */
@@ -130,6 +139,14 @@ export interface DesktopApp {
     cancelSetup(agent: string): Promise<void>
     /** Rejects with a JSON string `{ status, error }`. */
     inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
+    /** Saves a file attached to an Agent message in `<name>.assets/attachments/` beside the document `path`. */
+    attach?(path: string, name: string, contentType: string, bytes: ArrayBuffer): Promise<AgentAttachment>
+    /** The system's Open panel for files to attach; the files it saved (none when cancelled). */
+    pickFiles?(path: string): Promise<AgentAttachment[]>
+    /** The system's Open panel for a folder; its path, or null when cancelled. */
+    pickFolder?(): Promise<string | null>
+    /** Where a dropped file or folder is on disk ("" for pasted data). */
+    pathOf?(file: File): string
   }
   /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the app). */
   mcp?: {

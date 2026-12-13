@@ -69,6 +69,18 @@ pub struct RunArgs {
     selection: Option<SelectionArgs>,
     /// Whether the agent may run commands: "ask" (the default; the person approves each one), "turbo" or "off".
     commands: Option<String>,
+    /// Files attached to this message, saved by `agents_attach` in the document's attachments folder.
+    #[serde(default)]
+    attachments: Vec<AttachmentArgs>,
+    /// Folders the person added to the document as its sources.
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct AttachmentArgs {
+    path: String,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -138,18 +150,21 @@ impl Agents {
             runs.insert(key.clone(), cancel.clone());
         }
         let root = file.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        let host = match request.commands.as_deref().unwrap_or("ask") {
-            "off" => host_with(crate::mcp::server(&root)),
+        let mut server = match request.commands.as_deref().unwrap_or("ask") {
+            "off" => crate::mcp::server(&root),
             mode => {
                 let mode = if mode == "turbo" { "turbo" } else { "ask" };
                 let approval = if mode == "ask" { approvals.address() } else { None };
-                host_with(crate::mcp::server_with_commands(&root, mode, approval, &request.session_id))
+                crate::mcp::server_with_commands(&root, mode, approval, &request.session_id)
             }
         };
+        let material = Material::gather(&file, &request.attachments, &request.sources);
+        material.add_to(&mut server, &file);
+        let host = host_with(server);
         let run = RunRequest {
             agent,
             file,
-            prompt: request.prompt,
+            prompt: material.prompt(request.prompt),
             model: request.model,
             effort: request.effort,
             resume: request.resume,
@@ -201,5 +216,106 @@ impl Agents {
             }),
             Err(e) => Err(json!({ "status": e.status, "error": e.message }).to_string()),
         }
+    }
+}
+
+/// What the person gave the agent for this turn: files attached to the message and the document's source
+/// folders. The agent reads them with the `underleaf_sources` tool.
+struct Material {
+    attachments: Vec<(PathBuf, String)>,
+    folders: Vec<PathBuf>,
+}
+
+impl Material {
+    fn gather(file: &std::path::Path, attachments: &[AttachmentArgs], sources: &[String]) -> Material {
+        let inbox = crate::editor::attachments_dir(file);
+        let inbox = std::fs::canonicalize(&inbox).unwrap_or(inbox);
+        // Only files `agents_attach` saved for this document: a run can't hand the agent anything else.
+        let attachments = attachments
+            .iter()
+            .filter_map(|a| std::fs::canonicalize(&a.path).ok().filter(|p| p.starts_with(&inbox) && p.is_file()).map(|p| (p, a.name.clone())))
+            .take(100)
+            .collect();
+        let mut folders: Vec<PathBuf> = Vec::new();
+        for folder in sources.iter().take(20) {
+            if let Ok(folder) = std::fs::canonicalize(folder) {
+                if folder.is_dir() && folder.parent().is_some() && !folders.contains(&folder) {
+                    folders.push(folder);
+                }
+            }
+        }
+        Material { attachments, folders }
+    }
+
+    fn add_to(&self, server: &mut underleaf_agents::commands::McpCommand, file: &std::path::Path) {
+        if self.attachments.is_empty() && self.folders.is_empty() {
+            return;
+        }
+        let inbox = crate::editor::attachments_dir(file);
+        // Earlier messages' attachments stay readable in later turns of the chat.
+        let mut folders = if inbox.is_dir() { vec![inbox] } else { Vec::new() };
+        folders.extend(self.folders.iter().cloned());
+        for folder in folders {
+            server.args.extend(["--sources".to_string(), folder.to_string_lossy().into_owned()]);
+        }
+        server.args.extend(["--document".to_string(), file.to_string_lossy().into_owned()]);
+    }
+
+    fn prompt(&self, prompt: String) -> String {
+        if self.attachments.is_empty() && self.folders.is_empty() {
+            return prompt;
+        }
+        let mut note = String::new();
+        if !self.attachments.is_empty() {
+            note.push_str("The person attached these files to this message:\n");
+            for (path, name) in &self.attachments {
+                note.push_str(&format!("- {name}: {}\n", path.display()));
+            }
+            note.push_str(
+                "Read each one with the underleaf_sources tool (read{path}). Put what they ask for into the document: place every image with the Markdown that read returns, next to the text it belongs to (two or three related images side by side in a columns block), with a short caption, and arrange the material under fitting headings rather than in one heap at the end.\n",
+            );
+        }
+        if !self.folders.is_empty() {
+            note.push_str("This document's source folders (its material, like a project's knowledge):\n");
+            for folder in &self.folders {
+                note.push_str(&format!("- {}\n", folder.display()));
+            }
+            note.push_str("List them with underleaf_sources (list{}) and read what bears on the request; base your writing on them and say which file a fact comes from when it matters.\n");
+        }
+        format!("{note}\n{prompt}")
+    }
+}
+
+#[cfg(test)]
+mod material_tests {
+    use super::*;
+
+    #[test]
+    fn only_files_saved_for_this_document_reach_the_agent() {
+        let dir = std::env::temp_dir().join(format!("ul-material-{}", uuid::Uuid::new_v4().simple()));
+        let file = dir.join("Notes.underleaf");
+        let inbox = crate::editor::attachments_dir(&file);
+        std::fs::create_dir_all(&inbox).unwrap();
+        std::fs::write(inbox.join("a-scan.png"), b"png").unwrap();
+        std::fs::write(dir.join("secret.txt"), b"no").unwrap();
+        let sources = dir.join("Research");
+        std::fs::create_dir_all(&sources).unwrap();
+        let attachments = vec![
+            AttachmentArgs { path: inbox.join("a-scan.png").to_string_lossy().into(), name: "scan.png".into() },
+            AttachmentArgs { path: dir.join("secret.txt").to_string_lossy().into(), name: "secret.txt".into() },
+            AttachmentArgs { path: inbox.join("../../secret.txt").to_string_lossy().into(), name: "escape".into() },
+        ];
+        let material = Material::gather(&file, &attachments, &[sources.to_string_lossy().into(), dir.join("missing").to_string_lossy().into()]);
+        assert_eq!(material.attachments.len(), 1);
+        assert_eq!(material.folders.len(), 1);
+        let prompt = material.prompt("Arrange these".into());
+        assert!(prompt.contains("scan.png") && !prompt.contains("secret") && prompt.ends_with("Arrange these"));
+        let mut server = crate::mcp::server(&dir);
+        material.add_to(&mut server, &file);
+        let args = server.args.join(" ");
+        assert!(args.contains("--sources") && args.contains("Research") && args.contains("--document"));
+        let none = Material::gather(&file, &[], &[]);
+        assert_eq!(none.prompt("hi".into()), "hi");
+        std::fs::remove_dir_all(dir).ok();
     }
 }
