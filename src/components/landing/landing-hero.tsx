@@ -1,6 +1,5 @@
-import type { ElementType, ReactNode } from "react"
-import { FileTextIcon, SparkleIcon } from "@phosphor-icons/react"
-import { TONES, type Tone } from "@/components/landing/landing-card"
+import type { ReactNode } from "react"
+import { ChipiGlyph, PageGlyph } from "@/components/landing/hero-icons"
 import { cn } from "@/lib/utils"
 import { Reveal } from "@/components/landing/motion"
 
@@ -22,13 +21,11 @@ const RULED = {
   maskImage: "linear-gradient(to bottom, black, transparent 85%)",
 }
 
-/** A word of the headline in its own color, after a small tile with its icon. */
-function Word({ tone, icon: Icon, children }: { tone: Tone; icon: ElementType; children: ReactNode }) {
+/** A word of the headline in its own color, after a small drawn icon. */
+function Word({ ink, icon, children }: { ink: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <span className={cn("whitespace-nowrap", TONES[tone].ink)}>
-      <span className={cn("mr-[0.14em] inline-flex size-[0.78em] -translate-y-[0.06em] items-center justify-center rounded-[0.2em] align-middle text-white shadow-[inset_0_-0.05em_0_rgb(0_0_0/0.15),0_0.06em_0.16em_rgb(0_0_0/0.12)]", TONES[tone].tile, tone === "violet" ? "-rotate-[6deg]" : "rotate-[5deg]")}>
-        <Icon className="size-[0.5em]" weight="fill" />
-      </span>
+    <span className={cn("whitespace-nowrap", ink)}>
+      <span className="mr-[0.12em] inline-block size-[0.86em] -translate-y-[0.05em] align-middle">{icon}</span>
       {children}
     </span>
   )
@@ -45,8 +42,8 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[560px]" style={RULED} />
 
         <div className="relative flex flex-col items-center gap-5 px-5 pt-28 text-center sm:px-8 md:pt-36">
-          <Reveal as="h1" delay={120} className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-medium leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
-            Let your <Word tone="violet" icon={SparkleIcon}>agent</Word> write it.<br className="max-sm:hidden" /> Get a <Word tone="orange" icon={FileTextIcon}>finished page.</Word>
+          <Reveal as="h1" delay={120} className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-normal leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
+            Let your <Word ink="text-[#6b58d3]" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent</Word> write it.<br className="max-sm:hidden" /> Get a <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>finished page.</Word>
           </Reveal>
 
           <Reveal as="p" delay={240} className="max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
