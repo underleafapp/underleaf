@@ -74,8 +74,9 @@ export function FloatingToolbar({
         {...props}
         {...rootProps}
         ref={ref}
+        data-underleaf-ui
         className={cn(
-          'absolute z-50 max-h-[min(50vh,24rem)] max-w-[min(96vw,56rem)] overflow-auto rounded-xl border border-border/80 bg-popover p-1 text-popover-foreground shadow-xl motion-reduce:transition-none animate-in fade-in-0 duration-150 print:hidden scrollbar-none touch-pan-x',
+          'native-toolbar absolute z-50 max-h-[min(50vh,24rem)] max-w-[min(96vw,56rem)] overflow-auto motion-reduce:transition-none animate-in fade-in-0 duration-100 print:hidden scrollbar-none touch-pan-x',
           className
         )}
       >

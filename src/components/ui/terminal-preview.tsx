@@ -9,7 +9,7 @@ export function TerminalPreview({ element, sized }: { element: Record<string, un
     <div
       role="img"
       aria-label={description}
-      className={cn('flex w-full justify-center [&>svg]:h-auto [&>svg]:max-w-full', sized ? '[&>svg]:w-full' : '[&>svg]:w-auto')}
+      className={cn('flex w-full justify-center [&>svg]:h-auto [&>svg]:max-w-full [&>svg]:max-h-[calc(var(--ul-content-h,100vh)-5rem)]', sized ? '[&>svg]:w-full' : '[&>svg]:w-auto')}
       // The SVG is generated locally and every text value is XML-escaped.
       dangerouslySetInnerHTML={{ __html: svg.replace(/ role="img"/, ' aria-hidden="true"') }}
     />

@@ -77,7 +77,9 @@ export function EditorDock({ className, style, placement }: {
           if (event.target === event.currentTarget) event.preventDefault();
         }}
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
-        className="pointer-events-auto max-w-full justify-center rounded-xl bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-lg)] backdrop-blur [&_.flex-wrap]:flex-nowrap"
+        data-underleaf-ui
+        // Drawn as the platform draws a floating toolbar (`native-toolbar`, src/index.css), like the selection toolbar.
+        className="native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap"
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>
@@ -128,5 +130,5 @@ function Reveal({ show, children }: { show: boolean; children: ReactNode }) {
 }
 
 function DockSeparator() {
-  return <div aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />;
+  return <div aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />;
 }

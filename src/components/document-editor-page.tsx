@@ -291,9 +291,6 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       // Over the window's material it paints no fill: the platform's material as it is where nothing is
                       // under the panel, and a zoomed page that runs on under it shows through blurred, as in Preview.
                       'material:bg-transparent material:backdrop-blur-2xl material:backdrop-saturate-150',
-                      // Only while a zoomed page runs on under it: a veil of the desk's color, as the system's material
-                      // tints what it blurs, so the panel's text stays readable over the white page.
-                      pagePlacement?.underPanel && 'material:bg-desk/80',
                     )}
                     style={{ width: panelWidth }}
                   />
