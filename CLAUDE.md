@@ -52,7 +52,7 @@ The desktop app is the product: Electron (`apps/desktop`), which ships its own C
 
 ## End-to-end tests (`e2e/`)
 
-Playwright drives the real app (Electron, `dist`, `target/debug/underleaf-mcp`): `bun run build && cargo build -p underleaf-mcp`, then `cd e2e && xvfb-run -a -s "-screen 0 1920x1080x24" bunx playwright test` (no xvfb on macOS). One app per worker; each test writes its document and opens it. Specs: every slash menu item, typing/Enter/Backspace/undo in every text block, arrows, clicks, selection, shortcuts, drag, copy/paste, PDF pages, and fuzzing (random keys, rapid undo, huge and hostile pastes) that must keep the document valid.
+Playwright drives the real app (Electron, `dist`, `target/debug/underleaf-mcp`): `bun run build && cargo build -p underleaf-mcp && bun apps/desktop/build.ts`, then `cd e2e && xvfb-run -a -s "-screen 0 1920x1080x24" bunx playwright test` (no xvfb on macOS). One app per worker; each test writes its document and opens it. Specs: every slash menu item, typing/Enter/Backspace/undo in every text block, arrows, clicks, selection, shortcuts, drag, copy/paste, PDF pages, and fuzzing (random keys, rapid undo, huge and hostile pastes) that must keep the document valid.
 
 ## Running the app from source
 

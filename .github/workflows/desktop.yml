@@ -46,6 +46,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: bun run build
       - run: cargo build -p underleaf-mcp --locked
+      - run: bun apps/desktop/build.ts
       - name: Editor end to end, in the app
         working-directory: e2e
         env:
