@@ -1,73 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
+import type { ReactNode } from 'react';
 
 import { ChipiGlyph } from '@/features/chipi/chipi';
 import { cn } from '@/lib/utils';
 
 /**
- * The welcome flow's room: a warm light where Chipi stands, a faint dotted
- * desk, and a few sheets of paper drifting behind, which lean away from the
- * pointer. Purely decorative; nothing here takes clicks.
+ * The welcome flow's room: the window's own plain background (or its material),
+ * with nothing drawn on it. Calm and native: no glows, patterns or drifting paper.
  */
 export function WelcomeBackdrop() {
-  const still = useReducedMotion();
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const sx = useSpring(px, { stiffness: 60, damping: 20 });
-  const sy = useSpring(py, { stiffness: 60, damping: 20 });
-
-  useEffect(() => {
-    if (still) return;
-    const move = (event: PointerEvent) => {
-      px.set(event.clientX / window.innerWidth - 0.5);
-      py.set(event.clientY / window.innerHeight - 0.5);
-    };
-    window.addEventListener('pointermove', move, { passive: true });
-    return () => window.removeEventListener('pointermove', move);
-  }, [px, py, still]);
-
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div
-        className="absolute inset-0"
-        style={{ backgroundImage: 'radial-gradient(55% 75% at 20% 58%, color-mix(in oklab, var(--brand) 16%, transparent) 0%, transparent 70%), radial-gradient(40% 50% at 85% 10%, color-mix(in oklab, var(--brand) 6%, transparent) 0%, transparent 70%)' }}
-      />
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage: 'radial-gradient(circle, color-mix(in oklab, var(--foreground) 10%, transparent) 1px, transparent 1.3px)',
-          backgroundSize: '20px 20px',
-          maskImage: 'radial-gradient(70% 80% at 22% 60%, black 0%, transparent 75%)',
-        }}
-      />
-      <Sheet depth={26} x={sx} y={sy} className="left-[34px] top-[96px] -rotate-[9deg]" delay={0} />
-      <Sheet depth={-18} x={sx} y={sy} className="left-[226px] top-[70px] rotate-[7deg] scale-75" delay={1.2} />
-      <Sheet depth={14} x={sx} y={sy} className="left-[204px] top-[330px] rotate-[12deg] scale-[0.6]" delay={0.6} />
-    </div>
-  );
-}
-
-function Sheet({ depth, x, y, className, delay }: { depth: number; x: ReturnType<typeof useSpring>; y: ReturnType<typeof useSpring>; className: string; delay: number }) {
-  const still = useReducedMotion();
-  const tx = useTransform(x, (v) => v * depth);
-  const ty = useTransform(y, (v) => v * depth);
-  return (
-    <motion.div className={cn('absolute', className)} style={{ x: tx, y: ty }}>
-      <motion.div
-        className="h-[92px] w-[70px] rounded-[4px] bg-background/90 p-2 shadow-md ring-1 ring-line"
-        animate={still ? undefined : { y: [0, -6, 0] }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut', delay }}
-      >
-        <div className="h-1 w-3/5 rounded-full bg-foreground/30" />
-        <div className="mt-2 h-0.5 rounded-full bg-foreground/10" />
-        <div className="mt-1 h-0.5 w-11/12 rounded-full bg-foreground/10" />
-        <div className="mt-1 h-0.5 w-4/5 rounded-full bg-foreground/10" />
-        <div className="mt-2 h-0.5 w-2/3 rounded-full bg-brand/45" />
-        <div className="mt-1 h-0.5 rounded-full bg-foreground/10" />
-        <div className="mt-1 h-0.5 w-3/4 rounded-full bg-foreground/10" />
-      </motion.div>
-    </motion.div>
-  );
+  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-desk material:bg-transparent" />;
 }
 
 /**
@@ -75,42 +16,14 @@ function Sheet({ depth, x, y, className, delay }: { depth: number; x: ReturnType
  * at once; the line under it is typed out, a few letters a frame.
  */
 export function SpeechBubble({ title, line, tail = true, children }: { title: string; line: string; tail?: boolean; children?: ReactNode }) {
-  const typed = useTyped(line);
   return (
-    <motion.div
-      layout="position"
-      className="relative rounded-2xl bg-background px-5 py-4 shadow-md ring-1 ring-line"
-    >
+    <div className="relative rounded-xl bg-background px-5 py-4 ring-1 ring-line">
       {tail ? <span aria-hidden="true" className="absolute top-7 -left-[7px] size-3.5 rotate-45 rounded-[3px] bg-background ring-1 ring-line [clip-path:polygon(0_0,0_100%,100%_100%)]" /> : null}
-      <h1 className="font-title text-2xl leading-tight tracking-tight">{title}</h1>
-      <p className="relative mt-1.5 text-ui leading-relaxed text-muted-foreground">
-        {/* The full line holds the bubble's size, so it never grows while typing. */}
-        <span className="invisible">{line}</span>
-        <span className="absolute inset-0" aria-hidden="true">{typed}</span>
-        <span className="sr-only">{line}</span>
-      </p>
+      <h1 className="font-title text-2xl leading-tight">{title}</h1>
+      <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">{line}</p>
       {children}
-    </motion.div>
+    </div>
   );
-}
-
-function useTyped(text: string): string {
-  const still = useReducedMotion();
-  const [count, setCount] = useState(still ? text.length : 0);
-  useEffect(() => {
-    if (still) { setCount(text.length); return; }
-    setCount(0);
-    let frame = 0;
-    const started = performance.now();
-    const tick = (now: number) => {
-      const next = Math.min(text.length, Math.floor((now - started) / 14));
-      setCount(next);
-      if (next < text.length) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [text, still]);
-  return text.slice(0, count);
 }
 
 const LIGHT = { desk: '#f1f0ee', page: '#ffffff', ink: 'rgba(0,0,0,0.32)', faint: 'rgba(0,0,0,0.1)', panel: '#f7f6f4', chipi: '#1c1c1c', eye: '#ffffff' };
@@ -144,6 +57,36 @@ export function ChoicePreview({ theme }: { theme: 'light' | 'dark' | 'system' })
   );
 }
 
+/** A small drawn editor with the side panel on one side and the outline on the other. */
+export function SidebarPreview({ side }: { side: 'left' | 'right' }) {
+  const panel = (
+    <div className="flex w-[32%] flex-col gap-1 bg-fill-hover px-1.5 pt-2.5" key="panel">
+      <div className="h-1 w-4/5 rounded-full bg-foreground/25" />
+      <div className="h-0.5 w-3/5 rounded-full bg-foreground/12" />
+      <div className="h-0.5 w-2/3 rounded-full bg-foreground/12" />
+      <div className="h-0.5 w-1/2 rounded-full bg-foreground/12" />
+    </div>
+  );
+  const outline = (
+    <div className="flex w-[16%] flex-col gap-1 px-1 pt-4" key="outline">
+      <div className="h-0.5 w-full rounded-full bg-foreground/20" />
+      <div className="h-0.5 w-3/4 rounded-full bg-foreground/12" />
+    </div>
+  );
+  const page = (
+    <div className="mt-2.5 flex-1 rounded-t-[3px] bg-background px-1.5 pt-2 shadow-sm" key="page">
+      <div className="h-1 w-1/2 rounded-full bg-foreground/35" />
+      <div className="mt-1 h-0.5 rounded-full bg-foreground/12" />
+      <div className="mt-1 h-0.5 w-4/5 rounded-full bg-foreground/12" />
+    </div>
+  );
+  return (
+    <div className="flex h-full overflow-hidden rounded-[7px] bg-desk">
+      {side === 'left' ? [panel, page, outline] : [outline, page, panel]}
+    </div>
+  );
+}
+
 /** One option on a step: a drawing, a name and a hint. */
 export function Choice({ id, selected, label, hint, onSelect, onHover, children }: {
   id: string;
@@ -155,7 +98,7 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
   children: ReactNode;
 }) {
   return (
-    <motion.button
+    <button
       type="button"
       role="radio"
       aria-checked={selected}
@@ -165,21 +108,19 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
       onPointerLeave={() => onHover(null)}
       onFocus={() => onHover(id)}
       onBlur={() => onHover(null)}
-      whileHover={{ y: -3 }}
-      whileTap={{ scale: 0.97 }}
       className="group flex min-w-0 flex-1 cursor-default flex-col gap-2 text-left outline-none"
     >
       <span className={cn(
         'block h-[92px] rounded-[10px] p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2',
-        selected ? 'shadow-md ring-2 ring-brand' : 'ring-line-strong group-hover:shadow-sm',
+        selected ? 'ring-2 ring-brand' : 'ring-line-strong group-hover:ring-foreground/30',
       )}>
         {children}
       </span>
       <span>
-        <span className="block text-ui font-semibold leading-tight">{label}</span>
+        <span className="block text-ui font-medium leading-tight">{label}</span>
         <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">{hint}</span>
       </span>
-    </motion.button>
+    </button>
   );
 }
 
@@ -190,7 +131,7 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
  */
 export function EditorPreview({ name, slot }: { name: string; slot: ReactNode }) {
   return (
-    <div className="rounded-xl bg-desk shadow-lg ring-1 ring-line">
+    <div className="rounded-xl bg-desk ring-1 ring-line">
       <div className="flex h-6 items-center gap-1.5 border-b border-line px-2.5">
         {['#ff5f57', '#febc2e', '#28c840'].map((color) => <span key={color} className="size-2 rounded-full" style={{ background: color }} />)}
         <span className="ml-2 text-2xs text-ink-faint">My first document</span>
@@ -206,7 +147,7 @@ export function EditorPreview({ name, slot }: { name: string; slot: ReactNode })
         </div>
         <div className="relative z-10 flex w-[40%] flex-col rounded-br-xl border-l border-line bg-background/70 px-3 pt-2.5">
           <div className="flex gap-1">
-            <span className="rounded-full bg-fill-selected px-2 py-0.5 text-2xs font-medium">Agent</span>
+            <span className="rounded-[4px] bg-fill-selected px-2 py-0.5 text-2xs font-medium">Agent</span>
             <span className="px-1.5 py-0.5 text-2xs text-ink-faint">Insert</span>
             <span className="px-1.5 py-0.5 text-2xs text-ink-faint">Document</span>
           </div>

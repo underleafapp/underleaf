@@ -182,7 +182,9 @@ const InlineCombobox = ({
     autoFocus: true,
     ref: inputRef,
     onCancelInput: (cause) => {
-      if (cause !== 'backspace') {
+      // Clicking away from a bare "/" (to use the side panel instead, say) leaves no stray "/" behind.
+      const abandoned = (cause === 'blur' || cause === 'deselect') && value === '';
+      if (cause !== 'backspace' && !abandoned) {
         const at = insertPointRef.current?.current;
         const text = trigger + value;
         editor.tf.insertText(text, { at: at ?? undefined });

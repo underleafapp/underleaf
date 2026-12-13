@@ -81,11 +81,12 @@ const OUTLINE_EDGE_MASK = 'linear-gradient(to bottom, transparent 0, black 14px,
  * click jumps to the block without closing anything. The header's outline
  * button shows and hides it.
  */
-export function OutlineRail({ children }: { children: ReactNode }) {
+export function OutlineRail({ children, side = 'left' }: { children: ReactNode; /** The desk edge it sits by: the one the side panel does not take. */ side?: 'left' | 'right' }) {
   return (
     <aside
       aria-label="Document outline"
-      className="absolute left-5 z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden"
+      data-outline-side={side}
+      className={cn('absolute z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden', side === 'left' ? 'left-5' : 'right-5')}
       style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
     >
       {/* A short, light fade at both ends (no blur) so the list is not cut off hard as it scrolls. */}

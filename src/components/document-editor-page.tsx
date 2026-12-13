@@ -9,13 +9,14 @@ import { DndPlugin } from '@platejs/dnd';
 import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
-import { DocumentEditorHeader } from '@/components/document-editor-header';
+import { DocumentEditorHeader, HeaderActions } from '@/components/document-editor-header';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
 import { FindBar } from '@/features/find/find-bar';
 import { HEADER_PX, ProgressiveFade } from '@/components/progressive-fade';
 import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
+import { SIDEBAR_EASE, useSidebarSide } from '@/features/page-settings/sidebar-side';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
 import {
   useDocument,
@@ -144,6 +145,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const isMutationLocked = useDocumentStore(isDocumentEditingLocked);
   const isReadOnly = isMutationLocked;
   const pagePanelDocked = pagePanelOpen && pagePanelFits && !isReadOnly;
+  const panelPx = pagePanelDocked ? PAGE_SETTINGS_PANEL_PX : 0;
+  const sidebarSide = useSidebarSide();
+  const outlineSide = sidebarSide === 'right' ? 'left' : 'right';
   // The panel is built once, while the editor is idle, and only shown and hidden after: opening it
   // is then a paint, not a mount of five tabs in the frame that should be sliding.
   const [pagePanelBuilt, setPagePanelBuilt] = useState(false);
@@ -222,56 +226,74 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 onExport={() => setExportOpen(true)}
                 onAskAgent={!isReadOnly ? askAgent : undefined}
               />
-              {/* The page's column (header, desk and page) is solid; beside it the panel runs the full
-                  height of the window as a sidebar, over the window's material where it has one. */}
-              <div className="flex flex-1 min-h-0 overflow-clip">
-              <div className="relative flex min-w-0 flex-1 flex-col bg-desk">
+              {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
+                  its full height as a sidebar, over the window's material where it has one. The page centers
+                  beside it, and a page zoomed wider than that runs on under it. */}
+              <div className="relative flex flex-1 min-h-0 overflow-clip">
+              <div aria-hidden className={cn('absolute inset-y-0 bg-desk', SIDEBAR_EASE)} style={{ left: sidebarSide === 'left' ? panelPx : 0, right: sidebarSide === 'right' ? panelPx : 0 }} />
+              <div className="relative flex min-w-0 flex-1 flex-col">
                 <DocumentEditorHeader
-                  onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
-                  onOpenExportDialog={() => setExportOpen(true)}
-                  onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                  editable={!isReadOnly}
                   inBrowser={inBrowser}
-                  versionHistoryOpen={versionHistoryOpen}
-                  pageSettingsOpen={pagePanelOpen && !isReadOnly}
-                  onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
+                  className={SIDEBAR_EASE}
+                  style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
                   <ProgressiveFade />
-                  {outlineOpen && <ProgressiveFade edge="left" size={OUTLINE_RAIL_RESERVE_PX} />}
-                  {pagePanelDocked && <ProgressiveFade edge="right" />}
+                  {outlineOpen && <ProgressiveFade edge={outlineSide} size={OUTLINE_RAIL_RESERVE_PX} />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
                     setScrollContainerRef={setScrollContainerRef}
                     onEditorPaste={handleEditorPaste}
                     isMutationLocked={isMutationLocked}
-                    leftReservePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
-                    rightPanelDocked={pagePanelDocked}
+                    outlinePx={outlineOpen ? OUTLINE_RAIL_RESERVE_PX : 0}
+                    panelPx={panelPx}
+                    panelSide={sidebarSide}
                     onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen && (
-                    <OutlineRail>
+                    <OutlineRail side={outlineSide}>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
                   )}
                   <FindBar />
-                  <EditorDock placement={pagePlacement} />
+                  <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                 </div>
                 </div>
               </div>
-                {/* The panel takes its own column, flush to the edge, so the page moves over rather than under it. */}
+                {/* Built once while the editor is idle and kept: opening and closing slide its edge in and out. */}
                 {(pagePanelDocked || (pagePanelBuilt && pagePanelFits && !isReadOnly)) && (
                   <PageSettingsPanel
                     tab={panelTab}
                     onTabChange={setPanelTab}
                     agentSessionId={agentSessionId}
                     agentDownloadPrompt={inBrowser}
-                    className={cn('shrink-0 bg-desk print:hidden material:bg-transparent', pagePanelDocked ? 'animate-panel-in will-change-transform' : 'hidden')}
+                    side={sidebarSide}
+                    inert={!pagePanelDocked}
+                    aria-hidden={!pagePanelDocked}
+                    className={cn(
+                      'absolute inset-y-0 z-30 bg-desk print:hidden',
+                      sidebarSide === 'right' ? 'right-0' : 'left-0',
+                      SIDEBAR_EASE,
+                      pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
+                      // Over the window's material it paints nothing: the platform's sidebar material as it is.
+                      'material:bg-transparent',
+                    )}
                     style={{ width: PAGE_SETTINGS_PANEL_PX }}
                   />
                 )}
+                <HeaderActions
+                  side={sidebarSide}
+                  onOpenCommandMenu={() => !isMutationLocked && commandMenu?.setOpen(true)}
+                  onOpenExportDialog={() => setExportOpen(true)}
+                  onOpenVersionHistory={inBrowser ? undefined : () => !isMutationLocked && setVersionHistoryOpen(true)}
+                  versionHistoryOpen={versionHistoryOpen}
+                  pageSettingsOpen={pagePanelOpen && !isReadOnly}
+                  onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
+                />
               </div>
               {!isReadOnly && (
                 <TourCoach surface={inBrowser ? 'browser' : 'app'} panelOpen={pagePanelOpen} panelTab={panelTab} exportOpen={exportOpen} />

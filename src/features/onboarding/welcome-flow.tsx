@@ -6,12 +6,14 @@ import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
 import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
 import { AgentSetupList } from '@/features/local-agent/agent-setup';
 import { useThemeStore } from '@/lib/theme-store';
-import { cn } from '@/lib/utils';
 
-import { Choice, ChoicePreview, EditorPreview, SpeechBubble, WelcomeBackdrop } from './welcome-scene';
+import { Button } from '@/components/ui/button';
+import { setSidebarSide, useSidebarSide } from '@/features/page-settings/sidebar-side';
+
+import { Choice, ChoicePreview, EditorPreview, SidebarPreview, SpeechBubble, WelcomeBackdrop } from './welcome-scene';
 
 
-type Step = 'hello' | 'name' | 'theme' | 'agents' | 'ready';
+type Step = 'hello' | 'name' | 'theme' | 'sidebar' | 'agents' | 'ready';
 type Theme = 'light' | 'dark' | 'system';
 
 const ease = [0.23, 1, 0.32, 1] as const;
@@ -26,6 +28,8 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
         : { title: 'What should I call you?', line: 'A first name is plenty. You can skip this too.' };
     case 'theme':
       return { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. Pick one and watch the room change.' };
+    case 'sidebar':
+      return { title: 'Which side for the panel?', line: 'Agent, Insert and Document settings open in a sidebar. The outline of your document takes the other side. You can change this in Settings.' };
     case 'agents':
       return { title: 'Now lend me a brain.', line: 'I think with the AI you already use on this computer. Connect any you like, and switch off the ones you don’t.' };
     case 'ready':
@@ -46,12 +50,13 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
  */
 export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'home') => void }) {
   const still = useReducedMotion();
-  const steps: Step[] = ['hello', 'name', 'theme', 'agents', 'ready'];
+  const steps: Step[] = ['hello', 'name', 'theme', 'sidebar', 'agents', 'ready'];
   const [index, setIndex] = useState(0);
   const step = steps[index] ?? 'hello';
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);
   const storedName = useChipiStore((s) => s.name);
+  const sidebarSide = useSidebarSide();
   const [nameDraft, setNameDraft] = useState(storedName);
   const name = firstName(nameDraft);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -126,10 +131,10 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
             <AnimatePresence mode="wait" initial={false} onExitComplete={() => setDocked(step === 'ready')}>
               <motion.div
                 key={step}
-                initial={still ? false : { opacity: 0, x: 16, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                exit={still ? undefined : { opacity: 0, x: -10, filter: 'blur(4px)' }}
-                transition={{ duration: 0.28, ease }}
+                initial={still ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={still ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.18, ease }}
                 className="flex flex-col gap-5"
               >
                 <SpeechBubble title={copy.title} line={copy.line} tail={step !== 'ready'}>
@@ -153,6 +158,12 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                     <Choice id="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered} onSelect={() => choose(() => setTheme('light'))}><ChoicePreview theme="light" /></Choice>
                     <Choice id="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered} onSelect={() => choose(() => setTheme('dark'))}><ChoicePreview theme="dark" /></Choice>
                     <Choice id="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered} onSelect={() => choose(() => setTheme('system'))}><ChoicePreview theme="system" /></Choice>
+                  </div>
+                ) : null}
+                {step === 'sidebar' ? (
+                  <div role="radiogroup" aria-label="Sidebar side" className="flex gap-3">
+                    <Choice id="sidebar-left" selected={sidebarSide === 'left'} label="Left" hint="Panel on the left, outline on the right" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('left'))}><SidebarPreview side="left" /></Choice>
+                    <Choice id="sidebar-right" selected={sidebarSide === 'right'} label="Right" hint="Panel on the right, outline on the left" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('right'))}><SidebarPreview side="right" /></Choice>
                   </div>
                 ) : null}
                 {step === 'agents' ? <AgentsStep onReady={() => react('happy', 1400)} /> : null}
@@ -180,17 +191,13 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
       <footer className="relative flex items-center justify-between px-8 pb-6">
         <div className="flex w-32 items-center gap-3">
           {index > 0 ? (
-            <button type="button" onClick={back} aria-label="Back" className="grid size-7 cursor-default place-items-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground">
+            <button type="button" onClick={back} aria-label="Back" className="grid size-7 cursor-default place-items-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground">
               <ArrowLeftIcon className="size-4" />
             </button>
           ) : null}
           {last ? null : <button type="button" onClick={() => onDone('home')} className="cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Skip setup</button>}
         </div>
-        <div className="flex items-center gap-1.5" aria-label={`Step ${index + 1} of ${steps.length}`}>
-          {steps.map((s, i) => (
-            <span key={s} className={cn('h-1.5 rounded-full transition-[width,background-color] duration-300', i === index ? 'w-5 bg-brand' : i < index ? 'w-1.5 bg-brand/45' : 'w-1.5 bg-foreground/20')} />
-          ))}
-        </div>
+        <p className="text-xs text-muted-foreground tabular-nums">Step {index + 1} of {steps.length}</p>
         <div className="flex w-32 justify-end">
           {last ? null : (
             <PillButton primary onClick={advance}>
@@ -214,19 +221,12 @@ function AgentsStep({ onReady }: { onReady: () => void }) {
   return <AgentSetupList onReadyChange={onReadyChange} />;
 }
 
+/** A plain push button, as the system draws one: the default action filled, the rest outlined. */
 function PillButton({ primary = false, onClick, children }: { primary?: boolean; onClick(): void; children: React.ReactNode }) {
   return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      whileTap={{ scale: 0.95 }}
-      className={cn(
-        'inline-flex cursor-default items-center gap-1.5 rounded-full px-4 py-1.5 text-ui font-medium transition-colors',
-        primary ? 'bg-brand text-brand-foreground shadow-sm hover:bg-brand/90' : 'bg-background/80 ring-1 ring-line-strong hover:bg-fill-hover',
-      )}
-    >
+    <Button type="button" size="sm" variant={primary ? 'default' : 'outline'} onClick={onClick} className="gap-1.5">
       {children}
-    </motion.button>
+    </Button>
   );
 }
 

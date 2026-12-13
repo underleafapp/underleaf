@@ -162,3 +162,25 @@ test("the slash menu in a table cell offers only what fits in a cell", async ({ 
   await expect(page.getByRole("option", { name: "Heading 1" })).toHaveCount(1)
   await page.keyboard.press("Escape")
 })
+
+test("a bare slash abandoned by clicking elsewhere leaves nothing behind", async ({ app, page }) => {
+  await app.open([p("Before"), p(""), p("After")])
+  const ids = (await app.saved()).content.map((b) => b.id)
+  await app.clickEndOf(ids[1])
+  await page.keyboard.type("/")
+  await expect(page.getByRole("listbox")).toHaveCount(1)
+  await app.clickEndOf(ids[0])
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  const saved = await app.saved()
+  expect(saved.content.map(textOf), "no stray slash").toEqual(["Before", "", "After"])
+})
+
+test("a slash with a query typed after it stays as text when abandoned", async ({ app, page }) => {
+  await app.open([p("Before"), p(""), p("After")])
+  const ids = (await app.saved()).content.map((b) => b.id)
+  await app.clickEndOf(ids[1])
+  await page.keyboard.type("/and")
+  await app.clickEndOf(ids[0])
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  expect((await app.saved()).content.map(textOf)).toEqual(["Before", "/and", "After"])
+})

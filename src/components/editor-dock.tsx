@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
@@ -36,8 +36,10 @@ export function dockShift(centerPx: number, deskWidthPx: number, rightReservePx:
   return Math.round(left - (deskWidthPx - pillWidthPx) / 2);
 }
 
-export function EditorDock({ className, placement }: {
+export function EditorDock({ className, style, placement }: {
   className?: string;
+  /** Insets that keep the dock beside the side panel. */
+  style?: CSSProperties;
   /** Where the page sits, so the pill centers under it rather than under the desk. */
   placement?: PagePlacement;
 }) {
@@ -64,6 +66,7 @@ export function EditorDock({ className, placement }: {
         'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
         className,
       )}
+      style={style}
     >
       <Toolbar
         ref={pillRef}
