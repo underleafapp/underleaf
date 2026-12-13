@@ -9,14 +9,16 @@ import { createPlatePlugin } from 'platejs/react';
 /**
  * Tab in a table moves between cells, and past the last cell starts a new
  * row. It sits after the indent plugin, which would otherwise take the key
- * first and indent the cell's paragraph.
+ * first and indent the cell's paragraph. Tab never moves focus out of the
+ * page either, as in any word processor: Shift+Tab on a block that cannot be
+ * outdented does nothing rather than jump to the header's buttons.
  */
 const TableTabPlugin = createPlatePlugin({ key: 'tableTab' }).overrideEditor(
   ({ editor, tf: { tab } }) => ({
     transforms: {
       tab: (options) => {
         const entries = editor.selection ? getTableEntries(editor) : undefined;
-        if (!entries) return tab(options);
+        if (!entries) { tab(options); return true; }
         const { cell, row } = entries;
         const target = options.reverse
           ? getPreviousTableCell(editor, cell, cell[1], row)

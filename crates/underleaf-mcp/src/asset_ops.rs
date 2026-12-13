@@ -224,14 +224,14 @@ pub fn add(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, 
     if let Some(name) = file_name {
         node["name"] = json!(name);
     }
-    Ok(crate::preview::apply_and_print(runtime, &envelope(path, expected, operation_id, json!({ "name": "insertNodes", "args": { "nodes": [node] } }))))
+    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "insertNodes", "args": { "nodes": [node] } }))))
 }
 
 pub fn replace(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str, source: &str, mime: Option<&str>) -> Result<Value, AgentError> {
     let bytes = read_source(runtime, source)?;
     let url = data_url(&bytes, mime.unwrap_or_else(|| infer_mime(source)))?;
     let asset = find(runtime, path, asset_id)?;
-    Ok(crate::preview::apply_and_print(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": asset.node_id, "properties": { "url": url } } }))))
+    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": asset.node_id, "properties": { "url": url } } }))))
 }
 
 pub fn remove(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str) -> Result<Value, AgentError> {
@@ -241,5 +241,5 @@ pub fn remove(runtime: &Runtime, path: &str, expected: &Value, operation_id: &st
     if asset.sha256 != digest_bytes(&asset.bytes) {
         return Err(missing("The image changed after capture."));
     }
-    Ok(crate::preview::apply_and_print(runtime, &envelope(path, expected, operation_id, json!({ "name": "removeNodes", "args": { "nodeIds": [node_id] } }))))
+    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "removeNodes", "args": { "nodeIds": [node_id] } }))))
 }

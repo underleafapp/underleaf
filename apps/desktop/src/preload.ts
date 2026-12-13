@@ -1,0 +1,121 @@
+/**
+ * What the page sees of the app: `window.__UNDERLEAF_APP__` (src/lib/desktop-app.ts reads it).
+ * Every call goes to the main process (main.ts), which answers it or hands it to the engine.
+ */
+import { contextBridge, ipcRenderer } from "electron"
+
+type Listener = (payload: unknown) => void
+
+const invoke = <T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> =>
+  ipcRenderer.invoke("underleaf", cmd, args).then((answer: { ok?: unknown; err?: unknown }) => {
+    if ("err" in answer) throw answer.err
+    return answer.ok as T
+  })
+
+/** A command that streams events back; resolves when it ends. */
+let nextStream = 1
+const streams = new Map<number, Listener>()
+ipcRenderer.on("underleaf:stream", (_event, id: number, payload: unknown) => streams.get(id)?.(payload))
+const stream = (cmd: string, args: Record<string, unknown>, onEvent: Listener): Promise<unknown> => {
+  const id = nextStream++
+  streams.set(id, onEvent)
+  return invoke(cmd, { ...args, __stream: id }).finally(() => streams.delete(id))
+}
+
+/** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`). */
+const listeners = new Map<string, Set<Listener>>()
+ipcRenderer.on("underleaf:emit", (_event, name: string, payload: unknown) => listeners.get(name)?.forEach((listener) => listener(payload)))
+const listen = (name: string, listener: Listener): (() => void) => {
+  if (!listeners.has(name)) listeners.set(name, new Set())
+  listeners.get(name)!.add(listener)
+  return () => listeners.get(name)?.delete(listener)
+}
+
+const platform = process.platform
+const print = new URLSearchParams(location.search).get("print")
+
+contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
+  version: 4,
+  appVersion: ipcRenderer.sendSync("underleaf:version") as string,
+  shell: "electron",
+  platform,
+  titlebar: platform === "darwin" ? { height: 52, inset: 84 } : null,
+  /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
+  print: print ? true : undefined,
+  setWindowMode: () => Promise.resolve(),
+  openEditor: (url: string) => invoke("open_editor", { url }),
+  openSettings: (section?: string) => invoke("open_settings", { section }),
+  setWindowTheme: (theme: string) => invoke("set_window_theme", { theme }),
+  restartToUpdate: () => invoke("restart_to_update"),
+  closeWindow: () => invoke("close_window"),
+  pdf: {
+    render: (request: unknown) => invoke("pdf_render", { request }),
+    save: (token: string) => invoke("pdf_save", { token }),
+  },
+  editor: {
+    open: (path: string) => invoke("editor_open", { path }),
+    save: (path: string, state: unknown, baseDigest: string) => invoke("editor_save", { path, state, baseDigest }),
+    saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
+    compareVersion: (path: string, version: number, currentContent?: unknown[]) => invoke("editor_compare_version", { path, version, currentContent }),
+    close: (path: string) => invoke("editor_close", { path }),
+    versions: (path: string, before?: string, limit?: number) => invoke("editor_versions", { path, before, limit }),
+    version: (path: string, version: number) => invoke("editor_version", { path, version }),
+    checkpoint: (path: string, label: string) => invoke("editor_checkpoint", { path, label }),
+    chats: (path: string) => invoke("editor_chats", { path }),
+    saveChats: (path: string, chats: unknown) => invoke("editor_save_chats", { path, chats }),
+    upload: (path: string, key: string, contentType: string, bytes: ArrayBuffer) => invoke("editor_upload", { path, key, contentType, bytes: new Uint8Array(bytes) }),
+    onChanged: (listener: Listener) => listen("editor-changed", listener),
+  },
+  library: {
+    list: (trashed?: boolean) => invoke("library_list", { trashed }),
+    preview: (path: string) => invoke("library_preview", { path }),
+    templates: () => invoke("library_templates"),
+    create: (title: string, template?: string) => invoke("library_create", { title, template }),
+    open: (path: string) => invoke("library_open", { path }),
+    rename: (path: string, title: string) => invoke("library_rename", { path, title }),
+    duplicate: (path: string) => invoke("library_duplicate", { path }),
+    trash: (path: string) => invoke("library_trash", { path }),
+    restore: (path: string) => invoke("library_restore", { path }),
+    delete: (path: string) => invoke("library_delete", { path }),
+    import: (bytes: Uint8Array) => invoke("library_import", { bytes }),
+    export: (path: string) => invoke("library_export", { path }),
+  },
+  agents: {
+    list: () => invoke("agents_list"),
+    run: (request: unknown, onEvent: Listener) => stream("agents_run", { request }, onEvent),
+    cancel: (sessionId: string) => invoke("agents_cancel", { sessionId }),
+    approve: (id: string, allow: boolean) => invoke("agents_approve", { id, allow }),
+    onApproval: (listener: Listener) => {
+      const stopOpen = listen("agents-approval", (payload) => listener({ type: "ask", ...(payload as object) }))
+      const stopClosed = listen("agents-approval-closed", (payload) => listener({ type: "closed", ...(payload as object) }))
+      return () => { stopOpen(); stopClosed() }
+    },
+    setup: (agent: string, login: boolean, onEvent: Listener) => stream("agents_setup", { agent, login }, onEvent),
+    cancelSetup: (agent: string) => invoke("agents_setup_cancel", { agent }),
+    inlineAi: (request: unknown) => invoke("inline_ai", { request }),
+  },
+  mcp: {
+    status: (agent: string) => invoke("mcp_status", { agent }),
+    connect: (agent: string, enable: boolean) => invoke("mcp_connect", { agent, enable }),
+  },
+  native: {
+    menu: (items: unknown, x?: number, y?: number) => invoke("native_menu", { items, x, y }),
+    confirm: (request: unknown) => invoke("native_confirm", { request }),
+  },
+  markdown: {
+    parsePaste: (request: unknown) => invoke("markdown_parse_paste", { request }),
+  },
+  onUpdateReady: (listener: (version: string) => void) => listen("update-ready", listener as Listener),
+})
+
+// Empty space marked data-app-drag moves the window like a title bar; controls inside it opt out.
+const DRAG_CSS = `
+[data-app-drag] { -webkit-app-region: drag; }
+[data-app-drag] :is(button, a, input, textarea, select, label, summary, [contenteditable=''], [contenteditable='true'], [role='button'], [role='menuitem'], [role='tab'], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [data-no-drag]) { -webkit-app-region: no-drag; }
+`
+window.addEventListener("DOMContentLoaded", () => {
+  if (print) return
+  const style = document.createElement("style")
+  style.textContent = DRAG_CSS
+  document.head.appendChild(style)
+})

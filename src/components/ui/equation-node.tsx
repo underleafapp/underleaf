@@ -11,7 +11,6 @@ import type { PlateElementProps } from 'platejs/react';
 
 import { useEquationInput } from '@platejs/math/react';
 import { useEquationPreview } from './use-equation-preview';
-import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { CornerDownLeftIcon, RadicalIcon } from "@/components/ui/icons";
 import {
   createPrimitiveComponent,
@@ -56,7 +55,6 @@ export function EquationElement(props: PlateElementProps<TEquationElement>) {
 
   return (
     <PlateElement className="my-1" {...props}>
-      {selected && <OpenWhenCaretEnters onOpen={() => setOpen(true)} />}
       <Popover open={open} onOpenChange={setOpen} modal={false}>
         <PopoverTrigger asChild>
           <div
@@ -145,6 +143,7 @@ export function InlineEquationElement(
         'inline-block select-none rounded-sm [&_.katex-display]:my-0!'
       )}
     >
+      {selected && <OpenWhenCaretEnters onOpen={() => setOpen(true)} />}
       <Popover open={open} onOpenChange={setOpen} modal={false}>
         <PopoverTrigger asChild>
           <span
@@ -213,13 +212,8 @@ const EquationPopoverContent = ({
   const onClose = () => {
     setOpen(false);
 
-    if (isInline) {
-      editor.tf.select(element, { focus: true, next: true });
-    } else {
-      editor
-        .getApi(BlockSelectionPlugin)
-        .blockSelection.set(element.id as string);
-    }
+    // The caret goes back to the page just after the equation, so typing carries on.
+    editor.tf.select(element, { focus: true, next: true });
   };
 
   return (

@@ -29,5 +29,5 @@ export const PUBLISHING_TEMPLATES = [
 
 export type PublishingTemplateId = (typeof PUBLISHING_TEMPLATES)[number]["id"]
 
-/** Page margin in millimetres for each `publishing.margin` preset. The print stylesheet and format-spec checks both read this. */
+/** Page margin in millimetres for each `publishing.margin` preset. The print stylesheet reads this. */
 export const PAGE_MARGIN_MM = { compact: 15, normal: 25, wide: 35 } as const

@@ -14,6 +14,7 @@ import {
 import { cva } from 'class-variance-authority';
 import { useComposedRef, useEditorRef } from 'platejs/react';
 
+import { cancelAtStart, restoreEditorFocus } from './inline-combobox-focus';
 import { cn } from '@/lib/utils';
 
 type FilterFn = (
@@ -23,6 +24,7 @@ type FilterFn = (
 
 type InlineComboboxContextValue = {
   anchorRef: React.RefObject<HTMLSpanElement | null>;
+  cancelInput: UseComboboxInputResult['cancelInput'];
   filter: FilterFn | false;
   inputProps: UseComboboxInputResult['props'];
   inputRef: React.RefObject<HTMLInputElement | null>;
@@ -195,6 +197,8 @@ const InlineCombobox = ({
           reverse: cause === 'arrowLeft',
         });
       }
+      // Escape, Backspace past the trigger and the arrows close the menu too: hand focus back as a pick does.
+      if (cause !== 'blur' && cause !== 'deselect') restoreEditorFocus(editor);
     },
   });
 
@@ -232,6 +236,7 @@ const InlineCombobox = ({
   const contextValue: InlineComboboxContextValue = React.useMemo(
     () => ({
       anchorRef,
+      cancelInput,
       filter,
       inputProps,
       inputRef,
@@ -243,6 +248,7 @@ const InlineCombobox = ({
     }),
     [
       anchorRef,
+      cancelInput,
       trigger,
       showTrigger,
       filter,
@@ -290,6 +296,7 @@ const InlineComboboxInput = ({
 }) => {
   const {
     anchorRef,
+    cancelInput,
     inputProps,
     inputRef: contextRef,
     search: value,
@@ -328,6 +335,11 @@ const InlineComboboxInput = ({
           )}
           {...inputProps}
           {...props}
+          onKeyDown={(event) => {
+            if (cancelAtStart(event, cancelInput)) return;
+            inputProps.onKeyDown?.(event);
+            props.onKeyDown?.(event);
+          }}
         />
       </span>
     </>
@@ -396,27 +408,6 @@ const comboboxItemVariants = cva(
   }
 );
 
-/**
- * Give keyboard focus back to the editor once the menu's input is gone.
- * Slate still counts itself focused while the input (its own child) has
- * focus, so its `focus()` is a no-op and focus would fall to the page body.
- */
-function restoreEditorFocus(editor: ReturnType<typeof useEditorRef>) {
-  let frames = 0;
-  const tick = () => {
-    const root = editor.api.toDOMNode(editor);
-    const active = document.activeElement;
-    if (!root) return;
-    if (!active || active === document.body || !active.isConnected) {
-      // Plate's focus moves the browser's caret to the editor's selection; a bare DOM focus leaves it where it was.
-      try { editor.tf.focus(); } catch { root.focus({ preventScroll: true }); } return;
-    }
-    // The input is still mounted for a frame or two after the pick.
-    const waitingForInput = active instanceof HTMLInputElement && root.contains(active);
-    if (waitingForInput && frames++ < 12) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
 
 function InlineComboboxItem({
   className,

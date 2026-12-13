@@ -18,10 +18,6 @@ describe('ProgressiveFade on a translucent window', () => {
     expect(fade.classList.contains('desk-fade')).toBe(true);
   });
 
-  it('clears the desk fade color when the window is translucent', () => {
-    const css = readFileSync('src/index.css', 'utf8');
-    expect(css).toMatch(/html\.mac-app\.window-translucent \.desk-fade\s*\{\s*background-image:\s*none/);
-  });
 });
 
 describe('ProgressiveFade edges', () => {

@@ -1,0 +1,9 @@
+{
+  "name": "underleaf-desktop",
+  "productName": "Underleaf",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "Underleaf",
+  "main": "build/main.cjs"
+}

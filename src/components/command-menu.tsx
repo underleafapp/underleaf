@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { modDisplay } from "@/lib/platform"
-import { useNavigate } from "@tanstack/react-router"
+import { isLocalMode } from "@/lib/product-mode"
 import {
   Keyboard,
   MagnifyingGlass,
@@ -151,7 +151,6 @@ function CommandMenu({
   extraGroups: Map<string, Command[]>
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
-  const navigate = useNavigate()
   const { theme, setTheme, resolvedTheme } = useTheme()
   const [query, setQuery] = React.useState("")
   const [recentCommandIds, setRecentCommandIds] = React.useState<string[]>(loadRecentCommandIds)
@@ -168,14 +167,20 @@ function CommandMenu({
       ? resolvedTheme === "dark" ? "System (Dark)" : "System (Light)"
       : theme === "dark" ? "Dark" : "Light"
 
+  // In the app, the website's pages open in the browser so the document window keeps its document.
+  const openSitePage = React.useCallback((path: "/help" | "/help/keyboard-shortcuts" | "/privacy" | "/terms") => {
+    if (isLocalMode()) window.open(`https://underleaf.xyz${path}`, "_blank", "noopener")
+    else window.location.assign(path)
+  }, [])
+
   const globalGroups = React.useMemo<CommandGroupDefinition[]>(() => [
     {
       group: "Help & navigation",
       commands: [
-        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => navigate({ to: "/help" }) },
-        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => window.open("/help/keyboard-shortcuts", "_self") },
-        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => navigate({ to: "/privacy" }) },
-        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => navigate({ to: "/terms" }) },
+        { id: "help", label: "Help", description: "Find guides and answers in the Help Center", icon: Question, keywords: ["support", "guide", "help center"], onSelect: () => openSitePage("/help") },
+        { id: "keyboard-shortcuts", label: "Keyboard Shortcuts", description: "See every editor shortcut", icon: Keyboard, keywords: ["keys", "hotkeys"], onSelect: () => openSitePage("/help/keyboard-shortcuts") },
+        { id: "privacy", label: "Privacy Policy", description: "Read how Underleaf handles your data", icon: ShieldCheck, keywords: ["legal"], onSelect: () => openSitePage("/privacy") },
+        { id: "terms", label: "Terms of Service", description: "Read the service terms", icon: Scales, keywords: ["legal"], onSelect: () => openSitePage("/terms") },
       ],
     },
     {
@@ -195,7 +200,7 @@ function CommandMenu({
         },
       ],
     },
-  ], [navigate, resolvedTheme, setTheme, theme, themeLabel])
+  ], [openSitePage, resolvedTheme, setTheme, theme, themeLabel])
 
   const extraCommandGroups = React.useMemo<CommandGroupDefinition[]>(
     () => Array.from(extraGroups.entries()).map(([group, commands]) => ({ group, commands })),

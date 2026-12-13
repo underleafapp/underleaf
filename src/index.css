@@ -926,23 +926,12 @@ html.mac-app.launcher-window body {
   background: transparent;
 }
 
-/* A translucent window (the macOS app, chosen in the welcome flow): the root and
-   the desk around the page leave the window's material clear. Pages, panels and
-   menus keep their own opaque fills. The launcher's own rules come first. */
-html.mac-app.window-translucent,
-html.mac-app.window-translucent body,
-html.mac-app.window-translucent .bg-desk,
-html.mac-app.window-translucent [data-app-root],
 html.mac-app.launcher-window [data-app-root] {
   background-color: transparent;
 }
-/* The fade under the header is a gradient to the desk color, not `.bg-desk`:
-   on glass it would show as a band of solid color, so only its blur stays. */
+/* The fade under the header is a gradient to the desk color. */
 .desk-fade {
   background-image: var(--desk-fade-image);
-}
-html.mac-app.window-translucent .desk-fade {
-  background-image: none;
 }
 
 /*
@@ -1018,3 +1007,16 @@ html.mac-app.window-translucent .desk-fade {
 .katex span > svg {
   height: 100%;
 }
+
+/* The app's print window (src/lib/print-mode.ts): only the sheets, touching, at full size, each one a page. */
+@page { margin: 0; }
+html.ul-print, html.ul-print body { background: transparent !important; overflow: visible !important; height: auto !important; min-height: 0 !important; }
+html.ul-print .ul-print-canvas { position: static; overflow: visible; }
+html.ul-print [data-underleaf-ui], html.ul-print [data-sonner-toaster], html.ul-print [data-slate-placeholder] { display: none !important; }
+html.ul-print *, html.ul-print *::before, html.ul-print *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+html.ul-print .ul-sheet { break-inside: auto; }
+html.ul-print body { margin: 0; }
+html.ul-print .ul-print-page { position: relative; overflow: hidden; break-after: page; break-inside: avoid; }
+html.ul-print .ul-print-page:last-child { break-after: auto; }
+html.ul-print * { scrollbar-width: none !important; }
+html.ul-print ::-webkit-scrollbar { display: none !important; }

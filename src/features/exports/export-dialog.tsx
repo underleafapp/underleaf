@@ -17,13 +17,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Segmented } from '@/components/ui/segmented';
-import { pdfSizes, previewFirstPage, savePdf } from '@/editor/export/print/print-document';
+import { renderPdf, savePdf } from '@/editor/export/print/print-document';
+import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
-import { Slider } from '@/components/ui/slider';
 import { hasUploadingImages, useUploadStore } from '@/lib/upload-store';
 
 export interface ExportDialogProps {
@@ -46,21 +46,17 @@ const FORMATS = [
   { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Download file' },
 ] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
 
-/** From the lightest compression to the strongest; the slider's four stops. */
-const COMPRESSION_LABELS = ['Original quality', 'High quality', 'Balanced', 'Smallest'] as const;
-
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   const mb = bytes / (1024 * 1024);
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
-/** Pick a format, shrink the PDF if you like, download. Page look and the cover page are set on the document, not here. */
+/** Pick a format and download. Page look and the cover page are set on the document, not here. */
 export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) {
   const [format, setFormat] = React.useState<ExportFormat>('pdf');
-  const [compression, setCompression] = React.useState(0);
   React.useEffect(() => {
-    if (open) { setFormat('pdf'); setCompression(0); }
+    if (open) setFormat('pdf');
   }, [open]);
 
   const title = useDocumentStore((s) => s.title) || 'Untitled document';
@@ -71,61 +67,38 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
-  // The first page as Typst prints it.
-  const [preview, setPreview] = React.useState<string | null>(null);
+  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Download only saves it.
+  const [rendered, setRendered] = React.useState<RenderedPdf | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
-  React.useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const [previewError, setPreviewError] = React.useState('');
   const [retryNonce, setRetryNonce] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
 
-  // Debounced thumbnail.
   React.useEffect(() => {
     if (!open || format !== 'pdf') return;
     let cancelled = false;
     const controller = new AbortController();
     setPreviewState('compiling');
     const timer = window.setTimeout(() => {
-      previewFirstPage(value(), { title, publishing, variables }, controller.signal)
-        .then(({ url }) => {
-          if (cancelled) { URL.revokeObjectURL(url); return; }
-          setPreview(url);
+      renderPdf(value(), { title, publishing, variables }, controller.signal)
+        .then((next) => {
+          if (cancelled) return;
+          setRendered(next);
           setPreviewState('ready');
         })
         .catch((err: unknown) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
-          setPreview(null);
+          setRendered(null);
           setPreviewError(errorDetail(err));
           setPreviewState('error');
         });
-    }, 350);
+    }, 150);
     return () => {
       cancelled = true;
       controller.abort();
       window.clearTimeout(timer);
     };
   }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
-
-  // What the PDF weighs at each setting (the desktop app measures them; a browser cannot).
-  const [sizes, setSizes] = React.useState<number[] | null>(null);
-  React.useEffect(() => {
-    if (!open || format !== 'pdf') return;
-    let cancelled = false;
-    const controller = new AbortController();
-    setSizes(null);
-    const timer = window.setTimeout(() => {
-      pdfSizes(value(), { title, publishing, variables }, controller.signal)
-        .then((next) => { if (!cancelled) setSizes(next); })
-        .catch(() => { if (!cancelled) setSizes(null); });
-    }, 600);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [open, format, retryNonce, title, publishing, variables, editor, isUploadingImages]);
-  // Without images every setting gives the same file, so there is nothing to choose.
-  const canCompress = !!sizes && sizes.length === COMPRESSION_LABELS.length && sizes[sizes.length - 1] < sizes[0] * 0.95;
 
   const download = async (run: () => Promise<{ blob: Blob; filename: string }>, success: string, failure: string, track: () => void) => {
     setBusy(true);
@@ -147,8 +120,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     if (format === 'pdf') {
       setBusy(true);
       try {
-        // The same PDF the CLI renders: the desktop app saves it with a Save panel, a browser downloads it.
-        if (await savePdf(value(), { title, publishing, variables, compression: canCompress ? compression : 0 })) {
+        if (rendered && await savePdf(rendered.token)) {
           Analytics.exportPdf();
           onOpenChange(false);
         }
@@ -191,32 +163,15 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
           {format === 'pdf' && (
             <div className="flex items-start gap-4">
               <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
-                {preview && <img src={preview} alt="First page" className="block size-full object-cover object-top" />}
+                {rendered && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
                 {previewState === 'compiling' && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background/60"><SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" /></div>
                 )}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1 text-xs">
-                {canCompress ? (
-                  <>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-medium">{COMPRESSION_LABELS[compression]}</span>
-                      <span className="text-muted-foreground">about {formatSize(sizes[compression])}</span>
-                    </div>
-                    <Slider
-                      aria-label="Compression"
-                      showValue={false}
-                      min={0}
-                      max={COMPRESSION_LABELS.length - 1}
-                      step={1}
-                      value={compression}
-                      onValueChange={(next) => setCompression(Array.isArray(next) ? next[0] : next)}
-                    />
-                    <div className="flex justify-between text-2xs text-muted-foreground"><span>Best quality</span><span>Smaller file</span></div>
-                  </>
-                ) : sizes ? (
-                  <p className="text-muted-foreground">About {formatSize(sizes[0])}</p>
-                ) : null}
+                {rendered && (
+                  <p className="text-muted-foreground">{rendered.pageCount} {rendered.pageCount === 1 ? 'page' : 'pages'}, about {formatSize(rendered.byteLength)}</p>
+                )}
                 {previewState === 'error' && (
                   <div role="alert" className="mt-1 flex items-center gap-2 text-destructive">
                     <span className="min-w-0 break-words">Preview could not render{previewError ? `: ${previewError}` : '.'}</span>
