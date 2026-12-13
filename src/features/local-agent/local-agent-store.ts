@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
-import { chatFilePath, chatTitle, newestFirst, parseChatFile, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
 import { modelKey, useEnabledAgents } from './enabled-agents';
-import { desktopApp } from '@/lib/desktop-app';
+import { desktopApp, type AgentAttachment } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
 import { getDocumentBridge, settledDocument } from './document-bridge';
 import { diffBlocks, keepable, planUndo, reviewAfterUndo, type BlockChange, type BlockNode, type TurnReview } from './turn-changes';
@@ -22,6 +22,14 @@ export interface AgentStep {
   error?: string;
 }
 
+/** A file attached to a request, as the conversation shows it. */
+export interface TurnAttachment {
+  name: string;
+  kind: 'image' | 'file';
+  /** Relative to the document's folder (images are shown from there). */
+  url?: string;
+}
+
 export type AgentTurnItem = { kind: 'text'; text: string } | { kind: 'step'; step: AgentStep };
 
 /** One request and what the agent did with it. */
@@ -31,6 +39,8 @@ export interface AgentTurn {
   prompt: string;
   /** The start of the selection sent with the request. */
   selection?: string;
+  /** Files attached to the request. */
+  attachments?: TurnAttachment[];
   items: AgentTurnItem[];
   status: 'running' | 'done' | 'failed' | 'cancelled';
   error?: string;
@@ -50,6 +60,7 @@ export interface QueuedMessage {
   sessionId: string;
   prompt: string;
   selection?: NonNullable<LocalAgentRunRequest['selection']>;
+  attachments?: AgentAttachment[];
 }
 
 /** Fold one event from the run stream into its turn. */
@@ -103,11 +114,15 @@ interface LocalAgentState {
   controller?: AbortController;
   /** Bumped to ask the composer to take focus. */
   focusRequest: number;
+  /** Folders the person added to the open document as the agent's sources (saved with its chats). */
+  sources: string[];
+  addSource(path: string): void;
+  removeSource(path: string): void;
   setAgent(agent: LocalAgentId): void;
   /** Takes effect from the next request; the conversation carries on. */
   setModel(model: string): void;
   setEffort(effort: string): void;
-  send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'>): Promise<void>;
+  send(input: Pick<LocalAgentRunRequest, 'sessionId' | 'prompt' | 'selection'> & { attachments?: AgentAttachment[] }): Promise<void>;
   stop(): void;
   editQueued(id: string, prompt: string): void;
   removeQueued(id: string): void;
@@ -174,7 +189,7 @@ function persist(state: LocalAgentState): void {
   const path = state.liveSessionId ? chatFilePath(state.liveSessionId) : undefined;
   if (!editor?.saveChats || !path) return;
   const current = currentChat(state);
-  const file = toChatFile(current ? [current, ...state.chats] : state.chats);
+  const file = toChatFile(current ? [current, ...state.chats] : state.chats, state.sources);
   saving = saving.then(() => editor.saveChats(path, file)).catch(() => { /* the conversation stays on the page; the next change tries again */ });
 }
 
@@ -207,9 +222,13 @@ async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
   }
 }
 
-async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
-  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], ...freshChat() });
-  const { agent, resume, models, efforts, restored } = get();
+async function runMessage({ sessionId, prompt, selection, attachments = [] }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
+  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], ...freshChat() });
+  const { agent, resume, models, efforts, restored, sources } = get();
+  const material = {
+    ...(attachments.length > 0 ? { attachments: attachments.map(({ path, name }) => ({ path, name })) } : {}),
+    ...(sources.length > 0 ? { sources } : {}),
+  };
   // A model hidden in Settings is not sent, even if it was picked earlier.
   const hidden = models[agent] && useEnabledAgents.getState().modelsOff.includes(modelKey(agent, models[agent]));
   const model = hidden ? LOCAL_AGENT_DEFAULT_MODEL : models[agent];
@@ -219,7 +238,13 @@ async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: 
   const controller = new AbortController();
   const id = crypto.randomUUID();
   const documentBefore = getDocumentBridge()?.read();
-  const turn: AgentTurn = { id, agent, prompt, ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}), items: [], status: 'running', startedAt: Date.now() };
+  const shown = attachments.map(({ name, kind, url }): TurnAttachment => ({ name, kind, url }));
+  const turn: AgentTurn = {
+    id, agent, prompt,
+    ...(selection?.text.trim() ? { selection: selection.text.trim().slice(0, 140) } : {}),
+    ...(shown.length > 0 ? { attachments: shown } : {}),
+    items: [], status: 'running', startedAt: Date.now(),
+  };
   set((state) => ({ turns: [...state.turns, turn], controller, restored: false }));
   persist(get());
   const update = (event: LocalAgentEvent) => {
@@ -231,7 +256,7 @@ async function runMessage({ sessionId, prompt, selection }: QueuedMessage, set: 
   const attempt = async (resumeId: string | undefined, prefix: string, holdFailure: boolean): Promise<LocalAgentEvent | undefined> => {
     let produced = false;
     let held: LocalAgentEvent | undefined;
-    await runLocalAgent({ agent, sessionId, prompt: prefix + prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resumeId ? { resume: resumeId } : {}), ...(selection ? { selection } : {}) }, (event) => {
+    await runLocalAgent({ agent, sessionId, prompt: prefix + prompt, ...(model !== LOCAL_AGENT_DEFAULT_MODEL ? { model } : {}), ...(effort !== LOCAL_AGENT_DEFAULT_MODEL ? { effort } : {}), ...(resumeId ? { resume: resumeId } : {}), ...(selection ? { selection } : {}), ...material }, (event) => {
       if (event.type === 'text' || event.type === 'tool') produced = true;
       if (event.type === 'done' && !event.ok && !event.cancelled && !produced && holdFailure) { held = event; return; }
       update(event);
@@ -289,6 +314,17 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   queuePaused: false,
   running: false,
   focusRequest: 0,
+  sources: [],
+  addSource(path) {
+    const { sources } = get();
+    if (!path || sources.includes(path) || sources.length >= MAX_SOURCES) return;
+    set({ sources: [...sources, path] });
+    persist(get());
+  },
+  removeSource(path) {
+    set((state) => ({ sources: state.sources.filter((source) => source !== path) }));
+    persist(get());
+  },
   setAgent(agent) {
     if (get().running || agent === get().agent) return;
     try { window.localStorage.setItem(AGENT_KEY, agent); } catch { /* remembered for this visit only */ }
@@ -312,8 +348,8 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     remember(EFFORTS_KEY, next);
     set({ efforts: next });
   },
-  async send({ sessionId, prompt, selection }) {
-    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(selection ? { selection } : {}) };
+  async send({ sessionId, prompt, selection, attachments }) {
+    const message: QueuedMessage = { id: `q${++queued}`, sessionId, prompt, ...(selection ? { selection } : {}), ...(attachments?.length ? { attachments } : {}) };
     // Another file's leftovers never run on this one.
     const stale = !get().running && get().queue.some((queued) => queued.sessionId !== sessionId);
     set((state) => ({ queue: [...(stale ? [] : state.queue), message], queuePaused: false }));
@@ -354,14 +390,21 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   },
   async openSession(sessionId) {
     if (get().liveSessionId === sessionId || get().running) return;
-    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], queue: [], queuePaused: false, ...freshChat() });
+    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], queue: [], queuePaused: false, ...freshChat() });
     const path = chatFilePath(sessionId);
     const editor = desktopApp()?.editor;
     if (!path || !editor?.chats) return;
     let saved: SavedChat[] = [];
-    try { saved = parseChatFile(await editor.chats(path)); } catch { /* none to show */ }
+    let sources: string[] = [];
+    try {
+      const file = await editor.chats(path);
+      saved = parseChatFile(file);
+      sources = parseSources(file);
+    } catch { /* none to show */ }
     // Another file may have been opened while this one loaded.
-    if (get().liveSessionId === sessionId) set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)] }));
+    if (get().liveSessionId === sessionId) {
+      set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)], sources: [...new Set([...state.sources, ...sources])].slice(0, MAX_SOURCES) }));
+    }
   },
   openChat(id) {
     const state = get();

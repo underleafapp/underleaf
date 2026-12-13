@@ -41,6 +41,11 @@ export const LOCAL_AGENT_EFFORT_ID = /^[A-Za-z0-9._-]{1,32}$/
 export const LOCAL_AGENT_PROMPT_MAX = 20_000
 export const LOCAL_AGENT_SELECTION_MAX = 8_000
 
+/** Files one message may carry. */
+export const LOCAL_AGENT_ATTACHMENTS_MAX = 50
+/** Source folders one document may have. */
+export const LOCAL_AGENT_SOURCES_MAX = 20
+
 export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
   agent: z.enum(LOCAL_AGENT_IDS),
   /** The editor session of the open file. */
@@ -57,6 +62,13 @@ export const LOCAL_AGENT_RUN_REQUEST_SCHEMA = z.object({
     text: z.string().max(LOCAL_AGENT_SELECTION_MAX),
     blockIds: z.array(z.string().min(1).max(128)).max(50),
   }).strict().optional(),
+  /** Files attached to the message, saved beside the document by the app (`agents_attach`). */
+  attachments: z.array(z.object({
+    path: z.string().min(1).max(4096),
+    name: z.string().min(1).max(512),
+  }).strict()).max(LOCAL_AGENT_ATTACHMENTS_MAX).optional(),
+  /** Folders the person added to the document as its sources; the agent may read them. */
+  sources: z.array(z.string().min(1).max(4096)).max(LOCAL_AGENT_SOURCES_MAX).optional(),
 }).strict()
 export type LocalAgentRunRequest = z.infer<typeof LOCAL_AGENT_RUN_REQUEST_SCHEMA>
 

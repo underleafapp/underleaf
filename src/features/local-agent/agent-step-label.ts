@@ -13,6 +13,7 @@ const TOOL_LABELS: Readonly<Record<string, Label>> = {
   underleaf_history: ['Working with versions', 'Worked with versions'],
   underleaf_job: ['Checking a render', 'Checked a render'],
   underleaf_run: ['Running a command', 'Ran a command'],
+  underleaf_sources: ['Reading your files', 'Read your files'],
   web_search: ['Searching the web', 'Searched the web'],
   file_change: ['Changing files', 'Changed files'],
   file_read: ['Reading a file', 'Read a file'],
@@ -25,7 +26,7 @@ function readLabel(action: string | undefined): Label {
   return ['Looking things up', 'Looked things up'];
 }
 
-const TOOL_NAME = /underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job)\b/i;
+const TOOL_NAME = /underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job|sources)\b/i;
 
 /**
  * The tool a step used, from whatever name the agent reported: Claude says
@@ -52,6 +53,7 @@ const GENERIC: Label = ['Working on it', 'Worked on it'];
 function labelFor(step: Pick<AgentStep, 'name' | 'action'>): Label {
   const key = toolKey(step.name);
   if (key === 'underleaf_read') return readLabel(step.action);
+  if (key === 'underleaf_sources' && step.action === 'list') return ['Looking through your files', 'Looked through your files'];
   if (key === 'underleaf_apply') return (step.action && APPLY_LABELS[step.action]) || TOOL_LABELS.underleaf_apply!;
   if (key === 'underleaf_render') return (step.action && RENDER_LABELS[step.action]) || TOOL_LABELS.underleaf_render!;
   return TOOL_LABELS[key] ?? GENERIC;
@@ -80,6 +82,7 @@ export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentSt
     case 'underleaf_template':
     case 'file_change':
     case 'file_read': return 'file';
+    case 'underleaf_sources': return 'read';
     case 'web_search': return 'search';
     case 'shell': return 'shell';
     case 'underleaf_read':

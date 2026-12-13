@@ -5,6 +5,8 @@ import {
   useMemo,
   useState,
   type FormEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type RefObject,
 } from 'react';
@@ -21,14 +23,16 @@ import { ease, press } from '@/components/detent/lib/motion';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
 
+import { PASTE_AS_FILE_CHARS, pastedTextFile, takeDrop, useAgentAttachments, useSessionAttachments } from './agent-attachments';
 import { QueueList, TrayThinkingStatus } from './agent-composer-tray';
+import { canAttach, MaterialButtons, MaterialShelf } from './agent-material';
 import { AgentHistory } from './agent-history';
 import { AgentPicker } from './agent-picker';
 import { CommandApprovals, CommandModeToggle } from './command-approvals';
 import { desktopApp } from '@/lib/desktop-app';
 import { agentStepLabel } from './agent-step-label';
 import type { SavedChat } from './chat-history';
-import type { AgentTurn, QueuedMessage } from './local-agent-store';
+import { useLocalAgentStore, type AgentTurn, type QueuedMessage } from './local-agent-store';
 
 const MAX_LINES = 8;
 const LINE_PX = 20;
@@ -108,8 +112,14 @@ export function AgentComposer({
   const [clip, setClip] = useState(false);
   const name = LOCAL_AGENT_NAMES[agent];
   const hasSelectionPill = Boolean(selectionPreview && includeSelection);
-  const hasShelf = hasSelectionPill || queue.length > 0;
-  const canSend = Boolean(draft.trim()) && available;
+  const attachable = Boolean(sessionId) && canAttach();
+  const attachments = useSessionAttachments(sessionId);
+  const sources = useLocalAgentStore((state) => state.sources);
+  const [dragging, setDragging] = useState(false);
+  const hasMaterial = attachable && (attachments.length > 0 || sources.length > 0);
+  const hasShelf = hasSelectionPill || queue.length > 0 || hasMaterial;
+  const saving = attachments.some((item) => item.status === 'saving');
+  const canSend = (Boolean(draft.trim()) || attachments.some((item) => item.status === 'ready')) && available && !saving;
   const offerTabSuggestion = Boolean(!draft && focused && suggestion && !running && turns.length > 0 && available);
 
   const activeTurn = running ? [...turns].reverse().find((t) => t.status === 'running') ?? turns.at(-1) : undefined;
@@ -149,6 +159,36 @@ export function AgentComposer({
     onSubmit();
   };
 
+  /** Pasted pictures and files are attached; text too long to read as a message goes as a file. */
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!attachable || !sessionId) return;
+    const files = Array.from(event.clipboardData.files);
+    if (files.length > 0) {
+      event.preventDefault();
+      void useAgentAttachments.getState().add(sessionId, files);
+      return;
+    }
+    const text = event.clipboardData.getData('text/plain');
+    if (text.length > PASTE_AS_FILE_CHARS) {
+      event.preventDefault();
+      void useAgentAttachments.getState().add(sessionId, [pastedTextFile(text)]);
+    }
+  };
+
+  const carriesFiles = (event: DragEvent) => attachable && Array.from(event.dataTransfer.types).includes('Files');
+  const onDragOver = (event: DragEvent<HTMLFormElement>) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    if (!dragging) setDragging(true);
+  };
+  const onDrop = (event: DragEvent<HTMLFormElement>) => {
+    setDragging(false);
+    if (!carriesFiles(event) || !sessionId) return;
+    event.preventDefault();
+    if (takeDrop(sessionId, event.dataTransfer)) composerRef.current?.focus();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Tab' && !event.shiftKey && offerTabSuggestion) {
       event.preventDefault();
@@ -176,11 +216,19 @@ export function AgentComposer({
         : 'Ask for an edit, a draft or a check…';
 
   return (
-    <form className="relative shrink-0 px-2.5 pt-1 pb-2.5" onSubmit={onFormSubmit}>
+    <form
+      className="relative shrink-0 px-2.5 pt-1 pb-2.5"
+      onSubmit={onFormSubmit}
+      onDragOver={onDragOver}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+      onDrop={onDrop}
+    >
       <CommandApprovals session={sessionId} />
       <div
+        data-dragging={dragging || undefined}
         className={cn(
           'rounded-2xl bg-secondary/80 p-1 ring-1 ring-line transition-[background-color,box-shadow] duration-150 dark:bg-secondary/65',
+          dragging && 'ring-2 ring-brand',
           !available && 'opacity-70',
         )}
       >
@@ -190,6 +238,7 @@ export function AgentComposer({
         >
           <div className="min-h-0 overflow-hidden">
             <div className="flex flex-col gap-1 pb-1">
+              {hasMaterial && <MaterialShelf items={attachments} sources={sources} />}
               {queue.length > 0 && (
                 <QueueList
                   queue={queue}
@@ -248,6 +297,7 @@ export function AgentComposer({
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               onKeyDown={onKeyDown}
+              onPaste={onPaste}
               placeholder={offerTabSuggestion ? '' : placeholderText}
               aria-label={`Message ${name}`}
               disabled={!available}
@@ -284,6 +334,7 @@ export function AgentComposer({
               />
             )}
             {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
+            {!noneInstalled && attachable && sessionId && <MaterialButtons sessionId={sessionId} disabled={!available} />}
             {selectionPreview && !includeSelection && (
               <button
                 type="button"

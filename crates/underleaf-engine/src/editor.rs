@@ -343,6 +343,59 @@ const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
 /// `<name>.assets/` beside the document holds the images added in the editor, referenced by relative path
 /// (which the renderer resolves too). Nothing is uploaded anywhere. The body is the image; headers `path`
 /// (the document, URL-encoded), `key` and `x-content-type`.
+/// Files the person may attach to an Agent message: images, PDFs, Word files and text of any kind.
+const ATTACHABLE: [&str; 34] = [
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "avif", "heic", "pdf", "docx", "txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "toml",
+    "xml", "html", "htm", "tex", "bib", "rtf", "py", "js", "ts", "rs", "r", "log",
+];
+
+/// The folder beside a document that holds the files attached to its Agent messages.
+pub fn attachments_dir(path: &Path) -> PathBuf {
+    let directory = path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("document");
+    let stem = name.strip_suffix(".underleaf").or_else(|| name.strip_suffix(".uleaf")).unwrap_or(name);
+    directory.join(format!("{stem}.assets")).join("attachments")
+}
+
+/// A name safe on every file system, keeping the extension.
+fn safe_file_name(name: &str) -> String {
+    let base = Path::new(name).file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let cleaned: String = base.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '-' }).collect();
+    let cleaned = cleaned.trim_matches(|c: char| c == '.' || c == ' ').to_string();
+    let cleaned: String = cleaned.chars().rev().take(80).collect::<Vec<_>>().into_iter().rev().collect();
+    if cleaned.is_empty() { "file".into() } else { cleaned }
+}
+
+/// Saves a file attached to an Agent message in `<name>.assets/attachments/` beside the document, so the agent
+/// can read it (and place an image from where it already is). Returns `{path, name, kind}`.
+pub fn attach(path: String, name: String, content_type: String, bytes: Vec<u8>) -> Result<Value, String> {
+    let mut safe = safe_file_name(&name);
+    let mut extension = Path::new(&safe).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if extension.is_empty() {
+        let from_type = IMAGE_TYPES.iter().find(|(t, _)| *t == content_type.split(';').next().unwrap_or("").trim()).map(|(_, e)| *e);
+        let from_type = from_type.or(if content_type.starts_with("text/") { Some("txt") } else { None }).ok_or("This kind of file can't be attached.")?;
+        safe = format!("{safe}.{from_type}");
+        extension = from_type.to_string();
+    }
+    if !ATTACHABLE.contains(&extension.as_str()) {
+        return Err(format!("{name} can't be attached: Underleaf reads images, PDFs, Word files and text."));
+    }
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+        return Err(format!("{name} is empty or larger than 25 MiB."));
+    }
+    let folder = attachments_dir(Path::new(&path));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let file_name = format!("{}-{safe}", &id[..6]);
+    let target = folder.join(&file_name);
+    underleaf_store::io::write_atomic(&target, &bytes, &underleaf_store::io::WriteOptions { overwrite: false, ..Default::default() }).map_err(|e| e.to_string())?;
+    let kind = if IMAGE_TYPES.iter().any(|(_, e)| *e == extension) || matches!(extension.as_str(), "jpeg" | "tif" | "heic") { "image" } else { "file" };
+    // The page shows it from where the document's own images are served: relative to the document's folder.
+    let assets = folder.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = if name.trim().is_empty() { safe.clone() } else { name };
+    Ok(json!({ "path": target.to_string_lossy(), "name": name, "kind": kind, "url": format!("{assets}/attachments/{file_name}") }))
+}
+
 pub fn upload(path: String, key: String, content_type: String, bytes: Vec<u8>) -> Result<Value, String> {
     let content_type = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     let extension = IMAGE_TYPES.iter().find(|(t, _)| *t == content_type).map(|(_, e)| *e).ok_or("Only image files can be added to a document.")?;
@@ -359,5 +412,33 @@ pub fn upload(path: String, key: String, content_type: String, bytes: Vec<u8>) -
         std::fs::create_dir_all(directory.join(&folder)).map_err(|e| e.to_string())?;
         underleaf_store::io::write_atomic(&directory.join(&relative), &bytes, &underleaf_store::io::WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| e.to_string())?;
         Ok(json!({ "url": relative, "contentType": content_type, "key": safe }))
+    }
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::*;
+
+    #[test]
+    fn attached_files_are_kept_beside_the_document() {
+        let dir = std::env::temp_dir().join(format!("ul-attach-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("Heart guide.underleaf").to_string_lossy().into_owned();
+        let saved = attach(doc.clone(), "Valve scan.png".into(), "image/png".into(), b"png".to_vec()).unwrap();
+        assert_eq!(saved["kind"], "image");
+        assert_eq!(saved["name"], "Valve scan.png");
+        let url = saved["url"].as_str().unwrap();
+        assert!(url.starts_with("Heart guide.assets/attachments/") && url.ends_with("-Valve scan.png"), "{url}");
+        assert_eq!(std::fs::read(saved["path"].as_str().unwrap()).unwrap(), b"png");
+        // A pasted picture has no name of its own.
+        let pasted = attach(doc.clone(), "".into(), "image/jpeg".into(), b"jpg".to_vec()).unwrap();
+        assert!(pasted["url"].as_str().unwrap().ends_with(".jpg"));
+        assert_eq!(attach(doc.clone(), "notes.md".into(), "".into(), b"# Notes".to_vec()).unwrap()["kind"], "file");
+        assert!(attach(doc.clone(), "tool.exe".into(), "".into(), b"MZ".to_vec()).is_err());
+        assert!(attach(doc.clone(), "empty.txt".into(), "".into(), Vec::new()).is_err());
+        // A name can't climb out of the folder.
+        let sneaky = attach(doc, "../../escape.txt".into(), "".into(), b"x".to_vec()).unwrap();
+        assert!(Path::new(sneaky["path"].as_str().unwrap()).starts_with(dir.join("Heart guide.assets/attachments")));
+        std::fs::remove_dir_all(dir).ok();
     }
 }

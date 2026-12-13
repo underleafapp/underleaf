@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::assets;
 use crate::run_command::{self, CommandConfig};
+use crate::sources::{self, SourcesConfig};
 use crate::runtime::Runtime;
 
 #[derive(Clone)]
@@ -19,11 +20,18 @@ pub struct UnderleafServer {
     runtime: Arc<Runtime>,
     /// Set when the app offers `underleaf_run` (`--commands ask|turbo`).
     commands: Option<CommandConfig>,
+    /// The person's material for the document (`--sources`), read with `underleaf_sources`.
+    sources: Arc<SourcesConfig>,
 }
 
 impl UnderleafServer {
     pub fn new(runtime: Arc<Runtime>) -> UnderleafServer {
-        UnderleafServer { runtime, commands: None }
+        UnderleafServer { runtime, commands: None, sources: Arc::new(SourcesConfig::default()) }
+    }
+
+    pub fn with_sources(mut self, sources: SourcesConfig) -> UnderleafServer {
+        self.sources = Arc::new(sources);
+        self
     }
 
     pub fn with_commands(mut self, commands: Option<CommandConfig>) -> UnderleafServer {
@@ -54,6 +62,11 @@ impl ServerHandler for UnderleafServer {
                 list.push(run_command::definition());
             }
         }
+        if !self.sources.is_empty() {
+            if let Some(list) = tools.as_array_mut() {
+                list.push(sources::definition());
+            }
+        }
         from_json(json!({ "tools": tools }))
     }
 
@@ -61,6 +74,20 @@ impl ServerHandler for UnderleafServer {
         let runtime = self.runtime.clone();
         let name = request.name.to_string();
         let arguments = request.arguments.map(Value::Object).unwrap_or(Value::Null);
+        if name == sources::TOOL && !self.sources.is_empty() {
+            let config = self.sources.clone();
+            let output = tokio::task::spawn_blocking(move || sources::run(&config, &arguments)).await.map_err(|e| internal(e.to_string()))?;
+            let mut content = vec![json!({ "type": "text", "text": output.text })];
+            if let Some((mime, data)) = output.image {
+                content.push(json!({ "type": "image", "data": data, "mimeType": mime }));
+            }
+            let mut result = json!({ "content": content });
+            if output.is_error {
+                result["isError"] = true.into();
+            }
+            let result: CallToolResult = from_json(result)?;
+            return Ok(result.into());
+        }
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
@@ -102,8 +129,13 @@ pub async fn serve_stdio(root: impl Into<std::path::PathBuf>) -> Result<(), Box<
 
 /// The same, offering `underleaf_run` when `commands` is set.
 pub async fn serve_stdio_with(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    serve_stdio_full(root, commands, SourcesConfig::default()).await
+}
+
+/// The same, offering `underleaf_sources` over `sources` when it names any folder.
+pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let runtime = Arc::new(Runtime::new(root));
-    let service = UnderleafServer::new(runtime).with_commands(commands).serve(rmcp::transport::stdio()).await?;
+    let service = UnderleafServer::new(runtime).with_commands(commands).with_sources(sources).serve(rmcp::transport::stdio()).await?;
     service.waiting().await?;
     Ok(())
 }

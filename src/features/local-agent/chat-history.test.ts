@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chatFilePath, chatTitle, parseChatFile, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { chatFilePath, chatTitle, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
 import type { AgentTurn } from './local-agent-store';
 
 const turn = (id: string, prompt: string, reply: string, status: AgentTurn['status'] = 'done'): AgentTurn => ({
@@ -83,5 +83,20 @@ describe('the conversation list in the store', () => {
     expect(store.getState().chats).toEqual([]);
     store.getState().deleteChat('one');
     expect(store.getState().turns).toEqual([]);
+  });
+});
+
+describe('attachments and sources in the file', () => {
+  it('keeps the files a turn carried and the document folders, and drops unsafe ones', () => {
+    const withFiles: AgentTurn = { ...turn('t1', 'Place these', 'Done.'), attachments: [{ name: 'scan.png', kind: 'image', url: 'Heart.assets/attachments/a1-scan.png' }, { name: 'notes.md', kind: 'file' }] };
+    const file = toChatFile([{ id: 'a', title: 'Place', agent: 'claude', createdAt: 1, updatedAt: 2, turns: [withFiles] }], ['/research/heart']);
+    const read = JSON.parse(JSON.stringify(file));
+    expect(parseChatFile(read)[0]!.turns[0]!.attachments).toEqual(withFiles.attachments);
+    expect(parseSources(read)).toEqual(['/research/heart']);
+    expect(toChatFile([])).not.toHaveProperty('sources');
+    const hostile = { ...read, sources: ['/a', '/a', 7, ''] };
+    hostile.chats[0].turns[0].attachments = [{ name: 'x.png', kind: 'image', url: '../../etc/passwd' }, { name: 'y.png', kind: 'image', url: 'https://evil.test/y.png' }, { kind: 'image' }];
+    expect(parseSources(hostile)).toEqual(['/a']);
+    expect(parseChatFile(hostile)[0]!.turns[0]!.attachments).toEqual([{ name: 'x.png', kind: 'image' }, { name: 'y.png', kind: 'image' }]);
   });
 });
