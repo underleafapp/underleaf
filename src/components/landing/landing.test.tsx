@@ -6,7 +6,6 @@ import { LandingFooter } from "./landing-footer"
 import { LandingFaq } from "./landing-faq"
 import { LandingFeatures } from "./landing-features"
 import { LandingTestimonials } from "./landing-testimonials"
-import { SectionHeading } from "./section-heading"
 import { StartCta } from "./start-cta"
 import { InstallDialog, InstallPrompt } from "./install-prompt"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
@@ -44,13 +43,21 @@ describe("landing components", () => {
     expect(screen.getAllByRole("link").length).toBeGreaterThan(0)
   })
 
-  it("the page tells its chapters in order and names all three agents", () => {
+  it("the page runs its sections in order and makes no claims that stopped being true", () => {
     render(<LandingSections />)
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)
-    const chapters = ["It looks finished from the first line.", "Small, fast, and written in Rust.", "Equations, figures and citations, handled.", "Use the AI you already pay for.", "Or ask from your terminal.", "Free. Private. Yours."]
-    expect(headings.filter((text) => chapters.includes(text ?? ""))).toEqual(chapters)
-    expect(screen.getByText(/claude, codex or antigravity/i)).toBeInTheDocument()
-    expect(screen.queryByText(/in your browser/i)).not.toBeInTheDocument()
+    expect(headings).toEqual([
+      "A writing desk that handles the equations, figures, citations and charts for you.",
+      "Every block a paper needs.",
+      "Start from a template.",
+      "Open source, and private by design.",
+      "What students say.",
+      "Questions.",
+      "Free. Private. Yours.",
+    ])
+    expect(screen.getAllByText(/claude, codex, antigravity or opencode/i).length).toBeGreaterThan(0)
+    const text = document.body.textContent ?? ""
+    for (const stale of [/written in rust/i, /50 MB/, /4 ms/, /typst/i, /tauri/i, /DOCX/, /HTML/]) expect(text).not.toMatch(stale)
     expect(document.body.innerHTML).not.toMatch(/uppercase/)
   })
 
@@ -61,11 +68,11 @@ describe("landing components", () => {
   })
 
 
-  it("LandingFeatures renders the section heading", () => {
+  it("LandingFeatures labels each card", () => {
     render(<LandingFeatures />)
-    expect(screen.getByText("And it’s still yours to edit.")).toBeInTheDocument()
-    expect(screen.getByText("Version history")).toBeInTheDocument()
-    expect(screen.getByText("Change the whole look at once")).toBeInTheDocument()
+    for (const label of ["Page", "Agent", "Live", "Markdown", "History", "Look", "PDF", "Files"]) expect(screen.getAllByText(label, { selector: "span.rounded-md" }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("heading", { name: "Every version, kept." })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Change the whole look at once." })).toBeInTheDocument()
   })
 
   it("LandingTestimonials renders testimonials", () => {
@@ -80,12 +87,6 @@ describe("landing components", () => {
     expect(screen.getAllByText("Student").length).toBeGreaterThan(0)
     expect(screen.getAllByText("Shared by early.tools").length).toBeGreaterThan(0)
     expect(screen.queryAllByText(/^my friend$|^my roommate$/i)).toHaveLength(0)
-  })
-
-  it("SectionHeading renders title and description", () => {
-    render(<SectionHeading title="My Title" description="My description." />)
-    expect(screen.getByText("My Title")).toBeInTheDocument()
-    expect(screen.getByText("My description.")).toBeInTheDocument()
   })
 
   it("StartCta points at the install steps", () => {
@@ -111,7 +112,7 @@ describe("landing components", () => {
 
   it("renders the templates", () => {
     render(<TemplatesShowcase />)
-    expect(screen.getByText("Start from a template, or the file you have")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Start from a template." })).toBeInTheDocument()
     expect(screen.getByText("Conference paper")).toBeInTheDocument()
     expect(screen.getByText("Thesis")).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: /thesis/i })).toHaveAttribute("aria-selected")
@@ -121,8 +122,10 @@ describe("landing components", () => {
     render(<ImportExport />)
     expect(screen.getByText("Bring in")).toBeInTheDocument()
     expect(screen.getByText("Take out")).toBeInTheDocument()
-    expect(screen.getByText(/made on your own computer/i)).toBeInTheDocument()
-    expect(screen.getByText("Underleaf file")).toBeInTheDocument()
+    expect(screen.getByText(/happen on your own computer/i)).toBeInTheDocument()
+    expect(screen.getAllByText("Underleaf file")).toHaveLength(2)
+    expect(screen.queryByText("DOCX")).not.toBeInTheDocument()
+    expect(screen.queryByText("Print")).not.toBeInTheDocument()
     expect(screen.queryByText("Slides")).not.toBeInTheDocument()
     expect(screen.queryByText("Web page")).not.toBeInTheDocument()
     expect(screen.queryByText("LaTeX")).not.toBeInTheDocument()

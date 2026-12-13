@@ -1,7 +1,6 @@
-import { useRef, useState } from "react"
-import { SectionHeading } from "@/components/landing/section-heading"
+import { SectionTitle } from "@/components/landing/landing-card"
 import { DoodleAvatar } from "@/components/landing/doodle-avatar"
-import { useLoop } from "@/components/landing/motion"
+import { Reveal } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
 
 const TESTIMONIALS = [
@@ -9,74 +8,61 @@ const TESTIMONIALS = [
     authorName: "Tanmay Aaglave",
     authorTagline: "Student",
     quote: "No more formatting hell. Doing college assignments actually feels clean now.",
+    span: "lg:col-span-2",
   },
   {
     authorName: "Dhruv Jain",
     authorTagline: "Student",
     quote: "Fuck MS Word. Underleaf is just so much better and more intuitive.",
+    span: "lg:col-span-2",
   },
   {
     authorName: "Piyush Aggarwal",
     authorTagline: "Student",
     quote: "How the hell is this so smooth? The PDF compiles literally instantly.",
+    span: "lg:col-span-2",
   },
   {
     authorName: "early.tools",
     authorTagline: "Shared by early.tools",
     quote: "Write in blocks: text, code, math, charts, screenshots, and get a PDF that looks designed. Tell the AI what to change and review it before it lands.",
+    span: "lg:col-span-3",
   },
   {
     authorName: "Pranav",
     authorTagline: "Student",
     quote: "I’m getting 10/10 in lab assignments while my friends are getting 9 or 8. I don’t know why?",
+    span: "lg:col-span-3",
   },
 ]
 
-/** One large quote at a time, set like an epigraph; the names below pick one. */
+/** Every quote at once, each on its own card, set like a clipping. */
 export function LandingTestimonials() {
-  const ref = useRef<HTMLDivElement>(null)
-  const frame = useLoop(ref, TESTIMONIALS.length, 6500)
-  const [picked, setPicked] = useState<number | null>(null)
-  const current = picked ?? frame
-
   return (
-    <section className="w-full max-w-4xl mx-auto">
-      <SectionHeading title="What students say" className="mb-10 md:mb-14" />
+    <section className="w-full">
+      <SectionTitle title="What students say." />
 
-      <div ref={ref} className="grid">
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 md:mt-14 md:gap-5 lg:grid-cols-6">
         {TESTIMONIALS.map((item, index) => (
-          <figure
+          <Reveal
+            as="figure"
             key={item.authorName}
-            aria-hidden={current !== index}
-            className={cn("[grid-area:1/1] flex flex-col items-center text-center transition-all duration-700 ease-out", current === index ? "opacity-100 translate-y-0" : "pointer-events-none opacity-0 translate-y-3")}
+            delay={(index % 3) * 100}
+            className={cn("flex flex-col justify-between gap-8 rounded-[24px] bg-white p-6 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:p-7", item.span)}
           >
-            <span className="font-display text-6xl leading-none text-[#d96a2b]/70" aria-hidden>“</span>
-            <blockquote className="-mt-3 max-w-3xl font-display text-2xl leading-snug text-foreground text-balance sm:text-3xl md:text-[2.4rem]">
-              <p>{item.quote}</p>
+            <blockquote className="font-display text-[1.45rem] leading-snug text-foreground text-pretty">
+              <span className="text-[#d96a2b]" aria-hidden>“</span>
+              {item.quote}
+              <span className="text-[#d96a2b]" aria-hidden>”</span>
             </blockquote>
-            <figcaption className="mt-8 flex items-center gap-3">
-              <DoodleAvatar name={item.authorName} className="size-10" />
-              <span className="text-left">
+            <figcaption className="flex items-center gap-3 border-t border-[rgb(15_15_25/0.07)] pt-5">
+              <DoodleAvatar name={item.authorName} className="size-9" />
+              <span>
                 <span className="block text-sm font-medium text-foreground">{item.authorName}</span>
                 <span className="block text-xs text-muted-foreground">{item.authorTagline}</span>
               </span>
             </figcaption>
-          </figure>
-        ))}
-      </div>
-
-      <div className="mt-10 flex flex-wrap justify-center gap-x-1 gap-y-2" role="tablist" aria-label="Quotes">
-        {TESTIMONIALS.map((item, index) => (
-          <button
-            key={item.authorName}
-            type="button"
-            role="tab"
-            aria-selected={current === index}
-            onClick={() => setPicked(index)}
-            className={cn("rounded-full px-3 py-1 text-xs transition-colors", current === index ? "bg-foreground/8 text-foreground" : "text-muted-foreground hover:text-foreground")}
-          >
-            {item.authorName.split(" ")[0]}
-          </button>
+          </Reveal>
         ))}
       </div>
     </section>

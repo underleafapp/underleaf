@@ -112,3 +112,13 @@
   .landing-swap { animation: none; }
   .landing-flow { animation: none; stroke-dasharray: none; stroke-opacity: 0; }
 }
+
+/* The headline's inked words: the sunrise running through the letters. */
+.landing-ink {
+  background-image: linear-gradient(100deg, #e8852f 0%, #e0583a 38%, #c4508f 72%, #7b6fd6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-style: italic;
+  padding-right: 0.06em;
+}

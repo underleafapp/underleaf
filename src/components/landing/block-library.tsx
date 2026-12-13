@@ -1,5 +1,6 @@
 import { OtherPages, PrintedPaper } from "@/components/landing/printed-paper"
 import { Reveal } from "@/components/landing/motion"
+import { SectionTitle } from "@/components/landing/landing-card"
 
 const BLOCK_TYPES_SHOWCASE = [
   { id: "resume", title: "Resumes", description: "A one-page resume with your details, roles, education and skills." },
@@ -32,11 +33,15 @@ const BLOCK_TYPES_SHOWCASE = [
  */
 export function BlockLibrary() {
   return (
-    <section id="blocks" className="w-full max-w-5xl mx-auto">
-      <div>
-        <PrintedPaper />
-        <OtherPages />
-      </div>
+    <section id="blocks" className="w-full scroll-mt-28">
+      <SectionTitle title="Every block a paper needs.">
+        Theorems, citations, charts, diagrams, code, footnotes, even resumes and invoices. Each one numbered and set for print.
+      </SectionTitle>
+      <div className="mt-10 rounded-[24px] bg-white px-4 py-10 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:mt-14 md:px-10 md:py-16">
+        <div className="mx-auto max-w-5xl">
+          <PrintedPaper />
+          <OtherPages />
+        </div>
 
       <Reveal as="p" className="mx-auto mt-14 max-w-3xl text-center text-[15px] leading-[2.1] text-muted-foreground text-balance">
         <span className="mb-2 block text-xs font-semibold text-foreground/70">Every block</span>
@@ -47,6 +52,7 @@ export function BlockLibrary() {
           </span>
         ))}
       </Reveal>
+      </div>
     </section>
   )
 }

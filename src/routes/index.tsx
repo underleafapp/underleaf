@@ -11,6 +11,7 @@ import { useLightLanding } from "@/components/landing/use-light-landing"
 import { StartCta } from "@/components/landing/start-cta"
 import { InstallDialog } from "@/components/landing/install-prompt"
 import { GithubLink } from "@/components/landing/github-link"
+import { LandingFooter } from "@/components/landing/landing-footer"
 
 const LandingSections = lazyFeature(() => import("@/components/landing/landing-sections").then((module) => ({ default: module.LandingSections })))
 
@@ -23,47 +24,39 @@ function Home() {
 }
 
 /**
- * A sunrise behind the top of the landing page: concentric rings of amber,
- * orange, coral, lilac and sky spreading from just above the header and
- * settling into warm white, with a smaller, fainter one rising at the foot.
+ * The desk the page sits on: warm grey with a faint ruled grid, like the
+ * cutting mat under a sheet of paper.
  */
-const PAGE = "oklch(0.99 0.004 80)"
-const SUNRISE =
-  "oklch(0.9 0.1 85) 0%, oklch(0.8 0.145 52) 22%, oklch(0.8 0.12 24) 44%, oklch(0.83 0.095 335) 62%, oklch(0.88 0.065 245) 78%, oklch(0.99 0.004 80 / 0) 100%"
-const SUNRISE_SOFT =
-  "oklch(0.93 0.07 85) 0%, oklch(0.88 0.1 52) 22%, oklch(0.88 0.08 24) 44%, oklch(0.9 0.065 335) 62%, oklch(0.93 0.045 245) 78%, oklch(0.99 0.004 80 / 0) 100%"
-const LANDING_WASH: CSSProperties = {
-  backgroundColor: PAGE,
+const DESK: CSSProperties = {
+  backgroundColor: "oklch(0.965 0.003 80)",
   backgroundImage: [
-    `radial-gradient(ellipse 85rem 50rem at 50% -6rem, ${SUNRISE})`,
-    `radial-gradient(ellipse 70rem 30rem at 50% calc(100% + 6rem), ${SUNRISE_SOFT})`,
+    "linear-gradient(to right, oklch(0.5 0.01 80 / 0.045) 1px, transparent 1px)",
+    "linear-gradient(to bottom, oklch(0.5 0.01 80 / 0.045) 1px, transparent 1px)",
   ].join(", "),
-  backgroundRepeat: "no-repeat",
+  backgroundSize: "48px 48px",
 }
 
 function Landing() {
   useLightLanding()
 
   return (
-    <div
-      className="relative flex flex-col items-center min-h-screen text-foreground"
-      style={LANDING_WASH}
-    >
+    <div className="relative flex min-h-screen flex-col items-center text-foreground" style={DESK}>
       <LandingNav />
       <InstallDialog />
 
-      <main className="relative z-10 flex flex-col items-center w-full max-w-[90rem] px-4 sm:px-6 mx-auto space-y-24 md:space-y-40 pb-24">
-        <LandingHero scene={<HeroScene />}>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <StartCta />
-            <GithubLink className="h-11 px-5 ring-1 ring-[rgb(15_15_25/0.12)] dark:ring-white/15" />
-          </div>
-        </LandingHero>
+      <LandingHero scene={<HeroScene />}>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <StartCta />
+          <GithubLink className="h-11 bg-white px-5 ring-1 ring-[rgb(15_15_25/0.1)]" />
+        </div>
+      </LandingHero>
 
+      <main className="relative z-10 mx-auto flex w-full max-w-[82rem] flex-col items-center px-4 pb-10 sm:px-6 md:px-10">
         <Suspense fallback={<FeatureLoading className="min-h-[1800px] w-full" label="Loading landing sections…" />}>
           <LandingSections />
         </Suspense>
       </main>
+      <LandingFooter />
     </div>
   )
 }
