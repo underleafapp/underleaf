@@ -49,9 +49,20 @@ test.describe("long, rich documents", () => {
     const markdown = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
     const target = { kind: "local", path: app.path }
     for (const part of [markdown.slice(0, 2), markdown.slice(2, 4), markdown.slice(4)]) {
-      const read = execFileSync(cli, ["tool", "underleaf_read", "-"], { input: JSON.stringify({ action: "document_read", target }), cwd: path.dirname(app.path) }).toString()
-      const revision = read.match(/"revision":\s*"([^"]+)"/)![1]
-      execFileSync(cli, ["tool", "underleaf_apply", "-"], { input: JSON.stringify({ action: "operations", apiVersion: 1, target, expectedRevision: revision, operations: [{ name: "insertMarkdown", args: { markdown: part.join("\n") } }] }), cwd: path.dirname(app.path) })
+      // As an agent does: read the revision, write against it, and read again if the editor saved in between
+      // (the write is then refused as stale, never applied over the editor's change).
+      for (let attempt = 1; ; attempt++) {
+        const read = execFileSync(cli, ["tool", "underleaf_read", "-"], { input: JSON.stringify({ action: "document_read", target }), cwd: path.dirname(app.path) }).toString()
+        const revision = read.match(/"revision":\s*"([^"]+)"/)![1]
+        try {
+          execFileSync(cli, ["tool", "underleaf_apply", "-"], { input: JSON.stringify({ action: "operations", apiVersion: 1, target, expectedRevision: revision, operations: [{ name: "insertMarkdown", args: { markdown: part.join("\n") } }] }), cwd: path.dirname(app.path), stdio: "pipe" })
+          break
+        } catch (error) {
+          const answer = String((error as { stdout?: Buffer }).stdout ?? "")
+          if (attempt >= 5 || !/revision|stale|conflict/i.test(answer)) throw new Error(`the write failed: ${answer}`)
+          await page.waitForTimeout(200)
+        }
+      }
       await page.waitForTimeout(250)
     }
     await expect(page.getByText("Ventricular Contraction").first()).toBeVisible({ timeout: 15_000 })
