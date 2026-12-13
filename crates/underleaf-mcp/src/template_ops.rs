@@ -14,8 +14,7 @@ use underleaf_service::contracts::AgentError;
 use underleaf_store::io::{read_bounded, write_atomic, WriteOptions};
 use underleaf_store::history::iso;
 
-use crate::jobs::state_directory;
-use crate::preview::apply_and_print;
+use crate::state_directory;
 use crate::runtime::Runtime;
 
 fn invalid(message: &str) -> AgentError {
@@ -162,5 +161,5 @@ pub fn delete(id: &str, expected: &str, operation_id: &str) -> Result<Value, Age
 pub fn apply(runtime: &Runtime, id: &str, path: &str, expected: &Value, operation_id: &str) -> Result<Value, AgentError> {
     let state = read(id)?["definition"]["state"].clone();
     let envelope = json!({ "apiVersion": 1, "operationId": operation_id, "target": { "kind": "local", "path": path }, "expectedRevision": expected, "operations": [{ "name": "replaceDocumentState", "args": { "state": state } }] });
-    Ok(apply_and_print(runtime, &envelope))
+    Ok(crate::preview::apply(runtime, &envelope))
 }

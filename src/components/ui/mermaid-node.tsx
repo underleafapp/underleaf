@@ -1,8 +1,6 @@
 'use client';
 
 import { diagramMaxWidth } from '@/components/ui/mermaid-size';
-import { engineLayoutStore, freshBlock } from '@/features/typst/typst-layout';
-import { desktopApp } from '@/lib/desktop-app';
 import * as React from 'react';
 import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react';
 import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
@@ -142,28 +140,7 @@ function MermaidElementBase({
     }
   };
 
-  // In the app the PDF's own drawing of the diagram replaces the editor's once the engine has laid this block out,
-  // so the page view holds exactly the size and look the PDF has.
-  const [engineSvg, setEngineSvg] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    const id = typeof element.id === 'string' ? element.id : undefined;
-    const figure = desktopApp()?.typst?.figure;
-    if (!id || !figure) return;
-    const store = engineLayoutStore(editorRef);
-    let cancelled = false;
-    let last: unknown;
-    const pull = () => {
-      const layout = store.getState();
-      if (!freshBlock(layout, element) || layout === last) return;
-      last = layout;
-      void figure(id).then((svg) => { if (!cancelled) setEngineSvg(svg || null); }).catch(() => undefined);
-    };
-    if (!freshBlock(store.getState(), element)) setEngineSvg(null);
-    pull();
-    const stop = store.subscribe(pull);
-    return () => { cancelled = true; stop(); };
-  }, [editorRef, element]);
-  const shownSvg = engineSvg && localSource.trim() && !renderError ? engineSvg : svgHtml;
+  const shownSvg = svgHtml;
 
   const sized = element.width !== undefined && element.width !== null && element.width !== '';
   const maxWidth = shownSvg ? diagramMaxWidth(shownSvg) : undefined;

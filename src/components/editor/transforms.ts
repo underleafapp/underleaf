@@ -128,7 +128,14 @@ const insertBlockMap: Record<
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
-  [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
+  [KEYS.img]: (editor) => {
+    insertImagePlaceholder(editor, { select: true });
+    placeCaretAfterInserted(editor, editor.getType(KEYS.placeholder));
+  },
+  [KEYS.hr]: (editor) => {
+    editor.tf.insertNodes({ ...editor.api.create.block({ type: KEYS.hr }), id: crypto.randomUUID() }, { select: true });
+    placeCaretAfterInserted(editor, KEYS.hr);
+  },
   [KEYS.table]: insertStarterTable,
   [KEYS.toc]: (editor) => {
     insertToc(editor, { select: true });
@@ -141,15 +148,19 @@ const insertBlockMap: Record<
   ...Object.fromEntries(ENTRY_KINDS.map((kind) => [`entry:${kind}`, (editor: PlateEditor) => {
     const node = createEntryNode(kind);
     if (!ENTRY_KIND_DEFINITIONS[kind].page) {
-      insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+      if (insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) placeCaretAfterInserted(editor, 'entry');
       return;
     }
     if (kind === 'cover') {
       // The cover opens the document, ahead of whatever is there; it is an ordinary block, so it can be dragged anywhere.
+      // The caret stays where the person was writing (a block's index moves down by one).
       const first = editor.children[0];
       const beforeId = first && typeof first.id === 'string' ? first.id : undefined;
+      const here = editor.selection?.anchor.path[0];
       if (beforeId) insertDocumentNodes(editor, [node], { select: true, beforeId });
       else insertDocumentNodes(editor, [node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+      if (beforeId && here !== undefined) editor.tf.select(editor.api.start([here + 1])!);
+      else placeCaretAfterInserted(editor, 'entry');
       return;
     }
     // A whole-page block starts its own page: in an empty document it takes the place of the
@@ -162,7 +173,9 @@ const insertBlockMap: Record<
       if (kind === 'resume') useDocumentStore.getState().setPublishing((prev) => ({ ...prev, margin: 'compact', pageNumbers: false }));
       return;
     }
-    insertDocumentNodes(editor, [{ type: 'pagebreak', children: [{ text: '' }] }, node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) });
+    if (insertDocumentNodes(editor, [{ type: 'pagebreak', children: [{ text: '' }] }, node], { select: true, ...insertionAfterCurrentTopLevelBlock(editor) })) {
+      placeCaretAfterInserted(editor, 'entry');
+    }
   }])),
   bibliography: (editor) => {
     const node = { type: 'bibliography', style: 'ieee', entries: [], children: [{ text: '' }] };

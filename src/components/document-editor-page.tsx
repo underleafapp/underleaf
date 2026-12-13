@@ -27,6 +27,7 @@ import { useBrowserAutosave } from '@/features/browser-editor/use-browser-docume
 import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
 import { DownloadDialog } from '@/features/browser-editor/download-dialog';
 import { cn } from '@/lib/utils';
+import { PRINT_MODE } from '@/lib/print-mode';
 import { setBrowserEditorActive } from '@/lib/product-mode';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
@@ -187,6 +188,15 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     void captureMarkdownPaste(event, editor, document.id)
   }, [document.id, editor]);
+
+  if (PRINT_MODE) {
+    // The app's hidden print window: the pages alone, read-only (lib/print-mode.ts).
+    return (
+      <Plate editor={editor} readOnly>
+        <DocumentEditorCanvas editor={editor} scrollContainerRef={scrollContainerRef} setScrollContainerRef={setScrollContainerRef} onEditorPaste={() => undefined} readOnly />
+      </Plate>
+    );
+  }
 
   return (
     // The editor's icons are plain line icons; the rest of the app keeps its duotone set (main.tsx).

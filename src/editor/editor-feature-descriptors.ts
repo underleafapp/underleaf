@@ -53,8 +53,6 @@ export const EDITOR_FEATURE_DESCRIPTORS = Object.freeze([
   { id: "theorem" },
   { id: "entry" },
   { id: "floating-toolbar", interactiveOnly: true },
-  // The PDF's line breaks drawn on the page (features/typst).
-  { id: "typst-lines", interactiveOnly: true },
   // Find in document: the matches drawn on the page (features/find).
   { id: "find", interactiveOnly: true },
 ] as const satisfies readonly EditorFeatureDescriptor[])

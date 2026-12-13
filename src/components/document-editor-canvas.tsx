@@ -16,11 +16,11 @@ import { useCoverPages } from '@/features/page-view/cover-pages';
 import { CoverPageSheet } from '@/features/cover-page/cover-page-sheet';
 import { TitleBlockSheet } from '@/features/front-matter/title-block-sheet';
 import { usePageLayout } from '@/features/page-view/use-page-layout';
-import { EngineLayoutSync } from '@/features/typst/typst-layout';
 import { setPageLabel } from '@/features/page-view/block-pages-store';
 import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
+import { PRINT_MODE, whenPrintReady } from '@/lib/print-mode';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -139,7 +139,7 @@ export function DocumentEditorCanvas({
   const chosenZoom = usePageZoom((state) => state.zoom);
   const setChosenZoom = usePageZoom((state) => state.setZoom);
   const { zoom, pageLeft } = useMemo(
-    () => placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked),
+    () => PRINT_MODE ? { zoom: 1, pageLeft: 0 } : placePage(deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked),
     [deskWidth, geometry.widthPx, leftReservePx, chosenZoom, rightPanelDocked],
   );
   usePageZoomShortcuts(zoom);
@@ -201,7 +201,6 @@ export function DocumentEditorCanvas({
   useEffect(() => {
     setPageLabel(editor, (physical) => pageNumberLabel(physical, publishing ?? {}, hasCover));
   }, [editor, publishing, hasCover]);
-  const variables = useDocumentStore((state) => state.variables);
   const pageCount = usePageLayout({
     editor,
     sheetRef,
@@ -210,6 +209,15 @@ export function DocumentEditorCanvas({
     chapterBreaks: publishing?.chapterBreaks === true,
     revision: sheetCss + front.coverHtml + front.frontHtml,
   });
+
+  // The app's print window asks when the pages are laid out, then prints them (lib/print-mode.ts).
+  const printState = useRef({ pageCount, geometry });
+  printState.current = { pageCount, geometry };
+  useEffect(() => {
+    if (!PRINT_MODE) return;
+    (window as unknown as { underleafPrintReady?: () => Promise<unknown> }).underleafPrintReady = () =>
+      whenPrintReady(() => sheetRef.current, () => ({ pageCount: printState.current.pageCount, widthPx: printState.current.geometry.widthPx, heightPx: printState.current.geometry.heightPx }));
+  }, []);
 
   const sections = useRunningSections(editor, pageCount);
   const coverPages = useCoverPages(editor);
@@ -224,16 +232,14 @@ export function DocumentEditorCanvas({
 
   return (
     <>
-    {/* Typst lays the document out after each edit; the page view follows its pages and lines. */}
-    <EngineLayoutSync editor={editor} title={title} publishing={publishing ?? {}} variables={variables} />
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className="group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto"
+      className={PRINT_MODE ? 'ul-print-canvas' : 'group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto'}
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
-      <main className="pb-28" style={{ paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className={PRINT_MODE ? undefined : 'pb-28'} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft ?? 'auto', marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"
@@ -279,7 +285,7 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
-    {deskWidth >= ZOOM_CONTROL_MIN_DESK_PX && <ZoomControl shownZoom={zoom} className="absolute right-4 bottom-4 z-40" />}
+    {!PRINT_MODE && deskWidth >= ZOOM_CONTROL_MIN_DESK_PX && <ZoomControl shownZoom={zoom} className="absolute right-4 bottom-4 z-40" />}
     </>
   );
 }

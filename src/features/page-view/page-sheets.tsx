@@ -1,6 +1,7 @@
 import type { PublishingSettings } from "@underleaf/document-core/schema"
 import { watermarkDataUri } from "@underleaf/document-export/print/print-css"
 import { coverBleedColor, marginBoxesFor, type SheetGeometry } from "./sheet-css"
+import { PRINT_MODE } from "@/lib/print-mode"
 
 interface PageSheetsProps {
   count: number
@@ -37,7 +38,7 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
           <div
             key={index}
             data-page-sheet={index + 1}
-            className="absolute inset-x-0 rounded-xl shadow-page"
+            className={PRINT_MODE ? "absolute inset-x-0" : "absolute inset-x-0 rounded-xl shadow-page"}
             style={{ top: index * geometry.periodPx, height: geometry.heightPx, background: paper }}
           >
             {(boxes.header || boxes.headerRight) && (

@@ -2,7 +2,7 @@
 // Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches it with a scratch
 // library, checks that it starts, makes its library and keeps running, then starts the
 // `underleaf-mcp` that ships beside it and checks it answers an MCP `initialize` over stdio.
-// Linux needs a display (CI runs it under xvfb-run) and WebKitGTK.
+// Linux needs a display (CI runs it under xvfb-run).
 //
 //   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app
 import { spawn } from "node:child_process"

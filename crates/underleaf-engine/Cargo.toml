@@ -1,0 +1,23 @@
+[package]
+name = "underleaf-engine"
+version = "0.0.0"
+description = "The desktop app's engine: answers the window's commands as JSON lines on stdin and stdout"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"
+dirs = "6"
+ureq = { version = "3", features = ["json"] }
+notify = "8"
+uuid = { version = "1", features = ["v4"] }
+parking_lot = "0.12"
+rustc-hash = "2.1"
+underleaf-editor = { path = "../underleaf-editor" }
+underleaf-agents = { path = "../underleaf-agents" }
+underleaf-document = { path = "../underleaf-document" }
+underleaf-markdown = { path = "../underleaf-markdown" }
+underleaf-store = { path = "../underleaf-store" }
+underleaf-service = { path = "../underleaf-service" }

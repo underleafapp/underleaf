@@ -3,8 +3,7 @@
 //!   underleaf mcp serve [--root <folder>]      serve MCP on stdin and stdout
 //!   underleaf tool <name> [<json>]             call one tool (the input is JSON, or `-` for stdin)
 //!   underleaf read <file> [--compact]          the document's blocks
-//!   underleaf check <file> [--against <spec>] [--no-render]
-//!   underleaf render <file> --out <path> [--format pdf|png]
+//!   underleaf check <file>                     compile-free diagnostics
 //!
 //! Paths are relative to `--root` (default: the current folder). The exit status is 1 when a tool fails.
 
@@ -14,7 +13,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file> [--against <spec>] [--no-render]\nunderleaf render <file> --out <path> [--format pdf|png]\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -86,33 +85,7 @@ fn main() -> ExitCode {
             let compact = args.flag("--compact").is_some();
             run(&Runtime::new(args.root), "underleaf_read", json!({ "action": "document_read", "target": target(file), "format": if compact { "compact" } else { "json" } }))
         }
-        ["check", file] => {
-            let runtime = Runtime::new(args.root.clone());
-            match args.flag("--against") {
-                Some(Some(spec)) => {
-                    let spec: Value = if spec.trim_start().starts_with('{') {
-                        serde_json::from_str(spec).unwrap_or(Value::String(spec.clone()))
-                    } else if spec.ends_with(".json") {
-                        std::fs::read_to_string(args.root.join(spec)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::String(spec.clone()))
-                    } else {
-                        Value::String(spec.clone())
-                    };
-                    run(&runtime, "underleaf_read", json!({ "action": "document_check_against", "target": target(file), "spec": spec, "measure": args.flag("--no-render").is_none() }))
-                }
-                _ => run(&runtime, "underleaf_read", json!({ "action": "document_check", "target": target(file) })),
-            }
-        }
-        ["render", file] => {
-            let Some(Some(out)) = args.flag("--out") else {
-                eprintln!("render needs --out <path>");
-                return ExitCode::FAILURE;
-            };
-            let format = match args.flag("--format") {
-                Some(Some(f)) => f.clone(),
-                _ => if out.ends_with(".png") { "png".into() } else { "pdf".into() },
-            };
-            run(&Runtime::new(args.root.clone()), "underleaf_render", json!({ "target": target(file), "format": format, "out": out }))
-        }
+        ["check", file] => run(&Runtime::new(args.root.clone()), "underleaf_read", json!({ "action": "document_check", "target": target(file) })),
         ["version"] | ["--version"] => {
             println!("underleaf {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
