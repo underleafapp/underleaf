@@ -27,7 +27,8 @@
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    /* `--font-ui` (below): Geist on the website, the system's own face in the desktop app. */
+    --font-sans: var(--font-ui);
     /* Titles in the product's own chrome (document names, dialog and page titles). Never for controls. */
     --font-title: 'Source Serif 4', ui-serif, Georgia, serif;
     --font-display: 'EB Garamond Variable', Georgia, serif;
@@ -555,22 +556,22 @@ html.vt-anchor-end::view-transition-new(app-main) {
     -moz-osx-font-smoothing: grayscale;
     }
   
-  /* Custom scrollbar styling for premium UI look */
-  ::-webkit-scrollbar {
+  /* Thin scrollbars on the website. The desktop app keeps the platform's own (overlay on macOS). */
+  html:not(.desktop-app) ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
-  ::-webkit-scrollbar-track {
+  html:not(.desktop-app) ::-webkit-scrollbar-track {
     background: transparent;
   }
-  ::-webkit-scrollbar-thumb {
+  html:not(.desktop-app) ::-webkit-scrollbar-thumb {
     background: var(--border);
     border-radius: 9999px;
   }
-  ::-webkit-scrollbar-thumb:hover {
+  html:not(.desktop-app) ::-webkit-scrollbar-thumb:hover {
     background: var(--muted-foreground);
   }
-  * {
+  html:not(.desktop-app) * {
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
@@ -680,13 +681,13 @@ html.mac.dark .mac-sb-tabs [data-slot="tabs-trigger"][data-active] {
 }
 
 /* macOS desktop: overlay-style translucent scrollbar thumb */
-html.mac ::-webkit-scrollbar-thumb {
+html.mac:not(.desktop-app) ::-webkit-scrollbar-thumb {
   background: rgb(0 0 0 / 0.25);
 }
-html.mac.dark ::-webkit-scrollbar-thumb {
+html.mac.dark:not(.desktop-app) ::-webkit-scrollbar-thumb {
   background: rgb(255 255 255 / 0.25);
 }
-html.mac ::-webkit-scrollbar-thumb:hover {
+html.mac:not(.desktop-app) ::-webkit-scrollbar-thumb:hover {
   background: rgb(0 0 0 / 0.4);
 }
 html.mac.dark ::-webkit-scrollbar-thumb:hover {
@@ -1029,5 +1030,26 @@ html.ul-print ::-webkit-scrollbar { display: none !important; }
    is never a bare div, so the browser does not check siblings for every block in the editor. */
 .prose :is(hr, h2, h3, h4) + :is(p, ul, ol, pre, blockquote, table, figure, dl, img, h3, h4) {
   margin-top: 0;
+}
+
+/* The desktop app speaks the platform's language: its system font (San Francisco, Segoe UI), the
+   arrow pointer on controls (native apps never show the link hand on a button), and window chrome
+   that is not selectable text. The page itself keeps its document fonts (sheet-css.ts). */
+:root {
+  --font-ui: 'Geist Variable', sans-serif;
+}
+html.desktop-app {
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, sans-serif;
+}
+html.desktop-app :is(button, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"], [role="radio"], [role="checkbox"], label, summary, select) {
+  cursor: default;
+}
+html.desktop-app body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.desktop-app :is(input, textarea, [contenteditable="true"], .select-text, .typeset, [data-selectable]) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 

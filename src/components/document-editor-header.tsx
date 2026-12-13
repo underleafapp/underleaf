@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import {
   CaretLeftIcon,
   ClockCounterClockwiseIcon,
-  DownloadSimpleIcon,
+  ExportIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
@@ -97,15 +97,17 @@ export function DocumentEditorHeader({
             </Button>
           )}
 
+          {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
           <Button
-            size="sm"
+            variant="ghost"
+            size="icon-sm"
             onClick={onOpenExportDialog}
-            title="Download a PDF or the Underleaf file"
+            title="Download a PDF or the Underleaf file (⇧⌘E)"
+            aria-label="Download"
             data-tour="export"
-            className="shrink-0"
+            className={HEADER_ICON_BUTTON}
           >
-            <DownloadSimpleIcon data-icon="inline-start" />
-            Download
+            <ExportIcon className="size-4" />
           </Button>
 
           {onTogglePageSettings && (

@@ -9,7 +9,7 @@ import os from "node:os"
 import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import { engine } from "./engine"
-import { buildMenu, confirmDialog, popupMenu, type MenuState } from "./menu"
+import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
 import { BASE, documentUrl, handleScheme, registerScheme } from "./protocol"
 import * as updater from "./updater"
@@ -104,6 +104,7 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
   // A page's beforeunload guard would silently keep the window (and the app) from closing: Electron
   // shows no prompt. The editor writes pending edits on pagehide, so let the window go.
   contents.on("will-prevent-unload", (event) => event.preventDefault())
+  contents.on("context-menu", (_event, params) => textContextMenu(window, params))
   contents.on("will-navigate", (event, url) => {
     if (url.startsWith(BASE)) return
     event.preventDefault()

@@ -89,13 +89,13 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
         {/* Docked, the panel runs up into the title bar: its tab row sits in the bar's height and the space around the tabs moves the window. */}
         <div data-app-drag={inSheet ? undefined : true} className={cn('flex shrink-0 px-2.5 pt-2.5 pb-1.5', inSheet ? 'pr-11' : 'mac-app:h-13 mac-app:items-center mac-app:py-0')}>
           {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
-          <TabsList className="h-7 min-w-0 flex-1 rounded-full bg-secondary p-0 group-data-horizontal/tabs:h-7">
+          <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
             {tabs.map((candidate) => (
               <TabsTrigger
                 key={candidate.id}
                 value={candidate.id}
                 data-tour={`panel-tab-${candidate.id}`}
-                className="h-full rounded-full border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
+                className="h-full rounded-[5px] border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
               >
                 {candidate.label}
                 {/* The agent keeps working while another tab is open: say so on its tab. */}

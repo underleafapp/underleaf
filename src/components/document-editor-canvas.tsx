@@ -237,7 +237,7 @@ export function DocumentEditorCanvas({
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
-      className={PRINT_MODE ? 'ul-print-canvas' : 'group/canvas absolute inset-0 overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto'}
+      className={PRINT_MODE ? 'ul-print-canvas' : 'group/canvas absolute inset-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto'}
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}

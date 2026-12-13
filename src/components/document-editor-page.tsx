@@ -204,7 +204,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     <TooltipProvider>
       {/* overflow-clip, not hidden: these shells never scroll, and a clipped box cannot be scrolled by
           the browser revealing the caret or a focused control, which nudged the whole editor. */}
-      <div className="flex h-dvh flex-col overflow-clip select-text bg-desk material:bg-transparent">
+      <div className="flex h-dvh flex-col overflow-clip bg-desk material:bg-transparent">
       {inBrowser && <AppDownloadBanner />}
       {inBrowser && <DownloadDialog />}
       <div className="flex min-h-0 flex-1 overflow-clip bg-desk material:bg-transparent">
