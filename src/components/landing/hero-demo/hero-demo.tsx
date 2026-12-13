@@ -1,6 +1,4 @@
 import {
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
   ArrowUpIcon,
   CaretDownIcon,
   LinkIcon,
@@ -8,11 +6,9 @@ import {
   StopIcon,
   TextBIcon,
   TextItalicIcon,
-  TextUnderlineIcon,
-  CaretLeftIcon,
   CheckIcon,
   DotsThreeIcon,
-  DownloadSimpleIcon,
+  ExportIcon, FunctionIcon, ListNumbersIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
@@ -280,15 +276,15 @@ function Dock({ live }: { live: boolean }) {
   const run = (name: string) => (live ? command(name) : {})
   return (
     <div className="uh-dock">
-      <button type="button" aria-label="Undo" {...run("undo")}><ArrowCounterClockwiseIcon className="size-4" /></button>
-      <button type="button" aria-label="Redo" {...run("redo")}><ArrowClockwiseIcon className="size-4" /></button>
-      <i />
       <span className="uh-dock-turn">Text <CaretDownIcon className="size-3" /></span>
       <i />
       <button type="button" aria-label="Bold" {...run("bold")}><TextBIcon className="size-4" /></button>
       <button type="button" aria-label="Italic" {...run("italic")}><TextItalicIcon className="size-4" /></button>
-      <button type="button" aria-label="Underline" {...run("underline")}><TextUnderlineIcon className="size-4" /></button>
       <span><LinkIcon className="size-4" /></span>
+      <span><FunctionIcon className="size-4" /></span>
+      <i />
+      <span><ListBulletsIcon className="size-4" /></span>
+      <span><ListNumbersIcon className="size-4" /></span>
       <i />
       <span><PlusIcon className="size-4" /></span>
       <span><DotsThreeIcon className="size-4" /></span>
@@ -449,33 +445,37 @@ export function HeroDemo() {
           {layout === "wide" ? (
             // The editor window: header, outline, the page on its desk, the side panel
             <div className="uh-win uh-card">
-              <header className="uh-head">
-                <span className="uh-head-left">
-                  <span className="uh-back"><CaretLeftIcon className="size-3.5" /> Documents</span>
-                  <span className="uh-head-icons"><span data-on><ListBulletsIcon className="size-4" /></span></span>
-                </span>
-                <span className="uh-head-title">Sorting under noise</span>
-                <span className="uh-head-icons">
-                  <span><MagnifyingGlassIcon className="size-4" /></span>
-                  <span><DownloadSimpleIcon className="size-4" /></span>
-                  <span data-on><SidebarSimpleIcon className="size-4" mirrored /></span>
-                  <span><DotsThreeIcon className="size-5" /></span>
-                </span>
-              </header>
-              <div className="uh-body">
-                <aside className="uh-side">
-                  <Outline section={s.section} />
-                </aside>
-                <div className="uh-desk">
-                  <div className="uh-sheet">
-                    <Paper s={s} compact={false} live={state} />
+              <div className="uh-main">
+                <header className="uh-head">
+                  <span className="uh-head-left">
+                    <span className="uh-lights" aria-hidden><i /><i /><i /></span>
+                    <span className="uh-head-icons"><span data-on><ListBulletsIcon className="size-4" /></span></span>
+                  </span>
+                  <span className="uh-head-title">Sorting under noise</span>
+                  <span />
+                </header>
+                <div className="uh-body">
+                  <aside className="uh-side">
+                    <Outline section={s.section} />
+                  </aside>
+                  <div className="uh-desk">
+                    <div className="uh-sheet">
+                      <Paper s={s} compact={false} live={state} />
+                    </div>
+                    <Dock live={!!live} />
                   </div>
-                  <Dock live={!!live} />
                 </div>
-                <aside className="uh-panel">
-                  <AgentThread s={s} compact={false} live={state} />
-                </aside>
               </div>
+              <aside className="uh-panel">
+                <div className="uh-panel-top">
+                  <span className="uh-head-icons">
+                    <span><MagnifyingGlassIcon className="size-4" /></span>
+                    <span><ExportIcon className="size-4" /></span>
+                    <span data-on><SidebarSimpleIcon className="size-4" mirrored /></span>
+                  </span>
+                </div>
+                <AgentThread s={s} compact={false} live={state} />
+              </aside>
             </div>
           ) : (
             <>

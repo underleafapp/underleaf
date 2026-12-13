@@ -16,6 +16,9 @@ export const DOWNLOADS = [
   { label: "Linux, arm64", file: "underleaf-desktop-linux-arm64.tar.gz" },
 ].map((item) => ({ ...item, href: `${RELEASES_HREF}/download/${item.file}` }))
 
+/** Clears the quarantine flag a browser puts on a downloaded app, so macOS opens it (the app is ad-hoc signed, not notarized). */
+export const MAC_QUARANTINE_COMMAND = "xattr -dr com.apple.quarantine /Applications/Underleaf.app"
+
 /** Where the landing page explains installing. */
 export const INSTALL_PAGE_HREF = "/#install"
 

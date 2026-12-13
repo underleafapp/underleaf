@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { AGENT_INSTALL_PROMPT, DOWNLOADS, INSTALL_COMMANDS, RELEASES_HREF } from "@/lib/install-commands"
+import { AGENT_INSTALL_PROMPT, DOWNLOADS, INSTALL_COMMANDS, MAC_QUARANTINE_COMMAND, RELEASES_HREF } from "@/lib/install-commands"
 
 /** The landing page's install links point here; the dialog opens while the URL carries it. */
 export const INSTALL_HASH = "#install"
@@ -121,7 +121,14 @@ export function InstallPrompt() {
           ))}
         </div>
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          Every version is on <a href={RELEASES_HREF} className="text-foreground/80 underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground">GitHub</a>. On a Mac, the line above opens without a security warning; a browser download may ask you to allow it in System Settings.
+          On a Mac, a downloaded app is blocked as “cannot be verified”. Move Underleaf to Applications, then run this once in Terminal:
+        </p>
+        <div className={cn(TRAY, "flex items-center gap-3 py-2 pr-2 pl-4")}>
+          <code className="min-w-0 flex-1 break-all font-mono text-[12.5px] leading-relaxed text-foreground/85" data-testid="mac-quarantine-command">{MAC_QUARANTINE_COMMAND}</code>
+          <CopyButton text={MAC_QUARANTINE_COMMAND} label="Copy the Mac command" />
+        </div>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          The one line above never needs this. Every version is on <a href={RELEASES_HREF} className="text-foreground/80 underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground">GitHub</a>.
         </p>
       </Step>
     </div>
