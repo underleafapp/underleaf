@@ -7,12 +7,13 @@ const SIDE_FADE_PX = 48;
 
 type Edge = 'top' | 'bottom' | 'left' | 'right';
 
-/** Blur grows toward the edge in steps, each layer masked to a shorter band, under a fade to the desk color. */
-const LAYERS = [
-  { blur: 1, hold: 30, end: 100 },
-  { blur: 3, hold: 15, end: 65 },
-  { blur: 8, hold: 0, end: 35 },
-] as const;
+/**
+ * One soft blur under the header, masked to fade out, beneath a fade to the
+ * desk color. Each backdrop blur is redrawn in every frame where the page
+ * under it changes (every keystroke), so there is one layer, and only on the
+ * top edge; the side fades are the color fade alone.
+ */
+const TOP_BLUR = { blur: 4, hold: 20, end: 70 } as const;
 
 const DIRECTION: Record<Edge, string> = { top: 'to bottom', bottom: 'to top', left: 'to right', right: 'to left' };
 
@@ -42,16 +43,12 @@ export function ProgressiveFade({ edge = 'top', size, solid: solidSize, classNam
       )}
       style={edge === 'top' || edge === 'bottom' ? { height: extent } : { width: extent }}
     >
-      {LAYERS.map((layer) => {
-        const mask = maskFor(edge, layer.hold, layer.end);
-        return (
-          <div
-            key={layer.blur}
-            className="absolute inset-0"
-            style={{ backdropFilter: `blur(${layer.blur}px)`, WebkitBackdropFilter: `blur(${layer.blur}px)`, maskImage: mask, WebkitMaskImage: mask }}
-          />
-        );
-      })}
+      {edge === 'top' && (
+        <div
+          className="absolute inset-0"
+          style={{ backdropFilter: `blur(${TOP_BLUR.blur}px)`, WebkitBackdropFilter: `blur(${TOP_BLUR.blur}px)`, maskImage: maskFor(edge, TOP_BLUR.hold, TOP_BLUR.end), WebkitMaskImage: maskFor(edge, TOP_BLUR.hold, TOP_BLUR.end) }}
+        />
+      )}
       <div
         data-desk-fade
         className="desk-fade absolute inset-0"

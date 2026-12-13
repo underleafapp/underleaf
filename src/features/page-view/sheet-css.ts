@@ -57,17 +57,17 @@ const PRINT_ONLY_RULES = [
   "video, audio, iframe { display: none; }",
 ]
 
-/** Bulleted items carry the marker class; numbered items hold an <ol>, as in print. */
-const LIST_ITEM = `.slate-p[class*="slate-listStyleType-"]`
+/** Every list item carries its list class (`ul-list-item`, from `listClass` in paragraph-node.tsx; never a `[class*=…]`, which the browser re-checks on any class change). */
+const LIST_ITEM = `.ul-list-item`
 /**
  * A top-level block (bare when read-only, inside its drag wrapper while editing) that is a list item.
  * The drag wrapper marks a list item itself (`data-ul-list`, `block-draggable.tsx`): a `:has()` that
  * any element can match, next to a sibling combinator, made the browser restyle every block after
  * the one being typed in, on each keystroke.
  */
-const LIST_BLOCK = `:is(${LIST_ITEM}, .slate-p:has(> ol, > ul), [data-ul-list])`
-/** A paragraph that is not a list item (bulleted items carry the marker class, numbered ones hold a list), as in print. */
-const PARAGRAPH = `.slate-p:not([class*="slate-listStyleType-"]):not(:has(> ul)):not(:has(> ol))`
+const LIST_BLOCK = `:is(${LIST_ITEM}, [data-ul-list])`
+/** A paragraph that is not a list item. */
+const PARAGRAPH = `.slate-p:not(.ul-list-item)`
 /** The block element right after a run of list items, at the top level or inside a callout, column or cell. */
 const AFTER_LIST = `${LIST_BLOCK} + :not(${LIST_BLOCK}) > .slate-blockWrapper > [data-slate-node="element"], ${LIST_BLOCK} + [data-slate-node="element"]:not(${LIST_BLOCK})`
 
@@ -105,7 +105,7 @@ h1, h2, h3, h4, h5, h6 { letter-spacing: normal; padding: 0; }
 .slate-blockWrapper { display: block; }
 
 /* Lists: print wraps each item in its own list element; the editor marks the paragraph itself. */
-.slate-p[class*="slate-listStyleType-"] { margin-bottom: 0.2em; }
+.ul-list-item { margin-bottom: 0.2em; }
 ${AFTER_LIST} { margin-top: calc(var(--ul-space) * 0.8); }
 /* Rule: only the line and its margins. */
 .slate-hr > [contenteditable="false"] { padding: 0; }
@@ -114,7 +114,7 @@ ${AFTER_LIST} { margin-top: calc(var(--ul-space) * 0.8); }
 /* Figures: the figure's own print margins, no editing padding. */
 .slate-img { padding: 0; }
 .slate-img figcaption textarea { margin-top: 0; display: block; }
-li::marker, .slate-p[class*="slate-listStyleType-"]::marker { color: var(--ul-muted); }
+li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 /* Controls drawn on the page (edit cards, pickers, toolbars) are app UI, not document text: they
    take the app's font and none of the page's type settings. Only what prints keeps the page font. */
 [data-underleaf-ui] { font-family: var(--font-sans); font-size: 13px; line-height: 1.4; font-weight: 400; font-style: normal; letter-spacing: normal; word-spacing: normal; text-transform: none; text-align: left; text-indent: 0; hyphens: manual; font-variant: normal; font-feature-settings: normal; }

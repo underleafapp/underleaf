@@ -3,7 +3,10 @@
 @import "shadcn/tailwind.css";
 @import "./typeset.css";
 @import "./fonts.css";
-@plugin "@tailwindcss/typography";
+/* Prose (website pages): legacy target, so no `:not(:where([class~=not-prose] *))` on every rule, and
+   without its universal sibling rules (typography-plugin.cjs). Both made the editor restyle the whole
+   document on each Enter and Backspace. */
+@plugin "./typography-plugin.cjs";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/eb-garamond";
@@ -1021,3 +1024,10 @@ html.ul-print .ul-print-page { position: relative; overflow: hidden; break-after
 html.ul-print .ul-print-page:last-child { break-after: auto; }
 html.ul-print * { scrollbar-width: none !important; }
 html.ul-print ::-webkit-scrollbar { display: none !important; }
+
+/* What the stripped `hr + *` / `h2 + *` prose rules did (typography-plugin.cjs), with a subject that
+   is never a bare div, so the browser does not check siblings for every block in the editor. */
+.prose :is(hr, h2, h3, h4) + :is(p, ul, ol, pre, blockquote, table, figure, dl, img, h3, h4) {
+  margin-top: 0;
+}
+
