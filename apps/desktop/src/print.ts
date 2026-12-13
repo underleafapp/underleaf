@@ -1,0 +1,144 @@
+/**
+ * PDFs come from Chromium printing the editor's own pages. The document is opened read-only in a
+ * hidden window in print mode (`?print=<token>`: no desk gap, no zoom, no controls; see
+ * src/lib/print-mode.ts), and once its pages are laid out the window prints at the paper's size
+ * with no margins, so each sheet of the page view becomes one page of the PDF.
+ */
+import { randomUUID } from "node:crypto"
+import { writeFile } from "node:fs/promises"
+import path from "node:path"
+import { app, BrowserWindow, dialog } from "electron"
+import { documentUrl } from "./protocol"
+
+export interface PrintRequest {
+  title: string
+  /** `{title, content, publishing, variables}`, as the editor has it now. */
+  document: Record<string, unknown>
+  /** The open file, so images stored beside it resolve. */
+  documentPath: string
+}
+
+interface PrintJob {
+  request: PrintRequest
+  pdf?: Buffer
+  timer?: NodeJS.Timeout
+}
+
+const jobs = new Map<string, PrintJob>()
+/** Print windows by their web contents, so the page's document requests are answered from the job. */
+const printWindows = new Map<number, string>()
+
+/** The job a print window renders, when `webContentsId` is one. */
+export function printJobFor(webContentsId: number): PrintRequest | undefined {
+  const token = printWindows.get(webContentsId)
+  return token ? jobs.get(token)?.request : undefined
+}
+
+export interface Rendered {
+  token: string
+  pageCount: number
+  byteLength: number
+  /** The first page as a PNG data URL, for the export dialog. */
+  preview: string
+}
+
+const LAYOUT_TIMEOUT_MS = 30_000
+
+/** Runs in the print window: waits for the editor to load the document, then for its pages to settle. */
+const WAIT_FOR_PAGES = `new Promise((resolve, reject) => {
+  const started = Date.now()
+  const tick = () => {
+    if (typeof window.underleafPrintReady === "function") window.underleafPrintReady().then(resolve, (e) => reject(String(e)))
+    else if (Date.now() - started > ${LAYOUT_TIMEOUT_MS}) reject("The document did not open for printing.")
+    else setTimeout(tick, 50)
+  }
+  tick()
+})`
+
+/** Lays the document out in a hidden window and prints it; the PDF waits under `token` for `save`. */
+export async function render(request: PrintRequest): Promise<Rendered> {
+  const token = randomUUID()
+  const job: PrintJob = { request }
+  jobs.set(token, job)
+  const window = new BrowserWindow({
+    show: false,
+    // Wider than any paper, so the sheet is never squeezed; sized to one sheet before the picture.
+    width: 1800,
+    height: 1200,
+    paintWhenInitiallyHidden: true,
+    webPreferences: { preload: path.join(app.getAppPath(), "build", "preload.cjs"), sandbox: true, contextIsolation: true, backgroundThrottling: false, offscreen: false },
+  })
+  printWindows.set(window.webContents.id, token)
+  try {
+    await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
+    const layout = (await withTimeout(
+      window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
+      LAYOUT_TIMEOUT_MS,
+      "The pages took too long to lay out.",
+    )) as { pageCount: number; widthPx: number; heightPx: number }
+    // The window shows exactly one sheet, so its picture is the first page.
+    window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const pdf = await window.webContents.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      pageSize: { width: layout.widthPx / 96, height: layout.heightPx / 96 },
+      generateDocumentOutline: true,
+      generateTaggedPDF: true,
+    })
+    if (process.env.UNDERLEAF_PRINT_DEBUG) {
+      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx * layout.pageCount))
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
+      window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+    }
+    const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
+    job.pdf = pdf
+    // A PDF nobody saves is dropped after a while.
+    job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
+    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: 240 }).toDataURL() }
+  } catch (error) {
+    jobs.delete(token)
+    throw error instanceof Error ? error.message : String(error)
+  } finally {
+    printWindows.delete(window.webContents.id)
+    window.destroy()
+  }
+}
+
+function fileName(title: string): string {
+  const stem = title.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/^\.+|\.+$/g, "").trim()
+  return `${stem || "Untitled"}.pdf`
+}
+
+/** Saves a rendered PDF where the person chooses; false when they cancel. */
+export async function save(owner: BrowserWindow | null, token: string): Promise<boolean> {
+  const job = jobs.get(token)
+  if (!job?.pdf) throw "The PDF is no longer ready. Export it again."
+  // Tests save without a Save panel.
+  if (process.env.UNDERLEAF_SAVE_DIR) {
+    await writeFile(path.join(process.env.UNDERLEAF_SAVE_DIR, fileName(job.request.title)), job.pdf)
+    jobs.delete(token)
+    return true
+  }
+  const options = { defaultPath: path.join(app.getPath("documents"), fileName(job.request.title)), filters: [{ name: "PDF", extensions: ["pdf"] }] }
+  const chosen = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options)
+  if (chosen.canceled || !chosen.filePath) return false
+  await writeFile(chosen.filePath, job.pdf)
+  clearTimeout(job.timer)
+  jobs.delete(token)
+  return true
+}
+
+/** The PDF's bytes, for tests and the command line. */
+export function bytes(token: string): Buffer | undefined {
+  return jobs.get(token)?.pdf
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms)
+    promise.then((value) => { clearTimeout(timer); resolve(value) }, (error) => { clearTimeout(timer); reject(error) })
+  })
+}

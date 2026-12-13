@@ -5,9 +5,7 @@ pub mod asset_ops;
 pub mod assets;
 pub mod edit_report;
 pub mod extra;
-pub mod format_spec;
 pub mod input;
-pub mod jobs;
 pub mod preview;
 pub mod result;
 pub mod run_command;
@@ -18,3 +16,12 @@ pub mod template_ops;
 
 pub use runtime::Runtime;
 pub use server::{serve_stdio, serve_stdio_with};
+
+/// Per-user state shared with the app: `UNDERLEAF_CONFIG_DIR`, else `~/.config/underleaf`.
+pub fn state_directory() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("UNDERLEAF_CONFIG_DIR") {
+        return dir.into();
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("."));
+    home.join(".config").join("underleaf")
+}

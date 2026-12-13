@@ -4,27 +4,22 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
-  capabilityCommands,
   checkInstructionPaths,
-  compareTauriCommands,
-  handlerCommands,
-  manifestCommands,
+  compareEngineCommands,
+  engineCommands,
+  passedCommands,
   referencedPaths,
 } from "./check-repo-rules.mjs"
 
-describe("tauri command registration", () => {
-  it("reads the three lists", () => {
-    assert.deepEqual(handlerCommands("x.invoke_handler(tauri::generate_handler![set_title, editor::editor_open])"), ["set_title", "editor_open"])
-    assert.deepEqual(manifestCommands('AppManifest::new().commands(&["set_title", "editor_open"])'), ["set_title", "editor_open"])
-    assert.deepEqual(capabilityCommands({ permissions: ["core:event:allow-listen", "allow-set-title", { identifier: "allow-editor-open" }] }), ["set_title", "editor_open"])
+describe("engine commands", () => {
+  it("reads both lists", () => {
+    assert.deepEqual(passedCommands('const ENGINE_COMMANDS = new Set([\n  "a_b", "c",\n])'), ["a_b", "c"])
+    assert.deepEqual(engineCommands('match cmd {\n        "a_b" => x,\n        "c" => {\n'), ["a_b", "c"])
   })
 
-  it("names each list a command is missing from", () => {
-    assert.deepEqual(compareTauriCommands({ handler: ["a", "b"], manifest: ["a"], capability: ["a", "c"] }), [
-      "tauri command b is missing from build.rs commands and capabilities/default.json allow-*",
-      "tauri command c is missing from generate_handler! and build.rs commands",
-    ])
-    assert.deepEqual(compareTauriCommands({ handler: ["a"], manifest: ["a"], capability: ["a"] }), [])
+  it("names a command the engine does not answer", () => {
+    assert.deepEqual(compareEngineCommands({ passed: ["a", "b"], answered: ["a"] }), ["the app passes b to the engine, which does not answer it"])
+    assert.deepEqual(compareEngineCommands({ passed: ["a"], answered: ["a", "z"] }), [])
   })
 })
 

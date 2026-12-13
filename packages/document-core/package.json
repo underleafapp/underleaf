@@ -18,8 +18,6 @@
     "./entry": "./src/entry.ts",
     "./code-language": "./src/code-language.ts",
     "./publishing-templates": "./src/publishing-templates.ts",
-    "./format-spec": "./src/format-spec.ts",
-    "./format-spec-builtin": "./src/format-spec-builtin.ts",
     "./theme": "./src/theme.ts",
     "./style": "./src/style.ts",
     "./authoring": "./src/authoring.ts",

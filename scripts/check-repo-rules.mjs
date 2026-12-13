@@ -1,57 +1,38 @@
 // Checks rules that used to live only as prose in AGENTS.md and CLAUDE.md, so
 // they fail CI instead of relying on an agent having read them.
 //
-//   tauri-commands     every command in generate_handler! is in build.rs and has
-//                      allow-<name> in capabilities/default.json, and nothing extra
+//   engine-commands    every command the app passes to the engine is one the engine answers
 //   instruction-paths  every file path the root instructions name exists
 //   instruction-scripts every `bun run <script>` they name is in package.json
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 
 const ROOT = process.cwd()
-const TAURI = "apps/tauri/src-tauri"
 export const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"]
 
 const read = (file, root = ROOT) => readFileSync(path.join(root, file), "utf8")
 
-/** Names inside `tauri::generate_handler![...]`, without their module path. */
-export function handlerCommands(libSource) {
-  const match = libSource.match(/generate_handler!\[([^\]]*)\]/)
-  if (!match) throw new Error("generate_handler! not found")
-  return match[1].split(",").map((name) => name.trim().split("::").pop()).filter(Boolean)
-}
-
-/** Names in build.rs' AppManifest `.commands(&[...])`. */
-export function manifestCommands(buildSource) {
-  const match = buildSource.match(/\.commands\(&\[([^\]]*)\]\)/)
-  if (!match) throw new Error("AppManifest .commands(&[...]) not found in build.rs")
+/** Commands the app's main process passes straight to the engine (`ENGINE_COMMANDS` in apps/desktop/src/main.ts). */
+export function passedCommands(mainSource) {
+  const match = mainSource.match(/ENGINE_COMMANDS = new Set\(\[([^\]]*)\]\)/)
+  if (!match) throw new Error("ENGINE_COMMANDS not found in apps/desktop/src/main.ts")
   return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
 }
 
-/** Command names granted as allow-<name> (dashes) in a capability file. */
-export function capabilityCommands(capability) {
-  return capability.permissions
-    .map((p) => (typeof p === "string" ? p : p.identifier))
-    .filter((p) => p.startsWith("allow-"))
-    .map((p) => p.slice("allow-".length).replaceAll("-", "_"))
+/** Commands the engine answers: the `"name" =>` arms of its dispatch (crates/underleaf-engine/src/lib.rs). */
+export function engineCommands(libSource) {
+  return [...libSource.matchAll(/^\s*"([a-z_]+)"\s*=>/gm)].map((m) => m[1])
 }
 
-export function compareTauriCommands({ handler, manifest, capability }) {
-  const problems = []
-  const sets = { "generate_handler!": new Set(handler), "build.rs commands": new Set(manifest), "capabilities/default.json allow-*": new Set(capability) }
-  const all = new Set([...handler, ...manifest, ...capability])
-  for (const name of [...all].sort()) {
-    const missing = Object.entries(sets).filter(([, set]) => !set.has(name)).map(([where]) => where)
-    if (missing.length) problems.push(`tauri command ${name} is missing from ${missing.join(" and ")}`)
-  }
-  return problems
+export function compareEngineCommands({ passed, answered }) {
+  const known = new Set(answered)
+  return passed.filter((name) => !known.has(name)).map((name) => `the app passes ${name} to the engine, which does not answer it`)
 }
 
-export function checkTauriCommands(root = ROOT) {
-  return compareTauriCommands({
-    handler: handlerCommands(read(`${TAURI}/src/lib.rs`, root)),
-    manifest: manifestCommands(read(`${TAURI}/build.rs`, root)),
-    capability: capabilityCommands(JSON.parse(read(`${TAURI}/capabilities/default.json`, root))),
+export function checkEngineCommands(root = ROOT) {
+  return compareEngineCommands({
+    passed: passedCommands(read("apps/desktop/src/main.ts", root)),
+    answered: engineCommands(read("crates/underleaf-engine/src/lib.rs", root)),
   })
 }
 
@@ -130,12 +111,12 @@ function readdirSafe(dir) {
 }
 
 if (process.argv[1]?.endsWith("check-repo-rules.mjs")) {
-  const problems = [...checkTauriCommands(), ...checkInstructionPaths()]
+  const problems = [...checkEngineCommands(), ...checkInstructionPaths()]
   if (problems.length) {
     console.error("Repository rules failed:")
     for (const problem of problems) console.error(`  - ${problem}`)
     process.exitCode = 1
   } else {
-    console.log("Repository rules passed: Tauri commands agree, instruction paths and scripts exist.")
+    console.log("Repository rules passed: engine commands agree, instruction paths and scripts exist.")
   }
 }

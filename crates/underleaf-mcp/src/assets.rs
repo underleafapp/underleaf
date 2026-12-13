@@ -16,7 +16,6 @@ pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("
 pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/node-schemas.json")));
 pub static FONTS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/fonts.json")));
 pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/formats.json")));
-pub static FORMAT_SPECS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/format-specs.json")));
 const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 
 /// Sent to every client on initialize, so an agent that has not loaded the skill starts with the one-call workflow.

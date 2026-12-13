@@ -7,6 +7,13 @@ use underleaf_agents::process::Environment;
 use underleaf_agents::Agent;
 
 /// A fake agent command that logs its arguments and answers `mcp get` like the real ones.
+/// The tests write stub scripts and run them; run one at a time so a fork in one
+/// test never holds another's script open for writing ("Text file busy").
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 fn stub(dir: &std::path::Path, name: &str, get: &str) {
     let file = dir.join(name);
     std::fs::write(&file, format!("#!/bin/sh\necho \"$@\" >> \"$0.log\"\nif [ \"$2\" = get ]; then\n{get}\nfi\n")).unwrap();
@@ -23,6 +30,7 @@ fn server() -> McpCommand {
 
 #[test]
 fn claude_is_registered_at_user_scope_with_the_skill() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     stub(dir.path(), "claude", "echo 'underleaf:'; echo '  Scope: Local config'; exit 0");
@@ -42,6 +50,7 @@ fn claude_is_registered_at_user_scope_with_the_skill() {
 
 #[test]
 fn codex_reports_a_missing_server_as_not_configured() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     stub(dir.path(), "codex", "echo \"Error: No MCP server named 'underleaf' found.\" >&2; exit 1");
@@ -52,6 +61,7 @@ fn codex_reports_a_missing_server_as_not_configured() {
 
 #[test]
 fn a_missing_command_says_how_to_fix_it() {
+    let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
     let error = status(Agent::Codex, &env(dir.path()), dir.path()).unwrap_err();
     assert!(error.contains("not found on PATH"), "{error}");

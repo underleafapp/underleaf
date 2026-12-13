@@ -50,3 +50,5 @@ __pycache__/
 
 apps/tauri/src-tauri/binaries/
 .desktop-engine/
+/test-results/
+/apps/desktop/build/

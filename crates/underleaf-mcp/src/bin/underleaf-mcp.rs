@@ -1,6 +1,11 @@
 //! `underleaf-mcp --root <folder>`: the headless MCP server, for agents that drive Underleaf without the app open.
+//! `underleaf-mcp engine`: the desktop app's engine (JSON lines on stdin and stdout, `underleaf-engine`).
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("engine") {
+        underleaf_engine::run();
+        return;
+    }
     let mut args = std::env::args().skip(1);
     let mut root = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let (mut mode, mut approval, mut session) = (None, None, String::new());

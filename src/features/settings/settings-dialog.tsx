@@ -10,7 +10,6 @@ import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
 import { localTelemetry } from "@/lib/product-mode"
 import { useThemeStore } from "@/lib/theme-store"
-import { hasWindowMaterial, useWindowLook } from "@/lib/window-look"
 import { cn } from "@/lib/utils"
 
 import { useSettingsStore, type SettingsSection } from "./settings-store"
@@ -62,19 +61,12 @@ function useAnalyticsChoice() {
 function General() {
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
-  const material = useWindowLook((state) => state.material)
-  const setMaterial = useWindowLook((state) => state.setMaterial)
   const analytics = useAnalyticsChoice()
   return (
     <Group>
       <Row title="Appearance" hint="Light, dark, or follow the system.">
         <Segmented label="Appearance" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Auto" }]} />
       </Row>
-      {hasWindowMaterial() ? (
-        <Row title="Window" hint="Let the window pick up a little of your desktop.">
-          <Segmented label="Window material" value={material} onChange={setMaterial} options={[{ value: "translucent", label: "Translucent" }, { value: "opaque", label: "Opaque" }]} />
-        </Row>
-      ) : null}
       {analytics.state ? (
         <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
           <div className="flex justify-end"><Switch checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>

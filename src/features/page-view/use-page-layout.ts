@@ -2,11 +2,8 @@ import { useEffect, useState, type RefObject } from "react"
 import type { PlateEditor } from "platejs/react"
 import { setBlockPages } from "./block-pages-store"
 import { blockKind } from "./block-kind"
-import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock, type PageHint } from "./pagination"
-import { engineLayoutStore, type EngineLayout } from "@/features/typst/typst-layout"
-import type { EngineBlock } from "@/features/typst/protocol"
+import { paginate, type BlockKind, type BlockSplit, type MeasuredBlock } from "./pagination"
 import type { SheetGeometry } from "./sheet-css"
-import { collectWordSpacing, commitWordSpacing, resetWordSpacing, type WordSpacingWrite } from "./word-spacing"
 import { gapMask, maskCodeBox, unmaskCodeBox } from "./code-box-mask"
 import {
   applyRowGaps,
@@ -17,9 +14,6 @@ import {
   readLineBottoms,
   readRowBottoms,
   splitShape,
-  engineLineGaps,
-  applyLineGaps,
-  clearLineGaps,
   wrapperOf,
   type RowGapSnapshot,
 } from "./block-geometry"
@@ -51,8 +45,6 @@ interface Applied {
   node: unknown
   /** The node before it: sibling selectors can change a block's margin. */
   prev: unknown
-  /** Engine entry applied when these measurements were taken (TypstLines can affect wrapping). */
-  engineBlock?: EngineBlock
   /** Line (or row) bottoms read for the block at this width and height. */
   lines?: { width: number; height: number; bottoms: readonly number[] | undefined }
 }
@@ -63,39 +55,6 @@ const isRowKind = (kind: BlockKind) => kind === "keep" || kind === "rows"
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {
   return a.length === b.length && a.every((split, index) => Math.abs(split.offset - b[index]!.offset) < 0.5 && Math.abs(split.size - b[index]!.size) < 0.5)
-}
-
-function sameEngineLineBreaks(a: EngineBlock | undefined, b: EngineBlock | undefined): boolean {
-  if (a === b) return true
-  const la = a?.lines ?? []
-  const lb = b?.lines ?? []
-  if (la.length !== lb.length) return false
-  // TypstLinesPlugin only injects breaks/hyphens from `start` and `hyphen`; shifted page numbers don't change DOM wrapping.
-  if (la.length < 2 && lb.length < 2) return true
-  return la.every((line, index) => line.start === lb[index]!.start && line.hyphen === lb[index]!.hyphen)
-}
-
-/**
- * The engine's page for each block, for the blocks before the first one that
- * changed since the engine laid them out: past an edit the engine's pages are
- * a keystroke old, so the page view decides there until the next answer.
- */
-export function engineHints(children: readonly object[], layout: EngineLayout, marginPx: number): Map<string, PageHint> {
-  const hints = new Map<string, PageHint>()
-  if (!layout.map) return hints
-  for (let index = 0; index < children.length; index += 1) {
-    const node = children[index]!
-    const id = (node as { id?: unknown }).id
-    if (typeof id !== "string" || layout.order[index] !== id || layout.nodes.get(id) !== node) break
-    const block = layout.byId.get(id)
-    if (!block) break
-    const breaks: number[] = []
-    block.lines.forEach((line, lineIndex) => {
-      if (lineIndex > 0 && line.page !== block.lines[lineIndex - 1]!.page) breaks.push(lineIndex)
-    })
-    hints.set(id, { page: block.page - 1, top: (block.top * 96) / 72 - marginPx, ...(block.lines.length > 0 ? { lineCount: block.lines.length, breaks } : {}) })
-  }
-  return hints
 }
 
 export interface PageLayoutOptions {
@@ -118,7 +77,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     const sheet = sheetRef.current
     if (!sheet || typeof ResizeObserver === "undefined") return
     const applied = new WeakMap<HTMLElement, Applied>()
-    resetWordSpacing()
     let frame = 0
     let disposed = false
     let observedRoot: HTMLElement | null = null
@@ -136,7 +94,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       if (widthChanged) forceMeasureAll = true
       lastSheetWidth = sheetWidth
 
-      const engineLayout = engineLayoutStore(editor).getState()
       const types = new Map<string, unknown>()
       const kinds = new Map<string, BlockKind>()
       const nodes = new Map<string, unknown>()
@@ -153,7 +110,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       const outerOf = new Map<string, HTMLElement>()
       const ownMargins = new Map<string, number>()
       const prevOf = new Map<string, unknown>()
-      const engineBlocks = new Map<string, EngineBlock | undefined>()
       const blocks: MeasuredBlock[] = []
 
       // Phase 1: Pure DOM reads (skipping unchanged blocks when geometry and neighbor nodes match).
@@ -161,7 +117,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       let previousBottom = 0
       let previousId: string | undefined
       let prevHeightWasZero = false
-      const spacingWrites: WordSpacingWrite[] = []
 
       for (let index = 0; index < outers.length; index += 1) {
         const outer = outers[index]!
@@ -172,17 +127,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         const node = nodes.get(id)
         const prev = previousId === undefined ? undefined : nodes.get(previousId)
         previousId = id
-        const engineBlock = node !== undefined && typeof id === "string" && engineLayout.nodes.get(id) === node
-          ? engineLayout.byId.get(id)
-          : undefined
-        engineBlocks.set(id, engineBlock)
 
         const isDirty = forceMeasureAll
           || !state
           || node === undefined
           || state.node !== node
           || state.prev !== prev
-          || !sameEngineLineBreaks(state.engineBlock, engineBlock)
           || dirtyElements.has(outer)
           || prevHeightWasZero
 
@@ -196,10 +146,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           marginTop = state.ownMarginTop
           previousBottom = Number.NaN
         } else {
-          if (state?.node !== node || !sameEngineLineBreaks(state?.engineBlock, engineBlock) || widthChanged || dirtyElements.has(outer)) {
-            const write = collectWordSpacing(inner, zoom, node)
-            if (write) spacingWrites.push(write)
-          }
           if (Number.isNaN(previousBottom)) {
             previousBottom = index > 0
               ? inners[index - 1]!.getBoundingClientRect().bottom / zoom
@@ -241,7 +187,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       dirtyElements.clear()
 
       // Phase 2: Pure pagination (line/row bottoms are still read before any Phase 3 DOM writes).
-      const hints = engineHints(editor.children, engineLayout, geometry.marginPx)
       const heights = new Map(blocks.map((block) => [block.id, block.height]))
       const lineCache = new Map<string, readonly number[] | undefined>()
       const freshLines = new Map<string, NonNullable<Applied["lines"]>>()
@@ -252,12 +197,12 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           const read = isRowKind(kinds.get(id) ?? "keep") ? readRowBottoms : readLineBottoms
           const height = heights.get(id) ?? 0
           const state = outer ? applied.get(outer) : undefined
-          const width = state && !widthChanged && state.node === nodes.get(id) && sameEngineLineBreaks(state.engineBlock, engineBlocks.get(id))
+          const width = state && !widthChanged && state.node === nodes.get(id)
             ? state.lines?.width ?? (inner?.offsetWidth ?? 0)
             : (inner?.offsetWidth ?? 0)
           const node = nodes.get(id)
-          // Lines only move when the block's text, engine breaks, width, or height does.
-          if (state?.lines && state.node === node && sameEngineLineBreaks(state.engineBlock, engineBlocks.get(id)) && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) {
+          // Lines only move when the block's text, width, or height does.
+          if (state?.lines && state.node === node && state.lines.width === width && Math.abs(state.lines.height - height) < 0.01) {
             lineCache.set(id, state.lines.bottoms)
           } else {
             const bottoms = inner && outer ? read(inner, zoom, height, state?.splits ?? []) : undefined
@@ -266,7 +211,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           }
         }
         return lineCache.get(id)
-      }, 0, (id) => hints.get(id))
+      })
 
       // Pre-write reads for blocks whose splits changed (avoids read-after-write inside the write loop).
       const preReadRows = new Map<string, RowGapSnapshot>()
@@ -289,8 +234,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       }
 
       // Phase 3: Pure DOM writes (zero layout reads from here on).
-      for (const write of spacingWrites) commitWordSpacing(write)
-
       let shouldRepass = false
       let cursor = 0
       for (const block of blocks) {
@@ -303,9 +246,8 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         // shorter one (the screen ran ahead of the PDF) is a negative margin, which takes that much off the natural gap.
         // Without a wrapper the block's own margin is what we would replace, so there it only ever opens space.
         const distance = placement.top - cursor
-        const shorter = distance < block.gapBefore - 0.5
-        const set = placement.anchored ? Math.abs(placement.before) >= 0.5 && !(shorter && outer === inner) : placement.before > 0
-        const marginTop = !set ? 0 : shorter && placement.anchored ? distance - block.gapBefore : distance
+        const set = placement.before > 0
+        const marginTop = !set ? 0 : distance
         if (Math.abs((previous?.before ?? 0) - marginTop) >= 0.5 || (set && previous?.set !== true) || (!set && previous?.set === true)) {
           outer.style.marginTop = set ? `${marginTop}px` : ""
           if (outer === inner) shouldRepass = true
@@ -321,11 +263,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
               const { height, shape } = splitShape(placement.splits)
               // A gap that opens at the very first line needs no shape: a plain spacer (WebKit sets text beside a full-width shaped float instead of below it).
               const top = placement.splits.length === 1 && placement.splits[0]!.offset <= 1
-              // The engine's lines never wrap (nowrap), and WebKit sets such a line beside a float rather than below it: open the gap at the line's own break.
-              const lineGaps = top ? undefined : engineLineGaps(inner, lineCache.get(block.id) ?? applied.get(outer)?.lines?.bottoms, placement.splits)
-              if (lineGaps) applyLineGaps(inner, lineGaps)
-              else clearLineGaps(inner)
-              inner.setAttribute("data-pv-split", top ? "top" : lineGaps ? "lines" : "")
+              inner.setAttribute("data-pv-split", top ? "top" : "")
               inner.style.setProperty("--pv-float-height", `${height}px`)
               inner.style.setProperty("--pv-float-shape", shape)
             }
@@ -338,7 +276,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
               clearRowGaps(inner)
               unmaskCodeBox(inner)
             }
-            clearLineGaps(inner)
             inner.removeAttribute("data-pv-split")
             inner.style.removeProperty("--pv-float-height")
             inner.style.removeProperty("--pv-float-shape")
@@ -361,16 +298,13 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           ownMarginTop: ownMargins.get(block.id) ?? 0,
           node: nodes.get(block.id),
           prev: prevOf.get(block.id),
-          engineBlock: engineBlocks.get(block.id),
-          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) && sameEngineLineBreaks(previous?.engineBlock, engineBlocks.get(block.id)) ? previous?.lines : undefined),
+          lines: freshLines.get(block.id) ?? (previous?.node === nodes.get(block.id) ? previous?.lines : undefined),
         })
         cursor = placement.top + block.height + placement.splits.reduce((sum, split) => sum + split.size, 0) + placement.fill
       }
       setPageCount((current) => (current === layout.pageCount ? current : layout.pageCount))
       const pages = new Map<string, number>()
       for (const [id, placement] of layout.placements) if (!id.startsWith("#")) pages.set(id, placement.page + 1)
-      // Contents entries and running headers name the PDF's page wherever the engine's layout is current.
-      for (const [id, hint] of hints) if (pages.has(id)) pages.set(id, hint.page + 1)
       setBlockPages(editor, pages)
 
       if (observedRoot !== root) {
@@ -424,7 +358,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     })
     resizes.observe(sheet)
     const mutations = new MutationObserver(() => schedule())
-    const stopEngine = engineLayoutStore(editor).subscribe(() => schedule())
     schedule()
     void document.fonts?.ready.then(() => {
       forceMeasureAll = true
@@ -433,7 +366,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
 
     return () => {
       disposed = true
-      stopEngine()
       if (frame) cancelAnimationFrame(frame)
       resizes.disconnect()
       mutations.disconnect()
@@ -446,7 +378,6 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         clearRowGaps(inner)
         unmaskCodeBox(inner)
         if (inner.hasAttribute("data-pv-split")) {
-          clearLineGaps(inner)
           inner.removeAttribute("data-pv-split")
           inner.style.removeProperty("--pv-float-height")
           inner.style.removeProperty("--pv-float-shape")

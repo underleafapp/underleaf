@@ -28,9 +28,9 @@ import { TableKit } from "@/components/editor/plugins/table-kit"
 import { TocKit } from "@/components/editor/plugins/toc-kit"
 import { ToggleKit } from "@/components/editor/plugins/toggle-kit"
 import { UndoPausePlugin } from "@/components/editor/plugins/undo-pause-plugin"
+import { SelectionSyncPlugin } from "@/components/editor/plugins/selection-sync-plugin"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
 import { FindKit } from "@/components/editor/plugins/find-kit"
-import { TypstLinesKit } from "@/components/editor/plugins/typst-lines-kit"
 
 import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./document/interactive-node-registry"
 import {
@@ -45,7 +45,7 @@ const customFeatureBindings = Object.fromEntries(
 /** Interactive package bindings projected through the canonical descriptor order. */
 const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   "block-selection": BlockSelectionKit,
-  history: [HistoryPlugin, UndoPausePlugin],
+  history: [HistoryPlugin, UndoPausePlugin, SelectionSyncPlugin],
   "basic-blocks": BasicBlocksKit,
   "code-block": CodeBlockKit,
   table: TableKit,
@@ -75,7 +75,6 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   theorem: TheoremKit,
   entry: EntryKit,
   "floating-toolbar": FloatingToolbarKit,
-  "typst-lines": TypstLinesKit,
   find: FindKit,
 }
 

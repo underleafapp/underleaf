@@ -102,13 +102,6 @@ fn the_vit_assignment_prints_a_cover_a_contents_page_and_its_section() {
     assert_eq!(&kinds[..3], ["toc", "pagebreak", "h1"]);
     assert_eq!(kinds.iter().filter(|k| **k == "h1").count(), 1);
     assert_eq!(kinds.iter().filter(|k| **k == "code_block").count(), 1);
-
-    let fonts = underleaf_typst::Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
-    let rendered = underleaf_typst::layout(&document, &underleaf_typst::Resources::default(), &fonts).unwrap();
-    assert_eq!(rendered.document.pages().len(), 3, "{:?}", rendered.diagnostics);
-    if let Ok(out) = std::env::var("UNDERLEAF_TEMPLATE_PDF") {
-        std::fs::write(out, underleaf_typst::pdf(&rendered).unwrap()).unwrap();
-    }
 }
 
 #[test]
@@ -122,12 +115,11 @@ fn the_resume_template_makes_a_valid_resume_block_in_latin_modern() {
     assert_eq!(document["content"][0]["kind"], "resume");
 }
 
-/// Every marketplace template has to become a valid document that prints.
+/// Every marketplace template has to become a valid document.
 #[test]
-fn every_marketplace_template_creates_and_prints() {
+fn every_marketplace_template_creates_a_document() {
     let dir = tempfile::tempdir().unwrap();
     let library = Library::new(dir.path());
-    let fonts = underleaf_typst::Fonts::from_dir(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/fonts"))).unwrap();
     let templates = library.templates();
     let market: Vec<_> = templates["templates"].as_array().unwrap().iter().filter(|t| t["source"] == "marketplace").collect();
     assert!(market.len() >= 4);
@@ -135,7 +127,6 @@ fn every_marketplace_template_creates_and_prints() {
         let id = template["id"].as_str().unwrap();
         let path = library.create("", Some(id)).unwrap();
         let document = read(dir.path(), &path);
-        let rendered = underleaf_typst::layout(&document, &underleaf_typst::Resources::default(), &fonts).unwrap_or_else(|e| panic!("{id}: {e}"));
-        assert!(rendered.document.pages().len() >= 1, "{id}");
+        assert!(document["content"].as_array().is_some_and(|c| !c.is_empty()), "{id}");
     }
 }

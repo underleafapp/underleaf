@@ -14,9 +14,12 @@ import { Analytics, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 
 import { burstConfetti } from './confetti';
-import { AGENT_COMPOSER, currentQuest, measureDocument, questsFor, type Quest, type TourSnapshot, type TourSurface } from './quests';
+import { AGENT_COMPOSER, CARET_BLOCK, currentQuest, measureDocument, questsFor, type Quest, type TourSnapshot, type TourSurface } from './quests';
 import { TourSpotlight } from './tour-spotlight';
 import { useTourStore } from './tour-store';
+
+/** Chipi looks at the page when a quest is about the block at the caret (not a CSS selector). */
+const CARET_LOOK = '[data-slate-editor="true"][aria-label="Document editor"]';
 
 const CHEER_MS = 1700;
 /** After this long on one quest the hint shows itself. */
@@ -173,7 +176,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             </div>
             <ProgressDots total={quests.length} done={doneCount + (cheering ? 1 : 0)} />
             <div className="mt-3 flex items-start gap-3">
-              <div ref={mascotRef}><Chipi size={44} mood={cheering ? 'happy' : spotlight ? 'curious' : 'idle'} lookAt={spotlight} label="Chipi" /></div>
+              <div ref={mascotRef}><Chipi size={44} mood={cheering ? 'happy' : spotlight ? 'curious' : 'idle'} lookAt={spotlight === CARET_BLOCK ? CARET_LOOK : spotlight} label="Chipi" /></div>
               <AnimatePresence mode="wait" initial={false}>
                 {cheering ? (
                   <motion.div key={`cheer-${cheering.quest.id}`} className="min-w-0" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>

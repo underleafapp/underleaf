@@ -72,23 +72,6 @@ pub fn all() -> Vec<ActionDef> {
             let node_type = text(&input, "nodeType").unwrap_or_default();
             Ok(assets::NODE_SCHEMAS.get(node_type).cloned().unwrap_or_else(|| json!({ "available": false, "nodeType": node_type })))
         }),
-        def(READ, "format_specs", vec![], |_, _| {
-            let list: Vec<Value> = assets::FORMAT_SPECS
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|spec| {
-                    let mut entry = Map::new();
-                    entry.insert("id".into(), spec["id"].clone());
-                    entry.insert("name".into(), spec["name"].clone());
-                    if let Some(description) = spec.get("description").filter(|d| d.as_str().is_some_and(|s| !s.is_empty())) {
-                        entry.insert("description".into(), description.clone());
-                    }
-                    Value::Object(entry)
-                })
-                .collect();
-            Ok(Value::Array(list))
-        }),
         def(READ, "fonts", vec![], |_, _| Ok(assets::FONTS.clone())),
         def(READ, "formats", vec![], |_, _| Ok(assets::FORMATS.clone())),
         // --- documents: reading ---
@@ -245,7 +228,7 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    Ok(rt.with_edit_report(&path, || crate::preview::apply_and_print(rt, &envelope)))
+    Ok(rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope)))
 }
 
 fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
@@ -289,7 +272,7 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "operationId": format!("{id}:content"),
         "operations": [operation],
     });
-    let result = crate::preview::apply_and_print(rt, &envelope);
+    let result = crate::preview::apply(rt, &envelope);
     let _ = path;
     Ok(crate::shape::shape_write_result(result))
 }

@@ -68,13 +68,10 @@ impl Runtime {
             _ => return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema ((input): Invalid input: expected object).")),
         };
         let definitions: Vec<&ActionDef> = self.actions.iter().filter(|a| a.tool == tool).collect();
-        if definitions.is_empty() && tool != "underleaf_render" {
+        if definitions.is_empty() {
             return Err(AgentError::new("INVALID_INPUT", format!("Unknown tool {tool}.")));
         }
-        let (definition, mut input) = if tool == "underleaf_render" {
-            let definition = self.actions.iter().find(|a| a.tool == tool).ok_or_else(|| AgentError::new("CAPABILITY_UNAVAILABLE", "Rendering is not available in this build."))?;
-            (definition, args.clone())
-        } else {
+        let (definition, mut input) = {
             let names: Vec<&str> = definitions.iter().map(|a| a.name).collect();
             let selected = args.get("action").and_then(Value::as_str);
             let Some(definition) = definitions.iter().find(|a| Some(a.name) == selected) else {
@@ -88,7 +85,7 @@ impl Runtime {
             self.resolve_revision_input(&mut input)?;
         }
         let validated = validate(&definition.fields, &input).map_err(|issues| {
-            let hint = if tool == "underleaf_render" { format!("Fields: {}.", input::signature("", &definition.fields)) } else { format!("Fields for action {}: {} (name? = optional).", definition.name, input::signature(definition.name, &definition.fields)) };
+            let hint = format!("Fields for action {}: {} (name? = optional).", definition.name, input::signature(definition.name, &definition.fields));
             self.input_error(issues, &hint)
         })?;
         (definition.run)(self, validated)
