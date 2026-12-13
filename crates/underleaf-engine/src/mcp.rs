@@ -7,7 +7,7 @@ use underleaf_agents::process::child_environment;
 use underleaf_agents::Agent;
 use underleaf_agents::commands::McpCommand;
 
-use crate::locations::{library_dir, login_shell_path};
+use crate::locations::{agent_path, library_dir};
 
 fn agent_named(agent: &str) -> Result<Agent, String> {
     match agent {
@@ -38,7 +38,7 @@ pub fn server_with_commands(root: &std::path::Path, mode: &str, approval: Option
 /// Apps opened from Finder get a bare PATH; the agents live on the login shell's.
 fn environment() -> underleaf_agents::process::Environment {
     let mut env = child_environment();
-    if let Some(path) = login_shell_path() {
+    if let Some(path) = agent_path() {
         env.insert("PATH".into(), path);
     }
     env

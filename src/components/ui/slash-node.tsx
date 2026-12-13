@@ -384,15 +384,16 @@ export function SlashInputElement(
       group={group}
       focusEditor={focusEditor}
       keywords={keywords}
-      className="h-6 gap-2 rounded-[5px] px-1.5 text-ui [&_svg]:size-3.5"
+      native
+      className="[&_svg]:size-4"
     >
-      {/* A menu row as the system draws one: a plain icon, the name, and a quiet hint at the end. */}
-      <span className="flex shrink-0 items-center text-muted-foreground in-data-[highlighted]:text-current">{icon}</span>
+      {/* A menu row as the system draws one: the icon in the text's color, the name, and the shortcut in gray at the end. */}
+      <span className="flex shrink-0 items-center opacity-80">{icon}</span>
       <span className="truncate">{label}</span>
       {searching ? (
-        <span className="ml-auto pl-3 text-2xs text-muted-foreground">{group}</span>
+        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{group}</span>
       ) : MARKDOWN_HINTS[value] ? (
-        <span className="ml-auto pl-3 font-mono text-2xs text-muted-foreground">{MARKDOWN_HINTS[value]}</span>
+        <span data-menu-hint className="ml-auto pl-4 text-muted-foreground">{MARKDOWN_HINTS[value]}</span>
       ) : null}
     </InlineComboboxItem>
   );
@@ -408,15 +409,16 @@ export function SlashInputElement(
       >
         <InlineComboboxInput />
 
-        <InlineComboboxContent align="start" className="max-h-[min(420px,var(--available-height))] w-60 rounded-lg p-1">
+        <InlineComboboxContent native align="start" className="max-h-[min(296px,var(--available-height))] w-56 scroll-py-[5px]">
           <InlineComboboxEmpty>No matching blocks</InlineComboboxEmpty>
 
           {/* A search lists the best match first; browsing keeps the groups. */}
           {searching
             ? rankSlashItems(search, available).map(renderItem)
-            : itemSets.map(({ group }) => (
-                available.some((item) => item.group === group) && <InlineComboboxGroup key={group}>
-                  <InlineComboboxGroupLabel className="px-1.5 pt-1 pb-0.5 text-2xs">{group}</InlineComboboxGroupLabel>
+            : itemSets.filter(({ group }) => available.some((item) => item.group === group)).map(({ group }, index) => (
+                <InlineComboboxGroup key={group} className="pb-0">
+                  {index > 0 && <div role="separator" className="native-menu-separator" />}
+                  <InlineComboboxGroupLabel className="native-menu-label p-0 px-[9px]">{group}</InlineComboboxGroupLabel>
                   {available.filter((item) => item.group === group).map(renderItem)}
                 </InlineComboboxGroup>
               ))}

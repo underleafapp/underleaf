@@ -28,7 +28,7 @@ import { Message, MessageContent } from '@/components/ui/message';
 import { cn } from '@/lib/utils';
 
 import { AgentMarkdown } from './agent-markdown';
-import { agentStepKind, agentStepLabel, type AgentStepKind } from './agent-step-label';
+import { agentStepKind, agentStepLabel, unrecoveredFailures, type AgentStepKind } from './agent-step-label';
 import type { AgentStep, AgentTurn } from './local-agent-store';
 import { TurnReviewRow } from './turn-review';
 
@@ -135,7 +135,7 @@ function StepTimeline({ steps, live }: { steps: AgentStep[]; live: boolean }) {
   const folded = !live && !open && steps.length > 1;
   const hidden = live ? Math.max(0, steps.length - LIVE_STEPS) : 0;
   const shown = hidden > 0 ? steps.slice(hidden) : steps;
-  const failed = steps.filter((step) => step.status === 'failed').length;
+  const failed = unrecoveredFailures(steps).length;
 
   if (folded) {
     return (
@@ -309,7 +309,7 @@ function TurnFooter({ turn, isLatest }: { turn: AgentTurn; isLatest: boolean }) 
   ).length;
   const stopped = turn.status === 'cancelled';
   // A run whose steps failed did not simply finish: say so instead of a plain "Done".
-  const failedSteps = turn.items.filter((item) => item.kind === 'step' && item.step.status === 'failed').length;
+  const failedSteps = unrecoveredFailures(turn.items.flatMap((item) => (item.kind === 'step' ? [item.step] : []))).length;
   const facts = [
     stopped ? 'Stopped' : failedSteps > 0 ? `Finished with ${failedSteps === 1 ? '1 failed step' : `${failedSteps} failed steps`}` : 'Done',
     turn.startedAt !== undefined ? formatSeconds(elapsed) : undefined,

@@ -144,6 +144,14 @@ function MermaidElementBase({
 
   const sized = element.width !== undefined && element.width !== null && element.width !== '';
   const maxWidth = shownSvg ? diagramMaxWidth(shownSvg) : undefined;
+  // An unsized diagram is drawn at its natural size inside a full-width frame: a resize starts from the drawing's width.
+  const shownWidth = () => {
+    if (sized) return undefined;
+    const drawing = figureRef.current?.querySelector<SVGSVGElement>('.ul-diagram-drawing > svg');
+    const box = drawing?.parentElement;
+    if (!drawing || !box || box.offsetWidth === 0) return undefined;
+    return drawing.getBoundingClientRect().width / (box.getBoundingClientRect().width / box.offsetWidth || 1);
+  };
 
   return (
     <PlateElement
@@ -167,6 +175,7 @@ function MermaidElementBase({
           <ResizeHandle
             className={mediaResizeHandleVariants({ direction: 'left' })}
             options={{ direction: 'left' }}
+            startSize={shownWidth}
           />
           <div className="w-full">
             {!readOnly && (
@@ -211,10 +220,11 @@ function MermaidElementBase({
               ) : shownSvg ? (
                 <div
                   className={cn(
-                    'w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
+                    'ul-diagram-drawing w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto',
                     // Unsized diagrams keep their natural size, as print draws them (shrunk and capped in height the same way,
-                    // so the page view takes the PDF's room); a resized one fills its frame.
-                    sized ? '[&>svg]:max-h-[26rem] [&>svg]:w-full' : maxWidth === undefined ? '[&>svg]:max-h-[26rem] [&>svg]:w-auto' : '[&>svg]:w-[min(100%,var(--ul-diagram-max))]',
+                    // so the page view takes the PDF's room); a resized one fills its frame at the width it was given, however
+                    // tall that makes it (a height cap there would undo the resize of a tall diagram).
+                    sized ? '[&>svg]:w-full' : maxWidth === undefined ? '[&>svg]:max-h-[26rem] [&>svg]:w-auto' : '[&>svg]:w-[min(100%,var(--ul-diagram-max))]',
                   )}
                   style={!sized && maxWidth !== undefined ? ({ '--ul-diagram-max': `${maxWidth}px` } as React.CSSProperties) : undefined}
                   dangerouslySetInnerHTML={{ __html: shownSvg }}
@@ -229,6 +239,7 @@ function MermaidElementBase({
           <ResizeHandle
             className={mediaResizeHandleVariants({ direction: 'right' })}
             options={{ direction: 'right' }}
+            startSize={shownWidth}
           />
         </Resizable>
       </figure>

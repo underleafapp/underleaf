@@ -38,7 +38,7 @@ pub struct Agents {
 /// Apps opened from Finder get a bare PATH; the agents live on the login shell's.
 fn agent_environment() -> underleaf_agents::process::Environment {
     let mut env = underleaf_agents::process::child_environment();
-    if let Some(path) = crate::locations::login_shell_path() {
+    if let Some(path) = crate::locations::agent_path() {
         env.insert("PATH".into(), path);
     }
     env

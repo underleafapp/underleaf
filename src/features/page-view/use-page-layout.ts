@@ -84,7 +84,11 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
     let forceMeasureAll = true
     const observed = new Set<Element>()
     const dirtyElements = new Set<Element>()
-    const ignoreNextResize = new Set<Element>()
+    // Each block's height when the layout last settled. A resize report that matches it is our own write (or the
+    // report a fresh observe() makes at once) and is dropped; anything else (a diagram or chart that finished drawing,
+    // an image that loaded, a block that grew in the same frame as a pass) lays the pages out again. Dropping the
+    // first report outright lost a block that grew between a pass and that report, and the pages stayed stale.
+    const settledHeights = new WeakMap<Element, number>()
 
     const pass = (): boolean => {
       const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
@@ -281,12 +285,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
             inner.style.removeProperty("--pv-float-shape")
             wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
           }
-          ignoreNextResize.add(outer)
           shouldRepass = true
         }
         if (Math.abs((previous?.fill ?? 0) - placement.fill) >= 0.5) {
           inner.style.height = placement.fill > 0 ? `${placement.fill}px` : ""
-          ignoreNextResize.add(outer)
         }
         applied.set(outer, {
           before: marginTop,
@@ -318,12 +320,10 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
         if (!present.has(element)) {
           resizes.unobserve(element)
           observed.delete(element)
-          ignoreNextResize.delete(element)
         }
       }
       for (const outer of outers) {
         if (!observed.has(outer)) {
-          ignoreNextResize.add(outer)
           resizes.observe(outer)
           observed.add(outer)
         }
@@ -336,6 +336,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       if (disposed) return
       // Opening splits can reflow lines within a block; a few passes settle it.
       for (let count = 0; count < MAX_PASSES && pass(); count += 1);
+      for (const element of observed) settledHeights.set(element, (element as HTMLElement).offsetHeight)
     }
     const schedule = () => {
       if (!frame && !disposed) frame = requestAnimationFrame(run)
@@ -350,7 +351,9 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           }
           continue
         }
-        if (ignoreNextResize.delete(entry.target)) continue
+        const settled = settledHeights.get(entry.target)
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight
+        if (settled !== undefined && Math.abs(height - settled) < 1) continue
         dirtyElements.add(entry.target)
         relevant = true
       }
