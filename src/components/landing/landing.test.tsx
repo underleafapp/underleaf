@@ -169,6 +169,12 @@ describe("InstallPrompt", () => {
     for (const link of links) expect(link.getAttribute("href")).toMatch(/^https:\/\/github\.com\/underleafapp\/underleaf\/releases\/latest\/download\/underleaf-desktop-/)
   })
 
+  it("gives Mac downloads the command that clears the quarantine flag", () => {
+    render(<InstallPrompt />)
+    expect(screen.getByTestId("mac-quarantine-command").textContent).toBe("xattr -dr com.apple.quarantine /Applications/Underleaf.app")
+    expect(screen.getByRole("button", { name: "Copy the Mac command" })).toBeTruthy()
+  })
+
   it("opens as a dialog while the URL hash is #install and clears it on close", async () => {
     window.history.replaceState(null, "", "/#install")
     render(<InstallDialog />)
