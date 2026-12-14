@@ -9,7 +9,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: true,
   workers: Number(process.env.E2E_WORKERS ?? 2),
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { outputFolder: "../test-results/e2e-report", open: "never" }]] : [["list"]],
   use: { trace: "off", screenshot: "only-on-failure" },
 })

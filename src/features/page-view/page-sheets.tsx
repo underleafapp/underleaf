@@ -42,9 +42,10 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
             style={{ top: index * geometry.periodPx, height: geometry.heightPx, background: paper }}
           >
             {(boxes.header || boxes.headerRight) && (
-              <div className="absolute inset-x-0 top-0 flex items-end justify-between" style={{ ...text, height: geometry.marginPx, padding: `0 ${geometry.marginPx}px ${offset}px` }}>
-                <span>{boxes.header}</span>
-                <span>{boxes.headerRight}</span>
+              // One line each: a long title or section name is cut short with an ellipsis instead of wrapping into the text.
+              <div data-running-header className="absolute inset-x-0 top-0 flex items-end justify-between gap-[1.5em]" style={{ ...text, height: geometry.marginPx, padding: `0 ${geometry.marginPx}px ${offset}px` }}>
+                <span className={boxes.headerRight ? "min-w-0 max-w-[45%] shrink-0 truncate" : "min-w-0 truncate"}>{boxes.header}</span>
+                <span className="min-w-0 truncate text-right">{boxes.headerRight}</span>
               </div>
             )}
             {(boxes.footer || boxes.number) && (

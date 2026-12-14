@@ -227,7 +227,7 @@ table { width: 100%; border-collapse: collapse; font-size: 0.94em; line-height: 
 caption { caption-side: top; text-align: left; font-size: 0.92em; color: var(--ul-muted); padding-bottom: 0.4em; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
-th, td { min-width: 0 !important; max-width: none !important; vertical-align: top; text-align: left; padding: 0; }
+th, td { min-width: 0 !important; max-width: none !important; vertical-align: top; overflow-wrap: anywhere; text-align: left; padding: 0; }
 th > div, td > div { padding: 0.32em 0.6em; }
 th { font-weight: 700; }
 ${tableStyleCss(theme)}

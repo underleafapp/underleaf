@@ -47,8 +47,10 @@ export function PageBreakElement({
       {...props}
     >
       <span className="sr-only">Page break</span>
+      {/* Editor chrome: the PDF shows nothing where a page breaks. */}
       <div
         aria-hidden="true"
+        data-underleaf-ui=""
         className={cn(
           'absolute inset-x-0 top-0 flex h-5 items-center gap-2 opacity-25 transition-opacity duration-150 group-hover/pagebreak:opacity-100 motion-reduce:transition-none',
           selected && 'opacity-100',

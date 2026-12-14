@@ -71,6 +71,8 @@ describe('turn timing and step summaries', () => {
     const { stepSummary } = await import('./agent-turn');
     expect(agentStepKind({ name: 'underleaf_read', action: 'document_check_against' })).toBe('check');
     expect(agentStepKind({ name: 'underleaf_apply' })).toBe('edit');
+    expect(agentStepKind({ name: 'underleaf_run' })).toBe('shell');
+    expect(agentStepKind({ name: 'Run mcp_underleaf_underleaf_run' })).toBe('shell');
     expect(agentStepKind({ name: 'shell' })).toBe('shell');
     const steps = [
       { id: '1', name: 'underleaf_read', action: 'document_read', status: 'done' as const },
