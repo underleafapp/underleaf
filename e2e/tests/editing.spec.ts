@@ -222,3 +222,34 @@ for (const [name, node] of TEXT_BLOCKS) {
     expect(texts(await app.saved())).toEqual(texts(before))
   })
 }
+
+test("find marks every match, steps through them and replaces one", async ({ app, page }) => {
+  await app.open([p("The fox and the other fox."), p("A third fox."), p("Nothing here.")])
+  const ids = (await app.saved()).content.map((b) => b.id)
+  await app.clickEndOf(ids[2])
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+f" : "Control+f")
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("fox")
+  await expect(page.getByText("1 of 3")).toBeVisible()
+  // The browser draws the matches (CSS highlights), the current one apart from the rest.
+  const marked = () => page.evaluate(() => {
+    const current = CSS.highlights.get("ul-find-current")
+    const range = current ? ([...current][0] as Range) : null
+    return { others: CSS.highlights.get("ul-find")?.size ?? 0, current: range ? `${range.toString()}@${range.startOffset}` : "" }
+  })
+  expect(await marked()).toEqual({ others: 2, current: "fox@4" })
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("2 of 3")).toBeVisible()
+  expect(await marked()).toEqual({ others: 2, current: "fox@22" })
+  // Typing in the page moves the marks with the text.
+  await app.clickEndOf(ids[1])
+  await page.keyboard.press("Home")
+  await page.keyboard.type("Then ")
+  await expect.poll(async () => (await page.evaluate(() => [...(CSS.highlights.get("ul-find") ?? [])].map((r) => (r as Range).toString())))).toEqual(["fox", "fox"])
+  await page.getByRole("button", { name: "Show replace" }).click()
+  await page.getByRole("textbox", { name: "Replace with" }).fill("cat")
+  await page.getByRole("button", { name: "All" }).click()
+  const saved = await app.saved()
+  expect(saved.content.map(textOf)).toEqual(["The cat and the other cat.", "Then A third cat.", "Nothing here."])
+  await page.getByRole("button", { name: "Close find" }).click()
+  expect(await page.evaluate(() => CSS.highlights.size)).toBe(0)
+})
