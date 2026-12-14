@@ -170,9 +170,10 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 /* Tables: full width, print cell padding, the theme's rules instead of the editing grid. */
 .slate-table { padding: 0; margin: 1em 0; overflow: visible; }
 /* While editing, the row drag handles take a narrow column left of the table; it hangs in the margin.
-   Read-only tables have no such column and sit on the text column, as in print. */
+   Read-only tables have no such column and sit on the text column, as in print. The negative margin alone widens
+   the block by that column, so the cells keep exactly the text column's width (widening the table again by the
+   same amount made every row wrap differently from the PDF). */
 [data-slate-editor][contenteditable="true"] .slate-table { margin-left: -0.5rem; }
-[data-slate-editor][contenteditable="true"] .slate-table > div { width: calc(100% + 0.5rem); }
 /* A content-sized table (no stored column widths) is exactly as wide as the block. */
 .slate-table > div.w-full { width: 100%; }
 .slate-table .slate-p { margin: 0; }

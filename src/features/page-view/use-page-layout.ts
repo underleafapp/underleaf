@@ -50,7 +50,12 @@ interface Applied {
 }
 
 /** Kinds measured and split by rows rather than lines. */
+/** Sent on window to have the pages measured again from scratch. */
+export const RELAYOUT_EVENT = "underleaf:relayout"
+
 const MAX_PASSES = 4
+/** How many frames in a row the layout may go on moving before it waits for the next change. */
+const MAX_UNSETTLED_FRAMES = 30
 const isRowKind = (kind: BlockKind) => kind === "keep" || kind === "rows"
 
 function sameSplits(a: readonly BlockSplit[], b: readonly BlockSplit[]): boolean {
@@ -331,12 +336,20 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       return shouldRepass
     }
 
+    /** Frames in a row that ended with the layout still moving. */
+    let unsettledFrames = 0
     const run = () => {
       frame = 0
       if (disposed) return
       // Opening splits can reflow lines within a block; a few passes settle it.
-      for (let count = 0; count < MAX_PASSES && pass(); count += 1);
+      let moving = true
+      for (let count = 0; count < MAX_PASSES && moving; count += 1) moving = pass()
       for (const element of observed) settledHeights.set(element, (element as HTMLElement).offsetHeight)
+      // Still moving after those passes: go on next frame instead of leaving the pages half laid out (the PDF of a
+      // long document with many figures printed such a state, a chart over the top of a page). Bounded, in case a
+      // layout ever swings between two states.
+      unsettledFrames = moving ? unsettledFrames + 1 : 0
+      if (moving && unsettledFrames < MAX_UNSETTLED_FRAMES) schedule()
     }
     const schedule = () => {
       if (!frame && !disposed) frame = requestAnimationFrame(run)
@@ -366,9 +379,16 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       forceMeasureAll = true
       schedule()
     })
+    // The print window asks for one more full measure before it prints (lib/print-mode.ts).
+    const remeasure = () => {
+      forceMeasureAll = true
+      schedule()
+    }
+    window.addEventListener(RELAYOUT_EVENT, remeasure)
 
     return () => {
       disposed = true
+      window.removeEventListener(RELAYOUT_EVENT, remeasure)
       if (frame) cancelAnimationFrame(frame)
       resizes.disconnect()
       mutations.disconnect()

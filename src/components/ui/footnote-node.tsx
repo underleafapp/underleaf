@@ -134,8 +134,10 @@ export function FootnoteReferenceElement(
     <PlateElement
       {...props}
       as="sup"
-      className="group/footnote-ref align-super"
-      style={{ fontSize: '0.68em', lineHeight: 0 }}
+      className="group/footnote-ref"
+      // Raised by position, not `vertical-align: super`: the number's button is an inline block, which super
+      // lifts by its whole box and so sets the marker most of a line above its word.
+      style={{ fontSize: '0.68em', lineHeight: 0, verticalAlign: 'baseline', position: 'relative', top: '-0.6em' }}
       attributes={{
         ...getNavigationAttributes(props.attributes, navigationHighlight),
         contentEditable: false,
