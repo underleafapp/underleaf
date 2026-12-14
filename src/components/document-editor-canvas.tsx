@@ -49,8 +49,6 @@ interface DocumentEditorCanvasProps {
 export interface PagePlacement {
   /** Horizontal center of the page's visible part, from the left edge of the desk beside the panel. */
   centerPx: number;
-  /** The page is wider than the room beside the panel and runs on under it. */
-  underPanel: boolean;
   deskWidthPx: number;
   /** Desk on the right kept clear for the zoom buttons, so the toolbar never runs under them. */
   rightReservePx: number;
@@ -213,11 +211,10 @@ export function DocumentEditorCanvas({
     const width = geometry.widthPx * zoom;
     onPagePlaced?.({
       centerPx: pageLeft === undefined ? deskWidth / 2 : (Math.max(0, pageLeft) + Math.min(deskWidth, pageLeft + width)) / 2,
-      underPanel: panelPx > 0 && pageOverflows,
       deskWidthPx: deskWidth,
       rightReservePx: deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : 0,
     });
-  }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced, panelPx, pageOverflows]);
+  }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   // The sheet is scaled with a transform, which leaves its layout box at full
