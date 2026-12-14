@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute } from "@tanstack/react-router"
+import { trackEvent } from "@/lib/analytics"
 import { Suspense, type CSSProperties } from "react"
 import { isLocalMode } from "@/lib/product-mode"
 import { LocalHome } from "@/features/local/local-home"
@@ -41,6 +42,13 @@ function Landing() {
           <StartCta />
           <GithubLink className="h-11 bg-white px-5 ring-1 ring-[rgb(15_15_25/0.1)]" />
         </div>
+        <Link
+          to="/write"
+          className="mt-4 inline-block text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          onClick={() => trackEvent("landing_cta_clicked", { action: "try_in_browser" })}
+        >
+          Or try it in your browser
+        </Link>
       </LandingHero>
 
       <main className="relative z-10 mx-auto flex w-full max-w-[82rem] flex-col items-center px-4 pb-10 sm:px-6 md:px-10">

@@ -76,7 +76,7 @@ export function ImportExport() {
           <Formats items={OUTPUTS} align="left" />
         </div>
       </Reveal>
-      <Reveal delay={120} className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-3 text-center text-sm text-muted-foreground">
+      <Reveal className="mx-auto mt-8 flex max-w-xl items-start justify-center gap-3 text-center text-sm text-muted-foreground">
         <ShieldIcon className="mt-0.5 size-5 shrink-0 text-foreground/60" weight="regular" />
         <p className="text-left"><span className="font-medium text-foreground">Private where it matters.</span> Imports and exports, PDF included, happen on your own computer, so your writing never has to leave it.</p>
       </Reveal>

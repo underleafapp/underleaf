@@ -27,7 +27,7 @@ import {
 } from '@/editor/document/use-document';
 import { useBrowserAutosave } from '@/features/browser-editor/use-browser-document';
 import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
-import { DownloadDialog } from '@/features/browser-editor/download-dialog';
+import { DownloadDialog, openDownloadDialog } from '@/features/browser-editor/download-dialog';
 import { cn } from '@/lib/utils';
 import { PRINT_MODE } from '@/lib/print-mode';
 import { setBrowserEditorActive } from '@/lib/product-mode';
@@ -125,7 +125,15 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const saveBrowserNow = useBrowserAutosave(editor, inBrowser);
   const saveNow = inBrowser ? saveBrowserNow : saveRoomNow;
   useDesktopRoom(editor);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportOpen, setExportOpenState] = useState(false);
+  // Exporting is the app's: in the browser, Export offers the app instead.
+  const setExportOpen = useCallback((next: React.SetStateAction<boolean>) => {
+    if (inBrowser) {
+      if (next === true) openDownloadDialog('export');
+      return;
+    }
+    setExportOpenState(next);
+  }, [inBrowser]);
   const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
   const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);

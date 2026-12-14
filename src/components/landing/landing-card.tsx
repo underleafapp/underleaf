@@ -29,14 +29,12 @@ interface CardProps {
   art?: ReactNode
   className?: string
   artClassName?: string
-  delay?: number
 }
 
 /** One card of the feature grid: label, title and a line of text, then its picture. */
-export function LandingCard({ label, tone, title, children, art, className, artClassName, delay }: CardProps) {
+export function LandingCard({ label, tone, title, children, art, className, artClassName }: CardProps) {
   return (
     <Reveal
-      delay={delay}
       className={cn("flex min-w-0 flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]", className)}
     >
       <div className="px-6 pt-6 md:px-8 md:pt-8">
@@ -56,15 +54,15 @@ export function LandingCard({ label, tone, title, children, art, className, artC
 /** A section heading set left, like the first line of a chapter. */
 export function SectionTitle({ title, children, className, id }: { title: ReactNode; children?: ReactNode; className?: string; id?: string }) {
   return (
-    <div className={cn("w-full", className)}>
-      <Reveal as="h2" id={id} className="max-w-4xl font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[1.06] font-normal tracking-[-0.02em] text-foreground text-balance">
+    <Reveal className={cn("w-full", className)}>
+      <h2 id={id} className="max-w-4xl font-display text-[clamp(2.25rem,4.6vw,3.75rem)] leading-[1.06] font-normal tracking-[-0.02em] text-foreground text-balance">
         {title}
-      </Reveal>
+      </h2>
       {children && (
-        <Reveal as="p" delay={120} className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground text-balance">
+        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground text-balance">
           {children}
-        </Reveal>
+        </p>
       )}
-    </div>
+    </Reveal>
   )
 }

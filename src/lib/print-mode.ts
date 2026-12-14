@@ -6,17 +6,7 @@ import { desktopApp } from "@/lib/desktop-app"
  * touching with no desk between them and no controls, so that Chromium,
  * printing at the paper's size with no margins, puts each sheet on one page.
  */
-/**
- * The website's editor prints the same way: Export opens `/write?print=1` in
- * a hidden frame, which lays the draft out and opens the browser's print
- * window (src/features/browser-editor/browser-print.ts).
- */
-export const BROWSER_PRINT = typeof window !== "undefined" && !desktopApp()
-  && window.location.pathname === "/write" && new URLSearchParams(window.location.search).get("print") === "1"
-
-export const PRINT_MODE = typeof window !== "undefined" && (desktopApp()?.print === true || BROWSER_PRINT)
-
-if (BROWSER_PRINT) document.documentElement.classList.add("ul-print")
+export const PRINT_MODE = typeof window !== "undefined" && desktopApp()?.print === true
 
 /** How long the pages must stay still before they count as laid out. */
 const QUIET_MS = 400

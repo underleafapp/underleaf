@@ -64,7 +64,7 @@ export function LandingFaq() {
         Anything else? Write to <a href="mailto:support@underleaf.xyz" className="text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground">support@underleaf.xyz</a>.
       </SectionTitle>
 
-      <Reveal delay={120} className="rounded-[24px] bg-white px-6 py-2 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:px-8">
+      <Reveal className="rounded-[24px] bg-white px-6 py-2 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:px-8">
         <Accordion className="w-full">
           {FAQ_ITEMS.map((item) => (
             <AccordionItem key={item.value} value={item.value} className="last:border-b-0">

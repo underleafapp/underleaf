@@ -105,7 +105,7 @@ export function OtherPages() {
         <p className="mt-1.5 font-medium text-neutral-900">BSc Statistics, University of Lagos</p>
         <div className="mt-3"><Lines widths={[100, 80]} /></div>
       </div></Reveal>
-      <Reveal delay={120}><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px] dark:bg-[oklch(0.96_0_0)]">
+      <Reveal><div className="rotate-[1.5deg] aspect-[1/1.12] rounded-[4px] bg-white p-5 text-[10px] text-neutral-700 shadow-page ring-1 ring-black/5 sm:p-7 sm:text-[11px] dark:bg-[oklch(0.96_0_0)]">
         <div className="flex items-baseline justify-between">
           <p className="font-title text-[15px] text-neutral-900 sm:text-lg">Invoice</p>
           <p className="text-neutral-500">#0042</p>
