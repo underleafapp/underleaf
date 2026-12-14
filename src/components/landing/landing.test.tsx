@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
 import { LandingFooter } from "./landing-footer"
@@ -7,7 +7,9 @@ import { LandingFaq } from "./landing-faq"
 import { LandingFeatures } from "./landing-features"
 import { LandingTestimonials } from "./landing-testimonials"
 import { StartCta } from "./start-cta"
-import { InstallDialog, InstallPrompt } from "./install-prompt"
+import { InstallPrompt } from "./install-prompt"
+import { InstallDialog } from "./install-dialog"
+import { AGENT_CLI_INSTALL_PROMPT, CLI_INSTALL_COMMANDS } from "@/lib/install-cli-commands"
 import { AGENT_INSTALL_PROMPT, INSTALL_COMMANDS } from "@/lib/install-commands"
 import { HeroScene } from "./hero-scene"
 import { BlockLibrary } from "./block-library"
@@ -181,6 +183,18 @@ describe("InstallPrompt", () => {
     expect(await screen.findByRole("dialog", { name: "Install Underleaf" })).toBeInTheDocument()
     screen.getByRole("button", { name: "Close" }).click()
     await vi.waitFor(() => expect(window.location.hash).toBe(""))
+  })
+
+  it("offers just the command line, for people who use Underleaf from their own agent", async () => {
+    window.history.replaceState(null, "", "/#install")
+    render(<InstallDialog />)
+    await screen.findByRole("dialog", { name: "Install Underleaf" })
+    expect(screen.getByRole("radio", { name: /Desktop app/ })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("radio", { name: /Just the command line/ }))
+    expect(screen.getByText(CLI_INSTALL_COMMANDS[0].command)).toBeInTheDocument()
+    expect(screen.getByTestId("agent-install-prompt").textContent).toBe(AGENT_CLI_INSTALL_PROMPT)
+    expect(AGENT_CLI_INSTALL_PROMPT).toContain("mcp serve --root")
+    expect(screen.queryByTestId("app-downloads")).toBeNull()
   })
 })
 

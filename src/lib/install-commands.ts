@@ -1,3 +1,5 @@
+import { GENERAL_SETUP_STEPS } from "@/lib/agent-setup-prompt"
+
 /** How to install Underleaf on a computer, shown on the landing page and in the browser editor. */
 export const INSTALL_COMMANDS = [
   { label: "macOS / Linux", command: "curl -fsSL https://underleaf.xyz/install.sh | sh" },
@@ -22,8 +24,8 @@ export const MAC_QUARANTINE_COMMAND = "xattr -dr com.apple.quarantine /Applicati
 /** Where the landing page explains installing. */
 export const INSTALL_PAGE_HREF = "/#install"
 
-/** A prompt to paste into Claude or Codex: it installs Underleaf and connects itself. */
+/** A prompt to paste into your agent: it installs Underleaf, then connects itself (`agent-setup-prompt.ts`). */
 export const AGENT_INSTALL_PROMPT =
   `Install Underleaf for me. On macOS or Linux run \`${INSTALL_COMMANDS[0].command}\`; on Windows run \`${INSTALL_COMMANDS[1].command}\`. ` +
   "It installs the Underleaf app and the underleaf command line. " +
-  "Then run `underleaf mcp serve --help` to confirm it works, add `underleaf mcp serve` as an MCP server, and tell me to restart you so the Underleaf tools load."
+  GENERAL_SETUP_STEPS

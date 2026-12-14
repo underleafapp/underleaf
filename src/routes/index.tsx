@@ -10,7 +10,7 @@ import { LandingHero } from "@/components/landing/landing-hero"
 import { HeroScene } from "@/components/landing/hero-scene"
 import { useLightLanding } from "@/components/landing/use-light-landing"
 import { StartCta } from "@/components/landing/start-cta"
-import { InstallDialog } from "@/components/landing/install-prompt"
+import { InstallDialog } from "@/components/landing/install-dialog"
 import { GithubLink } from "@/components/landing/github-link"
 import { LandingFooter } from "@/components/landing/landing-footer"
 
