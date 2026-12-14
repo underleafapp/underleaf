@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { ChipiGlyph, PageGlyph } from "@/components/landing/hero-icons"
 import { cn } from "@/lib/utils"
+import "./landing-motion.css"
 
 interface LandingHeroProps {
   /** The calls to action under the headline. */
@@ -10,10 +11,10 @@ interface LandingHeroProps {
 }
 
 /** A word of the headline in its own color, after a small drawn icon. */
-function Word({ ink, icon, children }: { ink: string; icon: ReactNode; children: ReactNode }) {
+function Word({ ink, icon, iconClass, children }: { ink: string; icon: ReactNode; iconClass?: string; children: ReactNode }) {
   return (
     <span className={cn("whitespace-nowrap", ink)}>
-      <span className="mr-[0.12em] inline-block size-[0.86em] -translate-y-[0.05em] align-middle">{icon}</span>
+      <span className="mr-[0.12em] inline-block size-[0.86em] -translate-y-[0.05em] align-middle"><span className={cn("block size-full", iconClass)}>{icon}</span></span>
       {children}
     </span>
   )
@@ -29,16 +30,17 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
       <div className="relative mx-auto w-full max-w-[82rem] overflow-hidden rounded-[28px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]">
         <div className="relative flex flex-col items-center gap-5 px-5 pt-28 text-center sm:px-8 md:pt-36">
           <h1 className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-normal leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
-            Let your <Word ink="text-[#6b58d3]" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent</Word> write it.<br className="max-sm:hidden" /> Get a <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>finished page.</Word>
+            <span className="hero-enter inline-block">Let your <Word ink="text-[#6b58d3]" iconClass="hero-chipi-flip" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent</Word> write it.</span><br className="max-sm:hidden" />{" "}
+            <span className="hero-enter inline-block [--enter-delay:120ms]">Get a <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>finished page.</Word></span>
           </h1>
 
-          <p className="max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
+          <p className="hero-enter-soft [--enter-delay:320ms] max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
             A document editor for Mac, Windows and Linux. Your AI does the writing, and every page comes out ready to print.
           </p>
 
-          {children && <div className="pt-1">{children}</div>}
+          {children && <div className="hero-enter-soft [--enter-delay:420ms] pt-1">{children}</div>}
 
-          <p className="text-sm text-muted-foreground">
+          <p className="hero-enter-soft [--enter-delay:480ms] text-sm text-muted-foreground">
             Free and open source <span aria-hidden className="mx-1 text-foreground/25">·</span> No account
           </p>
         </div>

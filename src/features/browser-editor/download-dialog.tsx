@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { InstallPrompt } from '@/components/landing/install-prompt';
+import { INSTALL_DIALOG, InstallPrompt } from '@/components/landing/install-prompt';
 import { trackEvent } from '@/lib/analytics';
 
 const useDownloadDialogStore = create<{ open: boolean; from: string; setOpen: (open: boolean) => void }>((set) => ({
@@ -23,9 +23,9 @@ export function DownloadDialog() {
   const exporting = useDownloadDialogStore((state) => state.from === 'export');
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] gap-5 sm:max-w-md">
+      <DialogContent className={INSTALL_DIALOG}>
         <DialogHeader>
-          <DialogTitle className="font-title text-xl font-normal">{exporting ? 'Export from the app' : 'Get Underleaf'}</DialogTitle>
+          <DialogTitle className="font-title text-2xl font-normal leading-tight">{exporting ? 'Export from the app' : 'Get Underleaf'}</DialogTitle>
           <DialogDescription>
             {exporting
               ? 'PDFs come from the Underleaf app, free for Mac, Windows and Linux. Your agent can write the document with you there too.'
