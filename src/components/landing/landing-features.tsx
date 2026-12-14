@@ -29,7 +29,7 @@ function Inked({ label, tone, icon: Icon }: { label: string; tone: Tone; icon: E
 
 const PROMISES: ReadonlyArray<{ title: string; body: string }> = [
   { title: "Laid out as you type", body: "Every page looks the way it will print, from the first line. No compile step and no surprises in the PDF." },
-  { title: "The AI you already pay for", body: "Claude, Codex, Antigravity or OpenCode, signed in with your own account. Underleaf sets them up for you." },
+  { title: "The AI you already pay for", body: "Sign in with your own account. Underleaf sets it up for you." },
   { title: "Files, not accounts", body: "Documents are files on your computer, with every version kept beside them. Nothing is uploaded." },
 ]
 

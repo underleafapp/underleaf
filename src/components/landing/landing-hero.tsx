@@ -47,7 +47,7 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
           </Reveal>
 
           <Reveal as="p" delay={240} className="max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
-            Underleaf is a document editor for Mac, Windows and Linux. Your AI writes, and every page comes out ready to print.
+            A document editor for Mac, Windows and Linux. Your AI does the writing, and every page comes out ready to print.
           </Reveal>
 
           {children && <Reveal delay={360} className="pt-1">{children}</Reveal>}
