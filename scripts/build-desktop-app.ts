@@ -8,7 +8,7 @@
  *   bun scripts/build-desktop-app.ts [--version 1.2.3] [--out dist-desktop] [--skip-pages] [--skip-engine]
  */
 import { execFile } from "node:child_process"
-import { chmod, copyFile, cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { parseArgs, promisify } from "node:util"
 import { packager } from "@electron/packager"
@@ -43,6 +43,12 @@ await rm(stage, { recursive: true, force: true })
 await mkdir(stage, { recursive: true })
 await cp(path.join(root, "apps/desktop/build"), path.join(stage, "build"), { recursive: true })
 await cp(path.join(root, "dist"), path.join(stage, "dist"), { recursive: true })
+// Not for the app: the build's size report, and KaTeX's .ttf and .woff fonts, which its stylesheet
+// lists after the .woff2 that Chromium always takes.
+await rm(path.join(stage, "dist", "bundle-stats.json"), { force: true })
+for (const file of await readdir(path.join(stage, "dist", "assets"))) {
+  if (/^KaTeX_.*\.(ttf|woff)$/.test(file)) await rm(path.join(stage, "dist", "assets", file))
+}
 await writeFile(
   path.join(stage, "package.json"),
   // desktopName: the Linux desktop file the app's windows and launcher badge belong to (file-types.ts writes it).

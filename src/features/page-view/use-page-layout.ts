@@ -81,7 +81,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
   useEffect(() => {
     const sheet = sheetRef.current
     if (!sheet || typeof ResizeObserver === "undefined") return
-    const applied = new WeakMap<HTMLElement, Applied>()
+    let applied = new WeakMap<HTMLElement, Applied>()
     let frame = 0
     let disposed = false
     let observedRoot: HTMLElement | null = null
@@ -380,9 +380,18 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       schedule()
     })
     // The print window asks for one more full measure before it prints (lib/print-ready.ts).
-    const remeasure = () => {
+    // A fresh one starts over from the blocks' natural places, as a change of zoom does: a layout built up pass by pass
+    // while a slow machine was still drawing could keep a gap measured before a block grew, and the PDF then put a block
+    // on another page than the editor.
+    const remeasure = (event: Event) => {
+      if (event instanceof CustomEvent && (event.detail as { fresh?: boolean } | null)?.fresh) {
+        clearOpened(sheet)
+        applied = new WeakMap()
+      }
       forceMeasureAll = true
-      schedule()
+      // At once, not on the next frame: the print window must not see the blocks between clearing and placing them.
+      if (frame) cancelAnimationFrame(frame)
+      run()
     }
     window.addEventListener(RELAYOUT_EVENT, remeasure)
 
@@ -393,23 +402,28 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       resizes.disconnect()
       mutations.disconnect()
       // Leave the DOM as the next effect expects to find it: nothing opened.
-      const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
-      for (const outer of Array.from(root?.children ?? [])) {
-        if (!(outer instanceof HTMLElement)) continue
-        outer.style.marginTop = ""
-        const inner = innerElement(outer)
-        clearRowGaps(inner)
-        unmaskCodeBox(inner)
-        if (inner.hasAttribute("data-pv-split")) {
-          inner.removeAttribute("data-pv-split")
-          inner.style.removeProperty("--pv-float-height")
-          inner.style.removeProperty("--pv-float-shape")
-          wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
-        }
-        if (inner.dataset.slateType === "pagebreak" || inner.classList.contains("slate-pagebreak")) inner.style.height = ""
-      }
+      clearOpened(sheet)
     }
   }, [editor, sheetRef, geometry, zoom, chapterBreaks, revision])
 
   return pageCount
+}
+
+/** Takes away every space the layout opened in the blocks, leaving them where they would be with no pages. */
+function clearOpened(sheet: HTMLElement): void {
+  const root = sheet.querySelector<HTMLElement>('[data-slate-editor]')
+  for (const outer of Array.from(root?.children ?? [])) {
+    if (!(outer instanceof HTMLElement)) continue
+    outer.style.marginTop = ""
+    const inner = innerElement(outer)
+    clearRowGaps(inner)
+    unmaskCodeBox(inner)
+    if (inner.hasAttribute("data-pv-split")) {
+      inner.removeAttribute("data-pv-split")
+      inner.style.removeProperty("--pv-float-height")
+      inner.style.removeProperty("--pv-float-shape")
+      wrapperOf(inner)?.style.removeProperty("--pv-gap-mask")
+    }
+    if (inner.dataset.slateType === "pagebreak" || inner.classList.contains("slate-pagebreak")) inner.style.height = ""
+  }
 }

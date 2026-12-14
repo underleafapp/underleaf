@@ -69,7 +69,6 @@
     "src/components/ui/media-node-shell.test.tsx": 136,
     "src/components/ui/media-placeholder-upload.test.tsx": 129,
     "src/components/ui/plate/popover.test.tsx": 426,
-    "src/components/ui/primitive-contract.contract.test.tsx": 9,
     "src/components/ui/reference-nodes.test.tsx": 353,
     "src/components/ui/reference-picker-node.test.tsx": 1932,
     "src/components/ui/resize-handle.test.tsx": 154,

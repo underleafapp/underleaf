@@ -23,6 +23,7 @@ Local-first AI document editor: a desktop app (Electron, macOS, Windows and Linu
 | `bun run build` | Vite production build (Node heap capped at 4 GB) |
 | `bun run build:budget` | Production build, then enforce bundle-size budget |
 | `bun run perf:documents` | Run document performance benchmark |
+| `bun run perf:app` | How the real app feels (start, open, typing, Enter, scroll, autosave, undo, Find, Select All) in a long document; needs the e2e build. Compare two builds with `E2E_PAGES=<dist>` on one machine |
 | `bun run preview` | `vite preview` |
 | `bun run typecheck` | `tsc --noEmit` (`src/`) and every workspace package |
 | `bun run test` | Vitest (watch) |

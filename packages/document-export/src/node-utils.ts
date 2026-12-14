@@ -19,8 +19,12 @@ export function nodeId(value: unknown): string | undefined {
   return id || undefined
 }
 
-export function uniqueNodeId(usedIds: ReadonlySet<string>): string {
-  const candidate = crypto.randomUUID().trim() || "node"
+/** Allocate a collision-free identity without mutating the caller's set. */
+export function uniqueNodeId(
+  usedIds: ReadonlySet<string>,
+  factory: () => string = () => crypto.randomUUID(),
+): string {
+  const candidate = String(factory()).trim() || "node"
   if (!usedIds.has(candidate)) return candidate
   let suffix = 1
   while (usedIds.has(`${candidate}-${suffix}`)) suffix += 1

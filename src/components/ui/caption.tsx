@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 
 import type { VariantProps } from 'class-variance-authority';
 import TextareaAutosize, { type TextareaAutosizeProps } from 'react-textarea-autosize';
@@ -203,7 +204,7 @@ export function CaptionTextarea({
   };
 
   const textarea = (
-    <TextareaAutosize
+    <AutosizeTextarea
       ref={textareaRef}
       readOnly={readOnly}
       value={captionValue}
@@ -234,6 +235,18 @@ export function CaptionTextarea({
   );
 }
 
+/** Grows with its text by CSS where the browser can (the app's Chromium), so opening a document
+ * with many captions measures none of them; elsewhere `react-textarea-autosize` measures it. */
+const FIELD_SIZING = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content');
+
+const AutosizeTextarea = React.forwardRef<HTMLTextAreaElement, TextareaAutosizeProps>(function AutosizeTextarea(
+  { minRows: _minRows, maxRows: _maxRows, cacheMeasurements: _cache, onHeightChange: _onHeight, style, ...props },
+  ref
+) {
+  if (!FIELD_SIZING) return <TextareaAutosize ref={ref} style={style} {...props} />;
+  return <textarea ref={ref} rows={1} style={{ ...style, fieldSizing: 'content' } as React.CSSProperties} {...props} />;
+});
+
 /**
  * The label laid out as print sets it, "Figure 1: " and then the caption, with
  * the caption itself invisible: the textarea above indents its first line by
@@ -244,9 +257,10 @@ function CaptionLabel({ label, text, align, onWidth }: { label: string; text: st
   React.useLayoutEffect(() => {
     const node = labelRef.current;
     if (!node) return;
-    const report = () => onWidth(node.getBoundingClientRect().width / scaleOf(node));
-    report();
-    const observer = new ResizeObserver(report);
+    // The observer reports the first width too, after the frame's layout and before it is painted (flushSync
+    // draws it in that frame):
+    // measuring here instead would lay the page out again for every caption a document opens with.
+    const observer = new ResizeObserver(() => flushSync(() => onWidth(node.getBoundingClientRect().width / scaleOf(node))));
     observer.observe(node);
     return () => observer.disconnect();
   }, [label, onWidth]);

@@ -6,6 +6,7 @@ import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/sto
 import { cn } from "@/lib/utils"
 import { currentMatches, useFindStore } from "./find-store"
 import { matchRange } from "./find-matches"
+import { clearFindHighlights, currentFindRange, FIND_HIGHLIGHTS, paintFindHighlights } from "./find-highlights"
 import { MeaningResults } from "./meaning-results"
 import { useMeaningSearch } from "./use-meaning-search"
 
@@ -28,7 +29,7 @@ function FindBarBody() {
   const store = useFindStore
   const input = useRef<HTMLInputElement>(null)
   // Re-read the matches when the text changes under the bar.
-  useEditorSelector((e) => e.children, [])
+  const children = useEditorSelector((e) => e.children, [])
   const matches = currentMatches(editor)
   const total = matches.length
   const index = total === 0 ? 0 : Math.min(current, total - 1)
@@ -39,12 +40,21 @@ function FindBarBody() {
   useEffect(() => {
     const selected = editor.selection && editor.api.string(editor.selection)
     if (selected && !selected.includes("\n") && selected.length < 200) store.getState().setQuery(selected)
-    return () => { store.getState().close(); editor.api.redecorate() }
+    return () => { store.getState().close(); clearFindHighlights(); editor.api.redecorate() }
   }, [editor, store])
 
+  // The matches are drawn by the browser where it can (find-highlights.ts), and again when the text
+  // changes under them; elsewhere as decorations, which re-render the blocks.
   useEffect(() => {
-    editor.api.redecorate()
-    const frame = requestAnimationFrame(() => document.querySelector(".ul-find-current")?.scrollIntoView({ block: "center", behavior: "smooth" }))
+    if (FIND_HIGHLIGHTS) paintFindHighlights(editor, matches, index)
+  }, [editor, matches, index, children])
+
+  useEffect(() => {
+    if (!FIND_HIGHLIGHTS) editor.api.redecorate()
+    const frame = requestAnimationFrame(() => {
+      const current = FIND_HIGHLIGHTS ? currentFindRange()?.startContainer.parentElement : document.querySelector(".ul-find-current")
+      current?.scrollIntoView({ block: "center", behavior: "smooth" })
+    })
     return () => cancelAnimationFrame(frame)
   }, [editor, query, caseSensitive, index, total])
 
