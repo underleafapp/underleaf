@@ -4,6 +4,8 @@
 //   clang -fobjc-arc importer-test.m -framework Foundation -framework CoreServices -o importer-test
 //   ./importer-test UnderleafSpotlight.mdimporter doc.underleaf [expected…]
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreFoundation/CFPlugInCOM.h>
 #import <CoreServices/CoreServices.h>
 #import <Foundation/Foundation.h>
 
