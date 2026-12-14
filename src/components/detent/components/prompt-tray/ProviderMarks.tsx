@@ -39,12 +39,12 @@ export function AgentProviderMark({ agent, className }: { agent: LocalAgentId; c
         className,
       );
     case 'opencode':
+      // The official OpenCode mark (sst/opencode, packages/ui logo.tsx): the "o" block with its shaded inner floor.
       return mark(
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          d="M5 4a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H5zm0 2.5h14a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V7a.5.5 0 0 1 .5-.5zm2.4 2.8a1 1 0 0 1 1.4 0l2.8 2.7-2.8 2.7a1 1 0 1 1-1.4-1.4l1.35-1.3-1.35-1.3a1 1 0 0 1 0-1.4zm4.8 4.4a1 1 0 0 1 1-1h3.4a1 1 0 1 1 0 2h-3.4a1 1 0 0 1-1-1z"
-        />,
+        <g transform="translate(4 2)">
+          <path fill="currentColor" opacity="0.4" d="M12 16H4V8H12V16Z" />
+          <path fill="currentColor" fillRule="evenodd" d="M12 4H4V16H12V4ZM16 20H0V0H16V20Z" />
+        </g>,
         'OpenCode',
         className,
       );

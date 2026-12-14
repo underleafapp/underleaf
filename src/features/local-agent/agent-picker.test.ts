@@ -1,6 +1,6 @@
 import type { LocalAgentInfo, LocalAgentModel } from '@underleaf/contracts/agent/local-agent';
 
-import { agentPickerLabel } from './agent-picker';
+import { agentPickerLabel } from './agent-picker-label';
 import { usableAgents, usableModels } from './enabled-agents';
 
 const levels = [
