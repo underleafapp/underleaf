@@ -50,6 +50,22 @@ describe("paginate", () => {
     expect(placement.splits.length).toBe(1)
   })
 
+  it("splits a code block taller than a page on the next page when its first line has no room at the foot of this one", () => {
+    // A 60px first row (the code box's top padding and line) and then 2,000px of 20px rows, starting 20px above the page's foot.
+    const rows = [60, ...Array.from({ length: 100 }, (_, index) => 60 + (index + 1) * 20)]
+    const layout = paginate(
+      [block("a", 970, { gapBefore: 0 }), block("code", 2060, { kind: "rows" })],
+      metrics,
+      (id) => (id === "code" ? rows : undefined),
+    )
+    const placement = layout.placements.get("code")!
+    expect(placement.page).toBe(1)
+    expect(placement.top).toBe(1200)
+    // It runs over two more pages, so it opens a gap before each of them rather than running across them.
+    expect(placement.splits.length).toBe(2)
+    for (const split of placement.splits) expect(split.size).toBeGreaterThan(0)
+  })
+
   it("splits a paragraph between lines, keeping two lines on each side", () => {
     // Ten 20px lines starting at 850: seven fit before 1000.
     const lines = Array.from({ length: 10 }, (_, index) => (index + 1) * 20)

@@ -188,3 +188,54 @@ test("the PDF shows no page-break marker", async ({ app, page }) => {
   await page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${app.path}`)}`)
   await expect(app.editor).toBeVisible()
 })
+
+test("a display equation wider than the text is scaled to fit, with no scroll bar", async ({ app, page }) => {
+  const row = (i: number) => Array.from({ length: 10 }, (_, j) => (i === j ? `\\lambda_{${i + 1}}` : `\\alpha_{${i + 1},${j + 1}}`)).join(" & ")
+  const tex = `\\mathbf{M}\\mathbf{x} = \\begin{bmatrix} ${Array.from({ length: 10 }, (_, i) => row(i)).join(" \\\\ ")} \\end{bmatrix} \\begin{bmatrix} x_1 \\\\ x_2 \\end{bmatrix}`
+  await app.open([p("Before"), { type: "equation", texExpression: tex, children: [{ text: "" }] }, p("After")])
+  const display = page.locator("[data-slate-editor] .katex-display").first()
+  await expect(display).toBeVisible()
+  await app.idle()
+  const fit = await display.evaluate((element) => {
+    const body = element.closest(".ul-equation-body") as HTMLElement
+    const sheet = document.querySelector<HTMLElement>("[data-page-sheet]")!.getBoundingClientRect()
+    // The right edge of the glyphs drawn (KaTeX's struts and spacers report boxes of their own).
+    const glyphs: number[] = []
+    const walker = document.createTreeWalker(element.querySelector(".katex-html")!, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) if (rect.width > 0) glyphs.push(rect.right)
+    }
+    const right = Math.max(...glyphs)
+    // A box that clips its overflow scrolls: what does not fit would be cut off on paper.
+    const scrolls = [element, body].some((box) => getComputedStyle(box).overflowX !== "visible" && (box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1))
+    return { wide: element.scrollWidth - element.clientWidth, scrolls, past: right - sheet.right }
+  })
+  // Nothing is cut off at the side (a scroll bar the PDF can't scroll) and the matrix ends on the page.
+  expect(fit.wide).toBeLessThanOrEqual(1)
+  expect(fit.scrolls).toBe(false)
+  expect(fit.past).toBeLessThan(0)
+})
+
+test.describe("the torture document Antigravity wrote on a Mac", () => {
+  test.describe.configure({ timeout: 240_000 })
+
+  test("its long code block splits between pages, in the editor and the PDF", async ({ app, page }) => {
+    // Its 125-line code block came where its first line had no room at a page's foot: it moved to the next page whole
+    // and then ran on over the gaps and margins of the pages after, in the PDF too.
+    const doc = JSON.parse(readFileSync(path.join(root, "e2e/fixtures/agent-torture.json"), "utf8"))
+    await app.open(doc)
+    await setPanel(page, false)
+    for (const percent of [100, 75]) {
+      await zoomTo(page, percent)
+      await settle(page, `at ${percent}%`)
+    }
+    const pages = await page.locator("[data-page-sheet]").count()
+    const rendered = await page.evaluate(async (doc) => {
+      const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ pageCount: number }> } } }).__UNDERLEAF_APP__
+      return bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })
+    }, { ...(await app.saved()), path: app.path })
+    expect(rendered.pageCount).toBe(pages)
+  })
+})
