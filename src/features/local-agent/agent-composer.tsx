@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { ArrowUpIcon, NotePencilIcon, QuotesIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowUpIcon, QuotesIcon, StopIcon, XIcon } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_NAMES,
@@ -25,13 +25,11 @@ import { cn } from '@/lib/utils';
 
 import { PASTE_AS_FILE_CHARS, pastedTextFile, takeDrop, useAgentAttachments, useSessionAttachments } from './agent-attachments';
 import { QueueList, TrayThinkingStatus } from './agent-composer-tray';
-import { canAttach, MaterialButtons, MaterialShelf } from './agent-material';
-import { AgentHistory } from './agent-history';
+import { AddMaterialButton, canAttach, MaterialShelf } from './agent-material';
 import { AgentPicker } from './agent-picker';
 import { CommandApprovals, CommandModeToggle } from './command-approvals';
 import { desktopApp } from '@/lib/desktop-app';
 import { agentStepLabel } from './agent-step-label';
-import type { SavedChat } from './chat-history';
 import { useLocalAgentStore, type AgentTurn, type QueuedMessage } from './local-agent-store';
 
 const MAX_LINES = 8;
@@ -51,8 +49,6 @@ export function AgentComposer({
   effort,
   agents,
   turns,
-  chats,
-  openChatRow,
   queue,
   queuePaused,
   running,
@@ -66,9 +62,6 @@ export function AgentComposer({
   onIncludeSelectionChange,
   onPickAgent,
   onEffortChange,
-  onOpenChat,
-  onDeleteChat,
-  onNewChat,
   onEditQueued,
   onRemoveQueued,
   onResumeQueue,
@@ -82,8 +75,6 @@ export function AgentComposer({
   effort: string;
   agents: LocalAgentInfo[] | undefined;
   turns: AgentTurn[];
-  chats: SavedChat[];
-  openChatRow: SavedChat | undefined;
   queue: QueuedMessage[];
   queuePaused: boolean;
   running: boolean;
@@ -97,9 +88,6 @@ export function AgentComposer({
   onIncludeSelectionChange: (include: boolean) => void;
   onPickAgent: (agent: LocalAgentId, model: string) => void;
   onEffortChange: (effort: string) => void;
-  onOpenChat: (id: string) => void;
-  onDeleteChat: (id: string) => void;
-  onNewChat: () => void;
   onEditQueued: (id: string, prompt: string) => void;
   onRemoveQueued: (id: string) => void;
   onResumeQueue: () => void;
@@ -334,7 +322,7 @@ export function AgentComposer({
               />
             )}
             {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
-            {!noneInstalled && attachable && sessionId && <MaterialButtons sessionId={sessionId} disabled={!available} />}
+            {!noneInstalled && attachable && sessionId && <AddMaterialButton sessionId={sessionId} disabled={!available} />}
             {selectionPreview && !includeSelection && (
               <button
                 type="button"
@@ -357,25 +345,6 @@ export function AgentComposer({
                 >
                   {remaining} left
                 </span>
-              )}
-              <AgentHistory
-                chats={chats}
-                current={openChatRow}
-                disabled={running}
-                onOpen={onOpenChat}
-                onDelete={onDeleteChat}
-              />
-              {turns.length > 0 && !running && (
-                <motion.button
-                  type="button"
-                  whileTap={press}
-                  onClick={onNewChat}
-                  aria-label="New chat"
-                  title="New chat"
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-                >
-                  <NotePencilIcon className="size-3.5" />
-                </motion.button>
               )}
               {running && !draft.trim() ? (
                 <motion.button

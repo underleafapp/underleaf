@@ -538,11 +538,12 @@ html.vt-anchor-end::view-transition-new(app-main) {
   border-radius: 5px;
   font-size: 13px;
   line-height: 16px;
-  &:is([data-highlighted], :hover) {
+  /* One highlight, as in a system menu: the pointer moves it (when it moves) and the arrow keys take it over. */
+  &[data-highlighted] {
     background-color: var(--menu-highlight);
     color: var(--menu-highlight-ink);
   }
-  &:is([data-highlighted], :hover) :is(svg, [data-menu-hint]) {
+  &[data-highlighted] :is(svg, [data-menu-hint]) {
     color: inherit;
     opacity: 0.85;
   }

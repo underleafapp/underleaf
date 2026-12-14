@@ -184,3 +184,74 @@ test("a slash with a query typed after it stays as text when abandoned", async (
   await expect(page.getByRole("listbox")).toHaveCount(0)
   expect((await app.saved()).content.map(textOf)).toEqual(["Before", "/and", "After"])
 })
+
+/** Rows drawn in the menu's highlight color. */
+const highlightedRows = (page: import("@playwright/test").Page) =>
+  page.getByRole("option").evaluateAll((rows) => {
+    const plain = getComputedStyle(rows.find((row) => !row.hasAttribute("data-highlighted"))!).backgroundColor
+    return rows.filter((row) => getComputedStyle(row).backgroundColor !== plain).map((row) => row.textContent?.trim())
+  })
+
+test("the slash menu has one highlight: a still pointer under it doesn't add one, moving it moves the highlight, and the arrows take it over", async ({ app, page }) => {
+  await app.open([p("")])
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  await page.keyboard.type("/")
+  const numbered = page.getByRole("option", { name: "Numbered list" })
+  await expect(numbered).toBeVisible()
+  // The pointer goes where the menu will be, then the menu opens again under it without the pointer moving.
+  const box = (await numbered.boundingBox())!
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Backspace")
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.type("/")
+  await expect(numbered).toBeVisible()
+  await page.waitForTimeout(150)
+  expect(await highlightedRows(page)).toHaveLength(1)
+  // Moving the pointer moves the one highlight to the row under it.
+  await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2 + 1)
+  await expect.poll(() => highlightedRows(page)).toEqual([expect.stringContaining("Numbered list")])
+  // The arrows take it from there; still only one.
+  await page.keyboard.press("ArrowDown")
+  await expect.poll(() => highlightedRows(page)).toHaveLength(1)
+  expect((await highlightedRows(page))[0]).not.toContain("Numbered list")
+  await page.keyboard.press("Escape")
+})
+
+test("a slash menu that scrolls ends on a whole row", async ({ app, page }) => {
+  await app.open([p("")])
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  await page.keyboard.type("/")
+  const menu = page.getByRole("listbox")
+  await expect(page.getByRole("option").first()).toBeVisible()
+  const cut = async () => menu.evaluate((list) => {
+    const popup = list.closest(".native-menu") as HTMLElement
+    if (popup.scrollHeight <= popup.clientHeight) return "does not scroll"
+    const edge = popup.getBoundingClientRect().bottom - parseFloat(getComputedStyle(popup).paddingBottom)
+    const halves = [...popup.querySelectorAll('[role="option"]')].filter((row) => {
+      const box = row.getBoundingClientRect()
+      return box.top < edge - 0.5 && box.bottom > edge + 0.5
+    })
+    return halves.map((row) => row.textContent?.trim())
+  })
+  expect(await cut()).toEqual([])
+  await page.keyboard.press("Escape")
+})
+
+test("rows filtered under a pointer that stays still keep the typed choice, so Enter picks it", async ({ app, page }) => {
+  await app.open([p("")])
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  await page.keyboard.type("/")
+  const second = page.getByRole("option").nth(1)
+  await expect(second).toBeVisible()
+  const box = (await second.boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 3 })
+  // Typing filters the rows; another row now lies under the pointer, which has not moved.
+  await page.keyboard.type("head")
+  await expect(page.getByRole("option").first()).toContainText("Heading 1")
+  await page.waitForTimeout(200)
+  await page.keyboard.press("Enter")
+  await expect.poll(async () => (await app.saved()).content[0]?.type).toBe("h1")
+})

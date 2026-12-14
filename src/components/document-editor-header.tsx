@@ -149,7 +149,7 @@ export function HeaderActions({
               onClick={onTogglePageSettings}
               title={pageSettingsOpen ? 'Hide panel' : 'Show panel'}
               aria-label="Side panel"
-              aria-pressed={pageSettingsOpen}
+              data-open={pageSettingsOpen || undefined}
               className={HEADER_ICON_BUTTON}
             >
               <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />

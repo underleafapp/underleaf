@@ -1,6 +1,7 @@
-import { FileTextIcon, FolderSimpleIcon, FolderSimplePlusIcon, PaperclipIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
+import { FileTextIcon, FolderSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
 
 import { desktopApp } from '@/lib/desktop-app';
+import { showNativeMenu } from '@/lib/native-ui';
 import { cn } from '@/lib/utils';
 
 import { folderName, pickAttachments, pickSourceFolder, useAgentAttachments, type PendingAttachment } from './agent-attachments';
@@ -84,17 +85,24 @@ export function MaterialShelf({ items, sources }: { items: PendingAttachment[]; 
   );
 }
 
-/** Attach files (the system's Open panel) and add a folder of sources to the document. */
-export function MaterialButtons({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
-  const button = 'flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50';
+/** One "+" for what goes with a message: files (the system's Open panel) or a folder of sources, in a system menu. */
+export function AddMaterialButton({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
   return (
-    <>
-      <button type="button" disabled={disabled} onClick={() => void pickAttachments(sessionId)} aria-label="Attach files" title="Attach files" className={button}>
-        <PaperclipIcon className="size-4" />
-      </button>
-      <button type="button" disabled={disabled} onClick={() => void pickSourceFolder()} aria-label="Add a folder" title="Add a folder the agent uses for this document" className={button}>
-        <FolderSimplePlusIcon className="size-4" />
-      </button>
-    </>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={(event) => {
+        const anchor = event.currentTarget;
+        void showNativeMenu([
+          { label: 'Attach Files…', run: () => void pickAttachments(sessionId) },
+          { label: 'Add Folder…', run: () => void pickSourceFolder() },
+        ], anchor);
+      }}
+      aria-label="Add files or a folder"
+      title="Add files or a folder"
+      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+    >
+      <PlusIcon className="size-4" />
+    </button>
   );
 }
