@@ -85,6 +85,11 @@ jobs:
       - name: Build the desktop app
         shell: bash
         run: bun scripts/build-desktop-app.ts --version ${{ needs.version.outputs.version }} --out desktop
+        # The pages' anonymous usage analytics (opt-out, `underleaf telemetry off`) need the same
+        # PostHog project as the website; without these the app's pages send nothing.
+        env:
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
       - name: Launch the desktop app
         shell: bash
         run: |
