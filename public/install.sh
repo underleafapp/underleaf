@@ -244,23 +244,39 @@ install_linux_app() {
   mv "$app_home/.Underleaf.new" "$app_home/Underleaf"
   rm -rf "$app_home/.Underleaf.old"
   cp "$app_home/Underleaf/resources/icon.png" "$data/icons/hicolor/512x512/apps/underleaf.png"
+  # The app rewrites these two at start (apps/desktop/src/file-types.ts), so a moved install stays right.
   cat > "$data/applications/underleaf.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Underleaf
+GenericName=Document Editor
 Comment=Write beautiful documents
 Exec="$app_home/Underleaf/underleaf-desktop" %F
 Icon=underleaf
 Terminal=false
 Categories=Office;WordProcessor;
-MimeType=application/vnd.underleaf+zip;
+MimeType=application/vnd.underleaf+json;application/vnd.underleaf+zip;
+StartupNotify=true
 StartupWMClass=Underleaf
+Actions=new-document;
+
+[Desktop Action new-document]
+Name=New Document
+Exec="$app_home/Underleaf/underleaf-desktop" --new-document
 DESKTOP
   cat > "$data/mime/packages/underleaf.xml" <<'MIME'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.underleaf+json">
+    <comment>Underleaf document</comment>
+    <sub-class-of type="application/json"/>
+    <icon name="underleaf"/>
+    <glob pattern="*.underleaf"/>
+  </mime-type>
   <mime-type type="application/vnd.underleaf+zip">
-    <comment>Underleaf Document</comment>
+    <comment>Underleaf document package</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="underleaf"/>
     <glob pattern="*.uleaf"/>
   </mime-type>
 </mime-info>

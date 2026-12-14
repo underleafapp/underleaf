@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { BlockLibrary } from "./block-library"
 import { LandingFeatures } from "./landing-features"
+import { NativeSection } from "./native-section"
 import { TemplatesShowcase } from "./templates-showcase"
 import { OpenSourceBand } from "./open-source-band"
 import { LandingTestimonials } from "./landing-testimonials"
@@ -14,6 +15,7 @@ export function LandingSections(): ReactNode {
       <LandingFeatures />
       <BlockLibrary />
       <TemplatesShowcase />
+      <NativeSection />
       <OpenSourceBand />
       <LandingTestimonials />
       <LandingFaq />

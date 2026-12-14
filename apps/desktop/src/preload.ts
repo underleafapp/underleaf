@@ -30,7 +30,10 @@ const stream = (cmd: string, args: Record<string, unknown>, onEvent: Listener): 
 
 /** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`, `update-status`, `app-icon`). */
 const listeners = new Map<string, Set<Listener>>()
-ipcRenderer.on("underleaf:emit", (_event, name: string, payload: unknown) => listeners.get(name)?.forEach((listener) => listener(payload)))
+ipcRenderer.on("underleaf:emit", (_event, name: string, payload: unknown) => {
+  if (name === "system-colors") systemColors = payload as SystemColors
+  listeners.get(name)?.forEach((listener) => listener(payload))
+})
 const listen = (name: string, listener: Listener): (() => void) => {
   if (!listeners.has(name)) listeners.set(name, new Set())
   listeners.get(name)!.add(listener)
@@ -38,6 +41,12 @@ const listen = (name: string, listener: Listener): (() => void) => {
 }
 
 const platform = process.platform
+const flag = (name: string) => process.argv.find((arg) => arg.startsWith(`--underleaf-${name}=`))?.split("=")[1]
+const color = (value: string | undefined) => (value && /^[0-9a-f]{6,8}$/i.test(value) ? value : null)
+const titlebarKind = flag("titlebar")
+/** The system's colors as the app knows them now; Linux reads its accent from the portal a moment after start. */
+type SystemColors = { accent: string | null, highlight: string | null }
+let systemColors = (ipcRenderer.sendSync("underleaf:system-colors") as SystemColors | null) ?? { accent: color(flag("accent")), highlight: color(flag("highlight")) }
 const print = new URLSearchParams(location.search).get("print")
 
 contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
@@ -45,11 +54,26 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   appVersion: ipcRenderer.sendSync("underleaf:version") as string,
   shell: "electron",
   platform,
-  titlebar: platform === "darwin" ? { height: 52, inset: 84 } : null,
+  titlebar: titlebarKind === "mac" ? { height: 52, inset: 84 } : null,
+  /**
+   * Windows: the system's caption buttons drawn over the right end of the page's header (52 px tall).
+   * The page keeps that corner clear (`navigator.windowControlsOverlay` says how wide it is).
+   */
+  titlebarOverlay: titlebarKind === "overlay" ? { height: 52 } : null,
   /** The window's material behind sidebars ("vibrancy" on macOS, "mica" on Windows 11), or null. */
-  material: ((value) => (value === "vibrancy" || value === "mica" ? value : null))(process.argv.find((arg) => arg.startsWith("--underleaf-material="))?.split("=")[1]),
+  material: ((value) => (value === "vibrancy" || value === "mica" ? value : null))(flag("material")),
   /** The person's accent color as RRGGBBAA (macOS and Windows), or null. */
-  accent: ((value) => (value && /^[0-9a-f]{6,8}$/i.test(value) ? value : null))(process.argv.find((arg) => arg.startsWith("--underleaf-accent="))?.split("=")[1]),
+  accent: systemColors.accent,
+  /** The person's text selection color as RRGGBB (macOS and Windows), or null. */
+  highlight: systemColors.highlight,
+  /** Called when the person changes their accent or highlight color in the system's settings. */
+  onSystemColors: (listener: Listener) => {
+    // A change that arrived before the page listened is passed on at once.
+    listener(systemColors)
+    return listen("system-colors", listener)
+  },
+  /** Opens the app's menu (Windows, where the header is the title bar and there is no menu bar). */
+  showAppMenu: (x?: number, y?: number) => invoke("show_app_menu", { x, y }),
   /** Set in the hidden window that prints a document (src/lib/print-mode.ts). */
   print: print ? true : undefined,
   setWindowMode: () => Promise.resolve(),

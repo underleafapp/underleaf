@@ -22,7 +22,11 @@ export const ACCENTS = [
 export type AccentId = (typeof ACCENTS)[number]["id"]
 
 const KEY = "underleaf-accent"
-const DEFAULT: AccentId = "orange"
+/**
+ * The app follows the person's system accent until they choose another; the website keeps its orange.
+ * `__UNDERLEAF_APP__` is set by the app's preload before any page script runs (as `index.html` checks too).
+ */
+const DEFAULT: AccentId = typeof window !== "undefined" && (window as { __UNDERLEAF_APP__?: unknown }).__UNDERLEAF_APP__ ? "system" : "orange"
 const listeners = new Set<() => void>()
 
 function isAccent(value: unknown): value is AccentId {
@@ -40,7 +44,8 @@ export function readAccent(): AccentId {
 
 function apply(accent: AccentId): void {
   if (typeof document === "undefined") return
-  if (accent === DEFAULT) delete document.documentElement.dataset.accent
+  // Orange is the stylesheet's own color, with no attribute.
+  if (accent === "orange") delete document.documentElement.dataset.accent
   else document.documentElement.dataset.accent = accent
 }
 
