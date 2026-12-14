@@ -42,8 +42,17 @@ fn skill_file(home: &Path) -> PathBuf {
     home.join(".claude").join("skills").join("underleaf").join("SKILL.md")
 }
 
-/// `{ configured, scope?, skillInstalled?, warning? }`.
+/// `{ available, configured, scope?, skillInstalled?, warning? }`; `available` is false when the agent's command is not installed.
 pub fn status(agent: Agent, env: &Environment, home: &Path) -> Result<Value, String> {
+    if find_on_path(agent.command(), env).is_none() {
+        return Ok(json!({ "name": "underleaf", "available": false, "configured": false }));
+    }
+    let mut out = status_of_installed(agent, env, home)?;
+    out["available"] = json!(true);
+    Ok(out)
+}
+
+fn status_of_installed(agent: Agent, env: &Environment, home: &Path) -> Result<Value, String> {
     match agent {
         Agent::Claude => {
             let outcome = run(agent, env, &["mcp", "get", "underleaf"])?;
