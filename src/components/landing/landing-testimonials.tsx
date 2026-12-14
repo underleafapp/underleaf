@@ -43,11 +43,10 @@ export function LandingTestimonials() {
       <SectionTitle title="What students say." />
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2 md:mt-14 md:gap-5 lg:grid-cols-6">
-        {TESTIMONIALS.map((item, index) => (
+        {TESTIMONIALS.map((item) => (
           <Reveal
             as="figure"
             key={item.authorName}
-            delay={(index % 3) * 100}
             className={cn("flex flex-col justify-between gap-8 rounded-[24px] bg-white p-6 shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)] md:p-7", item.span)}
           >
             <blockquote className="font-display text-[1.45rem] leading-snug text-foreground text-pretty">

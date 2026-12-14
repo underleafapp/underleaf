@@ -17,7 +17,7 @@ function shared(): IntersectionObserver | null {
     (entries) => {
       for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting)
     },
-    { rootMargin: "0px 0px -12% 0px", threshold: 0.12 },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0 },
   )
   return observer
 }
@@ -56,21 +56,17 @@ export function useInView<T extends Element>(ref: RefObject<T | null>, { once = 
   return visible
 }
 
-/** Fades and lifts its children in the first time they scroll into view. */
+/** Fades its children in, rising a few pixels, the first time they scroll into view. One quiet motion per block, never staggered. */
 export function Reveal({
   as = "div",
   children,
   className,
-  delay = 0,
-  tilt = 0,
   style,
   ...rest
 }: {
   as?: ElementType
   children?: ReactNode
   className?: string
-  delay?: number
-  tilt?: number
   style?: CSSProperties
 } & Partial<Record<`data-${string}` | "id" | "aria-label" | "role", string>>) {
   const ref = useRef<HTMLElement>(null)
@@ -81,7 +77,7 @@ export function Reveal({
       ref,
       className: cn("landing-reveal", className),
       "data-shown": shown || undefined,
-      style: { "--reveal-delay": `${delay}ms`, "--reveal-tilt": `${tilt}deg`, ...style } as CSSProperties,
+      style,
       ...rest,
     },
     children,
@@ -102,4 +98,18 @@ export function useLoop<T extends Element>(ref: RefObject<T | null>, count: numb
     return () => window.clearInterval(id)
   }, [inView, reduced, count, interval])
   return reduced || shared() === null ? count - 1 : frame
+}
+
+/** True once the visitor has scrolled the page; until then the demo holds its finished frame. */
+export function useHasScrolled(): boolean {
+  const [scrolled, setScrolled] = useState(() => typeof window !== "undefined" && window.scrollY > 0)
+  useEffect(() => {
+    if (scrolled) return
+    const onScroll = () => {
+      if (window.scrollY > 0) setScrolled(true)
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [scrolled])
+  return scrolled
 }

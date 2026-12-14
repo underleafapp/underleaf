@@ -45,8 +45,8 @@ function Essentials() {
         and <Inked {...INKED[3]!} /> for you.
       </Reveal>
       <div className="mt-12 grid gap-8 md:mt-16 md:grid-cols-3 md:gap-10">
-        {PROMISES.map((promise, index) => (
-          <Reveal key={promise.title} delay={index * 120}>
+        {PROMISES.map((promise) => (
+          <Reveal key={promise.title}>
             <h3 className="text-lg font-medium text-foreground">{promise.title}</h3>
             <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground text-pretty">{promise.body}</p>
           </Reveal>
@@ -90,7 +90,7 @@ export function LandingFeatures() {
           Pick Claude, Codex, Antigravity or OpenCode the first time you open Underleaf. It installs the ones you choose and signs you in.
         </LandingCard>
 
-        <LandingCard label="Live" tone="sky" title="Write alongside your agent." art={<div className="w-full max-w-[420px]"><LiveArt /></div>} delay={120}>
+        <LandingCard label="Live" tone="sky" title="Write alongside your agent." art={<div className="w-full max-w-[420px]"><LiveArt /></div>}>
           Watch its edits land on the page as it makes them, and keep typing while it works.
         </LandingCard>
 
@@ -98,7 +98,7 @@ export function LandingFeatures() {
           Markdown becomes the finished page as you type or paste it. Your agent writes the same Markdown, so you both work on the same text.
         </LandingCard>
 
-        <LandingCard label="History" tone="amber" title="Every version, kept." art={<div className="w-full max-w-[420px]"><HistoryArt /></div>} delay={120}>
+        <LandingCard label="History" tone="amber" title="Every version, kept." art={<div className="w-full max-w-[420px]"><HistoryArt /></div>}>
           Every change, yours or your agent’s, is saved. Go back to any version in one click.
         </LandingCard>
 
@@ -106,7 +106,7 @@ export function LandingFeatures() {
           Pick a typeface, a color and a layout in the side panel, and every page follows.
         </LandingCard>
 
-        <LandingCard label="PDF" tone="teal" title="The page on screen is the PDF." art={<Cropped height="h-[300px] md:h-[340px]"><div className="mx-auto w-[150%] origin-top-left scale-[0.667]"><MatchPicture /></div></Cropped>} artClassName="pb-0 md:pb-0" delay={120}>
+        <LandingCard label="PDF" tone="teal" title="The page on screen is the PDF." art={<Cropped height="h-[300px] md:h-[340px]"><div className="mx-auto w-[150%] origin-top-left scale-[0.667]"><MatchPicture /></div></Cropped>} artClassName="pb-0 md:pb-0">
           The editor and the PDF come from the same layout, so what you see is exactly what prints.
         </LandingCard>
 

@@ -17,8 +17,8 @@ export function MatchPicture() {
         <ResultsPage />
         <Caption>On your screen</Caption>
       </Reveal>
-      <Reveal delay={250} className="font-display text-6xl md:text-8xl text-foreground/25" aria-label="is">=</Reveal>
-      <Reveal delay={400} className="mx-auto w-full max-w-[420px]">
+      <Reveal className="font-display text-6xl md:text-8xl text-foreground/25" aria-label="is">=</Reveal>
+      <Reveal className="mx-auto w-full max-w-[420px]">
         <ResultsPage />
         <Caption>As a PDF</Caption>
       </Reveal>
@@ -35,8 +35,8 @@ export function GalleryPicture() {
   ]
   return (
     <div className="mx-auto grid max-w-6xl gap-14 md:grid-cols-3 md:gap-8 lg:gap-12">
-      {items.map((item, index) => (
-        <Reveal key={item.caption} delay={index * 160} className={cn("mx-auto w-full max-w-[400px]", item.lift)}>
+      {items.map((item) => (
+        <Reveal key={item.caption} className={cn("mx-auto w-full max-w-[400px]", item.lift)}>
           {item.page}
           <Caption>{item.caption}</Caption>
         </Reveal>
