@@ -10,7 +10,7 @@ import {
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
-import { UpdateButton } from '@/features/app-update/update-button';
+import { UpdateCorner } from '@/features/app-update/update-corner';
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
@@ -121,7 +121,7 @@ export function HeaderActions({
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
   const actions = (
     <>
-          <UpdateButton />
+          <UpdateCorner />
           {onOpenVersionHistory && (
             <Button
               variant="ghost"

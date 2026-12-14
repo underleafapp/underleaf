@@ -19,6 +19,8 @@ export interface MenuActions {
 
 export interface MenuState {
   updateReady: string | null
+  /** The update item's label while an update downloads. */
+  updateLabel?: string
   checking: boolean
   recent: Array<{ path: string; title: string }>
   /** The file of the document window in front, for File > Share. */
@@ -51,7 +53,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     : []
   const update: MenuItemConstructorOptions = state.updateReady
     ? item(`Restart to Update to ${state.updateReady}`, a.restartToUpdate)
-    : { label: state.checking ? "Checking for Updates…" : "Check for Updates…", enabled: !state.checking, click: a.checkForUpdates }
+    : { label: state.updateLabel ?? (state.checking ? "Checking for Updates…" : "Check for Updates…"), enabled: !state.checking, click: a.checkForUpdates }
 
   const file: MenuItemConstructorOptions[] = [
     item("New Document", a.newDocument, "CmdOrCtrl+N"),

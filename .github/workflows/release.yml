@@ -121,6 +121,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The history since the last release, for the notes the app shows as "What's new".
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          path: source
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
@@ -133,6 +138,14 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '' }}
         run: |
           version="${{ needs.version.outputs.version }}"
+          # One line per pull request merged since the last release (its title, from the merge commit).
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          notes="$PWD/notes.md"
+          if [ -n "$previous" ] && git -C source rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
+            git -C source log "$previous..$GITHUB_SHA" --merges --format='%b' | sed -e '/^[[:space:]]*$/d' -e 's/^/- /' > "$notes" || true
+          fi
+          [ -s "$notes" ] || echo "Underleaf $version" > "$notes"
+          cat "$notes"
           cd release
           sha256sum underleaf-desktop-* underleaf-cli-* > SHA256SUMS
           cat SHA256SUMS
@@ -143,5 +156,5 @@ jobs:
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "v$version" underleaf-desktop-* underleaf-cli-* SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "v$version" underleaf-desktop-* underleaf-cli-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Underleaf $version" --notes "Underleaf $version" $prerelease
+            gh release create "v$version" underleaf-desktop-* underleaf-cli-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Underleaf $version" --notes-file "$notes" $prerelease
           fi

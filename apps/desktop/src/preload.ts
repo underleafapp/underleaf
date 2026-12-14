@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   updates: {
     status: () => invoke("update_status"),
     check: () => invoke("update_check"),
+    seen: () => invoke("update_seen"),
     onStatus: (listener: Listener) => listen("update-status", listener),
   },
   analytics: {

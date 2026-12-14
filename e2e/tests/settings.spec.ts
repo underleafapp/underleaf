@@ -65,7 +65,7 @@ test("checking for updates answers in Settings, with no alert", async ({ electro
     dialog.showMessageBox = (async (...args: unknown[]) => { shown.push(JSON.stringify(args.at(-1))); return { response: 0, checkboxChecked: false } }) as typeof dialog.showMessageBox
   })
   await page.goto(settings("about"))
-  await page.getByRole("button", { name: "Check Now" }).click()
+  await page.getByRole("button", { name: "Check for Updates" }).click()
   await expect(page.getByText("Updates are only for the installed app.")).toBeVisible()
   expect(await electron.app.evaluate(() => (globalThis as { __alerts?: string[] }).__alerts ?? [])).toEqual([])
   // No Update button while nothing is waiting.
@@ -111,4 +111,19 @@ test("a card's paper lifts on hover without showing its edge", async ({ page }) 
   const [f, s] = [(await frame.boundingBox())!, (await paper.boundingBox())!]
   expect(s.y).toBeLessThan(f.y + 20)
   expect(s.y + s.height).toBeGreaterThan(f.y + f.height)
+})
+
+test("the Settings window is tall enough to show all of General without scrolling", async ({ electron, page }) => {
+  await page.evaluate(() => (window as unknown as { __UNDERLEAF_APP__: { openSettings: (section: string) => Promise<void> } }).__UNDERLEAF_APP__.openSettings("general"))
+  const window = await electron.app.waitForEvent("window", { predicate: (candidate) => candidate.url().includes("/settings") })
+  await expect(window.getByRole("radiogroup", { name: "Accent color" })).toBeVisible()
+  const overflow = await window.evaluate(() => {
+    const scrollers = [...document.querySelectorAll("*")].filter((element) => {
+      const style = getComputedStyle(element)
+      return /(auto|scroll)/.test(style.overflowY) && element.clientHeight > 100
+    })
+    return scrollers.map((element) => element.scrollHeight - element.clientHeight)
+  })
+  expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
+  await window.close()
 })

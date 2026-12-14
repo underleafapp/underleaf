@@ -186,6 +186,8 @@ export interface DesktopApp {
   updates?: {
     status(): Promise<AppUpdateStatus>
     check(): Promise<AppUpdateStatus>
+    /** The "updated" note was shown: forget the version the app came from. */
+    seen?(): Promise<void>
     onStatus(listener: (status: AppUpdateStatus) => void): () => void
   }
   /** The anonymous usage-analytics choice (Settings > General); `locked` when DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI decides it. */
@@ -204,8 +206,11 @@ export interface DesktopApp {
 }
 
 export interface AppUpdateStatus {
-  state: "idle" | "checking" | "downloading" | "ready" | "current" | "unavailable" | "error"
+  state: "idle" | "checking" | "downloading" | "verifying" | "ready" | "current" | "unavailable" | "error"
   current: string
+  progress?: { received: number; total: number }
+  notes?: string[]
+  updatedFrom?: string
   version?: string
   message?: string
   checkedAt?: number

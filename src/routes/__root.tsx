@@ -113,6 +113,10 @@ function CommandMenuBridge({ onChange }: { onChange: (value: React.ContextType<t
   return null
 }
 
+// Only the desktop app updates itself; loaded there, after the first paint.
+const UpdatedNote = lazy(() => import("@/features/app-update/updated-note").then((module) => ({ default: module.UpdatedNote })))
+const desktopShell = typeof window !== "undefined" && "__UNDERLEAF_APP__" in window
+
 function RootLayout() {
   useEffect(() => {
     bind()
@@ -130,6 +134,7 @@ function RootLayout() {
         </DeferredAnalyticsProvider>
         <SettingsHost />
         <Toaster />
+        {desktopShell ? <Suspense fallback={null}><UpdatedNote /></Suspense> : null}
       </ErrorBoundary>
     </MotionConfig>
   )

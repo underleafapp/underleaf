@@ -190,9 +190,17 @@ test("a page under the side panel is blurred and dimmed, not shown on top", asyn
     const sheet = (await page.locator(".ul-sheet").first().boundingBox())!
     // The page does go under the panel.
     expect(sheet.x + sheet.width).toBeGreaterThan(panel.x + 60)
-    const filter = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => getComputedStyle(el).backdropFilter)
+    // Drawn as the outline's strip is: the desk's color at 85% over a blur.
+    const [filter, fill, strip] = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => {
+      const probe = document.createElement("div")
+      probe.className = "bg-desk/85"
+      document.body.append(probe)
+      const want = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return [getComputedStyle(el).backdropFilter, getComputedStyle(el).backgroundColor, want]
+    })
     expect(filter).toContain("blur")
-    expect(filter).toContain("brightness")
+    expect(fill).toBe(strip)
     // The brightest spot of the panel over the page stays dark (its own text and controls hidden for the measure).
     await page.addStyleTag({ content: '[aria-label="Document panel"] > * { visibility: hidden !important }' })
     const shot = await page.screenshot({ clip: { x: panel.x + 8, y: panel.y + panel.height / 2, width: Math.min(sheet.x + sheet.width, panel.x + panel.width) - panel.x - 16, height: 80 } })
