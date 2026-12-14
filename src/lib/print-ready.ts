@@ -17,7 +17,12 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
   return new Promise((resolve) => {
     const started = performance.now()
     let last = performance.now()
-    const observer = new MutationObserver(() => { last = performance.now() })
+    /** Changes seen so far: counted, since two changes can fall in the same tick of the clock. */
+    let changes = 0
+    const observer = new MutationObserver(() => {
+      last = performance.now()
+      changes += 1
+    })
     const check = async () => {
       const root = sheet()
       if (!root) {
@@ -28,9 +33,9 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
       await document.fonts.ready
       const images = Array.from(root.querySelectorAll("img")).filter((img) => !img.complete)
       await Promise.all(images.map((img) => new Promise((done) => { img.addEventListener("load", done, { once: true }); img.addEventListener("error", done, { once: true }) })))
-      /** Full measures asked for so far, and whether the pages changed since the last one. */
+      /** Full measures asked for so far, and the changes seen when the last one was asked for. */
       let remeasures = 0
-      let changedSince = 0
+      let changesAtRemeasure = 0
       const settle = () => {
         const now = performance.now()
         const size = pageSize()
@@ -40,15 +45,19 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
         // block (its margin, the editor's bottom padding), which can reach a few pixels past the last page when the
         // text ends right at its foot, and then the pages never counted as laid out and printed after 20 seconds.
         const fits = contentBottom(root) <= size.pageCount * size.heightPx + 2
-        const quiet = now - last >= QUIET_MS && fits
+        const still = now - last >= QUIET_MS
+        const quiet = still && fits
         // Quiet is not enough: a figure that finished drawing between two passes could leave a block placed by its
         // old height. Measure everything once more (features/page-view/use-page-layout.ts listens), and print only
-        // once a full measure changes nothing.
-        if (quiet && remeasures < MAX_REMEASURES && (remeasures === 0 || changedSince !== last)) {
+        // once a full measure changes nothing. Pages that stay still without holding the content are measured again too,
+        // instead of waiting out the 20 seconds.
+        if (still && remeasures < MAX_REMEASURES && (remeasures === 0 || changes !== changesAtRemeasure || !fits)) {
           remeasures += 1
-          window.dispatchEvent(new Event("underleaf:relayout"))
+          // The first starts over from scratch (features/page-view/use-page-layout.ts), as the editor does on a change of zoom.
+          window.dispatchEvent(new CustomEvent("underleaf:relayout", { detail: { fresh: remeasures === 1 } }))
+          // The page lays itself out at once; what that changed is reported after this, so it counts as a change.
           last = performance.now()
-          changedSince = last
+          changesAtRemeasure = changes
           setTimeout(settle, 100)
           return
         }

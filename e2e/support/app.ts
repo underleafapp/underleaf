@@ -22,7 +22,7 @@ let counter = 0
 const newId = () => `b${Date.now().toString(36)}${(counter++).toString(36)}`
 
 /** Gives every element in the tree an id, as the editor's schema requires. */
-function withIds(nodes: unknown[]): unknown[] {
+export function withIds(nodes: unknown[]): unknown[] {
   return nodes.map((node) => {
     if (!node || typeof node !== "object" || "text" in (node as object)) return node
     const element = node as Node

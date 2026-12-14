@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./fonts": "./src/fonts.ts",
+    "./node-utils": "./src/node-utils.ts",
     "./markdown": "./src/markdown.ts",
     "./markdown-rules": "./src/markdown-rules.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",

@@ -126,8 +126,15 @@ export function EditableText({ fieldKey, value, placeholder, multiline, readOnly
   React.useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    // `textContent` first: `innerText` lays the page out, and this runs on every render of every field.
-    const differs = () => node.textContent !== value && node.innerText !== value;
+    // `textContent` first: `innerText` lays the page out, and this runs on every render of every field,
+    // so it is read only when the text has line breaks that `textContent` can't settle. Setting the
+    // stored text when they only seem to differ is harmless: the field doesn't have the caret.
+    const differs = () => {
+      const text = node.textContent;
+      if (text === value) return false;
+      if (!text || !value.includes('\n')) return true;
+      return node.innerText !== value;
+    };
     if (document.activeElement !== node && differs()) node.textContent = value;
     if (pendingFocus === fieldKey) {
       pendingFocus = null;

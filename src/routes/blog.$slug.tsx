@@ -1,15 +1,14 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, BookOpenIcon, ListBulletsIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, BookOpenIcon } from "@phosphor-icons/react"
 import { useState, useEffect, useRef, useMemo } from "react"
-import { motion, AnimatePresence } from "motion/react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
 import { Button } from "@/components/ui/button"
+import { MobileSections } from "@/components/mobile-sections"
 import { Badge } from "@/components/ui/badge"
 import { LineNav, type LineNavItem } from "@/components/line-nav"
 import { getBlogPost, extractHeadings } from "@/lib/blog-content"
-import { cn } from "@/lib/utils"
 
 
 const BLOG_PROSE = `prose prose-neutral dark:prose-invert max-w-none
@@ -51,7 +50,6 @@ function BlogPostPage() {
   useEffect(() => { tocRef.current = toc }, [toc])
 
   const [activeId, setActiveId] = useState(toc[0]?.href ?? "")
-  const [mobileTocOpen, setMobileTocOpen] = useState(false)
 
   const lineNavItems: LineNavItem[] = toc.map((t) => ({ title: t.title, href: `#${t.href}` }))
 
@@ -81,7 +79,6 @@ function BlogPostPage() {
   }, [handleScroll])
 
   useEffect(() => {
-    setMobileTocOpen(false)
     setActiveId(toc[0]?.href ?? "")
   }, [slug, toc])
 
@@ -195,70 +192,15 @@ function BlogPostPage() {
         </div>
       </div>
 
-      <div className="md:hidden fixed bottom-4 right-4 z-20">
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full shadow-lg bg-background/80 backdrop-blur-md h-10 px-4 gap-2"
-          onClick={() => setMobileTocOpen((o) => !o)}
-        >
-          <ListBulletsIcon className="size-3.5" />
-          Sections
-        </Button>
-      </div>
-
-      <AnimatePresence>
-        {mobileTocOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-30 md:hidden"
-          >
-            <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setMobileTocOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, y: 16, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
-            >
-              <p className="text-xs font-medium text-muted-foreground mb-3">
-                On this page
-              </p>
-              <nav className="space-y-1">
-                {toc.map((entry) => {
-                  const isActive = activeId === entry.href
-                  return (
-                    <button type="button"
-                      key={entry.href}
-                      className={cn(
-                        "block w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors",
-                        isActive
-                          ? "bg-accent text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                      )}
-                      onClick={() => {
-                        const el = document.getElementById(entry.href)
-                        if (el) {
-                          el.scrollIntoView({ behavior: "smooth", block: "start" })
-                        }
-                        setActiveId(entry.href)
-                        setMobileTocOpen(false)
-                      }}
-                    >
-                      <span className={cn(entry.level === 3 && "pl-3 text-xs")}>
-                        {entry.title}
-                      </span>
-                    </button>
-                  )
-                })}
-              </nav>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <MobileSections
+        key={slug}
+        label="On this page"
+        sections={toc.map((entry) => ({ key: entry.href, title: entry.title, active: activeId === entry.href, indent: entry.level === 3 }))}
+        onPick={(href) => {
+          document.getElementById(href)?.scrollIntoView({ behavior: "smooth", block: "start" })
+          setActiveId(href)
+        }}
+      />
     </div>
   )
 }

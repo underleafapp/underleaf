@@ -27,7 +27,7 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from '@/components/ui/plate/popover';
-import { Separator } from '@/components/ui/plate/separator';
+import { Separator } from '@/components/ui/separator';
 
 import { CaptionButton } from './caption';
 import { DeleteIcon, OpenLinkIcon } from './semantic-icons';
