@@ -112,9 +112,9 @@ test("the open side panel at rest does not keep changing the page", async ({ app
   await page.getByRole("button", { name: "Side panel" }).click()
 })
 
-/** Search, history and download stay in the window's right-hand corner whichever side the panel docks on. */
+/** History and download stay in the window's right-hand corner whichever side the panel docks on; search goes with the panel's toggle. */
 for (const side of ["right", "left"] as const) {
-  test(`search, history and download stay on the right with the panel on the ${side}`, async ({ app, page }) => {
+  test(`history and download stay on the right, search sits by the toggle, with the panel on the ${side}`, async ({ app, page }) => {
     await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
     await page.evaluate((chosen) => localStorage.setItem("underleaf-sidebar-side", chosen), side)
     await page.reload()
@@ -122,13 +122,15 @@ for (const side of ["right", "left"] as const) {
     try {
       const width = await page.evaluate(() => window.innerWidth)
       const toggle = page.getByRole("button", { name: "Side panel" })
-      const names = ["Command palette", "Version history", "Download"]
+      const names = ["Version history", "Download"]
       const check = async (when: string) => {
         for (const name of names) {
           const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!
           expect(box.x, `${name} on the right ${when}`).toBeGreaterThan(width - 200)
         }
         const t = (await toggle.boundingBox())!
+        const search = (await page.getByRole("button", { name: "Command palette", exact: true }).boundingBox())!
+        expect(Math.abs(search.x + search.width - t.x), `search beside the toggle ${when}`).toBeLessThan(12)
         if (side === "right") expect(t.x, `the toggle on the right ${when}`).toBeGreaterThan(width - 80)
         else expect(t.x, `the toggle on the left ${when}`).toBeLessThan(200)
       }

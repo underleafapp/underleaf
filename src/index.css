@@ -506,13 +506,6 @@ html.vt-anchor-end::view-transition-new(app-main) {
   border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-xl);
 }
-/* The warm light Chipi stands in, the same in the welcome flow, the tour and
-   the Agent panel, so the three read as one place. */
-@utility chipi-glow {
-  pointer-events: none;
-  border-radius: 9999px;
-  background-image: radial-gradient(closest-side, color-mix(in oklab, var(--brand) 16%, transparent), transparent);
-}
 /* A menu drawn as the system draws one (the slash menu). macOS: the menu's translucent
    material, 13px rows 22px tall, 5px inset, a rounded highlight in the person's accent
    color with white text, thin separators between groups. Windows 11 (html.os-win):
