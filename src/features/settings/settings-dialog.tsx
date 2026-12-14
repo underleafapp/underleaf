@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
 
-import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
-import { checkForUpdates, restartToUpdate, updateLine, useAppUpdate } from "@/features/app-update/use-app-update"
+import { AboutUpdates } from "@/features/app-update/update-settings"
 import { AgentSettings } from "@/features/local-agent/agent-settings"
 import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
@@ -150,30 +149,12 @@ function LinkList({ links }: { links: readonly { label: string; hint: string; hr
   )
 }
 
-function Updates() {
-  const status = useAppUpdate()
-  if (!status) return null
-  const busy = status.state === "checking" || status.state === "downloading"
-  return (
-    <Row title="Updates" hint={updateLine(status)} wide>
-      {status.state === "ready" ? (
-        <Button size="sm" onClick={restartToUpdate}>Restart to Update</Button>
-      ) : status.state === "unavailable" ? null : (
-        <Button size="sm" variant="outline" disabled={busy} onClick={checkForUpdates}>{busy ? "Checking…" : "Check Now"}</Button>
-      )}
-    </Row>
-  )
-}
-
 function About() {
   const app = desktopApp()
   const version = app?.appVersion ?? localTelemetry()?.version
   return (
     <div className="flex flex-col gap-4">
-      <Group>
-        <Row title="Underleaf" hint="A local-first document editor. Your documents are files on this computer."><p className="text-right text-xs text-muted-foreground">{version ? `Version ${version}` : app ? "Desktop app" : "In the browser"}</p></Row>
-        <Updates />
-      </Group>
+      <AboutUpdates version={version} />
       <LinkList links={SUPPORT_LINKS.legal} />
     </div>
   )

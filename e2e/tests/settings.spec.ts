@@ -65,7 +65,7 @@ test("checking for updates answers in Settings, with no alert", async ({ electro
     dialog.showMessageBox = (async (...args: unknown[]) => { shown.push(JSON.stringify(args.at(-1))); return { response: 0, checkboxChecked: false } }) as typeof dialog.showMessageBox
   })
   await page.goto(settings("about"))
-  await page.getByRole("button", { name: "Check Now" }).click()
+  await page.getByRole("button", { name: "Check for Updates" }).click()
   await expect(page.getByText("Updates are only for the installed app.")).toBeVisible()
   expect(await electron.app.evaluate(() => (globalThis as { __alerts?: string[] }).__alerts ?? [])).toEqual([])
   // No Update button while nothing is waiting.

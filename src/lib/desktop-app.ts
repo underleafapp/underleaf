@@ -186,6 +186,8 @@ export interface DesktopApp {
   updates?: {
     status(): Promise<AppUpdateStatus>
     check(): Promise<AppUpdateStatus>
+    /** The "updated" note was shown: forget the version the app came from. */
+    seen?(): Promise<void>
     onStatus(listener: (status: AppUpdateStatus) => void): () => void
   }
   /** The app's icon: the light one it ships with or the dark one (Settings > General). */
@@ -197,8 +199,11 @@ export interface DesktopApp {
 }
 
 export interface AppUpdateStatus {
-  state: "idle" | "checking" | "downloading" | "ready" | "current" | "unavailable" | "error"
+  state: "idle" | "checking" | "downloading" | "verifying" | "ready" | "current" | "unavailable" | "error"
   current: string
+  progress?: { received: number; total: number }
+  notes?: string[]
+  updatedFrom?: string
   version?: string
   message?: string
   checkedAt?: number

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react"
+import { UpdatedNote } from "@/features/app-update/updated-note"
 import { Outlet, createRootRoute } from "@tanstack/react-router"
 import { MotionConfig } from "motion/react"
 import { Toaster } from "@/components/ui/sonner"
@@ -130,6 +131,7 @@ function RootLayout() {
         </DeferredAnalyticsProvider>
         <SettingsHost />
         <Toaster />
+        <UpdatedNote />
       </ErrorBoundary>
     </MotionConfig>
   )

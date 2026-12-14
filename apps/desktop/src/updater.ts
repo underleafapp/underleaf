@@ -5,7 +5,7 @@
  * when the person chose Restart). A running Chromium app loads its helpers from its own folder,
  * so the folder is never replaced while the app runs.
  */
-import { spawn, spawnSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -55,6 +55,8 @@ export function versionOf(tag: string): string | null {
 
 /** The installed app: `Underleaf.app` on macOS, the folder that holds the executable elsewhere. */
 function installRoot(): string {
+  // Tests point the updater at a folder of their own (the app they run is not an installed one).
+  if (process.env.UNDERLEAF_UPDATE_ROOT) return path.resolve(process.env.UNDERLEAF_UPDATE_ROOT)
   const exe = process.execPath
   return process.platform === "darwin" ? path.resolve(exe, "../../..") : path.dirname(exe)
 }
@@ -66,7 +68,7 @@ const staging = (root: string) => path.join(path.dirname(root), ".underleaf-upda
 const previous = (root: string) => path.join(path.dirname(root), `.${path.basename(root)}.old`)
 
 export function unavailableReason(): string | null {
-  if (!app.isPackaged) return "Updates are only for the installed app."
+  if (!app.isPackaged && !process.env.UNDERLEAF_UPDATE_ROOT) return "Updates are only for the installed app."
   if (process.env.UNDERLEAF_NO_AUTO_UPDATE === "1") return "Updates are turned off (UNDERLEAF_NO_AUTO_UPDATE)."
   const root = installRoot()
   if (process.platform === "darwin" && !root.endsWith(".app")) return "This copy of Underleaf is not an app bundle."
@@ -88,26 +90,43 @@ export function cleanUp(): void {
   if (!ready) rmSync(staging(root), { recursive: true, force: true })
 }
 
-async function latestVersion(): Promise<string> {
+/** What changed in a release, from its notes: the "- " lines (one per merged pull request). */
+export function releaseNotes(body: string | undefined, version: string): string[] {
+  return (body ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^[-*] /.test(line))
+    .map((line) => line.slice(2).replace(/\s+by @\S+ in \S+$/, "").trim())
+    .filter((line) => line && line !== `Underleaf ${version}`)
+    .slice(0, 12)
+}
+
+async function latestRelease(): Promise<{ version: string; notes: string[] }> {
   const response = await fetch(LATEST, { headers: { Accept: "application/vnd.github+json", "User-Agent": "underleaf-updater" } })
   if (response.ok) {
-    const body = (await response.json()) as { tag_name?: string }
+    const body = (await response.json()) as { tag_name?: string; body?: string }
     const version = versionOf(body.tag_name ?? "")
-    if (version) return version
+    if (version) return { version, notes: releaseNotes(body.body, version) }
   }
   // The API is rate limited; the release page's redirect names the latest tag too.
   const redirect = await fetch("https://github.com/underleafapp/underleaf/releases/latest", { redirect: "manual", headers: { "User-Agent": "underleaf-updater" } })
   const location = redirect.headers.get("location") ?? ""
   const version = versionOf(location.split("/tag/")[1] ?? "")
   if (!version) throw new Error(`GitHub answered ${response.status}.`)
-  return version
+  return { version, notes: [] }
 }
 
-let ready: { version: string; unpacked: string } | null = null
+let ready: { version: string; unpacked: string; notes: string[] } | null = null
 
 /** Where updating stands, as Settings > About and the windows' Update button show it. */
 export type UpdateStatus = {
-  state: "idle" | "checking" | "downloading" | "ready" | "current" | "unavailable" | "error"
+  state: "idle" | "checking" | "downloading" | "verifying" | "ready" | "current" | "unavailable" | "error"
+  /** Bytes of the download so far, and in all (0 when the server did not say). */
+  progress?: { received: number; total: number }
+  /** What the new version changes, one line each. */
+  notes?: string[]
+  /** Set after the app has just been updated, until a window has said so: the version it came from. */
+  updatedFrom?: string
   /** The running version. */
   current: string
   /** The version being downloaded or waiting to be swapped in. */
@@ -117,21 +136,29 @@ export type UpdateStatus = {
   checkedAt?: number
 }
 
-export type UpdateResult = { kind: "current"; version: string } | { kind: "ready"; version: string } | { kind: "unavailable"; reason: string }
+export type UpdateResult = { kind: "current"; version: string } | { kind: "ready"; version: string; notes: string[] } | { kind: "unavailable"; reason: string }
 
-export async function checkForUpdate(onDownload?: (version: string) => void): Promise<UpdateResult> {
-  const reason = unavailableReason()
-  if (reason) return { kind: "unavailable", reason }
-  const latest = await latestVersion()
-  if (ready?.version === latest) return { kind: "ready", version: latest }
-  const current = app.getVersion()
-  if (compareVersions(latest, current) <= 0) return { kind: "current", version: current }
-  onDownload?.(latest)
-  ready = { version: latest, unpacked: await stage(latest) }
-  return { kind: "ready", version: latest }
+export interface UpdateProgress {
+  /** The download began (or moved on): bytes so far and in all. */
+  download(version: string, notes: string[], received: number, total: number): void
+  /** Downloaded: checking it against SHA256SUMS and unpacking it. */
+  verify(version: string): void
 }
 
-async function stage(version: string): Promise<string> {
+export async function checkForUpdate(progress?: UpdateProgress): Promise<UpdateResult> {
+  const reason = unavailableReason()
+  if (reason) return { kind: "unavailable", reason }
+  const { version: latest, notes } = await latestRelease()
+  if (ready?.version === latest) return { kind: "ready", version: latest, notes: ready.notes }
+  const current = app.getVersion()
+  if (compareVersions(latest, current) <= 0) return { kind: "current", version: current }
+  progress?.download(latest, notes, 0, 0)
+  const unpacked = await stage(latest, (received, total) => progress?.download(latest, notes, received, total), () => progress?.verify(latest))
+  ready = { version: latest, unpacked, notes }
+  return { kind: "ready", version: latest, notes }
+}
+
+async function stage(version: string, onBytes: (received: number, total: number) => void, onVerify: () => void): Promise<string> {
   const root = installRoot()
   const folder = staging(root)
   const asset = desktopAsset()
@@ -151,13 +178,25 @@ async function stage(version: string): Promise<string> {
     const response = await fetch(`${base}/${asset}`)
     if (!response.ok || !response.body) throw new Error(`Could not download ${asset} (${response.status}).`)
     const hash = createHash("sha256")
+    const total = Number(response.headers.get("content-length")) || 0
+    let received = 0
     const body = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream)
-    body.on("data", (chunk: Buffer) => hash.update(chunk))
+    body.on("data", (chunk: Buffer) => {
+      hash.update(chunk)
+      received += chunk.length
+      onBytes(received, total)
+    })
     await pipeline(body, createWriteStream(archive))
+    onVerify()
     if (hash.digest("hex") !== expected) throw new Error(`${asset} does not match its checksum.`)
     const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar"
-    const unpack = spawnSync(tar, [process.platform === "win32" ? "-xf" : "-xzf", archive, "-C", folder])
-    if (unpack.status !== 0) throw new Error(`Could not unpack ${asset}.`)
+    // Unpacked in another process without blocking: the windows stay responsive meanwhile.
+    const status = await new Promise<number | null>((resolve) => {
+      const child = spawn(tar, [process.platform === "win32" ? "-xf" : "-xzf", archive, "-C", folder], { stdio: "ignore", windowsHide: true })
+      child.on("error", () => resolve(-1))
+      child.on("close", resolve)
+    })
+    if (status !== 0) throw new Error(`Could not unpack ${asset}.`)
     rmSync(archive, { force: true })
     const unpacked = path.join(folder, path.basename(root))
     const exe = launcher()
