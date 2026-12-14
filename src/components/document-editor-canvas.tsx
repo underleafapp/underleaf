@@ -21,7 +21,7 @@ import { pageNumberLabel } from '@underleaf/document-export/print/print-css';
 import { ZoomControl, usePageZoomShortcuts } from '@/features/page-view/zoom-control';
 import { SIDEBAR_EASE, type SidebarSide } from '@/features/page-settings/sidebar-side';
 import { clampZoom, usePageZoom } from '@/features/page-view/zoom-store';
-import { PRINT_MODE, whenPrintReady } from '@/lib/print-mode';
+import { PRINT_MODE } from '@/lib/print-mode';
 
 interface DocumentEditorCanvasProps {
   editor: ReturnType<typeof useUnderleafEditor>;
@@ -245,13 +245,13 @@ export function DocumentEditorCanvas({
     revision: sheetCss + front.coverHtml + front.frontHtml,
   });
 
-  // The app's print window asks when the pages are laid out, then prints them (lib/print-mode.ts).
+  // The app's print window asks when the pages are laid out, then prints them (lib/print-ready.ts, loaded only here).
   const printState = useRef({ pageCount, geometry });
   printState.current = { pageCount, geometry };
   useEffect(() => {
     if (!PRINT_MODE) return;
-    (window as unknown as { underleafPrintReady?: () => Promise<unknown> }).underleafPrintReady = () =>
-      whenPrintReady(() => sheetRef.current, () => ({ pageCount: printState.current.pageCount, widthPx: printState.current.geometry.widthPx, heightPx: printState.current.geometry.heightPx }));
+    (window as unknown as { underleafPrintReady?: () => Promise<unknown> }).underleafPrintReady = async () =>
+      (await import('@/lib/print-ready')).whenPrintReady(() => sheetRef.current, () => ({ pageCount: printState.current.pageCount, widthPx: printState.current.geometry.widthPx, heightPx: printState.current.geometry.heightPx }));
   }, []);
 
   const sections = useRunningSections(editor, pageCount);

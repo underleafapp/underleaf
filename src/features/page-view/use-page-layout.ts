@@ -379,7 +379,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       forceMeasureAll = true
       schedule()
     })
-    // The print window asks for one more full measure before it prints (lib/print-mode.ts).
+    // The print window asks for one more full measure before it prints (lib/print-ready.ts).
     const remeasure = () => {
       forceMeasureAll = true
       schedule()
