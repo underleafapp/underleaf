@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "dev:frontend": "vite",
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build && bun scripts/build-site.tsx",
     "build:budget": "bun run build && node scripts/check-bundle-budget.mjs",
     "perf:documents": "bun scripts/performance/benchmark-documents.ts",
     "preview": "vite preview",

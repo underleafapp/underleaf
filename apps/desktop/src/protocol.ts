@@ -108,7 +108,8 @@ function localMarker(): Promise<string> {
 let shell: Promise<string> | null = null
 
 async function pageShell(): Promise<Response> {
-  shell ??= readFile(path.join(pagesDir(), "index.html"), "utf8")
+  // app.html is the bare page; index.html also carries the website's head and text for crawlers (scripts/build-site.tsx).
+  shell ??= readFile(path.join(pagesDir(), "app.html"), "utf8").catch(() => readFile(path.join(pagesDir(), "index.html"), "utf8"))
   let html: string
   try {
     html = await shell
