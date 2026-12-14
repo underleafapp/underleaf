@@ -1,7 +1,7 @@
 import { useRef } from "react"
 import type { Value } from "platejs"
 
-import { useDocumentStore, type DocumentActions, type DocumentState } from "./store"
+import { useDocumentStore } from "./store"
 import { useLiveSessionLoader } from "@/features/live/use-live-session-loader"
 import { useBrowserDocumentLoader } from "@/features/browser-editor/use-browser-document"
 import {
@@ -15,13 +15,6 @@ export interface UseDocumentResult {
   /** Stable initial value for the editor (only meaningful once loaded). */
   initialContent: Value | null
   id: string
-  title: string
-  publishing: DocumentState["publishing"]
-  variables: DocumentState["variables"]
-  saveStatus: DocumentState["saveStatus"]
-  setTitle: (title: string) => void
-  setPublishing: DocumentActions["setPublishing"]
-  setVariables: DocumentActions["setVariables"]
 }
 
 /**
@@ -31,9 +24,11 @@ export interface UseDocumentResult {
 export type DocumentSource = { kind: "live"; sessionId: string } | { kind: "browser" }
 
 /**
- * Loads the document and exposes its metadata. Plate owns the document
+ * Loads the document and says whether it opened. Plate owns the document
  * value; the loader writes the stable initial value into a ref. A file's
  * room saves every change; a browser draft is saved by `useBrowserAutosave`.
+ * Only what the editor page needs is read here: the page re-renders when any
+ * of it changes, so the title, settings and save state are read where shown.
  */
 export function useDocument(source: DocumentSource): UseDocumentResult {
   const initialContentRef = useRef<Value | null>(null)
@@ -45,13 +40,6 @@ export function useDocument(source: DocumentSource): UseDocumentResult {
     errorReason: useDocumentStore((state) => state.errorReason),
     initialContent: initialContentRef.current,
     id: useDocumentStore((state) => state.id),
-    title: useDocumentStore((state) => state.title),
-    publishing: useDocumentStore((state) => state.publishing),
-    variables: useDocumentStore((state) => state.variables),
-    saveStatus: useDocumentStore((state) => state.saveStatus),
-    setTitle: useDocumentStore.getState().setTitle,
-    setPublishing: useDocumentStore.getState().setPublishing,
-    setVariables: useDocumentStore.getState().setVariables,
   }
 }
 

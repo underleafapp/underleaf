@@ -19,7 +19,7 @@ import {
   useSelected,
 } from 'platejs/react';
 
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/plate/hover-card';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import {
   Popover,
   PopoverAnchor,

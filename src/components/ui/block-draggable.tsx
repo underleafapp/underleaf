@@ -22,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/t
 import { cn } from '@/lib/utils';
 
 import { BlockSelection } from './block-selection';
+import { useLingeringHover } from './use-lingering-hover';
 
 // A page break is the edge of a page, not a block: it gets no handle.
 const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td, KEYS.th, 'pagebreak'];
@@ -91,33 +92,31 @@ function Draggable(props: PlateElementProps) {
   const [previewTop, setPreviewTop] = React.useState(0);
 
   const resetPreview = () => {
-    if (previewRef.current) {
-      previewRef.current.replaceChildren();
-      previewRef.current?.classList.add('hidden');
-    }
+    previewRef.current?.replaceChildren();
+    previewRef.current?.classList.add('hidden');
   };
 
   // clear up virtual multiple preview when drag end
   React.useEffect(() => {
-    if (!isDragging) {
-      resetPreview();
-    }
+    if (!isDragging) resetPreview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging]);
 
   React.useEffect(() => {
-    if (isAboutToDrag) {
-      previewRef.current?.classList.remove('opacity-0');
-    }
+    if (isAboutToDrag) previewRef.current?.classList.remove('opacity-0');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAboutToDrag]);
 
   const [dragButtonTop, setDragButtonTop] = React.useState(0);
 
+  // Handles drawn only under the pointer: hundreds of hidden ones slowed every frame in a long document.
+  const hover = useLingeringHover();
+  const showGutter = !isInTable && (hover.hovered || isDragging || isAboutToDrag);
+
   return (
     <div
       className={cn(
-        'relative',
+        (showGutter || isDragging) && 'relative',
         isDragging && 'opacity-50',
         getPluginByType(editor, element.type)?.node.isContainer
           ? 'group/container'
@@ -128,11 +127,13 @@ function Draggable(props: PlateElementProps) {
       data-ul-list={element.listStyleType ? '' : undefined}
       data-ul-paragraph={element.type === editor.getType(KEYS.p) && !element.listStyleType ? '' : undefined}
       onMouseEnter={(event) => {
+        hover.onEnter();
         if (isDragging) return;
         setDragButtonTop(calcDragButtonTop(editor, element, event.currentTarget));
       }}
+      onMouseLeave={hover.onLeave}
     >
-      {!isInTable && (
+      {showGutter && (
         <Gutter>
           <div
             className={cn(
@@ -182,7 +183,7 @@ function Draggable(props: PlateElementProps) {
           });
         }}
       >
-        <BlockSelection {...props} />
+        <BlockSelection {...props} wrapperRef={nodeRef} />
         <MemoizedChildren>{children}</MemoizedChildren>
         <DropLine />
       </div>
@@ -250,7 +251,7 @@ function Gutter({
           ? 'group-hover/container:opacity-100'
           : 'group-hover:opacity-100',
         isSelectionAreaVisible && 'hidden',
-        'opacity-0 hover:opacity-100',
+        'opacity-0 hover:opacity-100 starting:opacity-0',
         className
       )}
       contentEditable={false}
