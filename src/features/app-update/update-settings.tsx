@@ -4,7 +4,8 @@ import { useAppIcon, appIconImage } from "@/lib/app-icon"
 
 import { UpdateReadyCard } from "./update-button"
 import { UpdateProgressBar } from "./update-progress"
-import { checkForUpdates, downloadFraction, RELEASES_PAGE, updateLine, useAppUpdate } from "./use-app-update"
+import { useAppUpdate } from "./app-update-status"
+import { checkForUpdates, downloadFraction, RELEASES_PAGE, updateLine } from "./use-app-update"
 
 /**
  * Settings > About's head: the app, its version and where updating stands, as a system About pane

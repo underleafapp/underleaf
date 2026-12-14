@@ -9,7 +9,8 @@ import type { AppUpdateStatus } from "@/lib/desktop-app"
 import { cn } from "@/lib/utils"
 
 import { UpdateProgressRing } from "./update-progress"
-import { downloadFraction, restartToUpdate, updateLine, useAppUpdate } from "./use-app-update"
+import { useAppUpdate } from "./app-update-status"
+import { downloadFraction, restartToUpdate, updateLine } from "./use-app-update"
 
 /**
  * The window's update control, in the toolbar corner. Nothing while all is current. While a new

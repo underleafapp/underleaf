@@ -3,7 +3,8 @@ import { toast } from "sonner"
 
 import { desktopApp } from "@/lib/desktop-app"
 
-import { RELEASES_PAGE, useAppUpdate } from "./use-app-update"
+import { useAppUpdate } from "./app-update-status"
+import { RELEASES_PAGE } from "./use-app-update"
 
 /** After the app has updated itself, its first window says so once, with a link to what changed. */
 export function UpdatedNote() {
