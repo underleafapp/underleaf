@@ -3,6 +3,7 @@
 //! stream comes back as editor events.
 
 pub mod acp;
+pub mod app_config;
 pub mod commands;
 pub mod connect;
 pub mod events;
