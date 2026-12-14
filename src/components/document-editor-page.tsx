@@ -241,7 +241,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               />
               {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
                   its full height as a sidebar, over the window's material where it has one. The page centers
-                  beside it, and a page zoomed wider than that runs on under it. */}
+                  beside it and never goes under it: a page zoomed wider than the room scrolls there. */}
               <div className="relative flex flex-1 min-h-0 overflow-clip">
               <div aria-hidden className={cn('absolute inset-y-0 bg-desk', SIDEBAR_EASE)} style={{ left: sidebarSide === 'left' ? panelPx : 0, right: sidebarSide === 'right' ? panelPx : 0 }} />
               <div className="relative flex min-w-0 flex-1 flex-col">
@@ -296,9 +296,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
-                      // Over the window's material, as the outline's strip: the desk's color at 85% over a blur, so a page
-                      // zoomed under it shows through softly behind a straight edge and the panel's text stays clear.
-                      'material:bg-desk/85 material:backdrop-blur-xl',
+                      // Over the window's material it paints nothing: the platform's sidebar material as it is (vibrancy,
+                      // Mica). The page never goes under it (the canvas ends at its edge), so there is nothing to veil.
+                      'material:bg-transparent',
                     )}
                     style={{ width: panelWidth }}
                   />
