@@ -188,6 +188,13 @@ export interface DesktopApp {
     check(): Promise<AppUpdateStatus>
     onStatus(listener: (status: AppUpdateStatus) => void): () => void
   }
+  /** The anonymous usage-analytics choice (Settings > General); `locked` when DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI decides it. */
+  analytics?: {
+    get(): Promise<{ enabled: boolean; locked: boolean }>
+    set(enabled: boolean): Promise<{ enabled: boolean; locked: boolean }>
+    /** Called in every window when the choice changes; returns the unsubscribe. */
+    onChange?(listener: (choice: { enabled: boolean }) => void): () => void
+  }
   /** The app's icon: the light one it ships with or the dark one (Settings > General). */
   appIcon?: {
     get(): Promise<"light" | "dark">

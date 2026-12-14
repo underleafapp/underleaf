@@ -87,6 +87,11 @@ async function documentAsset(relative: string): Promise<Response> {
 
 let marker: Promise<string> | null = null
 
+/** Pages opened after the analytics choice changes read it again. */
+export function forgetLocalMarker(): void {
+  marker = null
+}
+
 /** The marker the pages read to run as the app, with the analytics choice when it allows them. */
 function localMarker(): Promise<string> {
   marker ??= engine

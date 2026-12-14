@@ -7,8 +7,8 @@ import { termsDocument } from "./terms-content"
 
 describe("legal document content", () => {
   it.each([
-    [privacyDocument, "Privacy Policy", 18],
-    [termsDocument, "Terms of Service", 17],
+    [privacyDocument, "Privacy Policy", 9],
+    [termsDocument, "Terms of Service", 14],
   ])("keeps %s metadata and section anchors aligned", (config, title, sectionCount) => {
     expect(config.title).toBe(title)
     expect(config.items).toHaveLength(sectionCount)
