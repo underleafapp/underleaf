@@ -375,11 +375,18 @@ if [ "$app_installed" = 1 ]; then
   else
     say "  Open it from your applications menu."
   fi
-  say "  Connect Claude or Codex in the app, or run $(cmd "underleaf mcp serve")"
 else
   say "  ${bold}The Underleaf command line is ready.$reset"
   say ""
   say "  Try $(cmd "underleaf --help")"
 fi
 [ "$path_added" = 1 ] && say "  ${dim}Open a new terminal first so your shell finds underleaf.$reset"
+# The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
+if [ "$cli_installed" = 1 ]; then
+  if [ "$os" = darwin ]; then docs="$HOME/Library/Application Support/Underleaf/Documents"; else docs="${XDG_DATA_HOME:-$HOME/.local/share}/Underleaf/Documents"; fi
+  say ""
+  say "  To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
+  say ""
+  say "  Connect yourself to Underleaf, my document editor, so you can read and edit my Underleaf documents. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: \"$install_dir/underleaf\" mcp serve --root \"$docs\". Add it to your own app's MCP settings, for every project, under the name \"underleaf\", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+fi
 say ""

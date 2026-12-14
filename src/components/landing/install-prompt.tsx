@@ -98,7 +98,7 @@ export function InstallPrompt() {
           <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[13px] text-foreground/85">{manual.command}</code>
           <CopyButton text={manual.command} label={`Copy the ${manual.label} command`} />
         </div>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">Installs the app and keeps it up to date. Open Underleaf from your apps, or type <code className="font-mono text-foreground/80">underleaf</code> in a terminal.</p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">Installs the app and keeps it up to date. Open Underleaf from your apps, or type <code className="font-mono text-foreground/80">underleaf</code> in a terminal. To use it from your favorite agent, paste the prompt the installer prints into it, or copy it from Settings &gt; AI agents in the app.</p>
       </Step>
 
       <Step title="Or ask your agent" aside={<CopyButton text={AGENT_INSTALL_PROMPT} label="Copy the agent prompt" />}>

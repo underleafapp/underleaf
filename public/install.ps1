@@ -162,4 +162,13 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
 
 if (-not $appInstalled -and -not $cliInstalled) { throw "Nothing was installed." }
 Write-Host ""
-if ($appInstalled) { Write-Host "Done. Open Underleaf from the Start menu. Connect Claude or Codex from the app's welcome screen." } else { Write-Host "Done. Try: underleaf --help" }
+if ($appInstalled) { Write-Host "Done. Open Underleaf from the Start menu." } else { Write-Host "Done. Try: underleaf --help" }
+# The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
+if ($cliInstalled) {
+  $docs = Join-Path $env:APPDATA "Underleaf\Documents"
+  $cli = Join-Path $installDir "underleaf.exe"
+  Write-Host ""
+  Write-Host "To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
+  Write-Host ""
+  Write-Host "Connect yourself to Underleaf, my document editor, so you can read and edit my Underleaf documents. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: `"$cli`" mcp serve --root `"$docs`". Add it to your own app's MCP settings, for every project, under the name `"underleaf`", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+}
