@@ -494,6 +494,16 @@ html.vt-anchor-end::view-transition-new(app-main) {
  * tooltips with content) and a panel (dialogs, sheets, docked panels) are
  * each one utility, so every one of them has the same edge, fill and lift.
  */
+/* The side panel over the window's material (macOS vibrancy, Windows 11 Mica): a light veil of the desk's color
+   over a saturated blur, so the material stays lively where nothing is under the panel and a page zoomed under
+   it shows through blurred, as content under a native sidebar does. */
+@utility sidebar-veil {
+  html.window-material & {
+    background-color: color-mix(in oklab, var(--desk) 70%, transparent);
+    backdrop-filter: blur(40px) saturate(1.5);
+  }
+}
+
 @utility surface-floating {
   background-color: var(--popover);
   color: var(--popover-foreground);

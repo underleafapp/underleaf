@@ -296,10 +296,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
-                      // Over the window's material: a light veil of the desk's color over a saturated blur. Where nothing is
-                      // under the panel the platform's material (vibrancy, Mica) shows through lively; a page zoomed under it
-                      // shows through blurred and bright, as content under a native sidebar does, and the text stays clear.
-                      'material:bg-desk/70 material:backdrop-blur-2xl material:backdrop-saturate-150',
+                      // Over the window's material, a light veil over a saturated blur (index.css).
+                      'sidebar-veil',
                     )}
                     style={{ width: panelWidth }}
                   />
