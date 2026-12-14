@@ -175,7 +175,7 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
 })
 
 /**
- * A zoomed page runs on under the side panel, as in Preview, but the panel's material blurs and dims it: in dark
+ * A zoomed page runs on under the side panel, as in Preview, but the panel's veil blurs and dims it: in dark
  * mode the page under the panel must read as a dark sidebar with a hint of the page, never as a white sheet on top.
  */
 test("a page under the side panel is blurred and dimmed, not shown on top", async ({ app, page }) => {
@@ -190,16 +190,17 @@ test("a page under the side panel is blurred and dimmed, not shown on top", asyn
     const sheet = (await page.locator(".ul-sheet").first().boundingBox())!
     // The page does go under the panel.
     expect(sheet.x + sheet.width).toBeGreaterThan(panel.x + 60)
-    // Drawn as the outline's strip is: the desk's color at 85% over a blur.
+    // A light veil, the desk's color at 70% over a saturated blur, so the window's material stays lively.
     const [filter, fill, strip] = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => {
       const probe = document.createElement("div")
-      probe.className = "bg-desk/85"
+      probe.className = "bg-desk/70"
       document.body.append(probe)
       const want = getComputedStyle(probe).backgroundColor
       probe.remove()
       return [getComputedStyle(el).backdropFilter, getComputedStyle(el).backgroundColor, want]
     })
     expect(filter).toContain("blur")
+    expect(filter).toContain("saturate")
     expect(fill).toBe(strip)
     // The brightest spot of the panel over the page stays dark (its own text and controls hidden for the measure).
     await page.addStyleTag({ content: '[aria-label="Document panel"] > * { visibility: hidden !important }' })

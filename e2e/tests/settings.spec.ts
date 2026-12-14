@@ -70,7 +70,7 @@ test("checking for updates answers in Settings, with no alert", async ({ electro
   expect(await electron.app.evaluate(() => (globalThis as { __alerts?: string[] }).__alerts ?? [])).toEqual([])
   // No Update button while nothing is waiting.
   await openScreen(page)
-  await expect(page.getByRole("button", { name: "Update" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Restart to Update" })).toHaveCount(0)
 })
 
 test("AI agents lists each assistant once, with its models folded under it", async ({ page }) => {
