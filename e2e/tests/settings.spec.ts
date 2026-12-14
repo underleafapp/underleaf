@@ -14,7 +14,9 @@ test("the accent chosen in Settings colors the app and the slash menu's highligh
   await page.goto(settings("general"))
   const accents = page.getByRole("radiogroup", { name: "Accent color" })
   await expect(accents.getByRole("radio")).toHaveCount(9)
-  await expect(accents.getByRole("radio", { name: "Orange" })).toHaveAttribute("aria-checked", "true")
+  // The app follows the system's accent until the person picks one.
+  await expect(accents.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true")
+  expect(await page.evaluate(() => document.documentElement.dataset.accent)).toBe("system")
   await accents.getByRole("radio", { name: "Blue" }).click()
   await expect(accents.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true")
   expect(await page.evaluate(() => document.documentElement.dataset.accent)).toBe("blue")
