@@ -13,7 +13,7 @@ import { engine } from "./engine"
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
-import { BASE, documentUrl, handleScheme, registerScheme } from "./protocol"
+import { BASE, documentUrl, forgetLocalMarker, handleScheme, registerScheme } from "./protocol"
 import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
 import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
@@ -617,6 +617,15 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     }
     case "restart_to_update":
       return restartToUpdate()
+    case "analytics_choice":
+      return engine.call<{ enabled: boolean; locked: boolean }>("telemetry_status").then(({ enabled, locked }) => ({ enabled, locked }))
+    case "set_analytics_choice": {
+      const { enabled, locked } = await engine.call<{ enabled: boolean; locked: boolean }>("telemetry_set", { enabled: args.enabled === true })
+      forgetLocalMarker()
+      // Every open window stops sending at once; turning it back on takes effect at the next start.
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send("underleaf:emit", "analytics-choice", { enabled })
+      return { enabled, locked }
+    }
     case "update_status":
       return updateStatus
     case "update_check":

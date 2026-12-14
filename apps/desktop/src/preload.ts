@@ -86,6 +86,11 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     check: () => invoke("update_check"),
     onStatus: (listener: Listener) => listen("update-status", listener),
   },
+  analytics: {
+    get: () => invoke("analytics_choice"),
+    set: (enabled: boolean) => invoke("set_analytics_choice", { enabled }),
+    onChange: (listener: Listener) => listen("analytics-choice", listener),
+  },
   appIcon: {
     get: () => invoke("app_icon"),
     set: (icon: string) => invoke("set_app_icon", { icon }),
