@@ -73,7 +73,7 @@ describe('Chipi', () => {
 });
 
 describe('AgentPicker with Detent Effort dial', () => {
-  it('opens the Detent effort track and allows clicking or stepping efforts and picking models', () => {
+  it('opens the Detent effort track and allows clicking or stepping efforts and picking models', async () => {
     const onPick = vi.fn();
     const onEffortChange = vi.fn();
     render(
@@ -94,21 +94,22 @@ describe('AgentPicker with Detent Effort dial', () => {
     expect(trigger).toHaveTextContent('Sonnet 5.5 · High');
     fireEvent.click(trigger);
 
-    const effortGroup = screen.getByRole('radiogroup', { name: 'Thinking effort' });
+    const effortGroup = await screen.findByRole('radiogroup', { name: 'Thinking effort' });
     fireEvent.click(within(effortGroup).getByRole('radio', { name: 'Low' }));
     expect(onEffortChange).toHaveBeenCalledWith('low');
 
     fireEvent.keyDown(effortGroup, { key: 'ArrowRight' });
     expect(onEffortChange).toHaveBeenCalled();
 
-    // Two levels: the assistants first, then that assistant's models.
-    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
-    fireEvent.click(screen.getByRole('option', { name: /Codex/ }));
+    // Every assistant is listed beside the models; pointing at one shows its models.
+    expect(screen.getByRole('option', { name: /Default \(Sonnet 5\.5\)/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /Codex/ }));
+    expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('option', { name: /GPT-5/ }));
     expect(onPick).toHaveBeenCalledWith('codex', 'gpt-5');
   });
 
-  it('blocks switching assistant while running', () => {
+  it('blocks switching assistant while running', async () => {
     const onPick = vi.fn();
     render(
       <MotionConfig reducedMotion="user">
@@ -124,8 +125,7 @@ describe('AgentPicker with Detent Effort dial', () => {
       </MotionConfig>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Model and thinking' }));
-    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
-    expect(screen.getByRole('option', { name: /Codex/ })).toBeDisabled();
+    expect(await screen.findByRole('tab', { name: /Codex/ })).toBeDisabled();
     expect(onPick).not.toHaveBeenCalled();
   });
 });
