@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { TwitterLogo, GithubLogo, InstagramLogo } from "@phosphor-icons/react"
+import { FluidGradientText } from "@/components/fluid-gradient-text"
 
 const FOOTER_COLUMNS = [
   {
@@ -85,8 +86,8 @@ export function LandingFooter() {
       </div>
 
       <div className="mx-auto w-full max-w-[82rem] px-6 md:px-10">
-        <div className="flex h-28 w-full select-none items-end overflow-hidden md:h-44">
-          <span aria-hidden className="block w-full translate-y-[0.18em] text-center font-display text-[clamp(5rem,19vw,16rem)] leading-none tracking-[-0.03em] text-foreground/[0.06]">Underleaf</span>
+        <div className="flex h-28 w-full select-none items-end md:h-44">
+          <FluidGradientText text="Underleaf" />
         </div>
       </div>
     </footer>
