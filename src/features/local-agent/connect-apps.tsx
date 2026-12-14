@@ -62,10 +62,16 @@ function message(error: unknown) {
 export function ConnectApps() {
   const { available, rows, connect } = useClients();
   if (!available) return null;
+  const server = Object.values(rows).find((row) => row?.status?.server)?.status?.server;
   return (
     <section aria-labelledby="connect-apps-title" className="mt-5">
-      <h2 id="connect-apps-title" className="px-1 text-ui font-medium">Use Underleaf in other apps</h2>
-      <p className="mb-2 px-1 text-2xs text-muted-foreground">They can read and edit the documents in your Underleaf folder, even while Underleaf is closed.</p>
+      <div className="mb-2 flex items-end gap-3 px-1">
+        <div className="min-w-0 flex-1">
+          <h2 id="connect-apps-title" className="text-ui font-medium">Use Underleaf in other apps</h2>
+          <p className="text-2xs text-muted-foreground">They can read and edit the documents in your Underleaf folder, even while Underleaf is closed. For any other app, copy the setup prompt and paste it into its agent.</p>
+        </div>
+        {server ? <CopyPrompt prompt={setupPrompt(server)} /> : null}
+      </div>
       <ul className="rounded-lg bg-background/60 px-3 ring-1 ring-line" aria-label="Other apps">
         {CONNECT_CLIENTS.map((client) => (
           <ClientRow key={client.id} client={client} row={rows[client.id] ?? {}} onConnect={(enable) => connect(client.id, enable)} />
@@ -95,7 +101,6 @@ function actionLabel(label: string, enable: boolean, name: string) {
 function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onConnect(enable: boolean): void }) {
   const line = clientLine(client, row);
   const added = row.status?.configured && !row.error && !row.status.warning && row.status.current !== false;
-  const prompt = !added && row.status?.available !== false && row.status?.server ? setupPrompt(client.id, row.status.server, row.status.files) : undefined;
   return (
     <li aria-label={client.name} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
@@ -105,7 +110,6 @@ function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onCon
           {line.text}
         </p>
       </div>
-      {prompt ? <CopyPrompt name={client.name} prompt={prompt} /> : null}
       {row.busy ? (
         <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Working" />
       ) : line.action ? (
@@ -115,8 +119,8 @@ function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onCon
   );
 }
 
-/** Copies a prompt that has the agent set Underleaf up itself, for people who would rather ask it. */
-function CopyPrompt({ name, prompt }: { name: string; prompt: string }) {
+/** Copies one prompt that any agent able to run commands or edit files (Cowork, Claude Code, Codex, Cursor…) can follow to add Underleaf itself. */
+function CopyPrompt({ prompt }: { prompt: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -126,12 +130,13 @@ function CopyPrompt({ name, prompt }: { name: string; prompt: string }) {
   return (
     <Button
       size="sm"
-      variant="ghost"
-      title={`A prompt to paste into ${name}: it adds Underleaf itself`}
-      aria-label={`Copy a setup prompt for ${name}`}
+      variant="outline"
+      className="shrink-0"
+      title="A prompt to paste into any AI app that can run commands: it adds Underleaf itself"
+      aria-label="Copy setup prompt"
       onClick={() => { void navigator.clipboard.writeText(prompt).then(() => setCopied(true), () => undefined); }}
     >
-      {copied ? 'Copied' : 'Copy Prompt'}
+      {copied ? 'Copied' : 'Copy Setup Prompt'}
     </Button>
   );
 }
