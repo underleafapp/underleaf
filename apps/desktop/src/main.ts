@@ -20,7 +20,7 @@ import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./sys
 import * as updater from "./updater"
 
 const LAUNCHER_SIZE = { width: 880, height: 540 }
-const SETTINGS_SIZE = { width: 560, height: 440 }
+const SETTINGS_SIZE = { width: 600, height: 640 }
 const EDITOR_SIZE = { width: 1280, height: 860 }
 // Narrow enough for half of a 13-inch screen, so a document can sit beside another app in Split View.
 const EDITOR_MIN = { width: 600, height: 420 }
@@ -436,12 +436,21 @@ function rebuildMenu(): void {
  * Restart to Update; Settings > About shows where things stand. No notifications, no alerts.
  */
 let updateStatus: updater.UpdateStatus = { state: "idle", current: app.getVersion() }
+let lastProgressSent = 0
 
 function setUpdateStatus(next: Partial<updater.UpdateStatus>): void {
+  const before = updateStatus.state
   updateStatus = { ...updateStatus, ...next, current: app.getVersion() }
-  menuState.checking = updateStatus.state === "checking" || updateStatus.state === "downloading"
-  menuState.updateReady = updateStatus.state === "ready" ? updateStatus.version ?? null : updater.updateReady()
-  rebuildMenu()
+  const busy = updateStatus.state === "checking" || updateStatus.state === "downloading" || updateStatus.state === "verifying"
+  // The Dock icon (macOS) and taskbar button (Windows, some Linux docks) show the download as the system shows one.
+  const fraction = updateStatus.state === "downloading" && updateStatus.progress?.total ? updateStatus.progress.received / updateStatus.progress.total : updateStatus.state === "verifying" ? 2 : -1
+  for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.setProgressBar(fraction > 1 ? 2 : fraction, { mode: fraction > 1 ? "indeterminate" : "normal" })
+  if (updateStatus.state !== before || !busy) {
+    menuState.checking = busy
+    menuState.updateLabel = updateStatus.state === "downloading" || updateStatus.state === "verifying" ? "Downloading Update…" : undefined
+    menuState.updateReady = updateStatus.state === "ready" ? updateStatus.version ?? null : updater.updateReady()
+    rebuildMenu()
+  }
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send("underleaf:emit", "update-status", updateStatus)
     if (menuState.updateReady) window.webContents.send("underleaf:emit", "update-ready", menuState.updateReady)
@@ -451,16 +460,35 @@ function setUpdateStatus(next: Partial<updater.UpdateStatus>): void {
 async function checkForUpdates(): Promise<updater.UpdateStatus> {
   if (menuState.checking) return updateStatus
   if (updater.updateReady()) return updateStatus
-  setUpdateStatus({ state: "checking", message: undefined })
+  setUpdateStatus({ state: "checking", message: undefined, progress: undefined })
   try {
-    const result = await updater.checkForUpdate((version) => setUpdateStatus({ state: "downloading", version }))
-    if (result.kind === "ready") setUpdateStatus({ state: "ready", version: result.version, checkedAt: Date.now() })
-    else if (result.kind === "current") setUpdateStatus({ state: "current", version: undefined, checkedAt: Date.now() })
+    const result = await updater.checkForUpdate({
+      download(version, notes, received, total) {
+        // At most ten updates a second reach the windows.
+        const now = Date.now()
+        if (received !== 0 && received !== total && now - lastProgressSent < 100) return
+        lastProgressSent = now
+        setUpdateStatus({ state: "downloading", version, notes, progress: { received, total } })
+      },
+      verify(version) {
+        setUpdateStatus({ state: "verifying", version })
+      },
+    })
+    if (result.kind === "ready") setUpdateStatus({ state: "ready", version: result.version, notes: result.notes, progress: undefined, checkedAt: Date.now() })
+    else if (result.kind === "current") setUpdateStatus({ state: "current", version: undefined, notes: undefined, progress: undefined, checkedAt: Date.now() })
     else setUpdateStatus({ state: "unavailable", version: undefined, message: result.reason })
   } catch (error) {
-    setUpdateStatus({ state: "error", version: undefined, message: error instanceof Error ? error.message : String(error) })
+    setUpdateStatus({ state: "error", version: undefined, progress: undefined, message: error instanceof Error ? error.message : String(error) })
   }
   return updateStatus
+}
+
+/** After an update, the first window says so once; the version that ran last is kept in app-prefs.json. */
+function noteVersionChange(): void {
+  const prefs = readPrefs()
+  const current = app.getVersion()
+  if (prefs.lastVersion && updater.compareVersions(current, prefs.lastVersion) > 0) updateStatus = { ...updateStatus, updatedFrom: prefs.lastVersion }
+  if (prefs.lastVersion !== current) writePrefs({ lastVersion: current })
 }
 
 let restarting = false
@@ -479,11 +507,19 @@ function restartToUpdate(): void {
  */
 type AppIcon = "light" | "dark"
 const prefsFile = () => path.join(app.getPath("userData"), "app-prefs.json")
-function readPrefs(): { icon?: AppIcon } {
+function readPrefs(): { icon?: AppIcon; lastVersion?: string } {
   try {
     return JSON.parse(readFileSync(prefsFile(), "utf8"))
   } catch {
     return {}
+  }
+}
+function writePrefs(change: { icon?: AppIcon; lastVersion?: string }): void {
+  try {
+    mkdirSync(path.dirname(prefsFile()), { recursive: true })
+    writeFileSync(prefsFile(), JSON.stringify({ ...readPrefs(), ...change }))
+  } catch {
+    // kept for this run
   }
 }
 let appIcon: AppIcon = readPrefs().icon === "dark" ? "dark" : "light"
@@ -502,12 +538,7 @@ function applyAppIcon(windows: BrowserWindow[] = BrowserWindow.getAllWindows()):
 
 function setAppIcon(icon: AppIcon): AppIcon {
   appIcon = icon === "dark" ? "dark" : "light"
-  try {
-    mkdirSync(path.dirname(prefsFile()), { recursive: true })
-    writeFileSync(prefsFile(), JSON.stringify({ ...readPrefs(), icon: appIcon }))
-  } catch {
-    // kept for this run
-  }
+  writePrefs({ icon: appIcon })
   applyAppIcon()
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send("underleaf:emit", "app-icon", appIcon)
   return appIcon
@@ -630,6 +661,9 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return updateStatus
     case "update_check":
       return checkForUpdates()
+    case "update_seen":
+      updateStatus = { ...updateStatus, updatedFrom: undefined }
+      return null
     case "app_icon":
       return appIcon
     case "set_app_icon":
@@ -721,6 +755,7 @@ if (!app.requestSingleInstanceLock()) {
     void registerFileTypes()
     void engine.call("ping").catch(() => {})
     updater.cleanUp()
+    noteVersionChange()
     if (!updater.unavailableReason()) {
       setTimeout(() => {
         void checkForUpdates()

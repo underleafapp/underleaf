@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "re
 import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
-import { UpdateButton } from "@/features/app-update/update-button"
+import { UpdateCorner } from "@/features/app-update/update-corner"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
 import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
@@ -138,7 +138,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
         <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
           <h2 className="text-sm font-semibold">{title}</h2>
           <span className="flex-1" />
-          <UpdateButton />
+          <UpdateCorner />
           <label className="relative block w-56">
             <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
