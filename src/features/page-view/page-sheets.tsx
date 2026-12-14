@@ -38,6 +38,7 @@ export function PageSheets({ count, geometry, publishing, title, hasCover, cover
           <div
             key={index}
             data-page-sheet={index + 1}
+            data-margin={geometry.marginPx}
             className={PRINT_MODE ? "absolute inset-x-0" : "absolute inset-x-0 rounded-xl shadow-page"}
             style={{ top: index * geometry.periodPx, height: geometry.heightPx, background: paper }}
           >

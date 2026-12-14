@@ -258,7 +258,7 @@ math { font-family: ${cssString(MATH_FAMILY)}, math; }
 .katex-display { margin: 0; }
 .ul-equation-body .katex-display > .katex { white-space: nowrap; }
 .ul-equation { display: flex; align-items: center; margin: 0.8em 0; break-inside: avoid; }
-.ul-equation-body { flex: 1; text-align: center; overflow-x: hidden; }
+.ul-equation-body { flex: 1; min-width: 0; text-align: center; }
 .ul-equation-number { flex: none; min-width: 2.5em; text-align: right; font-style: normal; }
 .ul-equation-caption { text-align: center; font-size: 0.9em; color: var(--ul-muted); }
 

@@ -150,12 +150,16 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       const tallKeep = block.kind === "keep" && block.height > contentHeight + EPSILON
       if (!fits && (block.kind === "text" || block.kind === "rows" || tallKeep)) {
         const lines = readLines?.(block.id)
-        const planned = lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1) : undefined
+        const plan = () => (lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1) : undefined)
+        let planned = plan()
+        if (!planned && !atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
+          moveToNextPage()
+          // Its first lines had no room at the foot of that page; one taller than a page still splits on the next.
+          if (top + block.height > pageLimit(page) + EPSILON) planned = plan()
+        }
         if (planned) {
           splits.push(...planned)
           extra = planned.reduce((sum, split) => sum + split.size, 0)
-        } else if (!atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
-          moveToNextPage()
         }
       } else if (!fits && !atPageTop && need <= contentHeight + EPSILON) {
         moveToNextPage()

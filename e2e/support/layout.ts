@@ -25,7 +25,15 @@ export function heartDocument(filler = 0): DocumentSpec {
  */
 export async function layoutProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const sheets = [...document.querySelectorAll("[data-page-sheet]")].map((sheet) => sheet.getBoundingClientRect())
+    const sheetElements = [...document.querySelectorAll<HTMLElement>("[data-page-sheet]")]
+    const sheets = sheetElements.map((sheet) => sheet.getBoundingClientRect())
+    // The text area of each page: the sheet less its margins (scaled by the page zoom), where every line belongs.
+    const areas = sheetElements.map((sheet, index) => {
+      const rect = sheets[index]!
+      const scale = rect.height / (parseFloat(sheet.style.height) || rect.height)
+      const margin = Number(sheet.dataset.margin ?? 0) * scale
+      return { top: rect.top + margin, bottom: rect.bottom - margin, left: rect.left, right: rect.right }
+    })
     const editor = document.querySelector('[data-slate-editor="true"][aria-label="Document editor"]')
     if (!editor || sheets.length === 0) return ["no pages"]
     const problems: string[] = []
@@ -40,7 +48,7 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node as Text
-      if (!text.data.trim() || text.parentElement?.closest("[data-underleaf-ui], [data-slate-placeholder], [aria-hidden='true']")) continue
+      if (!text.data.trim() || text.parentElement?.closest("[data-underleaf-ui], [data-slate-placeholder], [aria-hidden='true'], .katex-mathml, .sr-only")) continue
       const range = document.createRange()
       range.selectNodeContents(text)
       for (const rect of range.getClientRects()) {
@@ -49,6 +57,11 @@ export async function layoutProblems(page: Page): Promise<string[]> {
         const center = rect.left + Math.min(rect.width, 8) / 2
         if (!sheets.some((sheet) => middle >= sheet.top && middle <= sheet.bottom && center >= sheet.left && center <= sheet.right)) {
           problems.push(`text "${text.data.trim().slice(0, 40)}" (${label(text.parentElement!)}) is off the pages`)
+          break
+        }
+        // A line in a page's top or bottom margin is in the gap between pages in print.
+        if (!areas.some((area) => middle >= area.top - 2 && middle <= area.bottom + 2 && center >= area.left && center <= area.right)) {
+          problems.push(`text "${text.data.trim().slice(0, 40)}" (${label(text.parentElement!)}) is in a page margin`)
           break
         }
       }
