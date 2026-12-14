@@ -1,9 +1,10 @@
-import { apiRequest } from "@/lib/api-client"
+import { desktopApp } from "@/lib/desktop-app"
 
 export interface AnalyticsChoice { enabled: boolean; locked: boolean }
 
-/** The usage-analytics choice kept by the local server (the file `underleaf telemetry` writes). */
-export const readAnalyticsChoice = (): Promise<AnalyticsChoice> => apiRequest("/api/local/telemetry", { relative: true })
+const unavailable = () => Promise.reject(new Error("Usage analytics are chosen in the desktop app."))
 
-export const saveAnalyticsChoice = (enabled: boolean): Promise<AnalyticsChoice> =>
-  apiRequest("/api/local/telemetry", { relative: true, method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) })
+/** The usage-analytics choice the app keeps in its settings file (the engine's `telemetry_status`). */
+export const readAnalyticsChoice = (): Promise<AnalyticsChoice> => desktopApp()?.analytics?.get() ?? unavailable()
+
+export const saveAnalyticsChoice = (enabled: boolean): Promise<AnalyticsChoice> => desktopApp()?.analytics?.set(enabled) ?? unavailable()

@@ -70,7 +70,12 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "ping" => Ok(json!("pong")),
         "telemetry_status" => {
             let status = underleaf_editor::telemetry::status(&locations::config_dir(), &|name| std::env::var(name).ok());
-            Ok(json!({ "enabled": status.enabled, "installId": status.install_id }))
+            Ok(json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id }))
+        }
+        "telemetry_set" => {
+            let enabled: bool = arg(args, "enabled")?;
+            let status = underleaf_editor::telemetry::set_enabled(&locations::config_dir(), enabled, &|name| std::env::var(name).ok()).map_err(|e| e.to_string())?;
+            Ok(json!({ "enabled": status.enabled, "locked": status.locked, "installId": status.install_id }))
         }
         "editor_open" => editor::open(&e.sessions, arg(args, "path")?),
         "editor_save" => editor::save(&e.sessions, arg(args, "path")?, arg(args, "state")?, arg(args, "baseDigest")?),

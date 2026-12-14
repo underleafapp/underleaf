@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { useRouterState } from "@tanstack/react-router"
-import { initAnalytics, capturePageView, capturePageLeave } from "@/lib/analytics"
+import { initAnalytics, capturePageView, capturePageLeave, setAnalyticsCapturing } from "@/lib/analytics"
+import { desktopApp } from "@/lib/desktop-app"
 import { isAnalyticsOptedOut } from "@/lib/consent-manager"
 import { isLocalMode, localTelemetry } from "@/lib/product-mode"
 
@@ -28,6 +29,9 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
     lastTrackedLocationRef.current = locationKey
     capturePageView()
   }, [locationKey, canTrack])
+
+  // Switching analytics off in Settings stops every open window at once.
+  useEffect(() => desktopApp()?.analytics?.onChange?.(({ enabled }) => { if (!enabled) setAnalyticsCapturing(false) }), [])
 
   return <>{children}</>
 }

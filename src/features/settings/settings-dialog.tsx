@@ -83,7 +83,7 @@ function IconPicker({ icon, onChange }: { icon: AppIcon; onChange: (icon: AppIco
   )
 }
 
-/** The usage-analytics choice, kept by the local server in the same file `underleaf telemetry` writes. */
+/** The usage-analytics choice, kept by the app in its settings file. */
 function useAnalyticsChoice() {
   const [state, setState] = useState<AnalyticsChoice | null>(null)
   useEffect(() => {

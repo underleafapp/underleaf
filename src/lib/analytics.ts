@@ -1,3 +1,4 @@
+import { anonymousEvent } from "@/lib/analytics-privacy"
 import { logger } from "@/lib/client-logger"
 
 type PostHog = typeof import("posthog-js").default
@@ -31,8 +32,29 @@ export function initAnalytics(options: { distinctId?: string; properties?: Recor
         person_profiles: "never",
         capture_pageview: false,
         capture_pageleave: true,
+        respect_dnt: true,
+        // Only the page views and named events below: nothing PostHog could
+        // capture on its own (clicks, element text, recordings, performance
+        // timings, errors) and nothing it would load from its servers.
         autocapture: false,
+        rageclick: false,
+        capture_dead_clicks: false,
+        capture_heatmaps: false,
+        capture_performance: false,
+        capture_exceptions: false,
         disable_session_recording: true,
+        disable_surveys: true,
+        disable_product_tours: true,
+        disable_web_experiments: true,
+        disable_conversations: true,
+        disable_external_dependency_loading: true,
+        advanced_disable_flags: true,
+        mask_all_text: true,
+        mask_all_element_attributes: true,
+        save_referrer: false,
+        before_send: anonymousEvent,
+        // No cookies: the website keeps PostHog's random id in local storage, the app keeps nothing.
+        persistence: "localStorage",
         ...(options.distinctId ? { bootstrap: { distinctID: options.distinctId }, persistence: "memory" as const } : {}),
       })
       if (options.properties) posthog.register(options.properties)
