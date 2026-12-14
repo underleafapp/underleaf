@@ -28,7 +28,7 @@ const stream = (cmd: string, args: Record<string, unknown>, onEvent: Listener): 
   return settled.then(() => answer).finally(() => { streams.delete(id); ended.delete(id) })
 }
 
-/** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`). */
+/** Events every window hears (`editor-changed`, `agents-approval`, `update-ready`, `update-status`, `app-icon`). */
 const listeners = new Map<string, Set<Listener>>()
 ipcRenderer.on("underleaf:emit", (_event, name: string, payload: unknown) => listeners.get(name)?.forEach((listener) => listener(payload)))
 const listen = (name: string, listener: Listener): (() => void) => {
@@ -57,6 +57,16 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   openSettings: (section?: string) => invoke("open_settings", { section }),
   setWindowTheme: (theme: string) => invoke("set_window_theme", { theme }),
   restartToUpdate: () => invoke("restart_to_update"),
+  updates: {
+    status: () => invoke("update_status"),
+    check: () => invoke("update_check"),
+    onStatus: (listener: Listener) => listen("update-status", listener),
+  },
+  appIcon: {
+    get: () => invoke("app_icon"),
+    set: (icon: string) => invoke("set_app_icon", { icon }),
+    onChange: (listener: Listener) => listen("app-icon", listener),
+  },
   closeWindow: () => invoke("close_window"),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),

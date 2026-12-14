@@ -1,4 +1,5 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { Activity, useEffect, useState, type CSSProperties } from 'react';
+import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentTab } from '@/features/local-agent/agent-tab';
@@ -86,6 +87,8 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
 }) {
   const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
+  const [visited, setVisited] = useState<PanelTab[]>([active]);
+  if (!visited.includes(active)) setVisited([...visited, active]);
   const agentWorking = useLocalAgentStore((state) => state.running);
   return (
     <aside aria-label="Document panel" style={style} {...rest} className={cn('flex min-h-0 flex-col overflow-hidden bg-background', !inSheet && (side === 'right' ? 'border-l' : 'border-r'), !inSheet && 'border-black/[0.07] dark:border-white/[0.07]', className)}>
@@ -93,14 +96,18 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
       {!inSheet && <div data-app-drag aria-hidden className="h-13 shrink-0" />}
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
         <div className={cn('flex shrink-0 px-2.5 pb-1.5', inSheet ? 'pt-2.5 pr-11' : 'pt-0.5')}>
-          {/* A pill track whose selected pill fills it edge to edge: no inset, no borders. */}
-          <TabsList className="h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
+          {/* A segmented control: its selected pill slides to the chosen tab, as the system's does. */}
+          <TabsList className="relative h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
+            <TabsPrimitive.Indicator
+              data-panel-tab-indicator=""
+              className="absolute left-[var(--active-tab-left)] top-[var(--active-tab-top)] h-[var(--active-tab-height)] w-[var(--active-tab-width)] rounded-[5px] bg-background shadow-xs transition-[left,width] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none dark:bg-white/12"
+            />
             {tabs.map((candidate) => (
               <TabsTrigger
                 key={candidate.id}
                 value={candidate.id}
                 data-tour={`panel-tab-${candidate.id}`}
-                className="h-full rounded-[5px] border-0 px-1 text-xs data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-white/12"
+                className="z-[1] h-full rounded-[5px] border-0 px-1 text-xs data-active:bg-transparent data-active:shadow-none dark:data-active:border-0 dark:data-active:bg-transparent"
               >
                 {candidate.label}
                 {/* The agent keeps working while another tab is open: say so on its tab. */}
@@ -118,15 +125,22 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
           <TabsContent
             key={candidate.id}
             value={candidate.id}
+            keepMounted
             // The agent tab scrolls its own transcript and keeps its composer pinned.
             className={candidate.id === 'agent' ? 'flex min-h-0 flex-col' : 'min-h-0 overflow-y-auto overscroll-contain pb-3 [scrollbar-width:thin]'}
           >
-            {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
-            {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
-            {candidate.id === 'insert' && <InsertTab />}
-            {candidate.id === 'block' && <BlockTab />}
-            {candidate.id === 'document' && <DocumentTab />}
-            {candidate.id === 'info' && <InfoTab />}
+            {/* A tab once opened stays built but hidden, so going back to it is instant and keeps its scroll;
+                hidden, React holds its updates (Activity) so it costs nothing while you type. */}
+            {visited.includes(candidate.id) ? (
+              <Activity mode={candidate.id === active ? 'visible' : 'hidden'}>
+                {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
+                {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
+                {candidate.id === 'insert' && <InsertTab />}
+                {candidate.id === 'block' && <BlockTab />}
+                {candidate.id === 'document' && <DocumentTab />}
+                {candidate.id === 'info' && <InfoTab />}
+              </Activity>
+            ) : null}
           </TabsContent>
         ))}
       </Tabs>

@@ -25,7 +25,6 @@ export function HomeWelcome({ busy, onStart }: { busy: boolean; onStart: () => v
       className="surface-panel mb-8 flex flex-col gap-4 p-5 sm:flex-row sm:items-center"
     >
       <div className="relative grid shrink-0 place-items-center">
-        <span aria-hidden="true" className="chipi-glow absolute size-28" />
         <Chipi size={52} mood="wave" entrance="pop" ground label="Chipi, waving" />
       </div>
       <div className="min-w-0 flex-1">
