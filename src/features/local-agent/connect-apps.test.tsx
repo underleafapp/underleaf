@@ -52,7 +52,7 @@ describe('ConnectApps', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     render(<ConnectApps />);
     await act(async () => {});
-    expect(within(screen.getByRole('listitem', { name: 'Claude' })).queryByRole('button', { name: /setup prompt/ })).toBeNull();
+    expect(within(screen.getByRole('listitem', { name: 'Claude' })).getByRole('button', { name: 'Copy a setup prompt for Claude' })).toBeInTheDocument();
     expect(within(screen.getByRole('listitem', { name: 'Codex' })).queryByRole('button', { name: /setup prompt/ })).toBeNull();
     expect(within(screen.getByRole('listitem', { name: 'Cursor' })).queryByRole('button', { name: /setup prompt/ })).toBeNull();
     const code = screen.getByRole('listitem', { name: 'Claude Code' });

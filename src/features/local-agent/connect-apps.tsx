@@ -10,7 +10,7 @@ import { setupPrompt } from './setup-prompt';
 type Client = { id: McpClientId; name: string; blurb: string; missing: string; restart?: string };
 
 const CONNECT_CLIENTS: readonly Client[] = [
-  { id: 'claude-desktop', name: 'Claude', blurb: 'Desktop app', missing: 'Not on this computer. Install the Claude app, open it once, then add Underleaf.', restart: 'Quit and reopen Claude to use it.' },
+  { id: 'claude-desktop', name: 'Claude', blurb: 'Desktop app and Cowork', missing: 'Not on this computer. Install the Claude app, open it once, then add Underleaf.', restart: 'Quit and reopen Claude to use it.' },
   { id: 'claude', name: 'Claude Code', blurb: 'Terminal', missing: 'Not installed. Install Claude above first.' },
   { id: 'codex', name: 'Codex', blurb: 'Terminal and Codex app', missing: 'Not installed. Install Codex above first.' },
   { id: 'cursor', name: 'Cursor', blurb: 'Code editor', missing: 'Not on this computer.', restart: 'Reopen Cursor to use it.' },
@@ -95,7 +95,7 @@ function actionLabel(label: string, enable: boolean, name: string) {
 function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onConnect(enable: boolean): void }) {
   const line = clientLine(client, row);
   const added = row.status?.configured && !row.error && !row.status.warning && row.status.current !== false;
-  const prompt = !added && row.status?.available !== false && row.status?.server ? setupPrompt(client.id, row.status.server) : undefined;
+  const prompt = !added && row.status?.available !== false && row.status?.server ? setupPrompt(client.id, row.status.server, row.status.files) : undefined;
   return (
     <li aria-label={client.name} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
