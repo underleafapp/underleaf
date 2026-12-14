@@ -23,17 +23,9 @@ function Home() {
   return isLocalMode() ? <LocalHome /> : <Landing />
 }
 
-/**
- * The desk the page sits on: warm grey with a faint ruled grid, like the
- * cutting mat under a sheet of paper.
- */
+/** The desk the page sits on: a plain warm grey. */
 const DESK: CSSProperties = {
   backgroundColor: "oklch(0.965 0.003 80)",
-  backgroundImage: [
-    "linear-gradient(to right, oklch(0.5 0.01 80 / 0.045) 1px, transparent 1px)",
-    "linear-gradient(to bottom, oklch(0.5 0.01 80 / 0.045) 1px, transparent 1px)",
-  ].join(", "),
-  backgroundSize: "48px 48px",
 }
 
 function Landing() {
