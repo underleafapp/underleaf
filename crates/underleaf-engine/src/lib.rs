@@ -126,8 +126,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "inline_ai" => e.agents.inline_ai(arg(args, "request")?),
-        "mcp_status" => mcp::status(&arg::<String>(args, "agent")?),
-        "mcp_connect" => mcp::set_connected(&arg::<String>(args, "agent")?, arg(args, "enable")?),
+        "mcp_server" => mcp::server_line(),
         other => Err(format!("Unknown command \"{other}\".")),
     }
 }
