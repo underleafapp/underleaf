@@ -100,3 +100,29 @@
   .landing-flow { animation: none; stroke-dasharray: none; stroke-opacity: 0; }
 }
 
+
+/* The hero on load: each line of the headline rises out of a soft blur, the
+   rest fades in after it. Once, on load; never on scroll. */
+@keyframes hero-enter {
+  from { opacity: 0; transform: translateY(0.22em); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes hero-enter-soft {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.hero-enter { animation: hero-enter 1s cubic-bezier(0.16, 1, 0.3, 1) var(--enter-delay, 0ms) both; }
+.hero-enter-soft { animation: hero-enter-soft 0.8s cubic-bezier(0.16, 1, 0.3, 1) var(--enter-delay, 0ms) both; }
+
+/* Chipi, once the headline lands: a hop with one full turn, like a coin flip. */
+@keyframes hero-chipi-flip {
+  0% { transform: perspective(300px) translateY(0) rotateY(0); }
+  40% { transform: perspective(300px) translateY(-0.28em) rotateY(200deg); }
+  75% { transform: perspective(300px) translateY(0.02em) rotateY(360deg); }
+  100% { transform: perspective(300px) translateY(0) rotateY(360deg); }
+}
+.hero-chipi-flip { animation: hero-chipi-flip 0.9s cubic-bezier(0.34, 1.2, 0.5, 1) 0.9s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-enter, .hero-enter-soft, .hero-chipi-flip { animation: none; }
+}
