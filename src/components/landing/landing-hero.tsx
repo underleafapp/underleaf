@@ -1,24 +1,12 @@
 import type { ReactNode } from "react"
 import { ChipiGlyph, PageGlyph } from "@/components/landing/hero-icons"
 import { cn } from "@/lib/utils"
-import { Reveal } from "@/components/landing/motion"
 
 interface LandingHeroProps {
   /** The calls to action under the headline. */
   children?: ReactNode
   /** The product demo, set on the same sheet just below the text. */
   scene?: ReactNode
-}
-
-/** A ruled grid on the top of the sheet, fading out before the demo, like graph paper. */
-const RULED = {
-  backgroundImage: [
-    "linear-gradient(to right, rgb(15 15 25 / 0.05) 1px, transparent 1px)",
-    "linear-gradient(to bottom, rgb(15 15 25 / 0.05) 1px, transparent 1px)",
-  ].join(", "),
-  backgroundSize: "40px 40px",
-  backgroundPosition: "center top",
-  maskImage: "linear-gradient(to bottom, black, transparent 85%)",
 }
 
 /** A word of the headline in its own color, after a small drawn icon. */
@@ -39,22 +27,20 @@ export function LandingHero({ children, scene }: LandingHeroProps) {
   return (
     <section className="relative w-full px-3 pt-3 sm:px-6 sm:pt-6">
       <div className="relative mx-auto w-full max-w-[82rem] overflow-hidden rounded-[28px] bg-white shadow-[0_0_0_1px_rgb(15_15_25/0.06),0_1px_2px_rgb(15_15_25/0.04)]">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[560px]" style={RULED} />
-
         <div className="relative flex flex-col items-center gap-5 px-5 pt-28 text-center sm:px-8 md:pt-36">
-          <Reveal as="h1" delay={120} className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-normal leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
+          <h1 className="max-w-4xl font-display text-[clamp(2.75rem,6.4vw,5.75rem)] font-normal leading-[1.04] tracking-[-0.02em] text-foreground text-balance">
             Let your <Word ink="text-[#6b58d3]" icon={<ChipiGlyph className="size-full -rotate-[5deg]" />}>agent</Word> write it.<br className="max-sm:hidden" /> Get a <Word ink="text-[#d96a2b]" icon={<PageGlyph className="size-full rotate-[4deg]" />}>finished page.</Word>
-          </Reveal>
+          </h1>
 
-          <Reveal as="p" delay={240} className="max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
+          <p className="max-w-xl text-base leading-relaxed text-muted-foreground text-balance sm:text-lg">
             A document editor for Mac, Windows and Linux. Your AI does the writing, and every page comes out ready to print.
-          </Reveal>
+          </p>
 
-          {children && <Reveal delay={360} className="pt-1">{children}</Reveal>}
+          {children && <div className="pt-1">{children}</div>}
 
-          <Reveal as="p" delay={420} className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Free and open source <span aria-hidden className="mx-1 text-foreground/25">·</span> No account
-          </Reveal>
+          </p>
         </div>
 
         {scene && <div className="relative px-2 pt-14 sm:px-6 md:px-12 md:pt-20">{scene}</div>}

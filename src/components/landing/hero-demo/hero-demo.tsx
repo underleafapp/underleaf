@@ -1,20 +1,9 @@
 import {
-  ArrowUpIcon,
-  CaretDownIcon,
-  LinkIcon,
-  PlusIcon,
-  StopIcon,
-  TextBIcon,
-  TextItalicIcon,
-  CheckIcon,
-  DotsThreeIcon,
-  ExportIcon, FunctionIcon, ListNumbersIcon,
-  ListBulletsIcon,
-  MagnifyingGlassIcon,
-  SidebarSimpleIcon,
-  SpinnerGapIcon,
+  ArrowUpIcon, CaretDownIcon, LinkIcon, PlusIcon, StopIcon, TextBIcon, TextItalicIcon, CheckIcon, DotsThreeIcon,
+  ExportIcon, FunctionIcon, ListNumbersIcon, ListBulletsIcon, MagnifyingGlassIcon, SidebarSimpleIcon, SpinnerGapIcon,
 } from "@phosphor-icons/react"
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
+import { useHasScrolled } from "@/components/landing/motion"
 import { Stage } from "@/vendor/stageshow/kit/stage"
 import type { Act } from "@/vendor/stageshow/kit/act"
 import { Bar, Caret } from "@/vendor/stageshow/kit/window"
@@ -87,8 +76,21 @@ const POSTER: S = {
   reply: REPLY_WORDS,
 }
 
+/** From the finished page (shown until the visitor scrolls): roll back, then the agent writes the section again, ending where it began. */
 async function script(a: Act<S>) {
+  await a.wait(900)
+
+  // Reset with a cause: restore the earlier version from history
+  a.mark("restore")
+  await a.set({ restored: true })
+  await a.wait(500)
+  await a.set({ section: false })
   await a.wait(700)
+  await a.snap({ chart: false, words: 0 })
+  await a.set({ typed: "", sent: false, read: "off", edit: "off", check: "off", reply: 0 })
+  await a.wait(1100)
+  await a.set({ restored: false })
+  await a.wait(600)
 
   // You ask the agent beside the page
   a.mark("ask")
@@ -122,18 +124,6 @@ async function script(a: Act<S>) {
     await a.wait(70)
   }
   await a.wait(2600)
-
-  // Reset with a cause: restore the earlier version from history
-  a.mark("restore")
-  await a.set({ restored: true })
-  await a.wait(500)
-  await a.set({ section: false })
-  await a.wait(700)
-  await a.snap({ chart: false, words: 0 })
-  await a.set({ typed: "", sent: false, read: "off", edit: "off", check: "off", reply: 0 })
-  await a.wait(1100)
-  await a.set({ restored: false })
-  await a.wait(600)
 }
 
 const STEP_LABELS = {
@@ -424,15 +414,16 @@ function useLiveDemo() {
 
 export function HeroDemo() {
   const { live, state, frame, takeOver } = useLiveDemo()
+  const scrolled = useHasScrolled()
   return (
     <div onPointerDownCapture={takeOver} data-live={live ? true : undefined} className="uh-host">
     <Stage<S>
       width={1000}
       height={520}
       compact={{ below: 760, width: 358, height: 540 }}
-      initial={initial}
+      initial={POSTER}
       poster={live ?? POSTER}
-      script={live ? undefined : script}
+      script={live || !scrolled ? undefined : script}
       keys={{ wide: "bottom-right", compact: "bottom" }}
       accent="#d96a2b"
       className="uh"
