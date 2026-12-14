@@ -384,9 +384,13 @@ fi
 # The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
 if [ "$cli_installed" = 1 ]; then
   if [ "$os" = darwin ]; then docs="$HOME/Library/Application Support/Underleaf/Documents"; else docs="${XDG_DATA_HOME:-$HOME/.local/share}/Underleaf/Documents"; fi
+  mkdir -p "$docs" 2>/dev/null || true
   say ""
   say "  To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
   say ""
   say "  Connect yourself to Underleaf, my document editor, so you can read and edit my Underleaf documents. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: \"$install_dir/underleaf\" mcp serve --root \"$docs\". Add it to your own app's MCP settings, for every project, under the name \"underleaf\", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  say ""
+  say "  Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:"
+  say "  $(cmd "\"$install_dir/underleaf\" mcp serve --root \"$docs\"")"
 fi
 say ""

@@ -167,8 +167,12 @@ if ($appInstalled) { Write-Host "Done. Open Underleaf from the Start menu." } el
 if ($cliInstalled) {
   $docs = Join-Path $env:APPDATA "Underleaf\Documents"
   $cli = Join-Path $installDir "underleaf.exe"
+  New-Item -ItemType Directory -Force -Path $docs | Out-Null
   Write-Host ""
   Write-Host "To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
   Write-Host ""
   Write-Host "Connect yourself to Underleaf, my document editor, so you can read and edit my Underleaf documents. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: `"$cli`" mcp serve --root `"$docs`". Add it to your own app's MCP settings, for every project, under the name `"underleaf`", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  Write-Host ""
+  Write-Host "Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:"
+  Write-Host "`"$cli`" mcp serve --root `"$docs`""
 }

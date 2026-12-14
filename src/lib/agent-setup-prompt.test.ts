@@ -27,3 +27,13 @@ describe('the install scripts', () => {
     }
   });
 });
+
+describe('the command-line-only installers', () => {
+  it('run the full installer without the app', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('public/install-cli.sh', 'utf8')).toMatch(/install\.sh"?\}?"? \| UNDERLEAF_NO_APP=1 sh/);
+    const ps1 = readFileSync('public/install-cli.ps1', 'utf8');
+    expect(ps1).toContain('$env:UNDERLEAF_NO_APP = "1"');
+    expect(ps1).toContain('https://underleaf.xyz/install.ps1');
+  });
+});
