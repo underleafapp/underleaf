@@ -49,6 +49,8 @@ interface DocumentEditorCanvasProps {
 export interface PagePlacement {
   /** Horizontal center of the page's visible part, from the left edge of the desk beside the panel. */
   centerPx: number;
+  /** The page is wider than the room beside the panel and runs on under it. */
+  underPanel: boolean;
   deskWidthPx: number;
   /** Desk on the right kept clear for the zoom buttons, so the toolbar never runs under them. */
   rightReservePx: number;
@@ -201,19 +203,21 @@ export function DocumentEditorCanvas({
     return () => window.clearTimeout(timer);
   }, [panelPx]);
   const gliding = !instant && panelPx !== settledPanelPx;
-  // The canvas ends at the panel's edge, as a sidebar's content view does: the page never goes on under the panel,
-  // and one zoomed wider than the room beside it scrolls sideways there.
+  // The page is placed in the room beside the panel; the canvas under it spans the whole window. Room past the page's
+  // right edge as wide as a right-hand panel lets a wide page scroll out from under it.
   const leftPanelPx = panelSide === 'left' ? panelPx : 0;
-  const rightPanelPx = panelSide === 'right' ? panelPx : 0;
+  const pageOverflows = pageLeft !== undefined && pageLeft + geometry.widthPx * zoom > deskWidth - DESK_GUTTER_PX;
+  const rightPanelPx = panelSide === 'right' && pageOverflows ? panelPx + DESK_GUTTER_PX : 0;
   useEffect(() => {
     if (deskWidth <= 0) return;
     const width = geometry.widthPx * zoom;
     onPagePlaced?.({
       centerPx: pageLeft === undefined ? deskWidth / 2 : (Math.max(0, pageLeft) + Math.min(deskWidth, pageLeft + width)) / 2,
+      underPanel: panelPx > 0 && pageOverflows,
       deskWidthPx: deskWidth,
       rightReservePx: deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : 0,
     });
-  }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced]);
+  }, [deskWidth, geometry.widthPx, zoom, pageLeft, onPagePlaced, panelPx, pageOverflows]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   // The sheet is scaled with a transform, which leaves its layout box at full
@@ -267,12 +271,13 @@ export function DocumentEditorCanvas({
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
       className={PRINT_MODE ? 'ul-print-canvas' : cn('group/canvas absolute inset-y-0 select-text overflow-x-auto overflow-y-auto bg-transparent selection:bg-brand/25 motion-reduce:scroll-auto', gliding && SIDEBAR_EASE)}
-      // Beside the side panel, never under it; its edge eases with the panel's while that opens or closes.
-      style={PRINT_MODE ? undefined : { left: leftPanelPx, right: rightPanelPx }}
+      // The canvas spans the whole window, under the side panel too, as a document view does in Preview: a page
+      // zoomed wider than the room beside the panel goes on behind it (blurred by the panel) and scrolls.
+      style={PRINT_MODE ? undefined : { left: 0, right: 0 }}
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
-      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: `calc(4rem + ${HEADER_PX}px)`, width: geometry.widthPx * zoom, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: `calc(4rem + ${HEADER_PX}px)`, paddingRight: rightPanelPx, width: geometry.widthPx * zoom + rightPanelPx, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft + leftPanelPx, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className="ul-sheet relative"

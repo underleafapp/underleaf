@@ -241,7 +241,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
               />
               {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
                   its full height as a sidebar, over the window's material where it has one. The page centers
-                  beside it and never goes under it: a page zoomed wider than the room scrolls there. */}
+                  beside it, and a page zoomed wider than that runs on under it. */}
               <div className="relative flex flex-1 min-h-0 overflow-clip">
               <div aria-hidden className={cn('absolute inset-y-0 bg-desk', SIDEBAR_EASE)} style={{ left: sidebarSide === 'left' ? panelPx : 0, right: sidebarSide === 'right' ? panelPx : 0 }} />
               <div className="relative flex min-w-0 flex-1 flex-col">
@@ -296,9 +296,10 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       sidebarSide === 'right' ? 'right-0' : 'left-0',
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
-                      // Over the window's material it paints nothing: the platform's sidebar material as it is (vibrancy,
-                      // Mica). The page never goes under it (the canvas ends at its edge), so there is nothing to veil.
-                      'material:bg-transparent',
+                      // Over the window's material: a light veil of the desk's color over a saturated blur. Where nothing is
+                      // under the panel the platform's material (vibrancy, Mica) shows through lively; a page zoomed under it
+                      // shows through blurred and bright, as content under a native sidebar does, and the text stays clear.
+                      'material:bg-desk/70 material:backdrop-blur-2xl material:backdrop-saturate-150',
                     )}
                     style={{ width: panelWidth }}
                   />

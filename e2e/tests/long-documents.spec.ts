@@ -138,27 +138,26 @@ test.describe("long, rich documents", () => {
     }
   })
 
-  test("a page zoomed wider than the room beside the side panel never goes under it and scrolls beside it", async ({ app, page }) => {
+  test("a page zoomed wider than the room beside the side panel goes on behind it and scrolls out", async ({ app, page }) => {
     await app.open(heartDocument())
-    // As on a Mac: the panel paints nothing over the window's material (no tint, no blur), so the platform's own shows.
+    // As on a Mac: the panel shows the window's material. Its look must not change when a page goes under it.
     await page.evaluate(() => document.documentElement.classList.add("window-material"))
     const panel = page.getByRole("complementary", { name: "Document panel" })
+    const look = () => panel.evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} ${s.backdropFilter}` })
+    await setPanel(page, true)
+    await page.waitForTimeout(500)
+    const clear = await look()
     await setPanel(page, false)
     await zoomTo(page, 200)
     await setPanel(page, true)
     await expect(panel).toBeInViewport()
     await page.waitForTimeout(500)
-    const look = await panel.evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, filter: s.backdropFilter } })
-    expect(look.background, "the panel shows the window's material as it is").toBe("rgba(0, 0, 0, 0)")
-    expect(look.filter === "none" || look.filter === "", "and draws no blur of its own").toBe(true)
+    expect(await look(), "the panel looks the same with the page under it").toBe(clear)
     const panelBox = (await panel.boundingBox())!
-    const canvas = page.locator("[data-underleaf-editor-scroll]")
-    const canvasBox = (await canvas.boundingBox())!
-    expect(Math.round(canvasBox.x + canvasBox.width), "the canvas ends at the panel's edge").toBeLessThanOrEqual(Math.round(panelBox.x) + 1)
     const sheet = (await page.locator('[data-page-sheet="1"]').boundingBox())!
-    expect(sheet.x + sheet.width, "the zoomed page is wider than the room").toBeGreaterThan(panelBox.x + 40)
-    // Scrolled all the way, the page's far edge comes into view beside the panel.
-    await canvas.evaluate((element) => { element.scrollLeft = element.scrollWidth })
+    expect(sheet.x + sheet.width, "the zoomed page runs on under the panel").toBeGreaterThan(panelBox.x + 40)
+    // Scrolled all the way, the page's far edge comes out from under the panel.
+    await page.evaluate(() => { const canvas = document.querySelector("[data-underleaf-editor-scroll]")!; canvas.scrollLeft = canvas.scrollWidth })
     await page.waitForTimeout(200)
     const scrolled = (await page.locator('[data-page-sheet="1"]').boundingBox())!
     expect(scrolled.x + scrolled.width).toBeLessThanOrEqual(panelBox.x)
