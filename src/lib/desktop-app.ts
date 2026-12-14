@@ -231,6 +231,8 @@ export type McpClientStatus = {
   current?: boolean
   scope?: string
   warning?: string
+  /** The MCP server the app adds: `underleaf-mcp` beside the app and its arguments. */
+  server?: { command: string; args: string[] }
 }
 
 export function desktopApp(): DesktopApp | undefined {

@@ -59,11 +59,15 @@ fn home() -> std::path::PathBuf {
 }
 
 /// Whether Underleaf is registered with this client ("claude", "codex", "claude-desktop" or "cursor").
+/// Also carries `server` (`{command, args}`), the line the page puts in a setup prompt to paste into the agent.
 pub fn status(client: &str) -> Result<serde_json::Value, String> {
-    match client_named(client)? {
-        Client::Command(agent) => connect::status(agent, &environment(), &home()),
-        Client::File(app) => app_config::status(app, &Places::of_this_computer(home()), &server(&library()?)),
-    }
+    let server = server(&library()?);
+    let mut out = match client_named(client)? {
+        Client::Command(agent) => connect::status(agent, &environment(), &home())?,
+        Client::File(app) => app_config::status(app, &Places::of_this_computer(home()), &server)?,
+    };
+    out["server"] = serde_json::json!({ "command": server.command, "args": server.args });
+    Ok(out)
 }
 
 /// Registers or removes the Underleaf MCP server for this client. It may read and write documents in the app's library.

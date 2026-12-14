@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { desktopApp, type McpClientId, type McpClientStatus } from '@/lib/desktop-app';
 import { cn } from '@/lib/utils';
 
+import { setupPrompt } from './setup-prompt';
+
 type Client = { id: McpClientId; name: string; blurb: string; missing: string; restart?: string };
 
 const CONNECT_CLIENTS: readonly Client[] = [
@@ -40,7 +42,7 @@ function useClients() {
     patch(id, { busy: true, error: undefined, tried: enable });
     mcp.connect(id, enable).then(
       (result) => {
-        patch(id, { busy: false, justAdded: enable, status: { ...result, available: true, configured: enable, current: enable ? true : undefined, warning: undefined } });
+        patch(id, { busy: false, justAdded: enable, status: { ...rows[id]?.status, ...result, available: true, configured: enable, current: enable ? true : undefined, warning: undefined } });
       },
       (error: unknown) => patch(id, { busy: false, error: message(error) }),
     );
@@ -93,6 +95,7 @@ function actionLabel(label: string, enable: boolean, name: string) {
 function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onConnect(enable: boolean): void }) {
   const line = clientLine(client, row);
   const added = row.status?.configured && !row.error && !row.status.warning && row.status.current !== false;
+  const prompt = !added && row.status?.available !== false && row.status?.server ? setupPrompt(client.id, row.status.server) : undefined;
   return (
     <li aria-label={client.name} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
@@ -102,11 +105,33 @@ function ClientRow({ client, row, onConnect }: { client: Client; row: Row; onCon
           {line.text}
         </p>
       </div>
+      {prompt ? <CopyPrompt name={client.name} prompt={prompt} /> : null}
       {row.busy ? (
         <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Working" />
       ) : line.action ? (
         <Button size="sm" variant="outline" aria-label={actionLabel(line.action.label, line.action.enable, client.name)} onClick={() => onConnect(line.action!.enable)}>{line.action.label}</Button>
       ) : null}
     </li>
+  );
+}
+
+/** Copies a prompt that has the agent set Underleaf up itself, for people who would rather ask it. */
+function CopyPrompt({ name, prompt }: { name: string; prompt: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      title={`A prompt to paste into ${name}: it adds Underleaf itself`}
+      aria-label={`Copy a setup prompt for ${name}`}
+      onClick={() => { void navigator.clipboard.writeText(prompt).then(() => setCopied(true), () => undefined); }}
+    >
+      {copied ? 'Copied' : 'Copy Prompt'}
+    </Button>
   );
 }
