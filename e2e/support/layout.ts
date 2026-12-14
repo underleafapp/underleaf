@@ -82,7 +82,7 @@ export async function zoomTo(page: Page, percent: number): Promise<number> {
 /** Opens or closes the side panel (it stays as it was left from one document to the next). */
 export async function setPanel(page: Page, open: boolean): Promise<void> {
   const toggle = page.getByRole("button", { name: "Side panel" })
-  if ((await toggle.getAttribute("aria-pressed")) !== String(open)) await toggle.click()
+  if (((await toggle.getAttribute("data-open")) === "true") !== open) await toggle.click()
   await page.waitForTimeout(450)
 }
 

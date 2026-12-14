@@ -1,3 +1,4 @@
+import { NotePencilIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
@@ -24,6 +25,7 @@ import { usableAgents, useEnabledAgents } from './enabled-agents';
 import { listLocalAgents } from './local-agent-client';
 import { currentChat, useLocalAgentStore } from './local-agent-store';
 import { useAgentAttachments } from './agent-attachments';
+import { AgentHistory } from './agent-history';
 import { PendingHighlights } from './turn-review';
 
 /** The request sent when the person attaches files and writes nothing. */
@@ -196,6 +198,24 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PendingHighlights turns={turns} />
+      {(turns.length > 0 || chats.length > 0) && (
+        <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2.5 pl-3.5" data-underleaf-ui>
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={openChatRow?.title}>
+            {openChatRow?.title ?? 'New chat'}
+          </p>
+          <AgentHistory chats={chats} current={openChatRow} disabled={running} onOpen={openChat} onDelete={deleteChat} />
+          <button
+            type="button"
+            onClick={reset}
+            disabled={running || turns.length === 0}
+            aria-label="New chat"
+            title="New chat"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-40"
+          >
+            <NotePencilIcon className="size-4" />
+          </button>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         {turns.length === 0 ? (
           <div className="h-full overflow-y-auto overscroll-contain [scrollbar-width:thin]">
@@ -238,8 +258,6 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
         effort={efforts[agent]}
         agents={agents}
         turns={turns}
-        chats={chats}
-        openChatRow={openChatRow}
         queue={queue}
         queuePaused={queuePaused}
         running={running}
@@ -256,9 +274,6 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
           setModel(nextModel);
         }}
         onEffortChange={setEffort}
-        onOpenChat={openChat}
-        onDeleteChat={deleteChat}
-        onNewChat={reset}
         onEditQueued={editQueued}
         onRemoveQueued={removeQueued}
         onResumeQueue={resumeQueue}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircleIcon, CircleNotchIcon } from '@phosphor-icons/react';
+import { CircleNotchIcon } from '@phosphor-icons/react';
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { Switch } from '@/components/ui/switch';
@@ -9,10 +9,10 @@ import { isEnabled, useEnabledAgents } from './enabled-agents';
 
 import { listLocalAgents, setupLocalAgent } from './local-agent-client';
 
-type Phase = 'installing' | 'signing-in';
-interface Work { phase: Phase; link?: string; note?: string }
+export type Phase = 'installing' | 'signing-in';
+export interface Work { phase: Phase; link?: string; note?: string }
 
-const BLURBS: Readonly<Record<LocalAgentId, string>> = {
+export const BLURBS: Readonly<Record<LocalAgentId, string>> = {
   claude: 'Anthropic',
   codex: 'OpenAI',
   antigravity: 'Google',
@@ -26,13 +26,8 @@ export function nextStep(agent: LocalAgentInfo | undefined): 'install' | 'sign-i
   return agent.signedIn === false ? 'sign-in' : 'ready';
 }
 
-/**
- * Claude, Codex, Antigravity and OpenCode, each with the one thing it needs next:
- * Install (the vendor's own installer, run by Underleaf) and then Sign in (the
- * agent's own browser sign-in, which follows an install by itself). Underleaf
- * never sees a credential.
- */
-export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: boolean) => void }) {
+/** The assistants on this computer and what each needs next, with Install and Sign in runs and their progress. */
+export function useAgentSetup() {
   const [agents, setAgents] = useState<LocalAgentInfo[] | undefined>();
   const [work, setWork] = useState<Partial<Record<LocalAgentId, Work>>>({});
   const [errors, setErrors] = useState<Partial<Record<LocalAgentId, string>>>({});
@@ -49,10 +44,6 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
     const running = controllers.current;
     return () => { for (const controller of running.values()) controller.abort(); };
   }, [refresh]);
-
-  useEffect(() => {
-    onReadyChange?.((agents ?? []).some((agent) => nextStep(agent) === 'ready' && isEnabled(off, agent.id)));
-  }, [agents, off, onReadyChange]);
 
   const patch = (id: LocalAgentId, value: Work | undefined) => setWork((current) => ({ ...current, [id]: value }));
 
@@ -90,6 +81,22 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
     return ok;
   };
 
+  const cancel = (id: LocalAgentId) => controllers.current.get(id)?.abort();
+  return { agents, work, errors, off, setEnabled, start, cancel, refresh };
+}
+
+/**
+ * Claude, Codex, Antigravity and OpenCode, each with the one thing it needs next:
+ * Install (the vendor's own installer, run by Underleaf) and then Sign in (the
+ * agent's own browser sign-in, which follows an install by itself). Underleaf
+ * never sees a credential.
+ */
+export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: boolean) => void }) {
+  const { agents, work, errors, off, setEnabled, start, cancel } = useAgentSetup();
+  useEffect(() => {
+    onReadyChange?.((agents ?? []).some((agent) => nextStep(agent) === 'ready' && isEnabled(off, agent.id)));
+  }, [agents, off, onReadyChange]);
+
   return (
     <ul className="flex w-[420px] max-w-full flex-col gap-1.5 text-left" aria-label="AI assistants">
       {LOCAL_AGENT_IDS.map((id) => {
@@ -110,10 +117,8 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
               <a href={current.link} target="_blank" rel="noopener noreferrer" className="shrink-0 cursor-default text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">Open page</a>
             ) : null}
             {current ? (
-              <button type="button" onClick={() => controllers.current.get(id)?.abort()} className="shrink-0 cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
-            ) : step === 'ready' ? (
-              <CheckCircleIcon weight="fill" className="size-5 shrink-0 text-brand" aria-label="Ready" />
-            ) : step === 'install' || step === 'sign-in' ? (
+              <button type="button" onClick={() => cancel(id)} className="shrink-0 cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
+            ) : step === 'ready' ? null : step === 'install' || step === 'sign-in' ? (
               <button type="button" onClick={() => void start(id, step)} className="shrink-0 cursor-default rounded-full bg-foreground/[0.08] px-3.5 py-1 text-ui font-medium transition-colors hover:bg-foreground/[0.14] active:scale-95">
                 {error ? 'Try again' : step === 'install' ? 'Install' : 'Sign in'}
               </button>
@@ -126,7 +131,7 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
   );
 }
 
-function statusLine(step: ReturnType<typeof nextStep>, work: Work | undefined, loading: boolean, signedIn: boolean | undefined): string {
+export function statusLine(step: ReturnType<typeof nextStep>, work: Work | undefined, loading: boolean, signedIn: boolean | undefined): string {
   if (work?.phase === 'installing') return work.note ? `Installing… ${work.note}` : 'Installing…';
   if (work?.phase === 'signing-in') return 'Finish signing in in your browser…';
   if (loading) return 'Looking…';

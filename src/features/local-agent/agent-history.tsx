@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClockCounterClockwiseIcon, MagnifyingGlassIcon, TrashIcon } from '@phosphor-icons/react';
+import { ChatsIcon, MagnifyingGlassIcon, TrashIcon } from '@phosphor-icons/react';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
 import { motion } from 'motion/react';
 
@@ -62,13 +62,13 @@ export function AgentHistory({
             whileTap={press}
             aria-label="Chat history"
             title="Chat history"
-            className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 aria-expanded:bg-fill-hover aria-expanded:text-foreground"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 aria-expanded:bg-fill-hover aria-expanded:text-foreground"
           />
         }
       >
-        <ClockCounterClockwiseIcon className="size-3.5" />
+        <ChatsIcon className="size-4" />
       </PopoverTrigger>
-      <PopoverContent align="end" side="top" sideOffset={8} className="w-72 p-1">
+      <PopoverContent align="end" side="bottom" sideOffset={6} className="w-72 p-1">
         <div className="flex items-center justify-between px-2 pt-1 pb-1.5">
           <p className="text-2xs font-medium text-ink-faint">Earlier chats in this document</p>
           <span className="dt-tnum text-2xs text-ink-faint">{rows.length}</span>

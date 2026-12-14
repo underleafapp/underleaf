@@ -26,7 +26,8 @@ function readLabel(action: string | undefined): Label {
   return ['Looking things up', 'Looked things up'];
 }
 
-const TOOL_NAME = /underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job|sources)\b/i;
+/** Only the tool's own name counts (`underleaf_read`, `mcp_underleaf_underleaf_read`), never a path such as `Underleaf/Documents`. */
+const TOOL_NAME = /underleaf_(read|apply|render|asset|document|import|template|history|job|sources|run)\b/i;
 
 /**
  * The tool a step used, from whatever name the agent reported: Claude says

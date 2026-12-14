@@ -91,8 +91,16 @@ test.describe("long, rich documents", () => {
     })
     await page.keyboard.press("Enter")
     await app.slash("Code block")
-    await expect(page.locator("[data-page-sheet]")).toHaveCount(2)
+    // The grown block no longer fits under the six paragraphs: it starts page 2, and what follows it goes on after it.
+    // (It fills page 2 so nearly that paragraph 7 moves on to page 3 once the pages settle; counting 2 caught only a
+    // moment on the way there.)
+    await expect.poll(() => page.locator("[data-page-sheet]").count()).toBeGreaterThanOrEqual(2)
     await expectClean(page, "after a block grew")
+    const pageOf = (selector: string) => page.locator(selector).first().evaluate((element) => {
+      const top = element.getBoundingClientRect().top
+      return [...document.querySelectorAll("[data-page-sheet]")].findIndex((sheet) => { const box = sheet.getBoundingClientRect(); return top >= box.top && top < box.bottom }) + 1
+    })
+    expect(await pageOf('[data-slate-editor="true"] pre')).toBe(2)
   })
 
   test("nothing floats over the text when the pointer rests on a block", async ({ app, page }) => {

@@ -105,15 +105,28 @@ async function latestVersion(): Promise<string> {
 
 let ready: { version: string; unpacked: string } | null = null
 
+/** Where updating stands, as Settings > About and the windows' Update button show it. */
+export type UpdateStatus = {
+  state: "idle" | "checking" | "downloading" | "ready" | "current" | "unavailable" | "error"
+  /** The running version. */
+  current: string
+  /** The version being downloaded or waiting to be swapped in. */
+  version?: string
+  /** Why updates are unavailable, or what went wrong. */
+  message?: string
+  checkedAt?: number
+}
+
 export type UpdateResult = { kind: "current"; version: string } | { kind: "ready"; version: string } | { kind: "unavailable"; reason: string }
 
-export async function checkForUpdate(): Promise<UpdateResult> {
+export async function checkForUpdate(onDownload?: (version: string) => void): Promise<UpdateResult> {
   const reason = unavailableReason()
   if (reason) return { kind: "unavailable", reason }
   const latest = await latestVersion()
   if (ready?.version === latest) return { kind: "ready", version: latest }
   const current = app.getVersion()
   if (compareVersions(latest, current) <= 0) return { kind: "current", version: current }
+  onDownload?.(latest)
   ready = { version: latest, unpacked: await stage(latest) }
   return { kind: "ready", version: latest }
 }

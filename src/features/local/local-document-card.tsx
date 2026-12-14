@@ -25,6 +25,13 @@ export interface DocumentActions {
   onDestroy(): void
 }
 
+/**
+ * The paper in a card's frame. It runs past the frame's clipped bottom edge, so lifting it on
+ * hover never shows its edge or the frame behind it, and its text fades out with a mask (not a
+ * gradient drawn over it in the frame's color, which reads as a seam once the paper moves).
+ */
+export const PAPER = "block h-[calc(100%+16px)] overflow-hidden rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-sm transition-transform duration-200 [mask-image:linear-gradient(to_bottom,black_55%,transparent_92%)] group-hover:-translate-y-1 dark:bg-foreground/[0.14] dark:shadow-md"
+
 export function PreviewBlock({ block }: { block: LocalPreviewBlock }) {
   if (block.kind === "divider") return <div className="my-1 h-px bg-foreground/10" />
   if (block.kind === "media") return <div className="my-1 h-8 rounded-sm bg-foreground/[0.06]" />
@@ -191,10 +198,9 @@ export function DocumentCard({ document, actions, compact = false, chooser }: { 
     <li className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
       <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <span className={cn("relative block overflow-hidden rounded-xl border border-line bg-fill-hover transition-colors group-hover:border-line-strong dark:bg-black/35", compact ? "h-[124px] px-3.5 pt-3.5" : "h-[168px] px-5 pt-5", chooser?.selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
-          <span className="block h-full overflow-hidden rounded-t-[3px] bg-card px-3.5 pt-3.5 shadow-sm dark:bg-foreground/[0.14] dark:shadow-md transition-transform duration-200 group-hover:-translate-y-1">
+          <span className={PAPER}>
             <Preview path={document.path} modifiedAt={document.modifiedAt} />
           </span>
-          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-fill-hover to-transparent dark:from-black/35" />
           {actions.loading ? <span className="absolute inset-0 flex items-center justify-center bg-background/40"><SpinnerGapIcon className="size-5 animate-spin" /></span> : null}
         </span>
       </OpenArea>

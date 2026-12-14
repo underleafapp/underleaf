@@ -15,6 +15,7 @@ import { cva } from 'class-variance-authority';
 import { useComposedRef, useEditorRef } from 'platejs/react';
 
 import { cancelAtStart, restoreEditorFocus } from './inline-combobox-focus';
+import { useNativeMenu } from '@/components/ui/use-native-menu';
 import { cn } from '@/lib/utils';
 
 type FilterFn = (
@@ -363,6 +364,7 @@ const InlineComboboxContent = ({
   // The side is chosen once, when the menu opens. Filtering changes the
   // menu's height, and re-deciding then would flip it across the line.
   const [side, setSide] = React.useState<'bottom' | 'top'>('bottom');
+  const popupRef = useNativeMenu<HTMLDivElement>();
   React.useLayoutEffect(() => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -381,6 +383,7 @@ const InlineComboboxContent = ({
         sideOffset={sideOffset}
       >
         <Combobox.Popup
+          ref={popupRef}
           className={cn(
             'z-500 max-h-[min(340px,var(--available-height))] w-[300px] scroll-py-1 overflow-y-auto overscroll-contain',
             native ? 'native-menu' : 'rounded-lg border border-border/70 bg-popover p-1 text-popover-foreground shadow-lg',

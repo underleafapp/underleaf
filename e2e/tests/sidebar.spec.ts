@@ -1,4 +1,5 @@
 import { test, expect, p } from "../support/app"
+import { resetView, setPanel, zoomTo } from "../support/layout"
 
 /** The side panel docks on the side chosen in Settings (or onboarding); the outline takes the other side. */
 for (const side of ["right", "left"] as const) {
@@ -17,8 +18,11 @@ for (const side of ["right", "left"] as const) {
     const box = (await panel.boundingBox())!
     if (side === "right") expect(Math.round(box.x + box.width)).toBe(width)
     else expect(Math.round(box.x)).toBe(0)
-    // The window's buttons do not move when the panel opens.
+    // The window's buttons do not move when the panel opens, and the toggle is a plain button either way.
     expect(await toggle.boundingBox()).toEqual(before)
+    await page.mouse.move(width / 2, 400)
+    await page.waitForTimeout(200)
+    expect(await toggle.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgba(0, 0, 0, 0)")
     const outline = await page.getByRole("complementary", { name: "Document outline" }).boundingBox()
     if (outline) {
       if (side === "right") expect(outline.x).toBeLessThan(width / 2)
@@ -109,9 +113,9 @@ test("the open side panel at rest does not keep changing the page", async ({ app
   await page.getByRole("button", { name: "Side panel" }).click()
 })
 
-/** Search, history and download stay in the window's right-hand corner whichever side the panel docks on. */
+/** History and download stay in the window's right-hand corner whichever side the panel docks on; search goes with the panel's toggle. */
 for (const side of ["right", "left"] as const) {
-  test(`search, history and download stay on the right with the panel on the ${side}`, async ({ app, page }) => {
+  test(`history and download stay on the right, search sits by the toggle, with the panel on the ${side}`, async ({ app, page }) => {
     await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
     await page.evaluate((chosen) => localStorage.setItem("underleaf-sidebar-side", chosen), side)
     await page.reload()
@@ -119,13 +123,15 @@ for (const side of ["right", "left"] as const) {
     try {
       const width = await page.evaluate(() => window.innerWidth)
       const toggle = page.getByRole("button", { name: "Side panel" })
-      const names = ["Command palette", "Version history", "Download"]
+      const names = ["Version history", "Download"]
       const check = async (when: string) => {
         for (const name of names) {
           const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!
           expect(box.x, `${name} on the right ${when}`).toBeGreaterThan(width - 200)
         }
         const t = (await toggle.boundingBox())!
+        const search = (await page.getByRole("button", { name: "Command palette", exact: true }).boundingBox())!
+        expect(Math.abs(search.x + search.width - t.x), `search beside the toggle ${when}`).toBeLessThan(12)
         if (side === "right") expect(t.x, `the toggle on the right ${when}`).toBeGreaterThan(width - 80)
         else expect(t.x, `the toggle on the left ${when}`).toBeLessThan(200)
       }
@@ -143,3 +149,68 @@ for (const side of ["right", "left"] as const) {
     }
   })
 }
+
+/** Switching the panel's tabs: the selected pill slides to the tab, and a tab once opened is kept, so coming back is instant. */
+test("panel tabs slide their selection and keep what was opened", async ({ app, page }) => {
+  await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
+  const panel = page.getByRole("complementary", { name: "Document panel" })
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+  await expect(panel).toBeVisible()
+  const indicator = panel.locator("[data-panel-tab-indicator]")
+  for (const name of ["Insert", "Document", "Info", "Document"]) {
+    const tab = panel.getByRole("tab", { name, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute("aria-selected", "true")
+    // While it moves, the pill is between tabs; it settles on the chosen one.
+    await expect.poll(async () => {
+      const [a, b] = [(await indicator.boundingBox())!, (await tab.boundingBox())!]
+      return Math.abs(a.x - b.x) < 1.5 && Math.abs(a.width - b.width) < 1.5
+    }).toBe(true)
+  }
+  expect(await indicator.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("left")
+  // The Insert tab was built once and is still there, hidden, while Document shows.
+  const panels = panel.locator('[role="tabpanel"]')
+  expect(await panels.evaluateAll((all) => all.filter((el) => el.childElementCount > 0).length)).toBeGreaterThanOrEqual(3)
+  await expect(panel.getByRole("tabpanel")).toHaveCount(1)
+})
+
+/**
+ * A zoomed page runs on under the side panel, as in Preview, but the panel's material blurs and dims it: in dark
+ * mode the page under the panel must read as a dark sidebar with a hint of the page, never as a white sheet on top.
+ */
+test("a page under the side panel is blurred and dimmed, not shown on top", async ({ app, page }) => {
+  await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body ".repeat(80))])
+  await page.evaluate(() => { document.documentElement.classList.add("dark", "window-material") })
+  try {
+    await setPanel(page, false)
+    await zoomTo(page, 300)
+    await setPanel(page, true)
+    await page.waitForTimeout(400)
+    const panel = (await page.getByRole("complementary", { name: "Document panel" }).boundingBox())!
+    const sheet = (await page.locator(".ul-sheet").first().boundingBox())!
+    // The page does go under the panel.
+    expect(sheet.x + sheet.width).toBeGreaterThan(panel.x + 60)
+    const filter = await page.getByRole("complementary", { name: "Document panel" }).evaluate((el) => getComputedStyle(el).backdropFilter)
+    expect(filter).toContain("blur")
+    expect(filter).toContain("brightness")
+    // The brightest spot of the panel over the page stays dark (its own text and controls hidden for the measure).
+    await page.addStyleTag({ content: '[aria-label="Document panel"] > * { visibility: hidden !important }' })
+    const shot = await page.screenshot({ clip: { x: panel.x + 8, y: panel.y + panel.height / 2, width: Math.min(sheet.x + sheet.width, panel.x + panel.width) - panel.x - 16, height: 80 } })
+    const brightest = await page.evaluate(async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const context = canvas.getContext("2d")!
+      context.drawImage(image, 0, 0)
+      const pixels = context.getImageData(0, 0, image.width, image.height).data
+      let max = 0
+      for (let i = 0; i < pixels.length; i += 4) max = Math.max(max, 0.2126 * pixels[i]! + 0.7152 * pixels[i + 1]! + 0.0722 * pixels[i + 2]!)
+      return max
+    }, shot.toString("base64"))
+    expect(brightest).toBeLessThan(130)
+  } finally {
+    await page.evaluate(() => { document.querySelectorAll("style").forEach((tag) => { if (tag.textContent?.includes("visibility: hidden !important")) tag.remove() }); document.documentElement.classList.remove("window-material"); document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches) })
+    await resetView(page)
+  }
+})

@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
 import { engine } from "./engine"
 import { APP_ID, registerFileTypes } from "./file-types"
@@ -190,9 +190,11 @@ function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TI
   })
   contents.on("did-finish-load", () => {
     void refreshRecent()
+    contents.send("underleaf:emit", "update-status", updateStatus)
     if (menuState.updateReady) contents.send("underleaf:emit", "update-ready", menuState.updateReady)
   })
   window.once("ready-to-show", () => window.show())
+  if (!mac && appIcon === "dark") applyAppIcon([window])
   return window
 }
 
@@ -419,7 +421,7 @@ function rebuildMenu(): void {
       showSettings: () => showSettings(),
       openRecent: (file) => void engine.call<{ url: string }>("library_open", { path: file }).then(({ url }) => openEditor(url), (error) => errorBox("Underleaf could not open this document", error)),
       openLink: openOutside,
-      checkForUpdates: () => void checkForUpdates(true),
+      checkForUpdates: () => { showSettings("about"); void checkForUpdates() },
       restartToUpdate,
       run,
     }),
@@ -428,25 +430,37 @@ function rebuildMenu(): void {
 
 // ---- updates ------------------------------------------------------------------
 
-async function checkForUpdates(interactive: boolean): Promise<void> {
-  if (menuState.checking) return
-  menuState.checking = true
+/*
+ * Updates are quiet: the app looks every 6 hours and downloads a new version by itself. While one
+ * waits, the windows show a small Update button (the page's `UpdateButton`) and the app menu offers
+ * Restart to Update; Settings > About shows where things stand. No notifications, no alerts.
+ */
+let updateStatus: updater.UpdateStatus = { state: "idle", current: app.getVersion() }
+
+function setUpdateStatus(next: Partial<updater.UpdateStatus>): void {
+  updateStatus = { ...updateStatus, ...next, current: app.getVersion() }
+  menuState.checking = updateStatus.state === "checking" || updateStatus.state === "downloading"
+  menuState.updateReady = updateStatus.state === "ready" ? updateStatus.version ?? null : updater.updateReady()
   rebuildMenu()
-  try {
-    const result = await updater.checkForUpdate()
-    if (result.kind === "ready") {
-      menuState.updateReady = result.version
-      for (const window of BrowserWindow.getAllWindows()) window.webContents.send("underleaf:emit", "update-ready", result.version)
-      if (Notification.isSupported()) new Notification({ title: "Underleaf update ready", body: `Restart Underleaf to use version ${result.version}.` }).show()
-    } else if (interactive) {
-      await dialog.showMessageBox({ message: result.kind === "current" ? `Underleaf ${result.version} is the newest version.` : result.reason, title: "Updates" })
-    }
-  } catch (error) {
-    if (interactive) errorBox("Underleaf could not update", error instanceof Error ? error.message : error)
-  } finally {
-    menuState.checking = false
-    rebuildMenu()
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send("underleaf:emit", "update-status", updateStatus)
+    if (menuState.updateReady) window.webContents.send("underleaf:emit", "update-ready", menuState.updateReady)
   }
+}
+
+async function checkForUpdates(): Promise<updater.UpdateStatus> {
+  if (menuState.checking) return updateStatus
+  if (updater.updateReady()) return updateStatus
+  setUpdateStatus({ state: "checking", message: undefined })
+  try {
+    const result = await updater.checkForUpdate((version) => setUpdateStatus({ state: "downloading", version }))
+    if (result.kind === "ready") setUpdateStatus({ state: "ready", version: result.version, checkedAt: Date.now() })
+    else if (result.kind === "current") setUpdateStatus({ state: "current", version: undefined, checkedAt: Date.now() })
+    else setUpdateStatus({ state: "unavailable", version: undefined, message: result.reason })
+  } catch (error) {
+    setUpdateStatus({ state: "error", version: undefined, message: error instanceof Error ? error.message : String(error) })
+  }
+  return updateStatus
 }
 
 let restarting = false
@@ -454,6 +468,49 @@ function restartToUpdate(): void {
   if (!updater.updateReady()) return
   restarting = true
   app.quit()
+}
+
+// ---- app icon -----------------------------------------------------------------
+
+/*
+ * The light icon is the app's own; the dark one (Settings > General) is drawn over it while the app
+ * runs: the Dock icon on macOS, each window's icon on Windows and Linux. The choice is kept in
+ * `app-prefs.json`.
+ */
+type AppIcon = "light" | "dark"
+const prefsFile = () => path.join(app.getPath("userData"), "app-prefs.json")
+function readPrefs(): { icon?: AppIcon } {
+  try {
+    return JSON.parse(readFileSync(prefsFile(), "utf8"))
+  } catch {
+    return {}
+  }
+}
+let appIcon: AppIcon = readPrefs().icon === "dark" ? "dark" : "light"
+const iconImage = () => nativeImage.createFromPath(path.join(app.getAppPath(), "build", appIcon === "dark" ? "icon-dark.png" : "icon.png"))
+
+function applyAppIcon(windows: BrowserWindow[] = BrowserWindow.getAllWindows()): void {
+  const image = iconImage()
+  if (image.isEmpty()) return
+  if (mac) {
+    // The bundle's icon is the light one; only a change needs drawing.
+    if (appIcon === "dark" || app.isReady()) app.dock?.setIcon(image)
+  } else {
+    for (const window of windows) if (!window.isDestroyed()) window.setIcon(image)
+  }
+}
+
+function setAppIcon(icon: AppIcon): AppIcon {
+  appIcon = icon === "dark" ? "dark" : "light"
+  try {
+    mkdirSync(path.dirname(prefsFile()), { recursive: true })
+    writeFileSync(prefsFile(), JSON.stringify({ ...readPrefs(), icon: appIcon }))
+  } catch {
+    // kept for this run
+  }
+  applyAppIcon()
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send("underleaf:emit", "app-icon", appIcon)
+  return appIcon
 }
 
 // ---- the page's calls ---------------------------------------------------------
@@ -560,6 +617,14 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     }
     case "restart_to_update":
       return restartToUpdate()
+    case "update_status":
+      return updateStatus
+    case "update_check":
+      return checkForUpdates()
+    case "app_icon":
+      return appIcon
+    case "set_app_icon":
+      return setAppIcon(args.icon as AppIcon)
     case "close_window":
       return window?.close()
     case "show_app_menu":
@@ -582,6 +647,7 @@ ipcMain.handle("underleaf", async (event, cmd: string, args: Record<string, unkn
   }
 })
 ipcMain.on("underleaf:version", (event) => { event.returnValue = app.getVersion() })
+ipcMain.on("underleaf:system-colors", (event) => { event.returnValue = systemColors() })
 
 /** The editor window showing the document an agent session (`file:<path>`) works on. */
 function windowForSession(session: unknown): BrowserWindow | null {
@@ -632,6 +698,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     handleScheme()
     rebuildMenu()
+    if (appIcon === "dark") applyAppIcon()
     nativeTheme.on("updated", restyleWindows)
     watchSystemColors((colors) => {
       for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send("underleaf:emit", "system-colors", colors)
@@ -647,8 +714,8 @@ if (!app.requestSingleInstanceLock()) {
     updater.cleanUp()
     if (!updater.unavailableReason()) {
       setTimeout(() => {
-        void checkForUpdates(false)
-        setInterval(() => void checkForUpdates(false), updater.CHECK_EVERY_MS)
+        void checkForUpdates()
+        setInterval(() => void checkForUpdates(), updater.CHECK_EVERY_MS)
       }, updater.FIRST_CHECK_MS)
     }
   })

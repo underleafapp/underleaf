@@ -10,6 +10,7 @@ import {
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
 
+import { UpdateButton } from '@/features/app-update/update-button';
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
@@ -106,8 +107,8 @@ export function DocumentEditorHeader({
 }
 
 /**
- * The window's actions: search, history and download always in the right-hand corner, and the side panel's toggle
- * in the corner on the panel's side, in the panel's top bar while it is open. None of them move when the panel does.
+ * The window's actions: history and download always in the right-hand corner, and search with the side panel's
+ * toggle in the corner on the panel's side, in the panel's top bar while it is open. None of them move when the panel does.
  */
 export function HeaderActions({
   onOpenCommandMenu,
@@ -120,17 +121,7 @@ export function HeaderActions({
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
   const actions = (
     <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenCommandMenu}
-            title="Command palette (⌘⇧K)"
-            aria-label="Command palette"
-            className={HEADER_ICON_BUTTON}
-          >
-            <MagnifyingGlassIcon className="size-4" />
-          </Button>
-
+          <UpdateButton />
           {onOpenVersionHistory && (
             <Button
               variant="ghost"
@@ -160,8 +151,19 @@ export function HeaderActions({
 
     </>
   );
+  // Search goes with the panel's toggle, on whichever side the panel docks.
   const toggle = (
     <>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenCommandMenu}
+            title="Command palette (⌘⇧K)"
+            aria-label="Command palette"
+            className={HEADER_ICON_BUTTON}
+          >
+            <MagnifyingGlassIcon className="size-4" />
+          </Button>
           {onTogglePageSettings && (
             <Button
               variant="ghost"
@@ -169,7 +171,7 @@ export function HeaderActions({
               onClick={onTogglePageSettings}
               title={pageSettingsOpen ? 'Hide panel' : 'Show panel'}
               aria-label="Side panel"
-              aria-pressed={pageSettingsOpen}
+              data-open={pageSettingsOpen || undefined}
               className={HEADER_ICON_BUTTON}
             >
               <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
@@ -188,7 +190,7 @@ export function HeaderActions({
       </div>
     );
   }
-  // With the panel on the left only its toggle goes with it, beside the window's own buttons; search, history and
+  // With the panel on the left its toggle and search go with it, beside the window's own buttons; history and
   // download keep their place on the right, where they are with the panel on the right.
   return (
     <>
