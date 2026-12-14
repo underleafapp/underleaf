@@ -1,4 +1,5 @@
 // Bundles the app's main process and preload into apps/desktop/build (CommonJS, Electron left external).
+import { copyFileSync } from "node:fs"
 import path from "node:path"
 
 const dir = import.meta.dir
@@ -17,3 +18,6 @@ for (const entry of ["main", "preload"]) {
     process.exit(1)
   }
 }
+
+// The light and dark app icons, for the Dock or window icon the person picks in Settings (main.ts).
+for (const icon of ["icon.png", "icon-dark.png"]) copyFileSync(path.join(dir, "icons", icon), path.join(dir, "build", icon))

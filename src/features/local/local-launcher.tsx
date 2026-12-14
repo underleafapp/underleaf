@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "re
 import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
 
 import { Button } from "@/components/ui/button"
+import { UpdateButton } from "@/features/app-update/update-button"
+import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
 import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
 import { TemplateCard } from "./template-card"
@@ -102,6 +104,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   const empty = !templatesView && list !== null && files.length === 0
   const searching = query.trim() !== ""
   const title = trashView ? "Trash" : templatesView ? "Templates" : "Recents"
+  const [appIcon] = useAppIcon()
   const sideRows: { id: LauncherView; icon: Icon; label: string }[] = [
     { id: "recents", icon: ClockIcon, label: "Recents" },
     { id: "templates", icon: SquaresFourIcon, label: "Templates" },
@@ -119,8 +122,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       {/* With a window material this side paints nothing: the material shows through. */}
       <aside className="flex w-[232px] shrink-0 flex-col border-r border-black/[0.08] bg-desk px-3 pb-4 pt-14 dark:border-white/[0.08] material:bg-transparent">
         <div className="flex flex-col items-center px-2 text-center">
-          {/* A 512 px raster of the icon: an SVG with filters is drawn at 1x by WebKit and looks soft on a Retina display. */}
-          <img src="/underleaf-app-icon-512.png" alt="" draggable={false} className="size-[72px]" />
+          <img src={appIconImage(appIcon)} alt="" draggable={false} className="size-[72px]" />
           <h1 className="mt-1.5 text-lg font-semibold leading-tight tracking-tight">Underleaf</h1>
           {version ? <p className="mt-0.5 text-xs text-muted-foreground">Version {version}</p> : null}
         </div>
@@ -135,7 +137,9 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
       <section className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="flex shrink-0 items-center gap-3 px-6 pb-2 pt-12">
           <h2 className="text-sm font-semibold">{title}</h2>
-          <label className="relative ml-auto block w-56">
+          <span className="flex-1" />
+          <UpdateButton />
+          <label className="relative block w-56">
             <MagnifyingGlassIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"

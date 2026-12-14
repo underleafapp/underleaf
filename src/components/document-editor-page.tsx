@@ -289,8 +289,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                       SIDEBAR_EASE,
                       pagePanelDocked ? 'translate-x-0' : sidebarSide === 'right' ? 'translate-x-full' : '-translate-x-full',
                       // Over the window's material it paints no fill: the platform's material as it is where nothing is
-                      // under the panel, and a zoomed page that runs on under it shows through blurred, as in Preview.
-                      'material:bg-transparent material:backdrop-blur-2xl material:backdrop-saturate-150',
+                      // under the panel, and a zoomed page that runs on under it shows through blurred and dimmed, as in Preview.
+                      'material:bg-transparent material:sidebar-backdrop',
                     )}
                     style={{ width: panelWidth }}
                   />

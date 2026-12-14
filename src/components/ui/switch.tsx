@@ -6,22 +6,24 @@ interface SwitchProps {
   id?: string
   disabled?: boolean
   className?: string
+  "aria-label"?: string
 }
 
-/** On/off switch: 18px tall to sit in a 28px row, ink when on. */
-function Switch({ checked, onCheckedChange, id, disabled, className }: SwitchProps) {
+/** On/off switch: 18px tall to sit in a 28px row, in the app's accent when on, as the system draws one. */
+function Switch({ checked, onCheckedChange, id, disabled, className, "aria-label": label }: SwitchProps) {
   return (
     <button type="button"
       id={id}
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative inline-flex h-[18px] w-[30px] shrink-0 cursor-pointer items-center rounded-full p-[2px] transition-colors duration-200",
+        "relative inline-flex h-[18px] w-[30px] shrink-0 cursor-default items-center rounded-full p-[2px] transition-colors duration-200",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         "disabled:cursor-not-allowed disabled:opacity-40",
-        checked ? "bg-foreground" : "bg-fill-pressed dark:bg-white/15",
+        checked ? "bg-brand" : "bg-fill-pressed dark:bg-white/15",
         className,
       )}
     >

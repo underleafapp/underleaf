@@ -1,13 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
 
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
-import { AgentSetupList } from "@/features/local-agent/agent-setup"
-import { ModelToggles } from "@/features/local-agent/model-toggles"
+import { checkForUpdates, restartToUpdate, updateLine, useAppUpdate } from "@/features/app-update/use-app-update"
+import { AgentSettings } from "@/features/local-agent/agent-settings"
 import { setAnalyticsCapturing } from "@/lib/analytics"
 import { desktopApp } from "@/lib/desktop-app"
+import { ACCENTS, setAccent, useAccent } from "@/lib/app-accent"
+import { appIconImage, useAppIcon, type AppIcon } from "@/lib/app-icon"
 import { localTelemetry } from "@/lib/product-mode"
 import { useThemeStore } from "@/lib/theme-store"
 import { setSidebarSide, useSidebarSide } from "@/features/page-settings/sidebar-side"
@@ -29,14 +32,53 @@ function Group({ children }: { children: ReactNode }) {
   return <div className="rounded-lg bg-background/60 px-3 ring-1 ring-line">{children}</div>
 }
 
-function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Row({ title, hint, children, wide = false }: { title: string; hint?: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-line py-2 last:border-b-0">
       <div className="min-w-0">
         <p className="text-ui">{title}</p>
-        {hint ? <p className="text-2xs leading-snug text-muted-foreground">{hint}</p> : null}
+        {hint ? <p className="text-2xs leading-snug text-muted-foreground" aria-live="polite">{hint}</p> : null}
       </div>
-      <div className="w-44 shrink-0">{children}</div>
+      <div className={cn("shrink-0", wide ? "w-auto" : "w-44")}>{children}</div>
+    </div>
+  )
+}
+
+/** The app's accent as a row of color wells, as macOS draws its own accent choice. */
+function AccentPicker() {
+  const accent = useAccent()
+  return (
+    <div role="radiogroup" aria-label="Accent color" className="flex items-center justify-end gap-1.5">
+      {ACCENTS.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="radio"
+          aria-checked={accent === option.id}
+          aria-label={option.label}
+          title={option.label}
+          onClick={() => setAccent(option.id)}
+          className="flex size-[18px] cursor-default items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring/50"
+          style={{ backgroundColor: option.swatch }}
+        >
+          {accent === option.id ? <span className="size-1.5 rounded-full bg-white" /> : null}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function IconPicker({ icon, onChange }: { icon: AppIcon; onChange: (icon: AppIcon) => void }) {
+  return (
+    <div role="radiogroup" aria-label="App icon" className="flex items-start justify-end gap-3">
+      {(["light", "dark"] as const).map((option) => (
+        <button key={option} type="button" role="radio" aria-checked={icon === option} onClick={() => onChange(option)} className="group flex cursor-default flex-col items-center gap-1 outline-none">
+          <span className={cn("rounded-[12px] p-0.5 ring-2 transition-colors", icon === option ? "ring-brand" : "ring-transparent group-hover:ring-line-strong")}>
+            <img src={appIconImage(option)} alt="" draggable={false} className="size-10" />
+          </span>
+          <span className={cn("text-2xs", icon === option ? "text-foreground" : "text-muted-foreground")}>{option === "light" ? "Light" : "Dark"}</span>
+        </button>
+      ))}
     </div>
   )
 }
@@ -64,11 +106,20 @@ function General() {
   const setTheme = useThemeStore((state) => state.setTheme)
   const analytics = useAnalyticsChoice()
   const sidebarSide = useSidebarSide()
+  const [icon, setIcon] = useAppIcon()
   return (
     <Group>
       <Row title="Appearance" hint="Light, dark, or follow the system.">
         <Segmented label="Appearance" value={theme} onChange={setTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "Auto" }]} />
       </Row>
+      <Row title="Accent color" hint="The caret, selection, menus and buttons." wide>
+        <AccentPicker />
+      </Row>
+      {setIcon ? (
+        <Row title="App icon" hint="The icon in the Dock or taskbar while Underleaf runs." wide>
+          <IconPicker icon={icon} onChange={setIcon} />
+        </Row>
+      ) : null}
       <Row title="Sidebar" hint="The side the document panel opens on. The outline takes the other side.">
         <Segmented label="Sidebar" value={sidebarSide} onChange={setSidebarSide} options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }]} />
       </Row>
@@ -99,6 +150,21 @@ function LinkList({ links }: { links: readonly { label: string; hint: string; hr
   )
 }
 
+function Updates() {
+  const status = useAppUpdate()
+  if (!status) return null
+  const busy = status.state === "checking" || status.state === "downloading"
+  return (
+    <Row title="Updates" hint={updateLine(status)} wide>
+      {status.state === "ready" ? (
+        <Button size="sm" onClick={restartToUpdate}>Restart to Update</Button>
+      ) : status.state === "unavailable" ? null : (
+        <Button size="sm" variant="outline" disabled={busy} onClick={checkForUpdates}>{busy ? "Checking…" : "Check Now"}</Button>
+      )}
+    </Row>
+  )
+}
+
 function About() {
   const app = desktopApp()
   const version = app?.appVersion ?? localTelemetry()?.version
@@ -106,6 +172,7 @@ function About() {
     <div className="flex flex-col gap-4">
       <Group>
         <Row title="Underleaf" hint="A local-first document editor. Your documents are files on this computer."><p className="text-right text-xs text-muted-foreground">{version ? `Version ${version}` : app ? "Desktop app" : "In the browser"}</p></Row>
+        <Updates />
       </Group>
       <LinkList links={SUPPORT_LINKS.legal} />
     </div>
@@ -114,9 +181,9 @@ function About() {
 
 const TITLES: Record<SettingsSection, { title: string; line: string }> = {
   general: { title: "General", line: "How Underleaf looks." },
-  agents: { title: "AI agents", line: "Claude, Codex, Antigravity and OpenCode run on this computer. Turn off the ones you do not use. Underleaf never sees your sign-in." },
+  agents: { title: "AI agents", line: "The assistants in the Agent panel. They run on this computer with your own account; Underleaf never sees your sign-in." },
   help: { title: "Help & support", line: "Guides, answers and a way to reach us." },
-  about: { title: "About", line: "Version and legal." },
+  about: { title: "About", line: "Version, updates and legal." },
 }
 
 function Pane({ section }: { section: SettingsSection }) {
@@ -125,7 +192,7 @@ function Pane({ section }: { section: SettingsSection }) {
     <>
       <p className="mb-3 px-1 text-2xs text-muted-foreground">{head.line}</p>
       {section === "general" ? <General /> : null}
-      {section === "agents" ? <><AgentSetupList /><ModelToggles /></> : null}
+      {section === "agents" ? <AgentSettings /> : null}
       {section === "help" ? <LinkList links={SUPPORT_LINKS.help} /> : null}
       {section === "about" ? <About /> : null}
     </>

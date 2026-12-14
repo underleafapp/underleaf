@@ -97,7 +97,6 @@ export function AgentWelcome({
     <div ref={rootRef} className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="relative grid place-items-center">
-          <span aria-hidden="true" className="chipi-glow absolute size-36" />
           <Chipi size={52} mood={mood} entrance="pop" ground label={`Chipi, ${mood}`} />
         </div>
         <div className="flex animate-fade-in-up flex-col gap-1 opacity-0 [animation-delay:30ms]">
@@ -156,7 +155,6 @@ export function AgentSetup() {
     <div className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="relative grid place-items-center">
-          <span aria-hidden="true" className="chipi-glow absolute size-32" />
           <Chipi size={48} mood="sleepy" ground label="No assistant connected" />
         </div>
         <h3 className="font-title text-lg leading-snug text-foreground">Lend Chipi a brain</h3>

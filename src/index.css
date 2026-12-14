@@ -506,12 +506,23 @@ html.vt-anchor-end::view-transition-new(app-main) {
   border-radius: var(--radius-2xl);
   box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-xl);
 }
-/* The warm light Chipi stands in, the same in the welcome flow, the tour and
-   the Agent panel, so the three read as one place. */
-@utility chipi-glow {
-  pointer-events: none;
-  border-radius: 9999px;
-  background-image: radial-gradient(closest-side, color-mix(in oklab, var(--brand) 16%, transparent), transparent);
+/* A sidebar over the window's material with a zoomed page running on under it, as Preview's: the page is blurred
+   and dimmed toward the material (much more in dark mode, where the sidebar's text is light), so it reads as
+   behind the sidebar and its text and controls stay clear. A backdrop filter only touches what the page paints
+   behind the panel: where nothing is under it, the platform's material shows untouched (no fill, no tint). */
+@utility sidebar-backdrop {
+  -webkit-backdrop-filter: blur(48px) saturate(1.4) brightness(0.97) contrast(0.82);
+  backdrop-filter: blur(48px) saturate(1.4) brightness(0.97) contrast(0.82);
+  &:where(.dark, .dark *) {
+    -webkit-backdrop-filter: blur(48px) saturate(1.3) brightness(0.3);
+    backdrop-filter: blur(48px) saturate(1.3) brightness(0.3);
+  }
+  /* With Reduce Transparency the platform's material turns solid, and so does the sidebar. */
+  @media (prefers-reduced-transparency: reduce) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--desk);
+  }
 }
 /* A menu drawn as the system draws one (the slash menu). macOS: the menu's translucent
    material, 13px rows 22px tall, 5px inset, a rounded highlight in the person's accent
@@ -528,7 +539,8 @@ html.vt-anchor-end::view-transition-new(app-main) {
   font-size: 13px;
   line-height: 16px;
   letter-spacing: 0;
-  --menu-highlight: var(--os-accent, oklch(0.55 0.2 257));
+  /* The app's accent (Settings > General), a shade deeper so white text reads on it in light and dark. */
+  --menu-highlight: color-mix(in oklch, var(--brand) 86%, black);
   --menu-highlight-ink: white;
 }
 @utility native-menu-row {
@@ -1203,3 +1215,20 @@ html.desktop-app :is(input, textarea, [contenteditable="true"], .select-text, .t
   user-select: text;
 }
 
+
+/* The app accent chosen in Settings (src/lib/app-accent.ts). Orange is the default in :root and .dark. */
+html[data-accent="system"] { --brand: var(--os-accent, oklch(0.58 0.19 255)); --brand-foreground: oklch(0.99 0 0); }
+html[data-accent="red"] { --brand: oklch(0.6 0.2 25); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="red"] { --brand: oklch(0.7 0.16 25); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="pink"] { --brand: oklch(0.62 0.2 355); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="pink"] { --brand: oklch(0.72 0.15 355); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="purple"] { --brand: oklch(0.56 0.2 300); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="purple"] { --brand: oklch(0.7 0.15 300); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="blue"] { --brand: oklch(0.58 0.19 255); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="blue"] { --brand: oklch(0.7 0.14 255); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="teal"] { --brand: oklch(0.6 0.11 200); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="teal"] { --brand: oklch(0.74 0.1 200); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="green"] { --brand: oklch(0.6 0.15 150); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="green"] { --brand: oklch(0.74 0.14 150); --brand-foreground: oklch(0.18 0 0); }
+html[data-accent="graphite"] { --brand: oklch(0.5 0 0); --brand-foreground: oklch(0.99 0 0); }
+html.dark[data-accent="graphite"] { --brand: oklch(0.78 0 0); --brand-foreground: oklch(0.18 0 0); }
