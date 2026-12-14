@@ -16,7 +16,8 @@
           var dark = theme === "dark" ||
             (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
           document.documentElement.classList.toggle("dark", dark)
-          var accent = localStorage.getItem("underleaf-accent")
+          // The app follows the system accent until the person picks one (src/lib/app-accent.ts).
+          var accent = localStorage.getItem("underleaf-accent") || (window.__UNDERLEAF_APP__ ? "system" : "")
           if (accent && /^[a-z]+$/.test(accent) && accent !== "orange") document.documentElement.dataset.accent = accent
         } catch (e) {}
       })()

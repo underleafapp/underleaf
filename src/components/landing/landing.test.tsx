@@ -62,6 +62,7 @@ describe("landing components", () => {
       "A writing desk that handles the equations, figures, citations and charts for you.",
       "Every block a paper needs.",
       "Start from a template.",
+      "At home on your Mac, PC or Linux.",
       "Open source, and private by design.",
       "What students say.",
       "Questions.",

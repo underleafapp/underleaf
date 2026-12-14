@@ -21,6 +21,8 @@ export interface MenuState {
   updateReady: string | null
   checking: boolean
   recent: Array<{ path: string; title: string }>
+  /** The file of the document window in front, for File > Share. */
+  currentFile: string | null
 }
 
 const editorCommand = (command: string) => `window.underleafEditor && window.underleafEditor.run(${JSON.stringify(command)})`
@@ -34,9 +36,19 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
   const mark = (label: string, name: string, accelerator?: string) => page(item(label, () => a.run(`window.underleafEditor && window.underleafEditor.mark(${JSON.stringify(name)})`), accelerator))
   const link = (label: string, target: string) => item(label, () => a.openLink(target.startsWith("/") ? `${SITE}${target}` : target))
 
-  const recent: MenuItemConstructorOptions[] = state.recent.length
-    ? state.recent.map((doc) => item(doc.title.trim() || "Untitled", () => a.openRecent(doc.path)))
-    : [{ label: "No Recent Documents", enabled: false }]
+  // macOS keeps its own list of recent documents (opened anywhere: Finder, Spotlight, the Dock); it
+  // fills the menu itself and opens a chosen one with the app's open-file event.
+  const recent: MenuItemConstructorOptions[] = mac
+    ? [{ role: "recentDocuments", submenu: [{ role: "clearRecentDocuments" }] } as MenuItemConstructorOptions]
+    : state.recent.length
+      ? state.recent.map((doc) => item(doc.title.trim() || "Untitled", () => a.openRecent(doc.path)))
+      : [{ label: "No Recent Documents", enabled: false }]
+  // macOS's Share menu (Mail, Messages, AirDrop, Notes…) with the document file in front.
+  const share: MenuItemConstructorOptions[] = mac
+    ? [state.currentFile
+        ? { role: "shareMenu", label: "Share", sharingItem: { filePaths: [state.currentFile] } }
+        : { label: "Share", enabled: false }]
+    : []
   const update: MenuItemConstructorOptions = state.updateReady
     ? item(`Restart to Update to ${state.updateReady}`, a.restartToUpdate)
     : { label: state.checking ? "Checking for Updates…" : "Check for Updates…", enabled: !state.checking, click: a.checkForUpdates }
@@ -44,7 +56,10 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
   const file: MenuItemConstructorOptions[] = [
     item("New Document", a.newDocument, "CmdOrCtrl+N"),
     item("Open…", a.showLauncher, "CmdOrCtrl+O"),
-    { label: "Open Recent", submenu: [...recent, { type: "separator" }, item("All Documents", a.showLauncher, "CmdOrCtrl+Shift+D")] },
+    mac
+      ? { label: "Open Recent", submenu: recent }
+      : { label: "Open Recent", submenu: [...recent, { type: "separator" }, item("All Documents", a.showLauncher, "CmdOrCtrl+Shift+D")] },
+    ...(mac ? [item("All Documents", a.showLauncher, "CmdOrCtrl+Shift+D")] : []),
     item("Import…", a.importDocument),
     { type: "separator" },
     mac ? { role: "close" } : item("Close Window", () => BrowserWindow.getFocusedWindow()?.close(), "CmdOrCtrl+W"),
@@ -52,6 +67,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     editor("Export as PDF…", "editor.export-pdf", "CmdOrCtrl+Shift+E"),
     editor("Print…", "editor.export-pdf", "CmdOrCtrl+P"),
     editor("Version History…", "editor.version-history", "CmdOrCtrl+Alt+Y"),
+    ...(share.length ? [{ type: "separator" } as const, ...share] : []),
     ...(mac ? [] : [{ type: "separator" } as const, item("Settings…", a.showSettings, "CmdOrCtrl+,"), update, { type: "separator" } as const, { role: "quit" } as const]),
   ]
 
@@ -122,7 +138,11 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
         ...(process.env.UNDERLEAF_DEVTOOLS === "1" ? [{ role: "toggleDevTools" } as const] : []),
       ],
     },
-    { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }, ...(mac ? [{ type: "separator" } as const, { role: "front" } as const] : [])] },
+    // On macOS this is the app's Window menu (role "window"): AppKit adds the window list and, for document
+    // windows, the tab commands (Show Previous Tab, Move Tab to New Window, Merge All Windows).
+    mac
+      ? { role: "window", submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }] }
+      : { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
     {
       role: "help",
       submenu: [
@@ -239,6 +259,8 @@ export function textContextMenu(window: BrowserWindow, params: Electron.ContextM
   } else if (selected) {
     template.push({ role: "copy", enabled: flags.canCopy })
   }
+  // macOS: share the selected text (Messages, Notes, Reminders…), as the system's text menu does.
+  if (mac && selected) template.push({ type: "separator" }, { role: "shareMenu", label: "Share", sharingItem: { texts: [params.selectionText] } } as MenuItemConstructorOptions)
   while (template.at(-1)?.type === "separator") template.pop()
   if (template.length > 0) Menu.buildFromTemplate(template).popup({ window })
 }
