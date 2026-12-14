@@ -156,10 +156,14 @@ export interface DesktopApp {
     /** Where a dropped file or folder is on disk ("" for pasted data). */
     pathOf?(file: File): string
   }
-  /** Registers the app's engine as an MCP server with Claude or Codex, so they can read and edit documents in the library (the app). */
+  /**
+   * Registers the app's engine as an MCP server with another AI app, so it can read and edit documents
+   * in the library (the app): Claude Code and Codex through their own `mcp add`, the Claude desktop app
+   * and Cursor by adding one entry to their configuration file.
+   */
   mcp?: {
-    status(agent: "claude" | "codex"): Promise<{ configured: boolean; scope?: string; warning?: string }>
-    connect(agent: "claude" | "codex", enable: boolean): Promise<{ configured: boolean }>
+    status(client: McpClientId): Promise<McpClientStatus>
+    connect(client: McpClientId, enable: boolean): Promise<McpClientStatus>
   }
   /** Parses Underleaf Markdown clipboard text off the UI thread (the app). */
   markdown?: {
@@ -214,6 +218,21 @@ export interface AppUpdateStatus {
   version?: string
   message?: string
   checkedAt?: number
+}
+
+/** Apps the "Use Underleaf in other apps" settings can add Underleaf to. */
+export type McpClientId = "claude-desktop" | "claude" | "codex" | "cursor"
+
+export type McpClientStatus = {
+  /** The app (or its command) is on this computer. */
+  available?: boolean
+  configured: boolean
+  /** For apps with a config file: the entry starts this copy of Underleaf (false after the app moved). */
+  current?: boolean
+  scope?: string
+  warning?: string
+  /** The MCP server the app adds: `underleaf-mcp` beside the app and its arguments. */
+  server?: { command: string; args: string[] }
 }
 
 export function desktopApp(): DesktopApp | undefined {

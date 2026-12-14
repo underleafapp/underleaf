@@ -1,7 +1,9 @@
-//! Lets people drive Underleaf from Claude or Codex: registers the app's headless MCP server
-//! (`underleaf-mcp`, shipped beside the app) with the agent, so the agent and the app always run the
-//! same version and the agent can edit documents with the app closed.
+//! Lets people drive Underleaf from other AI apps: registers the app's headless MCP server
+//! (`underleaf-mcp`, shipped beside the app) with Claude Code or Codex (through their own `mcp add`),
+//! or writes it into the Claude desktop app's or Cursor's configuration file, so the other app and
+//! Underleaf always run the same version and documents can be edited with Underleaf closed.
 
+use underleaf_agents::app_config::{self, App, Places};
 use underleaf_agents::connect;
 use underleaf_agents::process::child_environment;
 use underleaf_agents::Agent;
@@ -9,10 +11,18 @@ use underleaf_agents::commands::McpCommand;
 
 use crate::locations::{agent_path, library_dir};
 
-fn agent_named(agent: &str) -> Result<Agent, String> {
-    match agent {
-        "claude" => Ok(Agent::Claude),
-        "codex" => Ok(Agent::Codex),
+/// Where Underleaf can be added: an agent with its own `mcp` command, or an app with a config file.
+enum Client {
+    Command(Agent),
+    File(App),
+}
+
+fn client_named(client: &str) -> Result<Client, String> {
+    match client {
+        "claude" => Ok(Client::Command(Agent::Claude)),
+        "codex" => Ok(Client::Command(Agent::Codex)),
+        "claude-desktop" => Ok(Client::File(App::ClaudeDesktop)),
+        "cursor" => Ok(Client::File(App::Cursor)),
         other => Err(format!("Unknown agent: {other}")),
     }
 }
@@ -48,25 +58,40 @@ fn home() -> std::path::PathBuf {
     dirs::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
-/// Whether Underleaf is registered with this agent ("claude" or "codex").
-pub fn status(agent: &str) -> Result<serde_json::Value, String> {
-    connect::status(agent_named(agent)?, &environment(), &home())
+/// Whether Underleaf is registered with this client ("claude", "codex", "claude-desktop" or "cursor").
+/// Also carries `server` (`{command, args}`), the line the page puts in a setup prompt to paste into the agent.
+pub fn status(client: &str) -> Result<serde_json::Value, String> {
+    let server = server(&library()?);
+    let mut out = match client_named(client)? {
+        Client::Command(agent) => connect::status(agent, &environment(), &home())?,
+        Client::File(app) => app_config::status(app, &Places::of_this_computer(home()), &server)?,
+    };
+    out["server"] = serde_json::json!({ "command": server.command, "args": server.args });
+    Ok(out)
 }
 
-/// Registers or removes the Underleaf MCP server for this agent. Agents may read and write documents in the app's library.
-pub fn set_connected(agent: &str, enable: bool) -> Result<serde_json::Value, String> {
-    let root = library_dir().map_err(|e| e.to_string())?;
-    connect::set_connected(agent_named(agent)?, enable, &server(&root), &environment(), &home())
+/// Registers or removes the Underleaf MCP server for this client. It may read and write documents in the app's library.
+pub fn set_connected(client: &str, enable: bool) -> Result<serde_json::Value, String> {
+    let root = library()?;
+    match client_named(client)? {
+        Client::Command(agent) => connect::set_connected(agent, enable, &server(&root), &environment(), &home()),
+        Client::File(app) => app_config::set_connected(app, enable, &Places::of_this_computer(home()), &server(&root)),
+    }
+}
+
+fn library() -> Result<std::path::PathBuf, String> {
+    library_dir().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::agent_named;
+    use super::client_named;
 
     #[test]
-    fn only_known_agents() {
-        assert!(agent_named("claude").is_ok());
-        assert!(agent_named("codex").is_ok());
-        assert!(agent_named("rm -rf").is_err());
+    fn only_known_clients() {
+        for name in ["claude", "codex", "claude-desktop", "cursor"] {
+            assert!(client_named(name).is_ok());
+        }
+        assert!(client_named("rm -rf").is_err());
     }
 }
