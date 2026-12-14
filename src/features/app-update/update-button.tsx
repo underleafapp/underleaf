@@ -13,18 +13,21 @@ import { useAppUpdate } from "./app-update-status"
 import { downloadFraction, restartToUpdate, updateLine } from "./use-app-update"
 
 /**
- * The window's update control, in the toolbar corner. Nothing while all is current. While a new
- * version downloads, a small ring fills (its tooltip says how far); once it is ready, an Update
- * button opens a card with what is new and Restart Now or Later.
+ * The window's update control, in the toolbar corner beside history and download. Nothing while all is current.
+ * While a new version downloads, a small ring fills with how far it has come written beside it (its tooltip gives
+ * the sizes); once it is ready, Restart to Update opens a card with what is new and Restart Now or Later.
  */
 export function UpdateButton({ className }: { className?: string }) {
   const status = useAppUpdate()
   if (status?.state === "downloading" || status?.state === "verifying") {
+    const fraction = status.state === "verifying" ? null : downloadFraction(status)
+    const short = status.state === "verifying" ? "Preparing…" : fraction === null ? "Downloading…" : `${Math.floor(fraction * 100)}%`
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span role="status" aria-label={updateLine(status)} data-no-drag className={cn("flex size-8 items-center justify-center", className)}>
-            <UpdateProgressRing fraction={status.state === "verifying" ? null : downloadFraction(status)} />
+          <span role="status" aria-label={updateLine(status)} data-no-drag className={cn("flex h-8 cursor-default items-center gap-1.5 px-1.5 text-xs text-muted-foreground tabular-nums", className)}>
+            <UpdateProgressRing fraction={fraction} size={14} />
+            <span aria-hidden>{short}</span>
           </span>
         </TooltipTrigger>
         <TooltipContent>{updateLine(status)}</TooltipContent>
@@ -44,7 +47,7 @@ function ReadyButton({ status, className }: { status: AppUpdateStatus; className
         className={cn("flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-ui text-brand outline-none transition-colors hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-ring/40 active:bg-fill-pressed aria-expanded:bg-fill-pressed", className)}
       >
         <ArrowCircleUpIcon className="size-4" weight="fill" />
-        Update
+        Restart to Update
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-80 p-0" aria-label="Update ready">
         <UpdateReadyCard status={status} onLater={() => setOpen(false)} />

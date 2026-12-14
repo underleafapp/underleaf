@@ -133,7 +133,7 @@ test("a new version downloads with its progress shown, then is offered with what
 
     // The Open screen's corner offers it; its card has Later.
     await page.goto("underleaf://localhost/")
-    const update = page.getByRole("button", { name: "Update" })
+    const update = page.getByRole("button", { name: "Restart to Update" })
     await expect(update).toBeVisible()
     await update.click()
     const popup = page.getByLabel("Update ready")
