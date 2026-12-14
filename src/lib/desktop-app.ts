@@ -174,6 +174,26 @@ export interface DesktopApp {
   setWindowTheme?(theme: "light" | "dark" | "system"): Promise<void>
   restartToUpdate?(): Promise<void>
   onUpdateReady?(listener: (version: string) => void): () => void
+  /** Updates (apps/desktop/src/updater.ts): where they stand, a check now, and changes as they happen. */
+  updates?: {
+    status(): Promise<AppUpdateStatus>
+    check(): Promise<AppUpdateStatus>
+    onStatus(listener: (status: AppUpdateStatus) => void): () => void
+  }
+  /** The app's icon: the light one it ships with or the dark one (Settings > General). */
+  appIcon?: {
+    get(): Promise<"light" | "dark">
+    set(icon: "light" | "dark"): Promise<"light" | "dark">
+    onChange(listener: (icon: "light" | "dark") => void): () => void
+  }
+}
+
+export interface AppUpdateStatus {
+  state: "idle" | "checking" | "downloading" | "ready" | "current" | "unavailable" | "error"
+  current: string
+  version?: string
+  message?: string
+  checkedAt?: number
 }
 
 export function desktopApp(): DesktopApp | undefined {
