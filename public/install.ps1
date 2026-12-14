@@ -137,8 +137,11 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
       $link.Description = "Underleaf"
       $link.Save()
 
-      # Open .uleaf files with the app (per user, no administrator rights needed).
+      # Open .uleaf and .underleaf files with the app (per user, no administrator rights needed). The app
+      # also registers these, its Explorer thumbnails and its notifications at each start (file-types.ts).
       $classes = "HKCU:\Software\Classes"
+      New-Item -Force -Path "$classes\.underleaf" | Out-Null
+      Set-Item -Path "$classes\.underleaf" -Value "Underleaf.Document"
       New-Item -Force -Path "$classes\.uleaf" | Out-Null
       Set-Item -Path "$classes\.uleaf" -Value "Underleaf.Document"
       New-Item -Force -Path "$classes\Underleaf.Document\DefaultIcon" | Out-Null

@@ -78,6 +78,14 @@ export interface DesktopApp {
   closeWindow?(): Promise<void>
   platform?: string
   titlebar?: { height: number, inset: number } | null
+  /** Windows: the system's caption buttons are drawn over the right end of the header. */
+  titlebarOverlay?: { height: number } | null
+  /** The person's text selection color as RRGGBB (macOS and Windows), or null. */
+  highlight?: string | null
+  /** Called when the person changes their accent or highlight color in the system's settings; returns the unsubscribe. */
+  onSystemColors?(listener: (colors: { accent: string | null, highlight: string | null }) => void): () => void
+  /** Opens the app's menu at a point in the window (Windows, which has no menu bar). */
+  showAppMenu?(x?: number, y?: number): Promise<void>
   /** The window's platform material behind sidebars, when it has one. */
   material?: "vibrancy" | "mica" | null
   /** The person's accent color as RRGGBBAA (macOS and Windows), or null. */
@@ -195,5 +203,39 @@ export function installDesktopAppChrome(): void {
   // The platform, for controls drawn as the system draws them (menus, highlights).
   if (app.platform === "darwin") document.documentElement.classList.add("os-mac")
   if (app.platform === "win32") document.documentElement.classList.add("os-win")
-  if (app.accent) document.documentElement.style.setProperty("--os-accent", `#${app.accent.slice(0, 6)}`)
+  if (app.titlebarOverlay) installTitlebarOverlay()
+  applySystemColors({ accent: app.accent ?? null, highlight: app.highlight ?? null })
+  app.onSystemColors?.(applySystemColors)
+}
+
+/**
+ * The person's accent and selection colors as `--os-accent` and `--os-highlight` on `<html>`, kept
+ * up to date while the app runs (the accent setting's System choice and native menus read them).
+ */
+export function applySystemColors(colors: { accent: string | null, highlight: string | null }): void {
+  const style = document.documentElement.style
+  for (const [name, value] of [["--os-accent", colors.accent], ["--os-highlight", colors.highlight]] as const) {
+    if (value && /^[0-9a-f]{6}/i.test(value)) style.setProperty(name, `#${value.slice(0, 6)}`)
+    else style.removeProperty(name)
+  }
+  document.documentElement.classList.toggle("has-os-highlight", Boolean(colors.highlight))
+}
+
+/**
+ * Windows draws Minimize, Maximize and Close over the header's right end: `html.win-app` and
+ * `--titlebar-inset-right` (the buttons' width) keep the page's own controls clear of them.
+ */
+function installTitlebarOverlay(): void {
+  const root = document.documentElement
+  root.classList.add("win-app")
+  const overlay = (navigator as Navigator & { windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect, addEventListener(type: "geometrychange", listener: () => void): void } }).windowControlsOverlay
+  const measure = () => {
+    const area = overlay?.getTitlebarAreaRect()
+    // The area left for the page ends where the buttons start; 138 px is their width at 100% scale.
+    const inset = area && area.width > 0 ? Math.max(0, window.innerWidth - (area.x + area.width)) : 138
+    root.style.setProperty("--titlebar-inset-right", `${Math.round(inset)}px`)
+  }
+  measure()
+  overlay?.addEventListener("geometrychange", measure)
+  window.addEventListener("resize", measure)
 }

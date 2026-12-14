@@ -24,6 +24,8 @@
 /* The macOS desktop app with its transparent title bar (not in full screen): leave room for the traffic lights. */
 @custom-variant material (&:where(html.window-material, html.window-material *));
 @custom-variant mac-app (&:where(html.mac-app:not(.mac-fullscreen), html.mac-app:not(.mac-fullscreen) *));
+/* The Windows app, whose header is the title bar with the system's caption buttons over its right end. */
+@custom-variant win-app (&:where(html.win-app, html.win-app *));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -1202,3 +1204,11 @@ html.desktop-app :is(input, textarea, [contenteditable="true"], .select-text, .t
   user-select: text;
 }
 
+/* The system's own text selection color (macOS's Highlight color, Windows' highlight) while the app's accent
+   follows the system, as text in the system's own apps is selected. Unlayered, so it wins over the editor's tint. */
+html.has-os-highlight[data-accent="system"] ::selection {
+  background-color: var(--os-highlight);
+}
+html.os-win.has-os-highlight[data-accent="system"] ::selection {
+  color: #fff;
+}

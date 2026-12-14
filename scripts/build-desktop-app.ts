@@ -12,6 +12,8 @@ import { chmod, copyFile, cp, mkdir, readFile, rename, rm, writeFile } from "nod
 import path from "node:path"
 import { parseArgs, promisify } from "node:util"
 import { packager } from "@electron/packager"
+import { buildMacExtensions, DOCUMENT_UTI, signMacApp } from "./build-macos-extensions"
+import { buildWindowsThumbnails } from "./build-windows-thumbnails"
 
 const run = promisify(execFile)
 const root = path.resolve(import.meta.dir, "..")
@@ -43,7 +45,8 @@ await cp(path.join(root, "apps/desktop/build"), path.join(stage, "build"), { rec
 await cp(path.join(root, "dist"), path.join(stage, "dist"), { recursive: true })
 await writeFile(
   path.join(stage, "package.json"),
-  JSON.stringify({ name: "underleaf-desktop", productName: "Underleaf", version, license: "GPL-3.0-or-later", main: "build/main.cjs" }, null, 2),
+  // desktopName: the Linux desktop file the app's windows and launcher badge belong to (file-types.ts writes it).
+  JSON.stringify({ name: "underleaf-desktop", productName: "Underleaf", version, license: "GPL-3.0-or-later", main: "build/main.cjs", desktopName: "underleaf.desktop" }, null, 2),
 )
 
 const out = path.resolve(values.out ?? path.join(root, "dist-desktop"))
@@ -70,13 +73,28 @@ const [packed] = await packager({
   win32metadata: { CompanyName: "Underleaf", ProductName: "Underleaf", FileDescription: "Underleaf" },
   extendInfo: {
     LSMinimumSystemVersion: "12.0",
-    CFBundleDocumentTypes: [{ CFBundleTypeName: "Underleaf Document", CFBundleTypeRole: "Editor", LSHandlerRank: "Owner", LSItemContentTypes: ["xyz.underleaf.uleaf"] }],
-    UTExportedTypeDeclarations: [{
-      UTTypeIdentifier: "xyz.underleaf.uleaf",
-      UTTypeDescription: "Underleaf Document",
-      UTTypeConformsTo: ["public.zip-archive", "public.data", "public.content"],
-      UTTypeTagSpecification: { "public.filename-extension": ["uleaf"], "public.mime-type": ["application/vnd.underleaf+zip"] },
-    }],
+    CFBundleDocumentTypes: [
+      { CFBundleTypeName: "Underleaf Document", CFBundleTypeRole: "Editor", LSHandlerRank: "Owner", LSItemContentTypes: [DOCUMENT_UTI] },
+      { CFBundleTypeName: "Underleaf Document Package", CFBundleTypeRole: "Editor", LSHandlerRank: "Owner", LSItemContentTypes: ["xyz.underleaf.uleaf"] },
+    ],
+    // The document files: `.underleaf` (what the editor writes) and `.uleaf` (a document packed with its files).
+    // Quick Look and Spotlight find their extensions by the first one.
+    UTExportedTypeDeclarations: [
+      {
+        UTTypeIdentifier: DOCUMENT_UTI,
+        UTTypeDescription: "Underleaf Document",
+        UTTypeConformsTo: ["public.data", "public.content"],
+        UTTypeTagSpecification: { "public.filename-extension": ["underleaf"], "public.mime-type": ["application/vnd.underleaf+json"] },
+      },
+      {
+        UTTypeIdentifier: "xyz.underleaf.uleaf",
+        UTTypeDescription: "Underleaf Document Package",
+        UTTypeConformsTo: ["public.zip-archive", "public.data", "public.content"],
+        UTTypeTagSpecification: { "public.filename-extension": ["uleaf"], "public.mime-type": ["application/vnd.underleaf+zip"] },
+      },
+    ],
+    // Handoff: the document in front, offered to the person's other Macs (main.ts).
+    NSUserActivityTypes: ["xyz.underleaf.app.editing"],
   },
 })
 if (!packed) throw new Error("Electron packager made nothing.")
@@ -101,9 +119,14 @@ if (platform === "linux") {
   await chmod(script, 0o755)
   await rm(path.join(bundle, "chrome-sandbox"), { force: true })
 }
+if (platform === "win32") {
+  // Explorer's thumbnails for Underleaf documents, registered by the app at start (apps/desktop/src/file-types.ts).
+  await buildWindowsThumbnails(path.join(bundle, "UnderleafThumbnails.dll"))
+}
 if (platform === "darwin") {
-  await run("codesign", ["--force", "--deep", "--sign", "-", bundle], { maxBuffer: 10_000_000 })
-  await run("codesign", ["--verify", "--deep", "--strict", bundle], { maxBuffer: 10_000_000 })
+  // Quick Look (preview and thumbnail) and Spotlight, inside the app.
+  const extensions = await buildMacExtensions(bundle, version, arch)
+  await signMacApp(bundle, extensions)
 }
 
 const archive = path.join(out, `underleaf-desktop-${platform}-${arch}.${platform === "win32" ? "zip" : "tar.gz"}`)

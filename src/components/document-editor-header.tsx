@@ -5,6 +5,7 @@ import {
   CaretLeftIcon,
   ClockCounterClockwiseIcon,
   ExportIcon,
+  ListIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
 } from '@phosphor-icons/react';
@@ -13,8 +14,9 @@ import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
 import { DocumentTitle } from '@/components/document-title';
 import type { SidebarSide } from '@/features/page-settings/sidebar-side';
+import { desktopApp } from '@/lib/desktop-app';
 import { cn } from '@/lib/utils';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
 const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
@@ -29,6 +31,24 @@ export interface DocumentEditorHeaderProps {
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
+}
+
+/**
+ * Windows, where the header is the window's title bar: the app's menu (File, Edit, Format, View…) opens
+ * from this button under the window's left corner, as in the system's own apps. Alt opens it too.
+ */
+function AppMenuButton() {
+  const app = desktopApp();
+  if (!app?.titlebarOverlay || !app.showAppMenu) return <div className="shrink-0" />;
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    void app.showAppMenu?.(box.left, box.bottom + 4);
+  };
+  return (
+    <Button variant="ghost" size="icon-sm" onClick={open} title="Menu (Alt)" aria-label="Menu" className={HEADER_ICON_BUTTON}>
+      <ListIcon className="size-4" />
+    </Button>
+  );
 }
 
 export function DocumentEditorHeader({
@@ -55,7 +75,7 @@ export function DocumentEditorHeader({
         className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', className)}
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
-        {inDesktopApp() ? <div className="shrink-0" /> : (
+        {inDesktopApp() ? <AppMenuButton /> : (
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
               variant="ghost"
@@ -158,7 +178,8 @@ export function HeaderActions({
     </>
   );
   const group = 'absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden';
-  const right = 'right-2.5 sm:right-3.5';
+  // On Windows the caption buttons sit in the right-hand corner; the window's own buttons go beside them.
+  const right = 'right-2.5 sm:right-3.5 win-app:right-[calc(var(--titlebar-inset-right,138px)+0.375rem)] sm:win-app:right-[calc(var(--titlebar-inset-right,138px)+0.375rem)]';
   if (side === 'right') {
     return (
       <div data-app-drag className={cn(group, right)}>
@@ -171,7 +192,7 @@ export function HeaderActions({
   // download keep their place on the right, where they are with the panel on the right.
   return (
     <>
-      <div data-app-drag className={cn(group, 'left-2.5 sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px]')}>{toggle}</div>
+      <div data-app-drag className={cn(group, 'left-2.5 sm:left-3.5 mac-app:left-[84px] sm:mac-app:left-[84px] win-app:left-12 sm:win-app:left-13')}>{toggle}</div>
       <div data-app-drag className={cn(group, right)}>{actions}</div>
     </>
   );

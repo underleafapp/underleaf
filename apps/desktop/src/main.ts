@@ -7,23 +7,46 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, systemPreferences, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import * as attention from "./attention"
 import { engine } from "./engine"
+import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
 import { BASE, documentUrl, handleScheme, registerScheme } from "./protocol"
+import { noteOpened, updateJumpList } from "./recent"
+import { documentPath, readSession, writeSession } from "./session"
+import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
 import * as updater from "./updater"
 
 const LAUNCHER_SIZE = { width: 880, height: 540 }
 const SETTINGS_SIZE = { width: 560, height: 440 }
 const EDITOR_SIZE = { width: 1280, height: 860 }
-const EDITOR_MIN = { width: 720, height: 480 }
+// Narrow enough for half of a 13-inch screen, so a document can sit beside another app in Split View.
+const EDITOR_MIN = { width: 600, height: 420 }
 const DOCUMENT_EXTENSIONS = [".uleaf", ".underleaf"]
 const mac = process.platform === "darwin"
+/**
+ * Windows draws its own caption buttons over the page's header (Window Controls Overlay), so the
+ * header is the title bar, as in the system's own apps, and hovering Maximize shows Snap Layouts.
+ * `UNDERLEAF_TITLEBAR_OVERLAY=1` turns it on elsewhere (Linux), to look at the layout in tests.
+ */
+const overlayTitleBar = process.platform === "win32" || process.env.UNDERLEAF_TITLEBAR_OVERLAY === "1"
+/** The header's height, which the caption buttons match. */
+const TITLEBAR_HEIGHT = 52
+/** The Open and Settings windows' top strip, above their search field and tabs. */
+const SMALL_TITLEBAR_HEIGHT = 40
 
 // Linux installs are plain folders, where Chromium's setuid sandbox helper cannot be set up (and
 // Ubuntu blocks the namespace sandbox for unpackaged apps). The windows only ever load the app's own pages.
-if (process.platform === "linux") app.commandLine.appendSwitch("no-sandbox")
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("no-sandbox")
+  // Open and Save panels are the desktop's own (GNOME, KDE) through the file chooser portal; Chromium
+  // falls back to GTK's dialog where no portal is running.
+  app.commandLine.appendSwitch("xdg-portal-required-version", "3")
+}
+// Windows ties notifications, the Jump List and the taskbar button to this id (also on the Start menu shortcut).
+if (process.platform === "win32") app.setAppUserModelId(APP_ID)
 if (process.env.UNDERLEAF_USER_DATA) app.setPath("userData", path.resolve(process.env.UNDERLEAF_USER_DATA, "chromium"))
 registerScheme()
 
@@ -31,7 +54,7 @@ let launcher: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
 /** Editor windows by the document address they show. */
 const editors = new Map<string, BrowserWindow>()
-const menuState: MenuState = { updateReady: null, checking: false, recent: [] }
+const menuState: MenuState = { updateReady: null, checking: false, recent: [], currentFile: null }
 /** Files the app was asked to open before it was ready. */
 const pending: string[] = []
 let ready = false
@@ -44,15 +67,6 @@ const isDocumentFile = (file: string) => DOCUMENT_EXTENSIONS.includes(path.extna
  */
 const material: "vibrancy" | "mica" | null =
   mac ? "vibrancy" : process.platform === "win32" && Number(os.release().split(".")[2] ?? 0) >= 22621 ? "mica" : null
-
-/** The person's accent color (macOS and Windows) as RRGGBBAA, for highlights drawn as the system draws them. */
-function accentColor(): string {
-  try {
-    return mac || process.platform === "win32" ? systemPreferences.getAccentColor() : ""
-  } catch {
-    return ""
-  }
-}
 
 function background(): string {
   if (material) return "#00000000"
@@ -71,6 +85,35 @@ const materialOptions: BrowserWindowConstructorOptions =
   material === "vibrancy" ? { vibrancy: "under-window", visualEffectState: "followWindow" }
   : material === "mica" ? { backgroundMaterial: "mica" }
   : {}
+
+/** The caption buttons' glyph color for the light or dark theme; their background is the window's own. */
+function titleBarOverlay(height = TITLEBAR_HEIGHT): Electron.TitleBarOverlayOptions {
+  const dark = nativeTheme.shouldUseDarkColors
+  return { color: material ? "#00000000" : background(), symbolColor: dark ? "#ffffff" : "#1a1a1a", height }
+}
+
+/** The caption buttons' height in each window: the editor's header, or the shorter top strip of the Open and Settings windows. */
+const overlayHeights = new WeakMap<BrowserWindow, number>()
+
+function frameOptions(overlayHeight: number): BrowserWindowConstructorOptions {
+  if (mac) return { titleBarStyle: "hidden", trafficLightPosition: { x: 18, y: 18 } }
+  if (overlayTitleBar) return { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay(overlayHeight) }
+  return { autoHideMenuBar: false }
+}
+
+/** Follows the theme: the window's background and, on Windows, the caption buttons' glyphs. */
+function restyleWindows(): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.setBackgroundColor(background())
+    if (overlayTitleBar) {
+      try {
+        window.setTitleBarOverlay(titleBarOverlay(overlayHeights.get(window)))
+      } catch {
+        // a window without the overlay
+      }
+    }
+  }
+}
 
 // ---- windows ------------------------------------------------------------------
 
@@ -93,23 +136,29 @@ function rememberBounds(key: string, window: BrowserWindow): void {
   }
 }
 
-function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
+function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TITLEBAR_HEIGHT): BrowserWindow {
   const window = new BrowserWindow({
     title: "Underleaf",
     show: false,
     backgroundColor: background(),
     ...materialOptions,
-    ...(mac ? { titleBarStyle: "hidden" as const, trafficLightPosition: { x: 18, y: 18 } } : { autoHideMenuBar: false }),
+    ...frameOptions(overlayHeight),
     webPreferences: {
       preload: path.join(app.getAppPath(), "build", "preload.cjs"),
       contextIsolation: true,
       sandbox: true,
       spellcheck: true,
       backgroundThrottling: false,
-      additionalArguments: [`--underleaf-material=${material ?? "none"}`, `--underleaf-accent=${accentColor()}`],
+      additionalArguments: [
+        `--underleaf-material=${material ?? "none"}`,
+        `--underleaf-accent=${systemColors().accent ?? ""}`,
+        `--underleaf-highlight=${systemColors().highlight ?? ""}`,
+        `--underleaf-titlebar=${mac ? "mac" : overlayTitleBar ? "overlay" : "none"}`,
+      ],
     },
     ...options,
   })
+  overlayHeights.set(window, overlayHeight)
   const contents = window.webContents
   contents.on("preload-error", (_event, file, error) => console.error(`preload ${file}: ${error.stack ?? error.message}`))
   // Links to the app's own pages stay in this window; the rest open in the browser.
@@ -122,6 +171,11 @@ function makeWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
   // shows no prompt. The editor writes pending edits on pagehide, so let the window go.
   contents.on("will-prevent-unload", (event) => event.preventDefault())
   contents.on("context-menu", (_event, params) => textContextMenu(window, params))
+  if (overlayTitleBar) watchAltKey(window)
+  window.on("focus", () => {
+    attention.windowFocused(window)
+    windowFocused(window)
+  })
   contents.on("will-navigate", (event, url) => {
     if (url.startsWith(BASE)) return
     event.preventDefault()
@@ -152,7 +206,7 @@ function showLauncher(): void {
     launcher.focus()
     return
   }
-  launcher = makeWindow({ ...LAUNCHER_SIZE, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, center: true })
+  launcher = makeWindow({ ...LAUNCHER_SIZE, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, center: true }, SMALL_TITLEBAR_HEIGHT)
   launcher.on("closed", () => { launcher = null })
   void launcher.loadURL(`${BASE}/`)
 }
@@ -166,7 +220,7 @@ function showSettings(section?: string): void {
     settings.focus()
     return
   }
-  settings = makeWindow({ ...SETTINGS_SIZE, title: "Settings", resizable: false, maximizable: false, fullscreenable: false, center: true })
+  settings = makeWindow({ ...SETTINGS_SIZE, title: "Settings", resizable: false, maximizable: false, fullscreenable: false, center: true }, SMALL_TITLEBAR_HEIGHT)
   settings.on("closed", () => { settings = null })
   void settings.loadURL(address)
 }
@@ -180,27 +234,122 @@ function documentKey(url: string): string {
   }
 }
 
-function openEditor(url: string): void {
+/** Editor windows open now, in the order they opened, for bringing them back at the next start. */
+function saveSession(): void {
+  if (quitting) return
+  writeSession([...editors.values()].filter((w) => !w.isDestroyed()).map((w) => ({ url: w.webContents.getURL() || "" })).filter((doc) => doc.url))
+}
+
+/**
+ * Opens a document's window, or brings it forward. `tabOf`: the window whose tab bar asked for it (macOS),
+ * so it opens as a tab there.
+ */
+function openEditor(url: string, tabOf?: BrowserWindow): void {
   const address = url.startsWith("/") ? `${BASE}${url}` : url
   if (!address.startsWith(BASE)) throw "Not a document of this app."
   const key = documentKey(address)
   let window = editors.get(key)
   if (!window || window.isDestroyed()) {
     const bounds = savedBounds[key]
-    window = makeWindow({ ...EDITOR_SIZE, minWidth: EDITOR_MIN.width, minHeight: EDITOR_MIN.height, ...(bounds ?? { center: true }) })
+    window = makeWindow({
+      ...EDITOR_SIZE,
+      minWidth: EDITOR_MIN.width,
+      minHeight: EDITOR_MIN.height,
+      fullscreenable: true,
+      // Document windows are tabs of one another when the person wants tabs (Window > Merge All Windows,
+      // or "Prefer tabs" in System Settings), with a tab bar that has a New Tab button.
+      ...(mac ? { tabbingIdentifier: "underleaf-document" } : {}),
+      ...(bounds ?? { center: true }),
+    })
     const opened = window
     editors.set(key, opened)
+    const file = documentPath(address)
+    if (file) {
+      windowFiles.set(opened.id, file)
+      // The window stands for its file: Mission Control, the Window menu and the title bar's proxy icon.
+      if (mac) opened.setRepresentedFilename(file)
+      noteOpened(file)
+    }
+    if (tabOf && !tabOf.isDestroyed() && mac) tabOf.addTabbedWindow(opened)
+    opened.on("new-window-for-tab", () => void newDocument(opened))
     opened.on("close", () => rememberBounds(key, opened))
     opened.on("closed", () => {
       if (editors.get(key) === opened) editors.delete(key)
+      windowFiles.delete(opened.id)
+      saveSession()
+      if (BrowserWindow.getFocusedWindow() === null) activityFor(null)
     })
     opened.on("enter-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.add('mac-fullscreen')").catch(() => {}))
     opened.on("leave-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.remove('mac-fullscreen')").catch(() => {}))
     void opened.loadURL(address)
+    opened.webContents.once("did-finish-load", saveSession)
   }
   if (window.isMinimized()) window.restore()
   window.focus()
   if (launcher && !launcher.isDestroyed()) launcher.close()
+}
+
+/** The file each editor window shows, by window id. */
+const windowFiles = new Map<number, string>()
+let quitting = false
+
+/**
+ * Handoff: the document in front is the activity this Mac offers to the person's other Macs, which
+ * open the same file when they can reach it (iCloud Drive, a shared folder).
+ */
+const HANDOFF_ACTIVITY = "xyz.underleaf.app.editing"
+function activityFor(window: BrowserWindow | null): void {
+  if (!mac) return
+  const file = window ? windowFiles.get(window.id) : undefined
+  try {
+    if (file) app.setUserActivity(HANDOFF_ACTIVITY, { path: file, title: window!.getTitle() })
+    else app.invalidateCurrentActivity()
+  } catch {
+    // Handoff off or not available
+  }
+}
+
+/** The menu follows the window in front: File > Share shares its file. */
+function windowFocused(window: BrowserWindow): void {
+  activityFor(window)
+  const file = windowFiles.get(window.id) ?? null
+  if (file === menuState.currentFile) return
+  menuState.currentFile = file
+  rebuildMenu()
+}
+
+/**
+ * Windows: with the caption buttons drawn over the page there is no menu bar, so pressing and releasing
+ * Alt on its own opens the app's menu under the header's left corner, as Alt shows the menu bar elsewhere.
+ * Shortcuts keep working: the menu's accelerators stay registered.
+ */
+function watchAltKey(window: BrowserWindow): void {
+  let altAlone = false
+  window.webContents.on("before-input-event", (_event, input) => {
+    if (input.type === "keyDown") altAlone = input.key === "Alt" && !input.isAutoRepeat && !input.control && !input.shift && !input.meta
+    else if (input.type === "keyUp" && input.key === "Alt" && altAlone) {
+      altAlone = false
+      showAppMenu(window)
+    }
+  })
+}
+
+function showAppMenu(window: BrowserWindow, x = 12, y = TITLEBAR_HEIGHT): void {
+  Menu.getApplicationMenu()?.popup({ window, x: Math.round(x), y: Math.round(y) })
+}
+
+/** Opens the documents that were open when the app last quit; false when there were none. */
+function restoreSession(): boolean {
+  if (process.env.UNDERLEAF_NO_RESTORE === "1") return false
+  const documents = readSession()
+  for (const doc of documents) {
+    try {
+      openEditor(doc.url)
+    } catch {
+      // a document that is gone stays closed
+    }
+  }
+  return documents.length > 0
 }
 
 function focusedWindow(): BrowserWindow | null {
@@ -217,8 +366,16 @@ function errorBox(title: string, message: unknown): void {
 
 // ---- documents ----------------------------------------------------------------
 
+/**
+ * A document file from Finder, Explorer, the file manager, Spotlight, the Dock or the Jump List. A
+ * `.underleaf` file opens where it is, so edits go to that file; a `.uleaf` package is unpacked into the library.
+ */
 async function openDocumentFile(file: string): Promise<void> {
   try {
+    if (path.extname(file).toLowerCase() === ".underleaf" && existsSync(file)) {
+      openEditor(documentUrl(path.resolve(file)))
+      return
+    }
     const { url } = await engine.call<{ url: string }>("library_import_file", { file })
     openEditor(url)
   } catch (error) {
@@ -226,10 +383,10 @@ async function openDocumentFile(file: string): Promise<void> {
   }
 }
 
-async function newDocument(): Promise<void> {
+async function newDocument(tabOf?: BrowserWindow): Promise<void> {
   try {
     const { url } = await engine.call<{ url: string }>("library_create", { title: "Untitled" })
-    openEditor(url)
+    openEditor(url, tabOf)
   } catch (error) {
     errorBox("Underleaf could not make a document", error)
   }
@@ -243,7 +400,11 @@ async function importDocument(): Promise<void> {
 }
 
 async function refreshRecent(): Promise<void> {
-  const recent = await engine.call<Array<{ path: string; title: string }>>("library_recent", { limit: 10 }).catch(() => [])
+  const recent = await engine.call<Array<{ path: string; title: string; url?: string }>>("library_recent", { limit: 10 }).catch(() => [])
+  updateJumpList(recent.flatMap((doc) => {
+    const file = doc.url ? documentPath(doc.url) : null
+    return file ? [{ path: file, title: doc.title }] : []
+  }))
   if (JSON.stringify(recent) === JSON.stringify(menuState.recent)) return
   menuState.recent = recent
   rebuildMenu()
@@ -336,6 +497,11 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
   switch (cmd) {
     case "editor_open": {
       const opened = await engine.call("editor_open", args)
+      const file = String(args.path ?? "")
+      if (window && file && path.isAbsolute(file) && !pdf.printJobFor(sender.id)) {
+        windowFiles.set(window.id, file)
+        if (window.isFocused()) windowFocused(window)
+      }
       void refreshRecent()
       return opened
     }
@@ -362,7 +528,14 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       const send = (channel: string, ...payload: unknown[]) => { if (!sender.isDestroyed()) sender.send(channel, id, ...payload) }
       // The reply to `invoke` and these messages travel on different channels and may arrive in either order, so the
       // stream ends with a message of its own, after its last event; the page waits for both (preload.ts).
-      return engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
+      const running = engine.call(cmd, rest, (event) => send("underleaf:stream", event)).finally(() => send("underleaf:stream-end"))
+      if (cmd === "agents_run") {
+        // A turn that ends while the person is in another app gets a notification.
+        running.then(() => attention.agentFinished(window, false), (error) => {
+          if (!/cancel/i.test(String(error))) attention.agentFinished(window, true)
+        })
+      }
+      return running
     }
     case "agents_pick_files":
       return pickAttachments(window, String(args.path))
@@ -389,6 +562,8 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       return restartToUpdate()
     case "close_window":
       return window?.close()
+    case "show_app_menu":
+      return window ? showAppMenu(window, Number(args.x ?? 12), Number(args.y ?? TITLEBAR_HEIGHT)) : null
     case "native_menu":
       return window ? popupMenu(window, args.items as never, args.x as number | undefined, args.y as number | undefined) : null
     case "native_confirm":
@@ -408,7 +583,16 @@ ipcMain.handle("underleaf", async (event, cmd: string, args: Record<string, unkn
 })
 ipcMain.on("underleaf:version", (event) => { event.returnValue = app.getVersion() })
 
+/** The editor window showing the document an agent session (`file:<path>`) works on. */
+function windowForSession(session: unknown): BrowserWindow | null {
+  const file = String(session ?? "").replace(/^file:/, "")
+  for (const [id, shown] of windowFiles) if (shown === file) return BrowserWindow.fromId(id)
+  return null
+}
+
 engine.onEmit((name, payload) => {
+  if (name === "agents-approval") attention.approvalAsked(payload as never, windowForSession((payload as { session?: unknown })?.session))
+  if (name === "agents-approval-closed") attention.approvalClosed(payload as never)
   for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send("underleaf:emit", name, payload)
 })
 
@@ -419,6 +603,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", (_event, argv, cwd) => {
     for (const file of argv.slice(1).filter((a) => !a.startsWith("-") && isDocumentFile(a))) void openDocumentFile(path.resolve(cwd, file))
+    // The Jump List's and the Linux launcher's New Document.
+    if (argv.includes("--new-document")) void newDocument()
     const window = focusedWindow()
     if (window) {
       if (window.isMinimized()) window.restore()
@@ -432,15 +618,31 @@ if (!app.requestSingleInstanceLock()) {
     else pending.push(file)
   })
   for (const file of process.argv.slice(1).filter((a) => !a.startsWith("-") && isDocumentFile(a) && existsSync(a))) pending.push(path.resolve(file))
+  // Handoff from another Mac: open the same file when this Mac can reach it.
+  app.on("continue-activity", (event, type, info) => {
+    if (type !== HANDOFF_ACTIVITY) return
+    event.preventDefault()
+    const file = String((info as { path?: unknown })?.path ?? "")
+    if (file && existsSync(file)) {
+      if (ready) void openDocumentFile(file)
+      else pending.push(file)
+    }
+  })
 
   app.whenReady().then(() => {
     handleScheme()
     rebuildMenu()
-    nativeTheme.on("updated", () => { for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(background()) })
+    nativeTheme.on("updated", restyleWindows)
+    watchSystemColors((colors) => {
+      for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send("underleaf:emit", "system-colors", colors)
+    })
+    const asked = pending.length > 0 || process.argv.includes("--new-document")
     if (process.env.UNDERLEAF_OPEN) openEditor(documentUrl(path.resolve(process.env.UNDERLEAF_OPEN)))
-    else showLauncher()
+    else if (!asked && !restoreSession()) showLauncher()
+    if (process.argv.includes("--new-document")) void newDocument()
     ready = true
     for (const file of pending.splice(0)) void openDocumentFile(file)
+    void registerFileTypes()
     void engine.call("ping").catch(() => {})
     updater.cleanUp()
     if (!updater.unavailableReason()) {
@@ -458,7 +660,13 @@ if (!app.requestSingleInstanceLock()) {
     if (!mac) app.quit()
   })
   app.on("before-quit", () => {
+    // Remember the documents open now, before their windows close one by one.
+    saveSession()
+    quitting = true
     updater.applyOnQuit(restarting)
   })
-  app.on("will-quit", () => engine.stop())
+  app.on("will-quit", () => {
+    stopWatchingSystemColors()
+    engine.stop()
+  })
 }
