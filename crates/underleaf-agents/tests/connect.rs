@@ -63,6 +63,9 @@ fn codex_reports_a_missing_server_as_not_configured() {
 fn a_missing_command_says_how_to_fix_it() {
     let _serial = serial();
     let dir = tempfile::tempdir().unwrap();
-    let error = status(Agent::Codex, &env(dir.path()), dir.path()).unwrap_err();
+    // Settings shows a missing agent as not installed rather than as a failure.
+    let missing = status(Agent::Codex, &env(dir.path()), dir.path()).unwrap();
+    assert_eq!((missing["available"].clone(), missing["configured"].clone()), (serde_json::json!(false), serde_json::json!(false)));
+    let error = set_connected(Agent::Codex, true, &server(), &env(dir.path()), dir.path()).unwrap_err();
     assert!(error.contains("not found on PATH"), "{error}");
 }
