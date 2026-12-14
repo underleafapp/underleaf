@@ -101,9 +101,10 @@ describe('AgentPicker with Detent Effort dial', () => {
     fireEvent.keyDown(effortGroup, { key: 'ArrowRight' });
     expect(onEffortChange).toHaveBeenCalled();
 
-    // Two levels: the assistants first, then that assistant's models.
-    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
-    fireEvent.click(screen.getByRole('option', { name: /Codex/ }));
+    // Every assistant is listed beside the models; pointing at one shows its models.
+    expect(screen.getByRole('option', { name: /Default \(Sonnet 5\.5\)/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /Codex/ }));
+    expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('option', { name: /GPT-5/ }));
     expect(onPick).toHaveBeenCalledWith('codex', 'gpt-5');
   });
@@ -124,8 +125,7 @@ describe('AgentPicker with Detent Effort dial', () => {
       </MotionConfig>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Model and thinking' }));
-    fireEvent.click(screen.getByRole('button', { name: /All assistants/ }));
-    expect(screen.getByRole('option', { name: /Codex/ })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: /Codex/ })).toBeDisabled();
     expect(onPick).not.toHaveBeenCalled();
   });
 });
