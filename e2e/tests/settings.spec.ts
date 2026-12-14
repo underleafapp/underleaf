@@ -112,3 +112,18 @@ test("a card's paper lifts on hover without showing its edge", async ({ page }) 
   expect(s.y).toBeLessThan(f.y + 20)
   expect(s.y + s.height).toBeGreaterThan(f.y + f.height)
 })
+
+test("the Settings window is tall enough to show all of General without scrolling", async ({ electron, page }) => {
+  await page.evaluate(() => (window as unknown as { __UNDERLEAF_APP__: { openSettings: (section: string) => Promise<void> } }).__UNDERLEAF_APP__.openSettings("general"))
+  const window = await electron.app.waitForEvent("window", { predicate: (candidate) => candidate.url().includes("/settings") })
+  await expect(window.getByRole("radiogroup", { name: "Accent color" })).toBeVisible()
+  const overflow = await window.evaluate(() => {
+    const scrollers = [...document.querySelectorAll("*")].filter((element) => {
+      const style = getComputedStyle(element)
+      return /(auto|scroll)/.test(style.overflowY) && element.clientHeight > 100
+    })
+    return scrollers.map((element) => element.scrollHeight - element.clientHeight)
+  })
+  expect(Math.max(0, ...overflow)).toBeLessThanOrEqual(1)
+  await window.close()
+})

@@ -387,8 +387,9 @@ html.vt-anchor-end::view-transition-new(app-main) {
      * the active item and the main call to action. Nothing else is colored.
      * Lines and fills are ink at low alpha so they read on any surface.
      */
-    --brand: oklch(0.64 0.19 45);
-    --brand-foreground: oklch(0.99 0 0);
+    /* The app's accent (Settings), in its light-surface shade: `--accent-light` is set on <html> below. */
+    --brand: var(--accent-light);
+    --brand-foreground: var(--accent-light-foreground);
     --desk: oklch(0.972 0 0);
     --background: oklch(1 0 0);
     --foreground: oklch(0.2 0 0);
@@ -424,9 +425,6 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    /* macOS system accent color (default = macOS blue). The desktop renderer
-       overrides this inline from systemPreferences.getAccentColor(). */
-    --mac-accent: #0a84ff;
     --sidebar: var(--desk);
     --sidebar-foreground: var(--foreground);
     --sidebar-primary: var(--primary);
@@ -445,8 +443,8 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --chart-grid: oklch(0.3 0 0);
     --chart-axis: oklch(0.42 0 0);
     --chart-surface: var(--background);
-    --brand: oklch(0.72 0.16 50);
-    --brand-foreground: oklch(0.18 0 0);
+    --brand: var(--accent-dark);
+    --brand-foreground: var(--accent-dark-foreground);
     --desk: oklch(0.195 0 0);
     --background: oklch(0.215 0 0);
     --foreground: oklch(0.95 0 0);
@@ -746,8 +744,7 @@ html.mac a[data-slot].rounded-l-none {
 
 /* macOS desktop: native sidebar chrome.
    Scoped to html.mac (inert on web and other platforms). These unlayered rules
-   deterministically override the web card styling in @layer utilities.
-   --mac-accent is set by the renderer from the system accent color. */
+   deterministically override the web card styling in @layer utilities. */
 html.mac .mac-sb-row {
   min-height: 28px;
   padding-inline: 10px;
@@ -771,22 +768,22 @@ html.mac.dark .mac-sb-row:active {
 }
 html.mac .mac-sb-row-active,
 html.mac .mac-sb-row-active:hover {
-  background: color-mix(in srgb, var(--mac-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
 }
 html.mac .mac-sb-row-active:active {
-  background: color-mix(in srgb, var(--mac-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--brand) 26%, transparent);
 }
 html.mac .mac-sb-row-active .mac-sb-icon {
-  color: var(--mac-accent);
+  color: var(--brand);
 }
 /* Dark-mode row states carry extra specificity, so redeclare the active
    selection after them to keep the accent pill on selected rows. */
 html.mac.dark .mac-sb-row-active,
 html.mac.dark .mac-sb-row-active:hover {
-  background: color-mix(in srgb, var(--mac-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
 }
 html.mac.dark .mac-sb-row-active:active {
-  background: color-mix(in srgb, var(--mac-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--brand) 26%, transparent);
 }
 
 /* macOS desktop: native search field (capsule, subtle material) */
@@ -803,7 +800,7 @@ html.mac.dark .mac-sb-search {
   border-color: rgb(255 255 255 / 0.12);
 }
 html.mac .mac-sb-search:focus-visible {
-  border-color: color-mix(in srgb, var(--mac-accent) 60%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 60%, transparent);
 }
 
 /* macOS desktop: segmented control for the editor's Blocks/Chats switcher */
@@ -1200,22 +1197,23 @@ html.desktop-app :is(input, textarea, [contenteditable="true"], .select-text, .t
 }
 
 
-/* The app accent chosen in Settings (src/lib/app-accent.ts). Orange is the default in :root and .dark. */
-html[data-accent="system"] { --brand: var(--os-accent, oklch(0.58 0.19 255)); --brand-foreground: oklch(0.99 0 0); }
-html[data-accent="red"] { --brand: oklch(0.6 0.2 25); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="red"] { --brand: oklch(0.7 0.16 25); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="pink"] { --brand: oklch(0.62 0.2 355); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="pink"] { --brand: oklch(0.72 0.15 355); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="purple"] { --brand: oklch(0.56 0.2 300); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="purple"] { --brand: oklch(0.7 0.15 300); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="blue"] { --brand: oklch(0.58 0.19 255); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="blue"] { --brand: oklch(0.7 0.14 255); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="teal"] { --brand: oklch(0.6 0.11 200); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="teal"] { --brand: oklch(0.74 0.1 200); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="green"] { --brand: oklch(0.6 0.15 150); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="green"] { --brand: oklch(0.74 0.14 150); --brand-foreground: oklch(0.18 0 0); }
-html[data-accent="graphite"] { --brand: oklch(0.5 0 0); --brand-foreground: oklch(0.99 0 0); }
-html.dark[data-accent="graphite"] { --brand: oklch(0.78 0 0); --brand-foreground: oklch(0.18 0 0); }
+/* The app accent chosen in Settings (src/lib/app-accent.ts), in a shade for light surfaces and one for dark.
+   Declared on <html> only: the palettes above (the app's and each page's, which may differ in a dark app)
+   pick the shade as `--brand`, so the caret, selection and controls on the page follow the accent too.
+   Orange is the default, with no attribute. */
+:root {
+  --accent-light: oklch(0.64 0.19 45); --accent-light-foreground: oklch(0.99 0 0);
+  --accent-dark: oklch(0.72 0.16 50); --accent-dark-foreground: oklch(0.18 0 0);
+}
+html[data-accent] { --accent-light-foreground: oklch(0.99 0 0); --accent-dark-foreground: oklch(0.18 0 0); }
+html[data-accent="system"] { --accent-light: var(--os-accent, oklch(0.58 0.19 255)); --accent-dark: var(--os-accent, oklch(0.58 0.19 255)); --accent-dark-foreground: oklch(0.99 0 0); }
+html[data-accent="red"] { --accent-light: oklch(0.6 0.2 25); --accent-dark: oklch(0.7 0.16 25); }
+html[data-accent="pink"] { --accent-light: oklch(0.62 0.2 355); --accent-dark: oklch(0.72 0.15 355); }
+html[data-accent="purple"] { --accent-light: oklch(0.56 0.2 300); --accent-dark: oklch(0.7 0.15 300); }
+html[data-accent="blue"] { --accent-light: oklch(0.58 0.19 255); --accent-dark: oklch(0.7 0.14 255); }
+html[data-accent="teal"] { --accent-light: oklch(0.6 0.11 200); --accent-dark: oklch(0.74 0.1 200); }
+html[data-accent="green"] { --accent-light: oklch(0.6 0.15 150); --accent-dark: oklch(0.74 0.14 150); }
+html[data-accent="graphite"] { --accent-light: oklch(0.5 0 0); --accent-dark: oklch(0.78 0 0); }
 
 /* The system's own text selection color (macOS's Highlight color, Windows' highlight) while the app's accent
    follows the system, as text in the system's own apps is selected. Unlayered, so it wins over the editor's tint. */

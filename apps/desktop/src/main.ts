@@ -20,7 +20,7 @@ import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./sys
 import * as updater from "./updater"
 
 const LAUNCHER_SIZE = { width: 880, height: 540 }
-const SETTINGS_SIZE = { width: 560, height: 440 }
+const SETTINGS_SIZE = { width: 600, height: 640 }
 const EDITOR_SIZE = { width: 1280, height: 860 }
 // Narrow enough for half of a 13-inch screen, so a document can sit beside another app in Split View.
 const EDITOR_MIN = { width: 600, height: 420 }
