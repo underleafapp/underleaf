@@ -83,20 +83,29 @@ if (process.platform === "darwin") {
   const tester = path.join(root, "target", "macos-extensions", "render-test")
   await mkdir(path.dirname(tester), { recursive: true })
   const sources = path.join(root, "apps/desktop/native/macos")
-  const built = await output("xcrun", ["swiftc", "-O", path.join(sources, "UnderleafDocument.swift"), path.join(sources, "render-test.swift"), "-o", tester])
+  const built = await output("xcrun", ["swiftc", "-O", "-parse-as-library", path.join(sources, "UnderleafDocument.swift"), path.join(sources, "render-test.swift"), "-o", tester])
   check(built.ok, `the Quick Look reader compiles${built.ok ? "" : `: ${built.text}`}`)
   if (built.ok) {
     const rendered = await output(tester, [fixture, TITLE, "Herons at the estuary", "<strong>forty-two</strong>", "count = 42", "E = mc^2", "Ada Field", "<table>"])
     check(rendered.ok, `the Quick Look preview shows the document: ${rendered.text.trim()}`)
   }
 
-  // Spotlight: Launch Services learns the document type from the app, then mdimport runs the importer.
+  // Spotlight: the importer loaded as Spotlight loads it, then Spotlight itself where its server runs.
+  const importerTest = path.join(root, "target", "macos-extensions", "importer-test")
+  const compiled = await output("xcrun", ["clang", "-fobjc-arc", path.join(sources, "spotlight", "importer-test.m"), "-framework", "Foundation", "-framework", "CoreServices", "-o", importerTest])
+  check(compiled.ok, `the Spotlight importer check compiles${compiled.ok ? "" : `: ${compiled.text}`}`)
+  if (compiled.ok) {
+    const attributes = await output(importerTest, [importer, fixture, TITLE, "grey herons", "Ada Field", "E = mc^2", "kMDItemContentModificationDate"])
+    check(attributes.ok, "the Spotlight importer gives the title, text, authors and dates")
+    if (!attributes.ok) process.stdout.write(`${attributes.text.slice(0, 4000)}\n`)
+  }
   await output("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-f", bundle])
   const type = await output("mdls", ["-name", "kMDItemContentType", fixture])
   note(`content type: ${type.text.trim()}`)
-  const imported = await output("mdimport", ["-t", "-d3", "-g", importer, fixture])
-  check(imported.text.includes(TITLE) && imported.text.includes("grey herons") && imported.text.includes("Ada Field"), "Spotlight's importer reads the title, text and authors")
-  if (!imported.text.includes(TITLE)) process.stdout.write(`${imported.text.slice(0, 4000)}\n`)
+  const known = await output("mdimport", ["-L"])
+  note(`Spotlight lists the importer: ${known.text.includes("UnderleafSpotlight")}`)
+  const imported = await output("mdimport", ["-t", "-d3", fixture])
+  note(`Spotlight's test import: ${imported.text.includes(TITLE) ? "title and text found" : imported.text.trim().split("\n").slice(0, 6).join(" | ")}`)
 
   // Quick Look itself, where the machine allows it.
   await output("pluginkit", ["-a", preview])
@@ -123,7 +132,18 @@ if (process.platform === "win32") {
   check(key.ok && key.text.includes("{6C3B4C1E-8E0B-4E83-9C1F-3D5A2B7E91A4}"), "the app registered the thumbnail handler for .underleaf")
   const association = await output("reg", ["query", "HKCU\\Software\\Classes\\Underleaf.Document\\shell\\open\\command"])
   check(association.ok && association.text.includes("Underleaf.exe"), "the app registered itself to open .underleaf files")
-  const shell = await output(tester, [dll, fixture, "--shell"])
+  let shell = await output(tester, [dll, fixture, "--shell"])
+  if (!shell.ok && shell.text.includes("0x80040154") && process.env.CI) {
+    // CI runs elevated, and Windows ignores per-user COM classes in elevated processes (as it should: people
+    // run the app unelevated). Copy the app's registration machine-wide on this throwaway machine to try
+    // Explorer's own path anyway.
+    note("running elevated: per-user COM classes are ignored here; trying with the registration copied machine-wide")
+    const clsid = "{6C3B4C1E-8E0B-4E83-9C1F-3D5A2B7E91A4}"
+    const slot = "{e357fccd-a995-4576-b01f-234630154e96}"
+    await output("reg", ["copy", `HKCU\\Software\\Classes\\CLSID\\${clsid}`, `HKLM\\Software\\Classes\\CLSID\\${clsid}`, "/s", "/f"])
+    await output("reg", ["add", `HKLM\\Software\\Classes\\.underleaf\\ShellEx\\${slot}`, "/ve", "/d", clsid, "/f"])
+    shell = await output(tester, [dll, fixture, "--shell"])
+  }
   if (shell.ok) check(true, `Explorer draws the thumbnail: ${shell.text.trim()}`)
   else note(`Explorer's thumbnail cache did not answer on this machine: ${shell.text.trim()}`)
 }

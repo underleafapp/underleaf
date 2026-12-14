@@ -1,21 +1,36 @@
 // CI check for the Quick Look extensions' reader: renders a document and checks what the preview shows.
-//   swiftc UnderleafDocument.swift render-test.swift -o render-test && ./render-test doc.underleaf
+//   swiftc -parse-as-library UnderleafDocument.swift render-test.swift -o render-test && ./render-test doc.underleaf [expected…]
 import Foundation
 
-let arguments = CommandLine.arguments
-guard arguments.count >= 2 else { FileHandle.standardError.write("usage: render-test <file.underleaf> [expected text…]\n".data(using: .utf8)!); exit(2) }
-do {
-  let document = try UnderleafDocument(data: try Data(contentsOf: URL(fileURLWithPath: arguments[1])))
-  let html = document.html()
-  var failed = false
-  for expected in arguments.dropFirst(2) where !html.contains(expected) {
-    FileHandle.standardError.write("preview is missing: \(expected)\n".data(using: .utf8)!)
-    failed = true
+@main
+struct RenderTest {
+  static func fail(_ message: String) {
+    FileHandle.standardError.write(Data("\(message)\n".utf8))
   }
-  if document.lines().isEmpty { FileHandle.standardError.write("no lines for the thumbnail\n".data(using: .utf8)!); failed = true }
-  print("title: \(document.title)\nlines: \(document.lines().count)\nhtml: \(html.count) bytes")
-  exit(failed ? 1 : 0)
-} catch {
-  FileHandle.standardError.write("\(error)\n".data(using: .utf8)!)
-  exit(1)
+
+  static func main() {
+    let arguments = CommandLine.arguments
+    guard arguments.count >= 2 else {
+      fail("usage: render-test <file.underleaf> [expected text…]")
+      exit(2)
+    }
+    do {
+      let document = try UnderleafDocument(data: try Data(contentsOf: URL(fileURLWithPath: arguments[1])))
+      let html = document.html()
+      var failed = false
+      for expected in arguments.dropFirst(2) where !html.contains(expected) {
+        fail("preview is missing: \(expected)")
+        failed = true
+      }
+      if document.lines().isEmpty {
+        fail("no lines for the thumbnail")
+        failed = true
+      }
+      print("title: \(document.title), lines: \(document.lines().count), html: \(html.count) bytes")
+      exit(failed ? 1 : 0)
+    } catch {
+      fail("\(error)")
+      exit(1)
+    }
+  }
 }
