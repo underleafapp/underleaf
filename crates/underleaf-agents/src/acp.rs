@@ -261,12 +261,24 @@ fn reason(value: &serde_json::Value) -> Option<String> {
     }
 }
 
+/// Every tool the Underleaf MCP server can offer (`underleaf_run` and `underleaf_sources` only when the app
+/// asks for them). A tool missing here is refused by ACP agents as a command, so add new tools here.
+pub const UNDERLEAF_TOOLS: [&str; 11] = ["read", "apply", "render", "asset", "document", "import", "template", "history", "job", "run", "sources"];
+
+/// The Underleaf tool a title names, as `underleaf_<tool>`: agents write `underleaf/underleaf_read`,
+/// `mcp_underleaf_underleaf_apply` or `underleaf_underleaf_sources`. Only the tool's own name counts, so a path
+/// such as `Underleaf/Documents` or `Untitled.assets` is not taken for one.
+pub fn underleaf_tool(title: &str) -> Option<String> {
+    let pattern = format!(r"(?i)underleaf_({})\b", UNDERLEAF_TOOLS.join("|"));
+    Regex::new(&pattern).unwrap().captures(title).map(|found| format!("underleaf_{}", found[1].to_lowercase()))
+}
+
 /// Normalizes an ACP tool call to the names the other agents report. The title is free text ("Run
 /// mcp_underleaf_underleaf_read", "File Untitled 22.pdf"), so the Underleaf tool is picked out of it and
 /// everything else is named by its kind, never by the title.
 pub fn tool_name(title: &str, kind: Option<&ToolKind>) -> String {
-    if let Some(found) = Regex::new(r"(?i)underleaf[_:.\-\s]+(read|apply|render|asset|document|import|template|history|job|run)\b").unwrap().captures(title) {
-        return format!("underleaf_{}", found[1].to_lowercase());
+    if let Some(tool) = underleaf_tool(title) {
+        return tool;
     }
     match kind {
         Some(ToolKind::Execute) => "shell",
@@ -469,6 +481,28 @@ mod permission_tests {
         assert_eq!(choice("underleaf/underleaf_read", "execute", false), "allow");
         assert_eq!(choice("mcp_underleaf_underleaf_apply", "edit", false), "allow");
         assert_eq!(choice("underleaf/underleaf_run", "execute", false), "allow");
+    }
+
+    /// Every tool the server offers is allowed, by the titles Antigravity and OpenCode give MCP calls.
+    #[test]
+    fn every_underleaf_tool_is_allowed_for_antigravity_and_opencode() {
+        for tool in UNDERLEAF_TOOLS {
+            for title in [format!("underleaf/underleaf_{tool}"), format!("mcp_underleaf_underleaf_{tool}"), format!("underleaf_underleaf_{tool}"), format!("Run mcp_underleaf_underleaf_{tool}")] {
+                for kind in ["execute", "edit", "read", "other"] {
+                    assert_eq!(choice(&title, kind, false), "allow", "{title} ({kind})");
+                }
+                assert_eq!(tool_name(&title, None), format!("underleaf_{tool}"));
+            }
+        }
+        // The call that failed in 0.4.18.
+        assert_eq!(choice("underleaf/underleaf_sources", "execute", false), "allow");
+    }
+
+    #[test]
+    fn paths_that_mention_underleaf_are_not_its_tools() {
+        assert_eq!(tool_name("ReadFolder /Users/a/Underleaf/Documents", Some(&ToolKind::Read)), "file_read");
+        assert_eq!(tool_name("Edit Untitled.assets/scan.png", Some(&ToolKind::Edit)), "file_change");
+        assert_eq!(choice("cat underleaf_notes.txt", "execute", false), "reject");
     }
 
     #[test]

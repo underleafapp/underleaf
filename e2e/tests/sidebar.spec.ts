@@ -17,8 +17,11 @@ for (const side of ["right", "left"] as const) {
     const box = (await panel.boundingBox())!
     if (side === "right") expect(Math.round(box.x + box.width)).toBe(width)
     else expect(Math.round(box.x)).toBe(0)
-    // The window's buttons do not move when the panel opens.
+    // The window's buttons do not move when the panel opens, and the toggle is a plain button either way.
     expect(await toggle.boundingBox()).toEqual(before)
+    await page.mouse.move(width / 2, 400)
+    await page.waitForTimeout(200)
+    expect(await toggle.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgba(0, 0, 0, 0)")
     const outline = await page.getByRole("complementary", { name: "Document outline" }).boundingBox()
     if (outline) {
       if (side === "right") expect(outline.x).toBeLessThan(width / 2)
