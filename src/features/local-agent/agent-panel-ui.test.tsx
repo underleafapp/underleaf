@@ -73,7 +73,7 @@ describe('Chipi', () => {
 });
 
 describe('AgentPicker with Detent Effort dial', () => {
-  it('opens the Detent effort track and allows clicking or stepping efforts and picking models', () => {
+  it('opens the Detent effort track and allows clicking or stepping efforts and picking models', async () => {
     const onPick = vi.fn();
     const onEffortChange = vi.fn();
     render(
@@ -94,7 +94,7 @@ describe('AgentPicker with Detent Effort dial', () => {
     expect(trigger).toHaveTextContent('Sonnet 5.5 · High');
     fireEvent.click(trigger);
 
-    const effortGroup = screen.getByRole('radiogroup', { name: 'Thinking effort' });
+    const effortGroup = await screen.findByRole('radiogroup', { name: 'Thinking effort' });
     fireEvent.click(within(effortGroup).getByRole('radio', { name: 'Low' }));
     expect(onEffortChange).toHaveBeenCalledWith('low');
 
@@ -109,7 +109,7 @@ describe('AgentPicker with Detent Effort dial', () => {
     expect(onPick).toHaveBeenCalledWith('codex', 'gpt-5');
   });
 
-  it('blocks switching assistant while running', () => {
+  it('blocks switching assistant while running', async () => {
     const onPick = vi.fn();
     render(
       <MotionConfig reducedMotion="user">
@@ -125,7 +125,7 @@ describe('AgentPicker with Detent Effort dial', () => {
       </MotionConfig>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Model and thinking' }));
-    expect(screen.getByRole('tab', { name: /Codex/ })).toBeDisabled();
+    expect(await screen.findByRole('tab', { name: /Codex/ })).toBeDisabled();
     expect(onPick).not.toHaveBeenCalled();
   });
 });
