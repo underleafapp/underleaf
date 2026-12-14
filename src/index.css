@@ -1228,3 +1228,17 @@ html.os-win.has-os-highlight[data-accent="system"] ::selection {
   from { left: -33%; }
   to { left: 100%; }
 }
+
+/* A block selected as a block (src/components/ui/block-selection.tsx): a tint over it, kept off the gap
+   between two pages when the block is split across them (--pv-gap-mask, set by the page layout). */
+.slate-blockWrapper[data-block-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-color: color-mix(in oklab, var(--brand) 13%, transparent);
+  mask-image: var(--pv-gap-mask, none);
+  transition: opacity 150ms;
+}
+.slate-blockWrapper[data-block-selected="dragging"]::after { opacity: 0; }

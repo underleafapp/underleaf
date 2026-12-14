@@ -46,16 +46,37 @@ export const useFindStore = create<FindState>((set) => ({
   step: (direction, total) => set((state) => (total === 0 ? state : { current: (Math.min(state.current, total - 1) + direction + total) % total })),
 }))
 
-const cache = new WeakMap<object, { query: string; caseSensitive: boolean; matches: FindMatch[] }>()
+const cache = new WeakMap<object, { query: string; caseSensitive: boolean; matches: FindMatch[]; byBlock: Map<string, number[]> }>()
+
+function lookup(editor: PlateEditor): { matches: FindMatch[]; byBlock: Map<string, number[]> } | null {
+  const { open, query, caseSensitive, mode } = useFindStore.getState()
+  if (!open || !query || mode === "meaning") return null
+  const key = editor.children as unknown as object
+  const hit = cache.get(key)
+  if (hit && hit.query === query && hit.caseSensitive === caseSensitive) return hit
+  const matches = findMatches(editor.children as unknown[], query, caseSensitive)
+  const byBlock = new Map<string, number[]>()
+  matches.forEach((match, index) => {
+    const block = match.path.join(",")
+    const list = byBlock.get(block)
+    if (list) list.push(index)
+    else byBlock.set(block, [index])
+  })
+  const entry = { query, caseSensitive, matches, byBlock }
+  cache.set(key, entry)
+  return entry
+}
+
+/**
+ * The positions (in `currentMatches`) of the matches in the text block at `path`. Decorating asks this
+ * for every block, so it is a lookup: scanning every match for each block took a quarter of a second
+ * a letter in a long document.
+ */
+export function matchesInBlock(editor: PlateEditor, path: number[]): number[] {
+  return lookup(editor)?.byBlock.get(path.join(",")) ?? []
+}
 
 /** The matches for what the bar holds now; none while it is closed. Cached per document value. */
 export function currentMatches(editor: PlateEditor): FindMatch[] {
-  const { open, query, caseSensitive, mode } = useFindStore.getState()
-  if (!open || !query || mode === "meaning") return []
-  const key = editor.children as unknown as object
-  const hit = cache.get(key)
-  if (hit && hit.query === query && hit.caseSensitive === caseSensitive) return hit.matches
-  const matches = findMatches(editor.children as unknown[], query, caseSensitive)
-  cache.set(key, { query, caseSensitive, matches })
-  return matches
+  return lookup(editor)?.matches ?? []
 }

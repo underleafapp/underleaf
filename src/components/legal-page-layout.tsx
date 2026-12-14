@@ -1,10 +1,8 @@
 import type { ReactNode } from "react"
 import { useEffect, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { AnimatePresence, motion } from "motion/react"
-import { ListBulletsIcon } from "@phosphor-icons/react"
 
-import { Button } from "@/components/ui/button"
+import { MobileSections } from "@/components/mobile-sections"
 import { LineNav, type LineNavItem } from "@/components/line-nav"
 import { cn } from "@/lib/utils"
 
@@ -34,7 +32,6 @@ export function useLegalPageNavigation(
   initialActiveId: string,
 ) {
   const [activeId, setActiveId] = useState(initialActiveId)
-  const [mobileTocOpen, setMobileTocOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -70,10 +67,8 @@ export function useLegalPageNavigation(
 
   return {
     activeId,
-    mobileTocOpen,
     navigateTo,
     scrollRef,
-    setMobileTocOpen,
   }
 }
 
@@ -87,10 +82,8 @@ export function LegalPageLayout({
 }: LegalPageLayoutProps) {
   const {
     activeId,
-    mobileTocOpen,
     navigateTo,
     scrollRef,
-    setMobileTocOpen,
   } = useLegalPageNavigation(items, initialActiveId)
 
   return (
@@ -156,65 +149,17 @@ export function LegalPageLayout({
         </div>
       </div>
 
-      {items.length > 0 && <div className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-20">
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full shadow-lg bg-background/80 backdrop-blur-md h-10 px-4 gap-2"
-          onClick={() => setMobileTocOpen((open) => !open)}
-        >
-          <ListBulletsIcon className="size-3.5" />
-          Sections
-        </Button>
-      </div>}
-
-      <AnimatePresence>
-        {mobileTocOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-30 md:hidden"
-          >
-            <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setMobileTocOpen(false)} />
-            <motion.div
-              initial={{ opacity: 0, y: 16, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="absolute bottom-20 right-4 left-4 rounded-xl border bg-card p-4 shadow-xl"
-            >
-              <p className="text-xs font-medium text-muted-foreground mb-3">
-                {sectionsLabel}
-              </p>
-              <nav className="space-y-1">
-                {items.map((entry) => {
-                  const isActive = activeId === entry.href.replace("#", "")
-                  return (
-                    <button
-                      type="button"
-                      key={entry.href}
-                      className={cn(
-                        "block w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors",
-                        isActive
-                          ? "bg-accent text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
-                      )}
-                      onClick={() => {
-                        navigateTo(entry)
-                        setMobileTocOpen(false)
-                      }}
-                    >
-                      {entry.title}
-                    </button>
-                  )
-                })}
-              </nav>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {items.length > 0 && (
+        <MobileSections
+          label={sectionsLabel}
+          className="bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+          sections={items.map((entry) => ({ key: entry.href, title: entry.title, active: activeId === entry.href.replace("#", "") }))}
+          onPick={(href) => {
+            const entry = items.find((item) => item.href === href)
+            if (entry) navigateTo(entry)
+          }}
+        />
+      )}
     </div>
   )
 }

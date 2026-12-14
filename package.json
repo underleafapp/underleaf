@@ -14,6 +14,7 @@
     "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
     "build:budget": "bun run build && node scripts/check-bundle-budget.mjs",
     "perf:documents": "bun scripts/performance/benchmark-documents.ts",
+    "perf:app": "cd e2e && bunx playwright test --config perf.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p apps/desktop/tsconfig.json && node scripts/check-package-types.mjs",
     "test": "vitest",
