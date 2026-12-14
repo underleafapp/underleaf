@@ -85,7 +85,8 @@ export function agentStepKind(step: Pick<AgentStep, 'name' | 'action'>): AgentSt
     case 'file_read': return 'file';
     case 'underleaf_sources': return 'read';
     case 'web_search': return 'search';
-    case 'shell': return 'shell';
+    case 'shell':
+    case 'underleaf_run': return 'shell';
     case 'underleaf_read':
       if (step.action?.startsWith('document_check')) return 'check';
       if (step.action?.startsWith('history_')) return 'history';

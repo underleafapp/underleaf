@@ -80,7 +80,33 @@ fn utf16(s: &str) -> usize {
 }
 
 /// Validates one value, returning the (possibly normalised) value or the problems found.
+/// Some models (Gemini through Antigravity, for one) send a nested object as its JSON text, or a document
+/// target as its bare path. Read those as what they plainly mean instead of refusing the call.
+pub fn coerce(ty: &Ty, value: Option<&Value>) -> Option<Value> {
+    let text = value?.as_str()?.trim();
+    let parsed = (text.starts_with('{') || text.starts_with('[')).then(|| serde_json::from_str::<Value>(text).ok()).flatten();
+    match ty {
+        Ty::Obj => parsed.filter(Value::is_object),
+        Ty::Arr { .. } => parsed.filter(Value::is_array),
+        Ty::Target => match parsed {
+            Some(Value::Object(map)) => Some(Value::Object(map)),
+            Some(_) => None,
+            None if !text.is_empty() => Some(serde_json::json!({ "kind": "local", "path": text })),
+            None => None,
+        },
+        Ty::Scope => match parsed {
+            Some(Value::Object(map)) => Some(Value::Object(map)),
+            Some(_) => None,
+            None if !text.is_empty() => Some(serde_json::json!({ "kind": "local", "rootPath": text })),
+            None => None,
+        },
+        _ => None,
+    }
+}
+
 fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -> Option<Value> {
+    let coerced = coerce(ty, value);
+    let value = coerced.as_ref().or(value);
     let wrong = |issues: &mut Vec<String>| {
         issues.push(format!("{path}: Invalid input: expected {}, received {}", expected(ty), received(value)));
         None
@@ -168,7 +194,7 @@ fn check(ty: &Ty, value: Option<&Value>, path: &str, issues: &mut Vec<String>) -
                 issues.push(format!("{path}: Unrecognized key: \"{key}\""));
                 ok = false;
             }
-            if map.get("kind").and_then(Value::as_str) != Some("local") {
+            if !matches!(map.get("kind").and_then(Value::as_str), Some("local") | None) {
                 issues.push(format!("{path}.kind: Invalid input: expected \"local\""));
                 ok = false;
             }
@@ -266,4 +292,44 @@ pub fn signature(action: &str, fields: &[Field]) -> String {
         })
         .collect();
     format!("{action}{{{}}}", parts.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn fields() -> Vec<Field> {
+        vec![req("target", TARGET), req("operations", Ty::Arr { max: 10 }), opt("publishing", Ty::Obj)]
+    }
+
+    #[test]
+    fn a_target_given_as_its_path_is_read_as_a_local_target() {
+        let input = json!({ "target": "/tmp/a.underleaf", "operations": [] });
+        let out = validate(&fields(), input.as_object().unwrap()).unwrap();
+        assert_eq!(out["target"], json!({ "kind": "local", "path": "/tmp/a.underleaf" }));
+    }
+
+    #[test]
+    fn objects_and_arrays_sent_as_json_text_are_parsed() {
+        let input = json!({
+            "target": "{\"kind\":\"local\",\"path\":\"/tmp/a.underleaf\"}",
+            "operations": "[{\"type\":\"insertMarkdown\"}]",
+            "publishing": "{\"fontSize\":11}",
+        });
+        let out = validate(&fields(), input.as_object().unwrap()).unwrap();
+        assert_eq!(out["target"]["path"], "/tmp/a.underleaf");
+        assert_eq!(out["operations"], json!([{ "type": "insertMarkdown" }]));
+        assert_eq!(out["publishing"], json!({ "fontSize": 11 }));
+    }
+
+    #[test]
+    fn a_target_without_kind_is_local_and_other_kinds_are_refused() {
+        let ok = json!({ "target": { "path": "/tmp/a.underleaf" }, "operations": [] });
+        assert!(validate(&fields(), ok.as_object().unwrap()).is_ok());
+        let bad = json!({ "target": { "kind": "cloud", "path": "x" }, "operations": [] });
+        assert!(validate(&fields(), bad.as_object().unwrap()).is_err());
+        let text = json!({ "target": "/tmp/a.underleaf", "operations": "not json" });
+        assert!(validate(&fields(), text.as_object().unwrap()).is_err());
+    }
 }

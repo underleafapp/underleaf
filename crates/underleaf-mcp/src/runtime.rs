@@ -81,6 +81,9 @@ impl Runtime {
             rest.shift_remove("action");
             (*definition, rest)
         };
+        if let Some(target) = input::coerce(&input::TARGET, input.get("target")) {
+            input.insert("target".into(), target);
+        }
         if definition.resolve_revision {
             self.resolve_revision_input(&mut input)?;
         }

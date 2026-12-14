@@ -46,7 +46,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
       for (const rect of range.getClientRects()) {
         if (rect.height < 2 || rect.width < 1) continue
         const middle = rect.top + rect.height / 2
-        if (!sheets.some((sheet) => middle >= sheet.top && middle <= sheet.bottom)) {
+        const center = rect.left + Math.min(rect.width, 8) / 2
+        if (!sheets.some((sheet) => middle >= sheet.top && middle <= sheet.bottom && center >= sheet.left && center <= sheet.right)) {
           problems.push(`text "${text.data.trim().slice(0, 40)}" (${label(text.parentElement!)}) is off the pages`)
           break
         }

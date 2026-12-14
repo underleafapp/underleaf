@@ -195,8 +195,9 @@ impl Reporter {
                 self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(&call.title, Some(&call.kind)), action });
                 // A call can arrive already finished.
                 if matches!(call.status, ToolCallStatus::Completed | ToolCallStatus::Failed) {
-                    let detail = serde_json::to_value(&call).ok().and_then(|v| failure_text(&v));
-                    self.send(tool_result(id, call.status == ToolCallStatus::Failed, detail));
+                    let value = serde_json::to_value(&call).ok();
+                    let failed = call.status == ToolCallStatus::Failed || value.as_ref().is_some_and(reported_failure);
+                    self.send(tool_result(id, failed, value.as_ref().and_then(failure_text)));
                 }
             }
             SessionUpdate::ToolCallUpdate(update) => {
@@ -208,8 +209,9 @@ impl Reporter {
                         self.flush();
                         self.send(AgentEvent::Tool { id: id.clone(), name: tool_name(update.fields.title.as_deref().unwrap_or_default(), update.fields.kind.as_ref()), action: None });
                     }
-                    let detail = serde_json::to_value(&update.fields).ok().and_then(|v| failure_text(&v));
-                    self.send(tool_result(id, status == Some(ToolCallStatus::Failed), detail));
+                    let value = serde_json::to_value(&update.fields).ok();
+                    let failed = status == Some(ToolCallStatus::Failed) || value.as_ref().is_some_and(reported_failure);
+                    self.send(tool_result(id, failed, value.as_ref().and_then(failure_text)));
                 }
             }
             _ => {}
@@ -245,6 +247,32 @@ fn tool_result(id: String, failed: bool, detail: Option<String>) -> AgentEvent {
 /// The reason a tool call gave for failing: the first text in its content, else its raw output or error.
 pub fn failure_text(call: &serde_json::Value) -> Option<String> {
     ["content", "rawOutput", "raw_output"].iter().find_map(|key| reason(call.get(key)?))
+}
+
+/// Whether a call the agent marked completed in fact failed: Antigravity reports an MCP result whose
+/// `isError` is set (an Underleaf tool answering `{"ok": false, ...}`) as a completed call, so the step
+/// would read as a change made when nothing was written.
+pub fn reported_failure(call: &serde_json::Value) -> bool {
+    fn walk(value: &serde_json::Value, depth: usize) -> bool {
+        use serde_json::Value;
+        if depth > 6 {
+            return false;
+        }
+        match value {
+            Value::String(text) => {
+                let text = text.trim();
+                text.starts_with('{') && serde_json::from_str::<Value>(text).is_ok_and(|nested| walk(&nested, depth + 1))
+            }
+            Value::Array(items) => items.iter().any(|item| walk(item, depth + 1)),
+            Value::Object(map) => {
+                map.get("isError").and_then(Value::as_bool) == Some(true)
+                    || (map.get("ok").and_then(Value::as_bool) == Some(false) && map.contains_key("error"))
+                    || ["content", "text", "rawOutput", "raw_output", "output", "structuredContent"].iter().any(|key| map.get(*key).is_some_and(|v| walk(v, depth + 1)))
+            }
+            _ => false,
+        }
+    }
+    walk(call, 0)
 }
 
 /// The sentence in a failure. Tools nest it (`{"error": {"message": ..}}`), often as JSON inside a string.
@@ -474,6 +502,18 @@ mod permission_tests {
 
     fn choice(title: &str, kind: &str, deny_all: bool) -> String {
         permission_choice(&request(title, kind), deny_all).unwrap().0.to_string()
+    }
+
+    #[test]
+    fn a_completed_call_whose_tool_answered_an_error_counts_as_failed() {
+        let error = r#"{"apiVersion":1,"ok":false,"error":{"code":"INVALID_INPUT","message":"bad"}}"#;
+        let completed = serde_json::json!({ "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": error } }] });
+        assert!(reported_failure(&completed));
+        assert_eq!(failure_text(&completed).as_deref(), Some("bad"));
+        let raw = serde_json::json!({ "status": "completed", "rawOutput": { "isError": true, "content": [] } });
+        assert!(reported_failure(&raw));
+        let fine = serde_json::json!({ "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": "{\"apiVersion\":1,\"ok\":true}" } }] });
+        assert!(!reported_failure(&fine));
     }
 
     #[test]
