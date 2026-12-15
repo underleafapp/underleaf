@@ -66,7 +66,8 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     width: 1800,
     height: 1200,
     paintWhenInitiallyHidden: true,
-    webPreferences: { preload: path.join(app.getAppPath(), "build", "preload.cjs"), sandbox: true, contextIsolation: true, backgroundThrottling: false, offscreen: false },
+    // No spelling in a print: it would also download dictionaries from Google.
+    webPreferences: { preload: path.join(app.getAppPath(), "build", "preload.cjs"), sandbox: true, contextIsolation: true, backgroundThrottling: false, offscreen: false, spellcheck: false },
   })
   printWindows.set(window.webContents.id, token)
   const stopServing = servePrintFolder(request.documentPath)
