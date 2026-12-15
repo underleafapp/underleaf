@@ -3071,6 +3071,7 @@ name = "underleaf-store"
 version = "0.0.0"
 dependencies = [
  "dunce",
+ "flate2",
  "fs4",
  "hex",
  "serde",
