@@ -172,7 +172,21 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
     let numbered_levels = publishing.and_then(|p| p.get("headingNumbering")).and_then(Value::as_str).map_or(0, |p| p.split('.').count());
     for (node, top_id) in nodes {
         let Some(kind) = node.get("type").and_then(Value::as_str) else {
-            // A text leaf: the checks below look at whole blocks.
+            // A text leaf: its marks are switches or text; the checks below look at whole blocks.
+            let wrong: Vec<String> = node
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(key, value)| match key.as_str() {
+                    "bold" | "italic" | "underline" | "strikethrough" | "code" | "subscript" | "superscript" => !value.is_boolean(),
+                    "color" | "backgroundColor" | "fontFamily" | "fontSize" => !value.is_string(),
+                    _ => false,
+                })
+                .map(|(key, value)| format!("{key}: {}", serde_json::to_string(value).unwrap_or_default().chars().take(30).collect::<String>()))
+                .collect();
+            if !wrong.is_empty() {
+                out.push(issue("mark-invalid", "error", format!("Text marks hold the wrong kind of value ({}): bold, italic, underline, strikethrough, code, subscript and superscript are true or false; color, backgroundColor, fontFamily and fontSize are text. The editor drops them.", wrong.join(", ")), *top_id));
+            }
             continue;
         };
         let id = *top_id;

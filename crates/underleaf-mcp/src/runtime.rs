@@ -87,8 +87,26 @@ impl Runtime {
         if definition.resolve_revision {
             self.resolve_revision_input(&mut input)?;
         }
+        // A file that no longer reads has no revision to send: the write itself then says how to repair it.
+        if !input.contains_key("expectedRevision")
+            && definition.fields.iter().any(|f| f.name == "expectedRevision")
+            && let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str)
+            && self.repository.read(path).is_err_and(|e| e.code == "DOCUMENT_INVALID")
+        {
+            input.insert("expectedRevision".into(), json!({ "fileDigest": "0".repeat(64) }));
+        }
         let validated = validate(&definition.fields, &input).map_err(|issues| {
-            let hint = format!("Fields for action {}: {} (name? = optional).", definition.name, input::signature(definition.name, &definition.fields));
+            let issues = issues
+                .into_iter()
+                .map(|issue| {
+                    if issue.starts_with("expectedRevision: Invalid input: expected unknown, received undefined") {
+                        "expectedRevision is required: send the expectedRevision that underleaf_read action document_read (or your last write) returned".to_string()
+                    } else {
+                        issue
+                    }
+                })
+                .collect();
+            let hint = format!("Fields for action {}: {} (a name ending in ? is optional).", definition.name, input::signature(definition.name, &definition.fields));
             self.input_error(issues, &hint)
         })?;
         (definition.run)(self, validated)

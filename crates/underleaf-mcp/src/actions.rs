@@ -213,7 +213,7 @@ pub fn all() -> Vec<ActionDef> {
             |rt, input| {
                 let valid = input["variables"].as_array().into_iter().flatten().all(|v| v.as_object().is_some_and(|m| m.len() == 2 && m.get("key").is_some_and(Value::is_string) && m.get("value").is_some_and(Value::is_string)));
                 if !valid {
-                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (name? = optional)."));
+                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (a name ending in ? is optional)."));
                 }
                 let operations = json!([{ "name": "setVariables", "args": { "variables": input["variables"] } }]);
                 apply(rt, &input, operations)
@@ -231,6 +231,10 @@ fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         Some(path) => rt.repository.resolve(path, true)?,
         None => crate::export_pdf::default_output(&document),
     };
+    // The PDF's name must work on every system the document may travel to, as a document's does.
+    if let Some(problem) = output.file_name().and_then(|n| n.to_str()).and_then(underleaf_service::lifecycle::file_name_problem) {
+        return Err(AgentError::new("INVALID_INPUT", problem.replacen("fileName", "outputPath's file name", 1)));
+    }
     let printed = crate::export_pdf::print(&document, &output, &|_| {})?;
     let problems = rt.print_problems(&path_of(&input), &printed.problems);
     Ok(json!({

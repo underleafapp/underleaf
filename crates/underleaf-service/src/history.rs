@@ -114,7 +114,7 @@ impl<'a> History<'a> {
     fn all(&self, path: &str) -> Result<Vec<Summary>, AgentError> {
         let file = self.repository.resolve(path, false)?;
         let current = read_bounded(&file, 256 * 1024 * 1024).ok().map(|b| file_digest(&b));
-        let mut items: Vec<Summary> = list_versions(&file).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?.iter().map(|e| self.local_summary(e, path, current.as_deref())).collect();
+        let mut items: Vec<Summary> = list_versions(&file).map_err(AgentError::from)?.iter().map(|e| self.local_summary(e, path, current.as_deref())).collect();
         items.extend(self.checkpoints(path)?.iter().map(|c| self.checkpoint_summary(c, path)));
         items.sort_by(|a, b| b.time_ms.cmp(&a.time_ms).then(b.version.cmp(&a.version)).then(a.id.cmp(&b.id)));
         Ok(items)
@@ -227,7 +227,7 @@ impl<'a> History<'a> {
             return Ok(self.checkpoint_summary(&found, path).value);
         }
         let file = self.repository.resolve(path, false)?;
-        let _lock = FileLock::acquire(&file).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
+        let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
         let current = self.capture(path)?;
         if expected.get("fileDigest").and_then(Value::as_str) != Some(current.file_digest.as_str()) {
             return Err(AgentError::new("STALE_REVISION", "The document changed before this snapshot was requested."));
@@ -251,11 +251,18 @@ impl<'a> History<'a> {
         list.truncate(CHECKPOINT_LIMIT);
         let versions = file.with_file_name(format!("{}.versions", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
         let bytes = serde_json::to_vec_pretty(&list).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
-        write_atomic(&versions, &bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
+        write_atomic(&versions, &bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(AgentError::from)?;
         Ok(self.checkpoint_summary(&snapshot, path).value)
     }
 
     pub fn restore(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
+        // A damaged file has no revision to name: restoring a version is how it is repaired.
+        if let Err(error) = self.repository.read(path)
+            && error.code == "DOCUMENT_INVALID"
+            && let Some(version) = parse_version_id(snapshot_id)
+        {
+            return self.recover(path, version, &error);
+        }
         let (snapshot, document) = self.read_full(path, snapshot_id)?;
         let reason = if snapshot["kind"] == "version" {
             format!("Restored version {}", snapshot["version"])
@@ -274,6 +281,30 @@ impl<'a> History<'a> {
             "operations": [{ "name": "replaceDocumentState", "args": { "state": state_value(&document.state()) } }],
         });
         Ok(OperationService::new(self.repository).apply(&envelope, actor))
+    }
+
+    /// Puts version `version` back over a file that no longer reads, keeping the damaged bytes beside it
+    /// as `<name>.damaged-<time>`, so nothing is lost.
+    fn recover(&self, path: &str, version: u64, damage: &AgentError) -> Result<Value, AgentError> {
+        let file = self.repository.resolve(path, false)?;
+        let (_, bytes) = read_version(&file, version).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))?;
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The stored version is damaged."))?;
+        let document = UnderleafDocument::parse(value).map_err(|m| AgentError::new("DOCUMENT_INVALID", m))?;
+        let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let kept = file.with_file_name(format!("{name}.damaged-{}", OffsetDateTime::now_utc().unix_timestamp()));
+        std::fs::copy(&file, &kept).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("Could not keep the damaged file: {e}")))?;
+        underleaf_store::io::publish_under_lock(&file, &bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(AgentError::from)?;
+        let digest = file_digest(&bytes);
+        Ok(json!({
+            "ok": true,
+            "applied": true,
+            "recovered": true,
+            "message": format!("The file did not read ({}); version {version} was put back and the damaged file kept as {}.", damage.message, kept.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            "target": { "kind": "local", "path": path },
+            "revision": revision_of(&document.state()),
+            "expectedRevision": { "fileDigest": digest },
+        }))
     }
 
     pub fn undo(&self, path: &str, expected: &Value, steps: u64, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {

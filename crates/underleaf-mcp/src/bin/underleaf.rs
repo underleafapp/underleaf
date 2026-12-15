@@ -121,7 +121,14 @@ fn main() -> ExitCode {
             match serde_json::from_str::<Value>(&raw) {
                 Ok(input) => run(&Runtime::new(args.root), name, input),
                 Err(error) => {
-                    eprintln!("The input is not valid JSON: {error}");
+                    // The same envelope the tool answers with, so a script reads one shape. JSON text with a
+                    // lone surrogate (\ud800) is not valid here, as in JSON parsers generally.
+                    let message = if error.to_string().contains("hex escape") || error.to_string().contains("surrogate") {
+                        format!("The input is not valid JSON: {error}. A \\uD800-\\uDFFF escape must be half of a surrogate pair.")
+                    } else {
+                        format!("The input is not valid JSON: {error}.")
+                    };
+                    println!("{}", serde_json::to_string_pretty(&json!({ "apiVersion": 1, "ok": false, "error": { "code": "INVALID_INPUT", "message": message, "retryable": false } })).unwrap_or_default());
                     ExitCode::FAILURE
                 }
             }
