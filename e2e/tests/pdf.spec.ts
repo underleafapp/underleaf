@@ -25,6 +25,8 @@ test("Export makes a PDF with the same pages as the editor", async ({ app, page 
   const pdf = readFileSync(path.join(app.pdfDir, file)).toString("latin1")
   expect(pdf.startsWith("%PDF-")).toBe(true)
   expect(pdf.match(/\/Type\s*\/Page(?![s\w])/g)?.length).toBe(pages)
+  // The PDF is titled after the document, not the app.
+  expect(pdf).toContain("/Title (Pages)")
 })
 
 test("The command line prints the same pages headless, while the app is open", async ({ app, page }, testInfo) => {
@@ -57,4 +59,5 @@ test("The command line prints the same pages headless, while the app is open", a
   const pdf = readFileSync(output).toString("latin1")
   expect(pdf.startsWith("%PDF-")).toBe(true)
   expect(pdf.match(/\/Type\s*\/Page(?![s\w])/g)?.length).toBe(pages)
+  expect(pdf).toContain("/Title (Headless)")
 })

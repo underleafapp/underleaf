@@ -79,6 +79,8 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     )) as { pageCount: number; widthPx: number; heightPx: number }
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
+    // The PDF's title is the page's: the document's own, not the app shell's.
+    await window.webContents.executeJavaScript(`document.title = ${JSON.stringify(request.title.trim() || "Untitled")}`, true)
     await new Promise((resolve) => setTimeout(resolve, 50))
     const pdf = await window.webContents.printToPDF({
       printBackground: true,

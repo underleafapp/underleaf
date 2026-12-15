@@ -205,8 +205,16 @@ fn platform() -> Result<(&'static str, &'static str), AgentError> {
     Ok((os, cpu))
 }
 
+/// Downloads go through the system's certificate store (the Keychain, Windows' store, the distribution's
+/// CA bundle), so a company proxy or antivirus that inspects TLS with its own root is trusted as the
+/// browser trusts it; `HTTPS_PROXY` / `ALL_PROXY` are honored too.
+fn config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false)
+}
+
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(20))).max_redirects(10).build().into()
+    config().timeout_connect(Some(Duration::from_secs(20))).max_redirects(10).build().into()
 }
 
 /// This build's version, or the latest release for a build from source (0.0.0).
@@ -214,7 +222,7 @@ fn wanted_version(releases: &str) -> Result<String, AgentError> {
     if VERSION != "0.0.0" {
         return Ok(VERSION.to_string());
     }
-    let no_redirects: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(Duration::from_secs(20))).build().into();
+    let no_redirects: ureq::Agent = config().max_redirects(0).timeout_global(Some(Duration::from_secs(20))).build().into();
     let response = no_redirects.get(&format!("{releases}/latest")).call().map_err(|e| failed(format!("Could not reach {releases}: {e}")))?;
     let location = response.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or_default();
     location.rsplit("/tag/").next().filter(|_| location.contains("/tag/")).map(|tag| tag.trim_start_matches('v').to_string()).ok_or_else(|| failed(format!("Could not find the latest release at {releases}.")))
@@ -317,6 +325,13 @@ fn downloaded_app(log: &dyn Fn(&str)) -> Result<PathBuf, AgentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloads_trust_the_system_certificates() {
+        // A proxy that inspects TLS with its own root (in the system store) must be trusted.
+        let agent = agent();
+        assert!(matches!(agent.config().tls_config().root_certs(), ureq::tls::RootCerts::PlatformVerifier));
+    }
 
     #[test]
     fn the_pdf_goes_beside_the_document_by_default() {
