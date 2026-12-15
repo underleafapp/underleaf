@@ -33,13 +33,13 @@ describe("searchHelpContent", () => {
   })
 
   it("finds results by content match", () => {
-    const results = searchHelpContent("nodes")
+    const results = searchHelpContent("terminal")
     expect(results.length).toBeGreaterThan(0)
   })
 
   it("is case-insensitive", () => {
-    const upper = searchHelpContent("NODES")
-    const lower = searchHelpContent("nodes")
+    const upper = searchHelpContent("TERMINAL")
+    const lower = searchHelpContent("terminal")
     expect(upper.length).toBe(lower.length)
   })
 

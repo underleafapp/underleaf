@@ -18,17 +18,22 @@ export const guides = [
   {
     slug: "getting-started",
     title: "Getting Started",
-    description: "Write your first document, in the browser or on your computer",
+    description: "Install the app, write your first document and print it as a PDF",
+  },
+  {
+    slug: "ai-agents",
+    title: "AI Agents",
+    description: "Write with Claude, Codex, Antigravity or OpenCode, and use Underleaf from other AI apps",
   },
   {
     slug: "command-line",
-    title: "Command Line and Agents",
-    description: "Install the CLI, connect your agent, and every command you need",
+    title: "Command Line and MCP",
+    description: "The underleaf command, the MCP server, its tools and Underleaf Markdown",
   },
   {
-    slug: "cloud-and-sharing",
-    title: "Cloud, Sharing and History",
-    description: "Sync, invite teammates, permissions, live editing and version history",
+    slug: "files-and-history",
+    title: "Files and History",
+    description: "Where documents live, version history, PDFs and moving files between computers",
   },
   {
     slug: "node-types",
@@ -43,7 +48,7 @@ export const guides = [
   {
     slug: "tips",
     title: "Tips & Troubleshooting",
-    description: "Imports, exports, render errors and common fixes",
+    description: "Layout, agents, installs and common fixes",
   },
   {
     slug: "about",
@@ -59,43 +64,37 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "What is Underleaf?",
         content: [
-          { type: "p", text: "Underleaf is a document editor for writing papers, reports, resumes and other documents that need to look finished. You write with structured blocks (headings, tables, equations, charts, drawings, citations) and Underleaf lays them out as a print-ready PDF. Your agent can work on the same document through the Underleaf CLI and MCP server, using blocks instead of hand-written markup, so edits are faster and cheaper than with LaTeX." },
-          { type: "badges", items: ["Structured blocks", "Print-ready PDF", "Works offline", "Agent-native", "Teammates and history"] },
+          { type: "p", text: "Underleaf is a free, open source document editor for Mac, Windows and Linux. You write on the page as it will print: papers, reports, resumes, invoices and anything else that has to look finished. Your own AI (Claude, Codex, Antigravity or OpenCode) can write and edit the document with you, and every page comes out ready to print as a PDF." },
+          { type: "badges", items: ["The page is the PDF", "Your own AI agent", "Files on your computer", "Every version kept", "No account", "Free and open source"] },
         ],
       },
       {
-        heading: "Two ways to use Underleaf",
+        heading: "Install",
+        content: [
+          { type: "p", text: "Install the desktop app with one line in a terminal. The script downloads the latest release from GitHub, checks it against the release's checksums, installs the app (in ~/Applications on macOS, with a launcher entry on Linux, in the Start menu on Windows) and puts the underleaf command line in ~/.underleaf/bin. The app keeps itself up to date." },
+          { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"" },
+          { type: "p", text: "Only want Underleaf in your own agent, without the app? Install just the underleaf command line and its MCP server, then see the Command Line and MCP guide." },
+          { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install-cli.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install-cli.ps1 | iex\"" },
+          { type: "p", text: "Every release is also on GitHub at github.com/underleafapp/underleaf/releases. On macOS, prefer the install script: a copy downloaded with a web browser is quarantined by macOS because the app is not notarized." },
+        ],
+      },
+      {
+        heading: "Your first document",
         content: [
           { type: "ul", items: [
-            "On your computer (local): install the free underleaf command. Documents are .underleaf files in your folders. You edit them in the same editor, served from your own machine, or let your agent edit them. No account, no network, nothing leaves your computer.",
-            "In the cloud (underleaf.xyz): sign in with Google. Documents sync across your devices, and you can share them with teammates, edit together live, use inline AI and publish templates.",
-          ] },
-          { type: "p", text: "The two are separate. Copy a local file to the cloud with underleaf push, and a cloud document to a file with underleaf pull. Nothing stays linked after a copy." },
-        ],
-      },
-      {
-        heading: "Quick start on your computer",
-        content: [
-          { type: "p", text: "Install the CLI, then open a new document in the local editor. Install details and every command are in the Command Line and Agents guide." },
-          { type: "code", text: "curl -fsSL https://underleaf.xyz/install.sh | sh\nunderleaf documents create --root ~/Documents --title \"My report\"\nunderleaf open --root ~/Documents --target \"file:<returned file name>.underleaf\"" },
-          { type: "p", text: "The editor opens in your browser at a 127.0.0.1 address. Every change is written to the file as you type. Press Ctrl+C in the terminal when you are done." },
-        ],
-      },
-      {
-        heading: "Quick start in the browser",
-        content: [
-          { type: "ul", items: [
-            "Sign in at underleaf.xyz and create a document with New Document, or start from a template",
-            "Type / to insert a block, or use the hover toolbar beside any block to move, duplicate or convert it",
-            "Open document settings to pick a page template, paper size, margins, fonts and heading numbering",
-            "The editor shows the document as it will print; Export saves a PDF or an Underleaf file",
+            "Open Underleaf. The first time, it asks your name, a light or dark look, and which AI agents to set up",
+            "Choose New on the home screen, or start from a template (papers, reports, resumes, invoices and more)",
+            "Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
+            "Markdown works as you type or paste it: # for a heading, - for a list, $x^2$ for math",
+            "The side panel has the Agent, Insert, Block, Document and Info tabs. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
+            "Export prints the PDF. What you see on the page is exactly what prints",
           ] },
         ],
       },
       {
         heading: "Saving",
         content: [
-          { type: "p", text: "Documents save automatically a moment after you stop typing, in the cloud and in the local editor. Every save becomes a version you can go back to; see Cloud, Sharing and History." },
+          { type: "p", text: "There is no Save button to remember. Every change is written to the document's file a moment after you type, and each save becomes a version you can go back to. If an agent, git or another editor changes the file, the open window shows the change." },
           { type: "kbd-list", items: [
             { key: "Cmd+S", desc: "Save now" },
             { key: "Cmd+Z", desc: "Undo" },
@@ -104,201 +103,131 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "Working with your agent",
+        heading: "Try it in your browser",
         content: [
-          { type: "p", text: "Underleaf does not have its own chat assistant. Instead, your coding agent (Claude, Codex or any MCP client) edits documents through the Underleaf CLI and MCP server. Run underleaf setup once after installing and restart your agent. Ask it to write or change a document and its edits appear live in any editor that has the document open." },
-          { type: "callout", variant: "tip", text: "The landing page has a prompt you can paste into your agent. It installs Underleaf and connects the agent for you." },
+          { type: "p", text: "underleaf.xyz/write is the same editor in a web browser, with one draft kept in your browser's storage. It has no AI agent and no PDF export: those are part of the desktop app." },
+        ],
+      },
+    ],
+  },
+  "ai-agents": {
+    title: "AI Agents",
+    sections: [
+      {
+        heading: "Bring your own AI",
+        content: [
+          { type: "p", text: "Underleaf has no AI service of its own. It runs an assistant you already have, under your own account: Claude, Codex, Antigravity or OpenCode. The welcome flow and Settings, AI agents install a missing assistant with its vendor's own installer and sign you in through its own browser sign-in." },
+          { type: "badges", items: ["Claude", "Codex", "Antigravity", "OpenCode"] },
+        ],
+      },
+      {
+        heading: "The Agent tab",
+        content: [
+          { type: "p", text: "The side panel's Agent tab is a chat with your assistant about the open document. Pick the assistant, its model and its thinking level in the composer. Ask for a section, a figure, a table, a whole first draft or a review, and watch its edits land on the page as it makes them. Select text first to have it change only that text." },
+          { type: "ul", items: [
+            "Each turn can be accepted or undone. Undo rolls back only the blocks that still look as the turn left them, so your own edits since then stay",
+            "Answers link to the blocks they talk about; click a link to jump to the block",
+            "Attach files with the + menu, by pasting or by dropping them in: images, PDF, Word and text files up to 25 MB, saved in the document's <name>.assets/attachments folder",
+            "Add a folder as a source and the agent can list, search and read the files in it when a request needs them",
+          ] },
+        ],
+      },
+      {
+        heading: "Commands",
+        content: [
+          { type: "p", text: "The agent can run a command in the document's folder, for example to put real output into a terminal block. The toggle in the composer picks how: Ask first (the default) shows each command and waits for your answer, Turbo runs them without asking." },
+        ],
+      },
+      {
+        heading: "Inline AI and find by meaning",
+        content: [
+          { type: "p", text: "Select text or a block to rewrite it, fix grammar, summarize, make it more formal, or draft a table, chart, equation or Mermaid diagram. The Find bar's sparkle button finds passages by meaning instead of by exact words. Both use the assistant picked in the Agent tab." },
+        ],
+      },
+      {
+        heading: "Use Underleaf in other AI apps",
+        content: [
+          { type: "p", text: "Settings, AI agents, Use Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
+          { type: "p", text: "To set it up by hand, see the Command Line and MCP guide." },
         ],
       },
     ],
   },
   "command-line": {
-    title: "Command Line and Agents",
+    title: "Command Line and MCP",
     sections: [
       {
-        heading: "Install",
+        heading: "The underleaf command",
         content: [
-          { type: "p", text: "The underleaf command is one self-contained program. It includes the editor, fonts and the MCP server, so you do not need Node, LaTeX or an account to use it. PDFs are printed by a Chromium-based browser: Chrome or Edge if installed, otherwise a headless Chromium it downloads the first time." },
-          { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"\n# Any platform with Node 18 or later\nnpm install -g underleaf && underleaf setup" },
-          { type: "p", text: "The install script downloads the package for your platform from npm, checks its checksum, puts it in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin), adds that folder to your PATH and runs underleaf setup. Open a new terminal afterwards so the PATH change applies." },
+          { type: "p", text: "The install script (or install-cli.sh, which installs only the command line) puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
+          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
           { type: "ul", items: [
-            "UNDERLEAF_VERSION installs a specific version",
-            "UNDERLEAF_INSTALL_DIR installs somewhere else",
-            "UNDERLEAF_NO_MODIFY_PATH=1 leaves your PATH alone",
-            "UNDERLEAF_NO_SETUP=1 skips connecting agents",
+            "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
+            "read: print a document; --compact prints it as Underleaf Markdown with a {#id} after every block",
+            "check: report broken references, unknown citations and invalid blocks without changing anything",
+            "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
+          { type: "p", text: "A command exits with status 1 when the tool fails." },
         ],
       },
       {
-        heading: "Connect your agent",
+        heading: "Add the MCP server to an agent",
         content: [
-          { type: "p", text: "underleaf setup finds Claude and Codex on your PATH, registers the Underleaf MCP server with each one for every folder, and installs the Underleaf skill. Restart the agent afterwards. Run setup again if you install another agent later." },
-          { type: "code", text: "underleaf setup\nunderleaf connect claude --check\nunderleaf connect codex --root ~/Documents\nunderleaf connect claude --remove" },
-          { type: "p", text: "Any other MCP client can start the server itself over stdio. The --root folder is the only place the server reads and writes local files." },
-          { type: "code", text: "underleaf mcp serve --root ~/Documents" },
-          { type: "callout", variant: "info", text: "Your agent decides when to ask before a write. Underleaf marks its read tools as read-only, so clients that prompt on writes never prompt for reads." },
+          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI agents, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
+          { type: "code", text: "# Claude Code\nclaude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents\n# Codex\ncodex mcp add underleaf -- underleaf mcp serve --root ~/Documents" },
+          { type: "p", text: "Apps configured with a JSON file (the Claude desktop app's claude_desktop_config.json, Cursor's ~/.cursor/mcp.json) take one entry under mcpServers:" },
+          { type: "code", text: "{\n  \"mcpServers\": {\n    \"underleaf\": {\n      \"command\": \"underleaf\",\n      \"args\": [\"mcp\", \"serve\", \"--root\", \"/Users/you/Documents\"]\n    }\n  }\n}" },
+          { type: "p", text: "In the ChatGPT desktop app, open Settings, MCP servers, Add server, name it underleaf, choose STDIO, enter the command ~/.underleaf/bin/underleaf (spelled out in full) with the arguments mcp serve --root and your documents folder, save and choose Restart. ChatGPT in a web browser cannot start programs on your computer, so it cannot use Underleaf." },
+          { type: "p", text: "Use the full path to underleaf (for example ~/.underleaf/bin/underleaf, spelled out) if the app does not start servers with your shell's PATH. Restart the agent so the tools load." },
         ],
       },
       {
-        heading: "Open a document in the editor",
-        content: [
-          { type: "p", text: "underleaf open serves the full editor from your computer for one local file and opens it in your browser. Edits are written to the file as you type, and changes made to the file from outside (by your agent or another command) show up in the editor live. Images you add are saved in a <name>.assets folder beside the file." },
-          { type: "code", text: "underleaf open --root ./project --target \"file:report.underleaf\"\nunderleaf open --target cloud:default/<document-id>" },
-          { type: "p", text: "Opening a cloud document prints its underleaf.xyz link instead. --no-launch prints the address without opening a browser. Press Ctrl+C to stop; the file keeps its last saved content." },
-        ],
-      },
-      {
-        heading: "Targets, roots and the --json flag",
+        heading: "MCP tools",
         content: [
           { type: "ul", items: [
-            "Every command that works on a document takes an explicit --target: file:<path> for a local file, or cloud:<profile>/<id> for a cloud document",
-            "--root is the folder local paths are resolved from. Files outside it are refused",
-            "--json prints one machine-readable result on stdout; progress and warnings go to stderr",
-            "Writes are checked against what you last read: pass --file-digest for local files, or --expect-revision and --expect-version for cloud documents, all from the last document read. A stale value returns a conflict instead of overwriting newer work",
-            "--operation-id names a write so a retry after a network failure is not applied twice. Reuse it only for the same request",
+            "underleaf_read: read-only. Capabilities, list and read documents (format compact for Underleaf Markdown), check, history, assets and templates",
+            "underleaf_document: create, rename, duplicate, trash, restore and delete whole documents. A new document can be written in one call from Markdown",
+            "underleaf_apply: change a document in one all-or-nothing batch of operations (replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing and more), checked against the revision you last read",
+            "underleaf_asset: add, replace, save and remove images and other media",
+            "underleaf_history: undo, restore any version, or name a checkpoint",
+            "underleaf_template: save, apply and delete personal templates",
           ] },
+          { type: "p", text: "The server also offers three guides as resources: underleaf://guide/academic (writing), underleaf://guide/visuals (charts, graphs, drawings, Mermaid) and underleaf://guide/operations (targets, revisions and every operation). The same guides are published as Markdown at underleaf.xyz/docs/authoring.md, underleaf.xyz/docs/visuals.md and underleaf.xyz/docs/operations.md." },
         ],
       },
       {
-        heading: "Create, read and write",
+        heading: "Underleaf Markdown",
         content: [
-          { type: "code", text: "underleaf documents create --root ./project --title \"Report\"\nunderleaf documents list --root ./project\nunderleaf document read --root ./project --target \"file:report.underleaf\" --format compact\nunderleaf document write --root ./project --target \"file:report.underleaf\" --markdown section.md --after <block-id> --file-digest <digest> --operation-id <id>\nunderleaf document apply --root ./project --target \"file:report.underleaf\" --operations ops.json --file-digest <digest> --operation-id <id>\nunderleaf check --root ./project --target \"file:report.underleaf\"" },
-          { type: "p", text: "--format compact reads the document as Underleaf Markdown, with a {#id} after every block. document write inserts Markdown at the end, --after or --before a block, or --replace a run of blocks. The Markdown supports GitHub tables, $math$, [@key] citations, @id cross-references, ```bibtex bibliographies, ```chart, ```drawing and ```mermaid fences, and ```underleaf fences holding any other block as JSON. underleaf guide markdown in a terminal has the full reference. document apply takes a JSON list of native operations; underleaf capabilities and underleaf schemas get --node-type <type> describe them. check reports broken references, citations and invalid blocks without writing anything." },
-          { type: "code", text: "underleaf documents rename --target \"file:report.underleaf\" --title \"Final report\" --file-digest <digest>\nunderleaf documents duplicate --target \"file:report.underleaf\" --file-digest <digest>\nunderleaf documents trash --target cloud:default/<id> --expect-revision <r> --expect-version <v>\nunderleaf documents delete --target cloud:default/<id> --force --expect-revision <r> --expect-version <v>" },
-        ],
-      },
-      {
-        heading: "Page setup, variables and templates",
-        content: [
-          { type: "code", text: "underleaf publishing get --target \"file:report.underleaf\"\nunderleaf publishing set --target \"file:report.underleaf\" --publishing settings.json --file-digest <digest> --operation-id <id>\nunderleaf variables set --target \"file:report.underleaf\" --variables vars.json --file-digest <digest> --operation-id <id>\nunderleaf fonts list\nunderleaf templates list\nunderleaf templates apply --target \"file:report.underleaf\" --template-id <id> --file-digest <digest> --operation-id <id>" },
-          { type: "p", text: "There are no styles to apply: the look is part of the publishing settings, the same ones the editor's Document tab shows. Publishing settings cover the look (accent, fonts, headings, tables), and paper size, margins, fonts, page numbers and heading numbering (set headingNumbering to none to turn numbers off). Templates saved locally use the profile local; marketplace templates need an account." },
-        ],
-      },
-      {
-        heading: "Images and references",
-        content: [
-          { type: "code", text: "underleaf assets add --target \"file:report.underleaf\" --source figure.png --node-id <image-block-id> --file-digest <digest> --operation-id <id>\nunderleaf assets list --target \"file:report.underleaf\"\nunderleaf assets read --target \"file:report.underleaf\" --asset-id <id> --out figure.png\nunderleaf bibliography import --target \"file:report.underleaf\" --bibtex refs.bib --file-digest <digest> --operation-id <id>" },
-          { type: "p", text: "bibliography import adds BibTeX entries to the document's bibliography (it creates one in IEEE style if there is none). Existing keys are kept unless you pass --on-conflict replace." },
-        ],
-      },
-      {
-        heading: "Render, preview and export",
-        content: [
-          { type: "code", text: "underleaf render --target \"file:report.underleaf\" --format pdf --out report.pdf\nunderleaf render --target \"file:report.underleaf\" --watch\nunderleaf preview --target \"file:report.underleaf\" --pages 1 --out page-1.png\nunderleaf preview --target \"file:report.underleaf\" --watch" },
-          { type: "p", text: "Documents render to PDF, and preview makes PNG images of pages, offline with no limits. render --watch rewrites report.pdf whenever the file changes. preview --watch serves a live page preview on localhost (port 4729 by default, --port to change it). Without --out or --wait, a render returns a job ID; follow it with jobs status, jobs cancel and jobs artifact." },
-          { type: "callout", variant: "info", text: "Mermaid diagrams need a Chromium-based browser for text layout. Underleaf uses Chrome or Edge if installed, and otherwise downloads a headless Chromium (about 200 MB) the first time a diagram renders." },
-        ],
-      },
-      {
-        heading: "Import PDF, Word, Markdown and HTML",
-        content: [
-          { type: "code", text: "underleaf import start --root ./project --source paper.pdf --create-path ./project/paper.underleaf\nunderleaf import read --review-id <id>\nunderleaf import commit --review-id <id> --source-digest <digest> --operation-id <id> --create-path ./project/paper.underleaf" },
-          { type: "p", text: "An import first produces a review you can read, then commit in full or in part with --selected-items. PDF text extraction and English OCR run on your computer." },
-        ],
-      },
-      {
-        heading: "Local history and undo",
-        content: [
-          { type: "p", text: "Every write to a local file is recorded in a hidden .<name>.history folder beside it, including saves from the local editor. A change made to the file outside Underleaf is recorded before the next write, so it is never lost." },
-          { type: "code", text: "underleaf history list --target \"file:report.underleaf\"\nunderleaf history diff --target \"file:report.underleaf\" --from-snapshot <a> --to-snapshot <b>\nunderleaf history snapshot --target \"file:report.underleaf\" --reason \"Before rewrite\" --file-digest <digest> --operation-id <id>\nunderleaf history restore --target \"file:report.underleaf\" --snapshot-id <id> --file-digest <digest> --operation-id <id>\nunderleaf document undo --target \"file:report.underleaf\" --steps 1 --file-digest <digest> --operation-id <id>" },
-          { type: "p", text: "Restoring and undoing are ordinary writes, so they become versions themselves and can be undone too." },
-        ],
-      },
-      {
-        heading: "Cloud from the command line",
-        content: [
-          { type: "code", text: "underleaf auth login\nunderleaf auth status\nunderleaf documents list --profile default\nunderleaf push --root ./project --local-target \"file:report.underleaf\" --profile default\nunderleaf pull --root ./project --cloud-target cloud:default/<id> --out report.underleaf\nunderleaf account overview --profile default\nunderleaf auth logout" },
-          { type: "p", text: "auth login shows a link to approve the connection in your browser. The CLI and MCP server share the credential, which is kept in your operating system's keychain. A profile is one signed-in account; default is used unless you pass --profile, and profiles use changes the default. push creates a new cloud document from a file, pull writes a cloud document to a new file. Revoke a connection any time in Settings, Agent connections, on underleaf.xyz." },
-        ],
-      },
-      {
-        heading: "Update, check and remove",
-        content: [
-          { type: "code", text: "underleaf update\nunderleaf update --check\nunderleaf version\nunderleaf doctor" },
-          { type: "p", text: "update installs the latest version the same way you installed it, then refreshes the installed agent skills. Interactive commands mention a new version at most once a day; set UNDERLEAF_NO_UPDATE_CHECK=1 to turn that off. doctor reports what this installation can do and which accounts are signed in. To uninstall, run underleaf connect claude --remove and underleaf connect codex --remove, then delete ~/.underleaf (or run npm uninstall -g underleaf). Your documents are not touched." },
-        ],
-      },
-      {
-        heading: "Getting help in the terminal",
-        content: [
-          { type: "code", text: "underleaf guide\nunderleaf guide editing\nunderleaf --help\nunderleaf document write --help\nunderleaf render --help --json" },
-          { type: "p", text: "underleaf guide prints this manual in the terminal, one topic at a time. --help on any command lists its options and examples; add --json for a machine-readable version." },
-        ],
-      },
-      {
-        heading: "Exit codes",
-        content: [
-          { type: "ul", items: [
-            "0: success",
-            "2: invalid input or a missing --target",
-            "3: sign-in needed, or not allowed",
-            "4: not found, conflict or stale revision (read again and retry)",
-            "5: storage problem, or the outcome is unknown (check with underleaf operation receipt before retrying)",
-            "6: quota exceeded or render failed",
-            "7: timed out",
-            "8: cancelled",
-          ] },
+          { type: "p", text: "Agents read and write documents as Underleaf Markdown, and the editor accepts the same Markdown when you paste. It is GitHub Markdown plus: YAML front matter for the title block (title, subtitle, author, date, abstract, keywords), $inline$ and $$display$$ math, {#id} labels and bare @id cross-references, [@key] citations with a ```bibtex fence, ::: {.callout}, {.theorem}, {.lemma}, {.proof} and {.columns} divs, and ```chart, ```plot, ```mermaid, ```drawing and ```terminal fences. Any other block travels as a ```underleaf fence holding its JSON." },
         ],
       },
     ],
   },
-  "cloud-and-sharing": {
-    title: "Cloud, Sharing and History",
+  "files-and-history": {
+    title: "Files and History",
     sections: [
       {
-        heading: "Your account",
+        heading: "Documents are files",
         content: [
-          { type: "p", text: "Sign in at underleaf.xyz with Google. Cloud documents are saved to Underleaf's servers and are available on any device you sign in on. Settings has your plan, usage, billing, privacy choices and the agents you have connected." },
-        ],
-      },
-      {
-        heading: "Share with teammates",
-        content: [
-          { type: "p", text: "Open a document and choose Share. Invite people by email and pick a role for each one. They see the document under Shared with you once they sign in with that Google address; until then the invite shows as pending." },
-          { type: "ul", items: [
-            "Owner: the person who created the document. Can edit, invite, change roles and remove people",
-            "Can edit: can change the document and see who else has access",
-            "Can view: can read the document and its PDF, but not change it",
-          ] },
-          { type: "p", text: "A document can be shared with up to 50 people, counting pending invites. Removing someone or lowering their role takes effect immediately, even in an editor they already have open." },
-        ],
-      },
-      {
-        heading: "Editing together",
-        content: [
-          { type: "p", text: "Everyone with a document open edits the same live copy. You see your teammates' cursors and selections with their names, and their changes as they type. Edits from a connected agent arrive the same way, so you can watch your agent work and keep typing." },
+          { type: "p", text: "Each document is one .underleaf file (JSON). Its images and attachments are kept in a <name>.assets folder beside it, and its version history in a hidden .<name>.history folder beside it. The home screen lists your library, and opening a .underleaf file from Finder, Explorer or a file manager opens it where it is." },
         ],
       },
       {
         heading: "Version history",
         content: [
-          { type: "p", text: "Every save is a version, whether it came from you, a teammate or an agent. Open Version history from the command menu or the document's more options menu. Versions are listed newest first with who made them and a short summary; a person's saves within ten minutes are grouped into one entry. Pick a version to preview it, then restore it." },
-          { type: "p", text: "Restoring replaces the document with that version as a new version of its own, so nothing is lost and a restore can itself be undone. Cmd+Z also undoes a restore you just made." },
-          { type: "callout", variant: "tip", text: "Local files have version history too: the local editor shows the history kept beside the file, and the CLI has history list and history restore." },
+          { type: "p", text: "Every save is a version, whether it came from you or an agent, and a change made to the file outside Underleaf is recorded before the next write. Open the history from the button in the window's corner, pick a version to see it, and restore it. A restore is a new version itself, so it can be undone too." },
         ],
       },
       {
-        heading: "Inline AI",
+        heading: "PDFs",
         content: [
-          { type: "p", text: "In cloud documents, select text or a block and use inline AI to rewrite, fix grammar, summarize, make it more formal, or draft a table, chart, equation or Mermaid diagram. Each suggestion is shown as a change you accept or reject. Inline AI is not available in the local editor; use your agent there instead." },
+          { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
         ],
       },
       {
-        heading: "Templates",
+        heading: "Moving to another computer",
         content: [
-          { type: "p", text: "Start a document from a template, or save your own page setup and content as one. Premium members can publish templates to the marketplace for others to use and upvote." },
-        ],
-      },
-      {
-        heading: "Moving documents between local and cloud",
-        content: [
-          { type: "p", text: "underleaf push copies a local file into a new cloud document, and underleaf pull copies a cloud document into a new local file. Images travel with the copy. The two copies are independent afterwards; editing one does not change the other." },
-        ],
-      },
-      {
-        heading: "Plans",
-        content: [
-          { type: "p", text: "Underleaf is free to use. Premium raises the inline AI limits and lets you publish templates to the marketplace. Current plans and limits are on the pricing page. The local CLI and editor are free, with no account and no export limits." },
+          { type: "p", text: "Export can also save a .uleaf file: the document with its images in one file. Open it in Underleaf on another computer, or import it from the home screen. Copying the .underleaf file together with its .assets folder works too." },
         ],
       },
     ],
@@ -310,21 +239,28 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "Text and structure",
         content: [
           { type: "p", text: "Paragraphs, six heading levels, quotes, bulleted, numbered and to-do lists, toggles, side-by-side columns, dividers and page breaks. Text can be bold, italic, underlined, struck through, highlighted, coloured, inline code, subscript or superscript, and can hold links and dates." },
-          { type: "badges", items: ["Paragraph", "Heading", "Quote", "Lists", "Toggle", "Side by side", "Divider", "Page break"] },
+          { type: "badges", items: ["Paragraph", "Heading", "Quote", "Lists", "Toggle", "Columns", "Divider", "Page break"] },
         ],
       },
       {
         heading: "Academic writing",
         content: [
-          { type: "p", text: "Display and inline equations, theorems, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in IEEE or APA style. Headings can be numbered (1, 1.1, 1.1.1) or left plain from document settings." },
-          { type: "badges", items: ["Equation", "Theorem", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography"] },
+          { type: "p", text: "Display and inline equations, theorems, lemmas, definitions and proofs, footnotes, a table of contents, cross-references to headings, figures, tables and equations, and citations backed by a BibTeX bibliography in your choice of style. A cover page and a title block with authors, affiliations, abstract and keywords. Headings can be numbered (1, 1.1, 1.1.1) or left plain from the Document tab." },
+          { type: "badges", items: ["Equation", "Theorem", "Footnote", "Table of contents", "Cross-reference", "Citation", "Bibliography", "Cover page", "Title block"] },
         ],
       },
       {
         heading: "Figures and data",
         content: [
-          { type: "p", text: "Images, tables, code blocks with syntax highlighting, callouts, Mermaid diagrams, freehand and shape drawings, and charts. Charts come as bar, horizontal bar, stacked bar, stacked horizontal bar, line, area, scatter, pie and donut, and are edited as data rather than pictures." },
-          { type: "badges", items: ["Image", "Table", "Code", "Callout", "Mermaid", "Drawing", "Chart"] },
+          { type: "p", text: "Images, tables, code blocks with syntax highlighting, callouts, Mermaid diagrams, shape drawings, function graphs, terminal windows and charts. Charts come as bar, line, area, scatter, pie and donut charts, among others, and are edited as data rather than pictures." },
+          { type: "badges", items: ["Image", "Table", "Code", "Callout", "Mermaid", "Drawing", "Graph", "Terminal", "Chart"] },
+        ],
+      },
+      {
+        heading: "Page blocks",
+        content: [
+          { type: "p", text: "Whole-page and record blocks for documents that are not essays: a resume, an invoice with totals worked out, key figures, a timeline, a memo header and signature lines. Click their text to edit it on the page; their layout and options are in the Block tab." },
+          { type: "badges", items: ["Resume", "Invoice", "Key figures", "Timeline", "Memo", "Signatures"] },
         ],
       },
       {
@@ -403,39 +339,33 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "Use headings in order (no jumping from level 1 to level 3) for a clean outline and table of contents",
-            "Use the outline sidebar to jump around a long document",
-            "Save a named checkpoint before a big rewrite with underleaf history snapshot, or rely on version history to go back",
+            "Use the outline beside the page to jump around a long document",
+            "Change the look in the Document tab rather than by hand, so every page stays consistent",
           ] },
         ],
       },
       {
-        heading: "Fixing a render error",
+        heading: "My agent does not see Underleaf",
         content: [
-          { type: "p", text: "If the PDF does not render, the preview names the block that failed. Fix that block and the preview updates. From the terminal, underleaf check lists problems such as unknown citation keys, broken references and equations that cannot be typeset, without rendering. In cloud documents, inline AI can suggest a fix." },
+          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Use Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
         ],
       },
       {
-        heading: "Imports",
+        heading: "The underleaf command is not found",
         content: [
-          { type: "p", text: "PDF, Word, Markdown and HTML files can be imported. Check tables, images and page breaks afterwards, because they are reconstructed from the source rather than copied." },
+          { type: "p", text: "Open a new terminal so the PATH change from the installer applies, or run ~/.underleaf/bin/underleaf directly." },
         ],
       },
       {
-        heading: "The CLI says a command is not found",
+        heading: "macOS blocks the app",
         content: [
-          { type: "p", text: "Open a new terminal so the PATH change from the installer applies, or run ~/.underleaf/bin/underleaf directly. If your agent does not see the Underleaf tools, run underleaf connect claude --check (or codex) and restart the agent." },
-        ],
-      },
-      {
-        heading: "macOS blocks the program",
-        content: [
-          { type: "p", text: "Install through the install script, npm or underleaf update. Copies installed that way run normally. A copy downloaded through a web browser is quarantined by macOS, so do not download the binary by hand." },
+          { type: "p", text: "Install with the install script; the app then updates itself. A copy downloaded with a web browser is quarantined by macOS, so do not download the app by hand." },
         ],
       },
       {
         heading: "Unsupported old files",
         content: [
-          { type: "callout", variant: "warning", text: "Documents in the old block format from early versions of Underleaf are not converted and cannot be opened. Import a PDF, Word or Markdown copy instead." },
+          { type: "callout", variant: "warning", text: "Documents in the old block format from early versions of Underleaf are not converted and cannot be opened. Paste their text as Markdown into a new document instead." },
         ],
       },
     ],
@@ -446,26 +376,25 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "How it works",
         content: [
-          { type: "p", text: "Documents are stored as structured JSON, not as markup. The editor is built on Plate. Every block renders to print HTML and CSS, math is typeset with KaTeX, and Chromium prints the pages. The editor preview, the CLI and the MCP server all print the same HTML, so they produce the same PDF." },
-          { type: "badges", items: ["Plate", "HTML and CSS", "KaTeX", "MCP"] },
+          { type: "p", text: "Documents are stored as structured JSON, not as markup. The editor is built on Plate and React and runs in Electron; files, history, agents and the MCP server are Rust. Math is typeset with KaTeX, and Chromium prints the pages the editor lays out, so the PDF is the page you see." },
+          { type: "badges", items: ["Plate", "Electron", "Rust", "KaTeX", "MCP"] },
         ],
       },
       {
         heading: "Your data",
         content: [
           { type: "ul", items: [
-            "Local files stay on your computer. The CLI and local editor send nothing about your documents anywhere. The CLI checks npm for a new version at most once a day, which you can turn off",
-            "Cloud documents are stored by Underleaf so they can sync and be shared with the people you invite",
-            "Inline AI sends the selected part of a document to an AI provider only when you use it",
-            "Your agent runs under your own account with its own provider. What it reads is up to the scopes and folders you give it",
+            "There are no accounts and no Underleaf servers for documents. Your files stay on your computer",
+            "Your AI assistant runs under your own account with its own provider, and reads only what Underleaf's tools give it",
+            "The app and website send anonymous usage events, which you can turn off in Settings, General",
           ] },
-          { type: "p", text: "The Privacy Policy has the full details, including analytics and how to opt out." },
+          { type: "p", text: "The Privacy Policy has the full details." },
         ],
       },
       {
         heading: "Help and feedback",
         content: [
-          { type: "p", text: "Search these guides from the Help Center, or run underleaf guide in a terminal. To report a problem or ask a question, open an issue on the Underleaf GitHub repository." },
+          { type: "p", text: "Search these guides from the Help Center. To report a problem or ask a question, open an issue at github.com/underleafapp/underleaf. Underleaf is free software under the GPL." },
         ],
       },
     ],
