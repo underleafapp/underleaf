@@ -4,6 +4,7 @@
 //!   underleaf tool <name> [<json>]             call one tool (the input is JSON, or `-` for stdin)
 //!   underleaf read <file> [--compact]          the document's blocks
 //!   underleaf check <file>                     compile-free diagnostics
+//!   underleaf export <file> [--out <file.pdf>]  print a PDF, exactly as Export in the app does
 //!
 //! Paths are relative to `--root` (default: the current folder). The exit status is 1 when a tool fails.
 
@@ -13,7 +14,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -86,6 +87,24 @@ fn main() -> ExitCode {
             run(&Runtime::new(args.root), "underleaf_read", json!({ "action": "document_read", "target": target(file), "format": if compact { "compact" } else { "json" } }))
         }
         ["check", file] => run(&Runtime::new(args.root.clone()), "underleaf_read", json!({ "action": "document_check", "target": target(file) })),
+        ["export", file] => {
+            let document = args.root.join(file);
+            let output = match args.flag("--out") {
+                Some(Some(out)) => args.root.join(out),
+                _ => underleaf_mcp::export_pdf::default_output(&document),
+            };
+            match underleaf_mcp::export_pdf::print(&document, &output, &|line| eprintln!("{line}")) {
+                Ok(printed) => {
+                    let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
+                    println!("Wrote {} ({pages})", printed.output.display());
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{}", error.message);
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ["version"] | ["--version"] => {
             println!("underleaf {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS

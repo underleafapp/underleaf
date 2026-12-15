@@ -1,0 +1,338 @@
+//! PDFs without the editor: `underleaf export` and the MCP action `underleaf_document` `export_pdf`.
+//!
+//! The PDF comes from the same place as Export in the app: the desktop app's Chromium prints the
+//! editor's own pages (apps/desktop/src/print.ts), started headless for one document
+//! (`--underleaf-export=<request.json>`, apps/desktop/src/export.ts). It shows no window, runs beside
+//! an open app, and on Linux needs no display. The app used is, in order: `UNDERLEAF_APP`, the app
+//! this program ships inside, the installed app, or a copy of this version's app downloaded once into
+//! the cache folder (for machines that have only the command line).
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use underleaf_service::contracts::AgentError;
+use underleaf_service::repository::LocalRepository;
+
+const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+const RELEASES: &str = "https://github.com/underleafapp/underleaf/releases";
+const PRINT_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// A PDF written by [`print`].
+pub struct Printed {
+    pub output: PathBuf,
+    pub page_count: u64,
+    pub byte_length: u64,
+}
+
+fn failed(message: impl Into<String>) -> AgentError {
+    AgentError::new("EXPORT_FAILED", message.into())
+}
+
+/// `paper.underleaf` -> `paper.pdf`, beside it.
+pub fn default_output(document: &Path) -> PathBuf {
+    document.with_extension("pdf")
+}
+
+/// Prints the `.underleaf` file at `document` to `output`. `log` hears what takes a while (a first download).
+pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+    let document = std::path::absolute(document).map_err(|e| failed(e.to_string()))?;
+    let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
+    if output.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() != Some("pdf") {
+        return Err(AgentError::new("INVALID_INPUT", "The output file must end in .pdf."));
+    }
+    let (folder, name) = match (document.parent(), document.file_name().and_then(|n| n.to_str())) {
+        (Some(folder), Some(name)) => (folder.to_path_buf(), name.to_string()),
+        _ => return Err(AgentError::new("INVALID_INPUT", "The document path has no file name.")),
+    };
+    let snapshot = LocalRepository::new(&folder).read(&name)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("There is no document at {}.", document.display())))?;
+    let mut value = serde_json::to_value(&snapshot.document).map_err(|e| failed(e.to_string()))?;
+    // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
+    underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| failed(format!("Could not make the folder for the PDF: {e}")))?;
+    }
+
+    let app = printer(log)?;
+    let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
+    let (request_file, result_file) = (work.path().join("request.json"), work.path().join("result.json"));
+    let request = json!({
+        "title": snapshot.document.title,
+        "document": value,
+        "documentPath": document.to_string_lossy(),
+        "output": output.to_string_lossy(),
+        "result": result_file.to_string_lossy(),
+    });
+    std::fs::write(&request_file, serde_json::to_vec(&request).unwrap_or_default()).map_err(|e| failed(e.to_string()))?;
+    let stderr = run_app(&app, &request_file)?;
+    let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
+        let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
+        let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
+        failed(format!("The Underleaf app at {} stopped before printing.{}", app.display(), if tail.is_empty() { String::new() } else { format!(" It said: {tail}") }))
+    })?;
+    if let Some(error) = result.get("error").and_then(Value::as_str) {
+        return Err(failed(error.to_string()));
+    }
+    Ok(Printed { output, page_count: result["pageCount"].as_u64().unwrap_or(0), byte_length: result["byteLength"].as_u64().unwrap_or(0) })
+}
+
+/// Starts the app for one document and waits for it; returns what it wrote on stderr.
+fn run_app(app: &Path, request: &Path) -> Result<String, AgentError> {
+    let mut command = Command::new(app);
+    command.arg(format!("--underleaf-export={}", request.display()));
+    // Chromium draws into memory, so a machine with no display prints too (the app also asks for this),
+    // and without the sandbox, as the app's own launcher starts it (and as root, in a container, it must).
+    if cfg!(target_os = "linux") {
+        command.args(["--ozone-platform=headless", "--no-sandbox"]);
+    }
+    command.env_remove("ELECTRON_RUN_AS_NODE").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|e| failed(format!("Could not start the Underleaf app at {}: {e}", app.display())))?;
+    let mut pipe = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(pipe) = pipe.as_mut() {
+            let _ = pipe.read_to_string(&mut text);
+        }
+        text
+    });
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if started.elapsed() > PRINT_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(failed("Printing took more than three minutes and was stopped."));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(failed(e.to_string())),
+        }
+    }
+    Ok(reader.join().unwrap_or_default())
+}
+
+// ---- finding the app ---------------------------------------------------------------------------
+
+/// The app's executable inside an install folder: `Underleaf.app` (macOS) or `Underleaf/` (Linux, Windows).
+fn executable_in(install: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        install.join("Underleaf.app").join("Contents").join("MacOS").join("Underleaf")
+    } else if cfg!(windows) {
+        install.join("Underleaf").join("Underleaf.exe")
+    } else {
+        install.join("Underleaf").join("underleaf-desktop-bin")
+    }
+}
+
+/// The app's executable in a folder that holds it directly (where `underleaf-mcp` sits beside it).
+fn executable_beside(folder: &Path) -> PathBuf {
+    folder.join(if cfg!(target_os = "macos") { "Underleaf" } else if cfg!(windows) { "Underleaf.exe" } else { "underleaf-desktop-bin" })
+}
+
+/// Apps that print from the command line answer `underleaf-mcp --version` (the engine beside them);
+/// older ones would open their window instead, so they are passed over.
+fn can_export(executable: &Path) -> bool {
+    if !executable.is_file() {
+        return false;
+    }
+    let Some(folder) = executable.parent() else { return false };
+    let engine = folder.join(if cfg!(windows) { "underleaf-mcp.exe" } else { "underleaf-mcp" });
+    let Ok(mut child) = Command::new(engine).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(10) {
+        if let Ok(Some(_)) = child.try_wait() {
+            let mut out = String::new();
+            let _ = child.stdout.take().map(|mut s| s.read_to_string(&mut out));
+            return out.starts_with("underleaf-mcp ");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    false
+}
+
+fn installed_apps() -> Vec<PathBuf> {
+    let home = dirs::home_dir().unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        vec![executable_in(&home.join("Applications")), executable_in(Path::new("/Applications"))]
+    } else if cfg!(windows) {
+        dirs::data_local_dir().map(|local| vec![executable_in(&local.join("Programs"))]).unwrap_or_default()
+    } else {
+        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local").join("share"));
+        vec![executable_in(&data.join("underleaf"))]
+    }
+}
+
+/// The app that will print, downloading this version's app into the cache when none is installed.
+fn printer(log: &dyn Fn(&str)) -> Result<PathBuf, AgentError> {
+    if let Some(app) = std::env::var_os("UNDERLEAF_APP").filter(|v| !v.is_empty()) {
+        let app = PathBuf::from(app);
+        let app = if app.extension().is_some_and(|e| e == "app") { app.join("Contents").join("MacOS").join("Underleaf") } else { app };
+        return if app.is_file() { Ok(app) } else { Err(failed(format!("UNDERLEAF_APP names no program: {}", app.display()))) };
+    }
+    // The engine inside the app (the MCP server agents in the app get) prints with that app. Only
+    // `underleaf-mcp` looks beside itself: on macOS and Windows file names ignore case, so beside the
+    // `underleaf` command line "Underleaf" would be the command line itself.
+    if let Ok(exe) = std::env::current_exe() {
+        if exe.file_stem().is_some_and(|stem| stem == "underleaf-mcp") {
+            let beside = exe.parent().map(executable_beside);
+            if let Some(beside) = beside.filter(|b| b.is_file()) {
+                return Ok(beside);
+            }
+        }
+    }
+    if let Some(app) = installed_apps().into_iter().find(|app| can_export(app)) {
+        return Ok(app);
+    }
+    downloaded_app(log)
+}
+
+// ---- the downloaded app --------------------------------------------------------------------------
+
+fn platform() -> Result<(&'static str, &'static str), AgentError> {
+    let os = if cfg!(target_os = "macos") { "darwin" } else if cfg!(windows) { "win32" } else if cfg!(target_os = "linux") { "linux" } else { return Err(failed("Underleaf has no app for this system.")) };
+    let cpu = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => return Err(failed(format!("Underleaf has no app for {other} processors."))),
+    };
+    Ok((os, cpu))
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(20))).max_redirects(10).build().into()
+}
+
+/// This build's version, or the latest release for a build from source (0.0.0).
+fn wanted_version(releases: &str) -> Result<String, AgentError> {
+    if VERSION != "0.0.0" {
+        return Ok(VERSION.to_string());
+    }
+    let no_redirects: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(Duration::from_secs(20))).build().into();
+    let response = no_redirects.get(&format!("{releases}/latest")).call().map_err(|e| failed(format!("Could not reach {releases}: {e}")))?;
+    let location = response.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or_default();
+    location.rsplit("/tag/").next().filter(|_| location.contains("/tag/")).map(|tag| tag.trim_start_matches('v').to_string()).ok_or_else(|| failed(format!("Could not find the latest release at {releases}.")))
+}
+
+fn cache_root() -> PathBuf {
+    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("underleaf").join("printer")
+}
+
+fn downloaded_app(log: &dyn Fn(&str)) -> Result<PathBuf, AgentError> {
+    let releases = std::env::var("UNDERLEAF_RELEASES_URL").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| RELEASES.to_string());
+    let releases = releases.trim_end_matches('/').to_string();
+    let root = cache_root();
+    // A copy downloaded earlier is used without going online (the newest, for a build from source).
+    if VERSION != "0.0.0" {
+        let app = executable_in(&root.join(VERSION));
+        if app.is_file() {
+            return Ok(app);
+        }
+    } else if let Some(app) = std::fs::read_dir(&root).ok().into_iter().flatten().flatten().map(|e| executable_in(&e.path())).filter(|a| a.is_file()).max() {
+        return Ok(app);
+    }
+    let version = wanted_version(&releases)?;
+    let install = root.join(&version);
+    let app = executable_in(&install);
+    if app.is_file() {
+        return Ok(app);
+    }
+    let (os, cpu) = platform()?;
+    let asset = format!("underleaf-desktop-{os}-{cpu}.{}", if os == "win32" { "zip" } else { "tar.gz" });
+    let base = format!("{releases}/download/v{version}");
+    let agent = agent();
+    let sums = agent.get(&format!("{base}/SHA256SUMS")).call().map_err(|e| failed(format!("Could not reach {releases}: {e}")))?;
+    if sums.status() != 200 {
+        return Err(failed(format!("Underleaf {version} has no release at {releases}.")));
+    }
+    let sums = sums.into_body().read_to_string().map_err(|e| failed(e.to_string()))?;
+    let expected = sums.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let (hash, name) = (parts.next()?, parts.next()?);
+        (name.trim_start_matches('*') == asset).then(|| hash.to_lowercase())
+    });
+    let expected = expected.ok_or_else(|| failed(format!("Underleaf {version} has no app for {os}-{cpu}.")))?;
+
+    std::fs::create_dir_all(&root).map_err(|e| failed(e.to_string()))?;
+    let partial = tempfile::Builder::new().prefix(".download-").tempdir_in(&root).map_err(|e| failed(e.to_string()))?;
+    let archive = partial.path().join(&asset);
+    let response = agent.get(&format!("{base}/{asset}")).call().map_err(|e| failed(format!("Could not download the Underleaf app: {e}")))?;
+    if response.status() != 200 {
+        return Err(failed(format!("Could not download the Underleaf app ({} from {base}/{asset}).", response.status())));
+    }
+    let total: u64 = response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
+    log(&format!(
+        "PDFs are printed by the Underleaf app, which is not installed. Downloading it once ({}) to {}",
+        if total > 0 { format!("{} MB", total / 1_000_000) } else { "about 140 MB".into() },
+        root.display()
+    ));
+    let mut body = response.into_body().into_reader();
+    let mut file = std::fs::File::create(&archive).map_err(|e| failed(e.to_string()))?;
+    let (mut hasher, mut got, mut buffer, mut told) = (Sha256::new(), 0u64, vec![0u8; 256 * 1024], 0u64);
+    loop {
+        let read = body.read(&mut buffer).map_err(|e| failed(format!("The download stopped: {e}")))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        file.write_all(&buffer[..read]).map_err(|e| failed(e.to_string()))?;
+        got += read as u64;
+        if total > 0 && got * 4 / total > told {
+            told = got * 4 / total;
+            log(&format!("  {}%", told * 25));
+        }
+    }
+    drop(file);
+    let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if digest != expected {
+        return Err(failed("The downloaded app does not match its checksum; nothing was kept."));
+    }
+    let unpacked = partial.path().join("app");
+    std::fs::create_dir_all(&unpacked).map_err(|e| failed(e.to_string()))?;
+    // tar ships with macOS, Linux and Windows 10 and later (where bsdtar also reads the .zip).
+    let tar = if cfg!(windows) { std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).unwrap_or_else(|| "tar".into()) } else { PathBuf::from("tar") };
+    let status = Command::new(tar).arg(if os == "win32" { "-xf" } else { "-xzf" }).arg(&archive).arg("-C").arg(&unpacked).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    if !status.is_ok_and(|s| s.success()) || !executable_in(&unpacked).is_file() {
+        return Err(failed("Could not unpack the downloaded app."));
+    }
+    let _ = std::fs::remove_dir_all(&install);
+    std::fs::rename(&unpacked, &install).map_err(|e| failed(format!("Could not keep the downloaded app: {e}")))?;
+    // Older copies are no longer needed.
+    for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name != version && !name.starts_with('.') {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+    log("  Done; later exports start at once.");
+    Ok(app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pdf_goes_beside_the_document_by_default() {
+        assert_eq!(default_output(Path::new("/docs/paper.underleaf")), PathBuf::from("/docs/paper.pdf"));
+    }
+
+    #[test]
+    fn only_pdf_files_are_written() {
+        let error = print(Path::new("/nowhere/paper.underleaf"), Path::new("/nowhere/paper.txt"), &|_| {}).err().unwrap();
+        assert_eq!(error.code, "INVALID_INPUT");
+    }
+
+    #[test]
+    fn a_missing_document_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = print(&dir.path().join("gone.underleaf"), &dir.path().join("gone.pdf"), &|_| {}).err().unwrap();
+        assert_eq!(error.code, "TARGET_NOT_FOUND");
+    }
+}

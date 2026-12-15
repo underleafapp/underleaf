@@ -6,6 +6,11 @@ fn main() {
         underleaf_engine::run();
         return;
     }
+    // `underleaf export` asks this of the engine beside an installed app: one that answers can print headless.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("underleaf-mcp {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
+        return;
+    }
     let mut args = std::env::args().skip(1);
     let mut root = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let (mut mode, mut approval, mut session) = (None, None, String::new());
