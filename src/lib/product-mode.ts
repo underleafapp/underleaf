@@ -1,15 +1,17 @@
 /**
- * Underleaf runs on the person's computer: `underleaf open` serves this
- * build from a loopback server and marks its pages with
- * `window.__UNDERLEAF_LOCAL__` (see
- * `packages/runtime-node/src/local-editor/static-files.ts`). The same build
- * also serves the public website (landing page, blog, help), which has no
- * marker.
+ * Underleaf runs on the person's computer: the desktop app serves this build
+ * from its own scheme (`apps/desktop/src/protocol.ts`), and `underleaf open`
+ * from a loopback server (`crates/underleaf-mcp/src/editor_server.rs`, with
+ * `served`, see `served-app.ts`); both mark the pages with
+ * `window.__UNDERLEAF_LOCAL__`. The same build also serves the public website
+ * (landing page, blog, help), which has no marker.
  */
 declare global {
   interface Window {
     __UNDERLEAF_LOCAL__?: {
       apiVersion: number
+      /** Set by `underleaf open`: the key its server asks for, and its version. */
+      served?: { key: string; version?: string; events?: number }
       /** Present when the person allows anonymous usage analytics (`underleaf telemetry`). */
       telemetry?: { installId: string; version: string }
     }

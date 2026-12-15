@@ -5,6 +5,7 @@
 //!   underleaf read <file> [--compact]          the document's blocks
 //!   underleaf check <file>                     compile-free diagnostics
 //!   underleaf export <file> [--out <file.pdf>]  print a PDF, exactly as Export in the app does
+//!   underleaf open <file> [--port <n>] [--browser]  the editor as a web page on this computer, live with the file
 //!
 //! Paths are relative to `--root` (default: the current folder). The exit status is 1 when a tool fails.
 
@@ -14,7 +15,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file> [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -34,7 +35,7 @@ impl Args {
                         root = v.into();
                     }
                 }
-                "--against" | "--out" | "--format" => flags.push((arg.clone(), it.next())),
+                "--against" | "--out" | "--format" | "--port" => flags.push((arg.clone(), it.next())),
                 a if a.starts_with("--") => flags.push((arg.clone(), None)),
                 _ => words.push(arg),
             }
@@ -51,6 +52,22 @@ fn run(runtime: &Runtime, tool: &str, input: Value) -> ExitCode {
     let output = runtime.call(tool, &input);
     println!("{}", output.structured.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default()).unwrap_or(output.text));
     if output.is_error { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
+/// The system's default browser, for a person at a terminal (`--browser`).
+fn open_in_browser(url: &str) {
+    let mut command = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(windows) {
+        let mut command = std::process::Command::new("rundll32");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    if command.arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().is_err() {
+        eprintln!("Could not open a browser; open the address above yourself.");
+    }
 }
 
 fn main() -> ExitCode {
@@ -101,6 +118,34 @@ fn main() -> ExitCode {
                 }
                 Err(error) => {
                     eprintln!("{}", error.message);
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        ["open", file] => {
+            let port = match args.flag("--port") {
+                Some(Some(port)) => match port.parse::<u16>() {
+                    Ok(port) => port,
+                    Err(_) => {
+                        eprintln!("--port takes a number, like 4729.");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                _ => 0,
+            };
+            match underleaf_mcp::editor_server::open(&args.root.join(file), port) {
+                Ok(opened) => {
+                    println!("{}", opened.url);
+                    eprintln!("Editing {file} at the address above, in any browser. Edits are saved to the file, and changes made to it (by you, an agent or git) show there. Ctrl+C stops.");
+                    if args.flag("--browser").is_some() {
+                        open_in_browser(&opened.url);
+                    }
+                    loop {
+                        std::thread::park();
+                    }
+                }
+                Err(error) => {
+                    eprintln!("{error}");
                     ExitCode::FAILURE
                 }
             }

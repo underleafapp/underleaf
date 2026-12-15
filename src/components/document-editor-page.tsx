@@ -31,6 +31,7 @@ import { DownloadDialog, openDownloadDialog } from '@/features/browser-editor/do
 import { cn } from '@/lib/utils';
 import { PRINT_MODE } from '@/lib/print-mode';
 import { setBrowserEditorActive } from '@/lib/product-mode';
+import { desktopApp } from '@/lib/desktop-app';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
@@ -178,8 +179,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // It and the page panel can both stay docked: the page moves over to clear them.
   const outlineOpen = useOutlineRailFits();
   // The file can hand requests to Claude or Codex on this computer; in a
-  // browser the Agent tab asks the person to download the app instead.
-  const agentSessionId = liveSessionId;
+  // browser the Agent tab asks the person to download the app instead. A page
+  // served by `underleaf open` was opened by an agent, which is where to ask.
+  const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
   const askAgent = useCallback(() => {
     setPanelTab('agent');
     setPagePanelOpen(true);

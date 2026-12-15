@@ -1,3 +1,4 @@
+import { desktopApp } from '@/lib/desktop-app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keyCapLabel } from '@/lib/platform';
 import { AnimatePresence, motion } from 'motion/react';
@@ -75,6 +76,8 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
   const baseline = useRef<{ id: string; run: number; snapshot: TourSnapshot } | null>(null);
 
   const active = status === 'active';
+  // A page `underleaf open` served to an agent's browser: the tour is offered in the app, not there.
+  const served = desktopApp()?.served === true;
   // A new quest starts from what the document holds now, so earlier work doesn't count.
   useEffect(() => {
     if (!active || !quest) return;
@@ -147,7 +150,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
     <>
       <TourSpotlight selector={spotlight} emphasis={hintShown} />
       <AnimatePresence>
-        {status === 'unseen' && (
+        {status === 'unseen' && !served && (
           <CoachCard key="welcome">
             <div className="flex items-start gap-3">
               <Chipi size={44} mood="wave" entrance="pop" label="Chipi, waving" />

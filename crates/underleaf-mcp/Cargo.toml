@@ -36,3 +36,6 @@ dirs = "6"
 sha2 = "0.10"
 tempfile = "3"
 
+[build-dependencies]
+zip = { version = "5", default-features = false, features = ["deflate"] }
+

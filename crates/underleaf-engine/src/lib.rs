@@ -42,9 +42,22 @@ fn write_line(value: &Value) {
     let _ = out.flush();
 }
 
+/// Where events go when the engine runs inside another program (`underleaf open` serves them to a
+/// browser tab) instead of answering the app on stdout.
+type Sink = Box<dyn Fn(&str, &Value) + Send + Sync>;
+static SINK: OnceLock<Sink> = OnceLock::new();
+
+/// Sends the engine's events to `sink` instead of stdout. Only the first call counts.
+pub fn set_event_sink(sink: impl Fn(&str, &Value) + Send + Sync + 'static) {
+    let _ = SINK.set(Box::new(sink));
+}
+
 /// Sends an event to every window.
 pub fn emit(name: &str, payload: Value) {
-    write_line(&json!({ "emit": name, "payload": payload }));
+    match SINK.get() {
+        Some(sink) => sink(name, &payload),
+        None => write_line(&json!({ "emit": name, "payload": payload })),
+    }
 }
 
 /// Streams one event of request `id`.
