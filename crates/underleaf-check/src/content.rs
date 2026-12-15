@@ -217,6 +217,9 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
     {
         out.push(issue("image-unavailable", "error", format!("The cover page's logo: {problem}"), None));
     }
+    if publishing.and_then(|p| p.get("columns")).and_then(Value::as_u64) == Some(2) {
+        out.push(issue("columns-unsupported", "warning", "Two columns are not supported yet: the document prints in one column. Leave columns unset (or 1).".into(), None));
+    }
     if let Some(header) = publishing.and_then(|p| p.get("headerText")).and_then(Value::as_str) {
         let unknown: Vec<&str> = header.match_indices('{').filter_map(|(at, _)| header[at..].find('}').map(|end| &header[at..at + end + 1])).filter(|t| !matches!(*t, "{title}" | "{section}")).collect();
         if !unknown.is_empty() {

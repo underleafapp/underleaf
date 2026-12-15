@@ -180,6 +180,19 @@ export type FrontMatterSplit =
   | { kind: "ok"; frontMatter: FrontMatter; rest: string; ignored: string[]; numberSections?: boolean; cover?: CoverFromYaml; maxPages?: number | null }
   | { kind: "invalid"; message: string; rest: string }
 
+/** A value that opens a quote, list or map it never closes on its line, named by its line. */
+function unclosedValue(yamlText: string): string | null {
+  const lines = yamlText.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = /^\s*(?:-\s+)?(?:[A-Za-z][\w-]*\s*:\s*)?(.*)$/.exec(lines[index]!)
+    const value = (match?.[1] ?? "").replace(/\s+#.*$/, "").trim()
+    if (!value) continue
+    const closer = ({ '"': '"', "'": "'", "[": "]", "{": "}" } as Record<string, string>)[value[0]!]
+    if (closer && (value.length < 2 || !value.endsWith(closer))) return `line ${index + 2}: ${value.slice(0, 40)} opens ${value[0]} without closing it`
+  }
+  return null
+}
+
 /** Split leading `---` YAML front matter off a Markdown write. */
 export function splitFrontMatter(markdown: string): FrontMatterSplit {
   const source = markdown.replace(/^﻿/, "")
@@ -188,7 +201,12 @@ export function splitFrontMatter(markdown: string): FrontMatterSplit {
   const close = /^(?:---|\.\.\.)[ \t]*$/m
   const body = source.slice(open[0].length)
   const end = close.exec(body)
-  if (!end) return { kind: "none" }
+  if (!end) {
+    // An opening --- whose first line is a known key, never closed: the rest of the document would be read as YAML.
+    const first = /^([A-Za-z][\w-]*)\s*:/.exec(body)
+    if (first && KNOWN.has(first[1]!.toLowerCase())) return { kind: "invalid", message: "The front matter opened with --- on the first line is never closed: add a line of --- after its last field. It was not applied.", rest: body }
+    return { kind: "none" }
+  }
   const yamlText = body.slice(0, end.index)
   // A thematic break followed by prose is not front matter: it needs a known key on a line of its own
   // (not always the first: a broken first line is then reported rather than printed).
@@ -198,6 +216,8 @@ export function splitFrontMatter(markdown: string): FrontMatterSplit {
   const lines: Line[] = yamlText.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }))
   while (lines.length && lines[lines.length - 1]!.text === "") lines.pop()
   while (lines.length && lines[0]!.text === "") lines.shift()
+  const unclosed = unclosedValue(yamlText)
+  if (unclosed) return { kind: "invalid", message: `The front matter could not be read (${unclosed}); it was not applied.`, rest }
   try {
     const [yaml] = block(lines.filter((line, index) => line.text !== "" || index > 0), 0, lines[0]?.indent ?? 0)
     if (typeof yaml !== "object" || Array.isArray(yaml)) return { kind: "invalid", message: "The front matter must be key: value lines.", rest }

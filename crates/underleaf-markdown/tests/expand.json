@@ -3255,33 +3255,14 @@
    }
   ],
   "result": {
-   "ok": true,
-   "operations": [
+   "ok": false,
+   "error": "The front matter could not be read (line 2: [unclosed opens [ without closing it); it was not applied.",
+   "operationIndex": 0,
+   "failures": [
     {
-     "name": "setPublishing",
-     "args": {
-      "publishing": {
-       "frontMatter": {
-        "title": "[unclosed",
-        "authors": [
-         {
-          "name": "Ada"
-         }
-        ],
-        "abstract": "About foxes."
-       },
-       "maxPages": null,
-       "coverPage": {
-        "enabled": true,
-        "title": "Cover"
-       }
-      }
-     }
+     "operationIndex": 0,
+     "error": "The front matter could not be read (line 2: [unclosed opens [ without closing it); it was not applied."
     }
-   ],
-   "diagnostics": [],
-   "sourceIndexes": [
-    0
    ]
   }
  },

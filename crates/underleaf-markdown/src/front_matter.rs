@@ -429,11 +429,40 @@ pub enum Split {
 }
 
 /// Splits leading `---` YAML front matter off a Markdown write.
+static VALUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:-\s+)?(?:[A-Za-z][\w-]*\s*:\s*)?(.*)$").unwrap());
+static COMMENT_TAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+#.*$").unwrap());
+
+/// A value that opens a quote, list or map it never closes on its line, named by its line.
+fn unclosed_value(yaml_text: &str) -> Option<String> {
+    for (index, line) in yaml_text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).enumerate() {
+        let value = VALUE.captures(line).map(|c| c[1].to_string()).unwrap_or_default();
+        let value = COMMENT_TAIL.replace(&value, "").trim().to_string();
+        let Some(first) = value.chars().next() else { continue };
+        let closer = match first {
+            '"' => '"',
+            '\'' => '\'',
+            '[' => ']',
+            '{' => '}',
+            _ => continue,
+        };
+        if value.chars().count() < 2 || !value.ends_with(closer) {
+            return Some(format!("line {}: {} opens {first} without closing it", index + 2, value.chars().take(40).collect::<String>()));
+        }
+    }
+    None
+}
+
 pub fn split_front_matter(markdown: &str) -> Split {
     let source = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
     let Some(open) = OPEN.find(source) else { return Split::None };
     let body = &source[open.end()..];
-    let Some(end) = CLOSE.find(body) else { return Split::None };
+    let Some(end) = CLOSE.find(body) else {
+        // An opening --- whose first line is a known key, never closed: the rest of the document would be read as YAML.
+        if FIRST_KEY.captures(body).is_some_and(|key| is_known(&key[1].to_lowercase())) && !body.starts_with(char::is_whitespace) {
+            return Split::Invalid { message: "The front matter opened with --- on the first line is never closed: add a line of --- after its last field. It was not applied.".into(), rest: body.to_string() };
+        }
+        return Split::None;
+    };
     let yaml_text = &body[..end.start()];
     // A thematic break followed by prose is not front matter: it needs a known key on a line of its own
     // (not always the first: a broken first line is then reported rather than printed).
@@ -456,6 +485,9 @@ pub fn split_front_matter(markdown: &str) -> Split {
         lines.remove(0);
     }
     let invalid = |message: String| Split::Invalid { message, rest: rest.clone() };
+    if let Some(unclosed) = unclosed_value(yaml_text) {
+        return invalid(format!("The front matter could not be read ({unclosed}); it was not applied."));
+    }
     let kept: Vec<Line> = lines.iter().enumerate().filter(|(i, l)| !l.text.is_empty() || *i > 0).map(|(_, l)| Line { indent: l.indent, text: l.text.clone() }).collect();
     let indent = lines.first().map_or(0, |l| l.indent);
     let yaml = match block(&kept, 0, indent) {
