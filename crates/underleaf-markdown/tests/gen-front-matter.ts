@@ -14,6 +14,7 @@ const sources = [
   "---\ntitle: T\nmax-pages: none\n---\nBody",
   "---\ntitle: T\nmax-pages: lots\n---\nBody",
   "---\ntitle: T\ncover: true\n---\nBody",
+  "---\ntitle: T\ncover:\n  variant: fancy\n---\nBody",
   "---\ntitle: T\ncover:\n  organization: Acme\n  variant: academic\n  lines:\n    - Course: CS 101\n    - label: Prof\n      value: Ng\n---\nBody",
   "---\ntitle: T\ncover:\n  flavour: sweet\n---\nBody",
   "---\ntitle: T\nauthor:\n  - name: A\n    email: not-an-email\n---\nBody",

@@ -163,6 +163,14 @@
     }
   },
   {
+    "source": "---\ntitle: T\ncover:\n  variant: fancy\n---\nBody",
+    "result": {
+      "kind": "invalid",
+      "message": "The front matter is invalid (cover variant is centered, minimal or academic, not \"fancy\"); it was not applied.",
+      "rest": "Body"
+    }
+  },
+  {
     "source": "---\ntitle: T\ncover:\n  organization: Acme\n  variant: academic\n  lines:\n    - Course: CS 101\n    - label: Prof\n      value: Ng\n---\nBody",
     "result": {
       "cover": {
