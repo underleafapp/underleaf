@@ -130,7 +130,7 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
                         severity: "error",
                         message: match keys.iter().find(|k| looks_like_block_id(k)) {
                             Some(key) => format!("@{key} is not the ID of any block, so it was read as a citation and there is no bibliography. Give the figure, table, equation or section that ID ({{#{key}}}), or fix the reference."),
-                            None => "Citation has no bibliography to resolve against; add a bibliography block with these entries.".into(),
+                            None => format!("Citation has no bibliography to resolve against; add a bibliography block with these entries: {}.", keys.iter().map(|k| format!("@{k}")).collect::<Vec<_>>().join(", ")),
                         },
                         block_id,
                     });

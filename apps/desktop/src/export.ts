@@ -58,7 +58,7 @@ export async function runExport(requestFile: string): Promise<void> {
     if (!bytes) throw new Error("The PDF was not made.")
     writeFileSync(request.output, bytes)
     pdf.forget(rendered.token)
-    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview }))
+    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, problems: rendered.problems }))
   } catch (error) {
     code = 1
     const message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)

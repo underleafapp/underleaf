@@ -232,7 +232,7 @@ fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         None => crate::export_pdf::default_output(&document),
     };
     let printed = crate::export_pdf::print(&document, &output, &|_| {})?;
-    let problems = rt.print_problems(&path_of(&input));
+    let problems = rt.print_problems(&path_of(&input), &printed.problems);
     Ok(json!({
         "problems": problems,
         "target": input["target"],

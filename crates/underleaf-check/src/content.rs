@@ -62,6 +62,10 @@ fn refused_figure(node: &Value) -> Option<&'static str> {
         "drawing"
     } else if has("datasets") || has("chartType") {
         "chart"
+    } else if has("kind") && !has("type") {
+        "entry"
+    } else if has("type") && has("children") {
+        "underleaf"
     } else {
         // A fence that was not even JSON: only its id tells, since the codec keeps a refused figure's id.
         let id = node.get("id").and_then(Value::as_str).unwrap_or("");
@@ -127,7 +131,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                     out.push(issue(
                         "figure-refused",
                         "error",
-                        format!("This code block holds a {figure} the Markdown codec refused, so the PDF prints its raw JSON instead of the figure. Fix it and write it again as a ```{figure} fence (underleaf_read action guide visuals has the fields)."),
+                        format!("This code block holds {} the Markdown codec refused, so the PDF prints its raw JSON instead. Fix it and write it again as a ```{figure} fence (the guide resources underleaf://guide/visuals and authoring have the fields).", if figure == "underleaf" { "an underleaf block".to_string() } else { format!("a{} {figure}", if figure == "entry" { "n" } else { "" }) }),
                         id,
                     ));
                 }
@@ -203,11 +207,21 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
         } else if leaves.contains("^[") && leaves[leaves.find("^[").unwrap()..].contains(']') {
             out.push(issue("footnote-literal", "warning", "An inline note `^[…]` prints as typed. Write it as a footnote: a mark [^1] in the text and its definition `[^1]: text` on its own line.".into(), id));
         }
-        if let Some(bad) = leaves.chars().find(|c| c.is_control() && !matches!(c, '\n' | '\t')) {
+        let mut bad: Vec<char> = leaves.chars().filter(|c| (c.is_control() && !matches!(c, '\n' | '\t')) || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')).collect();
+        bad.sort_unstable();
+        bad.dedup();
+        bad.truncate(6);
+        if !bad.is_empty() {
+            let names: Vec<String> = bad.iter().map(|c| format!("U+{:04X}", *c as u32)).collect();
+            let bidi = bad.iter().any(|c| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'));
             out.push(issue(
                 "text-control-character",
                 "warning",
-                format!("This text holds the control character U+{:04X}{}, which prints as nothing or junk. Remove it; colored command output belongs in a terminal block.", bad as u32, if bad == '\u{1b}' { " (an ANSI color escape)" } else { "" }),
+                format!(
+                    "This text holds invisible control characters ({}), which print as boxes, junk{}. Remove them; colored command output belongs in a terminal block.",
+                    names.join(", "),
+                    if bidi { " or text in reverse order (a bidirectional override)" } else { "" }
+                ),
                 id,
             ));
         }

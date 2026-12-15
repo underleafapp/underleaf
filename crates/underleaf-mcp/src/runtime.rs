@@ -166,9 +166,26 @@ impl Runtime {
     }
 
     /// What document_check reports as errors: the parts a PDF of this document prints wrongly.
-    pub fn print_problems(&self, path: &str) -> Vec<Value> {
-        let Ok(checked) = self.check(path) else { return vec![] };
-        checked["diagnostics"].as_array().into_iter().flatten().filter(|d| d["severity"] == "error").cloned().collect()
+    /// With what the printing page itself could not draw (a diagram that would not render, an image that would not
+    /// load), which the check can't know without drawing.
+    pub fn print_problems(&self, path: &str, printed: &[Value]) -> Vec<Value> {
+        let mut problems: Vec<Value> = match self.check(path) {
+            Ok(checked) => checked["diagnostics"].as_array().into_iter().flatten().filter(|d| d["severity"] == "error").cloned().collect(),
+            Err(_) => vec![],
+        };
+        for seen in printed {
+            let block = seen["blockId"].as_str();
+            // A problem the check already names for this block is not repeated.
+            let known = problems.iter().any(|p| block.is_some() && p["path"].get(0).and_then(Value::as_str) == block);
+            if !known {
+                let mut problem = json!({ "code": "print-problem", "severity": "error", "message": seen["message"] });
+                if let Some(block) = block {
+                    problem["path"] = json!([block]);
+                }
+                problems.push(problem);
+            }
+        }
+        problems
     }
 
     /// Runs a write and adds `edited`: every block it changed, before and after, as compact Markdown,

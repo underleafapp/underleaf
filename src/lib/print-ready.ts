@@ -15,7 +15,28 @@ const MAX_REMEASURES = 4
  * Resolves once the document's fonts and images have loaded and the pages
  * have stopped changing: what the app waits for before it prints.
  */
-export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => { widthPx: number; heightPx: number; pageCount: number }): Promise<{ pageCount: number; widthPx: number; heightPx: number }> {
+/** Something the page could not draw as written (a diagram that would not render, an image that would not load). */
+export interface PrintProblem {
+  blockId: string | null
+  message: string
+}
+
+/** What the laid-out page shows in place of something it could not draw: `data-print-problem` marks it. */
+function printProblems(root: HTMLElement): PrintProblem[] {
+  const seen = new Set<string>()
+  const problems: PrintProblem[] = []
+  for (const element of root.querySelectorAll<HTMLElement>("[data-print-problem]")) {
+    const blockId = element.closest("[data-block-id]")?.getAttribute("data-block-id") ?? null
+    const message = element.getAttribute("data-print-problem") ?? ""
+    const key = `${blockId}\u0000${message}`
+    if (!message || seen.has(key)) continue
+    seen.add(key)
+    problems.push({ blockId, message })
+  }
+  return problems.slice(0, 50)
+}
+
+export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => { widthPx: number; heightPx: number; pageCount: number }): Promise<{ pageCount: number; widthPx: number; heightPx: number; problems: PrintProblem[] }> {
   return new Promise((resolve) => {
     const started = performance.now()
     let last = performance.now()
@@ -65,9 +86,10 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
         }
         if (quiet || now - started > LONGEST_MS) {
           observer.disconnect()
+          const problems = printProblems(root)
           splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
           // Two frames, so the pages are painted before the picture and the print.
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve(size)))
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...size, problems })))
           return
         }
         setTimeout(settle, 100)

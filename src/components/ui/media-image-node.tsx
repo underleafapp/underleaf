@@ -102,7 +102,7 @@ export const ImageElement = withHOC(
                 />
               )}
               <div>
-                {failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
+                {failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image could not be loaded, so the PDF shows \u201cImage unavailable\u201d. Put the picture beside the document (underleaf_asset add) or fix its address.">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
                   <ImageCropper
                     src={src}
                     alt={alt}

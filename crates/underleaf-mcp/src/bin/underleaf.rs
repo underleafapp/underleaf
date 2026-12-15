@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -130,7 +130,15 @@ fn main() -> ExitCode {
             let compact = args.flag("--compact").is_some();
             run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": if compact { "compact" } else { "json" } }))
         }
-        ["check", file] => run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_check", "target": target(&abs(&args, file)) })),
+        ["check", file] => {
+            let runtime = Runtime::new(args.root_for(file));
+            let output = runtime.call("underleaf_read", &json!({ "action": "document_check", "target": target(&abs(&args, file)) }));
+            let text = output.structured.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default()).unwrap_or(output.text);
+            let _ = writeln!(std::io::stdout().lock(), "{text}");
+            // A script or CI step gates on the exit status: 2 when the document has errors (what prints wrongly).
+            let errors = output.structured.as_ref().and_then(|v| v["diagnostics"].as_array()).is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
+            if output.is_error { ExitCode::FAILURE } else if errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
+        }
         ["export", file] => {
             let document = args.root.join(file);
             if args.root_given && !inside(&document, &args.root) {
@@ -146,7 +154,7 @@ fn main() -> ExitCode {
                     let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
                     println!("Wrote {} ({pages})", printed.output.display());
                     // The same errors document_check reports: what prints wrongly in this PDF.
-                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file));
+                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file), &printed.problems);
                     if !problems.is_empty() {
                         eprintln!("{} problem{} print wrongly (underleaf check {file} lists them):", problems.len(), if problems.len() == 1 { "" } else { "s" });
                         for problem in problems.iter().take(10) {

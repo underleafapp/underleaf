@@ -36,6 +36,8 @@ pub struct Printed {
     pub byte_length: u64,
     /// The first page as a PNG data URL (apps from before `underleaf open` leave it out).
     pub preview: Option<String>,
+    /// What the page could not draw as written (`{blockId, message}`), as the printing app saw it.
+    pub problems: Vec<serde_json::Value>,
 }
 
 fn failed(message: impl Into<String>) -> AgentError {
@@ -105,6 +107,7 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
         page_count: result["pageCount"].as_u64().unwrap_or(0),
         byte_length: result["byteLength"].as_u64().unwrap_or(0),
         preview: result["preview"].as_str().map(str::to_string),
+        problems: result["problems"].as_array().cloned().unwrap_or_default(),
     })
 }
 
