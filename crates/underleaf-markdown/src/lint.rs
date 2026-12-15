@@ -125,5 +125,97 @@ pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
             }
         }
     }
+    diagnostics.extend(ragged_tables(&lines));
+    diagnostics.extend(unclosed_blocks(&lines));
     diagnostics
+}
+
+static TABLE_DELIMITER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$").unwrap());
+
+/// The cells of a table row: split at pipes that are not escaped, without the outer ones.
+fn table_cells(line: &str) -> usize {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = if inner.ends_with('|') && !inner.ends_with("\\|") { &inner[..inner.len() - 1] } else { inner };
+    let mut cells = 1;
+    let mut escaped = false;
+    for ch in inner.chars() {
+        if ch == '|' && !escaped {
+            cells += 1;
+        }
+        escaped = ch == '\\' && !escaped;
+    }
+    cells
+}
+
+/// Table rows with more cells than the header: the extra cells are dropped.
+fn ragged_tables(lines: &[&str]) -> Vec<Diagnostic> {
+    let prose = prose_lines(lines);
+    let is_prose: std::collections::HashSet<usize> = prose.iter().copied().collect();
+    let mut out = vec![];
+    for &index in &prose {
+        let Some(next) = lines.get(index + 1) else { continue };
+        if !lines[index].contains('|') || !next.contains('-') || !TABLE_DELIMITER.is_match(next) || !is_prose.contains(&(index + 1)) {
+            continue;
+        }
+        let columns = table_cells(lines[index]);
+        let mut row = index + 2;
+        while row < lines.len() && is_prose.contains(&row) && lines[row].contains('|') && !lines[row].trim().is_empty() {
+            let cells = table_cells(lines[row]);
+            if cells > columns {
+                out.push(Diagnostic::new(
+                    "markdown-table-ragged",
+                    "warning",
+                    format!("Line {}: this table row has {cells} cells but the table has {columns} columns, so the last {} dropped. Add the column to the header and its --- row, or merge the cells.", row + 1, if cells - columns == 1 { "cell is".to_string() } else { format!("{} cells are", cells - columns) }),
+                ));
+            }
+            row += 1;
+        }
+    }
+    out
+}
+
+/// A code fence or div still open at the end: everything after its opener became its content.
+fn unclosed_blocks(lines: &[&str]) -> Vec<Diagnostic> {
+    let mut out = vec![];
+    let mut fence: Option<(char, usize, usize)> = None;
+    let mut divs: Vec<usize> = vec![];
+    for (index, line) in lines.iter().enumerate() {
+        let found = FENCE.captures(line);
+        if let Some((ch, length, _)) = fence {
+            if let Some(m) = &found {
+                let run = &m[1];
+                let rest = INFO_ID.replace(&m[2], "");
+                if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(m) = found {
+            fence = Some((m[1].chars().next().unwrap(), m[1].len(), index));
+            continue;
+        }
+        if DIV_OPENER.is_match(line) {
+            divs.push(index);
+        } else if DIV_CLOSER.is_match(line) {
+            divs.pop();
+        }
+    }
+    if let Some((_, _, opener)) = fence {
+        let rest = lines.len() - opener - 1;
+        out.push(Diagnostic::new(
+            "markdown-fence-unclosed",
+            "warning",
+            format!("The code fence opened on line {} is never closed, so the {rest} line{} after it became code. Close it with a line of the same backticks.", opener + 1, if rest == 1 { "" } else { "s" }),
+        ));
+    }
+    if let Some(opener) = divs.first() {
+        out.push(Diagnostic::new(
+            "markdown-div-unclosed",
+            "warning",
+            format!("The ::: block opened on line {} is never closed, so everything after it went inside it. Close it with a line of :::.", opener + 1),
+        ));
+    }
+    out
 }

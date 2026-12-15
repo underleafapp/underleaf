@@ -20,7 +20,7 @@ use crate::replace_text::{ReplaceTextArgs, expand_replace_text};
 use crate::shared::{Diagnostic, js_trim, utf16_len};
 
 const INSERT_CHUNK: usize = 100;
-const MAX_CHARACTERS: usize = 1_000_000;
+pub const MAX_CHARACTERS: usize = 1_000_000;
 const MAX_LINES: usize = 12_000;
 const MAX_NESTING: usize = 64;
 pub const MARKDOWN_OPERATION_NAMES: [&str; 4] = ["insertMarkdown", "replaceWithMarkdown", "replaceText", "updatePublishing"];
@@ -99,7 +99,7 @@ fn markdown_text(map: &Map<String, Value>) -> Result<String, String> {
         return Err("Too small: expected string to have >=1 characters".into());
     }
     if len > MAX_CHARACTERS {
-        return Err(format!("Too big: expected string to have <={MAX_CHARACTERS} characters"));
+        return Err(format!("Too big: expected string to have <={MAX_CHARACTERS} characters (markdown has {len}; split it into several insertMarkdown operations)"));
     }
     if text.matches('\n').count() >= MAX_LINES {
         return Err(format!("Markdown writes are limited to {MAX_LINES} lines; split the write into several operations"));
@@ -217,6 +217,13 @@ pub fn validate_arguments(name: &str, args: &Map<String, Value>) -> Result<(), S
             }
             if args.is_empty() {
                 return Err("Name at least one publishing field to change".into());
+            }
+            const KNOWN: [&str; 26] = [
+                "pageNumbers", "pageNumberStart", "pageNumberOffset", "header", "footer", "headerText", "headerSection", "footerText", "watermark", "coverFullBleed", "coverBackground", "margin", "paperSize",
+                "fontSize", "lineSpacing", "justify", "headingNumbering", "equationNumbering", "coverPage", "columns", "maxPages", "chapterBreaks", "frontMatter", "theme", "style", "styleRef",
+            ];
+            if let Some(unknown) = args.keys().find(|key| !KNOWN.contains(&key.as_str()) && !(args.len() == 1 && key.as_str() == "publishing")) {
+                return Err(format!("\"{unknown}\" is not a publishing setting. Settings: {}", KNOWN.join(", ")));
             }
             Ok(())
         }

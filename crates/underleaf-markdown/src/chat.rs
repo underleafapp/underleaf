@@ -12,6 +12,8 @@ static HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<!--.*?
 static DISPLAY_MATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)\\\[(.{1,5000}?)\\\]").unwrap());
 static INLINE_MATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\\(([^\n]{1,2000}?)\\\)").unwrap());
 
+static MATH_CLOSE_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(\s{0,3}\$\$)(\s*\{#[^}\n]*\}[ \t]*)$").unwrap());
+
 struct Found<'a> {
     start: usize,
     end: usize,
@@ -20,7 +22,10 @@ struct Found<'a> {
 
 /// Applies `replace` to every match that lies entirely in prose (not code or math).
 fn replace_in_prose(source: &str, pattern: &Regex, replace: &dyn Fn(&Found, &str) -> Option<String>) -> String {
-    let masked = mask_code(source);
+    // A display-math block closed by `$$ {#id}` is not closed for CommonMark; blank the id while finding
+    // math, or the block runs on to the next `$$` and the `\[` lines inside it are taken for prose.
+    let probe = if source.contains("$$") { MATH_CLOSE_ID.replace_all(source, |c: &regex::Captures| format!("{}{}", &c[1], " ".repeat(c[2].len()))).into_owned() } else { source.to_string() };
+    let masked = mask_code(&probe);
     let mut out = String::new();
     let mut cursor = 0;
     let mut from = 0;

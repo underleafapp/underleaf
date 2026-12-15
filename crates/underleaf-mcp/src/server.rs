@@ -135,7 +135,7 @@ pub async fn serve_stdio_with(root: impl Into<std::path::PathBuf>, commands: Opt
 /// The same, offering `underleaf_sources` over `sources` when it names any folder.
 pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let runtime = Arc::new(Runtime::new(root));
-    let service = UnderleafServer::new(runtime).with_commands(commands).with_sources(sources).serve(rmcp::transport::stdio()).await?;
+    let service = UnderleafServer::new(runtime).with_commands(commands).with_sources(sources).serve(crate::stdio_guard::guarded(tokio::io::stdin(), tokio::io::stdout())).await?;
     service.waiting().await?;
     Ok(())
 }

@@ -182,8 +182,8 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
             if node_ids.iter().collect::<HashSet<_>>().len() != node_ids.len() {
                 return err("removeNodes contains duplicate node IDs");
             }
-            if node_ids.iter().any(|id| state.top_level_index(id).is_none()) {
-                return err("A node to remove was not found");
+            if let Some(missing) = node_ids.iter().find(|id| state.top_level_index(id).is_none()) {
+                return err(format!("A node to remove was not found: no top-level block has id \"{missing}\" (removeElements reaches nested ones)"));
             }
             Ok(Operation::RemoveNodes { node_ids })
         }
@@ -195,8 +195,8 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
                 return err("moveNodes contains duplicate node IDs");
             }
             let target = before_id.as_ref().or(after_id.as_ref());
-            if node_ids.iter().any(|id| state.top_level_index(id).is_none()) || target.is_some_and(|t| state.top_level_index(t).is_none()) {
-                return err("A move node or target was not found");
+            if let Some(missing) = node_ids.iter().chain(target).find(|id| state.top_level_index(id).is_none()) {
+                return err(format!("A move node or target was not found: no top-level block has id \"{missing}\""));
             }
             if target.is_some_and(|t| node_ids.contains(t)) {
                 return err("A move target cannot be moved at the same time");

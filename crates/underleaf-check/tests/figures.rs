@@ -25,3 +25,53 @@ fn a_long_sideways_flowchart_is_flagged() {
     let content = json!([{ "type": "mermaid", "id": "m", "source": top_down, "children": [{ "text": "" }] }]);
     assert!(!check_document(&content, None).iter().any(|d| d.code == "diagram-too-wide"));
 }
+
+#[test]
+fn math_with_a_command_the_renderer_does_not_know_is_an_error() {
+    let content = json!([{ "type": "equation", "id": "e", "texExpression": "x = \\undefinedcommand{y} + \\alpha", "children": [{ "text": "" }] }]);
+    let found = check_document(&content, None);
+    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("\\undefinedcommand") && !d.message.contains("\\alpha")), "{found:?}");
+    let fine = json!([{ "type": "equation", "id": "e", "texExpression": "\\frac{a}{b} \\label{eq:x} \\\\ \\text{ok} \\f{g}{x}", "children": [{ "text": "" }] }]);
+    assert!(check_document(&fine, None).iter().all(|d| d.severity != "error"), "{:?}", check_document(&fine, None));
+    let defined = json!([{ "type": "equation", "id": "e", "texExpression": "\\newcommand{\\R}{\\mathbb{R}} \\R", "children": [{ "text": "" }] }]);
+    assert!(check_document(&defined, None).iter().all(|d| !d.message.contains("does not know")));
+}
+
+fn codes(content: serde_json::Value, publishing: Option<serde_json::Value>) -> Vec<String> {
+    check_document(&content, publishing.as_ref()).into_iter().map(|d| d.code).collect()
+}
+
+#[test]
+fn content_that_prints_wrongly_is_named() {
+    let p = |text: &str| json!({ "type": "p", "id": "p", "children": [{ "text": text }] });
+    assert!(codes(json!([p("::: {.callout variant=\"x\"}")]), None).contains(&"markdown-literal".into()));
+    assert!(codes(json!([p("Missing note[^zz].")]), None).contains(&"footnote-literal".into()));
+    assert!(codes(json!([p("Findings^[a note].")]), None).contains(&"footnote-literal".into()));
+    assert!(codes(json!([p("red \u{1b}[31mtext")]), None).contains(&"text-control-character".into()));
+    assert!(codes(json!([p("Plain [text] with x^2.")]), None).is_empty());
+    let code = json!({ "type": "code_block", "id": "fig-plot", "lang": "json", "children": [{ "type": "code_line", "children": [{ "text": "{\"functions\": [{\"expression\": \"foo(x)\"}]}" }] }] });
+    assert!(codes(json!([code]), None).contains(&"figure-refused".into()));
+    let plot = json!({ "type": "plot", "id": "pl", "functions": [], "xMin": 5, "xMax": -5, "children": [{ "text": "" }] });
+    let found = codes(json!([plot]), None);
+    assert!(found.contains(&"plot-empty".into()) && found.contains(&"plot-range".into()), "{found:?}");
+    let chart = json!({ "type": "barchart", "id": "c", "chartType": "line", "labels": ["Q1", "Q2", "Q3"], "datasets": [{ "data": [1, 2] }], "children": [{ "text": "" }] });
+    assert!(codes(json!([chart]), None).contains(&"chart-data-length".into()));
+    let column = |w: &str| json!({ "type": "column", "id": format!("c{w}"), "width": w, "children": [p("x")] });
+    let group = json!({ "type": "column_group", "id": "g", "children": [column("50%"), column("50%"), column("33%")] });
+    assert!(codes(json!([group]), None).contains(&"columns-width".into()));
+    let inner = json!({ "type": "theorem", "id": "in", "kind": "lemma", "children": [p("x")] });
+    let outer = json!({ "type": "theorem", "id": "out", "kind": "theorem", "children": [inner] });
+    assert!(codes(json!([outer]), None).contains(&"theorem-nested".into()));
+    let publishing = json!({ "header": true, "headerText": "{title} {section} {nope}" });
+    assert!(codes(json!([p("x")]), Some(publishing)).contains(&"header-token-unknown".into()));
+}
+
+#[test]
+fn an_image_whose_bytes_are_not_its_type_is_named() {
+    let img = |url: &str| json!({ "type": "img", "id": "i", "url": url, "children": [{ "text": "" }] });
+    assert!(codes(json!([img("data:image/png;base64,bm90YXBuZw==")]), None).contains(&"image-unavailable".into()));
+    assert!(codes(json!([img("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")]), None).is_empty());
+    assert!(codes(json!([img("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=")]), None).is_empty());
+    let publishing = json!({ "coverPage": { "enabled": true, "logo": "data:image/png;base64,bm90YXBuZw==" } });
+    assert!(codes(json!([{ "type": "p", "id": "p", "children": [{ "text": "x" }] }]), Some(publishing)).contains(&"image-unavailable".into()));
+}

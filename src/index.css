@@ -1176,6 +1176,10 @@ html.ul-print .ul-sheet { break-inside: auto; }
 html.ul-print body { margin: 0; }
 html.ul-print .ul-print-page { position: relative; overflow: hidden; break-after: page; break-inside: avoid; }
 html.ul-print .ul-print-page:last-child { break-after: auto; }
+/* The page view has already placed everything: a forced break inside a page's box (the cover's
+   `break-after: page`, a page break, chapters on a new page) would push the rest of that copy onto a
+   page of its own, outside its clip, and leave the printed page blank. */
+html.ul-print .ul-print-page * { break-before: auto !important; break-after: auto !important; page: auto !important; }
 html.ul-print * { scrollbar-width: none !important; }
 html.ul-print ::-webkit-scrollbar { display: none !important; }
 

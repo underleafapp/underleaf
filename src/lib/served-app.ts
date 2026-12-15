@@ -38,12 +38,17 @@ function toBase64(bytes: ArrayBuffer): string {
 /** The bridge for a served page; `fetchImpl` is for tests. */
 export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = (...args) => fetch(...args)): DesktopApp & { served: true } {
   const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> => {
-    const response = await fetchImpl(`/api/call/${cmd}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-underleaf-key": marker.key },
-      body: JSON.stringify(args),
-    })
-    if (!response.ok) throw new Error(response.status === 403 ? "Open the address `underleaf open` printed." : `The editor's server answered ${response.status}.`)
+    let response: Response
+    try {
+      response = await fetchImpl(`/api/call/${cmd}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-underleaf-key": marker.key },
+        body: JSON.stringify(args),
+      })
+    } catch {
+      throw new Error("The editor's server isn't answering. Start `underleaf open` again on the same port and this page carries on.")
+    }
+    if (!response.ok) throw new Error(response.status === 403 ? "This page's key no longer works: open the address `underleaf open` printed, after copying anything you typed here." : `The editor's server answered ${response.status}.`)
     const answer = await response.json() as { ok?: unknown; err?: unknown }
     if ("err" in answer) throw answer.err
     return answer.ok as T

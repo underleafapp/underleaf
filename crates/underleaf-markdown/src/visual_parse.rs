@@ -325,9 +325,12 @@ fn invalid_message(kind: &str, issue: &underleaf_document::schema::Issue) -> Str
 /// Parses a ```mermaid, ```chart, ```plot or ```entry fence into its node.
 pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
     let mut id = ID_IN_INFO.captures(&fence.info).map(|c| c[1].to_string());
+    // A refused figure keeps its id on the code block it becomes, so references to it still resolve
+    // and the agent can fix the fence in place.
+    let kept_id = id.clone();
     let reject = |message: String, language: &str| VisualFence {
         node: code_fallback(fence, language),
-        id: None,
+        id: kept_id.clone(),
         diagnostics: vec![Diagnostic::new("markdown-fence-invalid", "error", message)],
     };
     let attributes = parse_attributes(&fence.info);

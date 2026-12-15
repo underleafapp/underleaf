@@ -180,7 +180,9 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     const unknown = kind === "chart" || kind === "plot" || kind === "drawing" ? unknownFieldNote(kind, node) : undefined
     return { node: { ...node, children: [{ text: "" }] }, ...(id === undefined ? {} : { id }), diagnostics: unknown ? [...notes, unknown] : notes }
   }
-  const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" || kind === "terminal" ? kind : "json"), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
+  // A refused figure keeps its id on the code block it becomes, so references to it still resolve.
+  const keptId = id
+  const reject = (message: string) => ({ node: codeFallback(captured, kind === "mermaid" || kind === "terminal" ? kind : "json"), ...(keptId === undefined ? {} : { id: keptId }), diagnostics: [{ code: "markdown-fence-invalid", severity: "error" as const, message }] })
 
   if (kind === "mermaid" || kind === "terminal") {
     const node: Json = { type: kind, ...parseAttributes(captured.info), source: captured.body }

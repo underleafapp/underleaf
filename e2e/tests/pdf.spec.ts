@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process"
+import { inflateSync } from "node:zlib"
 import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -60,4 +61,65 @@ test("The command line prints the same pages headless, while the app is open", a
   expect(pdf.startsWith("%PDF-")).toBe(true)
   expect(pdf.match(/\/Type\s*\/Page(?![s\w])/g)?.length).toBe(pages)
   expect(pdf).toContain("/Title (Headless)")
+})
+
+/** The text each page of a PDF draws (Chromium writes one content stream per page). */
+function pageTexts(pdf: Buffer): string[] {
+  const texts: string[] = []
+  const source = pdf.toString("latin1")
+  const streams = /<<([^>]*?(?:<<[^>]*>>[^>]*?)*)>>\s*stream\r?\n/g
+  let match: RegExpExecArray | null
+  while ((match = streams.exec(source))) {
+    const start = match.index + match[0].length
+    const end = source.indexOf("endstream", start)
+    const raw = pdf.subarray(start, end)
+    let body: string
+    try { body = (/FlateDecode/.test(match[1]!) ? inflateSync(raw) : raw).toString("latin1") } catch { continue }
+    if (/\bBT\b/.test(body) && /\bTf\b/.test(body) && /\bET\b/.test(body)) texts.push(body)
+  }
+  return texts
+}
+
+test("A cover page, page breaks and chapters print every page's text", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => p(`Line ${i}. ${"Words that fill the line and wrap onto the next one. ".repeat(3)}`))
+  await app.open({
+    title: "Covered",
+    publishing: { coverPage: { enabled: true, title: "Covered" }, chapterBreaks: true },
+    content: [h(1, "Introduction"), ...filler(4), { type: "pagebreak", children: [{ text: "" }] }, p("After the break"), ...filler(4), h(1, "Second chapter"), ...filler(30)],
+  })
+  const pages = await page.locator("[data-page-sheet]").count()
+  expect(pages).toBeGreaterThanOrEqual(5)
+  for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
+  await page.evaluate(async (doc) => {
+    const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string }>; save(t: string): Promise<boolean> } } }).__UNDERLEAF_APP__
+    const result = await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })
+    await bridge.pdf.save(result.token)
+  }, { ...(await app.saved()), path: app.path })
+  const [file] = readdirSync(app.pdfDir)
+  const texts = pageTexts(readFileSync(path.join(app.pdfDir, file)))
+  expect(texts).toHaveLength(pages)
+  // Every body page shows its text, not only its page number (a forced break inside a page's copy left it blank).
+  texts.slice(1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 2}`).toBeGreaterThan(3))
+})
+
+test("A paragraph many pages long prints on every page", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  // Each page's copy keeps the paragraph only up to a page below it (src/lib/print-trim.ts).
+  const words = Array.from({ length: 4000 }, (_, i) => ["alpha", "beta", "gamma", "delta", "lorem", "ipsum"][(i * 7) % 6]).join(" ")
+  await app.open({ title: "Tall", content: [h(1, "One long paragraph"), p(words)] })
+  const pages = await page.locator("[data-page-sheet]").count()
+  expect(pages).toBeGreaterThanOrEqual(5)
+  for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
+  const rendered = await page.evaluate(async (doc) => {
+    const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string; pageCount: number }>; save(t: string): Promise<boolean> } } }).__UNDERLEAF_APP__
+    const result = await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })
+    await bridge.pdf.save(result.token)
+    return result
+  }, { ...(await app.saved()), path: app.path })
+  expect(rendered.pageCount).toBe(pages)
+  const [file] = readdirSync(app.pdfDir)
+  const texts = pageTexts(readFileSync(path.join(app.pdfDir, file)))
+  expect(texts).toHaveLength(pages)
+  texts.slice(0, -1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 1}`).toBeGreaterThan(20))
 })

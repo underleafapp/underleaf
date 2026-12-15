@@ -107,3 +107,35 @@ fn versions_list_read_and_checkpoint() {
     let page = editor.versions("d.underleaf", Some(versions[0]["version"].as_u64().unwrap()), 1).unwrap();
     assert_eq!(page["versions"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn a_page_whose_base_version_was_folded_away_still_merges() {
+    // Two pages on one document (two browser tabs on `underleaf open`): both start from the same
+    // file; the first page's saves fold into one version, so the second page's base is no longer
+    // in history. Its save must still merge, not overwrite the first page's edit.
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), vec![block("a", "one"), block("b", "two")]);
+    let editor = Editor::new(dir.path());
+    let first = editor.save("d.underleaf", &state(vec![block("a", "one!"), block("b", "two")], "T"), &editor.open("d.underleaf").unwrap().file_digest).unwrap();
+    let stale = editor.open("d.underleaf").unwrap().file_digest;
+    assert_eq!(stale, first.file_digest);
+    let tab_one = editor.save("d.underleaf", &state(vec![block("a", "one!"), block("b", "two (tab one)")], "T"), &first.file_digest).unwrap();
+    let _ = editor.save("d.underleaf", &state(vec![block("a", "one!"), block("b", "two (tab one) more")], "T"), &tab_one.file_digest).unwrap();
+    let saved = editor.save("d.underleaf", &state(vec![block("a", "one! (tab two)"), block("b", "two")], "T"), &stale).unwrap();
+    let merged = saved.merged.expect("merged document");
+    let texts: Vec<&str> = merged["content"].as_array().unwrap().iter().map(|b| b["children"][0]["text"].as_str().unwrap()).collect();
+    assert_eq!(texts, vec!["one! (tab two)", "two (tab one) more"]);
+}
+
+#[test]
+fn a_file_deleted_while_open_is_written_back_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), vec![block("a", "one")]);
+    let editor = Editor::new(dir.path());
+    let opened = editor.open("d.underleaf").unwrap();
+    std::fs::remove_file(dir.path().join("d.underleaf")).unwrap();
+    let saved = editor.save("d.underleaf", &state(vec![block("a", "one, typed after the delete")], "T"), &opened.file_digest).unwrap();
+    assert!(saved.written);
+    let reopened = editor.open("d.underleaf").unwrap();
+    assert_eq!(reopened.document["content"][0]["children"][0]["text"], "one, typed after the delete");
+}

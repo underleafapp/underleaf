@@ -1,1 +1,6 @@
-[]
+[
+  { "id": "underleaf", "direction": "both", "description": "The document itself: an .underleaf file (JSON). Read it with document_read and change it with underleaf_apply." },
+  { "id": "markdown", "direction": "both", "description": "Underleaf Markdown: document_read with format compact, and underleaf_document create or the insertMarkdown, replaceWithMarkdown and replaceText operations. The grammar is the guide authoring resource." },
+  { "id": "pdf", "direction": "out", "description": "underleaf_document action export_pdf (or `underleaf export <file>`): the same PDF the app's Export prints. Run document_check first: what it reports as an error prints wrongly." },
+  { "id": "uleaf", "direction": "out", "description": "A .uleaf file (the document and its assets in one zip), made by the app's Export." }
+]

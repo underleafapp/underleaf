@@ -153,7 +153,20 @@ pub fn first_issue(schema: &S, value: Option<&Value>, path: &mut Vec<String>) ->
                     Some(_) => {}
                 }
             }
-            if carried.len() == 1 { carried.pop() } else { fail(path, "Invalid input") }
+            if carried.len() == 1 {
+                return carried.pop();
+            }
+            // Name the allowed values when the options are plain values (columns 1 or 2, a numbering pattern…).
+            let mut allowed: Vec<String> = Vec::new();
+            for option in options {
+                match option {
+                    S::Enum(values) => allowed.extend(values.iter().map(|v| format!("\"{v}\""))),
+                    S::Literal(v) => allowed.push(format!("\"{v}\"")),
+                    S::LitNum(n) => allowed.push(n.to_string()),
+                    _ => {}
+                }
+            }
+            if allowed.is_empty() { fail(path, "Invalid input") } else { fail(path, format!("Invalid input: expected one of {}", allowed.join(", "))) }
         }
         S::Trimmed { min, max, pattern } => {
             let Some(Value::String(s)) = value else { return type_error(path) };

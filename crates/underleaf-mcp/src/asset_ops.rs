@@ -218,13 +218,41 @@ fn read_source(runtime: &Runtime, source: &str) -> Result<Vec<u8>, AgentError> {
 }
 
 pub fn add(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, node_id: &str, source: &str, mime: Option<&str>, file_name: Option<&str>) -> Result<Value, AgentError> {
+    if let Some(name) = file_name {
+        if name.contains(['/', '\\']) || name == ".." || name == "." {
+            return Err(AgentError::new("INVALID_INPUT", "fileName is the image's name (kept as its title), not a path: it must not contain / or \\."));
+        }
+    }
     let bytes = read_source(runtime, source)?;
     let url = data_url(&bytes, mime.unwrap_or_else(|| infer_mime(source)))?;
+    // An id already in the document: an image takes the file in place; any other block is refused by name.
+    let snapshot = runtime.capture(path)?;
+    if let Some(existing) = find_node(&snapshot.document.content, node_id) {
+        let kind = existing["type"].as_str().unwrap_or("block");
+        if kind != "img" {
+            return Err(AgentError::new("INVALID_INPUT", format!("nodeId \"{node_id}\" is already a {kind} block. Use a new id to insert an image, or an image's id to put this file in it.")));
+        }
+        let mut properties = json!({ "url": url });
+        if let Some(name) = file_name {
+            properties["title"] = json!(name);
+        }
+        return Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": properties } }))));
+    }
     let mut node = json!({ "id": node_id, "type": "img", "url": url, "children": [{ "text": "" }] });
     if let Some(name) = file_name {
-        node["name"] = json!(name);
+        node["title"] = json!(name);
     }
     Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "insertNodes", "args": { "nodes": [node] } }))))
+}
+
+/// The node with `id`, anywhere in `content`.
+fn find_node<'a>(content: &'a [Value], id: &str) -> Option<&'a Value> {
+    content.iter().find_map(|node| {
+        if node["id"] == id {
+            return Some(node);
+        }
+        node["children"].as_array().and_then(|children| find_node(children, id))
+    })
 }
 
 pub fn replace(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str, source: &str, mime: Option<&str>) -> Result<Value, AgentError> {

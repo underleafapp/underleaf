@@ -68,9 +68,30 @@ fn target_path(map: &Map<String, Value>, label: &str) -> Result<String, AgentErr
 fn expected_digest(map: &Map<String, Value>, label: &str) -> Result<String, AgentError> {
     let expected = map.get("expectedRevision").and_then(Value::as_object).ok_or_else(|| invalid(label, "Invalid input: expected object, received undefined"))?;
     match (expected.get("fileDigest").and_then(Value::as_str), expected.get("revision")) {
-        (Some(digest), None) if !digest.is_empty() => Ok(digest.to_string()),
+        (Some(digest), None) if (1..=64).contains(&digest.len()) && digest.bytes().all(|b| b.is_ascii_hexdigit()) => Ok(digest.to_string()),
+        (Some(digest), None) => Err(AgentError::new("INVALID_INPUT", format!("expectedRevision.fileDigest \"{}\" is not a digest: pass the fileDigest from underleaf_read document_read (hex characters).", digest.chars().take(80).collect::<String>()))),
         _ => Err(AgentError::new("INVALID_INPUT", "Local mutations require only the observed fileDigest")),
     }
+}
+
+/// Why `name` cannot name a file on every system the app runs on (macOS, Windows, Linux), if it cannot.
+pub fn file_name_problem(name: &str) -> Option<String> {
+    if name.is_empty() || name.chars().count() > 200 {
+        return Some("fileName must be 1 to 200 characters".into());
+    }
+    if name.contains(['/', '\\']) {
+        return Some("fileName must not contain path separators".into());
+    }
+    if let Some(c) = name.chars().find(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')) {
+        return Some(format!("fileName must not contain {}: Windows cannot name a file with it", if c.is_control() { "control characters".to_string() } else { format!("\"{c}\"") }));
+    }
+    if name.ends_with(['.', ' ']) || name.starts_with(' ') || name.starts_with('.') {
+        return Some("fileName must not start with a dot or a space, or end with one".into());
+    }
+    let stem = name.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit() && stem.as_bytes()[3] != b'0');
+    reserved.then(|| format!("fileName \"{name}\" is reserved on Windows; choose another"))
 }
 
 fn safe_file_stem(title: &str) -> String {
@@ -123,6 +144,12 @@ impl<'a> Lifecycle<'a> {
             Ok(bytes) => {
                 let actual = file_digest(&bytes);
                 if intent["beforeDigest"].as_str() == Some(actual.as_str()) {
+                    return Ok(None);
+                }
+                if !deleted && intent["beforeDigest"].is_null() && intent["afterDigest"].as_str() != Some(actual.as_str()) {
+                    // A create refused because the name was taken (before 0.4.34 the journal was
+                    // written first and left behind): it changed nothing, so forget it.
+                    let _ = fs::remove_file(Self::intent_path(file, operation_id));
                     return Ok(None);
                 }
                 if deleted || intent["afterDigest"].as_str() != Some(actual.as_str()) {
@@ -266,11 +293,10 @@ impl<'a> Lifecycle<'a> {
         let file_name = match map.get("fileName") {
             None => None,
             Some(Value::String(name)) => {
-                let name = name.trim();
-                if name.is_empty() || name.len() > 200 || name.contains(['/', '\\', '\0']) {
-                    return Err(invalid(label, "fileName must not contain path separators"));
+                if let Some(problem) = file_name_problem(name.trim()) {
+                    return Err(invalid(label, problem));
                 }
-                Some(name.to_string())
+                Some(name.trim().to_string())
             }
             Some(_) => return Err(invalid(label, "Invalid input: expected string")),
         };
@@ -286,7 +312,23 @@ impl<'a> Lifecycle<'a> {
             Some(name) => format!("{name}.underleaf"),
         };
         let path = Path::new(&root).join(name);
-        self.create_at(&path.to_string_lossy(), &document, &operation_id, None)
+        let created = self.create_at(&path.to_string_lossy(), &document, &operation_id, None);
+        // The claim keeps a retry's id and dates stable, so a create that made the file (or may have) keeps it; a
+        // refused one leaves nothing behind.
+        if matches!(&created, Err(e) if matches!(e.code, "CONFLICT" | "INVALID_INPUT" | "FORBIDDEN" | "OPERATION_ID_REUSED")) {
+            self.drop_claim(&root, &operation_id);
+        }
+        created
+    }
+
+    fn drop_claim(&self, root: &str, operation_id: &str) {
+        let Ok(collection) = self.repository.resolve(root, true) else { return };
+        let directory = collection.join(".underleaf-creation");
+        let name = format!("{}.json", digest(&Value::String(operation_id.to_string())));
+        let _ = fs::remove_file(directory.join(&name));
+        let _ = fs::remove_file(directory.join(format!(".{name}.lock")));
+        // Only removed when empty: another create may hold a claim there.
+        let _ = fs::remove_dir(&directory);
     }
 
     /// A claim keeps generated fields (id, dates) stable across retries and restarts.
@@ -335,12 +377,21 @@ impl<'a> Lifecycle<'a> {
         if let Some(receipt) = self.recovered(&file, operation_id, &hash)? {
             return Ok(json!({ "target": receipt["target"], "revision": receipt["revision"] }));
         }
+        if fs::symlink_metadata(&file).is_ok() {
+            // Checked before the journal is written, so a refused create leaves nothing behind.
+            return Err(AgentError::new("CONFLICT", "A file with this name already exists. Choose another fileName, or edit the existing document."));
+        }
         let data = document.to_file_bytes();
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);
         let receipt = json!({ "requestHash": hash, "target": target, "revision": revision });
         let intent = json!({ "operationId": operation_id, "requestHash": hash, "beforeDigest": null, "afterDigest": file_digest(&data), "receipt": receipt, "deleted": false, "committed": false });
-        write_replacing(&Self::intent_path(&file, operation_id), &intent)?;
-        publish_under_lock(&file, &data, &WriteOptions::default())?;
+        let intent_path = Self::intent_path(&file, operation_id);
+        write_replacing(&intent_path, &intent)?;
+        if let Err(error) = publish_under_lock(&file, &data, &WriteOptions::default()) {
+            // Nothing was written: drop the journal so it doesn't ask for a recovery that has nothing to recover.
+            let _ = fs::remove_file(&intent_path);
+            return Err(error.into());
+        }
         self.finish(&file, operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was created, but its receipt could not be confirmed. Retry the same operation ID."))?;
         Ok(json!({ "target": target, "revision": revision }))
     }
@@ -516,12 +567,46 @@ impl<'a> Lifecycle<'a> {
         }
         write_replacing(&Self::intent_path(&file, &operation_id), &intent)?;
         if change == Change::Delete {
-            remove_document_files(&file);
+            underleaf_store::library::remove_document_files(&file);
         } else {
             publish_under_lock(&file, &data, &WriteOptions { overwrite: false, expected_digest: Some(expected) })?;
         }
         self.finish(&file, &operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The lifecycle change was written, but its receipt could not be confirmed. Retry the same operation ID."))?;
+        if change == Change::Delete {
+            // Of a deleted document only the delete's own small receipt stays, so retrying it answers the same; its
+            // write receipts and flag lock go.
+            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let _ = fs::remove_dir_all(file.with_file_name(format!(".{name}.operations")));
+            let _ = fs::remove_file(file.with_file_name(format!("..{name}.state.json.lock")));
+        }
         Ok(result)
+    }
+
+    /// Removes a document this process has just created, with every record beside it
+    /// (`.<name>.*`), when filling it failed: the agent's create then leaves nothing behind.
+    pub fn discard_created(&self, path: &str) {
+        let Ok(file) = self.repository.resolve(path, true) else { return };
+        let Ok(lock) = FileLock::acquire(&file) else { return };
+        self.discard_under_lock(&file);
+        drop(lock);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
+    }
+
+    fn discard_under_lock(&self, file: &Path) {
+        let file = file.to_path_buf();
+        underleaf_store::library::remove_document_files(&file);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let prefix = format!(".{name}.");
+        let Some(folder) = file.parent() else { return };
+        let Ok(entries) = fs::read_dir(folder) else { return };
+        for entry in entries.flatten() {
+            let entry_name = entry.file_name().to_string_lossy().into_owned();
+            if entry_name.starts_with(&prefix) && !entry_name.ends_with(".lock") {
+                let path = entry.path();
+                let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+            }
+        }
     }
 
     /// The receipt of an earlier lifecycle change, if this operation ID made one.
@@ -537,15 +622,6 @@ impl<'a> Lifecycle<'a> {
         }
         Ok(Some(json!({ "operationId": operation_id, "requestHash": receipt["requestHash"], "result": receipt["result"], "recordedAt": receipt["recordedAt"] })))
     }
-}
-
-/// Removes the file with its images, history and flags (the deletion half of `delete`).
-fn remove_document_files(file: &Path) {
-    let _ = fs::remove_file(file);
-    let _ = fs::remove_dir_all(file.with_file_name(underleaf_store::uleaf::asset_directory(file)));
-    let _ = fs::remove_dir_all(underleaf_store::history::history_directory(file));
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let _ = fs::remove_file(file.with_file_name(format!(".{name}.state.json")));
 }
 
 fn decode_cursor(text: &str, scope_digest: &str) -> Result<String, AgentError> {

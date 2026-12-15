@@ -65,3 +65,11 @@ describe("LaTeX math delimiters", () => {
     expect(content[0]?.type).not.toBe("equation")
   })
 })
+
+describe("LaTeX brackets inside a display block closed with an id", () => {
+  it("are left to the block, which keeps its expression", () => {
+    const content = codec.parse("$$\n\\int_0^1 x\\,dx\n$$ {#eq-y}\n\nAnd\n\n$$\n\\[\nx = 1\n\\]\n$$\n").content as Node[]
+    expect(content.filter((node) => node.type === "equation")).toHaveLength(2)
+    expect(content.some((node) => node.type === "p" && JSON.stringify(node).includes("x = 1"))).toBe(false)
+  })
+})

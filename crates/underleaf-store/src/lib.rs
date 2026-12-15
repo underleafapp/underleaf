@@ -1,7 +1,7 @@
 //! Files on disk, the way `packages/runtime-node/src/{files,history}` keep them:
 //! atomic publication under a lock, and version history in `.<name>.history/`
-//! (`objects/<sha256>.json` plus `log.jsonl`). The formats are the same, so
-//! history written by the TypeScript engine reads here and the other way round.
+//! (`objects/<sha256>.json` plus `log.jsonl`; versions over 16 KiB are kept as
+//! `objects/<sha256>.json.gz`). History written by the TypeScript engine reads here.
 
 pub mod chats;
 pub mod history;
