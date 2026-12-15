@@ -81,6 +81,8 @@ fn a_write_the_system_refuses_is_reported_as_such_and_leaves_no_journal() {
     // The journal folder exists; make the document's folder read-only so the publish fails.
     let operations = dir.path().join(".ro.underleaf.operations");
     std::fs::create_dir_all(&operations).unwrap();
+    let journals = || std::fs::read_dir(&operations).unwrap().flatten().filter(|e| !e.file_name().to_string_lossy().ends_with(".lock")).count();
+    let before = journals();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
     let probe = dir.path().join("probe");
     let writable = std::fs::write(&probe, b"x").is_ok();
@@ -95,7 +97,7 @@ fn a_write_the_system_refuses_is_reported_as_such_and_leaves_no_journal() {
     }
     assert_eq!(error_code(&result), Some("FORBIDDEN"), "{result}");
     assert_eq!(result["error"]["retryable"], false);
-    assert_eq!(std::fs::read_dir(&operations).unwrap().count(), 0);
+    assert_eq!(journals(), before, "the refused write left a pending journal");
 }
 
 fn binary() -> std::path::PathBuf {
@@ -161,4 +163,37 @@ fn a_refused_figure_fence_keeps_its_id() {
     assert!(created["diagnostics"].to_string().contains("markdown-fence-invalid"), "{created}");
     let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": dir.path().join("fig.underleaf") }, "format": "json" }));
     assert!(read["content"].to_string().contains(r#""id":"fig-bad""#), "{read}");
+}
+
+#[test]
+fn check_names_what_prints_badly() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let markdown = "$$\n$$\n\n```mermaid\nnotadiagram\n```\n\n```mermaid\n```\n\n![Web](https://example.com/a.png)\n\n![Gone](missing.png)\n\n![Out](../secret.png)\n";
+    create(&rt, dir.path(), "bad", Some(markdown));
+    let check = call(&rt, "underleaf_read", json!({ "action": "document_check", "target": { "kind": "local", "path": dir.path().join("bad.underleaf") } }));
+    let codes: Vec<&str> = check["diagnostics"].as_array().unwrap().iter().filter_map(|d| d["code"].as_str()).collect();
+    assert_eq!(codes.iter().filter(|c| **c == "mermaid-invalid").count(), 2, "{check}");
+    assert_eq!(codes.iter().filter(|c| **c == "image-unavailable").count(), 3, "{check}");
+    assert!(codes.contains(&"equation-empty"), "{check}");
+}
+
+#[test]
+fn an_unclosed_fence_or_div_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let created = create(&rt, dir.path(), "open", Some("Intro.\n\n```python\nx = 1\n\n## Swallowed\n\nText."));
+    assert!(created["diagnostics"].to_string().contains("markdown-fence-unclosed"), "{created}");
+    let created = create(&rt, dir.path(), "div", Some("::: {.lemma}\nA lemma.\n\nMore text."));
+    assert!(created["diagnostics"].to_string().contains("markdown-div-unclosed"), "{created}");
+}
+
+#[test]
+fn latex_brackets_inside_a_display_block_after_an_id_close() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "eq", Some("$$\n\\int_0^1 x\\,dx\n$$ {#eq-y}\n\nAnd\n\n$$\n\\[\nx = 1\n\\]\n$$\n"));
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": dir.path().join("eq.underleaf") }, "format": "json" }));
+    let text = read["content"].to_string();
+    assert!(text.contains(r#""texExpression":"x = 1""#), "{text}");
 }

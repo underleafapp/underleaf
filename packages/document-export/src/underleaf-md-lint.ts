@@ -79,5 +79,30 @@ export function lintMarkdownSource(markdown: string): Diagnostic[] {
         : { code: "markdown-div-unknown", severity: "error", message: `Line ${index + 1}: ${written} is not an Underleaf block${name ? ` (.${name})` : ""}, so it prints as literal text. Divs are ${SUPPORTED}; headline numbers and timelines are an \`\`\`entry fence; figures are \`\`\`chart, \`\`\`plot, \`\`\`mermaid, \`\`\`terminal or \`\`\`drawing fences.` })
     }
   }
+  diagnostics.push(...unclosedBlocks(markdown.split("\n")))
   return diagnostics
+}
+
+/** A code fence or div still open at the end: everything after its opener became its content. */
+function unclosedBlocks(lines: readonly string[]): Diagnostic[] {
+  const out: Diagnostic[] = []
+  let fence: { char: string; length: number; opener: number } | null = null
+  const divs: number[] = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!
+    const match = FENCE.exec(line)
+    if (fence) {
+      if (match && match[1]![0] === fence.char && match[1]!.length >= fence.length && !/\S/.test(match[2]!.replace(/\{#[^\s{}]+\}/, ""))) fence = null
+      continue
+    }
+    if (match) { fence = { char: match[1]![0]!, length: match[1]!.length, opener: index }; continue }
+    if (DIV_OPENER.test(line)) divs.push(index)
+    else if (DIV_CLOSER.test(line)) divs.pop()
+  }
+  if (fence) {
+    const rest = lines.length - fence.opener - 1
+    out.push({ code: "markdown-fence-unclosed", severity: "warning", message: `The code fence opened on line ${fence.opener + 1} is never closed, so the ${rest} line${rest === 1 ? "" : "s"} after it became code. Close it with a line of the same backticks.` })
+  }
+  if (divs.length > 0) out.push({ code: "markdown-div-unclosed", severity: "warning", message: `The ::: block opened on line ${divs[0]! + 1} is never closed, so everything after it went inside it. Close it with a line of :::.` })
+  return out
 }

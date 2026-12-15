@@ -156,7 +156,12 @@ impl Runtime {
         let snapshot = self.capture(path)?;
         let content = Value::Array(snapshot.document.content.clone());
         let publishing = Value::Object(snapshot.document.publishing.clone());
-        let diagnostics: Vec<Value> = check_document(&content, Some(&publishing)).iter().take(500).map(|d| d.to_json()).collect();
+        let mut found = check_document(&content, Some(&publishing));
+        // Files beside the document are only known here, where its folder is.
+        if let Some(folder) = self.repository.resolve(path, false).ok().as_deref().and_then(Path::parent) {
+            found.extend(underleaf_check::missing_image_files(&snapshot.document.content, folder));
+        }
+        let diagnostics: Vec<Value> = found.iter().take(500).map(|d| d.to_json()).collect();
         Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision, "diagnostics": diagnostics }))
     }
 

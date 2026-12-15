@@ -125,5 +125,51 @@ pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
             }
         }
     }
+    diagnostics.extend(unclosed_blocks(&lines));
     diagnostics
+}
+
+/// A code fence or div still open at the end: everything after its opener became its content.
+fn unclosed_blocks(lines: &[&str]) -> Vec<Diagnostic> {
+    let mut out = vec![];
+    let mut fence: Option<(char, usize, usize)> = None;
+    let mut divs: Vec<usize> = vec![];
+    for (index, line) in lines.iter().enumerate() {
+        let found = FENCE.captures(line);
+        if let Some((ch, length, _)) = fence {
+            if let Some(m) = &found {
+                let run = &m[1];
+                let rest = INFO_ID.replace(&m[2], "");
+                if run.starts_with(ch) && run.len() >= length && rest.trim().is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(m) = found {
+            fence = Some((m[1].chars().next().unwrap(), m[1].len(), index));
+            continue;
+        }
+        if DIV_OPENER.is_match(line) {
+            divs.push(index);
+        } else if DIV_CLOSER.is_match(line) {
+            divs.pop();
+        }
+    }
+    if let Some((_, _, opener)) = fence {
+        let rest = lines.len() - opener - 1;
+        out.push(Diagnostic::new(
+            "markdown-fence-unclosed",
+            "warning",
+            format!("The code fence opened on line {} is never closed, so the {rest} line{} after it became code. Close it with a line of the same backticks.", opener + 1, if rest == 1 { "" } else { "s" }),
+        ));
+    }
+    if let Some(opener) = divs.first() {
+        out.push(Diagnostic::new(
+            "markdown-div-unclosed",
+            "warning",
+            format!("The ::: block opened on line {} is never closed, so everything after it went inside it. Close it with a line of :::.", opener + 1),
+        ));
+    }
+    out
 }
