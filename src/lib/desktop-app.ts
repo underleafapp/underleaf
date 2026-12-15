@@ -72,6 +72,8 @@ export interface AgentAttachment {
 
 export interface DesktopApp {
   version: number
+  /** Set on the page `underleaf open` serves to a browser (`src/lib/served-app.ts`): no window of the app's own. */
+  served?: boolean
   /** The app's release number, e.g. "0.4.0" (the app). */
   appVersion?: string
   /** Closes the window the page is in (the app). */
@@ -223,7 +225,8 @@ export function desktopApp(): DesktopApp | undefined {
 
 export function installDesktopAppChrome(): void {
   const app = desktopApp()
-  if (!app) return
+  // A page served by `underleaf open` is a web page in someone's browser: it keeps the website's look.
+  if (!app || app.served) return
   document.documentElement.classList.add("desktop-app")
   if (app.print) {
     document.documentElement.classList.add("ul-print")

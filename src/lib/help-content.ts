@@ -160,12 +160,13 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "The underleaf command",
         content: [
           { type: "p", text: "The install script (or install-cli.sh, which installs only the command line) puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
-          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
+          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf open paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
           { type: "ul", items: [
             "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
             "read: print a document; --compact prints it as Underleaf Markdown with a {#id} after every block",
             "check: report broken references, unknown citations and invalid blocks without changing anything",
             "export: print the document as a PDF, exactly as Export in the app does (the same pages, printed by the app's Chromium without opening a window). --out names the file; it defaults to the document's name with .pdf, beside it. On a computer with only the command line, the first export downloads the app once (about 140 MB) into the cache folder",
+            "open: serve the full editor for the document at a local address (http://127.0.0.1:…, printed with a key) that any browser can open, including the browser built into Claude, ChatGPT or Codex. Edits there are saved to the file, and changes made to the file meanwhile (by an agent, git or the app) show at once. It keeps running until you press Ctrl+C; --browser also opens it in your default browser, --port picks the port. Agents connected over MCP get the same address from underleaf_document open",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
           { type: "p", text: "A command exits with status 1 when the tool fails." },

@@ -163,7 +163,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
           {format === 'pdf' && (
             <div className="flex items-start gap-4">
               <div className="relative h-36 w-[6.5rem] shrink-0 overflow-hidden rounded-md border bg-background shadow-xs">
-                {rendered && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
+                {rendered?.preview && <img src={rendered.preview} alt="First page" className="block size-full object-cover object-top" />}
                 {previewState === 'compiling' && (
                   <div className="absolute inset-0 flex items-center justify-center bg-background/60"><SpinnerGapIcon className="size-4 animate-spin text-muted-foreground" /></div>
                 )}

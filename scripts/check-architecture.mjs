@@ -13,6 +13,8 @@ const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
   "src/lib/api-url.ts",
   "src/lib/upload-service.ts",
   "src/features/inline-ai/inline-ai-service.ts",
+  // The bridge `underleaf open` gives its page: the app's commands over HTTP.
+  "src/lib/served-app.ts",
   // These fetch external assets, rather than application API endpoints.
   "src/editor/export/markdown.ts",
   "src/editor/export/markdown-assets.ts",

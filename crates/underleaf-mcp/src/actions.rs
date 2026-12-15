@@ -147,7 +147,15 @@ pub fn all() -> Vec<ActionDef> {
             let path = path_of(&input);
             rt.capture(&path)?;
             let resolved = rt.resolve(&path)?;
-            Ok(json!({ "target": input["target"], "path": resolved.to_string_lossy(), "note": "Open this file in the Underleaf app: your writes to it appear there within a second. Do not run `underleaf open` yourself." }))
+            // The editor as a web page served by this process (editor_server.rs), for the browser in the
+            // agent's app or the person's own; it lives as long as this server.
+            let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
+            Ok(json!({
+                "target": input["target"],
+                "path": resolved.to_string_lossy(),
+                "editorUrl": opened.url,
+                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file, live while this MCP server runs. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
+            }))
         }),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| Ok(json!({ "sessionId": input["sessionId"], "closed": false }))),
         def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),

@@ -1,0 +1,528 @@
+//! `underleaf open <file>`: the editor as a web page on this computer, for a browser, or the browser
+//! built into an agent's app, to open. The pages are the app's own (packed into this binary by
+//! `build.rs`, or `UNDERLEAF_PAGES`); the page reads, saves and watches the file through the same
+//! engine commands the app uses (`underleaf-engine`), sent here over HTTP instead of the app's pipe
+//! (`src/lib/served-app.ts`), so an agent's writes to the file show in the page within a second and
+//! the page's edits are saved to the file, merged by block as in the app.
+//!
+//! The server listens on 127.0.0.1 only. The address it prints carries a key; the page that opens with
+//! it keeps the key in a cookie, and every command and every image beside the document asks for it.
+//! Requests whose Host is not this server's (DNS rebinding) are refused. Only the documents opened
+//! here can be read or written, and only the editor's commands are answered (no library, no agents).
+
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::io::{Cursor, Read};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+use crate::http::{Request, Response};
+
+const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// The pages, packed at build time (empty when they were not built first).
+static PACKED_PAGES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pages.zip"));
+
+/// How long a request for events waits for one before answering with none.
+const EVENT_WAIT: Duration = Duration::from_secs(25);
+/// Events kept for a page that comes back after a moment away.
+const EVENT_LOG: usize = 64;
+
+/// The engine commands a served page may send, and only for the documents opened here.
+const COMMANDS: [&str; 11] = [
+    "editor_open",
+    "editor_save",
+    "editor_save_delta",
+    "editor_close",
+    "editor_versions",
+    "editor_version",
+    "editor_compare_version",
+    "editor_checkpoint",
+    "editor_upload",
+    "markdown_parse_paste",
+    "telemetry_status",
+];
+
+enum Pages {
+    Folder(PathBuf),
+    Packed(Mutex<zip::ZipArchive<Cursor<&'static [u8]>>>),
+}
+
+impl Pages {
+    fn find() -> Result<Pages, String> {
+        if let Some(folder) = std::env::var_os("UNDERLEAF_PAGES").map(PathBuf::from) {
+            if folder.join("app.html").is_file() || folder.join("index.html").is_file() {
+                return Ok(Pages::Folder(folder));
+            }
+            return Err(format!("UNDERLEAF_PAGES is {}, which has no built pages (app.html).", folder.display()));
+        }
+        let archive = zip::ZipArchive::new(Cursor::new(PACKED_PAGES)).map_err(|e| e.to_string())?;
+        if archive.index_for_name("app.html").is_none() {
+            return Err("This build of Underleaf has no editor pages. Build them (`bun run build`) and point UNDERLEAF_PAGES at the dist folder.".into());
+        }
+        Ok(Pages::Packed(Mutex::new(archive)))
+    }
+
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        if name.split('/').any(|part| part.is_empty() || part == "." || part == "..") || name.contains('\\') {
+            return None;
+        }
+        match self {
+            Pages::Folder(folder) => {
+                let file = folder.join(name);
+                if name == "app.html" && !file.is_file() {
+                    return std::fs::read(folder.join("index.html")).ok();
+                }
+                std::fs::read(file).ok()
+            }
+            Pages::Packed(archive) => {
+                let mut archive = archive.lock().ok()?;
+                let mut file = archive.by_name(name).ok()?;
+                let mut bytes = Vec::with_capacity(file.size() as usize);
+                file.read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            }
+        }
+    }
+}
+
+/// The engine's events for the open documents, numbered, for pages that ask for those after a number.
+#[derive(Default)]
+struct Events {
+    log: Mutex<(u64, VecDeque<(u64, Value)>)>,
+    arrived: Condvar,
+}
+
+impl Events {
+    fn push(&self, event: Value) {
+        let Ok(mut log) = self.log.lock() else { return };
+        log.0 += 1;
+        let number = log.0;
+        log.1.push_back((number, event));
+        while log.1.len() > EVENT_LOG {
+            log.1.pop_front();
+        }
+        self.arrived.notify_all();
+    }
+
+    /// The events after `after`, waiting up to `wait` for one; and the number to ask after next.
+    fn after(&self, after: Option<u64>, wait: Duration) -> (u64, Vec<Value>) {
+        let Ok(mut log) = self.log.lock() else { return (0, vec![]) };
+        let Some(after) = after else { return (log.0, vec![]) };
+        let deadline = Instant::now() + wait;
+        while log.0 <= after {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            log = match self.arrived.wait_timeout(log, left) {
+                Ok((log, _)) => log,
+                Err(_) => return (after, vec![]),
+            };
+        }
+        let events = log.1.iter().filter(|(n, _)| *n > after).map(|(_, e)| e.clone()).collect();
+        (log.0, events)
+    }
+}
+
+struct Editor {
+    port: u16,
+    key: String,
+    pages: Pages,
+    documents: Mutex<BTreeSet<String>>,
+    events: Events,
+    /// PDFs printed for Download, by token: the folder holding the file, and the name to save it as.
+    pdfs: Mutex<HashMap<String, (tempfile::TempDir, String)>>,
+}
+
+/// One server per process, started by the first document opened.
+static EDITOR: Mutex<Option<Arc<Editor>>> = Mutex::new(None);
+static SINK: OnceLock<()> = OnceLock::new();
+
+/// A document being served: the address to open it at.
+pub struct Opened {
+    pub url: String,
+    pub port: u16,
+}
+
+/// Serves `document` (an existing `.underleaf` file), starting the server on `port` (0: any free port)
+/// if this process has none yet. Returns the address that opens it in the editor.
+pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
+    let document = std::fs::canonicalize(document).map_err(|_| format!("There is no document at {}.", document.display()))?;
+    if !document.is_file() {
+        return Err(format!("{} is not a document.", document.display()));
+    }
+    let path = plain_path(&document);
+    // The page opens it the same way, so a file that is not a document fails here and not in the page.
+    underleaf_engine::dispatch(&Value::Null, "editor_open", &json!({ "path": path }))?;
+    let editor = start(port)?;
+    editor.documents.lock().map_err(|e| e.to_string())?.insert(path.clone());
+    let url = format!("http://127.0.0.1:{}{}?key={}", editor.port, underleaf_engine_editor_url(&path), editor.key);
+    Ok(Opened { url, port: editor.port })
+}
+
+/// `canonicalize` on Windows gives `\\?\C:\...`; the page and the engine use `C:\...`.
+fn plain_path(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text)
+}
+
+fn underleaf_engine_editor_url(path: &str) -> String {
+    let id = format!("file:{path}");
+    let encoded: String = id.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    format!("/live/{encoded}")
+}
+
+fn start(port: u16) -> Result<Arc<Editor>, String> {
+    let mut running = EDITOR.lock().map_err(|e| e.to_string())?;
+    if let Some(editor) = running.as_ref() {
+        return Ok(editor.clone());
+    }
+    let pages = Pages::find()?;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
+        if port != 0 { format!("Could not listen on port {port}: {e}. Pick another with --port, or leave it out for any free port.") } else { format!("Could not start the editor's server: {e}") }
+    })?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let editor = Arc::new(Editor {
+        port,
+        key: uuid::Uuid::new_v4().simple().to_string(),
+        pages,
+        documents: Mutex::new(BTreeSet::new()),
+        events: Events::default(),
+        pdfs: Mutex::new(HashMap::new()),
+    });
+    // The engine tells every window when a file changes; here that goes to the pages that ask.
+    if SINK.set(()).is_ok() {
+        underleaf_engine::set_event_sink(|name, payload| {
+            let Some(editor) = EDITOR.lock().ok().and_then(|e| e.clone()) else { return };
+            let path = payload.get("path").and_then(Value::as_str).unwrap_or_default();
+            if name == "editor-changed" && editor.documents.lock().map(|d| d.contains(path)).unwrap_or(false) {
+                editor.events.push(json!({ "name": name, "payload": payload }));
+            }
+        });
+    }
+    let serving = editor.clone();
+    std::thread::spawn(move || crate::http::serve(listener, move |request| serving.answer(request)));
+    *running = Some(editor.clone());
+    Ok(editor)
+}
+
+fn typed(bytes: Vec<u8>, status: u16, kind: &str) -> Response {
+    Response::new(status, bytes).header("Content-Type", kind).header("X-Content-Type-Options", "nosniff").header("Referrer-Policy", "no-referrer")
+}
+
+fn text(status: u16, message: &str) -> Response {
+    typed(message.as_bytes().to_vec(), status, "text/plain; charset=utf-8")
+}
+
+fn json_answer(value: &Value) -> Response {
+    typed(value.to_string().into_bytes(), 200, "application/json").header("Cache-Control", "no-store")
+}
+
+fn type_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "wasm" => "application/wasm",
+        "txt" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
+fn decode(segment: &str) -> String {
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Some(byte) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+    let (_, query) = url.split_once('?')?;
+    query.split('&').find_map(|pair| pair.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')))
+}
+
+impl Editor {
+    fn cookie_name(&self) -> String {
+        format!("underleaf-{}", self.port)
+    }
+
+    fn host_is_ours(&self, request: &Request) -> bool {
+        let Some(host) = request.header("Host").map(str::to_ascii_lowercase) else { return false };
+        ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| host == format!("{name}:{}", self.port))
+    }
+
+    fn has_key(&self, request: &Request) -> bool {
+        let wanted = format!("{}={}", self.cookie_name(), self.key);
+        request.header("X-Underleaf-Key") == Some(self.key.as_str())
+            || request.headers_named("Cookie").any(|cookie| cookie.split(';').any(|c| c.trim() == wanted))
+    }
+
+    /// A command from another site's page (its Origin is not this server) is refused.
+    fn same_origin(&self, request: &Request) -> bool {
+        match request.header("Origin").map(str::to_ascii_lowercase) {
+            None => true,
+            Some(origin) => ["127.0.0.1", "localhost", "[::1]"].iter().any(|name| origin == format!("http://{name}:{}", self.port)),
+        }
+    }
+
+    fn answer(&self, request: &Request) -> Response {
+        if !self.host_is_ours(request) {
+            return text(403, "Not this server.");
+        }
+        let url = request.target.as_str();
+        let path = url.split('?').next().unwrap_or("/");
+        let segments: Vec<String> = path.trim_start_matches('/').split('/').map(decode).collect();
+        let refused = || text(403, "Open the address `underleaf open` printed.");
+        match (request.method.as_str(), segments.first().map(String::as_str)) {
+            ("POST", Some("api")) if segments.len() == 3 && segments[1] == "call" => {
+                if !self.has_key(request) || !self.same_origin(request) {
+                    return refused();
+                }
+                let args: Value = serde_json::from_slice(&request.body).unwrap_or_else(|_| json!({}));
+                json_answer(&match self.call(&segments[2], &args) {
+                    Ok(value) => json!({ "ok": value }),
+                    Err(error) => json!({ "err": error }),
+                })
+            }
+            ("GET", Some("api")) if segments.get(1).map(String::as_str) == Some("events") => {
+                if !self.has_key(request) {
+                    return refused();
+                }
+                let after = query(url, "after").and_then(|n| n.parse::<u64>().ok());
+                let (next, events) = self.events.after(after, EVENT_WAIT);
+                json_answer(&json!({ "next": next, "events": events }))
+            }
+            ("GET", Some("api")) if segments.len() == 3 && segments[1] == "pdf" => {
+                if self.has_key(request) { self.pdf(&segments[2]) } else { refused() }
+            }
+            ("GET" | "HEAD", Some("live")) if segments.len() > 2 => {
+                if self.has_key(request) { self.document_asset(&segments[1..].join("/")) } else { refused() }
+            }
+            ("GET" | "HEAD", _) => self.page(request, url, &segments),
+            _ => text(405, "Not allowed."),
+        }
+    }
+
+    fn page(&self, request: &Request, url: &str, segments: &[String]) -> Response {
+        let wanted = segments.join("/");
+        let is_document = segments.first().map(String::as_str) == Some("live");
+        if !wanted.is_empty() && !is_document {
+            if let Some(bytes) = self.pages.read(&wanted) {
+                let response = typed(bytes, 200, type_of(&wanted));
+                // Built files carry a hash of their content in the name, so they may be kept.
+                return if wanted.starts_with("assets/") { response.header("Cache-Control", "public, max-age=31536000, immutable") } else { response.header("Cache-Control", "no-cache") };
+            }
+            if segments.last().is_some_and(|s| s.contains('.')) {
+                return text(404, "Not found.");
+            }
+        }
+        let key_in_url = query(url, "key") == Some(self.key.as_str());
+        if !key_in_url && !self.has_key(request) {
+            return text(403, "This page is for the address `underleaf open` printed, with its key.");
+        }
+        // Any other address is a page of the editor; the bare address goes to the first document.
+        if !is_document {
+            if let Some(first) = self.documents.lock().ok().and_then(|d| d.iter().next().cloned()) {
+                return text(302, "").header("Location", &underleaf_engine_editor_url(&first));
+            }
+        }
+        let Some(shell) = self.pages.read("app.html") else { return text(404, "The editor is not part of this build.") };
+        let mut html = String::from_utf8_lossy(&shell).into_owned();
+        let telemetry = underleaf_engine::dispatch(&Value::Null, "telemetry_status", &json!({})).ok();
+        let events = self.events.after(None, Duration::ZERO).0;
+        let mut marker = json!({ "apiVersion": 1, "served": { "key": self.key, "version": VERSION, "events": events } });
+        if let Some(status) = telemetry.filter(|s| s["enabled"] == json!(true)) {
+            marker["telemetry"] = json!({ "installId": status["installId"], "version": VERSION });
+        }
+        // JSON in a script element: "<" must never close it.
+        let script = format!("<script>window.__UNDERLEAF_LOCAL__={}</script>", marker.to_string().replace('<', "\\u003c"));
+        html = if html.contains("<head>") { html.replacen("<head>", &format!("<head>{script}"), 1) } else { format!("{script}{html}") };
+        typed(html.into_bytes(), 200, "text/html; charset=utf-8")
+            .header("Cache-Control", "no-store")
+            .header("Set-Cookie", &format!("{}={}; Path=/; HttpOnly; SameSite=Strict", self.cookie_name(), self.key))
+    }
+
+    /// An image or other file beside an open document, which the page refers to by relative path.
+    fn document_asset(&self, relative: &str) -> Response {
+        let parts: Vec<&str> = relative.split('/').collect();
+        if parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") || relative.contains('\\') {
+            return text(404, "Not found.");
+        }
+        let folders: BTreeSet<PathBuf> = self.documents.lock().map(|d| d.iter().filter_map(|p| Path::new(p).parent().map(Path::to_path_buf)).collect()).unwrap_or_default();
+        for folder in folders {
+            let file = parts.iter().fold(folder, |path, part| path.join(part));
+            if let Ok(bytes) = std::fs::read(&file) {
+                return typed(bytes, 200, type_of(relative)).header("Cache-Control", "no-cache");
+            }
+        }
+        text(404, "Not found.")
+    }
+
+    fn allowed(&self, path: &str) -> bool {
+        self.documents.lock().map(|d| d.contains(path)).unwrap_or(false)
+    }
+
+    fn call(&self, cmd: &str, args: &Value) -> Result<Value, String> {
+        if cmd == "pdf_render" {
+            return self.render_pdf(args.get("request").unwrap_or(&Value::Null));
+        }
+        if !COMMANDS.contains(&cmd) {
+            return Err(format!("\"{cmd}\" is not available in a browser."));
+        }
+        if let Some(path) = args.get("path") {
+            if !path.as_str().is_some_and(|p| self.allowed(p)) {
+                return Err("Only the documents opened with `underleaf open` can be read or written here.".into());
+            }
+        } else if cmd.starts_with("editor_") {
+            return Err("Which document?".into());
+        }
+        underleaf_engine::dispatch(&Value::Null, cmd, args)
+    }
+
+    /// Prints what the editor shows, with the app (export_pdf.rs), for the Download dialog.
+    fn render_pdf(&self, request: &Value) -> Result<Value, String> {
+        let document_path = request.get("documentPath").and_then(Value::as_str).unwrap_or_default();
+        if !self.allowed(document_path) {
+            return Err("Only the documents opened with `underleaf open` can be printed here.".into());
+        }
+        let title = request.get("title").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).unwrap_or("Untitled document").to_string();
+        let document = request.get("document").cloned().unwrap_or(Value::Null);
+        if !document.is_object() {
+            return Err("There is no document to print.".into());
+        }
+        let folder = tempfile::Builder::new().prefix("underleaf-pdf-").tempdir().map_err(|e| e.to_string())?;
+        let output = folder.path().join("document.pdf");
+        let printed = crate::export_pdf::print_value(&title, document, Path::new(document_path), &output, &|line| eprintln!("{line}")).map_err(|e| e.message)?;
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let name: String = title.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect();
+        self.pdfs.lock().map_err(|e| e.to_string())?.insert(token.clone(), (folder, format!("{}.pdf", name.trim())));
+        Ok(json!({ "token": token, "pageCount": printed.page_count, "byteLength": printed.byte_length, "preview": printed.preview.unwrap_or_default() }))
+    }
+
+    fn pdf(&self, token: &str) -> Response {
+        let Ok(pdfs) = self.pdfs.lock() else { return text(500, "") };
+        let Some((folder, name)) = pdfs.get(token) else { return text(404, "This PDF is gone. Download it again.") };
+        let Ok(bytes) = std::fs::read(folder.path().join("document.pdf")) else { return text(404, "This PDF is gone. Download it again.") };
+        let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' { c } else { '_' }).collect();
+        let encoded: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        typed(bytes, 200, "application/pdf").header("Content-Disposition", &format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_are_decoded() {
+        assert_eq!(decode("file%3A%2Ftmp%2Fa%20b.underleaf"), "file:/tmp/a b.underleaf");
+        assert_eq!(decode("100%"), "100%");
+        assert_eq!(decode("%zz"), "%zz");
+    }
+
+    #[test]
+    fn events_wait_for_the_next_one() {
+        let events = Arc::new(Events::default());
+        let (start, none) = events.after(None, Duration::ZERO);
+        assert!(none.is_empty());
+        let later = events.clone();
+        let waiter = std::thread::spawn(move || later.after(Some(start), Duration::from_secs(5)));
+        std::thread::sleep(Duration::from_millis(50));
+        events.push(json!({ "name": "editor-changed" }));
+        let (next, got) = waiter.join().unwrap();
+        assert_eq!((next, got.len()), (start + 1, 1));
+        assert_eq!(events.after(Some(next), Duration::from_millis(10)).1.len(), 0);
+    }
+
+    fn get(port: u16, request: &str) -> String {
+        use std::io::Write;
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_document_is_served_only_with_its_key_and_only_to_this_host() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("app.html"), "<html><head></head><body>editor</body></html>").unwrap();
+        // SAFETY: no other test reads or writes UNDERLEAF_PAGES.
+        unsafe { std::env::set_var("UNDERLEAF_PAGES", dir.path()) };
+        let now = "2026-01-01T00:00:00.000Z";
+        let doc = |title: &str| json!({ "version": 2, "schemaRevision": 2, "id": uuid::Uuid::new_v4().to_string(), "title": title, "content": [{ "id": "p1", "type": "p", "children": [{ "text": "Hello" }] }], "variables": [], "publishing": {}, "createdAt": now, "updatedAt": now }).to_string();
+        std::fs::write(dir.path().join("paper.underleaf"), doc("Paper")).unwrap();
+        std::fs::write(dir.path().join("other.underleaf"), doc("Other")).unwrap();
+
+        // The MCP action serves it from this process and names the address.
+        let runtime = crate::Runtime::new(dir.path().to_path_buf());
+        let output = runtime.call("underleaf_document", &json!({ "action": "open", "target": { "kind": "local", "path": "paper.underleaf" } }));
+        assert!(!output.is_error, "{}", output.text);
+        let url = output.structured.as_ref().and_then(|v| v["editorUrl"].as_str()).unwrap_or_default().to_string();
+        let port: u16 = url.trim_start_matches("http://127.0.0.1:").split('/').next().unwrap().parse().unwrap();
+        let key = url.split("key=").nth(1).unwrap().to_string();
+        let target = url.trim_start_matches(&format!("http://127.0.0.1:{port}"));
+
+        let page = get(port, &format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"));
+        assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+        assert!(page.contains(&format!("Set-Cookie: underleaf-{port}={key}; Path=/; HttpOnly; SameSite=Strict")));
+        assert!(page.contains("\"served\":{") && page.contains("editor"));
+        let bare = target.split('?').next().unwrap();
+        assert!(get(port, &format!("GET {bare} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")).starts_with("HTTP/1.1 403"));
+        assert!(get(port, &format!("GET {target} HTTP/1.1\r\nHost: evil.example:{port}\r\nConnection: close\r\n\r\n")).starts_with("HTTP/1.1 403"));
+
+        let call = |cmd: &str, args: Value, extra: &str| {
+            let body = args.to_string();
+            get(port, &format!("POST /api/call/{cmd} HTTP/1.1\r\nHost: localhost:{port}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()))
+        };
+        let paper = std::fs::canonicalize(dir.path().join("paper.underleaf")).unwrap().to_string_lossy().into_owned();
+        let other = std::fs::canonicalize(dir.path().join("other.underleaf")).unwrap().to_string_lossy().into_owned();
+        let with_key = format!("X-Underleaf-Key: {key}\r\n");
+        assert!(call("editor_open", json!({ "path": paper }), "").starts_with("HTTP/1.1 403"));
+        assert!(call("editor_open", json!({ "path": paper }), &format!("{with_key}Origin: https://evil.example\r\n")).starts_with("HTTP/1.1 403"));
+        assert!(call("editor_open", json!({ "path": paper }), &with_key).contains("\"title\":\"Paper\""));
+        assert!(call("editor_open", json!({ "path": other }), &with_key).contains("Only the documents opened"));
+        assert!(call("library_list", json!({}), &format!("Cookie: a=b; underleaf-{port}={key}\r\n")).contains("not available in a browser"));
+        assert!(call("agents_run", json!({ "request": {} }), &with_key).contains("not available in a browser"));
+        assert!(get(port, &format!("GET /live/..%2F..%2Fetc%2Fpasswd/x HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{with_key}Connection: close\r\n\r\n")).starts_with("HTTP/1.1 404"));
+    }
+
+    #[test]
+    fn queries_are_read() {
+        assert_eq!(query("/live/x?key=abc&y=1", "key"), Some("abc"));
+        assert_eq!(query("/live/x?keys=abc", "key"), None);
+    }
+}
