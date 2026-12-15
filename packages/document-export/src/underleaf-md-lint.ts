@@ -1,5 +1,6 @@
 import { THEOREM_KINDS } from "@underleaf/document-core/theorem"
 import { DIV_CLOSER, DIV_OPENER, parseDivAttributes } from "./underleaf-md-div"
+import { imageAttributes } from "./underleaf-md-shared"
 
 /**
  * Source-level checks and one pandoc form, run before parsing. Each problem here used to surface
@@ -70,6 +71,8 @@ export function lintMarkdownSource(markdown: string): Diagnostic[] {
       diagnostics.push({ code: "markdown-escaped-fence", severity: "error", message: `Line ${index + 1} starts with escaped backticks (\\\`\\\`\\\`), which print as literal text. Write a fence with plain backticks: \`\`\`${line.replace(/^\s*(?:\\`)+/, "").slice(0, 30)}` })
       continue
     }
+    const image = imageAttributes(line)
+    if (image?.dropped.length) diagnostics.push({ code: "markdown-image-attributes", severity: "warning", message: `Line ${index + 1}: a picture takes only {#id} after it in Markdown, so ${image.dropped.join(" ")} was left out. Set it afterwards with setElementProperties (width "50%", align "center").` })
     const div = DIV_OPENER.exec(line)
     if (div && !parseDivAttributes(div[2]!) && !FIGURE_DIV.test(line)) {
       const name = /\.([A-Za-z][\w-]*)/.exec(div[2]!)?.[1]

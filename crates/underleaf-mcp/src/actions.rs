@@ -343,5 +343,13 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         }
         return Ok(crate::shape::shape_write_result(result));
     }
-    Ok(crate::shape::shape_write_result(result))
+    // Answer like a create without Markdown: where the document is and which revision it is at.
+    let mut shaped = crate::shape::shape_write_result(result);
+    if let Some(map) = shaped.as_object_mut() {
+        map.entry("target").or_insert_with(|| created["target"].clone());
+        if let Some(document_id) = created.get("documentId") {
+            map.entry("documentId").or_insert_with(|| document_id.clone());
+        }
+    }
+    Ok(shaped)
 }

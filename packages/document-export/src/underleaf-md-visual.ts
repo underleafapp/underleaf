@@ -78,6 +78,16 @@ export function visualBlockMarkdown(node: Json, id: string): string | null {
   }
 }
 
+/** Entry fields are all text: a number (`"quantity": 2`, `"taxRate": 19`) is read as its digits, and `tags` written as a list as one comma-separated line. */
+function entryStrings(value: unknown, depth: number): unknown {
+  if (depth > 8) return value
+  if (typeof value === "number") return Number.isInteger(value) && Math.abs(value) < 1e15 ? String(value) : String(value)
+  if (Array.isArray(value)) return value.map((item) => entryStrings(item, depth + 1))
+  if (!isRecord(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+    [key, key === "tags" && Array.isArray(item) && item.every((tag) => typeof tag === "string") ? item.join(", ") : entryStrings(item, depth + 1)]))
+}
+
 function codeFallback(fence: CapturedFence, language: string): Json {
   return { type: "code_block", lang: language, children: fence.body.split("\n").map((line) => ({ type: "code_line", children: [{ text: line }] })) }
 }
@@ -103,6 +113,8 @@ function seriesFields(series: unknown): unknown {
   const next: Json = { ...series }
   if (typeof next.name === "string" && next.label === undefined) { next.label = next.name; delete next.name }
   for (const alias of ["values", "y", "points_y"]) if (Array.isArray(next[alias]) && next.data === undefined) { next.data = next[alias]; delete next[alias] }
+  // A scatter series is its points; `data` is for the other chart types.
+  if (Array.isArray(next.points) && next.data === undefined) next.data = []
   return next
 }
 
@@ -246,7 +258,7 @@ export function parseVisualFence(kind: VisualFenceKind, captured: CapturedFence)
     if (Array.isArray(fields.children) && isEmptyVoidChildren({ children: fields.children })) delete fields.children
     if (typeof fields.id === "string" && WRITABLE_ID.test(fields.id)) { id ??= fields.id; delete fields.id }
     if (Object.keys(fields).some((key) => STRUCTURAL.has(key))) return reject("The entry fence holds entry fields only (no id, type or children); put the ID in the fence info as {#id}.")
-    const node: Json = { type: "entry", ...fields }
+    const node: Json = { type: "entry", ...(entryStrings(fields, 0) as Json) }
     const parsed = ENTRY_NODE_DATA_SCHEMA.safeParse(node)
     return parsed.success
       ? withId(node)

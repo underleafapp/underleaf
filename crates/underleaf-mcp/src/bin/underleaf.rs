@@ -149,10 +149,13 @@ fn main() -> ExitCode {
                 Some(Some(out)) => args.root.join(out),
                 _ => underleaf_mcp::export_pdf::default_output(&document),
             };
+            // A folder that is not there is made, and said so: a typo in --out should not go unseen.
+            let new_folder = output.parent().filter(|folder| !folder.as_os_str().is_empty() && !folder.exists()).map(std::path::Path::to_path_buf);
             match underleaf_mcp::export_pdf::print(&document, &output, &|line| eprintln!("{line}")) {
                 Ok(printed) => {
                     let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
-                    println!("Wrote {} ({pages})", printed.output.display());
+                    let made = new_folder.map(|folder| format!("; made the folder {}", folder.display())).unwrap_or_default();
+                    println!("Wrote {} ({pages}{made})", printed.output.display());
                     // The same errors document_check reports: what prints wrongly in this PDF.
                     let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file), &printed.problems);
                     if !problems.is_empty() {

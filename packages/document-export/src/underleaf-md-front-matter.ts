@@ -168,6 +168,7 @@ function toCover(value: Yaml): CoverFromYaml | string {
     const field = COVER_ALIASES[key]
     const scalarValue = text(item)
     if (!field) { unknown.push(key); continue }
+    if (field === "variant" && scalarValue && !["centered", "minimal", "academic"].includes(scalarValue)) return `cover variant is centered, minimal or academic, not "${scalarValue.slice(0, 40)}"`
     if (scalarValue) (cover as unknown as Record<string, unknown>)[field] = scalarValue
   }
   if (unknown.length) return `cover has unknown field${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")} (it takes title, author, subject, date, organization, registration-number, variant: centered|minimal|academic, and lines)`

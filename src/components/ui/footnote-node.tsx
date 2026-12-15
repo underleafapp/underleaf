@@ -274,7 +274,9 @@ export function FootnoteDefinitionElement(
       className={cn(
         'mt-1.5 flex items-start gap-1.5 data-[nav-target=true]:rounded-md data-[nav-target=true]:bg-(--color-highlight)',
         isDuplicateDefinition &&
-          'rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-2'
+          'rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-2',
+        // A note nothing calls stays editable here but is left out of the PDF.
+        footnoteNumber === undefined && 'ul-footnote-unused'
       )}
       attributes={getNavigationAttributes(
         props.attributes,

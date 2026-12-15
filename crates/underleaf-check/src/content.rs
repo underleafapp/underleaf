@@ -117,8 +117,59 @@ pub fn image_bytes_problem(url: &str) -> Option<String> {
     (!fits).then(|| format!("The data is not a {} picture, so nothing prints in its place. Add the image again from its file.", mime.trim_start_matches("image/").to_uppercase()))
 }
 
+/// Deeper than this, list indents and quote bars leave too little of the text width.
+const MAX_INDENT: u64 = 8;
+const MAX_QUOTE_DEPTH: usize = 6;
+
+/// How many quotes deep the deepest text in `node` sits (iterative: nesting is untrusted).
+fn quote_depth(node: &Value) -> usize {
+    let mut deepest = 0;
+    let mut stack = vec![(node, 1)];
+    while let Some((at, depth)) = stack.pop() {
+        deepest = deepest.max(depth);
+        for child in at.get("children").and_then(Value::as_array).into_iter().flatten() {
+            if child.get("type").and_then(Value::as_str) == Some("blockquote") {
+                stack.push((child, depth + 1));
+            }
+        }
+    }
+    deepest
+}
+
+/// What an entry block lacks to print anything but an empty box, by its kind.
+fn empty_entry(node: &Value) -> Option<String> {
+    let kind = node.get("kind").and_then(Value::as_str)?;
+    let rows = |field: &str| node.get(field).and_then(Value::as_array).map_or(0, Vec::len);
+    let text = |field: &str| node.get(field).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+    match kind {
+        "timeline" if rows("milestones") == 0 => Some("This timeline has no milestones, so it prints nothing. Give it milestones ([{\"date\": \"2026\", \"event\": \"…\"}]) or remove it.".into()),
+        "stats" if rows("figures") == 0 => Some("This key figures block has no figures, so it prints nothing. Give it figures ([{\"value\": \"42%\", \"label\": \"…\"}]) or remove it.".into()),
+        "stats" => {
+            let unlabeled = node.get("figures").and_then(Value::as_array).into_iter().flatten().filter(|f| f.get("label").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty())).count();
+            (unlabeled > 0).then(|| format!("{unlabeled} of this block's key figures {} no label, so the number prints alone. Give each figure a label.", if unlabeled == 1 { "has" } else { "have" }))
+        }
+        "memo" if !["to", "from", "cc", "date", "subject", "title"].iter().any(|f| text(f)) => Some("This memo header is empty, so it prints nothing. Fill in to, from, date and subject, or remove it.".into()),
+        "problem" if !text("question") => Some("This problem has no question, so it prints an empty box. Give it a question or remove it.".into()),
+        _ => None,
+    }
+}
+
 pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // Heading levels by ID, and how many levels the numbering pattern numbers ("1.1" numbers two).
+    let heading_levels: std::collections::HashMap<&str, usize> = nodes
+        .iter()
+        .filter_map(|(n, _)| {
+            let level = n.get("type").and_then(Value::as_str)?.strip_prefix('h')?.parse::<usize>().ok()?;
+            Some((n.get("id").and_then(Value::as_str)?, level))
+        })
+        .collect();
+    let called: std::collections::HashSet<&str> = nodes
+        .iter()
+        .filter(|(n, _)| matches!(n.get("type").and_then(Value::as_str), Some("footnoteReference" | "footnote")))
+        .filter_map(|(n, _)| n.get("identifier").and_then(Value::as_str))
+        .collect();
+    let numbered_levels = publishing.and_then(|p| p.get("headingNumbering")).and_then(Value::as_str).map_or(0, |p| p.split('.').count());
     for (node, top_id) in nodes {
         let Some(kind) = node.get("type").and_then(Value::as_str) else {
             // A text leaf: the checks below look at whole blocks.
@@ -175,7 +226,42 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                     out.push(issue("theorem-nested", "warning", "A theorem holds another theorem, which prints as one box inside another with both numbered. Put the inner one after it.".into(), id));
                 }
             }
+            "ref" if node.get("form").and_then(Value::as_str) == Some("number") => {
+                let target = node.get("target").and_then(Value::as_str).unwrap_or_default();
+                if let Some(level) = heading_levels.get(target).filter(|level| **level > numbered_levels) {
+                    let why = if numbered_levels == 0 { "headings are not numbered".to_string() } else { format!("the heading numbering covers {numbered_levels} level{} and this is level {level}", if numbered_levels == 1 { "" } else { "s" }) };
+                    out.push(issue("reference-number-missing", "warning", format!("-@{target} asks for the section's number, but {why}, so it prints the heading's title. Turn on headingNumbering (updatePublishing) or write @{target}."), id));
+                }
+            }
+            "footnoteDefinition" => {
+                let identifier = node.get("identifier").and_then(Value::as_str).unwrap_or_default();
+                if !called.contains(identifier) {
+                    out.push(issue("footnote-unused", "warning", format!("The footnote [^{identifier}] is never called from the text, so it is left out of the PDF. Put [^{identifier}] where the note belongs, or remove it."), id));
+                }
+            }
+            "entry" => {
+                if let Some(message) = empty_entry(node) {
+                    out.push(issue("entry-empty", "warning", message, id));
+                }
+            }
+            "terminal" => {
+                if node.get("source").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+                    out.push(issue("terminal-empty", "warning", "This terminal block has no text, so it prints an empty window. Give it the command and its output (source) or remove it.".into(), id));
+                }
+            }
+            "blockquote" if node.get("id").and_then(Value::as_str) == id => {
+                let depth = quote_depth(node);
+                if depth > MAX_QUOTE_DEPTH {
+                    out.push(issue("nesting-deep", "warning", format!("These quotes are nested {depth} deep; past {MAX_QUOTE_DEPTH} each level squeezes the text until it prints a few letters per line. Flatten them."), id));
+                }
+            }
             "column_group" => {
+                let nested = node.get("children").and_then(Value::as_array).into_iter().flatten().any(|column| {
+                    column.get("children").and_then(Value::as_array).is_some_and(|kids| kids.iter().any(|k| k.get("type").and_then(Value::as_str) == Some("column_group")))
+                });
+                if nested {
+                    out.push(issue("columns-nested", "warning", "A column holds another row of columns, which prints squeezed into it. Put the inner columns in a row of their own.".into(), id));
+                }
                 let widths: Vec<Option<f64>> = node.get("children").and_then(Value::as_array).into_iter().flatten().map(|c| c.get("width").and_then(percent)).collect();
                 if widths.iter().any(Option::is_some) {
                     let total: f64 = widths.iter().map(|w| w.unwrap_or(100.0 / widths.len() as f64)).sum();
@@ -190,6 +276,12 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                 }
             }
             _ => {}
+        }
+        if let Some(indent) = node.get("indent").and_then(Value::as_u64)
+            && indent > MAX_INDENT
+            && node.get("id").and_then(Value::as_str) == id
+        {
+            out.push(issue("nesting-deep", "warning", format!("This line is indented {indent} levels; past {MAX_INDENT} each level squeezes the text until it prints a few letters per line. Indent it less."), id));
         }
         if verbatim(kind) {
             continue;
@@ -230,6 +322,47 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
         && let Some(problem) = image_bytes_problem(logo)
     {
         out.push(issue("image-unavailable", "error", format!("The cover page's logo: {problem}"), None));
+    }
+    // A "References" heading with the list printed somewhere else: the ```bibtex fence sat elsewhere.
+    let top: Vec<&Value> = nodes.iter().filter(|(n, top)| top.is_some() && n.get("id").and_then(Value::as_str) == *top).map(|(n, _)| *n).collect();
+    let heading_at = top.iter().position(|n| {
+        n.get("type").and_then(Value::as_str).is_some_and(|t| t.len() == 2 && t.starts_with('h'))
+            && matches!(text_of(n).trim().to_lowercase().as_str(), "references" | "bibliography" | "works cited" | "literature")
+    });
+    let list_at = top.iter().position(|n| n.get("type").and_then(Value::as_str) == Some("bibliography"));
+    if let (Some(heading), Some(list)) = (heading_at, list_at)
+        && list != heading + 1
+    {
+        let name = text_of(top[heading]).trim().to_string();
+        out.push(issue(
+            "bibliography-misplaced",
+            "warning",
+            format!("The reference list prints where the bibliography block is, not under the \"{name}\" heading. Move it there (moveNodes the bibliography after the heading), or write the ```bibtex fence under that heading."),
+            top[list].get("id").and_then(Value::as_str),
+        ));
+    }
+    if let Some(front) = publishing.and_then(|p| p.get("frontMatter")).and_then(Value::as_object) {
+        let ids: std::collections::HashSet<&str> = nodes.iter().filter_map(|(n, _)| n.get("id").and_then(Value::as_str)).collect();
+        for field in ["abstract", "title", "subtitle"] {
+            let Some(text) = front.get(field).and_then(Value::as_str) else { continue };
+            let written: Vec<String> = text
+                .match_indices('@')
+                .filter(|(at, _)| *at == 0 || !text[..*at].ends_with(|c: char| c.is_alphanumeric()))
+                .filter_map(|(at, _)| {
+                    let key: String = text[at + 1..].chars().take_while(|c| c.is_alphanumeric() || "_:.-".contains(*c)).collect();
+                    let key = key.trim_end_matches(['.', ':', '-']).to_string();
+                    (ids.contains(key.as_str()) || text[..at].ends_with('[')).then(|| format!("@{key}"))
+                })
+                .collect();
+            if !written.is_empty() {
+                out.push(issue(
+                    "front-matter-reference",
+                    "warning",
+                    format!("The {field} holds {}, which prints as typed: references and citations work in the body only. Name the figure or section in words there.", written.join(", ")),
+                    None,
+                ));
+            }
+        }
     }
     if publishing.and_then(|p| p.get("columns")).and_then(Value::as_u64) == Some(2) {
         out.push(issue("columns-unsupported", "warning", "Two columns are not supported yet: the document prints in one column. Leave columns unset (or 1).".into(), None));

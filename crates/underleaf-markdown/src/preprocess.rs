@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::chat::{normalize_chat_markdown, normalize_tex_math_delimiters};
 use crate::div::{DIV_OPENER, find_div_close, parse_div_attributes};
-use crate::shared::{BRACED_KEY, CITE_CLOSE, CITE_OPEN, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, strip_sentinels};
+use crate::shared::{BRACED_KEY, CITE_CLOSE, CITE_OPEN, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, image_attributes, strip_sentinels};
 use crate::syntax::opaque_ranges;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -298,6 +298,14 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
             index += 1;
             continue;
         }
+        if let Some(attributes) = image_attributes(line) {
+            out.push(attributes.image);
+            if let Some(id) = attributes.id {
+                out.extend(id_line(&declare!(id)));
+            }
+            index += 1;
+            continue;
+        }
         if let Some((rest, id)) = trailing_id(line) {
             declare!(id);
             if rest.trim().is_empty() {
@@ -317,7 +325,10 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
     out.join("\n")
 }
 
-fn read_key(chars: &[char], start: usize) -> Option<(String, usize)> {
+/// A citation key at `start`: `{anything}` or a plain word. In a group (`unicode`) a plain key may hold
+/// letters of any script, so `[@müller2020]` is read whole and reported, not cut to `m`; a bare `@müller`
+/// is left as text.
+fn read_key(chars: &[char], start: usize, unicode: bool) -> Option<(String, usize)> {
     if chars.get(start) == Some(&'{') {
         let close = chars[start..].iter().position(|c| *c == '}')? + start;
         if close - start > 258 {
@@ -326,7 +337,7 @@ fn read_key(chars: &[char], start: usize) -> Option<(String, usize)> {
         let key: String = chars[start + 1..close].iter().collect();
         return BRACED_KEY.is_match(&key).then_some((key, close + 1));
     }
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let word = |c: char| if unicode { c.is_alphanumeric() } else { c.is_ascii_alphanumeric() } || c == '_';
     if !chars.get(start).is_some_and(|c| word(*c)) {
         return None;
     }
@@ -337,6 +348,10 @@ fn read_key(chars: &[char], start: usize) -> Option<(String, usize)> {
     // The key may not end on `:.-`.
     while end > start + 1 && !word(chars[end - 1]) {
         end -= 1;
+    }
+    // An accented letter right after means the key was cut (`@müller`); CJK text runs on without spaces.
+    if chars.get(end).is_some_and(|c| c.is_alphanumeric() && (*c as u32) < 0x2E80) {
+        return None;
     }
     (end - start <= 256).then(|| (chars[start..end].iter().collect(), end))
 }
@@ -355,7 +370,7 @@ fn read_group(chars: &[char], start: usize) -> Option<(CitationToken, usize)> {
         if chars.get(position) != Some(&'@') {
             return None;
         }
-        let (key, end) = read_key(chars, position + 1)?;
+        let (key, end) = read_key(chars, position + 1, true)?;
         keys.push(key);
         position = end;
         while chars.get(position) == Some(&' ') {
@@ -423,7 +438,7 @@ fn scan_citations(text: &str, tokens: &mut Vec<CitationToken>) -> String {
         }
         if (c == '@' || (c == '-' && chars.get(index + 1) == Some(&'@'))) && boundary(&chars, index) {
             let number = c == '-';
-            if let Some((key, end)) = read_key(&chars, index + if number { 2 } else { 1 }) {
+            if let Some((key, end)) = read_key(&chars, index + if number { 2 } else { 1 }, false) {
                 let page_suffix: Vec<char> = "{.page}".chars().collect();
                 let page = !number && chars.len() >= end + page_suffix.len() && chars[end..end + page_suffix.len()] == page_suffix[..];
                 tokens.push(CitationToken::Bare { key, number, page });

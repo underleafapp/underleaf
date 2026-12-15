@@ -410,6 +410,9 @@ fn to_cover(value: &Yaml) -> Result<Json, String> {
                     }
                 };
                 if let Some(v) = text(Some(item)) {
+                    if field == "variant" && !["centered", "minimal", "academic"].contains(&v.as_str()) {
+                        return Err(format!("cover variant is centered, minimal or academic, not \"{}\"", v.chars().take(40).collect::<String>()));
+                    }
                     cover.insert(field.into(), v.into());
                 }
             }

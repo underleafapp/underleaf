@@ -164,15 +164,18 @@ pub fn equation_conversion_problem(tex: &str, display: bool) -> Option<String> {
         return None;
     }
     let source = if display { split_equation_tag(tex) } else { tex.to_string() };
+    // Name the expression itself: agents find it by its text, not by a generated block ID.
+    let shown: String = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    let shown = if shown.chars().count() > 60 { format!("{}…", shown.chars().take(60).collect::<String>()) } else { shown };
+    let label = format!("{} {}", if display { "Equation" } else { "Inline equation" }, if display { format!("$${shown}$$") } else { format!("${shown}$") });
     if let Some(unknown) = unknown_katex_commands(&source) {
         return Some(format!(
-            "{} uses {}, which the math renderer does not know, so the PDF shows the raw source in red. Use standard LaTeX math commands, or define it in the expression with \\newcommand.",
-            if display { "Equation" } else { "Inline equation" },
+            "{label} uses {}, which the math renderer does not know, so the PDF shows the raw source in red. Use standard LaTeX math commands, or define it in the expression with \\newcommand.",
             unknown.iter().map(|name| format!("\\{name}")).collect::<Vec<_>>().join(", ")
         ));
     }
     let error = latex_math_error(&source)?;
-    Some(format!("{} LaTeX could not be typeset, so the PDF shows the raw source: {error}. Rewrite the expression with supported commands.", if display { "Equation" } else { "Inline equation" }))
+    Some(format!("{label}: the LaTeX could not be typeset, so the PDF shows the raw source: {error}. Rewrite the expression with supported commands."))
 }
 
 /// The diagram kinds the renderer draws (Pele), by the first word of their source.

@@ -26,5 +26,9 @@ export function equationConversionProblem(tex: string, display: boolean): string
   const source = display ? splitEquationTag(tex).source : tex
   const error = latexMathError(source, display)
   if (error === undefined) return undefined
-  return `${display ? "Equation" : "Inline equation"} LaTeX could not be typeset, so the PDF shows the raw source: ${error}. Rewrite the expression with supported commands.`
+  // Name the expression itself: agents find it by its text, not by a generated block ID.
+  const shown = source.split(/\s+/).filter(Boolean).join(" ")
+  const clipped = [...shown].length > 60 ? `${[...shown].slice(0, 60).join("")}…` : shown
+  const label = display ? `Equation $$${clipped}$$` : `Inline equation $${clipped}$`
+  return `${label}: the LaTeX could not be typeset, so the PDF shows the raw source: ${error}. Rewrite the expression with supported commands.`
 }
