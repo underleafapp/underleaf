@@ -2,6 +2,7 @@
  * The per-page HTML, sitemap, robots.txt and llms.txt that `scripts/build-site.tsx` writes
  * into `dist/` after the Vite build. Pure string functions, so they are tested without a build.
  */
+import { AGENT_CLI_INSTALL_PROMPT } from "@/lib/install-cli-commands"
 import { GITHUB_URL, INSTALL_MARKDOWN, RELEASES_URL, SITE_NAME, SITE_URL, SOCIAL_IMAGE, SUMMARY, TAGLINE, type SitePage } from "@/site/site-pages"
 
 export const HEAD_START = "<!-- site-head -->"
@@ -153,14 +154,16 @@ export function llmsTxt(pages: SitePage[], agentGuides: AgentGuide[]): string {
     "",
     "## Connect an agent (MCP)",
     "",
-    "The install puts the `underleaf` command in `~/.underleaf/bin`. Register a stdio MCP server named `underleaf` with the command `underleaf mcp serve --root <folder with your documents>`, for example:",
+    "The install puts the `underleaf` command in `~/.underleaf/bin`; `install-cli.sh` / `install-cli.ps1` install only the command line, without the app. Register a stdio MCP server named `underleaf` with the command `underleaf mcp serve --root <folder with your documents>`, for example:",
     "",
     "```sh",
     "claude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents",
     "codex mcp add underleaf -- underleaf mcp serve --root ~/Documents",
     "```",
     "",
-    "In the app, Settings > AI agents > Use Underleaf in other apps does this in one click for Claude, Claude Code, Codex and Cursor.",
+    "Or paste this prompt into any agent that can run commands or edit its own settings; it installs the command line (no app) and connects itself:",
+    "",
+    ...AGENT_CLI_INSTALL_PROMPT.split("\n").map((line) => `> ${line}`),
     "",
     "## Docs for agents",
     "",

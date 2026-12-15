@@ -73,6 +73,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "p", text: "Install the desktop app with one line in a terminal. The script downloads the latest release from GitHub, checks it against the release's checksums, installs the app (in ~/Applications on macOS, with a launcher entry on Linux, in the Start menu on Windows) and puts the underleaf command line in ~/.underleaf/bin. The app keeps itself up to date." },
           { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"" },
+          { type: "p", text: "Only want Underleaf in your own agent, without the app? Install just the underleaf command line and its MCP server, then see the Command Line and MCP guide." },
+          { type: "code", text: "# macOS and Linux\ncurl -fsSL https://underleaf.xyz/install-cli.sh | sh\n# Windows (PowerShell)\npowershell -c \"irm https://underleaf.xyz/install-cli.ps1 | iex\"" },
           { type: "p", text: "Every release is also on GitHub at github.com/underleafapp/underleaf/releases. On macOS, prefer the install script: a copy downloaded with a web browser is quarantined by macOS because the app is not notarized." },
         ],
       },
@@ -145,7 +147,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Use Underleaf in other AI apps",
         content: [
-          { type: "p", text: "Settings, AI agents, Use Underleaf in other apps adds Underleaf's MCP server to the Claude desktop app, Claude Code, Codex or Cursor with one click, so they can read and edit the documents in your Underleaf library. Restart that app afterwards. Copy Setup Prompt copies a prompt for any other agent that can run commands or edit its own settings; paste it and the agent adds the server itself." },
+          { type: "p", text: "Settings, AI agents, Use Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
           { type: "p", text: "To set it up by hand, see the Command Line and MCP guide." },
         ],
       },
@@ -157,7 +159,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "The underleaf command",
         content: [
-          { type: "p", text: "The install script puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
+          { type: "p", text: "The install script (or install-cli.sh, which installs only the command line) puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
           { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
           { type: "ul", items: [
             "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
@@ -171,7 +173,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Add the MCP server to an agent",
         content: [
-          { type: "p", text: "The app's Settings, AI agents does this in one click. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
+          { type: "p", text: "The quickest way is the setup prompt in the app's Settings, AI agents, or the one on underleaf.xyz: paste it into your agent and it registers the server itself. By hand, register a stdio server named underleaf whose command is underleaf with the arguments mcp serve --root and the folder that holds your documents. The app's own library is ~/Library/Application Support/Underleaf/Documents on macOS, %APPDATA%\\Underleaf\\Documents on Windows and ~/.local/share/Underleaf/Documents on Linux; any other folder works too." },
           { type: "code", text: "# Claude Code\nclaude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents\n# Codex\ncodex mcp add underleaf -- underleaf mcp serve --root ~/Documents" },
           { type: "p", text: "Apps configured with a JSON file (the Claude desktop app's claude_desktop_config.json, Cursor's ~/.cursor/mcp.json) take one entry under mcpServers:" },
           { type: "code", text: "{\n  \"mcpServers\": {\n    \"underleaf\": {\n      \"command\": \"underleaf\",\n      \"args\": [\"mcp\", \"serve\", \"--root\", \"/Users/you/Documents\"]\n    }\n  }\n}" },
@@ -344,7 +346,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "My agent does not see Underleaf",
         content: [
-          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, use Use Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
+          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Use Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
         ],
       },
       {

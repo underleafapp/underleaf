@@ -46,6 +46,9 @@ export const INSTALL_MARKDOWN = [
   "curl -fsSL https://underleaf.xyz/install.sh | sh",
   "# Windows (PowerShell)",
   "powershell -c \"irm https://underleaf.xyz/install.ps1 | iex\"",
+  "# Only the command line and MCP server, without the app",
+  "curl -fsSL https://underleaf.xyz/install-cli.sh | sh",
+  "powershell -c \"irm https://underleaf.xyz/install-cli.ps1 | iex\"",
   "```",
 ].join("\n")
 
