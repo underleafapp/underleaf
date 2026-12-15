@@ -138,6 +138,16 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
  * the whole document again for every page (a 17-page document with diagrams took 15 seconds to print). If the page's
  * own blocks would not sit exactly where they did, the copy is left whole.
  */
+/**
+ * The page whose first line a tall paragraph's copy for page `index` is cut at. Printing breaks lines a little
+ * differently from the layout the line starts were measured on, and the difference adds up over the pages: a
+ * paragraph 80 pages long had drifted more than a page by page 45, and a cut one page on lost its text. Text after
+ * the cut can't move the page's lines, so the cut leaves room in proportion to the distance from the paragraph's top.
+ */
+function cutPage(index: number, sheetCount: number): number {
+  return Math.min(sheetCount, index + 2 + Math.ceil(index * 0.1))
+}
+
 function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: number }[], originals: readonly Element[], tall: ReadonlyMap<number, TallBlock>, sheetCount: number, index: number, heightPx: number): void {
   const top = index * heightPx - 1
   const bottom = (index + 1) * heightPx + 1
@@ -155,7 +165,7 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
   // A paragraph taller than a page loses its text from a page below this one on (see print-trim.ts), before anything
   // is measured, so the copy never lays out the rest of it.
   const cut = tall.has(last)
-  if (cut) cutAfter(copies[last]!, lineStartOn(tall.get(last), index + 2))
+  if (cut) cutAfter(copies[last]!, lineStartOn(tall.get(last), cutPage(index, sheetCount)))
   if (first === 0 && last === copies.length - 1) return
   const origin = () => content.getBoundingClientRect().top
   const offset = (at: number) => copies[at]!.getBoundingClientRect().top - origin() - blocks[at]!.top
