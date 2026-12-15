@@ -177,6 +177,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "code", text: "# Claude Code\nclaude mcp add --scope user underleaf -- underleaf mcp serve --root ~/Documents\n# Codex\ncodex mcp add underleaf -- underleaf mcp serve --root ~/Documents" },
           { type: "p", text: "Apps configured with a JSON file (the Claude desktop app's claude_desktop_config.json, Cursor's ~/.cursor/mcp.json) take one entry under mcpServers:" },
           { type: "code", text: "{\n  \"mcpServers\": {\n    \"underleaf\": {\n      \"command\": \"underleaf\",\n      \"args\": [\"mcp\", \"serve\", \"--root\", \"/Users/you/Documents\"]\n    }\n  }\n}" },
+          { type: "p", text: "In the ChatGPT desktop app, open Settings, MCP servers, Add server, name it underleaf, choose STDIO, enter the command ~/.underleaf/bin/underleaf (spelled out in full) with the arguments mcp serve --root and your documents folder, save and choose Restart. ChatGPT in a web browser cannot start programs on your computer, so it cannot use Underleaf." },
           { type: "p", text: "Use the full path to underleaf (for example ~/.underleaf/bin/underleaf, spelled out) if the app does not start servers with your shell's PATH. Restart the agent so the tools load." },
         ],
       },
