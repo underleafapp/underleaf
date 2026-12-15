@@ -2888,12 +2888,14 @@ name = "underleaf-mcp"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "dirs",
  "image",
  "pdf-extract",
  "regex",
  "rmcp",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "time",
  "tokio",
@@ -2903,6 +2905,7 @@ dependencies = [
  "underleaf-markdown",
  "underleaf-service",
  "underleaf-store",
+ "ureq",
  "uuid",
  "zip",
 ]

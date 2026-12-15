@@ -150,6 +150,7 @@ pub fn all() -> Vec<ActionDef> {
             Ok(json!({ "target": input["target"], "path": resolved.to_string_lossy(), "note": "Open this file in the Underleaf app: your writes to it appear there within a second. Do not run `underleaf open` yourself." }))
         }),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| Ok(json!({ "sessionId": input["sessionId"], "closed": false }))),
+        def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
         write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
             let mut request = lifecycle_request(&input);
             request.insert("title".into(), input["title"].clone());
@@ -206,6 +207,23 @@ pub fn all() -> Vec<ActionDef> {
     ];
     actions.extend(crate::extra::actions());
     actions
+}
+
+/// Prints the document as Export in the app does (export_pdf.rs); the PDF is written inside the root.
+fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let document = rt.resolve(&path_of(&input))?;
+    let output = match text(&input, "outputPath") {
+        Some(path) => rt.repository.resolve(path, true)?,
+        None => crate::export_pdf::default_output(&document),
+    };
+    let printed = crate::export_pdf::print(&document, &output, &|_| {})?;
+    Ok(json!({
+        "target": input["target"],
+        "outputPath": rt.relative(&printed.output),
+        "path": printed.output.to_string_lossy(),
+        "pageCount": printed.page_count,
+        "byteLength": printed.byte_length,
+    }))
 }
 
 fn lifecycle_request(input: &Input) -> Input {

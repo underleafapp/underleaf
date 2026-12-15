@@ -160,11 +160,12 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "The underleaf command",
         content: [
           { type: "p", text: "The install script (or install-cli.sh, which installs only the command line) puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
-          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
+          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
           { type: "ul", items: [
             "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
             "read: print a document; --compact prints it as Underleaf Markdown with a {#id} after every block",
             "check: report broken references, unknown citations and invalid blocks without changing anything",
+            "export: print the document as a PDF, exactly as Export in the app does (the same pages, printed by the app's Chromium without opening a window). --out names the file; it defaults to the document's name with .pdf, beside it. On a computer with only the command line, the first export downloads the app once (about 140 MB) into the cache folder",
             "tool: call any MCP tool once with a JSON input (or - to read it from stdin) and print the result",
           ] },
           { type: "p", text: "A command exits with status 1 when the tool fails." },
@@ -222,6 +223,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "PDFs",
         content: [
           { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
+          { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
         ],
       },
       {
