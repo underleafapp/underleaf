@@ -152,3 +152,13 @@ fn reading_into_a_closed_pipe_does_not_panic() {
     let output = child.wait_with_output().unwrap();
     assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"), "{}", String::from_utf8_lossy(&output.stderr));
 }
+
+#[test]
+fn a_refused_figure_fence_keeps_its_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let created = create(&rt, dir.path(), "fig", Some("See @fig-bad.\n\n```chart {#fig-bad}\n{\"data\": [1, 2,]}\n```\n"));
+    assert!(created["diagnostics"].to_string().contains("markdown-fence-invalid"), "{created}");
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": dir.path().join("fig.underleaf") }, "format": "json" }));
+    assert!(read["content"].to_string().contains(r#""id":"fig-bad""#), "{read}");
+}

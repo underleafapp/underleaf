@@ -2406,10 +2406,10 @@
                   "text": "{\"kind\":\"stats\",\"figures\":[{\"value\":\"1\",\"colour\":\"red\"}]}"
                 }
               ],
-              "id": "id-2"
+              "id": "id-1"
             }
           ],
-          "id": "id-1"
+          "id": "kpi"
         }
       ],
       "diagnostics": [
@@ -2418,7 +2418,7 @@
           "severity": "error",
           "message": "The entry fence is invalid: figures.0 Unrecognized key: \"colour\"; it was kept as a code block.",
           "path": [
-            "id-1"
+            "kpi"
           ]
         }
       ],
@@ -2446,10 +2446,10 @@
                   "text": "{\"kind\":\"experience\"}"
                 }
               ],
-              "id": "id-2"
+              "id": "id-1"
             }
           ],
-          "id": "id-1"
+          "id": "job"
         }
       ],
       "diagnostics": [
@@ -2458,7 +2458,7 @@
           "severity": "error",
           "message": "The entry fence is invalid: kind Invalid option: expected one of \"problem\"|\"stats\"|\"timeline\"|\"memo\"|\"signature\"|\"resume\"|\"invoice\"|\"cover\"; it was kept as a code block.",
           "path": [
-            "id-1"
+            "job"
           ]
         }
       ],
