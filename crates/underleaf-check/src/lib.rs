@@ -78,12 +78,59 @@ pub fn latex_math_error(tex: &str) -> Option<String> {
     }
 }
 
+/// Every command KaTeX (the editor's and the PDF's renderer) knows, written by `scripts/build-katex-commands.ts`,
+/// plus the page's own macros (`KATEX_MACROS` in `packages/document-export/src/print/math-source.ts`).
+const KATEX_COMMANDS: &str = include_str!("../assets/katex-commands.txt");
+const PAGE_MACROS: &[&str] = &["f"];
+
+/// Commands in `tex` that KaTeX would refuse (it prints the source in red), in order, each once.
+/// An expression that defines its own commands is trusted.
+pub fn unknown_katex_commands(tex: &str) -> Option<Vec<String>> {
+    if ["\\newcommand", "\\renewcommand", "\\def", "\\providecommand", "\\DeclareMathOperator", "\\let"].iter().any(|d| tex.contains(d)) {
+        return None;
+    }
+    static KNOWN: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();
+    let known = KNOWN.get_or_init(|| KATEX_COMMANDS.lines().map(str::trim).filter(|l| !l.is_empty()).chain(PAGE_MACROS.iter().copied()).collect());
+    let bytes = tex.as_bytes();
+    let mut unknown: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+            end += 1;
+        }
+        if end == start {
+            // `\\`, `\{`, `\,` and other one-character commands.
+            i = start + 1;
+            continue;
+        }
+        let name = &tex[start..end];
+        if !known.contains(name) && !unknown.iter().any(|u| u == name) {
+            unknown.push(name.to_string());
+        }
+        i = end;
+    }
+    (!unknown.is_empty()).then_some(unknown)
+}
+
 /// The message render and check share for LaTeX that falls back to raw text.
 pub fn equation_conversion_problem(tex: &str, display: bool) -> Option<String> {
     if tex.trim().is_empty() {
         return None;
     }
     let source = if display { split_equation_tag(tex) } else { tex.to_string() };
+    if let Some(unknown) = unknown_katex_commands(&source) {
+        return Some(format!(
+            "{} uses {}, which the math renderer does not know, so the PDF shows the raw source in red. Use standard LaTeX math commands, or define it in the expression with \\newcommand.",
+            if display { "Equation" } else { "Inline equation" },
+            unknown.iter().map(|name| format!("\\{name}")).collect::<Vec<_>>().join(", ")
+        ));
+    }
     let error = latex_math_error(&source)?;
     Some(format!("{} LaTeX could not be typeset, so the PDF shows the raw source: {error}. Rewrite the expression with supported commands.", if display { "Equation" } else { "Inline equation" }))
 }

@@ -218,6 +218,13 @@ pub fn validate_arguments(name: &str, args: &Map<String, Value>) -> Result<(), S
             if args.is_empty() {
                 return Err("Name at least one publishing field to change".into());
             }
+            const KNOWN: [&str; 26] = [
+                "pageNumbers", "pageNumberStart", "pageNumberOffset", "header", "footer", "headerText", "headerSection", "footerText", "watermark", "coverFullBleed", "coverBackground", "margin", "paperSize",
+                "fontSize", "lineSpacing", "justify", "headingNumbering", "equationNumbering", "coverPage", "columns", "maxPages", "chapterBreaks", "frontMatter", "theme", "style", "styleRef",
+            ];
+            if let Some(unknown) = args.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+                return Err(format!("\"{unknown}\" is not a publishing setting. Settings: {}", KNOWN.join(", ")));
+            }
             Ok(())
         }
         _ => Err(format!("Invalid {name} operation")),

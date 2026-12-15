@@ -25,3 +25,14 @@ fn a_long_sideways_flowchart_is_flagged() {
     let content = json!([{ "type": "mermaid", "id": "m", "source": top_down, "children": [{ "text": "" }] }]);
     assert!(!check_document(&content, None).iter().any(|d| d.code == "diagram-too-wide"));
 }
+
+#[test]
+fn math_with_a_command_the_renderer_does_not_know_is_an_error() {
+    let content = json!([{ "type": "equation", "id": "e", "texExpression": "x = \\undefinedcommand{y} + \\alpha", "children": [{ "text": "" }] }]);
+    let found = check_document(&content, None);
+    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("\\undefinedcommand") && !d.message.contains("\\alpha")), "{found:?}");
+    let fine = json!([{ "type": "equation", "id": "e", "texExpression": "\\frac{a}{b} \\label{eq:x} \\\\ \\text{ok} \\f{g}{x}", "children": [{ "text": "" }] }]);
+    assert!(check_document(&fine, None).iter().all(|d| d.severity != "error"), "{:?}", check_document(&fine, None));
+    let defined = json!([{ "type": "equation", "id": "e", "texExpression": "\\newcommand{\\R}{\\mathbb{R}} \\R", "children": [{ "text": "" }] }]);
+    assert!(check_document(&defined, None).iter().all(|d| !d.message.contains("does not know")));
+}

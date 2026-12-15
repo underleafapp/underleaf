@@ -313,8 +313,9 @@ impl<'a> Lifecycle<'a> {
         };
         let path = Path::new(&root).join(name);
         let created = self.create_at(&path.to_string_lossy(), &document, &operation_id, None);
-        // The claim keeps a retry's id and dates stable until the create is settled either way; an unknown outcome keeps it.
-        if !matches!(&created, Err(e) if e.code == "COMMIT_UNKNOWN" || e.code == "STORAGE_UNAVAILABLE") {
+        // The claim keeps a retry's id and dates stable, so a create that made the file (or may have) keeps it; a
+        // refused one leaves nothing behind.
+        if matches!(&created, Err(e) if matches!(e.code, "CONFLICT" | "INVALID_INPUT" | "FORBIDDEN" | "OPERATION_ID_REUSED")) {
             self.drop_claim(&root, &operation_id);
         }
         created
@@ -572,11 +573,10 @@ impl<'a> Lifecycle<'a> {
         }
         self.finish(&file, &operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The lifecycle change was written, but its receipt could not be confirmed. Retry the same operation ID."))?;
         if change == Change::Delete {
-            // Nothing of a deleted document stays: its journals and locks go too (a retry then finds no document).
-            self.discard_under_lock(&file);
-            drop(_lock);
+            // Of a deleted document only the delete's own small receipt stays, so retrying it answers the same; its
+            // write receipts and flag lock go.
             let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
+            let _ = fs::remove_dir_all(file.with_file_name(format!(".{name}.operations")));
             let _ = fs::remove_file(file.with_file_name(format!("..{name}.state.json.lock")));
         }
         Ok(result)

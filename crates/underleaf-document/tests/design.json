@@ -112,7 +112,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped color. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "a"
       ]
@@ -185,7 +185,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped color. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "a"
       ]
@@ -241,7 +241,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped fontSize, style, css. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped fontSize, style, css. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "b"
       ]
@@ -354,7 +354,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped color. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "r2"
       ]
@@ -415,7 +415,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped mermaid theme. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped mermaid theme. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "m"
       ]
@@ -511,7 +511,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped chart color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped chart color. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "c"
       ]

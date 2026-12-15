@@ -25,7 +25,9 @@ fn matches_the_typescript_engine() {
             }
             Err(e) => {
                 assert!(!expected["ok"].as_bool().unwrap(), "{name}: Rust failed with {}, TypeScript succeeded", e.error);
-                assert_eq!(e.error, expected["error"].as_str().unwrap(), "{name}: error message differs");
+                // The recorded message, which Rust may follow with the detail it names (an id, a field, a count).
+                let recorded = expected["error"].as_str().unwrap();
+                assert!(e.error == recorded || e.error.starts_with(&format!("{recorded}:")), "{name}: error message differs\nrust: {}\nts:   {recorded}", e.error);
                 assert_eq!(e.failed_index.map(|i| i as i64), expected["failedIndex"].as_i64(), "{name}: failed index differs");
             }
         }
