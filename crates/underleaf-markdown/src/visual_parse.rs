@@ -129,7 +129,37 @@ fn series_fields(series: Value) -> Value {
             next.insert("data".into(), v);
         }
     }
+    // A scatter series is its points; `data` is for the other chart types.
+    if next.get("points").is_some_and(Value::is_array) && !next.contains_key("data") {
+        next.insert("data".into(), json!([]));
+    }
     Value::Object(next)
+}
+
+/// Entry fields are all text: a number (`"quantity": 2`, `"taxRate": 19`) is read as its digits, and
+/// `tags` written as a list as one comma-separated line (`entryStrings`).
+fn entry_strings(value: &mut Value, depth: usize) {
+    if depth > 8 {
+        return;
+    }
+    match value {
+        Value::Number(n) => {
+            let f = n.as_f64().unwrap_or_default();
+            *value = Value::String(if f.fract() == 0.0 && f.abs() < 1e15 { format!("{}", f as i64) } else { format!("{f}") });
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| entry_strings(item, depth + 1)),
+        Value::Object(map) => {
+            for (key, item) in map.iter_mut() {
+                if key == "tags" && item.as_array().is_some_and(|tags| tags.iter().all(Value::is_string)) {
+                    let joined: Vec<&str> = item.as_array().unwrap().iter().filter_map(Value::as_str).collect();
+                    *item = Value::String(joined.join(", "));
+                } else {
+                    entry_strings(item, depth + 1);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn take_writable_id(fields: &mut Json) -> Option<String> {
@@ -466,6 +496,9 @@ pub fn parse_visual_fence(kind: &str, fence: &CapturedFence) -> VisualFence {
             if is_structural(&fields) {
                 return reject("The entry fence holds entry fields only (no id, type or children); put the ID in the fence info as {#id}.".into(), "json");
             }
+            let mut fields = Value::Object(fields);
+            entry_strings(&mut fields, 0);
+            let Value::Object(fields) = fields else { unreachable!() };
             let mut node = Json::new();
             node.insert("type".into(), "entry".into());
             node.extend(fields);

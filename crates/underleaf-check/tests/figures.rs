@@ -30,7 +30,7 @@ fn a_long_sideways_flowchart_is_flagged() {
 fn math_with_a_command_the_renderer_does_not_know_is_an_error() {
     let content = json!([{ "type": "equation", "id": "e", "texExpression": "x = \\undefinedcommand{y} + \\alpha", "children": [{ "text": "" }] }]);
     let found = check_document(&content, None);
-    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("\\undefinedcommand") && !d.message.contains("\\alpha")), "{found:?}");
+    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("uses \\undefinedcommand, which")), "{found:?}");
     let fine = json!([{ "type": "equation", "id": "e", "texExpression": "\\frac{a}{b} \\label{eq:x} \\\\ \\text{ok} \\f{g}{x}", "children": [{ "text": "" }] }]);
     assert!(check_document(&fine, None).iter().all(|d| d.severity != "error"), "{:?}", check_document(&fine, None));
     let defined = json!([{ "type": "equation", "id": "e", "texExpression": "\\newcommand{\\R}{\\mathbb{R}} \\R", "children": [{ "text": "" }] }]);
@@ -74,4 +74,35 @@ fn an_image_whose_bytes_are_not_its_type_is_named() {
     assert!(codes(json!([img("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=")]), None).is_empty());
     let publishing = json!({ "coverPage": { "enabled": true, "logo": "data:image/png;base64,bm90YXBuZw==" } });
     assert!(codes(json!([{ "type": "p", "id": "p", "children": [{ "text": "x" }] }]), Some(publishing)).contains(&"image-unavailable".into()));
+}
+
+#[test]
+fn an_unclosed_environment_is_an_error_not_a_crash() {
+    let content = json!([{ "type": "equation", "id": "e", "texExpression": "\\begin{aligned} a &= b", "children": [{ "text": "" }] }]);
+    let found = check_document(&content, None);
+    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("never closed")), "{found:?}");
+}
+
+#[test]
+fn round_two_traps_are_reported() {
+    let t = |text: &str| json!({ "text": text });
+    let quotes = (0..8).fold(json!({ "type": "p", "id": "q-in", "children": [t("deep")] }), |inner, i| json!({ "type": "blockquote", "id": format!("q{i}"), "children": [inner] }));
+    let content = json!([
+        { "type": "h2", "id": "sec-a", "children": [t("Intro")] },
+        { "type": "p", "id": "p1", "children": [t("See "), { "type": "ref", "target": "sec-a", "form": "number", "children": [t("")] }, { "text": "x", "bold": "yes" }] },
+        { "type": "entry", "id": "tl", "kind": "timeline", "milestones": [], "children": [t("")] },
+        { "type": "entry", "id": "st", "kind": "stats", "figures": [{ "value": "1" }], "children": [t("")] },
+        { "type": "terminal", "id": "term", "source": " ", "children": [t("")] },
+        { "type": "p", "id": "deep-list", "listStyleType": "disc", "indent": 12, "children": [t("deep")] },
+        quotes,
+        { "type": "column_group", "id": "cols", "children": [{ "type": "column", "id": "c1", "children": [{ "type": "column_group", "id": "inner", "children": [{ "type": "column", "id": "c2", "children": [{ "type": "p", "id": "pc", "children": [t("x")] }] }] }] }] },
+        { "type": "footnoteDefinition", "id": "fn", "identifier": "unused", "children": [{ "type": "p", "id": "fnp", "children": [t("Never called.")] }] },
+        { "type": "bibliography", "id": "bib", "style": "ieee", "entries": [], "children": [t("")] },
+        { "type": "h2", "id": "refs", "children": [t("References")] },
+    ]);
+    let found = codes(content, Some(json!({ "frontMatter": { "abstract": "As @sec-a shows." } })));
+    for code in ["reference-number-missing", "mark-invalid", "entry-empty", "terminal-empty", "nesting-deep", "columns-nested", "footnote-unused", "bibliography-misplaced", "front-matter-reference"] {
+        assert!(found.iter().any(|c| c == code), "{code} missing from {found:?}");
+    }
+    assert_eq!(found.iter().filter(|c| *c == "entry-empty").count(), 2, "{found:?}");
 }

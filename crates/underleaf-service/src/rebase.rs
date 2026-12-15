@@ -22,6 +22,8 @@ use crate::contracts::OperationRequest;
 pub enum Rebased {
     Ok { kept_blocks: usize },
     Conflict { message: String, blocks: Vec<String>, settings: Vec<String> },
+    /// The batch is wrong in itself: it fails on the revision it was written against too.
+    Invalid { message: String },
 }
 
 /// Ordered key to canonical text, the way a JavaScript Map keeps it.
@@ -104,8 +106,19 @@ pub fn rebase_batch(base: &DocumentState, current: &DocumentState, operations: &
     let conflict = |message: &str, blocks: Vec<String>, settings: Vec<String>| Rebased::Conflict { message: message.to_string(), blocks, settings };
     let intended = match stage(base, operations, operation_id, expand) {
         Ok(state) => state,
-        // Invalid against what the writer saw: the normal error path reports it against the current file.
-        Err(error) => return conflict(&format!("The batch does not apply to the revision it was written against: {error}"), vec![], vec![]),
+        Err(error) => {
+            // It fits the current document but not the revision it names: written after a later read (or the
+            // writer's own last write) with an old revision. Say which blocks changed since that revision.
+            if stage(current, operations, operation_id, expand).is_ok() {
+                let theirs = footprint(base, current);
+                return conflict(
+                    &format!("The batch fails on the revision it names ({error}) but fits the current document, so it was probably written after a later read; send it with the current revision."),
+                    theirs.blocks.into_iter().collect(),
+                    theirs.settings.into_iter().collect(),
+                );
+            }
+            return Rebased::Invalid { message: error.to_string() };
+        }
     };
     let mine = footprint(base, &intended);
     let theirs = footprint(base, current);

@@ -288,9 +288,10 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
       bibliography = node
     } else if (type === "cite" && index.bibliographyId !== undefined) {
       const parsed = CITE_NODE_DATA_SCHEMA.safeParse(node)
-      if (parsed.success && parsed.data.keys.every((key) => index.citationKeys.has(key))) {
+      // A group with an unknown key still numbers (and lists) the keys it does know.
+      if (parsed.success) {
         for (const key of parsed.data.keys) {
-          if (!citationNumber.has(key)) {
+          if (index.citationKeys.has(key) && !citationNumber.has(key)) {
             citationOrder.push(key)
             citationNumber.set(key, citationOrder.length)
           }
@@ -329,13 +330,17 @@ export function computeReferenceNumbering(content: unknown, options: NumberingOp
     citeLabel(node) {
       const keys = Array.isArray(node.keys) && node.keys.length > 0 && node.keys.length <= 20 ? node.keys : undefined
       const locator = typeof node.locator === "string" && node.locator.trim() ? node.locator.trim().slice(0, 80) : undefined
-      if (!keys || index.bibliographyId === undefined || !keys.every((key): key is string => typeof key === "string" && entries.has(key))) return "[?]"
-      const lastKey = keys[keys.length - 1]
-      const parts = keys.map((key) => ({ entry: entries.get(key)!, number: citationNumber.get(key), ...(locator && key === lastKey ? { locator } : {}) }))
-      if (node.form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
-      return numeric
+      if (!keys || index.bibliographyId === undefined) return "[?]"
+      // Each key the bibliography knows prints; a group with an unknown key marks it with [?] instead of losing the rest.
+      const known = keys.filter((key): key is string => typeof key === "string" && entries.has(key))
+      if (known.length === 0) return "[?]"
+      const missing = known.length < keys.length ? " [?]" : ""
+      const lastKey = known[known.length - 1]
+      const parts = known.map((key) => ({ entry: entries.get(key)!, number: citationNumber.get(key), ...(locator && key === lastKey ? { locator } : {}) }))
+      if (node.form === "prose") return formatProseCitation(citationStyle, numeric ? parts : parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) }))) + missing
+      return (numeric
         ? formatNumericCitation(citationStyle, parts.map((part) => ({ number: part.number ?? 0, ...(part.locator ? { locator: part.locator } : {}) })))
-        : formatAuthorDateCitation(citationStyle, parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))
+        : formatAuthorDateCitation(citationStyle, parts.map((part) => ({ entry: part.entry, ...(part.locator ? { locator: part.locator } : {}) })))) + missing
     },
   }
 }

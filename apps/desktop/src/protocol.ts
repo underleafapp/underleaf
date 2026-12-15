@@ -154,7 +154,12 @@ export function handleScheme(): void {
         return segment
       }
     })
-    if (segments[0] === "live") return segments.length > 2 ? documentAsset(segments.slice(1).join("/")) : pageShell()
+    // A file beside the document (`/live/pic.png`) or in a folder there (`/live/<name>.assets/x.png`); the editor's own
+    // address is `/live/file:<path>`.
+    if (segments[0] === "live") {
+      const asset = segments.length > 2 || (segments.length === 2 && !!segments[1] && !segments[1].startsWith("file:"))
+      return asset ? documentAsset(segments.slice(1).join("/")) : pageShell()
+    }
     const wanted = segments.join("/")
     if (wanted) {
       const root = pagesDir()

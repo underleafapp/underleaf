@@ -114,8 +114,17 @@ pub fn read(id: &str) -> Result<Value, AgentError> {
 }
 
 pub fn save(template_id: Option<&str>, expected: Option<&str>, operation_id: &str, def: &Value) -> Result<Value, AgentError> {
+    if let Some(id) = template_id
+        && find(id).is_err()
+    {
+        return Err(AgentError::new("TARGET_NOT_FOUND", format!("There is no template {id} to update. To save a new template, leave out templateId and expectedRevision; template_list shows the existing ones.")));
+    }
     if template_id.is_some() != expected.is_some() {
-        return Err(invalid("The tool input does not match its schema (expectedRevision: Updating a template requires both its ID and observed revision; creation uses neither.)"));
+        return Err(invalid(if template_id.is_some() {
+            "The tool input does not match its schema (expectedRevision: updating a template needs the revision template_list shows for it)."
+        } else {
+            "The tool input does not match its schema (expectedRevision: a new template takes none; give templateId too to update one)."
+        }));
     }
     let id = match template_id {
         Some(id) => id.to_string(),
@@ -160,6 +169,9 @@ pub fn delete(id: &str, expected: &str, operation_id: &str) -> Result<Value, Age
 
 pub fn apply(runtime: &Runtime, id: &str, path: &str, expected: &Value, operation_id: &str) -> Result<Value, AgentError> {
     let state = read(id)?["definition"]["state"].clone();
+    if matches!(runtime.repository.read(path), Ok(None)) {
+        return Err(AgentError::new("TARGET_NOT_FOUND", "Apply replaces an existing document with the template, and this one does not exist. Make it first with underleaf_document create, then apply the template to it."));
+    }
     let envelope = json!({ "apiVersion": 1, "operationId": operation_id, "target": { "kind": "local", "path": path }, "expectedRevision": expected, "operations": [{ "name": "replaceDocumentState", "args": { "state": state } }] });
     Ok(crate::preview::apply(runtime, &envelope))
 }

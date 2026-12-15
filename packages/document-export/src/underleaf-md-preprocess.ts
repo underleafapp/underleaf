@@ -9,6 +9,7 @@ import {
   FENCE_OPEN,
   ID_CLOSE,
   ID_OPEN,
+  imageAttributes,
   MAX_ID_LENGTH,
   SENTINEL_PATTERN,
   isRecord,
@@ -216,6 +217,11 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
       out.push(...idLine(declare(standalone[1]!)))
       continue
     }
+    const image = imageAttributes(line)
+    if (image) {
+      out.push(image.image, ...(image.id === undefined ? [] : idLine(declare(image.id))))
+      continue
+    }
     const trailing = trailingId(line)
     if (trailing) {
       const id = declare(trailing.id)
@@ -231,17 +237,23 @@ function scanLines(source: string, fences: CapturedFence[], declared: Set<string
 }
 
 const PLAIN_KEY_AT = /[A-Za-z0-9_](?:[A-Za-z0-9_:.-]*[A-Za-z0-9_])?/y
+/** In a group a plain key may hold letters of any script, so `[@müller2020]` is read whole and reported, not cut to `m`. */
+const UNICODE_KEY_AT = /[\p{L}\p{N}_](?:[\p{L}\p{N}_:.-]*[\p{L}\p{N}_])?/uy
 
-function readKey(text: string, start: number): { key: string; end: number } | null {
+function readKey(text: string, start: number, unicode: boolean): { key: string; end: number } | null {
   if (text[start] === "{") {
     const close = text.indexOf("}", start)
     if (close < 0 || close - start > 258) return null
     const key = text.slice(start + 1, close)
     return BRACED_KEY.test(key) ? { key, end: close + 1 } : null
   }
-  PLAIN_KEY_AT.lastIndex = start
-  const match = PLAIN_KEY_AT.exec(text)
-  return match && match[0].length <= 256 ? { key: match[0], end: start + match[0].length } : null
+  const pattern = unicode ? UNICODE_KEY_AT : PLAIN_KEY_AT
+  pattern.lastIndex = start
+  const match = pattern.exec(text)
+  // A bare `@müller` is left as text rather than read as `@m`; CJK text runs on without spaces.
+  const next = match ? text.codePointAt(start + match[0].length) : undefined
+  if (!match || (next !== undefined && next < 0x2e80 && /[\p{L}\p{N}]/u.test(String.fromCodePoint(next)))) return null
+  return match[0].length <= 256 ? { key: match[0], end: start + match[0].length } : null
 }
 
 function readGroup(text: string, start: number): { token: CitationToken; end: number } | null {
@@ -252,7 +264,7 @@ function readGroup(text: string, start: number): { token: CitationToken; end: nu
     while (text[position] === " ") position += 1
     if (text[position] === "-") position += 1
     if (text[position] !== "@") return null
-    const key = readKey(text, position + 1)
+    const key = readKey(text, position + 1, true)
     if (!key) return null
     keys.push(key.key)
     position = key.end
@@ -298,7 +310,7 @@ function scanCitations(text: string, tokens: CitationToken[]): string {
     }
     if ((char === "@" || (char === "-" && text[index + 1] === "@")) && boundary(text, index)) {
       const number = char === "-"
-      const key = readKey(text, index + (number ? 2 : 1))
+      const key = readKey(text, index + (number ? 2 : 1), false)
       if (key) {
         // `@id{.page}`: the page a cross-reference target starts on.
         const page = !number && text.startsWith("{.page}", key.end)

@@ -260,7 +260,7 @@ fn generate_native(name: &str, args: &Map<String, Value>, state: &DocumentState)
             }
             Ok(Operation::SetVariables(variables))
         }
-        other => err(format!("Unsupported document operation: {other}")),
+        other => err(format!("Unsupported document operation: {other}. The operations are listed in the guide resource underleaf://guide/operations.")),
     }
 }
 

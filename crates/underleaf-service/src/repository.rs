@@ -26,6 +26,8 @@ pub struct Snapshot {
 pub struct Receipt {
     pub operation_id: String,
     pub request_hash: String,
+    /// The request's hash without its expectedRevision: the same change resent against a later read.
+    pub intent_hash: String,
     /// The `OperationResult` JSON, always an `ok: true` one.
     pub result: Value,
     pub recorded_at: String,
@@ -43,6 +45,7 @@ pub struct CommitRequest<'a> {
     pub expected: &'a RevisionExpectation,
     pub operation_id: &'a str,
     pub request_hash: &'a str,
+    pub intent_hash: &'a str,
     pub document: &'a UnderleafDocument,
     pub actor: &'a Actor,
     pub applied: bool,
@@ -91,6 +94,8 @@ pub(crate) fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreErr
 pub fn parse_document_json(bytes: &[u8]) -> Result<Value, AgentError> {
     let invalid = |message: String| AgentError::new("DOCUMENT_INVALID", message);
     let text = std::str::from_utf8(bytes).map_err(|e| invalid(format!("The file is not UTF-8 text (byte {} is not).", e.valid_up_to())))?;
+    // Some editors start UTF-8 files with a byte order mark; JSON has none, so it is skipped.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value: Value = serde_json::from_str(text).map_err(|e| {
         if e.to_string().contains("recursion limit") {
             invalid("The document is nested too deeply: blocks may be nested at most 100 levels.".into())
@@ -124,8 +129,9 @@ impl LocalRepository {
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let value = parse_document_json(&bytes)?;
-        let document = UnderleafDocument::parse(value).map_err(|issue| AgentError::new("DOCUMENT_INVALID", format!("The file is not a valid Underleaf document: {issue}.")).details(json!({ "issues": [{ "message": issue }] })))?;
+        const REPAIR: &str = "List its versions with underleaf_history list and put the last good one back with underleaf_history restore (snapshotId vN); no revision is needed for a damaged file, and the damaged bytes are kept beside it.";
+        let value = parse_document_json(&bytes).map_err(|e| e.recovery(REPAIR))?;
+        let document = UnderleafDocument::parse(value).map_err(|issue| AgentError::new("DOCUMENT_INVALID", format!("The file is not a valid Underleaf document: {issue}.")).details(json!({ "issues": [{ "message": issue }] })).recovery(REPAIR))?;
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);
         Ok(Some(Snapshot { document, revision, file_digest: file_digest(&bytes) }))
     }
@@ -159,6 +165,7 @@ impl LocalRepository {
         Receipt {
             operation_id: receipt["operationId"].as_str().unwrap_or_default().to_string(),
             request_hash: receipt["requestHash"].as_str().unwrap_or_default().to_string(),
+            intent_hash: receipt["intentHash"].as_str().unwrap_or_default().to_string(),
             result: receipt["result"].clone(),
             recorded_at: receipt["recordedAt"].as_str().unwrap_or_default().to_string(),
         }
@@ -257,6 +264,7 @@ impl LocalRepository {
             "receipt": {
                 "operationId": request.operation_id,
                 "requestHash": request.request_hash,
+                "intentHash": request.intent_hash,
                 "recordedAt": iso(OffsetDateTime::now_utc()),
                 "result": prepared,
             },

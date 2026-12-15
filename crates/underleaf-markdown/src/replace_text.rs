@@ -407,6 +407,17 @@ fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result
             if let Some(problem) = after.diagnostics.iter().find(broken).filter(|_| !before.diagnostics.iter().any(|d| broken(&d))) {
                 return Err(format!("Replacing \"{}\" would break {}: {} Nothing was changed; edit that block's source with replaceWithMarkdown or setElementProperties.", clip_text(&args.find, 120), ids.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "), problem.message));
             }
+            // A find that runs across blocks can merge a heading into the text around it: refuse rather than lose it.
+            let kinds = |content: &[Value]| -> Vec<(String, String)> {
+                content.iter().filter_map(|b| Some((b.get("id")?.as_str()?.to_string(), b.get("type")?.as_str()?.to_string()))).collect()
+            };
+            let (was, now) = (kinds(&before.content), kinds(&after.content));
+            if let Some((id, kind)) = was.iter().find(|(id, kind)| kind.len() == 2 && kind.starts_with('h') && !now.iter().any(|(i, k)| i == id && k == kind)) {
+                return Err(format!(
+                    "Replacing \"{}\" would turn the {kind} heading {{#{id}}} into body text, because the find runs across blocks. Nothing was changed; replace within one block, or rewrite those blocks with replaceWithMarkdown.",
+                    clip_text(&args.find, 120)
+                ));
+            }
             operations.push(OpRequest::new("replaceWithMarkdown", json!({ "nodeIds": ids, "markdown": text })));
         }
     }

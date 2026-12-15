@@ -707,7 +707,7 @@
     },
     "error": {
      "code": "OPERATION_ID_REUSED",
-     "message": "This operationId is already bound to a different request.",
+     "message": "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.",
      "retryable": false
     }
    }

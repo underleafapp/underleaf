@@ -149,7 +149,7 @@
    {
     "code": "citation-without-bibliography",
     "severity": "error",
-    "message": "Citation has no bibliography to resolve against; add a bibliography block with these entries.",
+    "message": "Citation has no bibliography to resolve against; add a bibliography block with these entries: @zzz.",
     "path": [
      "a"
     ]
