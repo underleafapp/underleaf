@@ -207,12 +207,18 @@ pub fn delete_document(file: &Path) -> Result<()> {
     if !read_flags(file).trashed {
         return Err(StoreError::Conflict("Move the document to the trash before deleting it.".into()));
     }
+    remove_document_files(file);
+    Ok(())
+}
+
+/// Removes a document with everything kept beside it for it: its images, history, flags and agent chats. The app's
+/// Delete and the MCP server's `delete` both end here, so neither leaves anything the other would.
+pub fn remove_document_files(file: &Path) {
     let _ = fs::remove_file(file);
     let _ = fs::remove_dir_all(file.with_file_name(asset_directory(file)));
     let _ = fs::remove_dir_all(crate::history::history_directory(file));
     let _ = fs::remove_file(flags_file(file));
     crate::chats::remove_chats(file);
-    Ok(())
 }
 
 fn read_document_value(file: &Path) -> Result<Map<String, Value>> {

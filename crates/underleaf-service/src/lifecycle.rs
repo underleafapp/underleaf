@@ -567,7 +567,7 @@ impl<'a> Lifecycle<'a> {
         }
         write_replacing(&Self::intent_path(&file, &operation_id), &intent)?;
         if change == Change::Delete {
-            remove_document_files(&file);
+            underleaf_store::library::remove_document_files(&file);
         } else {
             publish_under_lock(&file, &data, &WriteOptions { overwrite: false, expected_digest: Some(expected) })?;
         }
@@ -595,7 +595,7 @@ impl<'a> Lifecycle<'a> {
 
     fn discard_under_lock(&self, file: &Path) {
         let file = file.to_path_buf();
-        remove_document_files(&file);
+        underleaf_store::library::remove_document_files(&file);
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let prefix = format!(".{name}.");
         let Some(folder) = file.parent() else { return };
@@ -622,15 +622,6 @@ impl<'a> Lifecycle<'a> {
         }
         Ok(Some(json!({ "operationId": operation_id, "requestHash": receipt["requestHash"], "result": receipt["result"], "recordedAt": receipt["recordedAt"] })))
     }
-}
-
-/// Removes the file with its images, history and flags (the deletion half of `delete`).
-fn remove_document_files(file: &Path) {
-    let _ = fs::remove_file(file);
-    let _ = fs::remove_dir_all(file.with_file_name(underleaf_store::uleaf::asset_directory(file)));
-    let _ = fs::remove_dir_all(underleaf_store::history::history_directory(file));
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let _ = fs::remove_file(file.with_file_name(format!(".{name}.state.json")));
 }
 
 fn decode_cursor(text: &str, scope_digest: &str) -> Result<String, AgentError> {
