@@ -6,7 +6,7 @@
  *
  * The request is `{title, document, documentPath, output, result}`: the document as the engine reads
  * it, the file it came from (so its images resolve), where to write the PDF, and where to write the
- * outcome, `{pageCount, byteLength}` or `{error}` (an app on Windows has no console to print to).
+ * outcome, `{pageCount, byteLength, preview}` (the first page as a PNG data URL) or `{error}` (an app on Windows has no console to print to).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
@@ -55,7 +55,7 @@ export async function runExport(requestFile: string): Promise<void> {
     if (!bytes) throw new Error("The PDF was not made.")
     writeFileSync(request.output, bytes)
     pdf.forget(rendered.token)
-    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength }))
+    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview }))
   } catch (error) {
     code = 1
     const message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)

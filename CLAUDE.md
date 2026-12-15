@@ -35,9 +35,13 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library |
 | `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
-| `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`, `export`, the last printing a PDF through the desktop app run headless; see AGENTS.md, Exports) |
+| `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), and `open`, the editor served to any browser (AGENTS.md, Editor in any browser)) |
 
 The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. Word, HTML and PDF import (`underleaf_import`) is not ported.
+
+## Editor in any browser (`underleaf open`)
+
+`crates/underleaf-mcp/src/editor_server.rs` serves the built pages on 127.0.0.1 (its own small HTTP/1.1 loop, `http.rs`) for one or more documents: `underleaf open <file>` from a terminal, or the MCP action `underleaf_document` `open`, which returns `editorUrl` and serves from the MCP process. `build.rs` packs `dist/` (app.html, assets, fonts, templates; about 7 MB) into both binaries; `UNDERLEAF_PAGES` points at a built folder instead, and a build without `dist/` asks for it. The page gets `__UNDERLEAF_LOCAL__.served` and `src/lib/served-app.ts` (imported first by `main.tsx`) gives it `window.__UNDERLEAF_APP__` with `editor`, `markdown` and `pdf` only, sent as `POST /api/call/<cmd>` to `underleaf_engine::dispatch`; file changes come by long-polling `/api/events` (the engine's events go there through `set_event_sink`). The address carries a key, kept in a cookie; requests need it, a Host of this server and no foreign Origin, and only the editor's commands for the opened documents are answered. Served pages have no Agent tab and no tour offer; Download prints through the app (`export_pdf::print_value`) and the browser downloads it. Tests: `e2e/tests/served.spec.ts` (a plain Chromium; `E2E_CHROMIUM` names one).
 
 ## Distribution
 

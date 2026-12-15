@@ -29,6 +29,8 @@ pub struct Printed {
     pub output: PathBuf,
     pub page_count: u64,
     pub byte_length: u64,
+    /// The first page as a PNG data URL (apps from before `underleaf open` leave it out).
+    pub preview: Option<String>,
 }
 
 fn failed(message: impl Into<String>) -> AgentError {
@@ -52,7 +54,15 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
         _ => return Err(AgentError::new("INVALID_INPUT", "The document path has no file name.")),
     };
     let snapshot = LocalRepository::new(&folder).read(&name)?.ok_or_else(|| AgentError::new("TARGET_NOT_FOUND", format!("There is no document at {}.", document.display())))?;
-    let mut value = serde_json::to_value(&snapshot.document).map_err(|e| failed(e.to_string()))?;
+    let value = serde_json::to_value(&snapshot.document).map_err(|e| failed(e.to_string()))?;
+    print_value(&snapshot.document.title, value, &document, &output, log)
+}
+
+/// Prints `value`, a document as the engine reads it, that is stored at `document` (its images resolve
+/// beside it), to `output`. `underleaf open` prints what the editor shows, which may be ahead of the file.
+pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+    let document = std::path::absolute(document).map_err(|e| failed(e.to_string()))?;
+    let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
     // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
     underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
     if let Some(parent) = output.parent() {
@@ -63,7 +73,7 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
     let (request_file, result_file) = (work.path().join("request.json"), work.path().join("result.json"));
     let request = json!({
-        "title": snapshot.document.title,
+        "title": title,
         "document": value,
         "documentPath": document.to_string_lossy(),
         "output": output.to_string_lossy(),
@@ -79,7 +89,12 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
     if let Some(error) = result.get("error").and_then(Value::as_str) {
         return Err(failed(error.to_string()));
     }
-    Ok(Printed { output, page_count: result["pageCount"].as_u64().unwrap_or(0), byte_length: result["byteLength"].as_u64().unwrap_or(0) })
+    Ok(Printed {
+        output,
+        page_count: result["pageCount"].as_u64().unwrap_or(0),
+        byte_length: result["byteLength"].as_u64().unwrap_or(0),
+        preview: result["preview"].as_str().map(str::to_string),
+    })
 }
 
 /// Starts the app for one document and waits for it; returns what it wrote on stderr.

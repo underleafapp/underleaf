@@ -47,6 +47,9 @@ jobs:
       - run: bun run build
       - run: cargo build -p underleaf-mcp --locked
       - run: bun apps/desktop/build.ts
+      # `underleaf open` is checked in a plain browser (e2e/tests/served.spec.ts).
+      - run: bunx playwright install chromium
+        working-directory: e2e
       - name: Editor end to end, in the app
         working-directory: e2e
         env:
