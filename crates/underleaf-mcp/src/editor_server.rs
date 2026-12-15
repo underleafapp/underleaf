@@ -91,6 +91,33 @@ impl Pages {
     }
 }
 
+/// The key the addresses carry: kept (readable by this user only) in the state folder, so a page left
+/// open across a restart of `underleaf open` on the same port reconnects and saves what it holds,
+/// instead of being refused for a key that changed. A fresh random key when it can't be kept.
+fn lasting_key() -> String {
+    let fresh = || uuid::Uuid::new_v4().simple().to_string();
+    let folder = crate::state_directory();
+    let file = folder.join("editor-key");
+    if let Ok(text) = std::fs::read_to_string(&file) {
+        let text = text.trim();
+        if text.len() == 32 && text.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return text.to_string();
+        }
+    }
+    let key = fresh();
+    if std::fs::create_dir_all(&folder).is_ok() {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        if let Ok(mut out) = options.open(&file) {
+            use std::io::Write as _;
+            let _ = out.write_all(key.as_bytes());
+        }
+    }
+    key
+}
+
 /// The engine's events for the open documents, numbered, for pages that ask for those after a number.
 #[derive(Default)]
 struct Events {
@@ -190,7 +217,7 @@ fn start(port: u16) -> Result<Arc<Editor>, String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let editor = Arc::new(Editor {
         port,
-        key: uuid::Uuid::new_v4().simple().to_string(),
+        key: lasting_key(),
         pages,
         documents: Mutex::new(BTreeSet::new()),
         events: Events::default(),

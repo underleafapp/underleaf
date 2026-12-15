@@ -4,9 +4,13 @@ import type { Value } from "platejs"
 import { canonicalJson } from "@underleaf/document-core/digest"
 import { desktopApp, type EditorDocument } from "@/lib/desktop-app"
 import { useDocumentStore } from "@/editor/document/store"
+import { toast } from "sonner"
 import { logger } from "@/lib/client-logger"
 import { DeltaTracker } from "@/features/desktop-editor/document-delta"
 import { baseDigests, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
+
+/** The one notice shown while saves fail. */
+const SAVE_TOAST = "underleaf-save-failed"
 
 /** Edits are written this long after the last one. */
 const SAVE_DELAY_MS = 300
@@ -34,6 +38,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
     let again = false
     let applying = false
     let closed = false
+    let failures = 0
 
     const stateToSave = () => ({ content: editor.children, title: store().title, publishing: store().publishing, variables: store().variables })
     const dirty = () => store().globalRevision !== store().savedRevision
@@ -90,10 +95,16 @@ export function useDesktopRoom(editor: PlateEditor): void {
         store().setLive({ message: result.keptEditorBlocks.length > 0 ? "conflict" : null })
         if (!editedMeanwhile) store().markSaved(revision)
         else schedule()
+        if (failures > 0) { failures = 0; toast.dismiss(SAVE_TOAST) }
       } catch (error) {
         deltaTracker.invalidate()
-        logger.warn(`[desktop] save failed: ${error instanceof Error ? error.message : String(error)}`)
+        const message = error instanceof Error ? error.message : typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : String(error)
+        logger.warn(`[desktop] save failed: ${message}`)
         store().setSaveStatus("error")
+        failures += 1
+        // Say so (once, until a save works again), and keep trying: the edits are only on this page.
+        toast.error("Your latest edits aren't saved yet", { id: SAVE_TOAST, description: message, duration: Infinity })
+        if (!closed) { clearTimeout(timer); timer = setTimeout(() => { void save() }, Math.min(30_000, 2_000 * failures)) }
       } finally {
         saving = false
         if (again) { again = false; schedule() }

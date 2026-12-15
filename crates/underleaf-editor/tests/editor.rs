@@ -126,3 +126,16 @@ fn a_page_whose_base_version_was_folded_away_still_merges() {
     let texts: Vec<&str> = merged["content"].as_array().unwrap().iter().map(|b| b["children"][0]["text"].as_str().unwrap()).collect();
     assert_eq!(texts, vec!["one! (tab two)", "two (tab one) more"]);
 }
+
+#[test]
+fn a_file_deleted_while_open_is_written_back_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), vec![block("a", "one")]);
+    let editor = Editor::new(dir.path());
+    let opened = editor.open("d.underleaf").unwrap();
+    std::fs::remove_file(dir.path().join("d.underleaf")).unwrap();
+    let saved = editor.save("d.underleaf", &state(vec![block("a", "one, typed after the delete")], "T"), &opened.file_digest).unwrap();
+    assert!(saved.written);
+    let reopened = editor.open("d.underleaf").unwrap();
+    assert_eq!(reopened.document["content"][0]["children"][0]["text"], "one, typed after the delete");
+}
