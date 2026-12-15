@@ -126,7 +126,10 @@ pub fn all() -> Vec<ActionDef> {
             if let Some(receipt) = rt.repository.find_mutation_receipt(&path, &id)? {
                 return Ok(json!({ "operationId": receipt.operation_id, "requestHash": receipt.request_hash, "result": receipt.result, "recordedAt": receipt.recorded_at }));
             }
-            Ok(rt.lifecycle().find_mutation_receipt(&path, &id)?.unwrap_or(Value::Null))
+            match rt.lifecycle().find_mutation_receipt(&path, &id)? {
+                Some(receipt) => Ok(receipt),
+                None => Err(AgentError::new("TARGET_NOT_FOUND", format!("No change to this document was made under operationId {id}, so it is safe to send that change again."))),
+            }
         }),
         // --- documents: lifecycle ---
         def(

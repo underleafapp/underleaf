@@ -372,7 +372,10 @@ impl Editor {
         let refused = || text(403, "Open the address `underleaf open` printed.");
         match (request.method.as_str(), segments.first().map(String::as_str)) {
             ("POST", Some("api")) if segments.len() == 3 && segments[1] == "call" => {
-                if !self.has_key(request) || !self.same_origin(request) {
+                if !self.same_origin(request) {
+                    return text(403, "Only the editor page this server serves may call it; requests from other sites are refused.");
+                }
+                if !self.has_key(request) {
                     return refused();
                 }
                 let args: Value = if request.body.iter().all(u8::is_ascii_whitespace) {

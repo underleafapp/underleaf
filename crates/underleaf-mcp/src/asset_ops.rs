@@ -236,8 +236,19 @@ pub fn save(runtime: &Runtime, path: &str, asset_id: &str, destination: &str, ov
     if !overwrite && output.exists() {
         return Err(AgentError::new("ALREADY_EXISTS", "The destination already exists; pass overwrite: true to replace it."));
     }
+    // A picture saved under another type's extension opens wrongly; say which one fits.
+    let named = infer_mime(destination);
+    if named != asset.mime_type && named != "application/octet-stream" || (named == "application/octet-stream" && Path::new(destination).extension().is_some()) {
+        let fits = asset.mime_type.strip_prefix("image/").map(|t| if t == "jpeg" { "jpg" } else if t == "svg+xml" { "svg" } else { t }).unwrap_or("bin");
+        return Err(AgentError::new("INVALID_INPUT", format!("This asset is {}, so destinationPath should end in .{fits}.", asset.mime_type)));
+    }
+    let made_folder = output.parent().filter(|folder| !folder.exists()).map(|folder| folder.to_string_lossy().into_owned());
     write_atomic(&output, &asset.bytes, &WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
-    Ok(json!({ "asset": asset.metadata(), "path": output.to_string_lossy(), "sha256": digest_bytes(&asset.bytes), "byteLength": asset.bytes.len() }))
+    let mut result = json!({ "asset": asset.metadata(), "path": output.to_string_lossy(), "sha256": digest_bytes(&asset.bytes), "byteLength": asset.bytes.len() });
+    if let Some(folder) = made_folder {
+        result["createdFolder"] = json!(folder);
+    }
+    Ok(result)
 }
 
 fn envelope(path: &str, expected: &Value, operation_id: &str, operation: Value) -> Value {

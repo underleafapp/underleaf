@@ -134,8 +134,25 @@ pub async fn serve_stdio_with(root: impl Into<std::path::PathBuf>, commands: Opt
 
 /// The same, offering `underleaf_sources` over `sources` when it names any folder.
 pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Option<CommandConfig>, sources: SourcesConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let root: std::path::PathBuf = root.into();
+    // Said at start, not on the first call: a root that is not a folder makes every call fail.
+    if !root.is_dir() {
+        let what = if root.exists() { "is a file, not a folder" } else { "does not exist" };
+        return Err(format!("--root {} {what}. Point --root at the folder that holds the documents.", root.display()).into());
+    }
     let runtime = Arc::new(Runtime::new(root));
-    let service = UnderleafServer::new(runtime).with_commands(commands).with_sources(sources).serve(crate::stdio_guard::guarded(tokio::io::stdin(), tokio::io::stdout())).await?;
+    let service = UnderleafServer::new(runtime)
+        .with_commands(commands)
+        .with_sources(sources)
+        .serve(crate::stdio_guard::guarded(tokio::io::stdin(), tokio::io::stdout()))
+        .await
+        .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> {
+            if error.to_string().contains("initialize") {
+                format!("the client's first message was not an MCP initialize request ({error})").into()
+            } else {
+                error.into()
+            }
+        })?;
     service.waiting().await?;
     Ok(())
 }
