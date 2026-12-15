@@ -34,7 +34,14 @@ pub fn check_line(line: &str) -> Line {
                 let id = message.get("id").cloned().unwrap_or(Value::Null);
                 return Line::Answer(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": "params.arguments must be a JSON object of the tool's input, not a string or array." } }).to_string());
             }
-            return Line::Forward(line.to_owned());
+            // rmcp drops a request whose id is neither a string nor an integer it can hold.
+            if let Some(id) = message.get("id")
+                && !(id.is_string() || id.is_i64() || id.is_u64() || id.is_null())
+            {
+                return Line::Answer(json!({ "jsonrpc": "2.0", "id": Value::Null, "error": { "code": -32600, "message": "The request id must be a string or a whole number (at most 64 bits)." } }).to_string());
+            }
+            // Sent as read: a key written twice (which rmcp refuses without a reply) keeps its last value, as JSON readers do.
+            return Line::Forward(format!("{message}\n"));
         }
         Err(error) => error,
     };
@@ -259,6 +266,15 @@ mod tests {
         assert_eq!(value["error"]["code"], -32700);
         let Line::Answer(answer) = check_line("{bad json") else { panic!("not answered") };
         assert_eq!(serde_json::from_str::<Value>(&answer).unwrap()["id"], Value::Null);
+    }
+
+    #[test]
+    fn answers_odd_ids_and_reads_repeated_keys() {
+        let Line::Answer(answer) = check_line(r#"{"jsonrpc":"2.0","id":{"a":1},"method":"ping"}"#) else { panic!() };
+        assert_eq!(serde_json::from_str::<Value>(&answer).unwrap()["error"]["code"], -32600);
+        let Line::Answer(_) = check_line(r#"{"jsonrpc":"2.0","id":123456789012345678901234567890,"method":"ping"}"#) else { panic!() };
+        let Line::Forward(line) = check_line(r#"{"jsonrpc":"2.0","id":1,"method":"ping","method":"ping"}"#) else { panic!() };
+        assert_eq!(line.matches("method").count(), 1);
     }
 
     #[test]

@@ -197,3 +197,33 @@ fn latex_brackets_inside_a_display_block_after_an_id_close() {
     let text = read["content"].to_string();
     assert!(text.contains(r#""texExpression":"x = 1""#), "{text}");
 }
+
+#[test]
+fn a_damaged_file_is_named_in_lists_and_restored_from_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "good", Some("Fine."));
+    create(&rt, dir.path(), "hurt", Some("Version one."));
+    let file = dir.path().join("hurt.underleaf");
+    let bytes = std::fs::read(&file).unwrap();
+    std::fs::write(&file, &bytes[..100]).unwrap();
+    let list = call(&rt, "underleaf_read", json!({ "action": "document_list", "scope": { "kind": "local", "rootPath": dir.path() } }));
+    assert_eq!(list["documents"].as_array().map(Vec::len), Some(1), "{list}");
+    assert_eq!(list["unreadable"].as_array().map(Vec::len), Some(1), "{list}");
+    let target = json!({ "kind": "local", "path": file });
+    let restored = call(&rt, "underleaf_history", json!({ "action": "restore", "target": target, "snapshotId": "v2" }));
+    assert_eq!(restored["recovered"], true, "{restored}");
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": target, "format": "compact" }));
+    assert!(read.to_string().contains("Version one."), "{read}");
+    assert!(std::fs::read_dir(dir.path()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("hurt.underleaf.damaged-")));
+}
+
+#[test]
+fn a_missing_file_is_not_found_and_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let target = json!({ "kind": "local", "path": dir.path().join("ghost.underleaf") });
+    let deleted = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target, "expectedRevision": { "fileDigest": "abcd" }, "confirmPermanent": true }));
+    assert_eq!(error_code(&deleted), Some("TARGET_NOT_FOUND"), "{deleted}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

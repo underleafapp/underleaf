@@ -31,6 +31,39 @@ pub static BRACED_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[^{}\s\\
 
 pub type Json = Map<String, Value>;
 
+static IMAGE_WITH_ATTRIBUTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^( {0,3}!\[.*\]\(.*\))((?:[ \t]*\{[^{}]*\})+)[ \t]*$").unwrap());
+static ATTRIBUTE_BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{([^{}]*)\}").unwrap());
+static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(?:#\S+|\.[\w-]+|[\w-]+=(?:"[^"]*"|'[^']*'|\S+))$"#).unwrap());
+static ATTRIBUTE_TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[^\s"']+(?:"[^"]*"|'[^']*')?"#).unwrap());
+
+/// A picture written with pandoc attributes after it, `![x](a.png) {#fig-a width="50%"}`: the
+/// image, its ID if one is given, and the attributes Markdown does not carry (set them with
+/// `setElementProperties`). `None` when the braces are not attributes.
+pub struct ImageAttributes {
+    pub image: String,
+    pub id: Option<String>,
+    pub dropped: Vec<String>,
+}
+
+pub fn image_attributes(line: &str) -> Option<ImageAttributes> {
+    let captures = IMAGE_WITH_ATTRIBUTES.captures(line)?;
+    let (mut id, mut dropped) = (None, vec![]);
+    for block in ATTRIBUTE_BLOCK.captures_iter(&captures[2]) {
+        let tokens: Vec<&str> = ATTRIBUTE_TOKEN.find_iter(&block[1]).map(|m| m.as_str()).collect();
+        if tokens.is_empty() || !tokens.iter().all(|t| ATTRIBUTE.is_match(t)) {
+            return None;
+        }
+        for token in tokens {
+            match token.strip_prefix('#') {
+                Some(name) if WRITABLE_ID.is_match(name) && id.is_none() => id = Some(name.to_string()),
+                Some(_) => return None,
+                None => dropped.push(token.to_string()),
+            }
+        }
+    }
+    Some(ImageAttributes { image: captures[1].to_string(), id, dropped })
+}
+
 pub fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }

@@ -64,8 +64,13 @@ describe("PageSettingsPanel", () => {
   it("sets page layout without touching the look", () => {
     useDocumentStore.setState({ publishing: {} })
     render(<Panel initialTab="document" />)
-    fireEvent.click(screen.getByRole("radio", { name: "Two" }))
-    expect(publishing().columns).toBe(2)
+    fireEvent.click(screen.getByRole("radio", { name: "Wide" }))
+    expect(publishing().margin).toBe("wide")
     expect(publishing()).not.toHaveProperty("style")
+  })
+
+  it("offers no two-column setting, since print has one column", () => {
+    render(<Panel initialTab="document" />)
+    expect(screen.queryByRole("radio", { name: "Two" })).toBeNull()
   })
 })

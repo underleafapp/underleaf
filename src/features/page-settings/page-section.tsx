@@ -47,15 +47,6 @@ export function PageSection() {
           onChange={(margin) => patch(setPublishing, { margin })}
         />
       </PanelField>
-      <PanelRow label="Columns">
-        <Segmented
-          label="Columns"
-          className="w-[8.5rem]"
-          value={String(publishing.columns ?? 1)}
-          options={[{ value: '1', label: 'One' }, { value: '2', label: 'Two' }]}
-          onChange={(value) => patch(setPublishing, { columns: value === '2' ? 2 : 1 })}
-        />
-      </PanelRow>
     </PanelSection>
   );
 }

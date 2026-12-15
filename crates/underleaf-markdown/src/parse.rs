@@ -171,7 +171,11 @@ fn citation_node(token: &CitationToken, resolver: &mut Resolver) -> Resolved {
                 return Resolved::Node(node);
             }
             let shown: Vec<String> = keys.iter().map(|k| format!("@{k}")).collect();
-            resolver.diagnostics.push(Diagnostic::new("markdown-citation-invalid", "warning", format!("The citation [{}] has an invalid key or locator and was kept as text.", shown.join("; "))));
+            resolver.diagnostics.push(Diagnostic::new("markdown-citation-invalid", "warning", format!(
+                    "The citation [{}] has an invalid key or locator and was kept as text.{}",
+                    shown.join("; "),
+                    if keys.iter().any(|k| k.chars().any(|c| !(' '..='~').contains(&c))) { " Citation keys are printable ASCII (as in BibTeX): rename the entry's key, for example mueller2020." } else { "" }
+                )));
             Resolved::Text(format!("[{}{}]", shown.join("; "), locator.as_ref().map(|l| format!(", {l}")).unwrap_or_default()))
         }
     }
@@ -343,6 +347,31 @@ fn tree_bounds_issue(nodes: &[Value]) -> Option<String> {
     underleaf_document::validate::tree_bounds_error(nodes)
 }
 
+/// The first node in a fence that the document would refuse, so the fence alone is kept as code
+/// rather than the whole write failing (`fenceNodeIssue`).
+fn fence_node_issue(nodes: &[Value]) -> Option<String> {
+    let mut pending: Vec<&Value> = nodes.iter().rev().collect();
+    while let Some(node) = pending.pop() {
+        let Some(kind) = node.get("type").and_then(Value::as_str) else { continue };
+        if !underleaf_document::validate::ELEMENT_TYPES.contains(&kind) {
+            return Some(format!("The underleaf fence holds a \"{}\" block, which is not an Underleaf block type; it was kept as a code block. The block types are in underleaf://guide/authoring.", kind.chars().take(40).collect::<String>()));
+        }
+        let issue = if matches!(kind, "equation" | "inline_equation") {
+            (!node.get("texExpression").is_some_and(Value::is_string)).then(|| "Equation nodes require a string texExpression".to_string())
+        } else {
+            underleaf_document::node_schemas::node_data_issue(node).map(|i| i.message)
+        };
+        if let Some(issue) = issue {
+            let hint = if kind == "bibliography" { " Write a bibliography as a ```bibtex fence." } else { "" };
+            return Some(format!("The underleaf fence's {kind} block is invalid ({issue}); it was kept as a code block.{hint}"));
+        }
+        if let Some(children) = node.get("children").and_then(Value::as_array) {
+            pending.extend(children.iter().rev());
+        }
+    }
+    None
+}
+
 fn underleaf_fence(fence: &CapturedFence, diagnostics: &mut Vec<Diagnostic>) -> Vec<Json> {
     let mut reject = |message: String| -> Vec<Json> {
         diagnostics.push(Diagnostic::new("markdown-fence-invalid", "error", message));
@@ -377,6 +406,9 @@ fn underleaf_fence(fence: &CapturedFence, diagnostics: &mut Vec<Diagnostic>) -> 
     collect_ids(&Value::Array(nodes.clone()), &mut ids);
     if ids.iter().any(|id| utf16_len(id) > MAX_ID_LENGTH) {
         return reject(format!("The underleaf fence has a node ID longer than {MAX_ID_LENGTH} characters; it was kept as a code block."));
+    }
+    if let Some(message) = fence_node_issue(&nodes) {
+        return reject(message);
     }
     nodes.into_iter().filter_map(|n| if let Value::Object(m) = n { Some(m) } else { None }).collect()
 }

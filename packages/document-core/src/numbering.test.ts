@@ -95,6 +95,13 @@ describe("computeReferenceNumbering", () => {
     expect(numbering.citeLabel(cite(["zzz"]))).toBe("[?]")
   })
 
+  it("keeps the known keys of a group that also cites an unknown one", () => {
+    const doc = [p("p", cite(["a", "nokey"])), bib("ieee", entry("a", ["Ann, A"], 2000))]
+    const numbering = computeReferenceNumbering(doc)
+    expect(numbering.citationOrder).toEqual(["a"])
+    expect(numbering.citeLabel(cite(["a", "nokey"]))).toBe("[1] [?]")
+  })
+
   it("numbers ACM citations alphabetically", () => {
     const doc = [p("p", cite(["z"]), cite(["a"])), bib("association-for-computing-machinery", entry("z", ["Zed, Z"], 2000), entry("a", ["Ann, A"], 2001))]
     expect(computeReferenceNumbering(doc).citeLabel(cite(["z"]))).toBe("[2]")

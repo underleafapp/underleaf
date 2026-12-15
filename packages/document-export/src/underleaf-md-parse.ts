@@ -9,7 +9,7 @@ import {
   CITE_NODE_DATA_SCHEMA,
   type BibliographyEntry,
 } from "@underleaf/document-core/references"
-import { CONTENT_SCHEMA, findTreeBoundsIssue } from "@underleaf/document-core/schema"
+import { CONTENT_SCHEMA, NODE_SPECIFIC_SCHEMAS, findTreeBoundsIssue } from "@underleaf/document-core/schema"
 import { deserializeMarkdown } from "./markdown"
 import { parseDivAttributes, type DivKind } from "./underleaf-md-div"
 import { parseVisualFence } from "./underleaf-md-visual"
@@ -112,7 +112,7 @@ function citationNode(token: CitationToken, resolver: Resolver): Json | string {
   }
   const candidate = { type: "cite", keys: token.keys, ...(token.locator === undefined ? {} : { locator: token.locator }), ...(token.prose ? { form: "prose" } : {}), children: [{ text: "" }] }
   if (CITE_NODE_DATA_SCHEMA.safeParse(candidate).success) return candidate
-  resolver.diagnostics.push({ code: "markdown-citation-invalid", severity: "warning", message: `The citation [${token.keys.map((key) => `@${key}`).join("; ")}] has an invalid key or locator and was kept as text.` })
+  resolver.diagnostics.push({ code: "markdown-citation-invalid", severity: "warning", message: `The citation [${token.keys.map((key) => `@${key}`).join("; ")}] has an invalid key or locator and was kept as text.${token.keys.some((key) => /[^\x20-\x7e]/.test(key)) ? " Citation keys are printable ASCII (as in BibTeX): rename the entry's key, for example mueller2020." : ""}` })
   return `[${token.keys.map((key) => `@${key}`).join("; ")}${token.locator ? `, ${token.locator}` : ""}]`
 }
 
@@ -218,7 +218,26 @@ function underleafFence(fence: CapturedFence, diagnostics: MarkdownDiagnostic[])
   for (const id of collectElementIds(nodes)) {
     if (id.length > MAX_ID_LENGTH) return reject(`The underleaf fence has a node ID longer than ${MAX_ID_LENGTH} characters; it was kept as a code block.`)
   }
+  const issue = fenceNodeIssue(nodes)
+  if (issue) return reject(issue)
   return nodes as Json[]
+}
+
+/** The first node in a fence that the document would refuse, so the fence alone is kept as code rather than the whole write failing. */
+function fenceNodeIssue(nodes: unknown[]): string | null {
+  const pending = [...nodes].reverse()
+  while (pending.length) {
+    const node = pending.pop()
+    if (!isRecord(node) || typeof node.type !== "string") continue
+    const kind = node.type
+    if (!KNOWN_TYPES.has(kind)) return `The underleaf fence holds a "${[...kind].slice(0, 40).join("")}" block, which is not an Underleaf block type; it was kept as a code block. The block types are in underleaf://guide/authoring.`
+    const issue = kind === "equation" || kind === "inline_equation"
+      ? (typeof node.texExpression === "string" ? undefined : "Equation nodes require a string texExpression")
+      : NODE_SPECIFIC_SCHEMAS[kind]?.safeParse(node).error?.issues[0]?.message
+    if (issue) return `The underleaf fence's ${kind} block is invalid (${issue}); it was kept as a code block.${kind === "bibliography" ? " Write a bibliography as a ```bibtex fence." : ""}`
+    if (Array.isArray(node.children)) pending.push(...[...node.children].reverse())
+  }
+  return null
 }
 
 interface BibliographyState { entry?: Entry; entries: BibliographyEntry[] }

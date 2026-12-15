@@ -349,7 +349,7 @@ export function InvoicePage({ entry, kit }: { entry: Entry; kit: EntryEditKit })
           <div style={{ ...between, padding: "0.2em 0.5em" }}><span style={muted}>Subtotal</span><span>{money(subtotal)}</span></div>
           {rate || kit.editing ? (
             <div data-empty-part={rate ? undefined : ""} style={{ ...between, padding: "0.2em 0.5em" }}>
-              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0", numeric: true })}%)</span>
+              <span style={muted}>Tax ({kit.text(["taxRate"], str(entry.taxRate), { placeholder: "0", numeric: true })}{str(entry.taxRate).trim().endsWith("%") ? "" : "%"})</span>
               <span>{money(tax)}</span>
             </div>
           ) : null}

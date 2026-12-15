@@ -233,6 +233,7 @@ impl<'a> Lifecycle<'a> {
             .collect();
         candidates.sort();
         let mut documents = Vec::new();
+        let mut unreadable: Vec<Value> = Vec::new();
         let mut last = cursor.clone();
         let mut truncated = false;
         for (index, name) in candidates.iter().enumerate() {
@@ -244,7 +245,15 @@ impl<'a> Lifecycle<'a> {
             let summary = {
                 let _lock = FileLock::acquire(&file)?;
                 self.pending_recovery(&file)?;
-                match self.repository.read(&file.to_string_lossy())? {
+                let read = match self.repository.read(&file.to_string_lossy()) {
+                    // One damaged file is named, not allowed to hide the rest of the folder.
+                    Err(error) if error.code == "DOCUMENT_INVALID" => {
+                        unreadable.push(json!({ "target": { "kind": "local", "path": file.to_string_lossy() }, "error": error.message }));
+                        None
+                    }
+                    other => other?,
+                };
+                match read {
                     None => None,
                     Some(snapshot) => {
                         let flags = read_flags(&file);
@@ -275,6 +284,10 @@ impl<'a> Lifecycle<'a> {
         let mut result = Map::new();
         result.insert("documents".into(), Value::Array(documents));
         result.insert("truncated".into(), truncated.into());
+        if !unreadable.is_empty() {
+            result.insert("unreadable".into(), Value::Array(unreadable));
+            result.insert("unreadableHelp".into(), "These files do not read as documents. Repair one with underleaf_history restore (snapshotId vN from underleaf_history list); no revision is needed.".into());
+        }
         if truncated {
             let cursor = json!({ "version": 1, "scopeDigest": scope_digest, "lastName": last });
             result.insert("nextCursor".into(), URL_SAFE_NO_PAD.encode(cursor.to_string()).into());
@@ -302,7 +315,7 @@ impl<'a> Lifecycle<'a> {
         };
         let document = match (map.get("document"), map.get("title")) {
             (Some(document), None) => UnderleafDocument::parse(document.clone()).map_err(|issue| invalid(label, issue))?,
-            (None, Some(Value::String(title))) if title.chars().count() <= MAX_TITLE => self.blank_claim(&root, title, &operation_id)?,
+            (None, Some(Value::String(title))) if title.chars().count() <= MAX_TITLE => self.blank_claim(&root, title, file_name.as_deref(), &operation_id)?,
             _ => return Err(invalid(label, "Invalid input: provide either a document or a title")),
         };
         let stem = safe_file_stem(&document.title);
@@ -332,7 +345,7 @@ impl<'a> Lifecycle<'a> {
     }
 
     /// A claim keeps generated fields (id, dates) stable across retries and restarts.
-    fn blank_claim(&self, root: &str, title: &str, operation_id: &str) -> Result<UnderleafDocument, AgentError> {
+    fn blank_claim(&self, root: &str, title: &str, file_name: Option<&str>, operation_id: &str) -> Result<UnderleafDocument, AgentError> {
         let collection = self.repository.resolve(root, true)?;
         let directory = collection.join(".underleaf-creation");
         fs::create_dir_all(&directory).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The document creation claim could not be written."))?;
@@ -344,7 +357,9 @@ impl<'a> Lifecycle<'a> {
                 let document = UnderleafDocument::parse(value["document"].clone());
                 match (valid, document) {
                     (true, Ok(document)) => {
-                        if document.title != title {
+                        // A claim from before file names were kept has none, and matches any.
+                        let other_file = value.get("fileName").is_some_and(|f| f.as_str() != file_name);
+                        if document.title != title || other_file {
                             return Err(AgentError::new("OPERATION_ID_REUSED", "This creation operation ID was already used with different arguments."));
                         }
                         Ok(document)
@@ -353,8 +368,15 @@ impl<'a> Lifecycle<'a> {
                 }
             }
             Ok(None) => {
+                // Claims only matter to retries: ones older than a week are let go.
+                for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
+                    let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > std::time::Duration::from_secs(7 * 24 * 3600));
+                    if old && entry.path() != claim && entry.file_name().to_string_lossy().ends_with(".json") {
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
                 let document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
-                let value = json!({ "version": 1, "operationId": operation_id, "document": document });
+                let value = json!({ "version": 1, "operationId": operation_id, "fileName": file_name, "document": document });
                 publish_under_lock(&claim, value.to_string().as_bytes(), &WriteOptions::default()).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The document creation claim could not be written."))?;
                 Ok(document)
             }
@@ -404,6 +426,7 @@ impl<'a> Lifecycle<'a> {
         unknown_keys(map, &["target", "title", "expectedRevision", "operationId"], label)?;
         let path = target_path(map, label)?;
         let title = match map.get("title").and_then(Value::as_str) {
+            Some(title) if title.trim().is_empty() => return Err(invalid(label, "Invalid input: title cannot be empty; give the document a name")),
             Some(title) if title.chars().count() <= MAX_TITLE => title,
             _ => return Err(invalid(label, "Invalid input: title must be a string of at most 500 characters")),
         };
@@ -505,6 +528,10 @@ impl<'a> Lifecycle<'a> {
             Change::Delete => json!("delete"),
         };
         let hash = digest(&json!({ "target": target, "expectedRevision": { "fileDigest": expected }, "patch": patch }));
+        // Checked before the lock, which would leave a lock file and an operation record for a file that is not there.
+        if !file.exists() && self.recovered(&file, &operation_id, &hash).ok().flatten().is_none() {
+            return Err(AgentError::new("TARGET_NOT_FOUND", "The local document does not exist."));
+        }
         let _lock = FileLock::acquire(&file)?;
         self.pending_recovery(&file)?;
         if !bind_identity(&file, &operation_id, "lifecycle", &hash)? {

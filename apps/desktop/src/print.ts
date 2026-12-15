@@ -40,6 +40,8 @@ export interface Rendered {
   byteLength: number
   /** The first page as a PNG data URL, for the export dialog. */
   preview: string
+  /** What the page could not draw as written (see src/lib/print-ready.ts). */
+  problems: { blockId: string | null; message: string }[]
 }
 
 const LAYOUT_TIMEOUT_MS = 30_000
@@ -79,7 +81,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
       window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
       PAGES_TIMEOUT_MS,
       "The pages took too long to lay out.",
-    )) as { pageCount: number; widthPx: number; heightPx: number }
+    )) as { pageCount: number; widthPx: number; heightPx: number; problems?: Rendered["problems"] }
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
     // The PDF's title is the page's: the document's own, not the app shell's.
@@ -103,7 +105,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     job.pdf = pdf
     // A PDF nobody saves is dropped after a while.
     job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
-    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: 240 }).toDataURL() }
+    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: 240 }).toDataURL(), problems: layout.problems ?? [] }
   } catch (error) {
     jobs.delete(token)
     throw error instanceof Error ? error.message : String(error)

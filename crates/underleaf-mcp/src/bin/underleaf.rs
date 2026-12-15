@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -121,7 +121,14 @@ fn main() -> ExitCode {
             match serde_json::from_str::<Value>(&raw) {
                 Ok(input) => run(&Runtime::new(args.root), name, input),
                 Err(error) => {
-                    eprintln!("The input is not valid JSON: {error}");
+                    // The same envelope the tool answers with, so a script reads one shape. JSON text with a
+                    // lone surrogate (\ud800) is not valid here, as in JSON parsers generally.
+                    let message = if error.to_string().contains("hex escape") || error.to_string().contains("surrogate") {
+                        format!("The input is not valid JSON: {error}. A \\uD800-\\uDFFF escape must be half of a surrogate pair.")
+                    } else {
+                        format!("The input is not valid JSON: {error}.")
+                    };
+                    println!("{}", serde_json::to_string_pretty(&json!({ "apiVersion": 1, "ok": false, "error": { "code": "INVALID_INPUT", "message": message, "retryable": false } })).unwrap_or_default());
                     ExitCode::FAILURE
                 }
             }
@@ -130,7 +137,15 @@ fn main() -> ExitCode {
             let compact = args.flag("--compact").is_some();
             run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": if compact { "compact" } else { "json" } }))
         }
-        ["check", file] => run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_check", "target": target(&abs(&args, file)) })),
+        ["check", file] => {
+            let runtime = Runtime::new(args.root_for(file));
+            let output = runtime.call("underleaf_read", &json!({ "action": "document_check", "target": target(&abs(&args, file)) }));
+            let text = output.structured.as_ref().map(|v| serde_json::to_string_pretty(v).unwrap_or_default()).unwrap_or(output.text);
+            let _ = writeln!(std::io::stdout().lock(), "{text}");
+            // A script or CI step gates on the exit status: 2 when the document has errors (what prints wrongly).
+            let errors = output.structured.as_ref().and_then(|v| v["diagnostics"].as_array()).is_some_and(|d| d.iter().any(|d| d["severity"] == "error"));
+            if output.is_error { ExitCode::FAILURE } else if errors { ExitCode::from(2) } else { ExitCode::SUCCESS }
+        }
         ["export", file] => {
             let document = args.root.join(file);
             if args.root_given && !inside(&document, &args.root) {
@@ -141,12 +156,15 @@ fn main() -> ExitCode {
                 Some(Some(out)) => args.root.join(out),
                 _ => underleaf_mcp::export_pdf::default_output(&document),
             };
+            // A folder that is not there is made, and said so: a typo in --out should not go unseen.
+            let new_folder = output.parent().filter(|folder| !folder.as_os_str().is_empty() && !folder.exists()).map(std::path::Path::to_path_buf);
             match underleaf_mcp::export_pdf::print(&document, &output, &|line| eprintln!("{line}")) {
                 Ok(printed) => {
                     let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
-                    println!("Wrote {} ({pages})", printed.output.display());
+                    let made = new_folder.map(|folder| format!("; made the folder {}", folder.display())).unwrap_or_default();
+                    println!("Wrote {} ({pages}{made})", printed.output.display());
                     // The same errors document_check reports: what prints wrongly in this PDF.
-                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file));
+                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file), &printed.problems);
                     if !problems.is_empty() {
                         eprintln!("{} problem{} print wrongly (underleaf check {file} lists them):", problems.len(), if problems.len() == 1 { "" } else { "s" });
                         for problem in problems.iter().take(10) {

@@ -126,7 +126,10 @@ pub fn all() -> Vec<ActionDef> {
             if let Some(receipt) = rt.repository.find_mutation_receipt(&path, &id)? {
                 return Ok(json!({ "operationId": receipt.operation_id, "requestHash": receipt.request_hash, "result": receipt.result, "recordedAt": receipt.recorded_at }));
             }
-            Ok(rt.lifecycle().find_mutation_receipt(&path, &id)?.unwrap_or(Value::Null))
+            match rt.lifecycle().find_mutation_receipt(&path, &id)? {
+                Some(receipt) => Ok(receipt),
+                None => Err(AgentError::new("TARGET_NOT_FOUND", format!("No change to this document was made under operationId {id}, so it is safe to send that change again."))),
+            }
         }),
         // --- documents: lifecycle ---
         def(
@@ -213,7 +216,7 @@ pub fn all() -> Vec<ActionDef> {
             |rt, input| {
                 let valid = input["variables"].as_array().into_iter().flatten().all(|v| v.as_object().is_some_and(|m| m.len() == 2 && m.get("key").is_some_and(Value::is_string) && m.get("value").is_some_and(Value::is_string)));
                 if !valid {
-                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (name? = optional)."));
+                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (a name ending in ? is optional)."));
                 }
                 let operations = json!([{ "name": "setVariables", "args": { "variables": input["variables"] } }]);
                 apply(rt, &input, operations)
@@ -231,8 +234,12 @@ fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         Some(path) => rt.repository.resolve(path, true)?,
         None => crate::export_pdf::default_output(&document),
     };
+    // The PDF's name must work on every system the document may travel to, as a document's does.
+    if let Some(problem) = output.file_name().and_then(|n| n.to_str()).and_then(underleaf_service::lifecycle::file_name_problem) {
+        return Err(AgentError::new("INVALID_INPUT", problem.replacen("fileName", "outputPath's file name", 1)));
+    }
     let printed = crate::export_pdf::print(&document, &output, &|_| {})?;
-    let problems = rt.print_problems(&path_of(&input));
+    let problems = rt.print_problems(&path_of(&input), &printed.problems);
     Ok(json!({
         "problems": problems,
         "target": input["target"],
@@ -343,5 +350,13 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         }
         return Ok(crate::shape::shape_write_result(result));
     }
-    Ok(crate::shape::shape_write_result(result))
+    // Answer like a create without Markdown: where the document is and which revision it is at.
+    let mut shaped = crate::shape::shape_write_result(result);
+    if let Some(map) = shaped.as_object_mut() {
+        map.entry("target").or_insert_with(|| created["target"].clone());
+        if let Some(document_id) = created.get("documentId") {
+            map.entry("documentId").or_insert_with(|| document_id.clone());
+        }
+    }
+    Ok(shaped)
 }

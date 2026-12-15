@@ -508,7 +508,7 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
             marks.keys().any(|k| !MARKS.contains(&k.as_str())).then(|| "A mark name is not supported by the native editor".into())
         }
         Extended::SetElementProperties { node_id, properties, unset } => {
-            let Some(node) = find_node(&state.content, node_id).filter(|n| n.get("type").is_some_and(Value::is_string)) else { return Some("The element was not found".into()) };
+            let Some(node) = find_node(&state.content, node_id).filter(|n| n.get("type").is_some_and(Value::is_string)) else { return Some(format!("The element was not found: no block or inline element has the ID {node_id}")) };
             let kind = node["type"].as_str().unwrap();
             if !editable(kind) {
                 return Some(format!("Element properties are not editable for {kind}"));
@@ -519,8 +519,8 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
             if unset.iter().any(|f| field_kind(kind, f).is_none()) {
                 return Some(format!("A property cannot be unset for {kind}"));
             }
-            if properties.keys().any(|f| field_kind(kind, f).is_none()) {
-                return Some(format!("A property is not supported for {kind}"));
+            if let Some(field) = properties.keys().find(|f| field_kind(kind, f).is_none()) {
+                return Some(format!("A property is not supported for {kind}: {field} is not one of its properties (the guide resource underleaf://guide/operations lists each block's properties)"));
             }
             for (field, value) in properties {
                 let valid = match field_kind(kind, field) {
@@ -544,7 +544,12 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
                     continue;
                 }
                 if !valid {
-                    return Some(format!("A property value is invalid for the native editor: {kind}.{field} cannot be {}", short_json(value)));
+                    let hint = match field.as_str() {
+                        "width" | "height" => " (give a percent such as \"50%\" or pixels such as 320)",
+                        "align" => " (give \"left\", \"center\" or \"right\")",
+                        _ => "",
+                    };
+                    return Some(format!("A property value is invalid for the native editor: {kind}.{field} cannot be {}{hint}", short_json(value)));
                 }
             }
             if unset.iter().any(|f| properties.contains_key(f)) {
@@ -569,12 +574,13 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
         }
         Extended::SetTableCellContent { table_id, row_index, cell_index, .. } => {
             let found = table(state, table_id).and_then(rows).and_then(|r| r.get(*row_index).and_then(|row| row["children"].as_array()?.get(*cell_index).map(|_| ()))).is_some();
-            (!found).then(|| "The table cell was not found".into())
+            (!found).then(|| format!("The table cell was not found: table {table_id} has no cell {cell_index} in row {row_index} (both count from 0)"))
         }
         Extended::InsertTableRow { table_id, index, row } => {
-            let invalid = || Some("The target table or inserted row is invalid".to_string());
-            let Some(rows) = table(state, table_id).and_then(rows) else { return invalid() };
-            let Some(cells) = row.as_object().filter(|r| ROW_TYPES.contains(&r.get("type").and_then(Value::as_str).unwrap_or(""))).and_then(|r| r.get("children")).and_then(Value::as_array) else { return invalid() };
+            let Some(rows) = table(state, table_id).and_then(rows) else { return Some(format!("The target table or inserted row is invalid: {table_id} is not a table")) };
+            let Some(cells) = row.as_object().filter(|r| ROW_TYPES.contains(&r.get("type").and_then(Value::as_str).unwrap_or(""))).and_then(|r| r.get("children")).and_then(Value::as_array) else {
+                return Some("The target table or inserted row is invalid: the row must be a {\"type\": \"tr\", \"children\": [cells]} element".into());
+            };
             if *index > rows.len() {
                 return Some("The table row index is outside the table".into());
             }

@@ -27,8 +27,11 @@ fn normalize(path: &Path) -> PathBuf {
 /// Resolves existing ancestors before accepting a path, including new output
 /// files. With `allow_missing` the final parts may not exist yet.
 pub fn resolve_project_path(root: &Path, input: &str, allow_missing: bool) -> Result<PathBuf> {
-    if input.is_empty() || input.contains('\0') {
-        return Err(StoreError::InvalidInput("Provide a valid file path.".into()));
+    if input.is_empty() {
+        return Err(StoreError::InvalidInput("The path is empty: give a file path.".into()));
+    }
+    if input.contains('\0') {
+        return Err(StoreError::InvalidInput("The path holds a NUL character (\\u0000), which no file name can contain.".into()));
     }
     let lexical_root = normalize(&std::path::absolute(root)?);
     let canonical_root = dunce::canonicalize(root)?;

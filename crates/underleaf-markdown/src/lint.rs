@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::div::{DIV_CLOSER, DIV_OPENER, THEOREM_KINDS, parse_div_attributes};
-use crate::shared::Diagnostic;
+use crate::shared::{Diagnostic, image_attributes};
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").unwrap());
 static ESCAPED_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^ {0,3}(?:\\`){3,}").unwrap());
@@ -113,6 +113,9 @@ pub fn lint_markdown_source(markdown: &str) -> Vec<Diagnostic> {
             let rest: String = LEADING_ESCAPED.replace(line, "").chars().take(30).collect();
             diagnostics.push(Diagnostic::new("markdown-escaped-fence", "error", format!("Line {} starts with escaped backticks (\\`\\`\\`), which print as literal text. Write a fence with plain backticks: ```{rest}", index + 1)));
             continue;
+        }
+        if let Some(image) = image_attributes(line).filter(|i| !i.dropped.is_empty()) {
+            diagnostics.push(Diagnostic::new("markdown-image-attributes", "warning", format!("Line {}: a picture takes only {{#id}} after it in Markdown, so {} was left out. Set it afterwards with setElementProperties (width \"50%\", align \"center\").", index + 1, image.dropped.join(" "))));
         }
         if let Some(div) = DIV_OPENER.captures(line) {
             if parse_div_attributes(&div[2]).is_none() && !FIGURE_DIV.is_match(line) {

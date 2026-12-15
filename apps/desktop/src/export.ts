@@ -49,6 +49,8 @@ export async function runExport(requestFile: string): Promise<void> {
     // No spelling while printing: Chromium would otherwise fetch dictionaries from Google.
     session.defaultSession.setSpellCheckerEnabled(false)
     session.defaultSession.setSpellCheckerLanguages([])
+    // PDFs print offline: a picture on the web prints as "Image unavailable" (check says so), and nothing is fetched.
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, (_details, callback) => callback({ cancel: true }))
     const request = JSON.parse(readFileSync(requestFile, "utf8")) as ExportRequest
     resultFile = request.result
     if (!request.document || !request.documentPath || !request.output) throw new Error("The export request is missing its document or output.")
@@ -58,7 +60,7 @@ export async function runExport(requestFile: string): Promise<void> {
     if (!bytes) throw new Error("The PDF was not made.")
     writeFileSync(request.output, bytes)
     pdf.forget(rendered.token)
-    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview }))
+    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, problems: rendered.problems }))
   } catch (error) {
     code = 1
     const message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)
