@@ -35,7 +35,7 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library |
 | `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
-| `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`) |
+| `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`, `export`, the last printing a PDF through the desktop app run headless; see AGENTS.md, Exports) |
 
 The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. Word, HTML and PDF import (`underleaf_import`) is not ported.
 
@@ -57,4 +57,4 @@ Playwright drives the real app (Electron, `dist`, `target/debug/underleaf-mcp`):
 
 ## Running the app from source
 
-`bun run build`, `cargo build -p underleaf-mcp`, then `bun run app` (builds `apps/desktop` and starts Electron on it). `bun run dev` serves only the public website. Drive the headless engine without the app: `cargo run -p underleaf-mcp --bin underleaf -- check paper.uleaf`.
+`bun run build`, `cargo build -p underleaf-mcp`, then `bun run app` (builds `apps/desktop` and starts Electron on it). `bun run dev` serves only the public website. Drive the headless engine without the app: `cargo run -p underleaf-mcp --bin underleaf -- check paper.uleaf`. To export from source, point `UNDERLEAF_APP` at a script that runs `electron apps/desktop "$@"` (after `bun run build` and `bun apps/desktop/build.ts`).

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto"
 import { writeFile } from "node:fs/promises"
 import path from "node:path"
 import { app, BrowserWindow, dialog } from "electron"
-import { documentUrl } from "./protocol"
+import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
   title: string
@@ -69,6 +69,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     webPreferences: { preload: path.join(app.getAppPath(), "build", "preload.cjs"), sandbox: true, contextIsolation: true, backgroundThrottling: false, offscreen: false },
   })
   printWindows.set(window.webContents.id, token)
+  const stopServing = servePrintFolder(request.documentPath)
   try {
     await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
     const layout = (await withTimeout(
@@ -102,6 +103,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     jobs.delete(token)
     throw error instanceof Error ? error.message : String(error)
   } finally {
+    stopServing()
     printWindows.delete(window.webContents.id)
     window.destroy()
   }
@@ -134,6 +136,12 @@ export async function save(owner: BrowserWindow | null, token: string): Promise<
 /** The PDF's bytes, for tests and the command line. */
 export function bytes(token: string): Buffer | undefined {
   return jobs.get(token)?.pdf
+}
+
+/** Drops a PDF that has been written elsewhere. */
+export function forget(token: string): void {
+  clearTimeout(jobs.get(token)?.timer)
+  jobs.delete(token)
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

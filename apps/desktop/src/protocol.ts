@@ -65,10 +65,31 @@ function respond(status: number, type: string, body: BodyInit | null, extra: Rec
 
 const notFound = () => respond(404, "text/plain; charset=utf-8", "Not found")
 
-/** The folders of the documents open right now (asked of the engine, which watches them). */
+/** Folders of documents being printed, which may not be open in any editor (print.ts). */
+const printFolders = new Map<string, number>()
+
+/** Lets the pages read the images beside `file` while it prints; call the returned function when done. */
+export function servePrintFolder(file: string): () => void {
+  const folder = path.dirname(file)
+  printFolders.set(folder, (printFolders.get(folder) ?? 0) + 1)
+  return () => {
+    const left = (printFolders.get(folder) ?? 1) - 1
+    if (left > 0) printFolders.set(folder, left)
+    else printFolders.delete(folder)
+  }
+}
+
+/** The folders of the documents open right now (asked of the engine, which watches them) and those printing. */
 async function openFolders(): Promise<string[]> {
-  const paths = await engine.call<string[]>("editor_open_paths").catch(() => [] as string[])
-  return [...new Set(paths.map((p) => path.dirname(p)))].sort()
+  const paths = headless ? [] : await engine.call<string[]>("editor_open_paths").catch(() => [] as string[])
+  return [...new Set([...paths.map((p) => path.dirname(p)), ...printFolders.keys()])].sort()
+}
+
+/** The app is printing from the command line (export.ts): no engine, and the pages report nothing. */
+let headless = false
+export function serveHeadless(): void {
+  headless = true
+  marker = Promise.resolve(markerScript({ apiVersion: 1 }))
 }
 
 async function documentAsset(relative: string): Promise<Response> {
@@ -89,7 +110,7 @@ let marker: Promise<string> | null = null
 
 /** Pages opened after the analytics choice changes read it again. */
 export function forgetLocalMarker(): void {
-  marker = null
+  if (!headless) marker = null
 }
 
 /** The marker the pages read to run as the app, with the analytics choice when it allows them. */
@@ -97,12 +118,13 @@ function localMarker(): Promise<string> {
   marker ??= engine
     .call<{ enabled: boolean; installId?: string }>("telemetry_status")
     .catch(() => ({ enabled: false, installId: undefined }))
-    .then((status) => {
-      const value = status.enabled ? { apiVersion: 1, telemetry: { installId: status.installId, version: app.getVersion() } } : { apiVersion: 1 }
-      // JSON in a script element: "<" must never close it.
-      return `<script>window.__UNDERLEAF_LOCAL__=${JSON.stringify(value).replace(/</g, "\\u003c")}</script>`
-    })
+    .then((status) => markerScript(status.enabled ? { apiVersion: 1, telemetry: { installId: status.installId, version: app.getVersion() } } : { apiVersion: 1 }))
   return marker
+}
+
+function markerScript(value: unknown): string {
+  // JSON in a script element: "<" must never close it.
+  return `<script>window.__UNDERLEAF_LOCAL__=${JSON.stringify(value).replace(/</g, "\\u003c")}</script>`
 }
 
 let shell: Promise<string> | null = null

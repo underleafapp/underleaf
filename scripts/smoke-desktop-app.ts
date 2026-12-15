@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 // Smoke-tests a packaged desktop app (scripts/build-desktop-app.ts): launches it with a scratch
 // library, checks that it starts, makes its library and keeps running, then starts the
-// `underleaf-mcp` that ships beside it and checks it answers an MCP `initialize` over stdio.
+// `underleaf-mcp` that ships beside it, checks it answers an MCP `initialize` over stdio, and has it
+// print a PDF headless (`underleaf_document` `export_pdf`, with the app beside it, while the app runs).
 // Linux needs a display (CI runs it under xvfb-run).
 //
 //   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app
 import { spawn } from "node:child_process"
-import { mkdtemp, rm, stat } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { parseArgs } from "node:util"
@@ -58,6 +59,38 @@ function initializeMcp(root: string): Promise<string> {
   })
 }
 
+/** Calls tools on the MCP server beside the app, one after another; resolves their results. */
+function callMcp(root: string, calls: { name: string; arguments: Record<string, unknown> }[]): Promise<unknown[]> {
+  return new Promise((resolve, reject) => {
+    const server = spawn(mcp, ["--root", root], { stdio: ["pipe", "pipe", "inherit"] })
+    const send = (message: unknown) => server.stdin.write(`${JSON.stringify(message)}\n`)
+    const results: unknown[] = []
+    let buffered = ""
+    const timer = setTimeout(() => { server.kill(); reject(new Error(`underleaf-mcp did not finish its tool calls: ${buffered}`)) }, 240_000)
+    const next = () => {
+      const call = calls[results.length]
+      if (!call) { clearTimeout(timer); server.kill(); resolve(results); return }
+      send({ jsonrpc: "2.0", id: results.length + 2, method: "tools/call", params: call })
+    }
+    server.stdout.on("data", (chunk: Buffer) => {
+      buffered += chunk.toString()
+      let end: number
+      while ((end = buffered.indexOf("\n")) >= 0) {
+        const line = buffered.slice(0, end)
+        buffered = buffered.slice(end + 1)
+        const message = JSON.parse(line) as { id?: number; result?: { isError?: boolean; structuredContent?: unknown; content?: { text?: string }[] } }
+        if (message.id === 1) { send({ jsonrpc: "2.0", method: "notifications/initialized" }); next(); continue }
+        if (typeof message.id !== "number") continue
+        if (message.result?.isError) { clearTimeout(timer); server.kill(); reject(new Error(`Tool call failed: ${message.result.content?.[0]?.text}`)); return }
+        results.push(message.result?.structuredContent)
+        next()
+      }
+    })
+    server.once("error", (error) => { clearTimeout(timer); reject(error) })
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } })
+  })
+}
+
 try {
   // 1. The app makes its library.
   while (!(await stat(path.join(userData, "Documents")).catch(() => undefined))) { check(); await pause(500) }
@@ -67,7 +100,14 @@ try {
   // 3. The headless MCP server beside it answers.
   const answer = await initializeMcp(path.join(userData, "Documents"))
   if (!answer.includes('"serverInfo"')) throw new Error(`Unexpected MCP answer: ${answer}`)
-  process.stdout.write(`Desktop app OK: running, with its library and MCP server (${process.platform})\n`)
+  // 4. The MCP server prints a PDF with the app beside it, headless, while the app is open.
+  const [, printed] = await callMcp(scratch, [
+    { name: "underleaf_document", arguments: { action: "create", scope: { kind: "local", rootPath: scratch }, fileName: "smoke", title: "Smoke", markdown: "# Smoke\n\nA PDF printed with $e^{i\\pi} + 1 = 0$.\n\n```mermaid\ngraph LR; A-->B\n```" } },
+    { name: "underleaf_document", arguments: { action: "export_pdf", target: { kind: "local", path: "smoke.underleaf" }, outputPath: "smoke.pdf" } },
+  ]) as [unknown, { pageCount?: number }]
+  const pdf = await readFile(path.join(scratch, "smoke.pdf"))
+  if (pdf.subarray(0, 5).toString() !== "%PDF-" || !printed?.pageCount) throw new Error(`The exported PDF is not right: ${JSON.stringify(printed)}`)
+  process.stdout.write(`Desktop app OK: running, with its library and MCP server, and printed a ${printed.pageCount}-page PDF headless (${process.platform})\n`)
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n--- app output ---\n${output}\n`)
   process.exitCode = 1

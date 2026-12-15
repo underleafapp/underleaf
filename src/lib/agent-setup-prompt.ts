@@ -8,7 +8,7 @@
 
 type Server = { command: string; args: string[] };
 
-const CONNECT = 'Connect yourself to Underleaf, my document editor, so you can read and edit my Underleaf documents.';
+const CONNECT = 'Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs.';
 const HOW =
   `Add it to your own app's MCP settings, for every project, under the name "underleaf", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is.`;
 const RESTART = 'Then tell me to restart you so the Underleaf tools load.';

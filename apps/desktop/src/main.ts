@@ -10,10 +10,11 @@ import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
 import { engine } from "./engine"
+import { exportRequestFile, prepareExport, runExport } from "./export"
 import { APP_ID, registerFileTypes } from "./file-types"
 import { buildMenu, confirmDialog, popupMenu, textContextMenu, type MenuState } from "./menu"
 import * as pdf from "./print"
-import { BASE, documentUrl, forgetLocalMarker, handleScheme, registerScheme } from "./protocol"
+import { BASE, documentUrl, forgetLocalMarker, handleScheme, registerScheme, serveHeadless } from "./protocol"
 import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
 import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
@@ -47,7 +48,8 @@ if (process.platform === "linux") {
 }
 // Windows ties notifications, the Jump List and the taskbar button to this id (also on the Start menu shortcut).
 if (process.platform === "win32") app.setAppUserModelId(APP_ID)
-if (process.env.UNDERLEAF_USER_DATA) app.setPath("userData", path.resolve(process.env.UNDERLEAF_USER_DATA, "chromium"))
+if (exportRequestFile) prepareExport()
+else if (process.env.UNDERLEAF_USER_DATA) app.setPath("userData", path.resolve(process.env.UNDERLEAF_USER_DATA, "chromium"))
 registerScheme()
 
 let launcher: BrowserWindow | null = null
@@ -707,7 +709,16 @@ engine.onEmit((name, payload) => {
 
 // ---- the app ------------------------------------------------------------------
 
-if (!app.requestSingleInstanceLock()) {
+const exportRequest = exportRequestFile
+if (exportRequest) {
+  // The command line printing one document (export.ts): no windows of its own, and it runs beside an open app.
+  app.on("window-all-closed", () => {})
+  app.whenReady().then(() => {
+    serveHeadless()
+    handleScheme()
+    void runExport(exportRequest)
+  })
+} else if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 } else {
   app.on("second-instance", (_event, argv, cwd) => {

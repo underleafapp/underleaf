@@ -4,6 +4,7 @@ pub mod actions;
 pub mod asset_ops;
 pub mod assets;
 pub mod edit_report;
+pub mod export_pdf;
 pub mod extra;
 pub mod input;
 pub mod preview;

@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_document",
-    "description": "Create, rename, duplicate, star, trash, restore and delete whole local documents. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations. Actions: create{scope,title?,operationId?,document?,fileName?,markdown?,expectedRevision?} (local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics and expectedRevision) open{target} (opens the file in the local editor; the URL stays live until close_session or server exit) close_session{sessionId} (stop a local-file editor session; the file keeps its last saved content) rename{target,expectedRevision,operationId?,title} duplicate{target,expectedRevision,operationId?} star{target,expectedRevision,operationId?,starred} trash{target,expectedRevision,operationId?} restore{target,expectedRevision,operationId?} delete{target,expectedRevision,operationId?,confirmPermanent=true} (permanent)",
+    "description": "Create, rename, duplicate, star, trash, restore and delete whole local documents, and print them as PDFs. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations. Actions: create{scope,title?,operationId?,document?,fileName?,markdown?,expectedRevision?} (local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics and expectedRevision) open{target} (opens the file in the local editor; the URL stays live until close_session or server exit) close_session{sessionId} (stop a local-file editor session; the file keeps its last saved content) export_pdf{target,outputPath?} (prints a PDF exactly as Export in the app does, default beside the document; the first export without the app installed downloads it once, ~140 MB) rename{target,expectedRevision,operationId?,title} duplicate{target,expectedRevision,operationId?} star{target,expectedRevision,operationId?,starred} trash{target,expectedRevision,operationId?} restore{target,expectedRevision,operationId?} delete{target,expectedRevision,operationId?,confirmPermanent=true} (permanent)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -11,6 +11,7 @@
             "create",
             "open",
             "close_session",
+            "export_pdf",
             "rename",
             "duplicate",
             "star",
@@ -72,6 +73,10 @@
         "confirmPermanent": {
           "type": "boolean",
           "const": true
+        },
+        "outputPath": {
+          "type": "string",
+          "description": "export_pdf: where to write the PDF, ending in .pdf"
         }
       },
       "required": [
