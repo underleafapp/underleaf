@@ -155,13 +155,13 @@ describe("landing components", () => {
 })
 
 describe("InstallPrompt", () => {
-  it("offers a copyable agent prompt with the install commands", () => {
+  it("offers a copyable agent prompt with the install commands", async () => {
     render(<InstallPrompt />)
-    expect(screen.getByTestId("agent-install-prompt").textContent).toBe(AGENT_INSTALL_PROMPT)
+    fireEvent.click(screen.getByRole("button", { name: "Copy the agent prompt" }))
+    await vi.waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(AGENT_INSTALL_PROMPT))
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[0].command)
     expect(AGENT_INSTALL_PROMPT).toContain(INSTALL_COMMANDS[1].command)
     expect(AGENT_INSTALL_PROMPT).not.toContain("--tools")
-    expect(screen.getByRole("button", { name: "Copy the agent prompt" })).toBeTruthy()
   })
 
   it("links every platform's download to the latest release", () => {
@@ -189,12 +189,17 @@ describe("InstallPrompt", () => {
     window.history.replaceState(null, "", "/#install")
     render(<InstallDialog />)
     await screen.findByRole("dialog", { name: "Install Underleaf" })
-    expect(screen.getByRole("radio", { name: /Desktop app/ })).toHaveAttribute("aria-checked", "true")
-    fireEvent.click(screen.getByRole("radio", { name: /Just the command line/ }))
+    const app = screen.getByRole("radio", { name: "Desktop app" })
+    expect(app).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("radio", { name: "Command line only" }))
+    expect(app).toHaveAttribute("aria-checked", "false")
+    fireEvent.click(screen.getByRole("radio", { name: "macOS / Linux" }))
     expect(screen.getByText(CLI_INSTALL_COMMANDS[0].command)).toBeInTheDocument()
-    expect(screen.getByTestId("agent-install-prompt").textContent).toBe(AGENT_CLI_INSTALL_PROMPT)
+    // Both choices stay laid out in one cell, so the dialog keeps its size; only the chosen one is shown and reachable.
+    expect(screen.getByTestId("app-downloads").closest("[aria-hidden]")).toHaveAttribute("aria-hidden", "true")
+    fireEvent.click(screen.getByRole("button", { name: "Copy the agent prompt" }))
+    await vi.waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(AGENT_CLI_INSTALL_PROMPT))
     expect(AGENT_CLI_INSTALL_PROMPT).toContain("mcp serve --root")
-    expect(screen.queryByTestId("app-downloads")).toBeNull()
   })
 })
 
