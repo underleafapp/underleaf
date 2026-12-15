@@ -35,6 +35,29 @@ pub struct Editor {
     repository: LocalRepository,
 }
 
+/// The states this process last opened, saw or wrote, by file and digest. Editor saves fold into
+/// one history version per editing session, so the version a second page (or a page that missed a
+/// save) started from can be gone from history; without its base a save would overwrite the other
+/// page's edits instead of merging with them.
+static RECENT: std::sync::LazyLock<std::sync::Mutex<std::collections::VecDeque<(std::path::PathBuf, String, DocumentState)>>> =
+    std::sync::LazyLock::new(Default::default);
+const RECENT_LIMIT: usize = 24;
+
+fn remember(file: &std::path::Path, digest: &str, state: DocumentState) {
+    let Ok(mut recent) = RECENT.lock() else { return };
+    if recent.iter().any(|(f, d, _)| f == file && d == digest) {
+        return;
+    }
+    if recent.len() >= RECENT_LIMIT {
+        recent.pop_front();
+    }
+    recent.push_back((file.to_path_buf(), digest.to_string(), state));
+}
+
+fn recalled(file: &std::path::Path, digest: &str) -> Option<DocumentState> {
+    RECENT.lock().ok()?.iter().rev().find(|(f, d, _)| f == file && d == digest).map(|(_, _, state)| state.clone())
+}
+
 fn document_value(document: &UnderleafDocument) -> Value {
     let mut value = serde_json::to_value(document).unwrap_or(Value::Null);
     // Drawings an older engine saved as shapes only are rebuilt, so the page draws them.
@@ -57,6 +80,9 @@ impl Editor {
 
     pub fn open(&self, path: &str) -> Result<Opened, AgentError> {
         let snapshot = self.snapshot(path)?;
+        if let Ok(file) = self.repository.resolve(path, false) {
+            remember(&file, &snapshot.file_digest, snapshot.document.state());
+        }
         Ok(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })
     }
 
@@ -69,7 +95,10 @@ impl Editor {
         }
         // A file mid-write or not valid JSON is not sent to the editor.
         match self.repository.read(path) {
-            Ok(Some(snapshot)) => Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })),
+            Ok(Some(snapshot)) => {
+                remember(&file, &snapshot.file_digest, snapshot.document.state());
+                Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest }))
+            }
             _ => Ok(None),
         }
     }
@@ -85,9 +114,9 @@ impl Editor {
         let (target, merged, kept) = if current.file_digest == base_digest {
             (mine, false, vec![])
         } else {
-            match self.repository.read_revision(path, base_digest) {
+            match self.repository.read_revision(path, base_digest).map(|base| base.state()).or_else(|| recalled(&file, base_digest)) {
                 Some(base) => {
-                    let outcome = merge::merge(&base.state(), &current.document.state(), &mine);
+                    let outcome = merge::merge(&base, &current.document.state(), &mine);
                     (outcome.state, true, outcome.kept_editor_blocks)
                 }
                 // The version the editor started from is gone: the editor's state wins.
@@ -122,6 +151,8 @@ impl Editor {
             },
         );
         let digest = file_digest(&bytes);
+        remember(&file, &current.file_digest, current.document.state());
+        remember(&file, &digest, document.state());
         Ok(Saved { file_digest: digest, merged: merged.then(|| document_value(&document)), kept_editor_blocks: kept, written: true })
     }
 
