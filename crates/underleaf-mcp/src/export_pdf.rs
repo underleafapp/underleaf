@@ -70,18 +70,20 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
     // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
     underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
-    if let Some(parent) = output.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| failed(format!("Could not make the folder for the PDF: {e}")))?;
-    }
+    let folder = output.parent().map(Path::to_path_buf).unwrap_or_default();
+    std::fs::create_dir_all(&folder).map_err(|e| failed(format!("Could not make the folder {} for the PDF: {}", folder.display(), plain_io(&e))))?;
+    // Written beside the output and renamed onto it at the end: a folder the PDF cannot go to fails now, not after
+    // printing, and two exports to one path each leave a whole PDF (the later one).
+    let staged = tempfile::Builder::new().prefix(".underleaf-pdf-").suffix(".tmp").tempfile_in(&folder).map_err(|e| failed(format!("Could not write the PDF in {}: {}", folder.display(), plain_io(&e))))?;
 
     let app = printer(log)?;
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
-    let (request_file, result_file) = (work.path().join("request.json"), work.path().join("result.json"));
+    let (request_file, result_file, printed_file) = (work.path().join("request.json"), work.path().join("result.json"), work.path().join("document.pdf"));
     let request = json!({
         "title": title,
         "document": value,
         "documentPath": document.to_string_lossy(),
-        "output": output.to_string_lossy(),
+        "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
@@ -95,12 +97,21 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     if let Some(error) = result.get("error").and_then(Value::as_str) {
         return Err(failed(error.to_string()));
     }
+    let write = |e: std::io::Error| failed(format!("Could not write the PDF to {}: {}", output.display(), plain_io(&e)));
+    std::fs::copy(&printed_file, staged.path()).map_err(write)?;
+    staged.persist(&output).map_err(|e| write(e.error))?;
     Ok(Printed {
         output,
         page_count: result["pageCount"].as_u64().unwrap_or(0),
         byte_length: result["byteLength"].as_u64().unwrap_or(0),
         preview: result["preview"].as_str().map(str::to_string),
     })
+}
+
+/// An OS error without its "(os error N)" tail.
+fn plain_io(error: &std::io::Error) -> String {
+    let text = error.to_string();
+    text.split(" (os error").next().unwrap_or(&text).to_string()
 }
 
 /// Starts the app for one document and waits for it; returns what it wrote on stderr.

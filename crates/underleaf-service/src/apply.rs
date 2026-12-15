@@ -170,6 +170,11 @@ impl<'a> OperationService<'a> {
             Ok(None) => return fail(AgentError::new("TARGET_NOT_FOUND", "The selected document target does not exist.")),
             Err(e) => return fail(e),
         };
+        if let Ok(file) = self.repository.resolve(&envelope.path, false) {
+            if underleaf_store::library::read_flags(&file).trashed {
+                return fail(AgentError::new("FORBIDDEN", "This document is in the trash. Restore it (underleaf_document restore) before editing it."));
+            }
+        }
 
         let mut rebased_over = 0;
         if !expected_revision_matches(&envelope.expected, &current) {

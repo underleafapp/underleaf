@@ -10,6 +10,7 @@
 //! Requests whose Host is not this server's (DNS rebinding) are refused. Only the documents opened
 //! here can be read or written, and only the editor's commands are answered (no library, no agents).
 
+use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -175,6 +176,23 @@ static SINK: OnceLock<()> = OnceLock::new();
 pub struct Opened {
     pub url: String,
     pub port: u16,
+    /// What `close` takes to stop serving this document.
+    pub session_id: String,
+}
+
+/// The documents served, by the session id `open` gave for each.
+static SESSIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// Stops serving the document opened as `session_id`: its pages can no longer read or save it (the file
+/// keeps what was last saved). False when no document was opened with that id.
+pub fn close(session_id: &str) -> bool {
+    let Some(path) = SESSIONS.lock().ok().and_then(|mut s| s.remove(&session_id.to_ascii_lowercase())) else { return false };
+    if let Some(editor) = EDITOR.lock().ok().and_then(|e| e.clone()) {
+        if let Ok(mut documents) = editor.documents.lock() {
+            documents.remove(&path);
+        }
+    }
+    true
 }
 
 /// Serves `document` (an existing `.underleaf` file), starting the server on `port` (0: any free port)
@@ -190,7 +208,16 @@ pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
     let editor = start(port)?;
     editor.documents.lock().map_err(|e| e.to_string())?.insert(path.clone());
     let url = format!("http://127.0.0.1:{}{}?key={}", editor.port, underleaf_engine_editor_url(&path), editor.key);
-    Ok(Opened { url, port: editor.port })
+    let mut sessions = SESSIONS.lock().map_err(|e| e.to_string())?;
+    let session_id = match sessions.iter().find(|(_, p)| **p == path) {
+        Some((id, _)) => id.clone(),
+        None => {
+            let id = uuid::Uuid::new_v4().to_string();
+            sessions.insert(id.clone(), path.clone());
+            id
+        }
+    };
+    Ok(Opened { url, port: editor.port, session_id })
 }
 
 /// `canonicalize` on Windows gives `\\?\C:\...`; the page and the engine use `C:\...`.
@@ -247,6 +274,10 @@ fn text(status: u16, message: &str) -> Response {
     typed(message.as_bytes().to_vec(), status, "text/plain; charset=utf-8")
 }
 
+fn json_error(status: u16, message: &str) -> Response {
+    typed(json!({ "err": message }).to_string().into_bytes(), status, "application/json").header("Cache-Control", "no-store")
+}
+
 fn json_answer(value: &Value) -> Response {
     typed(value.to_string().into_bytes(), 200, "application/json").header("Cache-Control", "no-store")
 }
@@ -296,6 +327,12 @@ fn decode(segment: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The names of the query's parameters.
+fn query_names(url: &str) -> Vec<String> {
+    let Some((_, query)) = url.split_once('?') else { return vec![] };
+    query.split('&').filter(|pair| !pair.is_empty()).map(|pair| decode(pair.split('=').next().unwrap_or(""))).collect()
+}
+
 fn query<'a>(url: &'a str, name: &str) -> Option<&'a str> {
     let (_, query) = url.split_once('?')?;
     query.split('&').find_map(|pair| pair.strip_prefix(name).and_then(|rest| rest.strip_prefix('=')))
@@ -338,7 +375,15 @@ impl Editor {
                 if !self.has_key(request) || !self.same_origin(request) {
                     return refused();
                 }
-                let args: Value = serde_json::from_slice(&request.body).unwrap_or_else(|_| json!({}));
+                let args: Value = if request.body.iter().all(u8::is_ascii_whitespace) {
+                    json!({})
+                } else {
+                    match serde_json::from_slice::<Value>(&request.body) {
+                        Ok(args) if args.is_object() => args,
+                        Ok(_) => return json_error(400, "The request body must be a JSON object of the command's arguments."),
+                        Err(error) => return json_error(400, &format!("The request body is not valid JSON: {error}.")),
+                    }
+                };
                 json_answer(&match self.call(&segments[2], &args) {
                     Ok(value) => json!({ "ok": value }),
                     Err(error) => json!({ "err": error }),
@@ -348,7 +393,17 @@ impl Editor {
                 if !self.has_key(request) {
                     return refused();
                 }
-                let after = query(url, "after").and_then(|n| n.parse::<u64>().ok());
+                // Only `after` (and the key) are understood: a page asking with another name would otherwise spin.
+                if let Some(unknown) = query_names(url).into_iter().find(|name| name != "after" && name != "key") {
+                    return json_error(400, &format!("Unknown parameter `{unknown}`: ask for events with ?after=<the last `next`>."));
+                }
+                let after = match query(url, "after") {
+                    None => None,
+                    Some(n) => match n.parse::<u64>() {
+                        Ok(n) => Some(n),
+                        Err(_) => return json_error(400, "`after` must be a whole number: the `next` of the last answer."),
+                    },
+                };
                 let (next, events) = self.events.after(after, EVENT_WAIT);
                 json_answer(&json!({ "next": next, "events": events }))
             }

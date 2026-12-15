@@ -99,7 +99,7 @@ fn markdown_text(map: &Map<String, Value>) -> Result<String, String> {
         return Err("Too small: expected string to have >=1 characters".into());
     }
     if len > MAX_CHARACTERS {
-        return Err(format!("Too big: expected string to have <={MAX_CHARACTERS} characters"));
+        return Err(format!("Too big: expected string to have <={MAX_CHARACTERS} characters (markdown has {len}; split it into several insertMarkdown operations)"));
     }
     if text.matches('\n').count() >= MAX_LINES {
         return Err(format!("Markdown writes are limited to {MAX_LINES} lines; split the write into several operations"));

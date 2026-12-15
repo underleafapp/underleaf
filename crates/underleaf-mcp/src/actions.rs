@@ -154,10 +154,17 @@ pub fn all() -> Vec<ActionDef> {
                 "target": input["target"],
                 "path": resolved.to_string_lossy(),
                 "editorUrl": opened.url,
+                "sessionId": opened.session_id,
                 "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file, live while this MCP server runs. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
             }))
         }),
-        def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| Ok(json!({ "sessionId": input["sessionId"], "closed": false }))),
+        def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
+            let id = input["sessionId"].as_str().unwrap_or_default();
+            if !crate::editor_server::close(id) {
+                return Err(AgentError::new("TARGET_NOT_FOUND", "No editor was opened with this sessionId: use the sessionId that open returned."));
+            }
+            Ok(json!({ "sessionId": id, "closed": true }))
+        }),
         def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
         write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
             let mut request = lifecycle_request(&input);
@@ -257,6 +264,30 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     Ok(rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope)))
 }
 
+/// A document given to create, with what only a file needs filled in when left out: the version, schema
+/// revision, a fresh id, the dates, and empty variables and publishing.
+fn complete_document(document: &Value) -> Value {
+    let Some(map) = document.as_object() else { return document.clone() };
+    let mut map = map.clone();
+    let now = time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
+    let defaults = [
+        ("version", json!(2)),
+        ("schemaRevision", json!(2)),
+        ("id", json!(uuid::Uuid::new_v4().to_string())),
+        ("title", json!("Untitled document")),
+        ("variables", json!([])),
+        ("publishing", json!({})),
+        ("createdAt", json!(now)),
+        ("updatedAt", json!(now)),
+    ];
+    for (key, value) in defaults {
+        map.entry(key).or_insert(value);
+    }
+    // The file's own marker is not part of the document a create takes.
+    map.remove("format");
+    Value::Object(map)
+}
+
 fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     let id = operation_id(&input);
     let mut request = Input::new();
@@ -266,7 +297,7 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         request.insert("fileName".into(), name.clone());
     }
     match input.get("document") {
-        Some(document) => request.insert("document".into(), document.clone()),
+        Some(document) => request.insert("document".into(), complete_document(document)),
         None => request.insert("title".into(), input["title"].clone()),
     };
     let created = rt.lifecycle().create(&Value::Object(request), &rt.actor())?;

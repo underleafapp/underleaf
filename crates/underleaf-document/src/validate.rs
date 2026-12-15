@@ -19,6 +19,10 @@ pub const ELEMENT_TYPES: &[&str] = &[
     "footnoteInput", "footnote", "li", "lic", "a", "date", "ref", "cite", "bibliography", "theorem", "entry",
 ];
 
+fn node_count(node: &Value) -> usize {
+    1 + node.get("children").and_then(Value::as_array).map_or(0, |children| children.iter().map(node_count).sum())
+}
+
 /// Node count and depth limits (`findTreeBoundsIssue`).
 pub fn tree_bounds_error(content: &[Value]) -> Option<String> {
     // Walks like the TypeScript pending stack.
@@ -27,7 +31,8 @@ pub fn tree_bounds_error(content: &[Value]) -> Option<String> {
     while let Some((node, depth)) = stack.pop() {
         count += 1;
         if count > MAX_NODES {
-            return Some(format!("Content exceeds the maximum of {MAX_NODES} nodes"));
+            let total = count + stack.iter().map(|(node, _)| node_count(node)).sum::<usize>();
+            return Some(format!("Content exceeds the maximum of {MAX_NODES} nodes: this has {total} (every paragraph, text run, table cell and list item counts). Split it into several documents, or write less at once"));
         }
         if depth > MAX_DEPTH {
             return Some(format!("Content exceeds the maximum nesting depth of {MAX_DEPTH}"));

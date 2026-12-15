@@ -87,6 +87,24 @@ pub(crate) fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreErr
     Ok(())
 }
 
+/// The JSON of a document file, with a message that names what is wrong with it.
+pub fn parse_document_json(bytes: &[u8]) -> Result<Value, AgentError> {
+    let invalid = |message: String| AgentError::new("DOCUMENT_INVALID", message);
+    let text = std::str::from_utf8(bytes).map_err(|e| invalid(format!("The file is not UTF-8 text (byte {} is not).", e.valid_up_to())))?;
+    let value: Value = serde_json::from_str(text).map_err(|e| {
+        if e.to_string().contains("recursion limit") {
+            invalid("The document is nested too deeply: blocks may be nested at most 100 levels.".into())
+        } else {
+            invalid(format!("The file is not valid JSON: {e}."))
+        }
+    })?;
+    match value.get("version") {
+        Some(Value::Number(n)) if n.as_u64() != Some(2) => return Err(invalid(format!("This document is version {n}; this Underleaf reads version 2."))),
+        _ => {}
+    }
+    Ok(value)
+}
+
 impl LocalRepository {
     pub fn new(root: impl Into<PathBuf>) -> LocalRepository {
         LocalRepository { root: root.into() }
@@ -106,9 +124,8 @@ impl LocalRepository {
             Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let text = String::from_utf8(bytes.clone()).map_err(|_| AgentError::new("DOCUMENT_INVALID", "The file is not valid UTF-8 JSON."))?;
-        let value: Value = serde_json::from_str(&text).map_err(|_| AgentError::new("DOCUMENT_INVALID", "The file is not valid UTF-8 JSON."))?;
-        let document = UnderleafDocument::parse(value).map_err(|issue| AgentError::new("DOCUMENT_INVALID", "The file is not a valid native Underleaf V2 document.").details(json!({ "issues": [{ "message": issue }] })))?;
+        let value = parse_document_json(&bytes)?;
+        let document = UnderleafDocument::parse(value).map_err(|issue| AgentError::new("DOCUMENT_INVALID", format!("The file is not a valid Underleaf document: {issue}.")).details(json!({ "issues": [{ "message": issue }] })))?;
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);
         Ok(Some(Snapshot { document, revision, file_digest: file_digest(&bytes) }))
     }

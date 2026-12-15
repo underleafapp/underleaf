@@ -21,7 +21,9 @@ pub struct AgentError {
 
 impl AgentError {
     pub fn new(code: &'static str, message: impl Into<String>) -> AgentError {
-        AgentError { code, message: message.into(), retryable: false, recovery_action: None, trace_id: None, details: None }
+        // A stale read is always fixed by reading again, wherever it is reported.
+        let retryable = code == "STALE_REVISION";
+        AgentError { code, message: message.into(), retryable, recovery_action: None, trace_id: None, details: None }
     }
     pub fn retryable(mut self) -> AgentError {
         self.retryable = true;
@@ -257,6 +259,14 @@ pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     // Exactly one of the two is accepted; a local file is matched by its digest, or by the revision the service swaps for it.
     if expected.revision.is_some() == expected.file_digest.is_some() {
         return Err("Local mutations require only the observed fileDigest".into());
+    }
+    // A digest that could never match is a mistake in the request, not a stale read.
+    let well_formed = |value: &str| {
+        let hex = value.strip_prefix("sha256:").unwrap_or(value);
+        (1..=64).contains(&hex.len()) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    };
+    if let Some(bad) = expected.file_digest.iter().chain(expected.revision.iter()).find(|v| !well_formed(v)) {
+        return Err(format!("expectedRevision \"{}\" is not a digest: pass the fileDigest from underleaf_read document_read (hex characters)", bad.chars().take(80).collect::<String>()));
     }
     Ok(Envelope { operation_id: text(raw, "operationId").unwrap_or_default(), path, expected, operations, reason: text(raw, "reason") })
 }

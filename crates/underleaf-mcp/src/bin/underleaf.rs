@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use underleaf_mcp::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file> [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -153,7 +153,7 @@ fn main() -> ExitCode {
                 }
             }
         }
-        ["open", file] => {
+        ["open", files @ ..] if !files.is_empty() => {
             let port = match args.flag("--port") {
                 Some(Some(port)) => match port.parse::<u16>() {
                     Ok(port) => port,
@@ -164,21 +164,30 @@ fn main() -> ExitCode {
                 },
                 _ => 0,
             };
-            match underleaf_mcp::editor_server::open(&args.root.join(file), port) {
-                Ok(opened) => {
-                    println!("{}", opened.url);
-                    eprintln!("Editing {file} at the address above, in any browser. Edits are saved to the file, and changes made to it (by you, an agent or git) show there. Ctrl+C stops.");
-                    if args.flag("--browser").is_some() {
-                        open_in_browser(&opened.url);
-                    }
-                    loop {
-                        std::thread::park();
+            // Several documents share one server, one key and one port.
+            let mut opened = vec![];
+            for file in files {
+                match underleaf_mcp::editor_server::open(&args.root.join(file), port) {
+                    Ok(document) => opened.push((file, document.url)),
+                    Err(error) => {
+                        eprintln!("{file}: {error}");
+                        return ExitCode::FAILURE;
                     }
                 }
-                Err(error) => {
-                    eprintln!("{error}");
-                    ExitCode::FAILURE
+            }
+            for (_, url) in &opened {
+                println!("{url}");
+            }
+            let names: Vec<&str> = opened.iter().map(|(file, _)| **file).collect();
+            let (what, at) = if names.len() == 1 { (names[0].to_string(), "the address above") } else { (names.join(", "), "the addresses above") };
+            eprintln!("Editing {what} at {at}, in any browser. Edits are saved to the file, and changes made to it (by you, an agent or git) show there. Ctrl+C stops.");
+            if args.flag("--browser").is_some() {
+                for (_, url) in &opened {
+                    open_in_browser(url);
                 }
+            }
+            loop {
+                std::thread::park();
             }
         }
         ["version"] | ["--version"] => {

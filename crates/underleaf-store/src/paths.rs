@@ -33,7 +33,16 @@ pub fn resolve_project_path(root: &Path, input: &str, allow_missing: bool) -> Re
     let lexical_root = normalize(&std::path::absolute(root)?);
     let canonical_root = dunce::canonicalize(root)?;
     let given = Path::new(input);
-    let candidate = normalize(&if given.is_absolute() { given.to_path_buf() } else { lexical_root.join(given) });
+    let joined = if given.is_absolute() { given.to_path_buf() } else { lexical_root.join(given) };
+    // `a/../b` is read as the system reads it: `a` must be a folder that exists, not just a word to cancel out.
+    let mut walked = PathBuf::new();
+    for component in joined.components() {
+        if component == std::path::Component::ParentDir && !walked.is_dir() {
+            return Err(StoreError::NotFound(format!("{} is not a folder, so the path cannot go up from it.", walked.display())));
+        }
+        walked.push(component);
+    }
+    let candidate = normalize(&joined);
     if !contained(&lexical_root, &candidate) && !contained(&canonical_root, &candidate) {
         return Err(StoreError::Forbidden(format!("The path is outside the configured project root ({}). Use a path inside it.", lexical_root.display())));
     }

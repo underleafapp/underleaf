@@ -18,11 +18,17 @@ pub fn file_digest(bytes: &[u8]) -> String {
 /// Reads a regular file (never a symlink) of at most `max` bytes.
 pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(file)?;
+    if meta.is_dir() {
+        return Err(StoreError::InvalidInput(format!("{} is a folder, not a document.", file.display())));
+    }
+    if meta.file_type().is_symlink() {
+        return Err(StoreError::InvalidInput(format!("{} is a link; open the file it points to.", file.display())));
+    }
     if !meta.is_file() {
-        return Err(StoreError::InvalidInput("The file exceeds the byte limit or is not a regular file.".into()));
+        return Err(StoreError::InvalidInput(format!("{} is not a regular file.", file.display())));
     }
     if meta.len() > max {
-        return Err(StoreError::InvalidInput(format!("The file exceeds the {max} byte limit or is not a regular file.")));
+        return Err(StoreError::InvalidInput(format!("The file is {} MiB, over the {} MiB limit.", meta.len().div_ceil(1024 * 1024), max / (1024 * 1024))));
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     File::open(file)?.take(max + 1).read_to_end(&mut bytes)?;

@@ -27,7 +27,15 @@ pub fn check_line(line: &str) -> Line {
         return Line::Forward(line.to_owned());
     }
     let error = match readable(trimmed) {
-        Ok(()) => return Line::Forward(line.to_owned()),
+        Ok(message) => {
+            // rmcp answers a tools/call whose arguments are not an object with "method not found".
+            let arguments = &message["params"]["arguments"];
+            if message["method"] == "tools/call" && !arguments.is_null() && !arguments.is_object() {
+                let id = message.get("id").cloned().unwrap_or(Value::Null);
+                return Line::Answer(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": "params.arguments must be a JSON object of the tool's input, not a string or array." } }).to_string());
+            }
+            return Line::Forward(line.to_owned());
+        }
         Err(error) => error,
     };
     let repaired = repair_surrogates(trimmed);
@@ -45,9 +53,9 @@ pub fn check_line(line: &str) -> Line {
     Line::Answer(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32700, "message": message } }).to_string())
 }
 
-fn readable(line: &str) -> Result<(), String> {
+fn readable(line: &str) -> Result<Value, String> {
     let line = line.strip_prefix('\u{feff}').unwrap_or(line);
-    serde_json::from_str::<Value>(line).map(|_| ()).map_err(|error| error.to_string())
+    serde_json::from_str::<Value>(line).map_err(|error| error.to_string())
 }
 
 /// Replaces `\uD800`–`\uDFFF` escapes that are not a proper high/low pair with `�`.
@@ -260,5 +268,13 @@ mod tests {
         let value: Value = serde_json::from_str(&answer).unwrap();
         assert_eq!(value["id"], "d");
         assert!(value["error"]["message"].as_str().unwrap().contains("nested too deeply"));
+    }
+
+    #[test]
+    fn answers_tool_arguments_that_are_not_an_object() {
+        let line = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"underleaf_read","arguments":"{}"}}"#;
+        let Line::Answer(answer) = check_line(line) else { panic!("not answered") };
+        let value: Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!((value["id"].clone(), value["error"]["code"].clone()), (json!(9), json!(-32602)));
     }
 }
