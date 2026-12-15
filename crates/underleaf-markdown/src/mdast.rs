@@ -131,7 +131,7 @@ fn inline_children<'a>(parent: &'a AstNode<'a>, deco: &Deco) -> Vec<Value> {
                         map.insert("url".into(), Value::String(link.url.clone()));
                         out.push(node(map));
                     }
-                    NodeValue::Math(math) => out.push(json!({ "children": [{ "text": "" }], "texExpression": math.literal, "type": "inline_equation" })),
+                    NodeValue::Math(math) => out.push(json!({ "children": [{ "text": "" }], "texExpression": unwrap_tex_delimiters(&math.literal), "type": "inline_equation" })),
                     NodeValue::FootnoteReference(r) => out.push(json!({ "children": [{ "text": "" }], "identifier": r.name.to_lowercase(), "type": "footnoteReference" })),
                     NodeValue::HtmlInline(html) => push_leaf(&mut out, json!({ "text": break_tags(&html) })),
                     _ => out.extend(inline_children(child, deco)),
@@ -332,7 +332,7 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
             vec![node(map)]
         }
         NodeValue::HtmlBlock(html) => vec![json!({ "type": "p", "children": [{ "text": break_tags(html.literal.trim_end_matches('\n')) }] })],
-        NodeValue::MathBlock(math) => vec![json!({ "children": [{ "text": "" }], "texExpression": math.literal.trim_end_matches('\n'), "type": "equation" })],
+        NodeValue::MathBlock(math) => vec![json!({ "children": [{ "text": "" }], "texExpression": unwrap_tex_delimiters(math.literal.trim_end_matches('\n')), "type": "equation" })],
         NodeValue::List(_) => list_items(n, 1),
         NodeValue::Table(t) => vec![table(n, &t.alignments)],
         NodeValue::FootnoteDefinition(def) => {
@@ -511,4 +511,18 @@ fn break_tags(html: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Agents sometimes write LaTeX's own delimiters inside Markdown math (`$$ \[ x \] $$`,
+/// `$\(x\)$`). KaTeX can't read them there, so keep only what is inside.
+pub(crate) fn unwrap_tex_delimiters(tex: &str) -> String {
+    let trimmed = tex.trim();
+    for (open, close) in [("\\[", "\\]"), ("\\(", "\\)")] {
+        if let Some(inner) = trimmed.strip_prefix(open).and_then(|rest| rest.strip_suffix(close)) {
+            if !inner.contains(open) && !inner.contains(close) {
+                return inner.trim().to_string();
+            }
+        }
+    }
+    tex.to_string()
 }

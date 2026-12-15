@@ -98,7 +98,9 @@ const list = (value: Yaml | undefined): Yaml[] => (Array.isArray(value) ? value 
 
 function toFrontMatter(yaml: { [key: string]: Yaml }): FrontMatter {
   const affiliations: string[] = list(yaml.affiliations ?? yaml.affiliation).map((item) => (typeof item === "string" ? item : text((item as Record<string, Yaml>).name) ?? "")).filter(Boolean)
-  const affiliationIndex = (name: string) => { const at = affiliations.indexOf(name); if (at >= 0) return at; affiliations.push(name); return affiliations.length - 1 }
+  // An author's `affiliation: 2` is the second of the listed affiliations, as in pandoc.
+  const listed = affiliations.length
+  const affiliationIndex = (name: string) => { if (/^\d+$/.test(name) && Number(name) >= 1 && Number(name) <= listed) return Number(name) - 1; const at = affiliations.indexOf(name); if (at >= 0) return at; affiliations.push(name); return affiliations.length - 1 }
   const authors = list(yaml.authors ?? yaml.author).map((item) => {
     if (typeof item === "string") return { name: item.trim() }
     if (Array.isArray(item)) return { name: "" }
@@ -188,9 +190,10 @@ export function splitFrontMatter(markdown: string): FrontMatterSplit {
   const end = close.exec(body)
   if (!end) return { kind: "none" }
   const yamlText = body.slice(0, end.index)
-  const firstKey = /^\s*([A-Za-z][\w-]*)\s*:/.exec(yamlText)
-  // A thematic break followed by prose is not front matter.
-  if (!firstKey || !KNOWN.has(firstKey[1]!.toLowerCase())) return { kind: "none" }
+  // A thematic break followed by prose is not front matter: it needs a known key on a line of its own
+  // (not always the first: a broken first line is then reported rather than printed).
+  const knownKey = yamlText.split("\n").some((line) => { const key = /^([A-Za-z][\w-]*)\s*:/.exec(line); return !!key && KNOWN.has(key[1]!.toLowerCase()) })
+  if (!knownKey) return { kind: "none" }
   const rest = body.slice(end.index + end[0].length).replace(/^\r?\n/, "")
   const lines: Line[] = yamlText.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }))
   while (lines.length && lines[lines.length - 1]!.text === "") lines.pop()

@@ -22,7 +22,12 @@ const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 const RELEASES: &str = "https://github.com/underleafapp/underleaf/releases";
-const PRINT_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long a print may take: three minutes, and four more for each MiB of document (a 240-page paragraph of a
+/// million characters takes several), up to twenty.
+fn print_timeout(document_bytes: usize) -> Duration {
+    let mib = document_bytes as f64 / (1024.0 * 1024.0);
+    Duration::from_secs_f64((180.0 + 240.0 * mib).min(1200.0))
+}
 
 /// A PDF written by [`print`].
 pub struct Printed {
@@ -65,22 +70,25 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
     // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
     underleaf_document::drawing_shapes::compile_missing_drawings(&mut value);
-    if let Some(parent) = output.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| failed(format!("Could not make the folder for the PDF: {e}")))?;
-    }
+    let folder = output.parent().map(Path::to_path_buf).unwrap_or_default();
+    std::fs::create_dir_all(&folder).map_err(|e| failed(format!("Could not make the folder {} for the PDF: {}", folder.display(), plain_io(&e))))?;
+    // Written beside the output and renamed onto it at the end: a folder the PDF cannot go to fails now, not after
+    // printing, and two exports to one path each leave a whole PDF (the later one).
+    let staged = tempfile::Builder::new().prefix(".underleaf-pdf-").suffix(".tmp").tempfile_in(&folder).map_err(|e| failed(format!("Could not write the PDF in {}: {}", folder.display(), plain_io(&e))))?;
 
     let app = printer(log)?;
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
-    let (request_file, result_file) = (work.path().join("request.json"), work.path().join("result.json"));
+    let (request_file, result_file, printed_file) = (work.path().join("request.json"), work.path().join("result.json"), work.path().join("document.pdf"));
     let request = json!({
         "title": title,
         "document": value,
         "documentPath": document.to_string_lossy(),
-        "output": output.to_string_lossy(),
+        "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
-    std::fs::write(&request_file, serde_json::to_vec(&request).unwrap_or_default()).map_err(|e| failed(e.to_string()))?;
-    let stderr = run_app(&app, &request_file)?;
+    let bytes = serde_json::to_vec(&request).unwrap_or_default();
+    std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
+    let stderr = run_app(&app, &request_file, print_timeout(bytes.len()))?;
     let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
         let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
         let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
@@ -89,6 +97,9 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     if let Some(error) = result.get("error").and_then(Value::as_str) {
         return Err(failed(error.to_string()));
     }
+    let write = |e: std::io::Error| failed(format!("Could not write the PDF to {}: {}", output.display(), plain_io(&e)));
+    std::fs::copy(&printed_file, staged.path()).map_err(write)?;
+    staged.persist(&output).map_err(|e| write(e.error))?;
     Ok(Printed {
         output,
         page_count: result["pageCount"].as_u64().unwrap_or(0),
@@ -97,8 +108,14 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     })
 }
 
+/// An OS error without its "(os error N)" tail.
+fn plain_io(error: &std::io::Error) -> String {
+    let text = error.to_string();
+    text.split(" (os error").next().unwrap_or(&text).to_string()
+}
+
 /// Starts the app for one document and waits for it; returns what it wrote on stderr.
-fn run_app(app: &Path, request: &Path) -> Result<String, AgentError> {
+fn run_app(app: &Path, request: &Path, limit: Duration) -> Result<String, AgentError> {
     let mut command = Command::new(app);
     command.arg(format!("--underleaf-export={}", request.display()));
     // Chromium draws into memory, so a machine with no display prints too (the app also asks for this),
@@ -120,10 +137,10 @@ fn run_app(app: &Path, request: &Path) -> Result<String, AgentError> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() > PRINT_TIMEOUT => {
+            Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(failed("Printing took more than three minutes and was stopped."));
+                return Err(failed(format!("Printing took more than {} minutes and was stopped.", limit.as_secs().div_ceil(60))));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
             Err(e) => return Err(failed(e.to_string())),

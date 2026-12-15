@@ -69,6 +69,12 @@ export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
     setBrowserEditorActive(inBrowser);
     return () => setBrowserEditorActive(false);
   }, [inBrowser]);
+  // A document's window or browser tab is named after it (the desktop app drops the suffix); the website's /write keeps the site's title.
+  const title = useDocumentStore((state) => state.title);
+  useEffect(() => {
+    if (inBrowser || !document.isLoaded) return;
+    window.document.title = `${title.trim() || 'Untitled document'} · Underleaf`;
+  }, [inBrowser, document.isLoaded, title]);
 
   if (!document.isLoaded) {
     return (

@@ -20,8 +20,13 @@ const INLINE_MATH = /\\\(([^\n]{1,2000}?)\\\)/g
 type Replacer = (match: RegExpExecArray, source: string) => string | null
 
 /** Apply `replace` to every match that lies entirely in prose (not code or math). */
+/** `$$ {#id}`: a display-math close that CommonMark does not count as one. */
+const MATH_CLOSE_ID = /^(\s{0,3}\$\$)(\s*\{#[^}\n]*\}[ \t]*)$/gm
+
 function replaceInProse(source: string, pattern: RegExp, replace: Replacer): string {
-  const masked = maskMarkdownCode(source)
+  // Blank the id while finding math, or the block runs on to the next `$$` and the `\[` lines inside it are taken for prose.
+  const probe = source.includes("$$") ? source.replace(MATH_CLOSE_ID, (_, close: string, id: string) => close + " ".repeat(id.length)) : source
+  const masked = maskMarkdownCode(probe)
   let out = ""
   let cursor = 0
   pattern.lastIndex = 0

@@ -27,6 +27,9 @@ interface Served {
   read(): { title: string; content: Array<Record<string, unknown>> }
   /** Writes Markdown at the end of the document through the command line, as an agent does. */
   agentWrites(markdown: string): void
+  /** Stops the server; `start` runs it again on the same port. */
+  stop(): void
+  start(): Promise<void>
 }
 
 function textOf(node: unknown): string {
@@ -41,8 +44,8 @@ function writeDocument(file: string, title: string, content: Node[]): void {
 }
 
 /** Starts `underleaf open` and waits for the address it prints. */
-async function serve(file: string, env: Record<string, string> = {}): Promise<{ child: ChildProcess; url: string }> {
-  const child = spawn(cli, ["open", file], { env: { ...process.env, UNDERLEAF_PAGES: pages, UNDERLEAF_CONFIG_DIR: path.dirname(file), DO_NOT_TRACK: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] })
+async function serve(file: string, env: Record<string, string> = {}, port?: number): Promise<{ child: ChildProcess; url: string }> {
+  const child = spawn(cli, ["open", file, ...(port ? ["--port", String(port)] : [])], { env: { ...process.env, UNDERLEAF_PAGES: pages, UNDERLEAF_CONFIG_DIR: path.dirname(file), DO_NOT_TRACK: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] })
   const url = await new Promise<string>((resolve, reject) => {
     let out = ""
     let err = ""
@@ -72,7 +75,10 @@ const test = base.extend<{ served: Served }, { browser: Browser }>({
     const launcher = path.join(dir, "underleaf-app.sh")
     writeFileSync(launcher, `#!/bin/sh\nexec "${electron}" "${path.join(root, "apps/desktop")}" "$@"\n`)
     chmodSync(launcher, 0o755)
-    const { child, url } = await serve(file, { UNDERLEAF_APP: launcher, UNDERLEAF_ENGINE: process.env.E2E_ENGINE ?? path.join(root, "target/debug/underleaf-mcp"), DISPLAY: "" })
+    const env = { UNDERLEAF_APP: launcher, UNDERLEAF_ENGINE: process.env.E2E_ENGINE ?? path.join(root, "target/debug/underleaf-mcp"), DISPLAY: "" }
+    let { child, url } = await serve(file, env)
+    const stop = () => { child.kill() }
+    const start = async () => { child = (await serve(file, env, Number(new URL(url).port))).child }
     const context = await browser.newContext({ viewport: { width: 900, height: 800 }, acceptDownloads: true })
     const page = await context.newPage()
     const read = () => JSON.parse(readFileSync(file, "utf8")) as { title: string; content: Array<Record<string, unknown>> }
@@ -86,7 +92,7 @@ const test = base.extend<{ served: Served }, { browser: Browser }>({
     }
     await page.goto(url)
     await expect(page.locator('[data-slate-editor="true"]')).toBeVisible({ timeout: 20_000 })
-    await use({ dir, file, url, origin: new URL(url).origin, page, read, agentWrites })
+    await use({ dir, file, url, origin: new URL(url).origin, page, read, agentWrites, stop, start })
     if (testInfo.status !== testInfo.expectedStatus) await page.screenshot({ path: testInfo.outputPath("served.png") })
     await context.close()
     child.kill()
@@ -195,4 +201,21 @@ test("Images beside the document show, and a pasted image is saved beside it", a
   expect(image.headers()["content-type"]).toBe("image/png")
   // Outside the document's folder is never served.
   expect((await page.request.get(`${served.origin}/live/..%2F..%2Fetc%2Fpasswd/x`)).status()).toBe(404)
+})
+
+test("A deleted file is written back, and a page outlives a restart of the server", async ({ served }) => {
+  const { page, file } = served
+  rmSync(file)
+  await page.getByText("The first paragraph.").click()
+  await page.keyboard.press("End")
+  await page.keyboard.type(" Typed after the delete.")
+  await expect.poll(() => { try { return readFileSync(file, "utf8").includes("Typed after the delete.") } catch { return false } }, { timeout: 10_000 }).toBe(true)
+
+  // The server stops: the page says its edits aren't saved, and saves them once it is back.
+  served.stop()
+  await page.keyboard.type(" Typed while it was down.")
+  await expect(page.locator("[data-sonner-toast]")).toContainText("aren't saved yet", { timeout: 10_000 })
+  await served.start()
+  await expect.poll(() => readFileSync(file, "utf8").includes("Typed while it was down."), { timeout: 20_000 }).toBe(true)
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
 })

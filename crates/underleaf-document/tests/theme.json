@@ -585,7 +585,7 @@
    },
    "result": {
     "success": false,
-    "error": "publishing.columns: Invalid input"
+    "error": "publishing.columns: Invalid input: expected one of 1, 2"
    }
   },
   {
@@ -648,7 +648,7 @@
    },
    "result": {
     "success": false,
-    "error": "publishing.headingNumbering: Invalid input"
+    "error": "publishing.headingNumbering: Invalid input: expected one of \"1\", \"1.1\", \"1.1.1\", \"I\", \"I.1\", \"a\", \"a.1\", \"none\""
    }
   },
   {

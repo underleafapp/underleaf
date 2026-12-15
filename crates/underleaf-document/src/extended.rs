@@ -36,12 +36,14 @@ fn utf16_len(s: &str) -> usize {
 fn id_arg(args: &Map<String, Value>, key: &str) -> Result<String, String> {
     match args.get(key).and_then(Value::as_str).map(str::trim) {
         Some(s) if !s.is_empty() && utf16_len(s) <= 256 => Ok(s.to_string()),
-        _ => Err(format!("Invalid {key}")),
+        _ if args.get(key).is_none() && key == "linkId" => Err("Invalid linkId: linkId is required (a new, unused id for the link)".into()),
+        _ if args.get(key).is_none() => Err(format!("Invalid {key}: {key} is required")),
+        _ => Err(format!("Invalid {key}: expected an id of 1 to 256 characters")),
     }
 }
 
 fn index_arg(args: &Map<String, Value>, key: &str) -> Result<usize, String> {
-    args.get(key).and_then(Value::as_u64).map(|n| n as usize).ok_or_else(|| format!("Invalid {key}"))
+    args.get(key).and_then(Value::as_u64).map(|n| n as usize).ok_or_else(|| if args.get(key).is_none() { format!("Invalid {key}: {key} is required") } else { format!("Invalid {key}: expected a whole number of 0 or more") })
 }
 
 fn path_arg(args: &Map<String, Value>) -> Result<Vec<usize>, String> {
@@ -137,8 +139,18 @@ fn short(v: &Value) -> bool {
 fn align(v: &Value) -> bool {
     matches!(v.as_str(), Some("left" | "right" | "center" | "justify" | "start" | "end"))
 }
+/// A length: a positive number, or "50%", "320px", "12em" (or pt, rem, cm, mm, in), or "auto".
 fn width(v: &Value) -> bool {
-    positive(v) || v.as_str().is_some_and(|s| !s.trim().is_empty() && utf16_len(s.trim()) <= 128)
+    positive(v)
+        || v.as_str().map(str::trim).is_some_and(|s| {
+            let number = s.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
+            let unit = &s[number.len()..];
+            s == "auto" || (number.parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0) && ["", "%", "px", "pt", "em", "rem", "cm", "mm", "in"].contains(&unit))
+        })
+}
+/// Where a figure sits: text alignments (justify, start, end) are for text.
+fn figure_align(v: &Value) -> bool {
+    matches!(v.as_str(), Some("left" | "right" | "center"))
 }
 fn caption(v: &Value) -> bool {
     v.is_string() || v.is_array()
@@ -181,7 +193,7 @@ fn list_field(field: &str) -> Option<Field> {
     Some(Field::Known(match field {
         "checked" => |v| v.is_boolean(),
         "indent" => |v| bounded_int(v, 100),
-        "listStyleType" => short,
+        "listStyleType" => |v| enum_of(v, &["disc", "circle", "square", "decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "todo"]),
         "listStart" | "listRestart" => positive_int,
         _ => return None,
     }))
@@ -203,7 +215,7 @@ fn media_field(field: &str, extra: &[&str]) -> Option<Field> {
     Some(Field::Known(match field {
         "url" | "imageUrl" | "alt" | "title" | "name" | "source" | "icon" | "lang" | "identifier" | "texExpression" | "xAxisLabel" | "yAxisLabel" => short,
         "width" | "height" => width,
-        "align" => align,
+        "align" => figure_align,
         "caption" => caption,
         "crop" => crop,
         _ => return None,
@@ -468,6 +480,24 @@ fn text_leaf<'a>(state: &'a DocumentState, node_id: &str, path: &[usize]) -> Opt
     is_leaf(leaf).then_some(leaf)
 }
 
+/// A table cell holds blocks, as the editor and the Markdown codec write it: text or inline nodes put
+/// straight into a cell go into one paragraph (keeping the paragraph's id when the cell had one).
+fn wrap_inline_cell(cell: &mut Value, id: Option<Value>) {
+    let Some(children) = cell.get("children").and_then(Value::as_array) else { return };
+    let inline = |c: &Value| c.get("text").is_some() || matches!(c.get("type").and_then(Value::as_str), Some("a" | "inline_equation" | "footnoteReference" | "cite" | "ref" | "date" | "mention"));
+    if children.is_empty() || !children.iter().all(inline) {
+        return;
+    }
+    let id = id.unwrap_or_else(|| Value::String(format!("{}-p", cell.get("id").and_then(Value::as_str).unwrap_or("cell"))));
+    let paragraph = serde_json::json!({ "type": "p", "id": id, "children": children });
+    cell["children"] = Value::Array(vec![paragraph]);
+}
+
+fn short_json(value: &Value) -> String {
+    let text = value.to_string();
+    if text.chars().count() > 60 { format!("{}…", text.chars().take(60).collect::<String>()) } else { text }
+}
+
 fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
     match operation {
         Extended::SetText { node_id, path, .. } => text_leaf(state, node_id, path).is_none().then(|| "The text leaf was not found".into()),
@@ -508,13 +538,13 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
                     let Some(schema) = pending_schema(kind, field) else {
                         return Some(format!("Editing {field} on {kind} is not available in this engine yet"));
                     };
-                    if crate::schema::check(&schema, value).is_some() {
-                        return Some("A property value is invalid for the native editor".into());
+                    if let Some(issue) = crate::schema::check(&schema, value) {
+                        return Some(format!("A property value is invalid for the native editor: {kind}.{field}: {}", issue.message));
                     }
                     continue;
                 }
                 if !valid {
-                    return Some("A property value is invalid for the native editor".into());
+                    return Some(format!("A property value is invalid for the native editor: {kind}.{field} cannot be {}", short_json(value)));
                 }
             }
             if unset.iter().any(|f| properties.contains_key(f)) {
@@ -570,7 +600,7 @@ fn validate(operation: &Extended, state: &DocumentState) -> Option<String> {
                 return Some("A new column requires one cell for every structurally consistent table row".into());
             }
             let ok = cells.iter().all(|c| has_stable_ids(c) && CELL_TYPES.contains(&c.get("type").and_then(Value::as_str).unwrap_or("")));
-            (!ok).then(|| "Every inserted table cell must have a canonical type and stable IDs".into())
+            (!ok).then(|| "Every inserted table cell must have a canonical type and stable IDs, e.g. {\"id\":\"c1\",\"type\":\"td\",\"children\":[{\"id\":\"c1p\",\"type\":\"p\",\"children\":[{\"text\":\"Cell\"}]}]}".into())
         }
         Extended::RemoveTableColumn { table_id, index } => {
             let Some(rows) = table(state, table_id).and_then(rows) else { return Some("The target table is invalid".into()) };
@@ -710,11 +740,17 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
             let table = find_node_mut(&mut next.content, table_id)?;
             let mut rows = table_rows_mut(table)?;
             let cell = rows.get_mut(*row_index)?.get_mut("children")?.as_array_mut()?.get_mut(*cell_index)?;
+            let kept = cell.get("children").and_then(|c| c.get(0)).filter(|p| p.get("type").and_then(Value::as_str) == Some("p")).and_then(|p| p.get("id")).cloned();
             cell["children"] = Value::Array(content.clone());
+            wrap_inline_cell(cell, kept);
         }
         Extended::InsertTableRow { table_id, index, row } => {
             let children = find_node_mut(&mut next.content, table_id)?.get_mut("children")?.as_array_mut()?;
-            children.insert((*index).min(children.len()), row.clone());
+            let mut row = row.clone();
+            for cell in row.get_mut("children").and_then(Value::as_array_mut).into_iter().flatten() {
+                wrap_inline_cell(cell, None);
+            }
+            children.insert((*index).min(children.len()), row);
         }
         Extended::RemoveTableRow { table_id, row_id } => {
             let children = find_node_mut(&mut next.content, table_id)?.get_mut("children")?.as_array_mut()?;
@@ -725,7 +761,9 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
             let table = find_node_mut(&mut next.content, table_id)?;
             for (row, cell) in table_rows_mut(table)?.into_iter().zip(cells) {
                 let children = row.get_mut("children")?.as_array_mut()?;
-                children.insert((*index).min(children.len()), cell.clone());
+                let mut cell = cell.clone();
+                wrap_inline_cell(&mut cell, None);
+                children.insert((*index).min(children.len()), cell);
             }
         }
         Extended::RemoveTableColumn { table_id, index } => {

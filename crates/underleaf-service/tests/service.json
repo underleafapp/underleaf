@@ -301,7 +301,7 @@
     },
     "error": {
      "code": "INVALID_INPUT",
-     "message": "A node to remove was not found",
+     "message": "A node to remove was not found: no top-level block has id \"nope\" (removeElements reaches nested ones)",
      "retryable": false,
      "details": {
       "operationIndex": 1
@@ -543,7 +543,7 @@
     "ok": false,
     "error": {
      "code": "INVALID_INPUT",
-     "message": "Too small: expected array to have >=1 items",
+     "message": "Too small: expected array to have >=1 items (at operations)",
      "retryable": false
     }
    },
@@ -552,7 +552,7 @@
     "ok": false,
     "error": {
      "code": "INVALID_INPUT",
-     "message": "Invalid input: expected 1",
+     "message": "Invalid input: expected 1 (at apiVersion)",
      "retryable": false
     }
    },
@@ -773,7 +773,7 @@
     "error": {
      "code": "STALE_REVISION",
      "message": "The document changed since it was read. Read the latest revision and retry with a new operationId.",
-     "retryable": false,
+     "retryable": true,
      "recoveryAction": "Read the current document and submit the batch again against its revision.",
      "details": {
       "currentRevision": "sha256:0f00a6cd12f24b58275b7b24584467ebc52eafb318a3253ca32d70e6c49ff6c3"
@@ -1144,7 +1144,7 @@
     "error": {
      "code": "STALE_REVISION",
      "message": "The document changed since your revision and nothing was applied. Someone else changed the same blocks or settings since your revision. Changed: {#a}. Read it again and resend the batch.",
-     "retryable": false,
+     "retryable": true,
      "recoveryAction": "Read the current document and submit the batch again against its revision.",
      "details": {
       "currentRevision": "sha256:3ac2b06ce0982f559ddebe087177e3385fc5bbb08eeba75d1fda11646206fa72",
@@ -1289,7 +1289,7 @@
      {
       "code": "design-style-dropped",
       "severity": "info",
-      "message": "Dropped fontSize, color. The theme sets the look: use updatePublishing with theme (classic, humanities, report, memo, spec, editorial) or its accent and fonts (style) instead.",
+      "message": "Dropped fontSize, color. The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.",
       "path": [
        "c"
       ]

@@ -71,6 +71,11 @@ fn walk(content: &[Value]) -> Vec<Visit<'_>> {
 
 static HEADED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:references|bibliography|works cited|literature)\s*$").unwrap());
 
+/// A key written like a block ID (`fig-plot`, `tbl:results`, `sec-intro`) rather than a bibliography key.
+fn looks_like_block_id(key: &str) -> bool {
+    ["fig", "tbl", "tab", "table", "eq", "sec", "thm", "lem", "def", "lst", "chart", "plot"].iter().any(|p| key.strip_prefix(p).is_some_and(|rest| rest.starts_with('-') || rest.starts_with(':')))
+}
+
 /// Static integrity problems agents can fix before rendering.
 pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
     let visits = walk(content);
@@ -123,7 +128,10 @@ pub fn reference_issues(content: &[Value]) -> Vec<ReferenceIssue> {
                     issues.push(ReferenceIssue {
                         code: "citation-without-bibliography",
                         severity: "error",
-                        message: "Citation has no bibliography to resolve against; add a bibliography block with these entries.".into(),
+                        message: match keys.iter().find(|k| looks_like_block_id(k)) {
+                            Some(key) => format!("@{key} is not the ID of any block, so it was read as a citation and there is no bibliography. Give the figure, table, equation or section that ID ({{#{key}}}), or fix the reference."),
+                            None => "Citation has no bibliography to resolve against; add a bibliography block with these entries.".into(),
+                        },
                         block_id,
                     });
                     continue;

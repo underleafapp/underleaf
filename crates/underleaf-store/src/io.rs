@@ -18,11 +18,17 @@ pub fn file_digest(bytes: &[u8]) -> String {
 /// Reads a regular file (never a symlink) of at most `max` bytes.
 pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(file)?;
+    if meta.is_dir() {
+        return Err(StoreError::InvalidInput(format!("{} is a folder, not a document.", file.display())));
+    }
+    if meta.file_type().is_symlink() {
+        return Err(StoreError::InvalidInput(format!("{} is a link; open the file it points to.", file.display())));
+    }
     if !meta.is_file() {
-        return Err(StoreError::InvalidInput("The file exceeds the byte limit or is not a regular file.".into()));
+        return Err(StoreError::InvalidInput(format!("{} is not a regular file.", file.display())));
     }
     if meta.len() > max {
-        return Err(StoreError::InvalidInput(format!("The file exceeds the {max} byte limit or is not a regular file.")));
+        return Err(StoreError::InvalidInput(format!("The file is {} MiB, over the {} MiB limit.", meta.len().div_ceil(1024 * 1024), max / (1024 * 1024))));
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     File::open(file)?.take(max + 1).read_to_end(&mut bytes)?;
@@ -31,6 +37,9 @@ pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+/// How long `FileLock::acquire` waits for another writer.
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// An exclusive advisory lock on `<file>.lock`'s directory entry, held until dropped.
 pub struct FileLock {
@@ -46,7 +55,19 @@ impl FileLock {
             fs::create_dir_all(parent)?;
         }
         let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
-        FileExt::lock_exclusive(&file)?;
+        // Writes hold the lock for milliseconds; one held far longer belongs to a stuck process.
+        // Wait a while, then say so, rather than leave the caller waiting with no answer.
+        let started = std::time::Instant::now();
+        while !FileExt::try_lock_exclusive(&file)? {
+            if started.elapsed() >= LOCK_WAIT {
+                return Err(StoreError::Storage(format!(
+                    "Another process has been writing this document for over {} seconds ({} is locked). Retry shortly; if it stays locked, close other programs using the document.",
+                    LOCK_WAIT.as_secs(),
+                    target.display()
+                )));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         Ok(FileLock { file, path })
     }
 }

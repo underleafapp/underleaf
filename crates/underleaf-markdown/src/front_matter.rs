@@ -209,6 +209,8 @@ fn to_front_matter(yaml: &[(String, Yaml)]) -> Json {
         })
         .filter(|s| !s.is_empty())
         .collect();
+    // An author's `affiliation: 2` is the second of the listed affiliations, as in pandoc.
+    let listed = affiliations.len();
     let mut authors: Vec<Value> = vec![];
     for item in list(get(yaml, "authors").or_else(|| get(yaml, "author"))) {
         match &item {
@@ -222,6 +224,12 @@ fn to_front_matter(yaml: &[(String, Yaml)]) -> Json {
                     let indexes: Vec<Value> = marks
                         .iter()
                         .map(|name| {
+                            if let Ok(number) = name.parse::<usize>()
+                                && name.chars().all(|c| c.is_ascii_digit())
+                                && (1..=listed).contains(&number)
+                            {
+                                return (number - 1).into();
+                            }
                             let at = affiliations.iter().position(|a| a == name).unwrap_or_else(|| {
                                 affiliations.push(name.clone());
                                 affiliations.len() - 1
@@ -427,8 +435,10 @@ pub fn split_front_matter(markdown: &str) -> Split {
     let body = &source[open.end()..];
     let Some(end) = CLOSE.find(body) else { return Split::None };
     let yaml_text = &body[..end.start()];
-    let Some(first) = FIRST_KEY.captures(yaml_text) else { return Split::None };
-    if !is_known(&first[1].to_lowercase()) {
+    // A thematic break followed by prose is not front matter: it needs a known key on a line of its own
+    // (not always the first: a broken first line is then reported rather than printed).
+    let known_key = yaml_text.split('\n').any(|line| !line.starts_with(char::is_whitespace) && FIRST_KEY.captures(line).is_some_and(|key| is_known(&key[1].to_lowercase())));
+    if !known_key {
         return Split::None;
     }
     let after = &body[end.end()..];

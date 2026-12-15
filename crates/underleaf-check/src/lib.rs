@@ -5,6 +5,8 @@
 //! Every diagnostic is scoped to its top-level block id, except publishing-level
 //! problems (front matter), which have no block.
 
+mod content;
+
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -78,14 +80,156 @@ pub fn latex_math_error(tex: &str) -> Option<String> {
     }
 }
 
+/// Every command KaTeX (the editor's and the PDF's renderer) knows, written by `scripts/build-katex-commands.ts`,
+/// plus the page's own macros (`KATEX_MACROS` in `packages/document-export/src/print/math-source.ts`).
+const KATEX_COMMANDS: &str = include_str!("../assets/katex-commands.txt");
+const PAGE_MACROS: &[&str] = &["f"];
+
+/// Commands in `tex` that KaTeX would refuse (it prints the source in red), in order, each once.
+/// An expression that defines its own commands is trusted.
+pub fn unknown_katex_commands(tex: &str) -> Option<Vec<String>> {
+    if ["\\newcommand", "\\renewcommand", "\\def", "\\providecommand", "\\DeclareMathOperator", "\\let"].iter().any(|d| tex.contains(d)) {
+        return None;
+    }
+    static KNOWN: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();
+    let known = KNOWN.get_or_init(|| KATEX_COMMANDS.lines().map(str::trim).filter(|l| !l.is_empty()).chain(PAGE_MACROS.iter().copied()).collect());
+    let bytes = tex.as_bytes();
+    let mut unknown: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        let start = i + 1;
+        let mut end = start;
+        while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+            end += 1;
+        }
+        if end == start {
+            // `\\`, `\{`, `\,` and other one-character commands.
+            i = start + 1;
+            continue;
+        }
+        let name = &tex[start..end];
+        if !known.contains(name) && !unknown.iter().any(|u| u == name) {
+            unknown.push(name.to_string());
+        }
+        i = end;
+    }
+    (!unknown.is_empty()).then_some(unknown)
+}
+
 /// The message render and check share for LaTeX that falls back to raw text.
 pub fn equation_conversion_problem(tex: &str, display: bool) -> Option<String> {
     if tex.trim().is_empty() {
         return None;
     }
     let source = if display { split_equation_tag(tex) } else { tex.to_string() };
+    if let Some(unknown) = unknown_katex_commands(&source) {
+        return Some(format!(
+            "{} uses {}, which the math renderer does not know, so the PDF shows the raw source in red. Use standard LaTeX math commands, or define it in the expression with \\newcommand.",
+            if display { "Equation" } else { "Inline equation" },
+            unknown.iter().map(|name| format!("\\{name}")).collect::<Vec<_>>().join(", ")
+        ));
+    }
     let error = latex_math_error(&source)?;
     Some(format!("{} LaTeX could not be typeset, so the PDF shows the raw source: {error}. Rewrite the expression with supported commands.", if display { "Equation" } else { "Inline equation" }))
+}
+
+/// The diagram kinds the renderer draws (Pele), by the first word of their source.
+const MERMAID_KINDS: &[&str] = &[
+    "flowchart", "graph", "sequencediagram", "classdiagram", "statediagram", "erdiagram", "pie", "gantt", "gitgraph", "mindmap", "timeline", "journey", "xychart",
+    "quadrantchart", "requirementdiagram", "c4context", "c4container", "c4component", "c4dynamic", "c4deployment", "sankey", "block", "packet", "kanban",
+    "architecture", "radar", "treemap", "info", "agentflow", "usecase", "railroad", "treeview", "venn", "cynefin", "wardley", "swimlane", "ishikawa", "eventmodeling",
+];
+
+/// Why a Mermaid source can't be drawn, when that is plain without drawing it: empty, or not a diagram kind.
+pub fn mermaid_problem(source: &str) -> Option<String> {
+    let mut lines = source.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("%%")).peekable();
+    // A `---` front matter block (title, config) comes before the diagram's keyword.
+    if lines.peek() == Some(&"---") {
+        lines.next();
+        for line in lines.by_ref() {
+            if line == "---" {
+                break;
+            }
+        }
+    }
+    let Some(first) = lines.next() else {
+        return Some("This Mermaid diagram has no source, so it prints as an empty placeholder. Write the diagram (for example `flowchart TD` and its steps) or remove it.".into());
+    };
+    let word = first.split(|c: char| c.is_whitespace() || c == ':' || c == ';').next().unwrap_or("").to_lowercase();
+    let known = MERMAID_KINDS.iter().any(|kind| word == *kind || (word.starts_with(kind) && word[kind.len()..].starts_with('-')));
+    (!known).then(|| {
+        format!(
+            "This Mermaid diagram starts with \"{}\", which is not a diagram kind, so it prints \"The diagram could not be rendered\". Start it with one of: flowchart TD, sequenceDiagram, classDiagram, stateDiagram-v2, erDiagram, gantt, pie, mindmap, timeline, gitGraph, journey, xychart, quadrantChart.",
+            first.chars().take(40).collect::<String>()
+        )
+    })
+}
+
+/// Why an image source can't print, when that shows from the source alone. PDFs print offline,
+/// so only images stored with the document (a data URL or a file beside it) appear.
+pub fn image_source_problem(url: &str) -> Option<String> {
+    let url = url.trim();
+    let lower = url.to_lowercase();
+    if url.is_empty() {
+        return Some("This image has no source, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add, or remove the block.".into());
+    }
+    if lower.starts_with("data:image/") || lower.starts_with("blob:") {
+        return None;
+    }
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//") {
+        return Some("This image is on the web; PDFs are printed offline, so it prints as \"Image unavailable\". Download it and add it with underleaf_asset add (or underleaf_sources read for a file you were given).".into());
+    }
+    if lower.starts_with("javascript:") || lower.starts_with("file:") || lower.starts_with('/') || lower.starts_with('\\') || url.split(['/', '\\']).any(|part| part == "..") || (url.len() > 1 && url.as_bytes()[1] == b':') {
+        return Some("This image points outside the document's folder, which printing does not read, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.".into());
+    }
+    None
+}
+
+/// Images whose file is missing beside the document (`folder` is the document's folder).
+pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for (node, top_id) in nodes_of(content) {
+        if node.get("type").and_then(Value::as_str) != Some("img") {
+            continue;
+        }
+        let url = node.get("url").and_then(Value::as_str).unwrap_or("").trim();
+        if url.is_empty() || image_source_problem(url).is_some() || url.contains(':') {
+            continue;
+        }
+        let relative = url.split(['?', '#']).next().unwrap_or(url);
+        let decoded = percent_decode(relative);
+        if !folder.join(&decoded).is_file() {
+            out.push(Diagnostic {
+                code: "image-unavailable".into(),
+                severity: "error",
+                message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
+                path: block_path(top_id),
+            });
+        }
+    }
+    out
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Some(byte) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Every node with its top-level block id, in document order.
@@ -134,6 +278,32 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
         let Some(tex) = node.get("texExpression").and_then(Value::as_str) else { continue };
         if let Some(message) = equation_conversion_problem(tex, kind == Some("equation")) {
             add_once(&mut issues, Diagnostic { code: "equation-unconvertible".into(), severity: "error", message, path: block_path(*top_id) });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) == Some("equation") && node.get("texExpression").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty()) {
+            add_once(&mut issues, Diagnostic {
+                code: "equation-empty".into(),
+                severity: "warning",
+                message: "This display equation is empty, so it prints as a blank line with a number. Give it a LaTeX expression or remove it.".into(),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("mermaid") {
+            continue;
+        }
+        if let Some(message) = mermaid_problem(node.get("source").and_then(Value::as_str).unwrap_or("")) {
+            add_once(&mut issues, Diagnostic { code: "mermaid-invalid".into(), severity: "error", message, path: block_path(*top_id) });
+        }
+    }
+    for (node, top_id) in &nodes {
+        if node.get("type").and_then(Value::as_str) != Some("img") {
+            continue;
+        }
+        if let Some(message) = image_source_problem(node.get("url").and_then(Value::as_str).unwrap_or("")) {
+            add_once(&mut issues, Diagnostic { code: "image-unavailable".into(), severity: "error", message, path: block_path(*top_id) });
         }
     }
     for (node, top_id) in &nodes {
@@ -187,6 +357,9 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
             message: format!("{kind} blocks print only the file's name. Use paragraphs, lists, figures and tables."),
             path: block_path(*top_id),
         });
+    }
+    for issue in content::content_issues(&nodes, publishing) {
+        add_once(&mut issues, issue);
     }
     for issue in front_matter_issues(publishing.and_then(|p| p.get("frontMatter"))) {
         issues.push(Diagnostic { code: issue.code.to_string(), severity: issue.severity, message: issue.message, path: None });

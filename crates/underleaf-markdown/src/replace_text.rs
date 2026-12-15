@@ -399,6 +399,14 @@ fn markdown_replacement(state: &DocumentState, args: &ReplaceTextArgs) -> Result
         if js_trim(&text).is_empty() {
             operations.push(OpRequest::new("removeNodes", json!({ "nodeIds": ids })));
         } else {
+            // A figure's source (a chart's JSON, a plot's functions) that the replacement leaves unreadable would
+            // become a code block: refuse instead, so the figure and its references stay.
+            let before = crate::parse::parse_underleaf_markdown(&source[start..end], &crate::parse::ParseContext::default());
+            let after = crate::parse::parse_underleaf_markdown(&text, &crate::parse::ParseContext::default());
+            let broken = |d: &&crate::shared::Diagnostic| d.severity == "error" && d.code.contains("fence-invalid");
+            if let Some(problem) = after.diagnostics.iter().find(broken).filter(|_| !before.diagnostics.iter().any(|d| broken(&d))) {
+                return Err(format!("Replacing \"{}\" would break {}: {} Nothing was changed; edit that block's source with replaceWithMarkdown or setElementProperties.", clip_text(&args.find, 120), ids.iter().map(|i| format!("\"{i}\"")).collect::<Vec<_>>().join(", "), problem.message));
+            }
             operations.push(OpRequest::new("replaceWithMarkdown", json!({ "nodeIds": ids, "markdown": text })));
         }
     }

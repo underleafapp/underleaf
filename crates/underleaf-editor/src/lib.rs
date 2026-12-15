@@ -35,6 +35,29 @@ pub struct Editor {
     repository: LocalRepository,
 }
 
+/// The states this process last opened, saw or wrote, by file and digest. Editor saves fold into
+/// one history version per editing session, so the version a second page (or a page that missed a
+/// save) started from can be gone from history; without its base a save would overwrite the other
+/// page's edits instead of merging with them.
+static RECENT: std::sync::LazyLock<std::sync::Mutex<std::collections::VecDeque<(std::path::PathBuf, String, DocumentState)>>> =
+    std::sync::LazyLock::new(Default::default);
+const RECENT_LIMIT: usize = 24;
+
+fn remember(file: &std::path::Path, digest: &str, state: DocumentState) {
+    let Ok(mut recent) = RECENT.lock() else { return };
+    if recent.iter().any(|(f, d, _)| f == file && d == digest) {
+        return;
+    }
+    if recent.len() >= RECENT_LIMIT {
+        recent.pop_front();
+    }
+    recent.push_back((file.to_path_buf(), digest.to_string(), state));
+}
+
+fn recalled(file: &std::path::Path, digest: &str) -> Option<DocumentState> {
+    RECENT.lock().ok()?.iter().rev().find(|(f, d, _)| f == file && d == digest).map(|(_, _, state)| state.clone())
+}
+
 fn document_value(document: &UnderleafDocument) -> Value {
     let mut value = serde_json::to_value(document).unwrap_or(Value::Null);
     // Drawings an older engine saved as shapes only are rebuilt, so the page draws them.
@@ -57,6 +80,9 @@ impl Editor {
 
     pub fn open(&self, path: &str) -> Result<Opened, AgentError> {
         let snapshot = self.snapshot(path)?;
+        if let Ok(file) = self.repository.resolve(path, false) {
+            remember(&file, &snapshot.file_digest, snapshot.document.state());
+        }
         Ok(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })
     }
 
@@ -69,7 +95,10 @@ impl Editor {
         }
         // A file mid-write or not valid JSON is not sent to the editor.
         match self.repository.read(path) {
-            Ok(Some(snapshot)) => Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest })),
+            Ok(Some(snapshot)) => {
+                remember(&file, &snapshot.file_digest, snapshot.document.state());
+                Ok(Some(Opened { document: document_value(&snapshot.document), file_digest: snapshot.file_digest }))
+            }
             _ => Ok(None),
         }
     }
@@ -79,15 +108,21 @@ impl Editor {
     pub fn save(&self, path: &str, state: &Value, base_digest: &str) -> Result<Saved, AgentError> {
         let mine: DocumentState = serde_json::from_value(state.clone()).map_err(|e| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {e}")))?;
         validate_state(&mine).map_err(|m| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {m}")))?;
-        let file = self.repository.resolve(path, false)?;
+        // Resolved as for a new file, so a file deleted while open can be written back.
+        let file = self.repository.resolve(path, true)?;
         let _lock = FileLock::acquire(&file).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
+        if !file.exists() {
+            // The file was deleted or moved while it was open: what the editor shows is the only
+            // copy left, so it is written back where it was instead of being lost.
+            return self.recreate(&file, mine);
+        }
         let current = self.snapshot(path)?;
         let (target, merged, kept) = if current.file_digest == base_digest {
             (mine, false, vec![])
         } else {
-            match self.repository.read_revision(path, base_digest) {
+            match self.repository.read_revision(path, base_digest).map(|base| base.state()).or_else(|| recalled(&file, base_digest)) {
                 Some(base) => {
-                    let outcome = merge::merge(&base.state(), &current.document.state(), &mine);
+                    let outcome = merge::merge(&base, &current.document.state(), &mine);
                     (outcome.state, true, outcome.kept_editor_blocks)
                 }
                 // The version the editor started from is gone: the editor's state wins.
@@ -122,7 +157,22 @@ impl Editor {
             },
         );
         let digest = file_digest(&bytes);
+        remember(&file, &current.file_digest, current.document.state());
+        remember(&file, &digest, document.state());
         Ok(Saved { file_digest: digest, merged: merged.then(|| document_value(&document)), kept_editor_blocks: kept, written: true })
+    }
+
+    fn recreate(&self, file: &std::path::Path, state: DocumentState) -> Result<Saved, AgentError> {
+        let now = iso(OffsetDateTime::now_utc());
+        let mut document = underleaf_document::state::create_blank_document(&state.title, &uuid::Uuid::new_v4().to_string(), &now);
+        document.content = state.content;
+        document.publishing = state.publishing;
+        document.variables = state.variables;
+        let bytes = document.to_file_bytes();
+        publish_under_lock(file, &bytes, &WriteOptions::default()).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", format!("The file was gone and could not be written again: {e}")))?;
+        let digest = file_digest(&bytes);
+        remember(file, &digest, document.state());
+        Ok(Saved { file_digest: digest, merged: None, kept_editor_blocks: vec![], written: true })
     }
 
     pub fn result_json(saved: &Saved) -> Value {

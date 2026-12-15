@@ -156,8 +156,19 @@ impl Runtime {
         let snapshot = self.capture(path)?;
         let content = Value::Array(snapshot.document.content.clone());
         let publishing = Value::Object(snapshot.document.publishing.clone());
-        let diagnostics: Vec<Value> = check_document(&content, Some(&publishing)).iter().take(500).map(|d| d.to_json()).collect();
+        let mut found = check_document(&content, Some(&publishing));
+        // Files beside the document are only known here, where its folder is.
+        if let Some(folder) = self.repository.resolve(path, false).ok().as_deref().and_then(Path::parent) {
+            found.extend(underleaf_check::missing_image_files(&snapshot.document.content, folder));
+        }
+        let diagnostics: Vec<Value> = found.iter().take(500).map(|d| d.to_json()).collect();
         Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision, "diagnostics": diagnostics }))
+    }
+
+    /// What document_check reports as errors: the parts a PDF of this document prints wrongly.
+    pub fn print_problems(&self, path: &str) -> Vec<Value> {
+        let Ok(checked) = self.check(path) else { return vec![] };
+        checked["diagnostics"].as_array().into_iter().flatten().filter(|d| d["severity"] == "error").cloned().collect()
     }
 
     /// Runs a write and adds `edited`: every block it changed, before and after, as compact Markdown,
@@ -201,6 +212,14 @@ impl Runtime {
                         })
                         .collect();
                     summary.insert("operations".into(), Value::Array(operations));
+                }
+                "limits" => {
+                    // The limits every write is held to, so an agent can split its work before it is refused.
+                    let mut limits = value.as_object().cloned().unwrap_or_default();
+                    limits.insert("maxMarkdownCharacters".into(), underleaf_markdown::expand::MAX_CHARACTERS.into());
+                    limits.insert("maxNodes".into(), underleaf_document::validate::MAX_NODES.into());
+                    limits.insert("maxDepth".into(), underleaf_document::validate::MAX_DEPTH.into());
+                    summary.insert(key.clone(), Value::Object(limits));
                 }
                 _ => {
                     summary.insert(key.clone(), value.clone());

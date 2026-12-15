@@ -21,7 +21,9 @@ pub struct AgentError {
 
 impl AgentError {
     pub fn new(code: &'static str, message: impl Into<String>) -> AgentError {
-        AgentError { code, message: message.into(), retryable: false, recovery_action: None, trace_id: None, details: None }
+        // A stale read is always fixed by reading again, wherever it is reported.
+        let retryable = code == "STALE_REVISION";
+        AgentError { code, message: message.into(), retryable, recovery_action: None, trace_id: None, details: None }
     }
     pub fn retryable(mut self) -> AgentError {
         self.retryable = true;
@@ -63,8 +65,25 @@ impl From<underleaf_store::StoreError> for AgentError {
             E::StaleRevision(m) => AgentError::new("STALE_REVISION", m),
             E::NotFound(m) => AgentError::new("TARGET_NOT_FOUND", m),
             E::Storage(m) => AgentError::new("STORAGE_UNAVAILABLE", m).retryable(),
-            E::Io(e) => AgentError::new("STORAGE_UNAVAILABLE", format!("The document service could not complete the request: {e}")).retryable(),
+            E::Io(e) => io_error(&e),
         }
+    }
+}
+
+/// A file system error as an agent can act on it: what is wrong, and whether retrying can help.
+fn io_error(error: &std::io::Error) -> AgentError {
+    use std::io::ErrorKind as K;
+    match (error.kind(), error.raw_os_error()) {
+        (K::PermissionDenied | K::ReadOnlyFilesystem, _) | (_, Some(1 | 13 | 30)) => AgentError::new(
+            "FORBIDDEN",
+            format!("Underleaf has no permission to write this file or its folder ({error}). Pick a folder you can write to, or change the file's permissions."),
+        ),
+        (K::StorageFull | K::QuotaExceeded, _) | (_, Some(28 | 122)) => {
+            AgentError::new("STORAGE_UNAVAILABLE", "The disk is full; nothing was written. Free some space, then retry.").retryable()
+        }
+        (K::InvalidFilename, _) | (_, Some(36 | 63)) => AgentError::new("INVALID_INPUT", format!("The file name is too long or not allowed on this system ({error}). Use a shorter name.")),
+        (K::NotFound, _) => AgentError::new("TARGET_NOT_FOUND", format!("The file or its folder does not exist ({error}).")),
+        _ => AgentError::new("STORAGE_UNAVAILABLE", format!("The document service could not complete the request: {error}")).retryable(),
     }
 }
 
@@ -220,7 +239,12 @@ fn js_trim(text: &str) -> String {
 /// `OPERATION_ENVELOPE_SCHEMA.safeParse`: the first problem, worded as Zod words it.
 pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     if let Some(issue) = check(&envelope_schema(), raw) {
-        return Err(issue.message);
+        // Name where the problem is; an operation is {name, args}, which agents often write another way.
+        let at = issue.path.join(".");
+        if issue.path.first().is_some_and(|p| p == "operations") && issue.path.len() >= 2 {
+            return Err(format!("{} (at {at}). Each operation is {{\"name\": \"insertMarkdown\", \"args\": {{\"markdown\": \"…\"}}}}; underleaf_read action operation lists an operation's args.", issue.message));
+        }
+        return Err(if at.is_empty() { issue.message } else { format!("{} (at {at})", issue.message) });
     }
     let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(js_trim);
     let target = &raw["target"];
@@ -240,6 +264,14 @@ pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     // Exactly one of the two is accepted; a local file is matched by its digest, or by the revision the service swaps for it.
     if expected.revision.is_some() == expected.file_digest.is_some() {
         return Err("Local mutations require only the observed fileDigest".into());
+    }
+    // A digest that could never match is a mistake in the request, not a stale read.
+    let well_formed = |value: &str| {
+        let hex = value.strip_prefix("sha256:").unwrap_or(value);
+        (1..=64).contains(&hex.len()) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    };
+    if let Some(bad) = expected.file_digest.iter().chain(expected.revision.iter()).find(|v| !well_formed(v)) {
+        return Err(format!("expectedRevision \"{}\" is not a digest: pass the fileDigest from underleaf_read document_read (hex characters)", bad.chars().take(80).collect::<String>()));
     }
     Ok(Envelope { operation_id: text(raw, "operationId").unwrap_or_default(), path, expected, operations, reason: text(raw, "reason") })
 }

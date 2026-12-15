@@ -39,7 +39,7 @@ pub struct DesignDiagnostic {
 }
 
 fn style_hint() -> String {
-    format!("The theme sets the look: use updatePublishing with theme ({}) or its accent and fonts (style) instead.", THEME_IDS.join(", "))
+    "The document's settings set the look: use updatePublishing with style (accent, bodyFont, headingFont, headingColor, tableStyle…), fontSize, lineSpacing or margin instead.".to_string()
 }
 
 fn is_element(v: &Value) -> bool {

@@ -67,6 +67,19 @@ fn object_file(file: &Path, object: &str) -> PathBuf {
     history_directory(file).join("objects").join(format!("{object}.json"))
 }
 
+/// Versions larger than this are kept compressed (`<digest>.json.gz`): an agent making a hundred small
+/// edits to a long document would otherwise leave a hundred full copies of it beside the file.
+const COMPRESS_FROM: usize = 16 * 1024;
+
+fn compressed_object_file(file: &Path, object: &str) -> PathBuf {
+    history_directory(file).join("objects").join(format!("{object}.json.gz"))
+}
+
+/// The digest an object file stands for, whether it is kept plain or compressed.
+fn object_name(name: &str) -> Option<&str> {
+    name.strip_suffix(".json.gz").or_else(|| name.strip_suffix(".json"))
+}
+
 /// The versions, oldest first. A torn or invalid line (a crash mid-append) is skipped.
 fn read_log(file: &Path) -> Result<Vec<Entry>> {
     let text = match read_bounded(&log_file(file), DEFAULT_FILE_LIMIT) {
@@ -79,6 +92,19 @@ fn read_log(file: &Path) -> Result<Vec<Entry>> {
 
 fn store_object(file: &Path, bytes: &[u8]) -> Result<String> {
     let object = file_digest(bytes);
+    if object_file(file, &object).exists() || compressed_object_file(file, &object).exists() {
+        return Ok(object);
+    }
+    if bytes.len() >= COMPRESS_FROM {
+        use std::io::Write as _;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::with_capacity(bytes.len() / 4), flate2::Compression::fast());
+        encoder.write_all(bytes)?;
+        let packed = encoder.finish()?;
+        return match publish_under_lock(&compressed_object_file(file, &object), &packed, &WriteOptions::default()) {
+            Ok(_) | Err(StoreError::Conflict(_)) => Ok(object),
+            Err(e) => Err(e),
+        };
+    }
     match publish_under_lock(&object_file(file, &object), bytes, &WriteOptions::default()) {
         Ok(_) | Err(StoreError::Conflict(_)) => Ok(object),
         Err(e) => Err(e),
@@ -100,7 +126,7 @@ fn remove_unreferenced(file: &Path, entries: &[Entry]) {
     let Ok(names) = fs::read_dir(history_directory(file).join("objects")) else { return };
     for name in names.flatten() {
         let name = name.file_name().to_string_lossy().into_owned();
-        if let Some(object) = name.strip_suffix(".json")
+        if let Some(object) = object_name(&name)
             && !keep.contains(object)
         {
             let _ = fs::remove_file(history_directory(file).join("objects").join(&name));
@@ -233,7 +259,16 @@ pub fn read_object(file: &Path, digest: &str) -> Option<Vec<u8>> {
     if digest.len() != 64 || !digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
-    let bytes = read_bounded(&object_file(file, digest), DEFAULT_FILE_LIMIT).ok()?;
+    let bytes = match read_bounded(&object_file(file, digest), DEFAULT_FILE_LIMIT) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            use std::io::Read as _;
+            let packed = read_bounded(&compressed_object_file(file, digest), DEFAULT_FILE_LIMIT).ok()?;
+            let mut bytes = Vec::new();
+            flate2::read::GzDecoder::new(packed.as_slice()).take(DEFAULT_FILE_LIMIT + 1).read_to_end(&mut bytes).ok()?;
+            bytes
+        }
+    };
     (file_digest(&bytes) == digest).then_some(bytes)
 }
 
@@ -246,7 +281,7 @@ pub fn read_version(file: &Path, version: u64) -> Result<(Entry, Vec<u8>)> {
 /// Digests of every version history keeps, for resolving a short revision exactly.
 pub fn stored_digests(file: &Path) -> Vec<String> {
     fs::read_dir(history_directory(file).join("objects"))
-        .map(|dir| dir.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(str::to_string)).collect())
+        .map(|dir| dir.flatten().filter_map(|e| object_name(&e.file_name().to_string_lossy()).map(str::to_string)).collect())
         .unwrap_or_default()
 }
 
@@ -340,5 +375,26 @@ mod tests {
     fn iso_matches_javascript() {
         let t = OffsetDateTime::from_unix_timestamp_nanos(1_700_000_000_123_000_000).unwrap();
         assert_eq!(iso(t), "2023-11-14T22:13:20.123Z");
+    }
+}
+
+#[cfg(test)]
+mod compressed_tests {
+    use super::*;
+
+    #[test]
+    fn large_versions_are_kept_compressed_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("d.underleaf");
+        let bytes = format!("{{\"text\":\"{}\"}}", "words ".repeat(20_000)).into_bytes();
+        std::fs::create_dir_all(history_directory(&file).join("objects")).unwrap();
+        let object = store_object(&file, &bytes).unwrap();
+        let packed = compressed_object_file(&file, &object);
+        assert!(packed.exists() && !object_file(&file, &object).exists());
+        assert!(std::fs::metadata(&packed).unwrap().len() < bytes.len() as u64 / 10);
+        assert_eq!(read_object(&file, &object).unwrap(), bytes);
+        assert_eq!(stored_digests(&file), vec![object.clone()]);
+        remove_unreferenced(&file, &[]);
+        assert!(!packed.exists());
     }
 }
