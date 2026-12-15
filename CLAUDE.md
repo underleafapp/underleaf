@@ -33,7 +33,7 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-check` | The compile-free check (`document_check`) |
 | `underleaf-service` | The operation service (apply, read, lifecycle, history) behind the MCP tools |
 | `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library |
-| `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI, MCP connect |
+| `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
 | `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`) |
 

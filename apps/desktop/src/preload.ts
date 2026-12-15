@@ -150,8 +150,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     pathOf: (file: File) => { try { return webUtils.getPathForFile(file) } catch { return "" } },
   },
   mcp: {
-    status: (agent: string) => invoke("mcp_status", { agent }),
-    connect: (agent: string, enable: boolean) => invoke("mcp_connect", { agent, enable }),
+    server: () => invoke("mcp_server"),
   },
   native: {
     menu: (items: unknown, x?: number, y?: number) => invoke("native_menu", { items, x, y }),

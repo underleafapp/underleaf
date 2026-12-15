@@ -205,7 +205,7 @@ export function AgentComposer({
 
   return (
     <form
-      className="relative shrink-0 px-2.5 pt-1 pb-2.5"
+      className="relative shrink-0 px-2.5 pt-1 pb-1.5"
       onSubmit={onFormSubmit}
       onDragOver={onDragOver}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -310,19 +310,8 @@ export function AgentComposer({
           </div>
 
           <div className="flex h-9 items-center gap-1 px-1.5 pb-1">
-            {!noneInstalled && (
-              <AgentPicker
-                agent={agent}
-                model={model}
-                effort={effort}
-                agents={agents}
-                running={running}
-                onPick={onPickAgent}
-                onEffortChange={onEffortChange}
-              />
-            )}
-            {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
             {!noneInstalled && attachable && sessionId && <AddMaterialButton sessionId={sessionId} disabled={!available} />}
+            {!noneInstalled && desktopApp()?.agents?.approve && <CommandModeToggle />}
             {selectionPreview && !includeSelection && (
               <button
                 type="button"
@@ -397,6 +386,19 @@ export function AgentComposer({
           </div>
         </div>
       </div>
+      {!noneInstalled && (
+        <div className="flex min-w-0 justify-end pt-1 pr-0.5">
+          <AgentPicker
+            agent={agent}
+            model={model}
+            effort={effort}
+            agents={agents}
+            running={running}
+            onPick={onPickAgent}
+            onEffortChange={onEffortChange}
+          />
+        </div>
+      )}
     </form>
   );
 }
