@@ -146,11 +146,23 @@ impl<'a> OperationService<'a> {
         let target = envelope.target();
         let fail = |error: AgentError| failure_result(&error, Some(&envelope.operation_id), Some(&target));
         let hash = request_hash(&envelope.canonical());
+        let intent = {
+            let mut canonical = envelope.canonical();
+            canonical.as_object_mut().map(|m| m.remove("expectedRevision"));
+            request_hash(&canonical)
+        };
 
         match self.repository.find_mutation_receipt(&envelope.path, &envelope.operation_id) {
             Ok(Some(receipt)) => {
+                // The same change resent after a read (a lost answer): it was applied once, and that is the answer.
+                if receipt.request_hash != hash && !receipt.intent_hash.is_empty() && receipt.intent_hash == intent {
+                    return parse_receipt_result(&receipt, &envelope, &receipt.request_hash.clone());
+                }
                 if receipt.request_hash != hash {
-                    return fail(AgentError::new("OPERATION_ID_REUSED", "This operationId is already bound to a different request."));
+                    return fail(AgentError::new(
+                        "OPERATION_ID_REUSED",
+                        "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.",
+                    ));
                 }
                 return parse_receipt_result(&receipt, &envelope, &hash);
             }
@@ -193,6 +205,8 @@ impl<'a> OperationService<'a> {
             };
             match rebase_batch(&state_of(&base), &state_of(&current.document), &envelope.operations, &envelope.operation_id, self.expand) {
                 Rebased::Ok { kept_blocks } => rebased_over = kept_blocks,
+                // Not a matter of the revision: resending it after a read would fail the same way.
+                Rebased::Invalid { message } => return fail(AgentError::new("INVALID_INPUT", format!("{message} (the batch fails on the revision it was written against too, so nothing was applied)"))),
                 Rebased::Conflict { message, blocks, settings } => {
                     let named: Vec<String> = blocks.iter().map(|id| format!("{{#{id}}}")).chain(settings.iter().cloned()).take(12).collect();
                     let named = if named.is_empty() { String::new() } else { format!(" Changed: {}.", named.join(", ")) };
@@ -296,6 +310,7 @@ impl<'a> OperationService<'a> {
             expected: &commit_expectation,
             operation_id: &envelope.operation_id,
             request_hash: &hash,
+            intent_hash: &intent,
             document: &candidate,
             actor,
             applied,
@@ -322,7 +337,7 @@ impl<'a> OperationService<'a> {
                     .recovery("Read the latest document and apply a new operation against its revision.")
                     .details(json!({ "currentRevision": current_revision })),
             ),
-            Ok(CommitOutcome::OperationIdReused) => fail(AgentError::new("OPERATION_ID_REUSED", "This operationId is already bound to a different request.")),
+            Ok(CommitOutcome::OperationIdReused) => fail(AgentError::new("OPERATION_ID_REUSED", "This operationId already applied a different batch, so nothing was done. If you are retrying a change whose answer was lost, look it up with underleaf_read action receipt before resending it under a new operationId; otherwise use a new operationId.")),
             Ok(CommitOutcome::Unknown) => fail(
                 AgentError::new("COMMIT_UNKNOWN", "The commit result is unknown. Recover its receipt before retrying.")
                     .retryable()

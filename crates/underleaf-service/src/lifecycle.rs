@@ -302,7 +302,7 @@ impl<'a> Lifecycle<'a> {
         };
         let document = match (map.get("document"), map.get("title")) {
             (Some(document), None) => UnderleafDocument::parse(document.clone()).map_err(|issue| invalid(label, issue))?,
-            (None, Some(Value::String(title))) if title.chars().count() <= MAX_TITLE => self.blank_claim(&root, title, &operation_id)?,
+            (None, Some(Value::String(title))) if title.chars().count() <= MAX_TITLE => self.blank_claim(&root, title, file_name.as_deref(), &operation_id)?,
             _ => return Err(invalid(label, "Invalid input: provide either a document or a title")),
         };
         let stem = safe_file_stem(&document.title);
@@ -332,7 +332,7 @@ impl<'a> Lifecycle<'a> {
     }
 
     /// A claim keeps generated fields (id, dates) stable across retries and restarts.
-    fn blank_claim(&self, root: &str, title: &str, operation_id: &str) -> Result<UnderleafDocument, AgentError> {
+    fn blank_claim(&self, root: &str, title: &str, file_name: Option<&str>, operation_id: &str) -> Result<UnderleafDocument, AgentError> {
         let collection = self.repository.resolve(root, true)?;
         let directory = collection.join(".underleaf-creation");
         fs::create_dir_all(&directory).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The document creation claim could not be written."))?;
@@ -344,7 +344,9 @@ impl<'a> Lifecycle<'a> {
                 let document = UnderleafDocument::parse(value["document"].clone());
                 match (valid, document) {
                     (true, Ok(document)) => {
-                        if document.title != title {
+                        // A claim from before file names were kept has none, and matches any.
+                        let other_file = value.get("fileName").is_some_and(|f| f.as_str() != file_name);
+                        if document.title != title || other_file {
                             return Err(AgentError::new("OPERATION_ID_REUSED", "This creation operation ID was already used with different arguments."));
                         }
                         Ok(document)
@@ -354,7 +356,7 @@ impl<'a> Lifecycle<'a> {
             }
             Ok(None) => {
                 let document = create_blank_document(title, &uuid::Uuid::new_v4().to_string(), &iso(OffsetDateTime::now_utc()));
-                let value = json!({ "version": 1, "operationId": operation_id, "document": document });
+                let value = json!({ "version": 1, "operationId": operation_id, "fileName": file_name, "document": document });
                 publish_under_lock(&claim, value.to_string().as_bytes(), &WriteOptions::default()).map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The document creation claim could not be written."))?;
                 Ok(document)
             }

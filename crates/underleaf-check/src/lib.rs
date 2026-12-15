@@ -73,10 +73,22 @@ pub fn split_equation_tag(source: &str) -> String {
 
 /// Why a LaTeX expression won't typeset, or `None` when the Typst engine converts it.
 pub fn latex_math_error(tex: &str) -> Option<String> {
-    match tex2typst_rs::tex2typst(tex) {
-        Ok(converted) if converted.trim().is_empty() => Some("the expression converts to nothing".into()),
-        Ok(_) => None,
-        Err(error) => Some(error.to_string()),
+    // The converter panics on some unbalanced input (an unclosed \begin{aligned}); that is a problem in the
+    // expression, never a reason to stop the process.
+    static QUIET: std::sync::Once = std::sync::Once::new();
+    QUIET.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if !info.location().is_some_and(|l| l.file().contains("tex2typst")) {
+                previous(info);
+            }
+        }));
+    });
+    match std::panic::catch_unwind(|| tex2typst_rs::tex2typst(tex)) {
+        Ok(Ok(converted)) if converted.trim().is_empty() => Some("the expression converts to nothing".into()),
+        Ok(Ok(_)) => None,
+        Ok(Err(error)) => Some(error.to_string()),
+        Err(_) => Some(unbalanced_environment(tex).unwrap_or_else(|| "the expression is not balanced (an environment or brace is left open)".into())),
     }
 }
 
@@ -118,6 +130,32 @@ pub fn unknown_katex_commands(tex: &str) -> Option<Vec<String>> {
         i = end;
     }
     (!unknown.is_empty()).then_some(unknown)
+}
+
+/// The first `\begin{…}` without its `\end{…}`, named.
+fn unbalanced_environment(tex: &str) -> Option<String> {
+    let mut open: Vec<&str> = Vec::new();
+    let mut rest = tex;
+    while let Some(at) = rest.find('\\') {
+        rest = &rest[at + 1..];
+        for (word, closing) in [("begin{", false), ("end{", true)] {
+            if let Some(after) = rest.strip_prefix(word)
+                && let Some(end) = after.find('}')
+            {
+                let name = &after[..end];
+                if closing {
+                    if open.last() == Some(&name) {
+                        open.pop();
+                    } else {
+                        return Some(format!("\\end{{{name}}} has no matching \\begin{{{name}}}"));
+                    }
+                } else {
+                    open.push(name);
+                }
+            }
+        }
+    }
+    open.first().map(|name| format!("\\begin{{{name}}} is never closed: add \\end{{{name}}}"))
 }
 
 /// The message render and check share for LaTeX that falls back to raw text.

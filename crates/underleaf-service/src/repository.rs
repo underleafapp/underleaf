@@ -26,6 +26,8 @@ pub struct Snapshot {
 pub struct Receipt {
     pub operation_id: String,
     pub request_hash: String,
+    /// The request's hash without its expectedRevision: the same change resent against a later read.
+    pub intent_hash: String,
     /// The `OperationResult` JSON, always an `ok: true` one.
     pub result: Value,
     pub recorded_at: String,
@@ -43,6 +45,7 @@ pub struct CommitRequest<'a> {
     pub expected: &'a RevisionExpectation,
     pub operation_id: &'a str,
     pub request_hash: &'a str,
+    pub intent_hash: &'a str,
     pub document: &'a UnderleafDocument,
     pub actor: &'a Actor,
     pub applied: bool,
@@ -159,6 +162,7 @@ impl LocalRepository {
         Receipt {
             operation_id: receipt["operationId"].as_str().unwrap_or_default().to_string(),
             request_hash: receipt["requestHash"].as_str().unwrap_or_default().to_string(),
+            intent_hash: receipt["intentHash"].as_str().unwrap_or_default().to_string(),
             result: receipt["result"].clone(),
             recorded_at: receipt["recordedAt"].as_str().unwrap_or_default().to_string(),
         }
@@ -257,6 +261,7 @@ impl LocalRepository {
             "receipt": {
                 "operationId": request.operation_id,
                 "requestHash": request.request_hash,
+                "intentHash": request.intent_hash,
                 "recordedAt": iso(OffsetDateTime::now_utc()),
                 "result": prepared,
             },

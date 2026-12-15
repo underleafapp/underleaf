@@ -75,3 +75,10 @@ fn an_image_whose_bytes_are_not_its_type_is_named() {
     let publishing = json!({ "coverPage": { "enabled": true, "logo": "data:image/png;base64,bm90YXBuZw==" } });
     assert!(codes(json!([{ "type": "p", "id": "p", "children": [{ "text": "x" }] }]), Some(publishing)).contains(&"image-unavailable".into()));
 }
+
+#[test]
+fn an_unclosed_environment_is_an_error_not_a_crash() {
+    let content = json!([{ "type": "equation", "id": "e", "texExpression": "\\begin{aligned} a &= b", "children": [{ "text": "" }] }]);
+    let found = check_document(&content, None);
+    assert!(found.iter().any(|d| d.severity == "error" && d.message.contains("never closed")), "{found:?}");
+}
