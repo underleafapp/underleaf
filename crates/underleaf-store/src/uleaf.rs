@@ -31,6 +31,40 @@ pub fn asset_directory(file: &Path) -> String {
     format!("{stem}.assets")
 }
 
+/// The image types a document keeps beside it, with the extension each is saved under.
+pub const IMAGE_TYPES: [(&str, &str); 10] = [
+    ("image/png", "png"),
+    ("image/jpeg", "jpg"),
+    ("image/gif", "gif"),
+    ("image/webp", "webp"),
+    ("image/svg+xml", "svg"),
+    ("image/avif", "avif"),
+    ("image/bmp", "bmp"),
+    ("image/tiff", "tiff"),
+    ("image/heic", "heic"),
+    ("image/heif", "heif"),
+];
+pub const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+
+/// Saves an image in `<name>.assets/` beside the document and returns the path a node refers to it by (relative to
+/// the document's folder). The editor's paste and drop and an agent's `underleaf_asset add` both store images here.
+/// `key` names the file (letters, digits, `_` and `-`; a new id when empty).
+pub fn save_document_image(file: &Path, key: &str, content_type: &str, bytes: &[u8]) -> std::result::Result<String, String> {
+    let content_type = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let extension = IMAGE_TYPES.iter().find(|(t, _)| *t == content_type).map(|(_, e)| *e).ok_or("Only image files (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, TIFF, HEIC) can be added to a document.")?;
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+        return Err("Images must be between 1 byte and 25 MiB.".into());
+    }
+    let directory = file.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(64).collect();
+    let safe = if safe.is_empty() { uuid::Uuid::new_v4().to_string() } else { safe };
+    let folder = asset_directory(file);
+    let relative = format!("{folder}/{safe}.{extension}");
+    std::fs::create_dir_all(directory.join(&folder)).map_err(|e| e.to_string())?;
+    crate::io::write_atomic(&directory.join(&relative), bytes, &crate::io::WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| e.to_string())?;
+    Ok(relative)
+}
+
 /// Every string in the document that starts with `from/` now starts with `to/`.
 fn rewrite_asset_paths(value: &mut Value, from: &str, to: &str) {
     match value {

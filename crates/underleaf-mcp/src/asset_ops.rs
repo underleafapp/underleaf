@@ -87,39 +87,57 @@ fn mime_for_extension(file: &Path) -> Option<&'static str> {
     })
 }
 
-/// Freezes every image's bytes so a changing file cannot alter a captured revision.
-pub fn capture(runtime: &Runtime, path: &str, content: &[Value]) -> Result<Vec<Asset>, AgentError> {
+/// One image's bytes and type, from a data URL or a file beside the document.
+fn image_bytes(runtime: &Runtime, directory: &Path, node_id: &str, url: &str) -> Result<(Vec<u8>, String), AgentError> {
+    let scheme = Regex::new(r"(?i)^[a-z][a-z0-9+.-]*:|^//|^/api/").unwrap();
+    if url.starts_with("data:") {
+        return data_image(url);
+    }
+    if scheme.is_match(url) {
+        return Err(missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document, so it prints as \"Image unavailable\". Put the picture in it with underleaf_asset add, or remove it.")));
+    }
+    let file = runtime.repository.resolve(&directory.join(url).to_string_lossy(), false).map_err(|e| {
+        if e.code == "TARGET_NOT_FOUND" {
+            missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document.{}", if url.starts_with('#') { " To refer to a figure, write @id in a paragraph instead of an image." } else { "" }))
+        } else {
+            e
+        }
+    })?;
+    let mime = mime_for_extension(&file).ok_or_else(|| missing("A local image has an unsupported file extension."))?;
+    let bytes = read_bounded(&file, MAX_ASSET_BYTES).map_err(|_| missing("A document image exceeds the 25 MiB limit."))?;
+    Ok((bytes, mime.to_string()))
+}
+
+/// Every image of the document, each with its bytes or why they can't be read.
+fn images(runtime: &Runtime, path: &str, content: &[Value]) -> Result<Vec<(String, String, Result<(Vec<u8>, String), AgentError>)>, AgentError> {
     let refs = image_references(content);
     if refs.len() > 100 {
         return Err(AgentError::new("INVALID_INPUT", "A render supports at most 100 image assets."));
     }
     let document_file = runtime.resolve(path)?;
     let directory = document_file.parent().map(Path::to_path_buf).unwrap_or_default();
-    let (mut total, mut assets) = (0u64, Vec::new());
-    let scheme = Regex::new(r"(?i)^[a-z][a-z0-9+.-]*:|^//|^/api/").unwrap();
-    for (node_id, url) in refs {
-        let (bytes, mime_type) = if url.starts_with("data:") {
-            data_image(&url)?
-        } else if !scheme.is_match(&url) {
-            let file = runtime.repository.resolve(&directory.join(&url).to_string_lossy(), false).map_err(|e| {
-                if e.code == "TARGET_NOT_FOUND" {
-                    missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document.{}", if url.starts_with('#') { " To refer to a figure, write @id in a paragraph instead of an image." } else { "" }))
-                } else {
-                    e
-                }
-            })?;
-            let mime = mime_for_extension(&file).ok_or_else(|| missing("A local image has an unsupported file extension."))?;
-            let bytes = read_bounded(&file, MAX_ASSET_BYTES).map_err(|_| missing("A document image exceeds the 25 MiB limit."))?;
-            (bytes, mime.to_string())
-        } else {
-            return Err(missing(format!("Image {node_id} points to \"{url}\", which is not a file next to the document. Downloading http(s) images is not supported yet.")));
-        };
+    Ok(refs.into_iter().map(|(node_id, url)| {
+        let read = image_bytes(runtime, &directory, &node_id, &url);
+        (node_id, url, read)
+    }).collect())
+}
+
+fn asset_of(node_id: String, bytes: Vec<u8>, mime_type: String) -> Asset {
+    let sha256 = digest_bytes(&bytes);
+    Asset { asset_id: format!("{node_id}:{sha256}"), node_id, sha256, mime_type, bytes }
+}
+
+/// Freezes every image's bytes so a changing file cannot alter a captured revision.
+pub fn capture(runtime: &Runtime, path: &str, content: &[Value]) -> Result<Vec<Asset>, AgentError> {
+    let mut total = 0u64;
+    let mut assets = Vec::new();
+    for (node_id, _, read) in images(runtime, path, content)? {
+        let (bytes, mime_type) = read?;
         total += bytes.len() as u64;
         if total > MAX_TOTAL_BYTES {
             return Err(AgentError::new("INVALID_INPUT", "Captured images exceed the 128 MiB render limit."));
         }
-        let sha256 = digest_bytes(&bytes);
-        assets.push(Asset { asset_id: format!("{node_id}:{sha256}"), node_id, sha256, mime_type, bytes });
+        assets.push(asset_of(node_id, bytes, mime_type));
     }
     Ok(assets)
 }
@@ -165,11 +183,6 @@ fn validate_image(bytes: &[u8], mime: &str) -> Result<(), AgentError> {
 }
 
 /// The data URL an image is stored as.
-fn data_url(bytes: &[u8], mime: &str) -> Result<String, AgentError> {
-    let mime = mime.split(';').next().unwrap_or_default().trim().to_lowercase();
-    validate_image(bytes, &mime)?;
-    Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
-}
 
 pub fn infer_mime(path: &str) -> &'static str {
     mime_for_extension(Path::new(path)).filter(|m| m.starts_with("image/")).unwrap_or("application/octet-stream")
@@ -177,25 +190,44 @@ pub fn infer_mime(path: &str) -> &'static str {
 
 pub fn list(runtime: &Runtime, path: &str, cursor: Option<&str>, limit: usize) -> Result<Value, AgentError> {
     let snapshot = runtime.capture(path)?;
-    let assets = capture(runtime, path, &snapshot.document.content)?;
+    // An image that can't be read is listed with its problem, so one broken image never hides the rest and can be
+    // replaced or removed by its assetId (`<nodeId>:unavailable`).
+    let entries: Vec<Value> = images(runtime, path, &snapshot.document.content)?
+        .into_iter()
+        .map(|(node_id, url, read)| match read {
+            Ok((bytes, mime)) => asset_of(node_id, bytes, mime).metadata(),
+            Err(error) => json!({ "nodeId": node_id, "assetId": format!("{node_id}:unavailable"), "url": url, "problem": error.message }),
+        })
+        .collect();
+    let id = |v: &Value| v["assetId"].as_str().unwrap_or_default().to_string();
     let start = match cursor {
-        Some(cursor) => assets.iter().position(|a| a.asset_id == cursor).map(|i| i + 1).filter(|i| *i > 0).ok_or_else(|| invalid("The asset list changed. Restart the list."))?,
+        Some(cursor) => entries.iter().position(|a| id(a) == cursor).map(|i| i + 1).ok_or_else(|| invalid("The asset list changed. Restart the list."))?,
         None => 0,
     };
-    let page: Vec<&Asset> = assets.iter().skip(start).take(limit).collect();
-    let truncated = start + page.len() < assets.len();
+    let page: Vec<Value> = entries.iter().skip(start).take(limit).cloned().collect();
+    let truncated = start + page.len() < entries.len();
     let mut result = Map::new();
-    result.insert("assets".into(), Value::Array(page.iter().map(|a| a.metadata()).collect()));
-    result.insert("truncated".into(), json!(truncated));
     if truncated && !page.is_empty() {
-        result.insert("nextCursor".into(), json!(page[page.len() - 1].asset_id));
+        result.insert("nextCursor".into(), json!(id(&page[page.len() - 1])));
     }
+    result.insert("assets".into(), Value::Array(page));
+    result.insert("truncated".into(), json!(truncated));
     Ok(Value::Object(result))
 }
 
 pub fn find(runtime: &Runtime, path: &str, asset_id: &str) -> Result<Asset, AgentError> {
     let snapshot = runtime.capture(path)?;
-    capture(runtime, path, &snapshot.document.content)?.into_iter().find(|a| a.asset_id == asset_id).ok_or_else(|| missing("The selected asset is no longer in this document."))
+    for (node_id, _, read) in images(runtime, path, &snapshot.document.content)? {
+        if !asset_id.starts_with(&format!("{node_id}:")) {
+            continue;
+        }
+        let (bytes, mime) = read?;
+        let asset = asset_of(node_id, bytes, mime);
+        if asset.asset_id == asset_id {
+            return Ok(asset);
+        }
+    }
+    Err(missing("The selected asset is no longer in this document (underleaf_read asset_list lists the current ones)."))
 }
 
 pub fn save(runtime: &Runtime, path: &str, asset_id: &str, destination: &str, overwrite: bool) -> Result<Value, AgentError> {
@@ -217,32 +249,40 @@ fn read_source(runtime: &Runtime, source: &str) -> Result<Vec<u8>, AgentError> {
     read_bounded(&file, 100 * 1024 * 1024).map_err(|e| AgentError::new("TARGET_NOT_FOUND", e.to_string()))
 }
 
+/// Saves the source image beside the document (`<name>.assets/`, as the editor does) and returns the url a node
+/// refers to it by. The bytes must be the picture the type names.
+fn store_image(runtime: &Runtime, path: &str, node_id: &str, source: &str, mime: Option<&str>) -> Result<String, AgentError> {
+    let bytes = read_source(runtime, source)?;
+    let mime = mime.unwrap_or_else(|| infer_mime(source));
+    validate_image(&bytes, mime)?;
+    let document = runtime.resolve(path)?;
+    let key = format!("{node_id}-{}", &digest_bytes(&bytes)[..8]);
+    underleaf_store::uleaf::save_document_image(&document, &key, mime, &bytes).map_err(|message| AgentError::new("INVALID_INPUT", message))
+}
+
 pub fn add(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, node_id: &str, source: &str, mime: Option<&str>, file_name: Option<&str>) -> Result<Value, AgentError> {
     if let Some(name) = file_name {
         if name.contains(['/', '\\']) || name == ".." || name == "." {
             return Err(AgentError::new("INVALID_INPUT", "fileName is the image's name (kept as its title), not a path: it must not contain / or \\."));
         }
     }
-    let bytes = read_source(runtime, source)?;
-    let url = data_url(&bytes, mime.unwrap_or_else(|| infer_mime(source)))?;
-    // An id already in the document: an image takes the file in place; any other block is refused by name.
     let snapshot = runtime.capture(path)?;
-    if let Some(existing) = find_node(&snapshot.document.content, node_id) {
-        let kind = existing["type"].as_str().unwrap_or("block");
-        if kind != "img" {
-            return Err(AgentError::new("INVALID_INPUT", format!("nodeId \"{node_id}\" is already a {kind} block. Use a new id to insert an image, or an image's id to put this file in it.")));
-        }
-        let mut properties = json!({ "url": url });
-        if let Some(name) = file_name {
-            properties["title"] = json!(name);
-        }
-        return Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": properties } }))));
+    let Some(existing) = find_node(&snapshot.document.content, node_id) else {
+        return Err(AgentError::new(
+            "TARGET_NOT_FOUND",
+            format!("No block has id \"{node_id}\". add puts a file into an existing image: insert one first (insertMarkdown with ![caption](file.png){{#{node_id}}}), or pass the id of an image in the document."),
+        ));
+    };
+    let kind = existing["type"].as_str().unwrap_or("block");
+    if kind != "img" {
+        return Err(AgentError::new("INVALID_INPUT", format!("nodeId \"{node_id}\" is a {kind} block, not an image. Pass the id of an image block.")));
     }
-    let mut node = json!({ "id": node_id, "type": "img", "url": url, "children": [{ "text": "" }] });
+    let url = store_image(runtime, path, node_id, source, mime)?;
+    let mut properties = json!({ "url": url });
     if let Some(name) = file_name {
-        node["title"] = json!(name);
+        properties["title"] = json!(name);
     }
-    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "insertNodes", "args": { "nodes": [node] } }))))
+    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": properties } }))))
 }
 
 /// The node with `id`, anywhere in `content`.
@@ -256,18 +296,16 @@ fn find_node<'a>(content: &'a [Value], id: &str) -> Option<&'a Value> {
 }
 
 pub fn replace(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str, source: &str, mime: Option<&str>) -> Result<Value, AgentError> {
-    let bytes = read_source(runtime, source)?;
-    let url = data_url(&bytes, mime.unwrap_or_else(|| infer_mime(source)))?;
-    let asset = find(runtime, path, asset_id)?;
-    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": asset.node_id, "properties": { "url": url } } }))))
+    // The asset id is `<nodeId>:<sha256>`; the image it names may itself be unreadable (that is often why it is replaced).
+    let snapshot = runtime.capture(path)?;
+    let (node_id, _) = image_references(&snapshot.document.content).into_iter().find(|(id, _)| asset_id.starts_with(&format!("{id}:"))).ok_or_else(|| missing("The selected asset is no longer referenced by this document (underleaf_read asset_list lists the current ones)."))?;
+    let url = store_image(runtime, path, &node_id, source, mime)?;
+    Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "setElementProperties", "args": { "nodeId": node_id, "properties": { "url": url } } }))))
 }
 
 pub fn remove(runtime: &Runtime, path: &str, expected: &Value, operation_id: &str, asset_id: &str) -> Result<Value, AgentError> {
     let snapshot = runtime.capture(path)?;
     let (node_id, _) = image_references(&snapshot.document.content).into_iter().find(|(id, _)| asset_id.starts_with(&format!("{id}:"))).ok_or_else(|| missing("The selected asset is no longer referenced by this document."))?;
-    let asset = find(runtime, path, asset_id)?;
-    if asset.sha256 != digest_bytes(&asset.bytes) {
-        return Err(missing("The image changed after capture."));
-    }
+    // A broken image (a missing file, a remote or unsafe address) must be removable too: its bytes are not needed.
     Ok(crate::preview::apply(runtime, &envelope(path, expected, operation_id, json!({ "name": "removeNodes", "args": { "nodeIds": [node_id] } }))))
 }

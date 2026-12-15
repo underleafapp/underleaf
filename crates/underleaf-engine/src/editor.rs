@@ -326,19 +326,8 @@ pub fn save_chats(path: String, chats: Value) -> Result<(), String> {
     editor.save_chats(&name, &chats).map_err(error)
 }
 
-const IMAGE_TYPES: [(&str, &str); 10] = [
-    ("image/png", "png"),
-    ("image/jpeg", "jpg"),
-    ("image/gif", "gif"),
-    ("image/webp", "webp"),
-    ("image/svg+xml", "svg"),
-    ("image/avif", "avif"),
-    ("image/bmp", "bmp"),
-    ("image/tiff", "tiff"),
-    ("image/heic", "heic"),
-    ("image/heif", "heif"),
-];
-const MAX_IMAGE_BYTES: usize = 25 * 1024 * 1024;
+use underleaf_store::uleaf::IMAGE_TYPES;
+use underleaf_store::uleaf::MAX_IMAGE_BYTES;
 
 /// `<name>.assets/` beside the document holds the images added in the editor, referenced by relative path
 /// (which the renderer resolves too). Nothing is uploaded anywhere. The body is the image; headers `path`
@@ -397,22 +386,9 @@ pub fn attach(path: String, name: String, content_type: String, bytes: Vec<u8>) 
 }
 
 pub fn upload(path: String, key: String, content_type: String, bytes: Vec<u8>) -> Result<Value, String> {
-    let content_type = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
-    let extension = IMAGE_TYPES.iter().find(|(t, _)| *t == content_type).map(|(_, e)| *e).ok_or("Only image files can be added to a document.")?;
-    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
-        return Err("Images must be between 1 byte and 25 MiB.".into());
-    }
-    {
-        let (directory, name) = split(&path)?;
-        let stem = name.strip_suffix(".underleaf").or_else(|| name.strip_suffix(".uleaf")).unwrap_or(&name).to_string();
-        let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(64).collect();
-        let safe = if safe.is_empty() { uuid::Uuid::new_v4().to_string() } else { safe };
-        let folder = format!("{stem}.assets");
-        let relative = format!("{folder}/{safe}.{extension}");
-        std::fs::create_dir_all(directory.join(&folder)).map_err(|e| e.to_string())?;
-        underleaf_store::io::write_atomic(&directory.join(&relative), &bytes, &underleaf_store::io::WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| e.to_string())?;
-        Ok(json!({ "url": relative, "contentType": content_type, "key": safe }))
-    }
+    let relative = underleaf_store::uleaf::save_document_image(Path::new(&path), &key, &content_type, &bytes)?;
+    let safe = Path::new(&relative).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(json!({ "url": relative, "contentType": content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase(), "key": safe }))
 }
 
 #[cfg(test)]
