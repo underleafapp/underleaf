@@ -36,3 +36,32 @@ fn math_with_a_command_the_renderer_does_not_know_is_an_error() {
     let defined = json!([{ "type": "equation", "id": "e", "texExpression": "\\newcommand{\\R}{\\mathbb{R}} \\R", "children": [{ "text": "" }] }]);
     assert!(check_document(&defined, None).iter().all(|d| !d.message.contains("does not know")));
 }
+
+fn codes(content: serde_json::Value, publishing: Option<serde_json::Value>) -> Vec<String> {
+    check_document(&content, publishing.as_ref()).into_iter().map(|d| d.code).collect()
+}
+
+#[test]
+fn content_that_prints_wrongly_is_named() {
+    let p = |text: &str| json!({ "type": "p", "id": "p", "children": [{ "text": text }] });
+    assert!(codes(json!([p("::: {.callout variant=\"x\"}")]), None).contains(&"markdown-literal".into()));
+    assert!(codes(json!([p("Missing note[^zz].")]), None).contains(&"footnote-literal".into()));
+    assert!(codes(json!([p("Findings^[a note].")]), None).contains(&"footnote-literal".into()));
+    assert!(codes(json!([p("red \u{1b}[31mtext")]), None).contains(&"text-control-character".into()));
+    assert!(codes(json!([p("Plain [text] with x^2.")]), None).is_empty());
+    let code = json!({ "type": "code_block", "id": "fig-plot", "lang": "json", "children": [{ "type": "code_line", "children": [{ "text": "{\"functions\": [{\"expression\": \"foo(x)\"}]}" }] }] });
+    assert!(codes(json!([code]), None).contains(&"figure-refused".into()));
+    let plot = json!({ "type": "plot", "id": "pl", "functions": [], "xMin": 5, "xMax": -5, "children": [{ "text": "" }] });
+    let found = codes(json!([plot]), None);
+    assert!(found.contains(&"plot-empty".into()) && found.contains(&"plot-range".into()), "{found:?}");
+    let chart = json!({ "type": "barchart", "id": "c", "chartType": "line", "labels": ["Q1", "Q2", "Q3"], "datasets": [{ "data": [1, 2] }], "children": [{ "text": "" }] });
+    assert!(codes(json!([chart]), None).contains(&"chart-data-length".into()));
+    let column = |w: &str| json!({ "type": "column", "id": format!("c{w}"), "width": w, "children": [p("x")] });
+    let group = json!({ "type": "column_group", "id": "g", "children": [column("50%"), column("50%"), column("33%")] });
+    assert!(codes(json!([group]), None).contains(&"columns-width".into()));
+    let inner = json!({ "type": "theorem", "id": "in", "kind": "lemma", "children": [p("x")] });
+    let outer = json!({ "type": "theorem", "id": "out", "kind": "theorem", "children": [inner] });
+    assert!(codes(json!([outer]), None).contains(&"theorem-nested".into()));
+    let publishing = json!({ "header": true, "headerText": "{title} {section} {nope}" });
+    assert!(codes(json!([p("x")]), Some(publishing)).contains(&"header-token-unknown".into()));
+}

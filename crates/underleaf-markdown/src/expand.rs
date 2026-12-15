@@ -222,7 +222,7 @@ pub fn validate_arguments(name: &str, args: &Map<String, Value>) -> Result<(), S
                 "pageNumbers", "pageNumberStart", "pageNumberOffset", "header", "footer", "headerText", "headerSection", "footerText", "watermark", "coverFullBleed", "coverBackground", "margin", "paperSize",
                 "fontSize", "lineSpacing", "justify", "headingNumbering", "equationNumbering", "coverPage", "columns", "maxPages", "chapterBreaks", "frontMatter", "theme", "style", "styleRef",
             ];
-            if let Some(unknown) = args.keys().find(|key| !KNOWN.contains(&key.as_str())) {
+            if let Some(unknown) = args.keys().find(|key| !KNOWN.contains(&key.as_str()) && !(args.len() == 1 && key.as_str() == "publishing")) {
                 return Err(format!("\"{unknown}\" is not a publishing setting. Settings: {}", KNOWN.join(", ")));
             }
             Ok(())

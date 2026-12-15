@@ -5,6 +5,8 @@
 //! Every diagnostic is scoped to its top-level block id, except publishing-level
 //! problems (front matter), which have no block.
 
+mod content;
+
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -355,6 +357,9 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
             message: format!("{kind} blocks print only the file's name. Use paragraphs, lists, figures and tables."),
             path: block_path(*top_id),
         });
+    }
+    for issue in content::content_issues(&nodes, publishing) {
+        add_once(&mut issues, issue);
     }
     for issue in front_matter_issues(publishing.and_then(|p| p.get("frontMatter"))) {
         issues.push(Diagnostic { code: issue.code.to_string(), severity: issue.severity, message: issue.message, path: None });

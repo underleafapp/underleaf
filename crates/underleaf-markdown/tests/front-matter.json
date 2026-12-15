@@ -232,6 +232,42 @@
     }
   },
   {
+    "source": "---\naffiliations: [Lab One, Lab Two]\nauthor:\n  - name: A\n    affiliation: 1\n  - name: B\n    affiliation: 2\n---\nBody",
+    "result": {
+      "kind": "ok",
+      "frontMatter": {
+        "authors": [
+          {
+            "name": "A",
+            "affiliations": [
+              0
+            ]
+          },
+          {
+            "name": "B",
+            "affiliations": [
+              1
+            ]
+          }
+        ],
+        "affiliations": [
+          "Lab One",
+          "Lab Two"
+        ]
+      },
+      "rest": "Body",
+      "ignored": []
+    }
+  },
+  {
+    "source": "---\n: no key\ntitle: Kept\n---\nBody",
+    "result": {
+      "kind": "invalid",
+      "message": "The front matter could not be read (cannot read \": no key\"); it was not applied.",
+      "rest": "Body"
+    }
+  },
+  {
     "source": "﻿---\ntitle: With BOM\n---\nBody",
     "result": {
       "kind": "ok",
@@ -256,7 +292,12 @@
   {
     "source": "---\n# comment\ntitle: T # trailing\n---\nBody",
     "result": {
-      "kind": "none"
+      "kind": "ok",
+      "frontMatter": {
+        "title": "T"
+      },
+      "rest": "Body",
+      "ignored": []
     }
   }
 ]

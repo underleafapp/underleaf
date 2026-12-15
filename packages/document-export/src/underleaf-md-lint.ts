@@ -79,8 +79,44 @@ export function lintMarkdownSource(markdown: string): Diagnostic[] {
         : { code: "markdown-div-unknown", severity: "error", message: `Line ${index + 1}: ${written} is not an Underleaf block${name ? ` (.${name})` : ""}, so it prints as literal text. Divs are ${SUPPORTED}; headline numbers and timelines are an \`\`\`entry fence; figures are \`\`\`chart, \`\`\`plot, \`\`\`mermaid, \`\`\`terminal or \`\`\`drawing fences.` })
     }
   }
+  diagnostics.push(...raggedTables(markdown.split("\n")))
   diagnostics.push(...unclosedBlocks(markdown.split("\n")))
   return diagnostics
+}
+
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+
+/** The cells of a table row: split at pipes that are not escaped, without the outer ones. */
+function tableCells(line: string): number {
+  let inner = line.trim()
+  if (inner.startsWith("|")) inner = inner.slice(1)
+  if (inner.endsWith("|") && !inner.endsWith("\\|")) inner = inner.slice(0, -1)
+  let cells = 1
+  let escaped = false
+  for (const ch of inner) {
+    if (ch === "|" && !escaped) cells += 1
+    escaped = ch === "\\" && !escaped
+  }
+  return cells
+}
+
+/** Table rows with more cells than the header: the extra cells are dropped. */
+function raggedTables(lines: readonly string[]): Diagnostic[] {
+  const prose = new Set([...proseLines([...lines])].map(([, index]) => index))
+  const out: Diagnostic[] = []
+  for (const index of [...prose].sort((a, b) => a - b)) {
+    const next = lines[index + 1]
+    if (next === undefined || !lines[index]!.includes("|") || !next.includes("-") || !TABLE_DELIMITER.test(next) || !prose.has(index + 1)) continue
+    const columns = tableCells(lines[index]!)
+    for (let row = index + 2; row < lines.length && prose.has(row) && lines[row]!.includes("|") && lines[row]!.trim() !== ""; row += 1) {
+      const cells = tableCells(lines[row]!)
+      if (cells > columns) {
+        const extra = cells - columns
+        out.push({ code: "markdown-table-ragged", severity: "warning", message: `Line ${row + 1}: this table row has ${cells} cells but the table has ${columns} columns, so the last ${extra === 1 ? "cell is" : `${extra} cells are`} dropped. Add the column to the header and its --- row, or merge the cells.` })
+      }
+    }
+  }
+  return out
 }
 
 /** A code fence or div still open at the end: everything after its opener became its content. */

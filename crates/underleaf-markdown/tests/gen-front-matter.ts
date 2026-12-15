@@ -21,6 +21,8 @@ const sources = [
   "---\nnot a key line\n---\nBody",
   "---\nHello there\n---\nBody",
   "---\ntitle: never closed\nBody",
+  "---\naffiliations: [Lab One, Lab Two]\nauthor:\n  - name: A\n    affiliation: 1\n  - name: B\n    affiliation: 2\n---\nBody",
+  "---\n: no key\ntitle: Kept\n---\nBody",
   "﻿---\ntitle: With BOM\n---\nBody",
   "---\r\ntitle: Windows\r\n---\r\nBody",
   "---\n# comment\ntitle: T # trailing\n---\nBody",
