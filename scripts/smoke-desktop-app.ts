@@ -7,6 +7,7 @@
 //
 //   bun scripts/smoke-desktop-app.ts --app dist-desktop/Underleaf.app
 import { spawn } from "node:child_process"
+import { realpathSync } from "node:fs"
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -20,7 +21,9 @@ const executable = path.join(folder, process.platform === "darwin" ? "Underleaf"
 const mcp = path.join(folder, process.platform === "win32" ? "underleaf-mcp.exe" : "underleaf-mcp")
 const deadline = Date.now() + Number(values.timeout ?? 120_000)
 
-const scratch = await mkdtemp(path.join(os.tmpdir(), "underleaf-desktop-smoke-"))
+// The long form of the path: Windows runners name the temp folder with an 8.3 short name (RUNNER~1),
+// which the MCP server's root (resolved to its long form) does not contain.
+const scratch = realpathSync.native(await mkdtemp(path.join(os.tmpdir(), "underleaf-desktop-smoke-")))
 const userData = path.join(scratch, "user-data")
 let output = ""
 const child = spawn(executable, [], {
