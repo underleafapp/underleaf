@@ -20,7 +20,7 @@ use crate::replace_text::{ReplaceTextArgs, expand_replace_text};
 use crate::shared::{Diagnostic, js_trim, utf16_len};
 
 const INSERT_CHUNK: usize = 100;
-const MAX_CHARACTERS: usize = 1_000_000;
+pub const MAX_CHARACTERS: usize = 1_000_000;
 const MAX_LINES: usize = 12_000;
 const MAX_NESTING: usize = 64;
 pub const MARKDOWN_OPERATION_NAMES: [&str; 4] = ["insertMarkdown", "replaceWithMarkdown", "replaceText", "updatePublishing"];

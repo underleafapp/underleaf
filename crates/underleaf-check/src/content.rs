@@ -70,6 +70,49 @@ fn refused_figure(node: &Value) -> Option<&'static str> {
     Some(kind)
 }
 
+/// The first bytes of a base64 data URL's payload (enough for a file signature).
+fn data_url_head(url: &str) -> Option<(String, Vec<u8>)> {
+    let rest = url.strip_prefix("data:")?;
+    let (meta, payload) = rest.split_once(',')?;
+    let mime = meta.split(';').next().unwrap_or("").to_lowercase();
+    if !meta.contains(";base64") {
+        return Some((mime, payload.bytes().take(64).collect()));
+    }
+    let value = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' | b'-' => Some(62),
+        b'/' | b'_' => Some(63),
+        _ => None,
+    };
+    let digits: Vec<u8> = payload.bytes().filter(|c| !c.is_ascii_whitespace()).take(88).map_while(value).collect();
+    let mut bytes = Vec::new();
+    for chunk in digits.chunks(4) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, d)| n | (u32::from(*d) << (18 - 6 * i)));
+        bytes.extend(n.to_be_bytes()[1..].iter().take(chunk.len().saturating_sub(1)));
+    }
+    Some((mime, bytes))
+}
+
+/// Why an image data URL would draw nothing: its bytes are not the picture its type names.
+pub fn image_bytes_problem(url: &str) -> Option<String> {
+    let (mime, head) = data_url_head(url.trim())?;
+    let fits = match mime.as_str() {
+        "image/png" => head.starts_with(b"\x89PNG"),
+        "image/jpeg" | "image/jpg" => head.starts_with(&[0xFF, 0xD8]),
+        "image/gif" => head.starts_with(b"GIF8"),
+        "image/webp" => head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP",
+        "image/svg+xml" => {
+            let text = String::from_utf8_lossy(&head).to_lowercase();
+            let text = text.trim_start_matches('\u{feff}').trim_start();
+            text.starts_with('<') || text.starts_with("%3c")
+        }
+        _ => return None,
+    };
+    (!fits).then(|| format!("The data is not a {} picture, so nothing prints in its place. Add the image again from its file.", mime.trim_start_matches("image/").to_uppercase()))
+}
+
 pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for (node, top_id) in nodes {
@@ -87,6 +130,11 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                         format!("This code block holds a {figure} the Markdown codec refused, so the PDF prints its raw JSON instead of the figure. Fix it and write it again as a ```{figure} fence (underleaf_read action guide visuals has the fields)."),
                         id,
                     ));
+                }
+            }
+            "img" => {
+                if let Some(problem) = node.get("url").and_then(Value::as_str).and_then(image_bytes_problem) {
+                    out.push(issue("image-unavailable", "error", format!("This image: {problem}"), id));
                 }
             }
             "plot" => {
@@ -163,6 +211,11 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                 id,
             ));
         }
+    }
+    if let Some(logo) = publishing.and_then(|p| p.get("coverPage")).and_then(|c| c.get("logo")).and_then(Value::as_str)
+        && let Some(problem) = image_bytes_problem(logo)
+    {
+        out.push(issue("image-unavailable", "error", format!("The cover page's logo: {problem}"), None));
     }
     if let Some(header) = publishing.and_then(|p| p.get("headerText")).and_then(Value::as_str) {
         let unknown: Vec<&str> = header.match_indices('{').filter_map(|(at, _)| header[at..].find('}').map(|end| &header[at..at + end + 1])).filter(|t| !matches!(*t, "{title}" | "{section}")).collect();

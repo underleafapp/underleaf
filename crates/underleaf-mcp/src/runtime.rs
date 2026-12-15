@@ -165,6 +165,12 @@ impl Runtime {
         Ok(json!({ "target": { "kind": "local", "path": path }, "revision": snapshot.revision, "diagnostics": diagnostics }))
     }
 
+    /// What document_check reports as errors: the parts a PDF of this document prints wrongly.
+    pub fn print_problems(&self, path: &str) -> Vec<Value> {
+        let Ok(checked) = self.check(path) else { return vec![] };
+        checked["diagnostics"].as_array().into_iter().flatten().filter(|d| d["severity"] == "error").cloned().collect()
+    }
+
     /// Runs a write and adds `edited`: every block it changed, before and after, as compact Markdown,
     /// and every setting it changed.
     pub fn with_edit_report(&self, path: &str, write: impl FnOnce() -> Value) -> Value {
@@ -206,6 +212,14 @@ impl Runtime {
                         })
                         .collect();
                     summary.insert("operations".into(), Value::Array(operations));
+                }
+                "limits" => {
+                    // The limits every write is held to, so an agent can split its work before it is refused.
+                    let mut limits = value.as_object().cloned().unwrap_or_default();
+                    limits.insert("maxMarkdownCharacters".into(), underleaf_markdown::expand::MAX_CHARACTERS.into());
+                    limits.insert("maxNodes".into(), underleaf_document::validate::MAX_NODES.into());
+                    limits.insert("maxDepth".into(), underleaf_document::validate::MAX_DEPTH.into());
+                    summary.insert(key.clone(), Value::Object(limits));
                 }
                 _ => {
                     summary.insert(key.clone(), value.clone());

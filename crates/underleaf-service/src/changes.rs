@@ -12,6 +12,8 @@ pub struct ChangeSet {
     pub inserted: Vec<String>,
     pub updated: Vec<String>,
     pub removed: Vec<String>,
+    /// Top-level blocks that only changed place (the fewest that explain the new order).
+    pub moved: Vec<String>,
     pub metadata: Vec<&'static str>,
 }
 
@@ -21,6 +23,9 @@ impl ChangeSet {
         map.insert("inserted".into(), json!(self.inserted));
         map.insert("updated".into(), json!(self.updated));
         map.insert("removed".into(), json!(self.removed));
+        if !self.moved.is_empty() {
+            map.insert("moved".into(), json!(self.moved));
+        }
         map.insert("metadata".into(), json!(self.metadata));
         Value::Object(map)
     }
@@ -80,6 +85,7 @@ pub fn derive_document_changes(before: &DocumentState, after: &DocumentState) ->
             changes.removed.push(id);
         }
     }
+    changes.moved = moved_blocks(&before.content, &after.content);
     if before.title != after.title {
         changes.metadata.push("title");
     }
@@ -90,6 +96,32 @@ pub fn derive_document_changes(before: &DocumentState, after: &DocumentState) ->
         changes.metadata.push("variables");
     }
     changes
+}
+
+/// The top-level blocks found in both whose order changed: all but the longest run that kept its order.
+fn moved_blocks(before: &[Value], after: &[Value]) -> Vec<String> {
+    let id = |v: &Value| v.get("id").and_then(Value::as_str).map(String::from);
+    let old: HashMap<String, usize> = before.iter().filter_map(id).enumerate().map(|(i, id)| (id, i)).collect();
+    let shared: Vec<(String, usize)> = after.iter().filter_map(id).filter_map(|id| old.get(&id).map(|&at| (id, at))).collect();
+    // Longest increasing subsequence of old positions, in the new order (patience sorting).
+    let mut tails: Vec<usize> = Vec::new();
+    let mut previous: Vec<Option<usize>> = vec![None; shared.len()];
+    for (index, (_, at)) in shared.iter().enumerate() {
+        let slot = tails.partition_point(|&t| shared[t].1 < *at);
+        previous[index] = slot.checked_sub(1).map(|s| tails[s]);
+        if slot == tails.len() {
+            tails.push(index);
+        } else {
+            tails[slot] = index;
+        }
+    }
+    let mut kept = vec![false; shared.len()];
+    let mut cursor = tails.last().copied();
+    while let Some(index) = cursor {
+        kept[index] = true;
+        cursor = previous[index];
+    }
+    shared.into_iter().zip(kept).filter(|(_, kept)| !kept).map(|((id, _), _)| id).collect()
 }
 
 pub fn state_changed(before: &DocumentState, after: &DocumentState) -> bool {
@@ -115,11 +147,29 @@ pub fn summarize_change(changes: &ChangeSet, reason: Option<&str>) -> String {
     if !changes.removed.is_empty() {
         parts.push(format!("removed {}", plural(changes.removed.len(), "block")));
     }
+    if !changes.moved.is_empty() {
+        parts.push(format!("moved {}", plural(changes.moved.len(), "block")));
+    }
     let metadata = if changes.metadata.is_empty() { String::new() } else { format!("changed {}", changes.metadata.join(" and ")) };
     let text = [parts.join(", "), metadata].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("; ");
     let mut chars = text.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => "No content changes".into(),
+    }
+}
+
+#[cfg(test)]
+mod moved_tests {
+    use super::moved_blocks;
+    use serde_json::json;
+
+    #[test]
+    fn a_moved_block_is_named_alone() {
+        let block = |id: &str| json!({ "type": "p", "id": id, "children": [{ "text": "" }] });
+        let before = vec![block("x"), block("a"), block("b"), block("c")];
+        let after = vec![block("a"), block("b"), block("c"), block("x")];
+        assert_eq!(moved_blocks(&before, &after), vec!["x".to_string()]);
+        assert!(moved_blocks(&before, &before).is_empty());
     }
 }

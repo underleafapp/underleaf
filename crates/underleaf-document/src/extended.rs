@@ -480,6 +480,19 @@ fn text_leaf<'a>(state: &'a DocumentState, node_id: &str, path: &[usize]) -> Opt
     is_leaf(leaf).then_some(leaf)
 }
 
+/// A table cell holds blocks, as the editor and the Markdown codec write it: text or inline nodes put
+/// straight into a cell go into one paragraph (keeping the paragraph's id when the cell had one).
+fn wrap_inline_cell(cell: &mut Value, id: Option<Value>) {
+    let Some(children) = cell.get("children").and_then(Value::as_array) else { return };
+    let inline = |c: &Value| c.get("text").is_some() || matches!(c.get("type").and_then(Value::as_str), Some("a" | "inline_equation" | "footnoteReference" | "cite" | "ref" | "date" | "mention"));
+    if children.is_empty() || !children.iter().all(inline) {
+        return;
+    }
+    let id = id.unwrap_or_else(|| Value::String(format!("{}-p", cell.get("id").and_then(Value::as_str).unwrap_or("cell"))));
+    let paragraph = serde_json::json!({ "type": "p", "id": id, "children": children });
+    cell["children"] = Value::Array(vec![paragraph]);
+}
+
 fn short_json(value: &Value) -> String {
     let text = value.to_string();
     if text.chars().count() > 60 { format!("{}…", text.chars().take(60).collect::<String>()) } else { text }
@@ -727,11 +740,17 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
             let table = find_node_mut(&mut next.content, table_id)?;
             let mut rows = table_rows_mut(table)?;
             let cell = rows.get_mut(*row_index)?.get_mut("children")?.as_array_mut()?.get_mut(*cell_index)?;
+            let kept = cell.get("children").and_then(|c| c.get(0)).filter(|p| p.get("type").and_then(Value::as_str) == Some("p")).and_then(|p| p.get("id")).cloned();
             cell["children"] = Value::Array(content.clone());
+            wrap_inline_cell(cell, kept);
         }
         Extended::InsertTableRow { table_id, index, row } => {
             let children = find_node_mut(&mut next.content, table_id)?.get_mut("children")?.as_array_mut()?;
-            children.insert((*index).min(children.len()), row.clone());
+            let mut row = row.clone();
+            for cell in row.get_mut("children").and_then(Value::as_array_mut).into_iter().flatten() {
+                wrap_inline_cell(cell, None);
+            }
+            children.insert((*index).min(children.len()), row);
         }
         Extended::RemoveTableRow { table_id, row_id } => {
             let children = find_node_mut(&mut next.content, table_id)?.get_mut("children")?.as_array_mut()?;
@@ -742,7 +761,9 @@ pub fn apply(state: &DocumentState, operation: &Extended) -> Option<DocumentStat
             let table = find_node_mut(&mut next.content, table_id)?;
             for (row, cell) in table_rows_mut(table)?.into_iter().zip(cells) {
                 let children = row.get_mut("children")?.as_array_mut()?;
-                children.insert((*index).min(children.len()), cell.clone());
+                let mut cell = cell.clone();
+                wrap_inline_cell(&mut cell, None);
+                children.insert((*index).min(children.len()), cell);
             }
         }
         Extended::RemoveTableColumn { table_id, index } => {

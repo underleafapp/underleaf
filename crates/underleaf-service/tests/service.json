@@ -543,7 +543,7 @@
     "ok": false,
     "error": {
      "code": "INVALID_INPUT",
-     "message": "Too small: expected array to have >=1 items",
+     "message": "Too small: expected array to have >=1 items (at operations)",
      "retryable": false
     }
    },
@@ -552,7 +552,7 @@
     "ok": false,
     "error": {
      "code": "INVALID_INPUT",
-     "message": "Invalid input: expected 1",
+     "message": "Invalid input: expected 1 (at apiVersion)",
      "retryable": false
     }
    },

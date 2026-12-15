@@ -239,7 +239,12 @@ fn js_trim(text: &str) -> String {
 /// `OPERATION_ENVELOPE_SCHEMA.safeParse`: the first problem, worded as Zod words it.
 pub fn parse_envelope(raw: &Value) -> Result<Envelope, String> {
     if let Some(issue) = check(&envelope_schema(), raw) {
-        return Err(issue.message);
+        // Name where the problem is; an operation is {name, args}, which agents often write another way.
+        let at = issue.path.join(".");
+        if issue.path.first().is_some_and(|p| p == "operations") && issue.path.len() >= 2 {
+            return Err(format!("{} (at {at}). Each operation is {{\"name\": \"insertMarkdown\", \"args\": {{\"markdown\": \"…\"}}}}; underleaf_read action operation lists an operation's args.", issue.message));
+        }
+        return Err(if at.is_empty() { issue.message } else { format!("{} (at {at})", issue.message) });
     }
     let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(js_trim);
     let target = &raw["target"];

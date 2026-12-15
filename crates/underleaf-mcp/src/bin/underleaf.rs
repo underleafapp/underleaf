@@ -145,6 +145,14 @@ fn main() -> ExitCode {
                 Ok(printed) => {
                     let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
                     println!("Wrote {} ({pages})", printed.output.display());
+                    // The same errors document_check reports: what prints wrongly in this PDF.
+                    let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file));
+                    if !problems.is_empty() {
+                        eprintln!("{} problem{} print wrongly (underleaf check {file} lists them):", problems.len(), if problems.len() == 1 { "" } else { "s" });
+                        for problem in problems.iter().take(10) {
+                            eprintln!("  {}", problem["message"].as_str().unwrap_or(""));
+                        }
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(error) => {

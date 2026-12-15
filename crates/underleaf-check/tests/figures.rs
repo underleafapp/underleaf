@@ -65,3 +65,13 @@ fn content_that_prints_wrongly_is_named() {
     let publishing = json!({ "header": true, "headerText": "{title} {section} {nope}" });
     assert!(codes(json!([p("x")]), Some(publishing)).contains(&"header-token-unknown".into()));
 }
+
+#[test]
+fn an_image_whose_bytes_are_not_its_type_is_named() {
+    let img = |url: &str| json!({ "type": "img", "id": "i", "url": url, "children": [{ "text": "" }] });
+    assert!(codes(json!([img("data:image/png;base64,bm90YXBuZw==")]), None).contains(&"image-unavailable".into()));
+    assert!(codes(json!([img("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")]), None).is_empty());
+    assert!(codes(json!([img("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=")]), None).is_empty());
+    let publishing = json!({ "coverPage": { "enabled": true, "logo": "data:image/png;base64,bm90YXBuZw==" } });
+    assert!(codes(json!([{ "type": "p", "id": "p", "children": [{ "text": "x" }] }]), Some(publishing)).contains(&"image-unavailable".into()));
+}
