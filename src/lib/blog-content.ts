@@ -71,21 +71,15 @@ Number an equation, refer to a figure, cite a source. Then move things around. F
         type: "md",
         content: `## Your agent writes the first draft
 
-Ask Claude or Codex for a section, a figure or the whole first draft, and watch it appear on the page. If it mentions a figure that isn't there or cites a source you don't have, it notices and fixes it before you ever see it.
+Ask Claude, Codex, Antigravity or OpenCode for a section, a figure or the whole first draft, and watch it appear on the page. If it mentions a figure that isn't there or cites a source you don't have, it notices and fixes it before you ever see it.
 
 Then you take over. Edit what it wrote, ask for another pass, or select a sentence and have it tightened. Every change is kept, so nothing you liked is ever lost.`,
       },
       {
         type: "md",
-        content: `## Write together
-
-Share a document and write in it at the same time as your co-authors and your agent. Everyone's changes show up as they happen, and you can go back to any earlier version whenever you need to.`,
-      },
-      {
-        type: "md",
         content: `## Yours, on your terms
 
-Start on your own computer with no account at all. Sign in when you want your documents everywhere or want to write with others. Send the finished paper as a PDF or a Word file.
+Underleaf runs on your computer, with no account at all. Documents are files in your folders, every version is kept beside them, and the agent is the one you already use, under your own account. Send the finished paper as a PDF.
 
 Questions? The [help center](/help) has a guide for everything.`,
       },

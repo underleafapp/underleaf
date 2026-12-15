@@ -7,6 +7,7 @@ import { LandingCard, TONES, type Tone } from "@/components/landing/landing-card
 import { Reveal } from "@/components/landing/motion"
 import { GalleryPicture, MatchPicture, OnboardingPicture } from "@/components/landing/story/story-sections"
 import { cn } from "@/lib/utils"
+import { PROMISES } from "@/components/landing/landing-copy"
 
 const INKED: ReadonlyArray<{ label: string; tone: Tone; icon: ElementType }> = [
   { label: "equations", tone: "violet", icon: FunctionIcon },
@@ -27,11 +28,6 @@ function Inked({ label, tone, icon: Icon }: { label: string; tone: Tone; icon: E
   )
 }
 
-const PROMISES: ReadonlyArray<{ title: string; body: string }> = [
-  { title: "Laid out as you type", body: "Every page looks the way it will print, from the first line. No compile step and no surprises in the PDF." },
-  { title: "The AI you already pay for", body: "Sign in with your own account. Underleaf sets it up for you." },
-  { title: "Files, not accounts", body: "Documents are files on your computer, with every version kept beside them. Nothing is uploaded." },
-]
 
 /** The headline with its colored words, and three plain promises under it. */
 function Essentials() {
