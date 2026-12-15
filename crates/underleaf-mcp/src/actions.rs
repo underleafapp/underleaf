@@ -299,6 +299,16 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "operations": [operation],
     });
     let result = crate::preview::apply(rt, &envelope);
-    let _ = path;
+    if result["ok"] != true {
+        // The content was refused: take the blank document away again, so a corrected retry
+        // with the same fileName doesn't meet a conflict with an empty file.
+        rt.lifecycle().discard_created(&path);
+        let mut result = result;
+        if let Some(message) = result["error"]["message"].as_str() {
+            let stop = if message.trim_end().ends_with(['.', '!', '?']) { "" } else { "." };
+            result["error"]["message"] = format!("{}{stop} Nothing was created.", message.trim_end()).into();
+        }
+        return Ok(crate::shape::shape_write_result(result));
+    }
     Ok(crate::shape::shape_write_result(result))
 }

@@ -16,6 +16,7 @@ pub mod runtime;
 pub mod server;
 pub mod shape;
 pub mod sources;
+pub mod stdio_guard;
 pub mod template_ops;
 
 pub use runtime::Runtime;

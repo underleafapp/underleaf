@@ -63,8 +63,25 @@ impl From<underleaf_store::StoreError> for AgentError {
             E::StaleRevision(m) => AgentError::new("STALE_REVISION", m),
             E::NotFound(m) => AgentError::new("TARGET_NOT_FOUND", m),
             E::Storage(m) => AgentError::new("STORAGE_UNAVAILABLE", m).retryable(),
-            E::Io(e) => AgentError::new("STORAGE_UNAVAILABLE", format!("The document service could not complete the request: {e}")).retryable(),
+            E::Io(e) => io_error(&e),
         }
+    }
+}
+
+/// A file system error as an agent can act on it: what is wrong, and whether retrying can help.
+fn io_error(error: &std::io::Error) -> AgentError {
+    use std::io::ErrorKind as K;
+    match (error.kind(), error.raw_os_error()) {
+        (K::PermissionDenied | K::ReadOnlyFilesystem, _) | (_, Some(1 | 13 | 30)) => AgentError::new(
+            "FORBIDDEN",
+            format!("Underleaf has no permission to write this file or its folder ({error}). Pick a folder you can write to, or change the file's permissions."),
+        ),
+        (K::StorageFull | K::QuotaExceeded, _) | (_, Some(28 | 122)) => {
+            AgentError::new("STORAGE_UNAVAILABLE", "The disk is full; nothing was written. Free some space, then retry.").retryable()
+        }
+        (K::InvalidFilename, _) | (_, Some(36 | 63)) => AgentError::new("INVALID_INPUT", format!("The file name is too long or not allowed on this system ({error}). Use a shorter name.")),
+        (K::NotFound, _) => AgentError::new("TARGET_NOT_FOUND", format!("The file or its folder does not exist ({error}).")),
+        _ => AgentError::new("STORAGE_UNAVAILABLE", format!("The document service could not complete the request: {error}")).retryable(),
     }
 }
 

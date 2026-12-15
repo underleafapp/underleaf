@@ -125,6 +125,12 @@ impl<'a> Lifecycle<'a> {
                 if intent["beforeDigest"].as_str() == Some(actual.as_str()) {
                     return Ok(None);
                 }
+                if !deleted && intent["beforeDigest"].is_null() && intent["afterDigest"].as_str() != Some(actual.as_str()) {
+                    // A create refused because the name was taken (before 0.4.34 the journal was
+                    // written first and left behind): it changed nothing, so forget it.
+                    let _ = fs::remove_file(Self::intent_path(file, operation_id));
+                    return Ok(None);
+                }
                 if deleted || intent["afterDigest"].as_str() != Some(actual.as_str()) {
                     return Err(AgentError::new("COMMIT_UNKNOWN", "An interrupted lifecycle operation needs recovery before another change."));
                 }
@@ -335,12 +341,21 @@ impl<'a> Lifecycle<'a> {
         if let Some(receipt) = self.recovered(&file, operation_id, &hash)? {
             return Ok(json!({ "target": receipt["target"], "revision": receipt["revision"] }));
         }
+        if fs::symlink_metadata(&file).is_ok() {
+            // Checked before the journal is written, so a refused create leaves nothing behind.
+            return Err(AgentError::new("CONFLICT", "A file with this name already exists. Choose another fileName, or edit the existing document."));
+        }
         let data = document.to_file_bytes();
         let revision = document_revision(&document.content, &document.title, &document.publishing, &document.variables);
         let receipt = json!({ "requestHash": hash, "target": target, "revision": revision });
         let intent = json!({ "operationId": operation_id, "requestHash": hash, "beforeDigest": null, "afterDigest": file_digest(&data), "receipt": receipt, "deleted": false, "committed": false });
-        write_replacing(&Self::intent_path(&file, operation_id), &intent)?;
-        publish_under_lock(&file, &data, &WriteOptions::default())?;
+        let intent_path = Self::intent_path(&file, operation_id);
+        write_replacing(&intent_path, &intent)?;
+        if let Err(error) = publish_under_lock(&file, &data, &WriteOptions::default()) {
+            // Nothing was written: drop the journal so it doesn't ask for a recovery that has nothing to recover.
+            let _ = fs::remove_file(&intent_path);
+            return Err(error.into());
+        }
         self.finish(&file, operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was created, but its receipt could not be confirmed. Retry the same operation ID."))?;
         Ok(json!({ "target": target, "revision": revision }))
     }
@@ -522,6 +537,33 @@ impl<'a> Lifecycle<'a> {
         }
         self.finish(&file, &operation_id, &intent).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The lifecycle change was written, but its receipt could not be confirmed. Retry the same operation ID."))?;
         Ok(result)
+    }
+
+    /// Removes a document this process has just created, with every record beside it
+    /// (`.<name>.*`), when filling it failed: the agent's create then leaves nothing behind.
+    pub fn discard_created(&self, path: &str) {
+        let Ok(file) = self.repository.resolve(path, true) else { return };
+        let Ok(lock) = FileLock::acquire(&file) else { return };
+        self.discard_under_lock(&file);
+        drop(lock);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
+    }
+
+    fn discard_under_lock(&self, file: &Path) {
+        let file = file.to_path_buf();
+        remove_document_files(&file);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let prefix = format!(".{name}.");
+        let Some(folder) = file.parent() else { return };
+        let Ok(entries) = fs::read_dir(folder) else { return };
+        for entry in entries.flatten() {
+            let entry_name = entry.file_name().to_string_lossy().into_owned();
+            if entry_name.starts_with(&prefix) && !entry_name.ends_with(".lock") {
+                let path = entry.path();
+                let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+            }
+        }
     }
 
     /// The receipt of an earlier lifecycle change, if this operation ID made one.

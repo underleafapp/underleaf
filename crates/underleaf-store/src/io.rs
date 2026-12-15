@@ -32,6 +32,9 @@ pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// How long `FileLock::acquire` waits for another writer.
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// An exclusive advisory lock on `<file>.lock`'s directory entry, held until dropped.
 pub struct FileLock {
     file: File,
@@ -46,7 +49,19 @@ impl FileLock {
             fs::create_dir_all(parent)?;
         }
         let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
-        FileExt::lock_exclusive(&file)?;
+        // Writes hold the lock for milliseconds; one held far longer belongs to a stuck process.
+        // Wait a while, then say so, rather than leave the caller waiting with no answer.
+        let started = std::time::Instant::now();
+        while !FileExt::try_lock_exclusive(&file)? {
+            if started.elapsed() >= LOCK_WAIT {
+                return Err(StoreError::Storage(format!(
+                    "Another process has been writing this document for over {} seconds ({} is locked). Retry shortly; if it stays locked, close other programs using the document.",
+                    LOCK_WAIT.as_secs(),
+                    target.display()
+                )));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         Ok(FileLock { file, path })
     }
 }

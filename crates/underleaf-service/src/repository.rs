@@ -255,7 +255,7 @@ impl LocalRepository {
                 result.insert("writeKnown".into(), true.into());
                 result.insert("fileDigest".into(), after.into());
                 committed["receipt"]["result"] = Value::Object(result);
-                write_replacing(&journal_file, &committed)?;
+                write_replacing(&journal_file, &committed).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was written, but its receipt could not be recorded."))?;
                 if let Some(previous_bytes) = previous_bytes {
                     self.record_version(&file, request, &bytes, &previous_bytes);
                 }
@@ -272,8 +272,16 @@ impl LocalRepository {
                 let latest = self.read_file(&file).ok().flatten().map_or_else(|| "unknown".to_string(), |s| s.revision);
                 Ok(CommitOutcome::Conflict { current_revision: latest })
             }
-            // A durable intent exists. Retrying this operation ID can establish the outcome.
-            Err(_) => Ok(CommitOutcome::Unknown),
+            Err(error) => {
+                // When the file still holds what was read, nothing was written (no permission, a
+                // full disk, a name the system refuses): drop the intent and say what failed.
+                let unchanged = read_bounded(&file, DEFAULT_FILE_LIMIT).is_ok_and(|bytes| file_digest(&bytes) == current.file_digest);
+                if unchanged && fs::remove_file(&journal_file).is_ok() {
+                    return Err(error.into());
+                }
+                // A durable intent exists. Retrying this operation ID can establish the outcome.
+                Ok(CommitOutcome::Unknown)
+            }
         }
     }
 }

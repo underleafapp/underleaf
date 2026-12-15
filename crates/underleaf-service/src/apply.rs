@@ -323,7 +323,7 @@ impl<'a> OperationService<'a> {
                     .retryable()
                     .recovery(format!("Look up operation {} before retrying.", envelope.operation_id)),
             ),
-            Err(error) if error.code == "STORAGE_UNAVAILABLE" || error.code == "COMMIT_UNKNOWN" => fail(
+            Err(error) if error.code == "COMMIT_UNKNOWN" => fail(
                 AgentError::new("COMMIT_UNKNOWN", "The commit may have succeeded but its acknowledgement was lost.")
                     .retryable()
                     .recovery(format!("Look up operation {} before retrying.", envelope.operation_id)),
