@@ -22,7 +22,12 @@ const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 const RELEASES: &str = "https://github.com/underleafapp/underleaf/releases";
-const PRINT_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long a print may take: three minutes, and four more for each MiB of document (a 240-page paragraph of a
+/// million characters takes several), up to twenty.
+fn print_timeout(document_bytes: usize) -> Duration {
+    let mib = document_bytes as f64 / (1024.0 * 1024.0);
+    Duration::from_secs_f64((180.0 + 240.0 * mib).min(1200.0))
+}
 
 /// A PDF written by [`print`].
 pub struct Printed {
@@ -79,8 +84,9 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
         "output": output.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
-    std::fs::write(&request_file, serde_json::to_vec(&request).unwrap_or_default()).map_err(|e| failed(e.to_string()))?;
-    let stderr = run_app(&app, &request_file)?;
+    let bytes = serde_json::to_vec(&request).unwrap_or_default();
+    std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
+    let stderr = run_app(&app, &request_file, print_timeout(bytes.len()))?;
     let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
         let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
         let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
@@ -98,7 +104,7 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
 }
 
 /// Starts the app for one document and waits for it; returns what it wrote on stderr.
-fn run_app(app: &Path, request: &Path) -> Result<String, AgentError> {
+fn run_app(app: &Path, request: &Path, limit: Duration) -> Result<String, AgentError> {
     let mut command = Command::new(app);
     command.arg(format!("--underleaf-export={}", request.display()));
     // Chromium draws into memory, so a machine with no display prints too (the app also asks for this),
@@ -120,10 +126,10 @@ fn run_app(app: &Path, request: &Path) -> Result<String, AgentError> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() > PRINT_TIMEOUT => {
+            Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(failed("Printing took more than three minutes and was stopped."));
+                return Err(failed(format!("Printing took more than {} minutes and was stopped.", limit.as_secs().div_ceil(60))));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
             Err(e) => return Err(failed(e.to_string())),

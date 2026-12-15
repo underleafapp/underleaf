@@ -43,6 +43,8 @@ export interface Rendered {
 }
 
 const LAYOUT_TIMEOUT_MS = 30_000
+/** Opening, laying out and cutting into pages: a document of hundreds of pages takes most of a minute. */
+const PAGES_TIMEOUT_MS = 150_000
 
 /** Runs in the print window: waits for the editor to load the document, then for its pages to settle. */
 const WAIT_FOR_PAGES = `new Promise((resolve, reject) => {
@@ -75,7 +77,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
     await window.loadURL(`${documentUrl(request.documentPath)}?print=${token}`)
     const layout = (await withTimeout(
       window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
-      LAYOUT_TIMEOUT_MS,
+      PAGES_TIMEOUT_MS,
       "The pages took too long to lay out.",
     )) as { pageCount: number; widthPx: number; heightPx: number }
     // The window shows exactly one sheet, so its picture is the first page.

@@ -3,6 +3,8 @@
  * loaded only in print mode, so the editor doesn't carry it.
  */
 
+import { cutAfter, findTallBlocks, lineStartOn, type TallBlock } from "./print-trim"
+
 /** How long the pages must stay still before they count as laid out. */
 const QUIET_MS = 400
 const LONGEST_MS = 20_000
@@ -98,11 +100,14 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
   if (!parent) return
   // Where each block lies, before the sheet moves: each later page's copy keeps only its own blocks (see lighten).
   const origin = sheet.getBoundingClientRect().top
-  const blocks = Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? []).map((block) => {
+  const elements = Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? [])
+  const blocks = elements.map((block) => {
     const rect = block.getBoundingClientRect()
     return { top: rect.top - origin, bottom: rect.bottom - origin }
   })
   const sheets = Array.from(sheet.querySelectorAll("[data-page-sheet]"))
+  // Paragraphs taller than a page, measured now, while the sheet is laid out once and nothing else is on the page.
+  const tall = findTallBlocks(sheet, elements, blocks, pageCount, heightPx)
   parent.insertBefore(host, sheet)
   for (let index = 0; index < pageCount; index += 1) {
     const page = document.createElement("div")
@@ -118,7 +123,12 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
     host.appendChild(page)
     // The first page keeps everything: an SVG on a later page may use a marker or gradient by an id that resolves to
     // its first copy, there.
-    if (index > 0) lighten(content, blocks, sheets.length, index, heightPx)
+    if (index === 0) continue
+    lighten(content, blocks, elements, tall, sheets.length, index, heightPx)
+  }
+  // The first page's own copy is cut last, once every page has been copied from it whole.
+  for (const [at, block] of tall) {
+    if (blocks[at]!.top < heightPx) cutAfter(elements[at]!, lineStartOn(block, 2))
   }
 }
 
@@ -128,7 +138,7 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
  * the whole document again for every page (a 17-page document with diagrams took 15 seconds to print). If the page's
  * own blocks would not sit exactly where they did, the copy is left whole.
  */
-function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: number }[], sheetCount: number, index: number, heightPx: number): void {
+function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: number }[], originals: readonly Element[], tall: ReadonlyMap<number, TallBlock>, sheetCount: number, index: number, heightPx: number): void {
   const top = index * heightPx - 1
   const bottom = (index + 1) * heightPx + 1
   const editor = content.querySelector("[data-slate-editor]")
@@ -142,6 +152,10 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
   content.querySelectorAll<HTMLElement>("[data-page-sheet]").forEach((other, at) => {
     if (at !== index && at < sheetCount) other.style.visibility = "hidden"
   })
+  // A paragraph taller than a page loses its text from a page below this one on (see print-trim.ts), before anything
+  // is measured, so the copy never lays out the rest of it.
+  const cut = tall.has(last)
+  if (cut) cutAfter(copies[last]!, lineStartOn(tall.get(last), index + 2))
   if (first === 0 && last === copies.length - 1) return
   const origin = () => content.getBoundingClientRect().top
   const offset = (at: number) => copies[at]!.getBoundingClientRect().top - origin() - blocks[at]!.top
@@ -154,12 +168,15 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
   if (first > 0) {
     editor.insertBefore(spacer, copies[0]!)
     for (const block of before) block.remove()
-    // Margins collapse differently against a spacer than against the blocks it stands for: correct once by what moved.
-    const moved = offset(first)
-    if (Math.abs(moved) > 0.25) spacer.style.height = `${Math.max(0, parseFloat(spacer.style.height) - moved)}px`
+    // Margins collapse differently against a spacer than against the blocks it stands for: correct by what moved.
+    for (let tries = 0; tries < 2; tries += 1) {
+      const moved = offset(first)
+      if (Math.abs(moved) <= 0.25) break
+      spacer.style.height = `${Math.max(0, parseFloat(spacer.style.height) - moved)}px`
+    }
   }
   if (Math.abs(offset(first)) <= 0.5 && Math.abs(offset(last)) <= 0.5) return
-  // Not exact: put the copy back as it was.
+  // Not exact: put the copy back as it was, with fresh copies of any block that was cut.
   spacer.remove()
-  editor.replaceChildren(...copies)
+  editor.replaceChildren(...copies.map((copy, at) => (cut && at === last ? originals[at]!.cloneNode(true) : copy)))
 }

@@ -102,3 +102,24 @@ test("A cover page, page breaks and chapters print every page's text", async ({ 
   // Every body page shows its text, not only its page number (a forced break inside a page's copy left it blank).
   texts.slice(1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 2}`).toBeGreaterThan(3))
 })
+
+test("A paragraph many pages long prints on every page", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  // Each page's copy keeps the paragraph only up to a page below it (src/lib/print-trim.ts).
+  const words = Array.from({ length: 4000 }, (_, i) => ["alpha", "beta", "gamma", "delta", "lorem", "ipsum"][(i * 7) % 6]).join(" ")
+  await app.open({ title: "Tall", content: [h(1, "One long paragraph"), p(words)] })
+  const pages = await page.locator("[data-page-sheet]").count()
+  expect(pages).toBeGreaterThanOrEqual(5)
+  for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
+  const rendered = await page.evaluate(async (doc) => {
+    const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string; pageCount: number }>; save(t: string): Promise<boolean> } } }).__UNDERLEAF_APP__
+    const result = await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })
+    await bridge.pdf.save(result.token)
+    return result
+  }, { ...(await app.saved()), path: app.path })
+  expect(rendered.pageCount).toBe(pages)
+  const [file] = readdirSync(app.pdfDir)
+  const texts = pageTexts(readFileSync(path.join(app.pdfDir, file)))
+  expect(texts).toHaveLength(pages)
+  texts.slice(0, -1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 1}`).toBeGreaterThan(20))
+})

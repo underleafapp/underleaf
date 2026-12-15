@@ -11,7 +11,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { app } from "electron"
+import { app, session } from "electron"
 import { engine } from "./engine"
 import * as pdf from "./print"
 
@@ -46,6 +46,9 @@ export async function runExport(requestFile: string): Promise<void> {
   let code = 0
   try {
     app.dock?.hide()
+    // No spelling while printing: Chromium would otherwise fetch dictionaries from Google.
+    session.defaultSession.setSpellCheckerEnabled(false)
+    session.defaultSession.setSpellCheckerLanguages([])
     const request = JSON.parse(readFileSync(requestFile, "utf8")) as ExportRequest
     resultFile = request.result
     if (!request.document || !request.documentPath || !request.output) throw new Error("The export request is missing its document or output.")
