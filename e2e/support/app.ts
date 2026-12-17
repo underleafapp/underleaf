@@ -56,7 +56,7 @@ export class App {
   pdfDir = ""
   path = ""
 
-  private readonly onError = (error: Error) => this.errors.push(`pageerror: ${error.message}`)
+  private readonly onError = (error: Error) => { if (process.env.E2E_STACKS) console.log(error.stack); this.errors.push(`pageerror: ${error.message}`) }
   private readonly onConsole = (message: { type(): string; text(): string }) => {
     if (message.type() !== "error") return
     const text = message.text()
@@ -97,6 +97,7 @@ export class App {
     writeFileSync(this.path, JSON.stringify(file, null, 2))
     await this.page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${this.path}`)}`)
     await expect(this.editor).toBeVisible()
+    if (process.env.E2E_STACKS) await this.page.evaluate(() => { (Error as unknown as { stackTraceLimit: number }).stackTraceLimit = 80 }).catch(() => undefined)
     await this.page.locator('[data-page-sheet="1"]').waitFor()
     await this.idle()
   }

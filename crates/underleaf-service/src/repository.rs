@@ -221,14 +221,15 @@ impl LocalRepository {
         bind_identity(file, operation_id, "document", request_hash)
     }
 
-    /// History is best effort: the write already committed, so a failure here never fails it.
-    fn record_version(&self, file: &Path, request: &CommitRequest, bytes: &[u8], previous: &[u8]) {
+    /// History is best effort: the write already committed, so a failure here never fails it, but the answer
+    /// says so (see `commit_mutation`). Whether the version was recorded.
+    fn record_version(&self, file: &Path, request: &CommitRequest, bytes: &[u8], previous: &[u8]) -> bool {
         let author = match request.actor.source {
             Source::Website => Author { kind: AuthorKind::Person, name: None },
             Source::Mcp => Author { kind: AuthorKind::Agent, name: Some("Agent (MCP)".into()) },
             _ => Author { kind: AuthorKind::Agent, name: Some("Agent (CLI)".into()) },
         };
-        let _ = record_version(
+        record_version(
             file,
             &RecordInput {
                 bytes,
@@ -240,7 +241,8 @@ impl LocalRepository {
                 coalesce: false,
                 now: None,
             },
-        );
+        )
+        .is_ok()
     }
 
     pub fn commit_mutation(&self, request: &CommitRequest) -> Result<CommitOutcome, AgentError> {
@@ -294,10 +296,19 @@ impl LocalRepository {
                 result.insert("fileDigest".into(), after.into());
                 committed["receipt"]["result"] = Value::Object(result);
                 write_replacing(&journal_file, &committed).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was written, but its receipt could not be recorded."))?;
-                if let Some(previous_bytes) = previous_bytes {
-                    self.record_version(&file, request, &bytes, &previous_bytes);
+                let recorded = previous_bytes.is_none_or(|previous_bytes| self.record_version(&file, request, &bytes, &previous_bytes));
+                let mut receipt = Self::receipt_from(&committed);
+                if !recorded {
+                    if let Some(list) = receipt.result.get_mut("diagnostics").and_then(Value::as_array_mut) {
+                        list.push(crate::contracts::diagnostic(
+                            "HISTORY_NOT_RECORDED",
+                            "warning",
+                            "The change was saved, but it could not be added to the document's version history (another program may be holding it). It will show up in history as a change made outside Underleaf.",
+                            None,
+                        ));
+                    }
                 }
-                Ok(CommitOutcome::Committed(Self::receipt_from(&committed)))
+                Ok(CommitOutcome::Committed(receipt))
             }
             Err(StoreError::StaleRevision(_)) => {
                 // The guarded publish proved this write did not replace the document. Remove its pending

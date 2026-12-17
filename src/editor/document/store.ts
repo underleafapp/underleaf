@@ -28,6 +28,8 @@ export interface LiveInfo {
 export interface DocumentState {
   isLoaded: boolean
   errorReason: string | null
+  /** Why the document could not be opened, in the engine's words (such as a validation problem). */
+  errorDetail?: string
   id: string
   title: string
   publishing: PublishingSettings
@@ -68,6 +70,7 @@ export interface DocumentActions {
 const initialState: DocumentState = {
   isLoaded: false,
   errorReason: null,
+  errorDetail: undefined,
   id: "",
   title: "Untitled document",
   publishing: {},

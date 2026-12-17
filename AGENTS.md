@@ -88,7 +88,7 @@ No linter config exists; TS strict mode catches most issues.
 - Phosphor icons use `className="size-4"`.
 - Dark mode via `.dark` class on `<html>`, `localStorage` key `"theme"`, default `"system"`.
 - Babel plugin `react-compiler` enabled in vite config (`target: "19"`).
-- `postinstall` patches three dependencies in place (`scripts/patch-*.mjs`, each idempotent and failing the install if its anchor moves): drawesome, react-dom (no selection walk over the contenteditable on each commit) and slate-react (a caret the person just moved with a navigation key is not put back by a render that lands before Slate's throttled selection read).
+- `postinstall` patches four dependencies in place (`scripts/patch-*.mjs`, each idempotent and failing the install if its anchor moves): drawesome, react-dom (no selection walk over the contenteditable on each commit), @platejs/slate (undo keeps 1,000 steps, not 100) and slate-react (a caret the person just moved with a navigation key is not put back by a render that lands before Slate's throttled selection read).
 - Stale bundle auto-reload: `vite:preloadError` handler in `main.tsx` refreshes with `?_t=` cache-bust (session guard prevents loops).
 
 ## Setup

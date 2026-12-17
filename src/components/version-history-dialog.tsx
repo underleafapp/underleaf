@@ -15,6 +15,7 @@ import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/edit
 import { compareVersion, describeChanges } from '@/editor/document/version-diff'
 import { useDocumentStore } from '@/editor/document/store'
 import { desktopPaths } from '@/features/desktop-editor/desktop-session'
+import { describeNextSave, takeSaveReason } from '@/features/desktop-editor/save-reason'
 import { desktopApp, type VersionChanges } from '@/lib/desktop-app'
 import { cn } from '@/lib/utils'
 
@@ -173,10 +174,12 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
     setRestoring(true)
     setRestoreError(null)
     try {
+      describeNextSave(`Restored the version from ${dayLabel(selected.timestamp).toLowerCase()}, ${timeLabel(selected.timestamp)}`)
       await restoreSnapshot(editor, previewSnapshot)
       toast.success(`Restored the version from ${dayLabel(selected.timestamp).toLowerCase()}, ${timeLabel(selected.timestamp)}. What you had is kept in history.`)
       onOpenChange(false)
     } catch (error) {
+      takeSaveReason()
       setRestoreError(error instanceof RestoreSnapshotError ? error.message : 'Could not restore this version. Please try again.')
     } finally {
       setRestoring(false)

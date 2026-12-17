@@ -80,9 +80,10 @@ async function expectStillEditable(app: App): Promise<void> {
   expect(saved.content.map(textOf).join("\n")).toContain("Zq7")
 }
 
-const KEYS = ["Enter", "Backspace", "Delete", "Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowDown", `${mod}+z`, `${mod}+Shift+z`, `${mod}+b`, `${mod}+i`, `${mod}+a`, `${mod}+Enter`, "Escape"]
+const KEYS = ["Enter", "Backspace", "Delete", "Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowDown", `${mod}+z`, `${mod}+Shift+z`, `${mod}+b`, `${mod}+i`, `${mod}+a`, `${mod}+c`, `${mod}+x`, `${mod}+v`, `${mod}+Enter`, "Escape"]
 
-for (const seed of [Number(process.env.E2E_SEED ?? 1), 2, 3]) {
+// Seed 7 cut an empty last block with every block selected (Slate threw on the missing range end).
+for (const seed of [Number(process.env.E2E_SEED ?? 1), 2, 3, 7]) {
   test(`random keys never break the document (seed ${seed})`, async ({ app, page }) => {
     test.setTimeout(180_000)
     const next = random(seed)

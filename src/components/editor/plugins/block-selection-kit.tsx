@@ -1,7 +1,7 @@
 'use client'
 
 import { BlockSelectionPlugin } from '@platejs/selection/react'
-import { KEYS, type SlateEditor, type TElement } from 'platejs'
+import { KEYS, type Point, type SlateEditor, type TElement } from 'platejs'
 import { useEffect } from 'react'
 import { createPlatePlugin, useEditorRef } from 'platejs/react'
 
@@ -62,8 +62,16 @@ function keepKeysInPage(editor: SlateEditor, event: KeyboardEvent): void {
 function BodyKeysToPage() {
   const editor = useEditorRef()
   useEffect(() => {
+    // A click outside the page (the window's title, the desk) means the person left the text: keys typed then
+    // are not theirs to put in at the old caret, and Cmd+A then typing must not replace the document.
+    let leftByClick = false
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      leftByClick = !target?.closest?.('[data-slate-editor]')
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (document.activeElement !== document.body && document.activeElement !== null) return
+      if (leftByClick) return
       if (event.defaultPrevented || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
       if (editor.api.isReadOnly() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (editor.getOption(BlockSelectionPlugin, 'isSelectingSome')) return
@@ -77,12 +85,34 @@ function BodyKeysToPage() {
       }
     }
     document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
   }, [editor])
   return null
 }
 
+/**
+ * Copying or cutting selected blocks selects each block in turn; for an empty last block Plate asks for a
+ * range that ends at the point after it, which doesn't exist, and Slate threw "Cannot remove the focus
+ * selection property". A range with no end is taken as the point where it starts.
+ */
+const WholeRangesOnly = createPlatePlugin({ key: 'underleaf-whole-ranges' }).overrideEditor(({ tf: { select } }) => ({
+  transforms: {
+    select(target, options) {
+      const range = target as { anchor?: Point; focus?: Point } | undefined
+      if (range && typeof range === 'object' && 'anchor' in range && range.anchor && !range.focus) {
+        return select({ anchor: range.anchor, focus: range.anchor }, options)
+      }
+      return select(target, options)
+    },
+  },
+}))
+
 export const BlockSelectionKit = [
+  WholeRangesOnly,
   BlockSelectionPlugin.configure(({ editor }) => ({
     options: {
       enableContextMenu: true,
