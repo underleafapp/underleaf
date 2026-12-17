@@ -23,6 +23,9 @@ pub struct Runtime {
     pub root: PathBuf,
     pub repository: LocalRepository,
     actions: Vec<ActionDef>,
+    /// Set when the app runs an agent on one document (`--document`): writes may change only that file, and
+    /// nothing may be deleted, so a request on one document can't edit or remove the others in the folder.
+    pub only: Option<PathBuf>,
 }
 
 fn is_hex(text: &str) -> bool {
@@ -33,7 +36,42 @@ impl Runtime {
     pub fn new(root: impl Into<PathBuf>) -> Runtime {
         let root = root.into();
         let root = root.canonicalize().unwrap_or(root);
-        Runtime { repository: LocalRepository::new(root.clone()), root, actions: actions::all() }
+        Runtime { repository: LocalRepository::new(root.clone()), root, actions: actions::all(), only: None }
+    }
+
+    /// Limits writes to `document` (see `only`).
+    pub fn scoped(mut self, document: Option<PathBuf>) -> Runtime {
+        self.only = document.map(|d| d.canonicalize().unwrap_or(d));
+        self
+    }
+
+    /// Refuses a write outside the one document this agent was given.
+    fn check_scope(&self, definition: &ActionDef, input: &Map<String, Value>) -> Result<(), AgentError> {
+        let Some(only) = &self.only else { return Ok(()) };
+        if definition.tool == "underleaf_read" {
+            return Ok(());
+        }
+        let name = only.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if matches!(definition.name, "delete" | "trash" | "restore") {
+            return Err(AgentError::new("FORBIDDEN", format!("In the app an agent works on {name} only and can't trash, restore or delete documents. Ask the person to do it.")));
+        }
+        if let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str) {
+            let resolved = self.resolve(path)?;
+            let resolved = resolved.canonicalize().unwrap_or(resolved);
+            if &resolved != only {
+                return Err(AgentError::new("FORBIDDEN", format!("In the app an agent may change only the open document, {name}; other documents can be read but not changed.")));
+            }
+        }
+        // A file the action writes must not be another document, its history or a file it would replace.
+        for key in ["outputPath", "destinationPath"] {
+            let Some(path) = input.get(key).and_then(Value::as_str) else { continue };
+            let lower = path.to_lowercase();
+            let hidden = std::path::Path::new(path).components().any(|c| c.as_os_str().to_string_lossy().starts_with('.') && c.as_os_str() != "." && c.as_os_str() != "..");
+            if lower.ends_with(".underleaf") || lower.ends_with(".uleaf") || hidden || input.get("overwrite") == Some(&Value::Bool(true)) {
+                return Err(AgentError::new("FORBIDDEN", format!("In the app an agent can't write {key} over a document, a hidden file or an existing file.")));
+            }
+        }
+        Ok(())
     }
 
     pub fn actor(&self) -> Actor {
@@ -84,6 +122,7 @@ impl Runtime {
         if let Some(target) = input::coerce(&input::TARGET, input.get("target")) {
             input.insert("target".into(), target);
         }
+        self.check_scope(definition, &input)?;
         if definition.resolve_revision {
             self.resolve_revision_input(&mut input)?;
         }

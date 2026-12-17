@@ -13,7 +13,7 @@ fn main() {
     }
     let mut args = std::env::args().skip(1);
     let mut root = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let (mut mode, mut approval, mut session) = (None, None, String::new());
+    let (mut mode, mut approval, mut session, mut key) = (None, None, String::new(), None);
     let mut sources = underleaf_mcp::sources::SourcesConfig::default();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -24,18 +24,20 @@ fn main() {
             }
             "--commands" => mode = args.next().and_then(|m| underleaf_mcp::run_command::Mode::parse(&m)),
             "--approval" => approval = args.next(),
+            // The app's secret for this run, in a file only this user can read (not in the arguments, which `ps` shows).
+            "--approval-key" => key = args.next().and_then(|file| std::fs::read_to_string(file).ok()).map(|k| k.trim().to_string()),
             "--session" => session = args.next().unwrap_or_default(),
             "--sources" => sources.folders.extend(args.next().map(std::path::PathBuf::from)),
             "--document" => sources.document = args.next().map(std::path::PathBuf::from),
             "--help" | "-h" => {
-                eprintln!("underleaf-mcp [--root <folder>] [--commands ask|turbo --approval <host:port> --session <name>] [--sources <folder>]... [--document <file>]\nServes Underleaf over MCP on stdin and stdout.");
+                eprintln!("underleaf-mcp [--root <folder>] [--commands ask|turbo --approval <host:port> --approval-key <file> --session <name>] [--sources <folder>]... [--document <file>]\nServes Underleaf over MCP on stdin and stdout.");
                 return;
             }
             _ => {}
         }
     }
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-    if let Err(error) = runtime.block_on(underleaf_mcp::serve_stdio_full(root, mode.map(|mode| underleaf_mcp::run_command::CommandConfig { mode, approval, session }), sources)) {
+    if let Err(error) = runtime.block_on(underleaf_mcp::serve_stdio_full(root, mode.map(|mode| underleaf_mcp::run_command::CommandConfig { mode, approval, session, key }), sources)) {
         eprintln!("Underleaf MCP server stopped: {error}");
         std::process::exit(1);
     }

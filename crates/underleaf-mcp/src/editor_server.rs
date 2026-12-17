@@ -92,31 +92,31 @@ impl Pages {
     }
 }
 
-/// The key the addresses carry: kept (readable by this user only) in the state folder, so a page left
-/// open across a restart of `underleaf open` on the same port reconnects and saves what it holds,
-/// instead of being refused for a key that changed. A fresh random key when it can't be kept.
+/// The key the addresses carry: fresh each time the server starts, so an address that was copied, logged or
+/// left in a browser's history stops working with the server that printed it. Earlier versions kept one key
+/// in `<state>/editor-key` for every run; that file is removed.
 fn lasting_key() -> String {
-    let fresh = || uuid::Uuid::new_v4().simple().to_string();
-    let folder = crate::state_directory();
-    let file = folder.join("editor-key");
-    if let Ok(text) = std::fs::read_to_string(&file) {
-        let text = text.trim();
-        if text.len() == 32 && text.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return text.to_string();
-        }
+    let _ = std::fs::remove_file(crate::state_directory().join("editor-key"));
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+}
+
+const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg", "tif", "tiff", "heic", "heif", "ico"];
+const MAX_PICTURE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// `relative` inside `folder` when it is a picture a page may load (see `document_asset`).
+pub fn picture_beside(folder: &Path, relative: &str) -> Option<PathBuf> {
+    let parts: Vec<&str> = relative.split('/').collect();
+    if parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains('\0')) || relative.contains('\\') {
+        return None;
     }
-    let key = fresh();
-    if std::fs::create_dir_all(&folder).is_ok() {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        if let Ok(mut out) = options.open(&file) {
-            use std::io::Write as _;
-            let _ = out.write_all(key.as_bytes());
-        }
+    let extension = Path::new(relative).extension()?.to_string_lossy().to_lowercase();
+    if !PICTURES.contains(&extension.as_str()) {
+        return None;
     }
-    key
+    let root = std::fs::canonicalize(folder).ok()?;
+    let file = std::fs::canonicalize(parts.iter().fold(folder.to_path_buf(), |path, part| path.join(part))).ok()?;
+    let meta = std::fs::metadata(&file).ok()?;
+    (file.starts_with(&root) && file != root && meta.is_file() && meta.len() <= MAX_PICTURE_BYTES).then_some(file)
 }
 
 /// The engine's events for the open documents, numbered, for pages that ask for those after a number.
@@ -462,17 +462,15 @@ impl Editor {
             .header("Set-Cookie", &format!("{}={}; Path=/; HttpOnly; SameSite=Strict", self.cookie_name(), self.key))
     }
 
-    /// An image or other file beside an open document, which the page refers to by relative path.
+    /// A picture beside an open document, which the page refers to by relative path. Only plain files of a
+    /// picture type inside the document's folder (never through a link out of it, never a pipe or device).
     fn document_asset(&self, relative: &str) -> Response {
-        let parts: Vec<&str> = relative.split('/').collect();
-        if parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") || relative.contains('\\') {
-            return text(404, "Not found.");
-        }
         let folders: BTreeSet<PathBuf> = self.documents.lock().map(|d| d.iter().filter_map(|p| Path::new(p).parent().map(Path::to_path_buf)).collect()).unwrap_or_default();
         for folder in folders {
-            let file = parts.iter().fold(folder, |path, part| path.join(part));
-            if let Ok(bytes) = std::fs::read(&file) {
-                return typed(bytes, 200, type_of(relative)).header("Cache-Control", "no-cache");
+            if let Some(file) = picture_beside(&folder, relative) {
+                if let Ok(bytes) = std::fs::read(&file) {
+                    return typed(bytes, 200, type_of(relative)).header("Cache-Control", "no-cache");
+                }
             }
         }
         text(404, "Not found.")
@@ -605,6 +603,23 @@ mod tests {
         assert!(call("library_list", json!({}), &format!("Cookie: a=b; underleaf-{port}={key}\r\n")).contains("not available in a browser"));
         assert!(call("agents_run", json!({ "request": {} }), &with_key).contains("not available in a browser"));
         assert!(get(port, &format!("GET /live/..%2F..%2Fetc%2Fpasswd/x HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{with_key}Connection: close\r\n\r\n")).starts_with("HTTP/1.1 404"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_pictures_inside_the_folder_are_served() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("pic.png"), b"png").unwrap();
+        std::fs::write(dir.path().join("secret.txt"), b"no").unwrap();
+        std::fs::write(dir.path().join("paper.underleaf"), b"{}").unwrap();
+        std::fs::write(outside.path().join("passwd.png"), b"no").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("passwd.png"), dir.path().join("lnk.png")).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", dir.path().join("zero.png")).unwrap();
+        assert!(picture_beside(dir.path(), "pic.png").is_some());
+        for name in ["secret.txt", "paper.underleaf", "lnk.png", "zero.png", "../x.png", "a/../pic.png"] {
+            assert!(picture_beside(dir.path(), name).is_none(), "{name}");
+        }
     }
 
     #[test]
