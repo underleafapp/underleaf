@@ -16,6 +16,11 @@ import { app } from "electron"
 const LATEST = process.env.UNDERLEAF_LATEST_RELEASE_URL ?? "https://api.github.com/repos/underleafapp/underleaf/releases/latest"
 const RELEASES = (process.env.UNDERLEAF_RELEASES_URL ?? "https://github.com/underleafapp/underleaf/releases/download").replace(/\/+$/, "")
 export const FIRST_CHECK_MS = 30_000
+/** How long the release server may take to answer, and a download may go without a byte. */
+const ANSWER_MS = 30_000
+const STALL_MS = 60_000
+/** No release of the app is near this size: a server that says otherwise is not believed. */
+export const MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
 export function desktopAsset(): string {
@@ -101,19 +106,46 @@ export function releaseNotes(body: string | undefined, version: string): string[
     .slice(0, 12)
 }
 
-async function latestRelease(): Promise<{ version: string; notes: string[] }> {
-  const response = await fetch(LATEST, { headers: { Accept: "application/vnd.github+json", "User-Agent": "underleaf-updater" } })
-  if (response.ok) {
-    const body = (await response.json()) as { tag_name?: string; body?: string }
-    const version = versionOf(body.tag_name ?? "")
-    if (version) return { version, notes: releaseNotes(body.body, version) }
+/** Fetches with a time limit, and says plainly what went wrong instead of the network library's words. */
+async function fetchWithin(url: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(ANSWER_MS) })
+  } catch (error) {
+    const name = error instanceof Error ? error.name : ""
+    throw new Error(name === "TimeoutError" || name === "AbortError" ? "The update server did not answer. Underleaf will try again later." : "Underleaf could not reach the update server. Check the connection; it will try again later.")
   }
-  // The API is rate limited; the release page's redirect names the latest tag too.
-  const redirect = await fetch("https://github.com/underleafapp/underleaf/releases/latest", { redirect: "manual", headers: { "User-Agent": "underleaf-updater" } })
+}
+
+/** The SHA-256 GitHub records for each asset of a release (`assets[].digest`), a second source besides SHA256SUMS. */
+type Digests = Record<string, string>
+
+async function latestRelease(): Promise<{ version: string; notes: string[]; digests: Digests }> {
+  const response = await fetchWithin(LATEST, { headers: { Accept: "application/vnd.github+json", "User-Agent": "underleaf-updater" } })
+  if (response.ok) {
+    let body: { tag_name?: string; body?: string; assets?: { name?: string; digest?: string }[] }
+    try {
+      body = (await response.json()) as typeof body
+    } catch {
+      throw new Error("The update server answered with something Underleaf can't read. It will try again later.")
+    }
+    const version = versionOf(body.tag_name ?? "")
+    if (!version) throw new Error("The update server's answer names no version. It will try again later.")
+    const digests: Digests = {}
+    for (const asset of Array.isArray(body.assets) ? body.assets : []) {
+      if (typeof asset?.name === "string" && typeof asset.digest === "string" && /^sha256:[0-9a-f]{64}$/i.test(asset.digest)) digests[asset.name] = asset.digest.slice(7).toLowerCase()
+    }
+    return { version, notes: releaseNotes(body.body, version), digests }
+  }
+  // Only GitHub's own API, and only when it is rate limited, falls back to the release page (whose redirect names
+  // the latest tag). Any other failure, or a server set with UNDERLEAF_LATEST_RELEASE_URL, is an error: never "up to date".
+  if (process.env.UNDERLEAF_LATEST_RELEASE_URL || (response.status !== 403 && response.status !== 429)) {
+    throw new Error(`The update server answered ${response.status}. Underleaf will try again later.`)
+  }
+  const redirect = await fetchWithin("https://github.com/underleafapp/underleaf/releases/latest", { redirect: "manual", headers: { "User-Agent": "underleaf-updater" } })
   const location = redirect.headers.get("location") ?? ""
   const version = versionOf(location.split("/tag/")[1] ?? "")
-  if (!version) throw new Error(`GitHub answered ${response.status}.`)
-  return { version, notes: [] }
+  if (!version) throw new Error(`GitHub answered ${response.status}. Underleaf will try again later.`)
+  return { version, notes: [], digests: {} }
 }
 
 let ready: { version: string; unpacked: string; notes: string[] } | null = null
@@ -148,17 +180,17 @@ export interface UpdateProgress {
 export async function checkForUpdate(progress?: UpdateProgress): Promise<UpdateResult> {
   const reason = unavailableReason()
   if (reason) return { kind: "unavailable", reason }
-  const { version: latest, notes } = await latestRelease()
+  const { version: latest, notes, digests } = await latestRelease()
   if (ready?.version === latest) return { kind: "ready", version: latest, notes: ready.notes }
   const current = app.getVersion()
   if (compareVersions(latest, current) <= 0) return { kind: "current", version: current }
   progress?.download(latest, notes, 0, 0)
-  const unpacked = await stage(latest, (received, total) => progress?.download(latest, notes, received, total), () => progress?.verify(latest))
+  const unpacked = await stage(latest, digests, (received, total) => progress?.download(latest, notes, received, total), () => progress?.verify(latest))
   ready = { version: latest, unpacked, notes }
   return { kind: "ready", version: latest, notes }
 }
 
-async function stage(version: string, onBytes: (received: number, total: number) => void, onVerify: () => void): Promise<string> {
+async function stage(version: string, digests: Digests, onBytes: (received: number, total: number) => void, onVerify: () => void): Promise<string> {
   const root = installRoot()
   const folder = staging(root)
   const asset = desktopAsset()
@@ -166,7 +198,7 @@ async function stage(version: string, onBytes: (received: number, total: number)
   mkdirSync(folder, { recursive: true })
   try {
     const base = `${RELEASES}/v${version}`
-    const sums = await fetch(`${base}/SHA256SUMS`)
+    const sums = await fetchWithin(`${base}/SHA256SUMS`)
     if (!sums.ok) throw new Error(`No checksums for ${version} (${sums.status}).`)
     const expected = (await sums.text())
       .split("\n")
@@ -174,19 +206,41 @@ async function stage(version: string, onBytes: (received: number, total: number)
       .find(([, name]) => name === asset || name === `*${asset}`)?.[0]
       ?.toLowerCase()
     if (!expected) throw new Error(`The ${version} release has no ${asset}.`)
+    // The checksum file and the download come from one server; GitHub's own record of the asset must agree too.
+    const recorded = digests[asset]
+    if (recorded && recorded !== expected) throw new Error(`The ${version} checksums don't match GitHub's record of ${asset}, so it was not installed.`)
     const archive = path.join(folder, asset)
-    const response = await fetch(`${base}/${asset}`)
+    const stalled = new AbortController()
+    const response = await fetch(`${base}/${asset}`, { signal: stalled.signal }).catch(() => {
+      throw new Error(`Could not download ${asset}. Underleaf will try again later.`)
+    })
     if (!response.ok || !response.body) throw new Error(`Could not download ${asset} (${response.status}).`)
     const hash = createHash("sha256")
     const total = Number(response.headers.get("content-length")) || 0
+    if (total > MAX_DOWNLOAD_BYTES) throw new Error(`The ${version} download says it is ${Math.round(total / 1024 / 1024)} MB, far larger than any release; it was not downloaded.`)
     let received = 0
+    let timer = setTimeout(() => stalled.abort(), STALL_MS)
     const body = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream)
     body.on("data", (chunk: Buffer) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => stalled.abort(), STALL_MS)
       hash.update(chunk)
       received += chunk.length
+      if (received > MAX_DOWNLOAD_BYTES) body.destroy(new Error("too large"))
       onBytes(received, total)
     })
-    await pipeline(body, createWriteStream(archive))
+    try {
+      await pipeline(body, createWriteStream(archive))
+    } catch {
+      throw new Error(received > MAX_DOWNLOAD_BYTES
+        ? `The ${version} download grew past any release's size and was stopped.`
+        : stalled.signal.aborted
+          ? "The download stopped receiving data. Underleaf will try again later."
+          : "The download was cut off. Underleaf will try again later.")
+    } finally {
+      clearTimeout(timer)
+    }
+    if (total > 0 && received !== total) throw new Error("The download was cut off. Underleaf will try again later.")
     onVerify()
     if (hash.digest("hex") !== expected) throw new Error(`${asset} does not match its checksum.`)
     const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar"

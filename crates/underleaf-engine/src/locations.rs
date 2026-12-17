@@ -18,6 +18,9 @@ pub fn user_data_dir() -> PathBuf {
 
 pub fn library_dir() -> std::io::Result<PathBuf> {
     let dir = user_data_dir().join("Documents");
+    if std::fs::metadata(&dir).is_ok_and(|m| !m.is_dir()) {
+        return Err(std::io::Error::other(format!("{} is a file, not a folder, so documents can't be kept there. Move or rename it, then try again.", dir.display())));
+    }
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }
@@ -34,6 +37,20 @@ pub fn config_dir() -> PathBuf {
 /// launcher get a bare PATH and agents (claude, codex) live on the login shell's; a PATH the app was started
 /// with (a terminal, a test) still comes first, so what it names is what runs.
 pub fn agent_path() -> Option<String> {
+    // The login shell takes a second or more to start; what it says is kept for a minute.
+    static KEPT: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> = std::sync::Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, path)) = kept.as_ref() {
+        if at.elapsed() < Duration::from_secs(60) {
+            return path.clone();
+        }
+    }
+    let path = compute_agent_path();
+    *kept = Some((std::time::Instant::now(), path.clone()));
+    path
+}
+
+fn compute_agent_path() -> Option<String> {
     let shell = login_shell_path()?;
     let own = std::env::var_os("PATH").unwrap_or_default();
     let mut folders: Vec<std::path::PathBuf> = std::env::split_paths(&own).filter(|p| !p.as_os_str().is_empty()).collect();

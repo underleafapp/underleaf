@@ -119,7 +119,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "library_delete" => library::delete(&e.sessions, arg(args, "path")?),
         "library_import" => library::import(bytes(args)?),
         "library_import_file" => library::import_file(arg(args, "file")?),
-        "library_export" => library::export(arg(args, "path")?),
+        "library_export" => library::export(&e.sessions, arg(args, "path")?),
         "library_recent" => Ok(library::recent(arg::<Option<usize>>(args, "limit")?.unwrap_or(10))),
         "agents_list" => Ok(e.agents.list()),
         "agents_run" => to(e.agents.run(&e.approvals, arg(args, "request")?, &mut |event| stream(id, event))),
@@ -146,9 +146,10 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
 
 /// Reads requests from stdin until it closes.
 pub fn run() {
-    // Find the agents before the Agent tab asks: the login shell's PATH takes seconds.
+    // Read the login shell's PATH before the Agent tab asks (it takes seconds). The agents themselves are not run
+    // until the Agent tab or Settings asks for them: running `claude` writes its own files in the home folder.
     std::thread::spawn(|| {
-        engine().agents.refresh_list();
+        let _ = crate::locations::agent_path();
     });
     let stdin = std::io::stdin();
     let mut running = Vec::new();

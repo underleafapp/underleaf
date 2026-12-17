@@ -105,6 +105,20 @@ pub fn publish_under_lock(file: &Path, bytes: &[u8], options: &WriteOptions) -> 
             return Err(StoreError::StaleRevision("The file changed after it was read. Read the current file before editing it.".into()));
         }
     }
+    if let Some(meta) = &existing {
+        // A file the person (or the system) made read-only, or one this user may not write, is never replaced.
+        if meta.permissions().readonly() || OpenOptions::new().write(true).open(file).is_err() {
+            return Err(StoreError::InvalidInput(format!("{} is read-only, so it was not changed. Make it writable, or save a copy.", file.display())));
+        }
+        // A file with more than one name (a hard link) is written in place, so every name keeps the new content.
+        #[cfg(unix)]
+        if std::os::unix::fs::MetadataExt::nlink(meta) > 1 {
+            let mut out = OpenOptions::new().write(true).truncate(true).open(file)?;
+            out.write_all(bytes)?;
+            out.sync_all()?;
+            return Ok(file_digest(bytes));
+        }
+    }
     let directory = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(directory)?;
     let mut temporary = tempfile::Builder::new().prefix(".underleaf-").suffix(".tmp").tempfile_in(directory)?;
@@ -114,6 +128,10 @@ pub fn publish_under_lock(file: &Path, bytes: &[u8], options: &WriteOptions) -> 
     if let Some(meta) = &existing {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(temporary.path(), fs::Permissions::from_mode(std::os::unix::fs::MetadataExt::mode(meta) & 0o7777))?;
+        // Keep the file's group (and owner, where allowed): a rename would otherwise give it this user's.
+        use std::os::unix::fs::MetadataExt;
+        let _ = std::os::unix::fs::chown(temporary.path(), Some(meta.uid()), Some(meta.gid()));
+        let _ = std::os::unix::fs::chown(temporary.path(), None, Some(meta.gid()));
     }
     if existing.is_some() {
         temporary.persist(file).map_err(|e| StoreError::Io(e.error))?;
@@ -153,5 +171,23 @@ mod tests {
         write_atomic(&file, b"three", &fresh).unwrap();
         assert_eq!(read_bounded(&file, 100).unwrap(), b"three");
         assert!(read_bounded(&file, 2).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_files_are_never_replaced_and_links_keep_their_content() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.underleaf");
+        fs::write(&file, "one").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o444)).unwrap();
+        let replace = WriteOptions { overwrite: true, ..Default::default() };
+        assert!(write_atomic(&file, b"two", &replace).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "one");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        let other = dir.path().join("b.underleaf");
+        fs::hard_link(&file, &other).unwrap();
+        write_atomic(&file, b"three", &replace).unwrap();
+        assert_eq!(fs::read_to_string(&other).unwrap(), "three");
     }
 }

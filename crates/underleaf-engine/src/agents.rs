@@ -128,7 +128,9 @@ impl Agents {
                 // A look may be under way (started at launch): wait for it rather than start another.
                 let _wait = locked(&self.looking);
                 drop(_wait);
-                match locked(&self.listed).clone() {
+                // Bound first: a guard in the match's own expression would be held into refresh_list.
+                let listed = locked(&self.listed).clone();
+                match listed {
                     Some((_, list)) => list,
                     None => self.refresh_list(),
                 }

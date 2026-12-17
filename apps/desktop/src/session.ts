@@ -3,8 +3,9 @@
  * was (window-bounds.json), in the order they were opened. The list lives in `open-documents.json` in
  * the app's data folder.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import path from "node:path"
+import { readJsonObject, writeJsonObject } from "./json-file"
 import { app } from "electron"
 
 export interface OpenDocument {
@@ -28,8 +29,9 @@ export function documentPath(url: string): string | null {
 
 export function readSession(): OpenDocument[] {
   try {
-    const saved = JSON.parse(readFileSync(file(), "utf8")) as { documents?: OpenDocument[] }
-    return (saved.documents ?? []).filter((doc) => {
+    const saved = readJsonObject(file()) as { documents?: unknown }
+    const documents = Array.isArray(saved.documents) ? (saved.documents as OpenDocument[]) : []
+    return documents.filter((doc) => {
       const at = typeof doc?.url === "string" ? documentPath(doc.url) : null
       return at !== null && existsSync(at)
     })
@@ -39,10 +41,5 @@ export function readSession(): OpenDocument[] {
 }
 
 export function writeSession(documents: OpenDocument[]): void {
-  try {
-    mkdirSync(path.dirname(file()), { recursive: true })
-    writeFileSync(file(), JSON.stringify({ documents }))
-  } catch {
-    // not worth failing over
-  }
+  writeJsonObject(file(), { documents })
 }
