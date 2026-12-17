@@ -123,3 +123,45 @@ test("A paragraph many pages long prints on every page", async ({ app, page }) =
   expect(texts).toHaveLength(pages)
   texts.slice(0, -1).forEach((text, index) => expect((text.match(/T[Jj]\b/g) ?? []).length, `page ${index + 1}`).toBeGreaterThan(20))
 })
+
+/** Prints the open document through the app and returns its text, page by page (poppler's pdftotext). */
+async function printedText(app: { saved(): Promise<Record<string, unknown>>; path: string; pdfDir: string }, page: import("@playwright/test").Page): Promise<string[]> {
+  for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
+  await page.evaluate(async (doc) => {
+    const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string }>; save(t: string): Promise<boolean> } } }).__UNDERLEAF_APP__
+    const result = await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })
+    await bridge.pdf.save(result.token)
+  }, { ...(await app.saved()), path: app.path })
+  const [file] = readdirSync(app.pdfDir)
+  return execFileSync("pdftotext", ["-layout", path.join(app.pdfDir, file), "-"], { encoding: "utf8" }).split("\f").filter((text) => text.trim() !== "")
+}
+
+// GitHub issue 137: what fell at a page's foot was pushed out of the page's box by print and never printed.
+test("Every line at every page break prints, once", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  await app.open({ title: "Plain", content: [h(1, "Plain"), ...Array.from({ length: 300 }, (_, i) => p(`paraL${String(i).padStart(3, "0")} lorem ipsum dolor sit amet consectetur.`))] })
+  const text = (await printedText(app, page)).join("\n")
+  const found = text.match(/paraL\d{3}/g) ?? []
+  expect(new Set(found).size).toBe(300)
+  expect(found).toHaveLength(300)
+})
+
+test("A code block after a heading prints all its lines", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  const lines = Array.from({ length: 80 }, (_, i) => ({ type: "code_line", children: [{ text: `x_${i} = ${i}` }] }))
+  await app.open({ title: "Code", content: [h(1, "Heading"), { type: "code_block", lang: "python", children: lines }] })
+  const found = (await printedText(app, page)).join("\n").match(/x_\d+/g) ?? []
+  expect(new Set(found).size).toBe(80)
+})
+
+test("A long table repeats its header row on each page", async ({ app, page }) => {
+  test.setTimeout(120_000)
+  const cell = (type: string, text: string) => ({ type, children: [p(text)] })
+  const rows = [{ type: "tr", children: [cell("th", "Colname"), cell("th", "Valuename")] }, ...Array.from({ length: 120 }, (_, i) => ({ type: "tr", children: [cell("td", `row${i}`), cell("td", `${i * 3}`)] }))]
+  await app.open({ title: "Table", content: [h(1, "Results"), { type: "table", children: rows }] })
+  const pages = await printedText(app, page)
+  expect(pages.length).toBeGreaterThan(2)
+  pages.forEach((text, index) => expect(text, `page ${index + 1}`).toContain("Colname"))
+  const found = pages.join("\n").match(/row\d+/g) ?? []
+  expect(new Set(found).size).toBe(120)
+})

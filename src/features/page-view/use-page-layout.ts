@@ -9,6 +9,7 @@ import {
   applyRowGaps,
   clearRowGaps,
   collectRowGapSnapshot,
+  headerRowHeight,
   innerElement,
   ownMarginTop,
   readLineBottoms,
@@ -189,6 +190,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           breakBefore: chapterBreaks && types.get(id) === "h1",
           // A block that starts a page keeps its top margin there, as it does in print.
           topMargin: marginTop,
+          ...(kind === "rows" ? { repeat: headerRowHeight(inner, zoom) } : {}),
         })
       }
 
@@ -266,7 +268,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           if (placement.splits.length > 0) {
             if (rowSplit) {
               const snapshot = preReadRows.get(block.id)!
-              applyRowGaps(inner, placement.splits, snapshot)
+              applyRowGaps(inner, placement.splits, snapshot, block.repeat ?? 0)
               maskCodeBox(inner, placement.splits, zoom, snapshot.codeBoxDelta)
             } else {
               const { height, shape } = splitShape(placement.splits)

@@ -196,6 +196,14 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
   const spacer = document.createElement("div")
   spacer.setAttribute("aria-hidden", "true")
   spacer.style.height = `${first === 0 ? 0 : blocks[first]!.top - blocks[0]!.top}px`
+  // The blocks below the page give way to an empty spacer of their height rather than going: a copy whose content
+  // ended at its page's last block lost that block in the PDF (Chromium printed the clipped box short of it).
+  const tail = document.createElement("div")
+  tail.setAttribute("aria-hidden", "true")
+  if (after.length > 0) {
+    tail.style.height = `${Math.max(0, blocks[blocks.length - 1]!.bottom - blocks[last]!.bottom)}px`
+    editor.insertBefore(tail, after[0]!)
+  }
   for (const block of after) block.remove()
   if (first > 0) {
     editor.insertBefore(spacer, copies[0]!)
@@ -210,5 +218,6 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
   if (Math.abs(offset(first)) <= 0.5 && Math.abs(offset(last)) <= 0.5) return
   // Not exact: put the copy back as it was, with fresh copies of any block that was cut.
   spacer.remove()
+  tail.remove()
   editor.replaceChildren(...copies.map((copy, at) => (cut && at === last ? originals[at]!.cloneNode(true) : copy)))
 }

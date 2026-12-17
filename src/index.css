@@ -1180,7 +1180,15 @@ html.ul-print .ul-print-page:last-child { break-after: auto; }
    `break-after: page`, a page break, chapters on a new page) would push the rest of that copy onto a
    page of its own, outside its clip, and leave the printed page blank. */
 html.ul-print .ul-print-page * { break-before: auto !important; break-after: auto !important; page: auto !important; }
+/* Nor may Chromium move anything inside a page's box to keep it together: print still fragments the copy, and a
+   code block, theorem, table row or figure with `break-inside: avoid` (or a line kept by orphans and widows) that
+   crossed a page's foot in the copy was pushed below the box's clip and never printed (GitHub issue 137). The page
+   view has already decided where everything goes. */
+html.ul-print .ul-print-page * { break-inside: auto !important; orphans: 1 !important; widows: 1 !important; }
 html.ul-print * { scrollbar-width: none !important; }
+/* The editor's zero-width spacers beside inline elements (references, math, footnote marks) draw nothing, but their
+   U+FEFF went into the PDF's text, so copied or searched text had it after every one. Empty lines ("n") keep theirs. */
+html.ul-print [data-slate-zero-width="z"] { display: none; }
 html.ul-print ::-webkit-scrollbar { display: none !important; }
 
 /* What the stripped `hr + *` / `h2 + *` prose rules did (typography-plugin.cjs), with a subject that

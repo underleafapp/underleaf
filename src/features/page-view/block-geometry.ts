@@ -147,8 +147,20 @@ export function collectRowGapSnapshot(inner: HTMLElement, zoom: number, applied:
   return { rows, tops, baseStyles, codeBoxDelta }
 }
 
+/** The height of a table's header row (cells drawn as `th`), which repeats on each page the table runs on to; 0 for none. */
+export function headerRowHeight(inner: HTMLElement, zoom: number): number {
+  const row = inner.querySelector("table")?.rows[0]
+  if (!row || row.cells.length === 0 || !Array.from(row.cells).every((cell) => cell.tagName === "TH")) return 0
+  return row.getBoundingClientRect().height / zoom
+}
+
 /** Remove the space opened between rows. */
 export function clearRowGaps(inner: HTMLElement): void {
+  for (const element of Array.from(inner.querySelectorAll<HTMLElement>("[data-pv-head]"))) {
+    element.removeAttribute("data-pv-head")
+    element.style.removeProperty("--pv-head-top")
+    element.style.removeProperty("--pv-head-h")
+  }
   for (const element of Array.from(inner.querySelectorAll<HTMLElement>(`[${ROW_GAP}]`))) {
     if (element.dataset.pvBase !== undefined) element.style.paddingTop = element.dataset.pvBase
     else element.style.marginTop = element.dataset.pvBaseMargin ?? ""
@@ -159,9 +171,14 @@ export function clearRowGaps(inner: HTMLElement): void {
   }
 }
 
-/** Open each split's space above the first row that starts at or below it using pre-measured geometry. */
-export function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], snapshot: RowGapSnapshot): void {
+/**
+ * Open each split's space above the first row that starts at or below it using pre-measured geometry. With `repeat`
+ * (a table's header row height, kept at the top of each later page by the pagination), the header's text is drawn in
+ * that room above the row, as print repeats a header row on each page.
+ */
+export function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], snapshot: RowGapSnapshot, repeat = 0): void {
   clearRowGaps(inner)
+  const head = repeat > 0 ? Array.from((snapshot.rows[0] as HTMLTableRowElement | undefined)?.cells ?? []).map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim()) : []
   for (const split of splits) {
     const idx = snapshot.tops.findIndex((top) => top >= split.offset - 0.5)
     if (idx < 0) continue
@@ -169,12 +186,17 @@ export function applyRowGaps(inner: HTMLElement, splits: readonly BlockSplit[], 
     const baseStyle = snapshot.baseStyles[idx] ?? "0px"
     if (!target) continue
     if (target instanceof HTMLTableRowElement) {
-      for (const cell of Array.from(target.cells)) {
+      Array.from(target.cells).forEach((cell, column) => {
         cell.dataset.pvBase = cell.style.paddingTop
         cell.dataset.pvBaseStyle = baseStyle
         cell.style.paddingTop = `calc(${baseStyle} + ${split.size}px)`
         cell.setAttribute(ROW_GAP, "")
-      }
+        if (head.length > 0) {
+          cell.setAttribute("data-pv-head", head[column] ?? "")
+          cell.style.setProperty("--pv-head-top", `${split.size - repeat}px`)
+          cell.style.setProperty("--pv-head-h", `${repeat}px`)
+        }
+      })
     } else {
       target.dataset.pvBaseMargin = target.style.marginTop
       target.dataset.pvBaseStyle = baseStyle

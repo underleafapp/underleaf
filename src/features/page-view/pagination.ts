@@ -43,6 +43,8 @@ export interface MeasuredBlock {
   breakBefore?: boolean
   /** The block's own top margin, which it keeps at the top of a page as print keeps it there. */
   topMargin?: number
+  /** A table's header row height: the row is drawn again at the top of each page the table runs on to. */
+  repeat?: number
 }
 
 /** Bottom edges of a paragraph's lines, from the block's top, in order. */
@@ -150,7 +152,7 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       const tallKeep = block.kind === "keep" && block.height > contentHeight + EPSILON
       if (!fits && (block.kind === "text" || block.kind === "rows" || tallKeep)) {
         const lines = readLines?.(block.id)
-        const plan = () => (lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1) : undefined)
+        const plan = () => (lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1, block.kind === "rows" ? block.repeat ?? 0 : 0) : undefined)
         let planned = plan()
         if (!planned && !atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
           moveToNextPage()
@@ -188,6 +190,8 @@ function splitLines(
   pageTop: (page: number) => number,
   orphans = ORPHANS,
   widows = WIDOWS,
+  /** Room kept at the top of each later page for a repeated header row. */
+  repeat = 0,
 ): BlockSplit[] | undefined {
   const count = lines.length
   if (count < orphans + widows) return undefined
@@ -210,7 +214,7 @@ function splitLines(
       break
     }
     const offset = lines[fit - 1]!
-    const size = pageTop(page + 1) - (top + shift + offset)
+    const size = pageTop(page + 1) + repeat - (top + shift + offset)
     if (!(size > 0)) break
     splits.push({ offset, size })
     shift += size
