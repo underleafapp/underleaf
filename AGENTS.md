@@ -32,7 +32,7 @@ Local-first AI document editor: a desktop app (Electron, macOS, Windows and Linu
 | `bun run test:tiers` | Validate the test inventory, then run unit/contract/adversarial/integration projects |
 | `bun run test:unit` / `test:contract` / `test:adversarial` | Run one named Vitest tier after inventory validation |
 | `bun run test:integration` | Run the integration tier after inventory validation |
-| `bun run build:wasm` | Build the browser editor's WebAssembly (the Rust Markdown parser, `crates/underleaf-wasm`) into `src/generated/`; `bun run build` runs it first |
+| `bun run build:wasm` | Build the browser editor's WebAssembly (the Rust Markdown parser, `crates/underleaf-wasm`) into src/generated (not committed); `bun run build` runs it first |
 | `bun run check:architecture` | Check module-size, import-cycle, layer-boundary, and duplicate-library baselines |
 | `bun run check:architecture:update-baseline` | Intentionally record reviewed architecture exceptions |
 | `bun run check:bundle` | Enforce bundle budgets and print chunk/dependency deltas against the baseline |
