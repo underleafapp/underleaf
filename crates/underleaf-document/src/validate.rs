@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::state::DocumentState;
 
-pub const MAX_NODES: usize = 10_000;
+pub const MAX_NODES: usize = 100_000;
 pub const MAX_DEPTH: usize = 100;
 pub const MAX_TITLE_CHARACTERS: usize = 500;
 

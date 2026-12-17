@@ -48,19 +48,7 @@ export const BlockDraggable: RenderNodeWrapper = (props) => {
         return true;
       }
     }
-    if (path.length === 4 && !isType(editor, element, UNDRAGGABLE_KEYS)) {
-      const block = editor.api.some({
-        at: path,
-        match: {
-          type: editor.getType(KEYS.table),
-        },
-      });
-
-      if (block) {
-        return true;
-      }
-    }
-
+    // Not the blocks in table cells: they never show a handle, and a pasted table has thousands of them.
     return false;
   }, [editor, element, path]);
 
@@ -87,7 +75,6 @@ function Draggable(props: PlateElementProps) {
     });
 
   const isInColumn = path.length === 3;
-  const isInTable = path.length === 4;
 
   const [previewTop, setPreviewTop] = React.useState(0);
 
@@ -111,7 +98,7 @@ function Draggable(props: PlateElementProps) {
 
   // Handles drawn only under the pointer: hundreds of hidden ones slowed every frame in a long document.
   const hover = useLingeringHover();
-  const showGutter = !isInTable && (hover.hovered || isDragging || isAboutToDrag);
+  const showGutter = (hover.hovered || isDragging || isAboutToDrag);
 
   return (
     <div

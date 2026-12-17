@@ -40,24 +40,32 @@ export function useEquationPreview(
  * cut off at the page's edge with a scroll bar the PDF can't scroll. Refits when the width changes.
  */
 export function keepWithinWidth(target: HTMLElement): () => void {
-  let width = -1
-  const fit = () => {
+  // Laying out a big matrix takes long (a 50 x 50 one, most of a second), so its natural width is measured
+  // once, unscaled, and again only when the fonts arrive; a new width only sets a new scale from it.
+  let natural = -1
+  let fitted = -1
+  const fit = (remeasure: boolean) => {
     const display = target.querySelector<HTMLElement>('.katex-display')
     if (!display) return
-    display.style.zoom = ''
-    const room = display.clientWidth
-    const natural = display.scrollWidth
-    if (room > 0 && natural > room + 0.5) display.style.zoom = String(Math.floor((room / natural) * 1000) / 1000)
+    if (remeasure || natural < 0) {
+      display.style.zoom = ''
+      natural = display.scrollWidth
+    }
+    const room = target.clientWidth
+    fitted = room
+    const zoom = room > 0 && natural > room + 0.5 ? String(Math.floor((room / natural) * 1000) / 1000) : ''
+    if (display.style.zoom !== zoom) display.style.zoom = zoom
   }
-  fit()
-  void document.fonts?.ready.then(fit)
+  // While fonts are still loading the width would change again: fit once they are in.
+  let waiting = Boolean(document.fonts && document.fonts.status !== 'loaded')
+  if (waiting) void document.fonts.ready.then(() => { waiting = false; fit(true) })
+  else fit(true)
   if (typeof ResizeObserver === 'undefined') return () => {}
   // Only a new width refits: scaling changes the height, which must not start another round.
   const observer = new ResizeObserver(entries => {
     const next = entries[0]?.contentRect.width ?? 0
-    if (Math.abs(next - width) < 0.5) return
-    width = next
-    fit()
+    if (waiting || Math.abs(next - fitted) < 0.5) return
+    fit(false)
   })
   observer.observe(target)
   return () => observer.disconnect()

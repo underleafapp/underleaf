@@ -121,10 +121,10 @@ describe("UNDERLEAF_DOCUMENT_SCHEMA", () => {
     const root = {
       id: "root",
       type: "p",
-      children: Array.from({ length: 10_001 }, (_, index) => ({ text: String(index) })),
+      children: Array.from({ length: 100_001 }, (_, index) => ({ text: String(index) })),
     }
     const parsed = UNDERLEAF_DOCUMENT_SCHEMA.safeParse({ ...validDocument, content: [root] })
     expect(parsed.success).toBe(false)
-    expect(parsed.error?.issues.some((issue) => issue.message.includes("maximum of 10000"))).toBe(true)
+    expect(parsed.error?.issues.some((issue) => issue.message.includes("maximum of 100000"))).toBe(true)
   })
 })

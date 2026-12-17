@@ -163,3 +163,18 @@ test("long pasted text goes with the message as a file, and a file that can't be
   await page.getByRole("button", { name: "Remove Line 0 of the lab notes.txt" }).click({ force: true })
   await expect(shelf).toHaveCount(0)
 })
+
+test("a reply of a thousand messages arrives without freezing the window, and its earlier messages open on request", async ({ app, page }) => {
+  await app.open([p("Start")], "Reply.underleaf")
+  await setPanel(page, true)
+  await page.getByRole("tab", { name: "Agent" }).click()
+  await page.getByRole("textbox", { name: /Message/ }).last().click()
+  await page.keyboard.type("flood 1000")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText(/^Done/).first()).toBeVisible({ timeout: 30_000 })
+  const conversation = page.getByLabel("Conversation")
+  await expect(conversation).toContainText("Message 999.")
+  await expect(conversation).not.toContainText("Message 0.")
+  await page.getByRole("button", { name: /Show earlier messages/ }).click()
+  await expect(conversation).toContainText("Message 900.")
+})

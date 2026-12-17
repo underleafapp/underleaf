@@ -46,6 +46,9 @@ const STEP_ICONS: Readonly<Record<AgentStepKind, Icon>> = {
   other: MagnifyingGlassIcon,
 };
 
+/** Parts of a reply shown at first, and added per click: a reply can stream thousands of messages. */
+const SHOWN_PARTS = 80;
+
 /** Steps shown while a run goes on; earlier ones fold into a count. */
 const LIVE_STEPS = 4;
 
@@ -118,13 +121,26 @@ function segments(turn: AgentTurn): Segment[] {
 /** What the agent said and did, in order, as it streams in. */
 export function Reply({ turn, isLatest = false }: { turn: AgentTurn; isLatest?: boolean }) {
   const running = turn.status === 'running';
-  const parts = segments(turn);
+  const all = segments(turn);
+  // A very long reply shows its latest parts; earlier ones come in pages on request.
+  const [limit, setLimit] = useState(SHOWN_PARTS);
+  const earlier = Math.max(0, all.length - limit);
+  const parts = earlier > 0 ? all.slice(earlier) : all;
   return (
     <Message align="start">
       <MessageContent className="gap-2.5 px-0.5">
+        {earlier > 0 && (
+          <button
+            type="button"
+            onClick={() => setLimit((current) => current + SHOWN_PARTS)}
+            className="w-fit rounded-md px-1.5 py-0.5 text-2xs text-ink-faint transition-colors hover:bg-fill-hover hover:text-foreground"
+          >
+            {earlier === 1 ? 'Show 1 earlier message' : `Show earlier messages (${earlier})`}
+          </button>
+        )}
         {parts.map((part, index) =>
           part.kind === 'text' ? (
-            <RevealMarkdown key={part.key} text={part.text} live={running} />
+            <RevealMarkdown key={part.key} text={part.text} live={running} superseded={index < parts.length - 1} />
           ) : (
             <StepTimeline key={part.key} steps={part.steps} live={running && index === parts.length - 1} />
           ),
@@ -361,10 +377,12 @@ const prefersReducedMotion = () =>
  * A reply block that writes itself in when it arrives during a run. Blocks
  * already there, and everything under reduced motion, show at once.
  */
-function RevealMarkdown({ text, live }: { text: string; live: boolean }) {
+function RevealMarkdown({ text, live, superseded }: { text: string; live: boolean; superseded: boolean }) {
   const [shown, setShown] = useState(() => (live && !prefersReducedMotion() ? 0 : text.length));
+  // Only the newest block writes itself in; one that another block has followed shows whole at once.
+  const whole = superseded || shown >= text.length;
   useEffect(() => {
-    if (shown >= text.length) return;
+    if (whole) return;
     const step = Math.max(6, Math.ceil(text.length / 54));
     const frame = requestAnimationFrame(() => {
       let next = Math.min(text.length, shown + step);
@@ -373,6 +391,7 @@ function RevealMarkdown({ text, live }: { text: string; live: boolean }) {
       setShown(next);
     });
     return () => cancelAnimationFrame(frame);
-  }, [shown, text]);
-  return <AgentMarkdown className="animate-fade-in" text={shown >= text.length ? text : text.slice(0, shown)} />;
+  }, [shown, text, whole]);
+  // Blocks scrolled out of the conversation skip layout and paint (a long reply has thousands).
+  return <AgentMarkdown className="animate-fade-in [contain-intrinsic-size:auto_4rem] [content-visibility:auto]" text={whole ? text : text.slice(0, shown)} />;
 }
