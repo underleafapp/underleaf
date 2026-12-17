@@ -55,6 +55,14 @@ pub fn save_document_image(file: &Path, key: &str, content_type: &str, bytes: &[
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return Err("Images must be between 1 byte and 25 MiB.".into());
     }
+    match extension {
+        "tiff" => return Err("TIFF pictures can't be shown in a PDF. Convert it to PNG or JPEG and add it again.".into()),
+        "heic" | "heif" => return Err("HEIC pictures can't be shown in a PDF. Convert it to JPEG and add it again.".into()),
+        _ => {}
+    }
+    if !looks_like(extension, bytes) {
+        return Err(format!("This file is not a {} picture, so it can't be added.", extension.to_uppercase()));
+    }
     let directory = file.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| std::path::PathBuf::from("."));
     let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').take(64).collect();
     let safe = if safe.is_empty() { uuid::Uuid::new_v4().to_string() } else { safe };
@@ -63,6 +71,25 @@ pub fn save_document_image(file: &Path, key: &str, content_type: &str, bytes: &[
     std::fs::create_dir_all(directory.join(&folder)).map_err(|e| e.to_string())?;
     crate::io::write_atomic(&directory.join(&relative), bytes, &crate::io::WriteOptions { overwrite: true, ..Default::default() }).map_err(|e| e.to_string())?;
     Ok(relative)
+}
+
+/// Whether `bytes` begin as a picture of the type named (a mislabelled or broken file would print as "Image unavailable").
+fn looks_like(extension: &str, bytes: &[u8]) -> bool {
+    match extension {
+        "png" => bytes.starts_with(b"\x89PNG"),
+        "jpg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "gif" => bytes.starts_with(b"GIF8"),
+        "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+        "avif" => bytes.len() >= 12 && &bytes[4..8] == b"ftyp" && matches!(&bytes[8..12], b"avif" | b"avis"),
+        "bmp" => bytes.starts_with(b"BM"),
+        "svg" => {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_ascii_lowercase();
+            head.trim_start_matches('\u{feff}').trim_start().starts_with('<') && head.contains("<svg")
+                || head.trim_start().starts_with("<?xml")
+                || head.trim_start().starts_with("<!--")
+        }
+        _ => true,
+    }
 }
 
 /// Every string in the document that starts with `from/` now starts with `to/`.
@@ -249,5 +276,25 @@ mod tests {
     fn rejects_other_files() {
         assert!(matches!(unpack_uleaf(b"not a zip"), Err(StoreError::InvalidInput(m)) if m == "This is not an Underleaf document."));
         assert!(matches!(unpack_uleaf(b"{\"version\":1}"), Err(StoreError::InvalidInput(m)) if m.contains("damaged")));
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+
+    #[test]
+    fn only_pictures_a_pdf_can_show_are_saved() {
+        let dir = std::env::temp_dir().join(format!("ul-images-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("Paper.underleaf");
+        assert!(save_document_image(&doc, "a", "image/png", b"\x89PNG\r\n\x1a\nrest").is_ok());
+        assert!(save_document_image(&doc, "s", "image/svg+xml", b"<svg xmlns='http://www.w3.org/2000/svg'/>").is_ok());
+        assert!(save_document_image(&doc, "b", "image/tiff", b"II*\0rest").unwrap_err().contains("TIFF"));
+        assert!(save_document_image(&doc, "c", "image/heic", b"\0\0\0\x18ftypheic").unwrap_err().contains("HEIC"));
+        assert!(save_document_image(&doc, "d", "image/png", b"MZ\x90\0 an exe").unwrap_err().contains("not a PNG"));
+        assert!(save_document_image(&doc, "e", "image/jpeg", b"<!doctype html>").is_err());
+        assert!(save_document_image(&doc, "f", "image/png", b"").is_err());
+        std::fs::remove_dir_all(dir).ok();
     }
 }

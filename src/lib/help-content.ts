@@ -97,6 +97,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "p", text: "There is no Save button to remember. Every change is written to the document's file a moment after you type, and each save becomes a version you can go back to. If an agent, git or another editor changes the file, the open window shows the change." },
           { type: "kbd-list", items: [
             { key: "Cmd+S", desc: "Save now" },
+            { key: "Cmd+Alt+K", desc: "Add or edit a link on the selected text" },
             { key: "Cmd+Z", desc: "Undo" },
             { key: "Cmd+Shift+Z", desc: "Redo" },
           ] },
@@ -294,6 +295,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+Shift+E", desc: "Export as PDF" },
             { key: "Cmd+=", desc: "Zoom in (Cmd+- zooms out, Cmd+0 fits the page to the window)" },
             { key: "Cmd+Alt+P", desc: "Show or hide the side panel" },
+            { key: "F6", desc: "Move between the header, the page, the editing toolbar and the side panel (Shift+F6 goes back). In the page Tab indents, so this is how to leave the text by keyboard" },
+            { key: "F10", desc: "Open the app menu on Windows and Linux (Alt works too)" },
             { key: "Cmd+Q", desc: "Quit" },
           ] },
         ],

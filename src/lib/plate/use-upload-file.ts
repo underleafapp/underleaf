@@ -29,7 +29,9 @@ function isAbortError(error: unknown): boolean {
 function uploadErrorMessage(error: unknown): string {
   if (error instanceof UploadError) {
     if (error.code === 'UPLOAD_TOO_LARGE') return 'Image is too large to upload.'
-    if (error.code === 'UPLOAD_UNSUPPORTED') return 'This image format is not supported.'
+    if (error.code === 'UPLOAD_UNSUPPORTED') return error.message || 'This image format is not supported.'
+    // The app says why it refused the picture (its size, a format a PDF can't show, bytes that are no picture).
+    if (error.status === undefined && error.message && !/^Network error|timed out/i.test(error.message)) return error.message
   }
   return 'Image upload failed. Please try again.'
 }

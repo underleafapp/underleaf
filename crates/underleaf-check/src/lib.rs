@@ -243,16 +243,72 @@ pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<D
         }
         let relative = url.split(['?', '#']).next().unwrap_or(url);
         let decoded = percent_decode(relative);
-        if !folder.join(&decoded).is_file() {
-            out.push(Diagnostic {
-                code: "image-unavailable".into(),
-                severity: "error",
-                message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
-                path: block_path(top_id),
-            });
+        let file = folder.join(&decoded);
+        if file.is_file() {
+            if let Some(problem) = unprintable_picture_file(&file) {
+                out.push(Diagnostic {
+                    code: "image-unavailable".into(),
+                    severity: "error",
+                    message: format!("The image file \"{}\" {problem}", decoded.chars().take(120).collect::<String>()),
+                    path: block_path(top_id),
+                });
+            }
+            continue;
         }
+        out.push(Diagnostic {
+            code: "image-unavailable".into(),
+            severity: "error",
+            message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
+            path: block_path(top_id),
+        });
     }
     out
+}
+
+/// Pictures larger than this are not printed (the app serves no bigger file to its pages).
+const MAX_PICTURE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Why a picture file beside the document would print as "Image unavailable": a format Chromium can't
+/// draw (TIFF, HEIC), bytes that are no picture at all, or a file too large to print.
+pub fn unprintable_picture_file(file: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let size = std::fs::metadata(file).ok()?.len();
+    if size > MAX_PICTURE_BYTES {
+        return Some(format!("is {} MB, larger than the 64 MB a printed picture may be, so it prints as \"Image unavailable\". Add a smaller copy.", size / (1024 * 1024)));
+    }
+    let mut head = [0u8; 64];
+    let read = std::fs::File::open(file).and_then(|mut f| f.read(&mut head)).ok()?;
+    match picture_format(&head[..read]) {
+        Some(Picture::Printable) => None,
+        Some(Picture::Unprintable(name)) => Some(format!("is a {name} picture, which PDFs can't show, so it prints as \"Image unavailable\". Convert it to PNG or JPEG and add it again.")),
+        None if read == 0 => Some("is empty, so it prints as \"Image unavailable\". Add the picture again.".into()),
+        None => Some("is not a picture Underleaf can print (PNG, JPEG, GIF, WebP, AVIF, BMP or SVG), so it prints as \"Image unavailable\".".into()),
+    }
+}
+
+enum Picture {
+    Printable,
+    Unprintable(&'static str),
+}
+
+fn picture_format(head: &[u8]) -> Option<Picture> {
+    let ftyp = head.len() >= 12 && &head[4..8] == b"ftyp";
+    if head.starts_with(b"\x89PNG") || head.starts_with(&[0xFF, 0xD8]) || head.starts_with(b"GIF8") || head.starts_with(b"BM")
+        || (head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP")
+        || (ftyp && matches!(&head[8..12], b"avif" | b"avis"))
+        || head.starts_with(&[0, 0, 1, 0])
+    {
+        return Some(Picture::Printable);
+    }
+    if head.starts_with(b"II*\0") || head.starts_with(b"MM\0*") {
+        return Some(Picture::Unprintable("TIFF"));
+    }
+    if ftyp && matches!(&head[8..12], b"heic" | b"heix" | b"heim" | b"heis" | b"mif1" | b"msf1" | b"hevc") {
+        return Some(Picture::Unprintable("HEIC"));
+    }
+    let text = String::from_utf8_lossy(head).to_lowercase();
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    (text.starts_with("<svg") || text.starts_with("<?xml") || text.starts_with("<!--") || text.starts_with("<!doctype svg")).then_some(Picture::Printable)
 }
 
 fn percent_decode(text: &str) -> String {

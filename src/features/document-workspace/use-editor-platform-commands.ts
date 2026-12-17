@@ -120,6 +120,24 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
 
   useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
   useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
+  // F6 between the window's regions; loaded after the editor is up.
+  useEffect(() => {
+    let uninstall: (() => void) | undefined
+    let cancelled = false
+    void import("./region-keys").then(({ installRegionKeys }) => {
+      if (cancelled) return
+      uninstall = installRegionKeys(() => {
+        editor.meta._forceFocus = true;
+        try {
+          if (editor.selection) editor.tf.focus();
+          else editor.tf.focus({ edge: 'start' });
+        } finally {
+          editor.meta._forceFocus = undefined;
+        }
+      })
+    })
+    return () => { cancelled = true; uninstall?.() }
+  }, [editor]);
 
   return commandBus
 }
