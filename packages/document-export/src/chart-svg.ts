@@ -70,6 +70,8 @@ const n = (value: number): string => {
 /** Short, human tick labels: 1200 → 1,200; 25000 → 25k; 0.125 → 0.13. */
 export function formatChartNumber(value: number): string {
   const abs = Math.abs(value)
+  // Past a trillion (or below a ten-thousandth) a suffix no longer helps: 1.5e300, 2e-7.
+  if (abs >= 1e12 || (abs > 0 && abs < 1e-4)) return value.toExponential(2).replace(/\.?0+e/, "e").replace("e+", "e")
   if (abs >= 1e9) return `${trim(value / 1e9)}B`
   if (abs >= 1e6) return `${trim(value / 1e6)}M`
   if (abs >= 1e4) return `${trim(value / 1e3)}k`

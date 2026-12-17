@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rustc_hash::FxHashMap;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
 use underleaf_document::diff::VersionChanges;

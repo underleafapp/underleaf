@@ -30,10 +30,52 @@ interface ExportRequest {
 
 let profile: string | null = null
 
+/**
+ * The command line that started this print gives the profile folder inside its own work folder
+ * (`UNDERLEAF_EXPORT_PROFILE`), which it removes once the app has exited (Chromium writes into the
+ * profile until the very end, so a folder removed from in here comes back), and its own process id
+ * (`UNDERLEAF_EXPORT_PARENT`), so a print whose command line was killed stops too.
+ */
+const givenProfile = process.env.UNDERLEAF_EXPORT_PROFILE || null
+const parentPid = Number(process.env.UNDERLEAF_EXPORT_PARENT) || null
+
+/** Removes what this print wrote; the whole work folder when the command line is gone and cannot. */
+function cleanUp(abandoned: boolean): void {
+  const folder = abandoned && givenProfile ? path.dirname(givenProfile) : givenProfile ? null : profile
+  if (!folder) return
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch {
+    // Chromium may still hold a file on Windows; the system's temp cleanup takes it
+  }
+}
+
+function abandon(): void {
+  cleanUp(true)
+  engine.stop()
+  app.exit(130)
+}
+
+function parentAlive(): boolean {
+  if (!parentPid) return true
+  try {
+    process.kill(parentPid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM"
+  }
+}
+
 /** Must run before the app is ready: no Dock icon, a profile of its own, and on Linux no display needed. */
 export function prepareExport(): void {
-  profile = mkdtempSync(path.join(os.tmpdir(), "underleaf-export-"))
+  profile = givenProfile ?? mkdtempSync(path.join(os.tmpdir(), "underleaf-export-"))
   app.setPath("userData", profile)
+  // Ctrl+C at the terminal reaches the app too; a killed command line is noticed within a second.
+  process.on("SIGINT", abandon)
+  process.on("SIGTERM", abandon)
+  setInterval(() => {
+    if (!parentAlive()) abandon()
+  }, 1000).unref()
   if (process.platform === "darwin") app.setActivationPolicy?.("prohibited")
   // Chromium draws into memory: a server or CI machine with no X or Wayland session prints too.
   if (process.platform === "linux") app.commandLine.appendSwitch("ozone-platform", "headless")
@@ -63,7 +105,12 @@ export async function runExport(requestFile: string): Promise<void> {
     writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, problems: rendered.problems }))
   } catch (error) {
     code = 1
-    const message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)
+    let message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)
+    // Chromium's own words when the page could not be laid out, most often for want of memory.
+    if (message === "Printing failed") {
+      const free = Math.round(os.freemem() / 1048576)
+      message = `Printing failed: Chromium could not make the PDF, usually because the computer ran out of memory (${free} MB free now). Close other apps or print fewer documents at once, then try again.`
+    }
     if (resultFile) {
       try {
         writeFileSync(resultFile, JSON.stringify({ error: message }))
@@ -73,13 +120,8 @@ export async function runExport(requestFile: string): Promise<void> {
     }
     process.stderr.write(`${message}\n`)
   } finally {
-    if (profile) {
-      try {
-        rmSync(profile, { recursive: true, force: true })
-      } catch {
-        // Chromium may still hold a file on Windows; the system's temp cleanup takes it
-      }
-    }
+    // Ctrl+C reaches both: the command line is gone by now and cannot remove its work folder.
+    cleanUp(!parentAlive())
   }
   // The pages may have asked the engine something (the analytics choice); it goes with the app.
   engine.stop()

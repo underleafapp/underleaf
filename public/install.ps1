@@ -51,7 +51,7 @@ function Get-LatestVersion($releases) {
   } catch {}
   return $version
 }
-$version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION } else { Get-LatestVersion $releases }
+$version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION.TrimStart("v") } else { Get-LatestVersion $releases }
 if (-not $version -or $version -like "*/*") { throw "Could not read the latest Underleaf version from $releases. Set UNDERLEAF_VERSION (for example 0.4.7) to install a specific one." }
 $base = "$releases/download/v$version"
 

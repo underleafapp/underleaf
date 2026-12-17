@@ -1220,9 +1220,9 @@
     ],
     "verified": [
       {
-        "markdown": "```underleaf\n{\"id\":\"i\",\"type\":\"img\",\"url\":\"assets/a.png\",\"caption\":[{\"text\":\"A [fig]\"}],\"children\":[{\"text\":\"\"}]}\n```",
+        "markdown": "![A \\[fig&#93;](assets/a.png) {#i}",
         "joinPrevious": "\n\n",
-        "fenced": true,
+        "fenced": false,
         "id": "i"
       },
       {
@@ -1234,7 +1234,7 @@
     ],
     "blocks": [
       {
-        "markdown": "![A \\[fig]](assets/a.png) {#i}",
+        "markdown": "![A \\[fig&#93;](assets/a.png) {#i}",
         "joinPrevious": "\n\n",
         "fenced": false,
         "id": "i"
@@ -1246,7 +1246,7 @@
         "id": "i2"
       }
     ],
-    "joined": "![A \\[fig]](assets/a.png) {#i}\n\n![](<a (1).png>) {#i2}"
+    "joined": "![A \\[fig&#93;](assets/a.png) {#i}\n\n![](<a (1).png>) {#i2}"
   },
   {
     "name": "table",

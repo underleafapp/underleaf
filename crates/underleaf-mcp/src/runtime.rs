@@ -128,7 +128,7 @@ impl Runtime {
         }
         // A file that no longer reads has no revision to send: the write itself then says how to repair it.
         if !input.contains_key("expectedRevision")
-            && definition.fields.iter().any(|f| f.name == "expectedRevision")
+            && definition.fields.iter().any(|f| f.name == "expectedRevision" && matches!(f.ty, input::Ty::Revision))
             && let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str)
             && self.repository.read(path).is_err_and(|e| e.code == "DOCUMENT_INVALID")
         {

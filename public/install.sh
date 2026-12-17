@@ -203,7 +203,7 @@ say "  $accent$g_leaf$reset ${bold}Underleaf$reset"
 say ""
 
 if [ -n "${UNDERLEAF_VERSION:-}" ]; then
-  version="$UNDERLEAF_VERSION"
+  version="${UNDERLEAF_VERSION#v}"
 else
   # /releases/latest redirects to /releases/tag/v<version>.
   run_step "Finding the latest release" \
@@ -366,6 +366,16 @@ if [ "$cli_installed" = 1 ] && [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PA
       touched="$touched${touched:+, }$(tilde "$rc")"
     fi
   done
+  # A fresh account may have no startup file yet: make the one its shell reads.
+  if [ -z "$touched" ]; then
+    case "$(basename "${SHELL:-sh}")" in
+      zsh) rc="$HOME/.zshrc" ;;
+      bash) if [ "$os" = darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
+      *) rc="$HOME/.profile" ;;
+    esac
+    printf '# Underleaf\n%s\n' "$line" >> "$rc"
+    touched=$(tilde "$rc")
+  fi
   if [ -d "$HOME/.config/fish" ]; then
     mkdir -p "$HOME/.config/fish/conf.d"
     printf 'fish_add_path "%s"\n' "$install_dir" > "$HOME/.config/fish/conf.d/underleaf.fish"
@@ -388,7 +398,11 @@ if [ "$app_installed" = 1 ]; then
 else
   say "  ${bold}The Underleaf command line is ready.$reset"
   say ""
-  say "  Try $(cmd "underleaf --help")"
+  if [ "$on_path" = 1 ] || [ "$path_added" = 1 ]; then
+    say "  Try $(cmd "underleaf --help")"
+  else
+    say "  Try $(cmd "$(tilde "$install_dir")/underleaf --help")"
+  fi
 fi
 [ "$path_added" = 1 ] && say "  ${dim}Open a new terminal first so your shell finds underleaf.$reset"
 # The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
