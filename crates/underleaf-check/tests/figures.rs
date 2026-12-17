@@ -106,3 +106,25 @@ fn round_two_traps_are_reported() {
     }
     assert_eq!(found.iter().filter(|c| *c == "entry-empty").count(), 2, "{found:?}");
 }
+
+#[test]
+fn pictures_beside_the_document_that_cannot_print_are_errors() {
+    let folder = std::env::temp_dir().join(format!("ul-check-pictures-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("ok.png"), b"\x89PNG\r\n\x1a\n rest").unwrap();
+    std::fs::write(folder.join("scan.tif"), b"II*\0 rest of a tiff").unwrap();
+    std::fs::write(folder.join("photo.jpg"), b"\0\0\0\x18ftypheic\0\0\0\0").unwrap();
+    std::fs::write(folder.join("page.png"), b"<!doctype html><html>").unwrap();
+    std::fs::write(folder.join("empty.png"), b"").unwrap();
+    let image = |id: &str, url: &str| json!({ "type": "img", "id": id, "url": url, "children": [{ "text": "" }] });
+    let content = vec![image("a", "ok.png"), image("b", "scan.tif"), image("c", "photo.jpg"), image("d", "page.png"), image("e", "empty.png")];
+    let found = underleaf_check::missing_image_files(&content, &folder);
+    let flagged: Vec<String> = found.iter().map(|d| d.path.as_ref().unwrap().join("/")).collect();
+    assert_eq!(flagged.len(), 4, "{found:?}");
+    assert!(!flagged.iter().any(|p| p.contains('a')), "{found:?}");
+    assert!(found.iter().any(|d| d.message.contains("TIFF")));
+    assert!(found.iter().any(|d| d.message.contains("HEIC")));
+    let data = json!([{ "type": "img", "id": "t", "url": "data:image/tiff;base64,SUkqAA==", "children": [{ "text": "" }] }]);
+    assert!(check_document(&data, None).iter().any(|d| d.code == "image-unavailable"));
+    std::fs::remove_dir_all(&folder).ok();
+}

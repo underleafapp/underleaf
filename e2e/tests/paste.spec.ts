@@ -74,3 +74,20 @@ test("an RTF-only clipboard pastes its text", async ({ app, page }) => {
   await app.idle()
   expect((await app.saved()).content.map(textOf).join("")).toContain("From RTF")
 })
+
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+test("a data: picture in pasted HTML is stored beside the document, not in it", async ({ app, page }) => {
+  await app.open([p("")])
+  const [block] = (await app.saved()).content
+  await app.clickEndOf(block.id)
+  await paste(page, {
+    "text/plain": "Look",
+    "text/html": `<p>Look</p><img src="data:image/png;base64,${PNG_1PX}" alt="dot">`,
+  })
+  await expect.poll(async () => {
+    const saved = JSON.stringify((await app.saved()).content)
+    return saved.includes('"type":"img"') && !saved.includes("data:image")
+  }, { timeout: 10_000 }).toBe(true)
+  expect(JSON.stringify((await app.saved()).content)).toMatch(/\.assets\/[^"]+\.png/)
+})

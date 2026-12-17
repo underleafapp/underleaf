@@ -31,6 +31,7 @@ import { UndoPausePlugin } from "@/components/editor/plugins/undo-pause-plugin"
 import { SelectionSyncPlugin } from "@/components/editor/plugins/selection-sync-plugin"
 import { PageBreakKit } from "@/components/editor/plugins/page-break-kit"
 import { FindKit } from "@/components/editor/plugins/find-kit"
+import { DataImagesPlugin } from "@/components/editor/plugins/data-images-plugin"
 
 import { INTERACTIVE_CUSTOM_NODE_REGISTRY } from "./document/interactive-node-registry"
 import {
@@ -51,7 +52,7 @@ const interactiveFeatureBindings: SurfaceFeaturePluginBindings = {
   table: TableKit,
   toggle: ToggleKit,
   toc: TocKit,
-  media: MediaKit,
+  media: [...MediaKit, DataImagesPlugin],
   callout: createInteractiveCalloutKit(),
   column: ColumnKit,
   math: MathKit,

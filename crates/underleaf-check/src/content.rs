@@ -112,6 +112,9 @@ pub fn image_bytes_problem(url: &str) -> Option<String> {
             let text = text.trim_start_matches('\u{feff}').trim_start();
             text.starts_with('<') || text.starts_with("%3c")
         }
+        "image/tiff" | "image/heic" | "image/heif" => {
+            return Some(format!("{} pictures can't be shown in a PDF, so it prints as \"Image unavailable\". Convert it to PNG or JPEG and add it again.", if mime == "image/tiff" { "TIFF" } else { "HEIC" }));
+        }
         _ => return None,
     };
     (!fits).then(|| format!("The data is not a {} picture, so nothing prints in its place. Add the image again from its file.", mime.trim_start_matches("image/").to_uppercase()))
