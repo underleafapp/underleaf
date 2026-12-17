@@ -22,6 +22,19 @@ const STRIPPED_ELEMENT_KEYS: [&str; 16] = [
     "fontFamily", "fontSize", "lineSpacing", "lineHeight", "fontWeight", "letterSpacing", "color", "textColor", "backgroundColor", "background", "borderColor", "style", "className", "class", "css", "html",
 ];
 const DIVIDER_COLOR_TOKENS: [&str; 3] = ["rule", "ink", "accent"];
+/// The paper sizes print knows (`PAPER_SIZES_MM`, packages/document-export/src/page-geometry.ts).
+pub const PAPER_SIZES: [&str; 6] = ["a4", "us-letter", "legal", "a3", "a5", "b5"];
+
+/// A paper size by its name or a common one for it ("Letter", "US Letter", "A4").
+pub fn paper_size(name: &str) -> Option<&'static str> {
+    let key: String = name.trim().to_lowercase().chars().filter(|c| !matches!(c, ' ' | '_' | '-')).collect();
+    match key.as_str() {
+        "letter" | "usletter" => Some("us-letter"),
+        "legal" | "uslegal" => Some("legal"),
+        _ => PAPER_SIZES.iter().copied().find(|size| size.replace('-', "") == key),
+    }
+}
+
 const FONT_SIZE_RANGE: (f64, f64) = (9.0, 14.0);
 const LINE_SPACING_RANGE: (f64, f64) = (1.0, 2.0);
 
@@ -241,6 +254,28 @@ pub fn enforce_agent_design_policy(before: &DocumentState, after: &DocumentState
                 notes.push(format!("{key} {} → {}", js_number(n), js_number(value)));
                 next.insert(key.into(), if value.fract() == 0.0 { Value::from(value as i64) } else { serde_json::Number::from_f64(value).map_or(Value::Null, Value::Number) });
             }
+        }
+        let mut paper_note: Option<String> = None;
+        // The paper sizes the page and the PDF know; common names for them are taken, anything else is refused.
+        if let Some(size) = next.get("paperSize").and_then(Value::as_str).map(String::from).filter(|_| before.publishing.get("paperSize") != next.get("paperSize")) {
+            match paper_size(&size) {
+                Some(known) if known != size => {
+                    paper_note = Some(format!("paperSize \"{size}\" is stored as \"{known}\"."));
+                    next.insert("paperSize".into(), known.into());
+                }
+                Some(_) => {}
+                None => {
+                    match before.publishing.get("paperSize") {
+                        Some(previous) => next.insert("paperSize".into(), previous.clone()),
+                        None => next.shift_remove("paperSize"),
+                    };
+                    paper_note = Some(format!("paperSize \"{size}\" is not a paper size, so it was not set. Use one of {}.", PAPER_SIZES.join(", ")));
+                }
+            }
+        }
+        if let Some(message) = paper_note {
+            publishing = next.clone();
+            diagnostics.push(DesignDiagnostic { code: "design-paper-size".into(), severity: "warning", message, path: None });
         }
         if !notes.is_empty() {
             publishing = next;

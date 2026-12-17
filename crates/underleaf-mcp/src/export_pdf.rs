@@ -79,6 +79,7 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     let staged = tempfile::Builder::new().prefix(".underleaf-pdf-").suffix(".tmp").tempfile_in(&folder).map_err(|e| failed(format!("Could not write the PDF in {}: {}", folder.display(), plain_io(&e))))?;
 
     let app = printer(log)?;
+    sweep_stale_work();
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
     let (request_file, result_file, printed_file) = (work.path().join("request.json"), work.path().join("result.json"), work.path().join("document.pdf"));
     let request = json!({
@@ -90,7 +91,17 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     });
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
-    let stderr = run_app(&app, &request_file, print_timeout(bytes.len()))?;
+    // One print at a time on this computer: each is a whole Chromium, and a few long documents at once
+    // run a machine out of memory and all fail. The lock goes when this process ends, however it ends.
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::env::temp_dir().join("underleaf-export.lock"));
+    if let Ok(lock) = &lock
+        && lock.try_lock().is_err()
+    {
+        log("Waiting for another PDF export on this computer to finish…");
+        let _ = lock.lock();
+    }
+    let stderr = run_app(&app, &request_file, &work.path().join("profile"), print_timeout(bytes.len()))?;
+    drop(lock);
     let result: Value = std::fs::read(&result_file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).ok_or_else(|| {
         let detail = stderr.lines().filter(|l| !l.trim().is_empty() && !l.contains(":ERROR:") && !l.contains(":WARNING:")).last().unwrap_or("").trim().to_string();
         let tail: String = if detail.is_empty() { stderr.lines().rev().take(3).collect::<Vec<_>>().join(" ").chars().take(400).collect() } else { detail };
@@ -111,6 +122,55 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     })
 }
 
+static INTERRUPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PRINTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For `underleaf export` at a terminal: Ctrl+C stops the print and removes its work folder before the
+/// command line exits, instead of leaving the folder (and, without the app's own watch, the app) behind.
+/// The MCP server does not call this: there Ctrl+C belongs to whoever runs the server.
+pub fn stop_on_ctrl_c() {
+    use std::sync::atomic::Ordering;
+    std::thread::spawn(|| {
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_io().build() else { return };
+        runtime.block_on(async {
+            loop {
+                if tokio::signal::ctrl_c().await.is_err() {
+                    return;
+                }
+                INTERRUPTED.store(true, Ordering::SeqCst);
+                if !PRINTING.load(Ordering::SeqCst) {
+                    std::process::exit(130);
+                }
+            }
+        });
+    });
+}
+
+/// Runs `f` when dropped.
+fn scopeguard(f: impl FnOnce()) -> impl Drop {
+    struct Guard<F: FnOnce()>(Option<F>);
+    impl<F: FnOnce()> Drop for Guard<F> {
+        fn drop(&mut self) {
+            if let Some(f) = self.0.take() {
+                f();
+            }
+        }
+    }
+    Guard(Some(f))
+}
+
+/// Removes work folders an export killed outright left in the temp folder (a print never runs an hour).
+fn sweep_stale_work() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for entry in entries.flatten() {
+        let stale = entry.file_name().to_string_lossy().starts_with("underleaf-export-")
+            && entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > Duration::from_secs(3600));
+        if stale && entry.path().is_dir() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// An OS error without its "(os error N)" tail.
 fn plain_io(error: &std::io::Error) -> String {
     let text = error.to_string();
@@ -118,9 +178,12 @@ fn plain_io(error: &std::io::Error) -> String {
 }
 
 /// Starts the app for one document and waits for it; returns what it wrote on stderr.
-fn run_app(app: &Path, request: &Path, limit: Duration) -> Result<String, AgentError> {
+fn run_app(app: &Path, request: &Path, profile: &Path, limit: Duration) -> Result<String, AgentError> {
     let mut command = Command::new(app);
     command.arg(format!("--underleaf-export={}", request.display()));
+    // The app's Chromium profile goes in the work folder, removed with it once the app has exited, and the
+    // app stops by itself if this process is killed (see apps/desktop/src/export.ts).
+    command.env("UNDERLEAF_EXPORT_PROFILE", profile).env("UNDERLEAF_EXPORT_PARENT", std::process::id().to_string());
     // Chromium draws into memory, so a machine with no display prints too (the app also asks for this),
     // and without the sandbox, as the app's own launcher starts it (and as root, in a container, it must).
     if cfg!(target_os = "linux") {
@@ -137,9 +200,31 @@ fn run_app(app: &Path, request: &Path, limit: Duration) -> Result<String, AgentE
         text
     });
     let started = Instant::now();
+    use std::sync::atomic::Ordering;
+    PRINTING.store(true, Ordering::SeqCst);
+    let _printing = scopeguard(|| PRINTING.store(false, Ordering::SeqCst));
     loop {
+        if INTERRUPTED.load(Ordering::SeqCst) {
+            // The app heard Ctrl+C too and is quitting; give it a moment, then make sure.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(failed("Stopped (Ctrl+C); no PDF was written."));
+        }
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => {
+                #[cfg(unix)]
+                if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+                    let reason = if signal == 9 { " This is what the system does when it runs out of memory; close other apps or print fewer documents at once." } else { "" };
+                    let _ = reader.join();
+                    return Err(failed(format!("The Underleaf app was stopped by signal {signal} while printing.{reason}")));
+                }
+                let _ = status;
+                break;
+            }
             Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();

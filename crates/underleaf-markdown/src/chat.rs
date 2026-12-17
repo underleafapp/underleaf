@@ -74,13 +74,25 @@ fn display_math(found: &Found, source: &str) -> Option<String> {
     if indent_only && crate::shared::js_trim(after).is_empty() {
         return Some(format!("$$\n{inner}\n$$"));
     }
-    // Mid-sentence "\[x\]" is inline math.
-    if inner.contains('\n') { None } else { Some(format!("${inner}$")) }
+    // Mid-sentence "\[x^2\]" is inline math, but "a\[i\]" or "see \[12\]" are Markdown's escaped brackets.
+    if inner.contains('\n') || follows_word(found, source) || !looks_like_math(inner) { None } else { Some(format!("${inner}$")) }
+}
+
+/// `f\(x\)` and `a\[i\]`: escaped brackets right after a word, not math.
+fn follows_word(found: &Found, source: &str) -> bool {
+    source[..found.start].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// Math has an operator, a command or a script; "12", "i" or "1, 2" alone are text in brackets.
+fn looks_like_math(inner: &str) -> bool {
+    // A LaTeX command is a backslash and a letter; `\@` or `\*` are Markdown escapes.
+    let command = inner.as_bytes().windows(2).any(|w| w[0] == b'\\' && w[1].is_ascii_alphabetic());
+    command || inner.chars().any(|c| matches!(c, '^' | '_' | '=' | '+' | '<' | '>' | '/' | '|'))
 }
 
 fn inline_math(found: &Found, source: &str) -> Option<String> {
     let inner = crate::shared::js_trim(found.inner);
-    (!inner.is_empty() && !inner.contains('$') && !escaped_delimiter(found, source)).then(|| format!("${inner}$"))
+    (!inner.is_empty() && !inner.contains('$') && !escaped_delimiter(found, source) && !follows_word(found, source)).then(|| format!("${inner}$"))
 }
 
 /// LaTeX's own math delimiters, `\( … \)` and `\[ … \]`.

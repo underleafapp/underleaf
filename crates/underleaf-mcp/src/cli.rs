@@ -40,12 +40,13 @@ impl Args {
         let mut it = std::env::args().skip(1).peekable();
         while let Some(arg) = it.next() {
             match arg.as_str() {
-                "--root" => {
-                    if let Some(v) = it.next() {
+                "--root" => match it.next() {
+                    Some(v) => {
                         root = v.into();
                         root_given = true;
                     }
-                }
+                    None => flags.push(("--root".into(), None)),
+                },
                 "--against" | "--out" | "--format" | "--port" => flags.push((arg.clone(), it.next())),
                 a if a.starts_with("--") => flags.push((arg.clone(), None)),
                 _ => words.push(arg),
@@ -104,8 +105,23 @@ fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
     folder.starts_with(canonical(root))
 }
 
+/// The options the commands read; anything else is a typo the person should hear about.
+const KNOWN_FLAGS: [&str; 9] = ["--against", "--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root"];
+
 fn command_line() -> ExitCode {
     let args = Args::parse();
+    if args.flag("--help").is_some() || args.words.iter().any(|w| w == "-h") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if let Some((unknown, _)) = args.flags.iter().find(|(name, _)| !KNOWN_FLAGS.contains(&name.as_str())) {
+        eprintln!("Unknown option {unknown}.\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
+    if let Some((name, None)) = args.flags.iter().find(|(name, value)| matches!(name.as_str(), "--root" | "--out" | "--port" | "--against" | "--format") && value.is_none()) {
+        eprintln!("{name} needs a value.\n\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
     let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
     let target = |file: &str| json!({ "kind": "local", "path": file });
     match words.as_slice() {
@@ -165,6 +181,7 @@ fn command_line() -> ExitCode {
             };
             // A folder that is not there is made, and said so: a typo in --out should not go unseen.
             let new_folder = output.parent().filter(|folder| !folder.as_os_str().is_empty() && !folder.exists()).map(std::path::Path::to_path_buf);
+            crate::export_pdf::stop_on_ctrl_c();
             match crate::export_pdf::print(&document, &output, &|line| eprintln!("{line}")) {
                 Ok(printed) => {
                     let pages = if printed.page_count == 1 { "1 page".to_string() } else { format!("{} pages", printed.page_count) };
@@ -173,7 +190,7 @@ fn command_line() -> ExitCode {
                     // The same errors document_check reports: what prints wrongly in this PDF.
                     let problems = Runtime::new(args.root_for(file)).print_problems(&abs(&args, file), &printed.problems);
                     if !problems.is_empty() {
-                        eprintln!("{} problem{} print wrongly (underleaf check {file} lists them):", problems.len(), if problems.len() == 1 { "" } else { "s" });
+                        eprintln!("{} wrongly (underleaf check {file} lists them):", if problems.len() == 1 { "1 problem prints".to_string() } else { format!("{} problems print", problems.len()) });
                         for problem in problems.iter().take(10) {
                             eprintln!("  {}", problem["message"].as_str().unwrap_or(""));
                         }
@@ -232,8 +249,12 @@ fn command_line() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
+            if words == ["help"] {
+                println!("{USAGE}");
+                return ExitCode::SUCCESS;
+            }
             eprintln!("{USAGE}");
-            if words == ["help"] || words.is_empty() && (args.flag("--help").is_some() || args.flag("-h").is_some()) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            ExitCode::FAILURE
         }
     }
 }
@@ -293,7 +314,8 @@ fn mcp_server() -> ExitCode {
                 eprintln!("underleaf-mcp [--root <folder>] [--commands ask|turbo --approval <host:port> --approval-key <file> --session <name>] [--sources <folder>]... [--document <file>]\nServes Underleaf over MCP on stdin and stdout. The same program is the `underleaf` command line: underleaf-mcp help.");
                 return ExitCode::SUCCESS;
             }
-            _ => {}
+            // Agents' settings written for other versions may pass more; serve anyway, but say so.
+            other => eprintln!("underleaf-mcp: ignoring unknown option {other}"),
         }
     }
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");

@@ -120,7 +120,7 @@ impl ServerHandler for UnderleafServer {
 
     async fn read_resource(&self, request: ReadResourceRequestParams, _context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
         let found = assets::RESOURCES.as_array().into_iter().flatten().find(|r| r["uri"] == request.uri.as_str());
-        let Some(resource) = found else { return Err(McpError::resource_not_found(format!("Unknown resource {}", request.uri), None)) };
+        let Some(resource) = found else { return Err(McpError::resource_not_found(format!("Unknown resource {}; resources/list names the ones there are.", request.uri.chars().take(200).collect::<String>()), None)) };
         let result: ReadResourceResult = from_json(json!({ "contents": resource["contents"] }))?;
         Ok(result.into())
     }

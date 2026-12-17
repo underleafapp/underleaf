@@ -452,10 +452,15 @@
       {
         "children": [
           {
-            "text": "indented code"
+            "children": [
+              {
+                "text": "indented code"
+              }
+            ],
+            "type": "code_line"
           }
         ],
-        "type": "p"
+        "type": "code_block"
       }
     ]
   },
@@ -629,7 +634,7 @@
       {
         "children": [
           {
-            "text": "text "
+            "text": "text"
           }
         ],
         "type": "p"
@@ -652,7 +657,7 @@
       {
         "children": [
           {
-            "text": " more"
+            "text": "more"
           }
         ],
         "type": "p"

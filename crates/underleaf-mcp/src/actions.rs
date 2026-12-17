@@ -95,7 +95,7 @@ pub fn all() -> Vec<ActionDef> {
                 opt("expectedRevision", Ty::Str { min: 0, max: 1000 }),
                 with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
                 opt("limit", Ty::ClampedInt { min: 1, max: 100_000 }),
-                with_default("maxBytes", Ty::Int { min: 1024, max: 512_000 }, json!(250_000)),
+                with_default("maxBytes", Ty::Int { min: 1024, max: 2_000_000 }, json!(250_000)),
                 with_default("format", Ty::Enum(&["json", "compact"]), json!("json")),
             ],
             |rt, input| {

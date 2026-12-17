@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { CHART_TYPES } from "./chart-model"
-import { niceScale, renderChartSvg } from "./chart-svg"
+import { formatChartNumber, niceScale, renderChartSvg } from "./chart-svg"
 
 const base = { labels: ["Q1", "Q2", "Q3"], datasets: [{ label: "A", data: [3, -1, 7] }, { label: "B", data: [2, 4, 1] }] }
 
@@ -34,5 +34,13 @@ describe("shared chart SVG", () => {
 
   it("describes the data for screen readers and alt text", () => {
     expect(renderChartSvg({ chartType: "pie", labels: ["x", "y"], datasets: [{ label: "S", data: [1, 3] }] }).description).toBe("pie chart; S: x 1, y 3")
+  })
+})
+
+describe("formatChartNumber", () => {
+  it("writes huge and tiny values in exponent form instead of long digit runs", () => {
+    expect(formatChartNumber(1e300)).toBe("1e300")
+    expect(formatChartNumber(2.5e-7)).toBe("2.5e-7")
+    expect(formatChartNumber(1500)).not.toContain("e")
   })
 })

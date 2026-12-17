@@ -4,10 +4,11 @@ use serde_json::json;
 use underleaf_check::check_document;
 
 #[test]
-fn an_empty_drawing_is_an_error() {
+// A warning, not an error: the slash menu inserts an empty drawing, and `check` must not fail on it.
+fn an_empty_drawing_is_a_warning() {
     let content = json!([{ "type": "drawing", "id": "fig", "strokes": [], "children": [{ "text": "" }] }]);
     let found = check_document(&content, None);
-    assert!(found.iter().any(|d| d.code == "drawing-empty" && d.severity == "error"), "{found:?}");
+    assert!(found.iter().any(|d| d.code == "drawing-empty" && d.severity == "warning"), "{found:?}");
 }
 
 #[test]

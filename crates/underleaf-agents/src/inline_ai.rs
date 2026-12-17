@@ -156,11 +156,18 @@ pub fn extract_json(raw: &str) -> Option<Value> {
     if let Some(v) = try_parse(&out) {
         return Some(v);
     }
+    // Each opening bracket starts a scan to the end, so only the first few are tried: an answer of
+    // nothing but brackets is otherwise quadratic (400,000 of them took minutes to reject).
     let bytes = out.as_bytes();
+    let mut tries = 0;
     for start in 0..bytes.len() {
         let open = bytes[start];
         if open != b'{' && open != b'[' {
             continue;
+        }
+        tries += 1;
+        if tries > 32 {
+            break;
         }
         let close = if open == b'{' { b'}' } else { b']' };
         let (mut depth, mut in_string, mut escaped) = (0i32, false, false);
@@ -432,4 +439,15 @@ pub fn run_inline_ai(request: &InlineAiRequest, mut complete: impl FnMut(&str) -
         _ => {}
     }
     Ok(InlineAiOutput { result, data: None })
+}
+
+#[cfg(test)]
+mod bracket_flood_tests {
+    #[test]
+    fn rejects_an_answer_of_only_brackets_quickly() {
+        let started = std::time::Instant::now();
+        assert!(super::extract_json(&"{".repeat(400_000)).is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        assert_eq!(super::extract_json("Here it is: {\"a\": 1} done"), Some(serde_json::json!({ "a": 1 })));
+    }
 }

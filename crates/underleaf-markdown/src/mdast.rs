@@ -55,13 +55,20 @@ fn leaf(text: &str, deco: &Deco) -> Value {
     node(map)
 }
 
-fn plain_text<'a>(n: &'a AstNode<'a>) -> String {
+/// An image's alt text as its caption. Captions are plain text, so math keeps its source (`$x^2$`)
+/// rather than being dropped; citations stay as sentinels here and get their source back in parse.rs.
+fn caption_text<'a>(n: &'a AstNode<'a>) -> String {
     let mut out = String::new();
     for d in n.descendants() {
         match &d.data.borrow().value {
             NodeValue::Text(t) => out.push_str(t),
             NodeValue::Code(c) => out.push_str(&c.literal),
-            NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
+            NodeValue::Math(m) => {
+                out.push('$');
+                out.push_str(&unwrap_tex_delimiters(&m.literal));
+                out.push('$');
+            }
+            NodeValue::SoftBreak | NodeValue::LineBreak => out.push(' '),
             _ => {}
         }
     }
@@ -122,7 +129,7 @@ fn inline_children<'a>(parent: &'a AstNode<'a>, deco: &Deco) -> Vec<Value> {
                     }
                     NodeValue::Image(link) => {
                         let mut map = Json::new();
-                        map.insert("caption".into(), json!([{ "text": plain_text(child) }]));
+                        map.insert("caption".into(), json!([{ "text": caption_text(child) }]));
                         map.insert("children".into(), json!([{ "text": "" }]));
                         if !link.title.is_empty() {
                             map.insert("title".into(), Value::String(link.title.clone()));
@@ -154,13 +161,31 @@ fn paragraph<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
             child["text"] = Value::String(String::new());
         }
     }
+    // Images are blocks, so text around one becomes paragraphs of its own, without the spaces that joined them.
+    let flush = |inline: &mut Vec<Value>, elements: &mut Vec<Value>| {
+        let mut run = std::mem::take(inline);
+        let after_image = elements.last().is_some_and(|e| kind_of(e) == Some("img"));
+        if after_image {
+            if let Some(text) = run.first().and_then(|c| c.get("text")).and_then(Value::as_str) {
+                run[0]["text"] = Value::String(text.trim_start().to_string());
+            }
+        }
+        if run.iter().all(|c| c.get("text").and_then(Value::as_str).is_some_and(|t| t.trim().is_empty())) && !elements.is_empty() {
+            return;
+        }
+        elements.push(json!({ "children": run, "type": "p" }));
+    };
     let mut elements: Vec<Value> = vec![];
     let mut inline: Vec<Value> = vec![];
     let total = children.len();
     for (index, child) in children.into_iter().enumerate() {
         if kind_of(&child) == Some("img") {
+            if let Some(text) = inline.last().and_then(|c| c.get("text")).and_then(Value::as_str) {
+                let trimmed = text.trim_end().to_string();
+                inline.last_mut().unwrap()["text"] = Value::String(trimmed);
+            }
             if !inline.is_empty() {
-                elements.push(json!({ "children": std::mem::take(&mut inline), "type": "p" }));
+                flush(&mut inline, &mut elements);
             }
             elements.push(child);
         } else if child.get("text").and_then(Value::as_str) == Some("\n") && total > 1 && index == total - 1 {
@@ -169,7 +194,7 @@ fn paragraph<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
         }
     }
     if !inline.is_empty() {
-        elements.push(json!({ "children": inline, "type": "p" }));
+        flush(&mut inline, &mut elements);
     }
     elements
 }
@@ -309,14 +334,16 @@ fn block<'a>(n: &'a AstNode<'a>) -> Vec<Value> {
         NodeValue::Heading(h) => vec![json!({ "children": inline_children(n, &Json::new()), "type": format!("h{}", h.level) })],
         NodeValue::BlockQuote => vec![json!({ "children": group_inline(blocks(n)), "type": "blockquote" })],
         NodeValue::ThematicBreak(_) => vec![json!({ "children": [{ "text": "" }], "type": "hr" })],
+        // Indented code is code, as in CommonMark, with no language.
         NodeValue::CodeBlock(code) if !code.fenced => {
-            // MDX turns indented code off: the lines are an ordinary paragraph.
-            vec![json!({ "type": "p", "children": [{ "text": code.literal.trim_end_matches('\n') }] })]
+            vec![json!({ "children": code_lines(code.literal.trim_end_matches('\n')), "type": "code_block" })]
         }
         NodeValue::CodeBlock(code) => {
             let literal = code.literal.strip_suffix('\n').unwrap_or(&code.literal);
             let info = code.info.trim();
             let (lang, meta) = match info.split_once(char::is_whitespace) {
+                // "``` {#id}": no language, only attributes.
+                _ if info.starts_with('{') => ("", info),
                 Some((lang, meta)) => (lang, meta.trim()),
                 None => (info, ""),
             };
