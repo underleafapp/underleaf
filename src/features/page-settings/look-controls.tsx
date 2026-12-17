@@ -71,6 +71,17 @@ export function TypefaceSelect({ tokens, onChange }: { tokens: StyleTokens; onCh
 }
 
 const ACCENTS = ['#1d4ed8', '#4f46e5', '#7c3aed', '#0f766e', '#059669', '#be123c', '#7f1d1d', '#9a3412', '#3f3f46'] as const;
+const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
+  '#1d4ed8': 'Blue',
+  '#4f46e5': 'Indigo',
+  '#7c3aed': 'Violet',
+  '#0f766e': 'Teal',
+  '#059669': 'Green',
+  '#be123c': 'Rose',
+  '#7f1d1d': 'Maroon',
+  '#9a3412': 'Rust',
+  '#3f3f46': 'Graphite',
+};
 
 /** Curated accents plus any color readable on the page. */
 export function AccentPicker({ value, pageColor, onChange }: { value: string; pageColor: string; onChange: (color: string) => void }) {
@@ -79,15 +90,30 @@ export function AccentPicker({ value, pageColor, onChange }: { value: string; pa
   const readable = (color: string) => contrastRatio(color, pageColor) >= MIN_ACCENT_CONTRAST;
   const swatch = 'size-4 shrink-0 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] outline-offset-2 transition-transform duration-150 hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]';
   return (
-    <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Accent color">
-      {ACCENTS.map((color) => (
+    <div
+      className="flex items-center gap-1.5"
+      role="radiogroup"
+      aria-label="Accent color"
+      onKeyDown={(event) => {
+        const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+        if (!step) return;
+        event.preventDefault();
+        const at = ACCENTS.indexOf(current as (typeof ACCENTS)[number]);
+        const next = ACCENTS[(Math.max(at, step > 0 ? -1 : 0) + step + ACCENTS.length) % ACCENTS.length];
+        onChange(next);
+        event.currentTarget.querySelector<HTMLElement>(`[data-accent="${next}"]`)?.focus();
+      }}
+    >
+      {ACCENTS.map((color, index) => (
         <button
           key={color}
           type="button"
           role="radio"
+          data-accent={color}
           aria-checked={color === current}
-          aria-label={color}
-          title={color}
+          tabIndex={color === current || (custom && index === 0) ? 0 : -1}
+          aria-label={ACCENT_NAMES[color]}
+          title={ACCENT_NAMES[color]}
           onClick={() => onChange(color)}
           className={cn(swatch, color === current && 'outline-[1.5px] outline-foreground outline-solid hover:scale-100')}
           style={{ backgroundColor: color }}

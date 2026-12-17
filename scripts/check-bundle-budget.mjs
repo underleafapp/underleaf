@@ -19,7 +19,9 @@ const budgetEnv = {
   shellGzipBytes: Number(process.env.SHELL_GZIP_BUDGET_KIB ?? 250) * 1024,
   // 1012: the app updater's corner control and its status hook (the rest of it loads on demand).
   // 1014: Find drawn with CSS highlights and the lingering block-handle hover (CI measured 1012.7).
-  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1014) * 1024,
+  // 1018: Find across accents, captions and math, link safety, F6 regions, footnote relabelling on paste and the page
+  // view's repeated table header rows (Office paste, RTF, copy-out and picture storing load on demand).
+  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1018) * 1024,
   globalCssGzipBytes: Number(process.env.GLOBAL_CSS_GZIP_BUDGET_KIB ?? 75) * 1024,
 }
 const report = buildReport({ stats, packageJson, globalCssBytes, budgets: budgetEnv })

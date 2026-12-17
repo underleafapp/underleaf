@@ -102,13 +102,14 @@ export function Choice({ id, selected, label, hint, onSelect, onHover, children 
       type="button"
       role="radio"
       aria-checked={selected}
+      tabIndex={selected ? 0 : -1}
       data-choice={id}
       onClick={onSelect}
       onPointerEnter={() => onHover(id)}
       onPointerLeave={() => onHover(null)}
       onFocus={() => onHover(id)}
       onBlur={() => onHover(null)}
-      className="group flex min-w-0 flex-1 cursor-default flex-col gap-2 text-left outline-none"
+      className="group flex min-w-0 flex-1 cursor-default flex-col gap-2 rounded-[12px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <span className={cn(
         'block h-[92px] rounded-[10px] p-[3px] ring-1 transition-[box-shadow] duration-150 group-focus-visible:ring-2',

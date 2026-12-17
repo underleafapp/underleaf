@@ -1,7 +1,7 @@
 import { getApiUrl } from "@/lib/api-url"
 import { desktopApp } from "@/lib/desktop-app"
 import { desktopPaths } from "@/features/desktop-editor/desktop-session"
-import { isBrowserEditor, isLocalMode } from "@/lib/product-mode"
+import { isBrowserEditor } from "@/lib/product-mode"
 import { compressImage, isHeicFile, HEIC_UNSUPPORTED_MESSAGE, type CompressOptions } from "@/lib/image-compression"
 import { UploadDomainError, type UploadErrorCode } from "@/contracts/errors"
 
@@ -63,43 +63,24 @@ function isRetryableError(err: unknown): boolean {
   return true
 }
 
-function heicMimeType(file: File): string {
-  if (/^image\/hei[cf]/i.test(file.type)) return file.type.toLowerCase()
-  return /\.heif$/i.test(file.name) ? "image/heif" : "image/heic"
-}
-
 function jpegName(name: string): string {
   return `${name.replace(/\.[^.]+$/, "") || "image"}.jpg`
 }
 
-/** Asks the local server (which ships a HEIC decoder) for a JPEG copy. */
-async function convertHeicOnServer(file: File, signal?: AbortSignal): Promise<File> {
-  const response = await fetch(getApiUrl("/api/local/convert-image"), {
-    method: "POST",
-    headers: { "Content-Type": heicMimeType(file), "x-filename": encodeURIComponent(file.name) },
-    body: file,
-    credentials: "same-origin",
-    signal,
-  })
-  if (!response.ok) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
-  return new File([await response.blob()], jpegName(file.name), { type: "image/jpeg" })
-}
-
 /**
  * HEIC/HEIF photos (the iPhone default) as JPEG, so a document never stores an
- * image Chromium can't show. Safari decodes HEIC itself; elsewhere the local
- * server converts it. Other files pass through untouched.
+ * image Chromium can't show. Where the page can't decode HEIC itself (Chromium,
+ * so the app), the person is asked to convert it: nothing unreadable is stored.
  */
-export async function convertHeicToJpeg(file: File, signal?: AbortSignal): Promise<File> {
+export async function convertHeicToJpeg(file: File, _signal?: AbortSignal): Promise<File> {
   if (!isHeicFile(file)) return file
   try {
     const jpeg = await compressImage(file, { format: "image/jpeg", quality: 0.9, strict: true, keepWhenLarger: true })
     if (jpeg.type === "image/jpeg") return new File([jpeg], jpegName(file.name), { type: "image/jpeg" })
   } catch {
-    // This browser can't decode HEIC; fall back to the local server.
+    // This page can't decode HEIC.
   }
-  if (!isLocalMode()) throw new Error(HEIC_UNSUPPORTED_MESSAGE)
-  return convertHeicOnServer(file, signal)
+  throw new Error(HEIC_UNSUPPORTED_MESSAGE)
 }
 
 async function compressBeforeUpload(file: File, opts: UploadOptions): Promise<File> {

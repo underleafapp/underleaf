@@ -22,3 +22,19 @@ describe("find by meaning", () => {
     expect(parseMeaningAnswer("none", passages)).toEqual([])
   })
 })
+
+describe("reading the answer and long documents", () => {
+  const doc = Array.from({ length: 5 }, (_, i) => ({ type: "p", id: `b${i + 1}`, children: [{ text: `passage ${i + 1}` }] }))
+  it("reads the first array of numbers only, and whole passage numbers only", () => {
+    const passages = collectPassages(doc)
+    expect(parseMeaningAnswer("[see note] The list: [3, 1]", passages).map((p) => p.blockId)).toEqual(["b3", "b1"])
+    expect(parseMeaningAnswer("[-1, 3.7, 1e400, 2]", passages).map((p) => p.blockId)).toEqual(["b2"])
+  })
+  it("says when a long document was cut", () => {
+    expect(collectPassages(doc).cut).toBeFalsy()
+    const long = Array.from({ length: 400 }, (_, i) => ({ type: "p", id: `l${i}`, children: [{ text: `line ${i}` }] }))
+    const passages = collectPassages(long)
+    expect(passages).toHaveLength(300)
+    expect(passages.cut).toBe(true)
+  })
+})

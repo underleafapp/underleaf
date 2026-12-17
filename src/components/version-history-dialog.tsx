@@ -152,11 +152,19 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
   const loadOlder = () => {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
     const cursor = list.nextCursor
+    const firstNew = list.items.length
     setList({ ...list, loadingMore: true })
     loadVersionHistory(documentId, cursor)
-      .then((page) => setList((current) => current.status === 'ready'
-        ? { status: 'ready', items: [...current.items, ...page.items.filter((item) => !current.items.some((known) => known.id === item.id))], nextCursor: page.nextCursor }
-        : current))
+      .then((page) => {
+        setList((current) => current.status === 'ready'
+          ? { status: 'ready', items: [...current.items, ...page.items.filter((item) => !current.items.some((known) => known.id === item.id))], nextCursor: page.nextCursor }
+          : current)
+        // When the button goes (nothing older is left), focus moves to the first version it brought, not to the body.
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return
+          document.querySelectorAll<HTMLElement>('[id^="version-"]')[firstNew]?.focus()
+        })
+      })
       .catch(() => setList((current) => current.status === 'ready' ? { ...current, loadingMore: false } : current))
   }
 
@@ -240,7 +248,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
                 </section>
               ))}
               {list.status === 'ready' && list.nextCursor && (
-                <Button size="sm" variant="ghost" className="mt-2 w-full" onClick={loadOlder} disabled={list.loadingMore}>
+                <Button size="sm" variant="ghost" className="mt-2 w-full" onClick={loadOlder} aria-disabled={list.loadingMore || undefined} aria-busy={list.loadingMore || undefined}>
                   {list.loadingMore ? 'Loading…' : 'Show older versions'}
                 </Button>
               )}

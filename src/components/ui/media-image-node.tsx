@@ -20,6 +20,7 @@ import { ImageCropper } from '@/features/image-crop/image-cropper';
 import { isCropSupported } from '@/lib/image-compression';
 import { cn } from '@/lib/utils';
 import { safeMediaUrl } from '@/lib/media-policy';
+import { isBrowserEditor, isLocalMode } from '@/lib/product-mode';
 
 import { Button } from './plate/button';
 
@@ -56,6 +57,8 @@ export const ImageElement = withHOC(
     });
 
     const src = safeMediaUrl(props.element.url) ?? '';
+    // In the app a picture on the web is not fetched (a document opening reaches no server), as it doesn't print.
+    const onWeb = isLocalMode() && !isBrowserEditor() && /^https?:\/\//i.test(src);
     // SVG and GIF print uncropped, so the page doesn't pretend otherwise.
     const croppable = !failed && Boolean(src) && isCropSupported(undefined, src);
     const crop = croppable ? readCrop((props.element as { crop?: unknown }).crop) : undefined;
@@ -102,7 +105,7 @@ export const ImageElement = withHOC(
                 />
               )}
               <div>
-                {failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image could not be loaded, so the PDF shows \u201cImage unavailable\u201d. Put the picture beside the document (underleaf_asset add) or fix its address.">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
+                {onWeb ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image is on the web; PDFs are printed offline, so it shows \u201cImage unavailable\u201d. Save the picture and add it from the file.">Image unavailable: this picture is on the web. Save it and add it from the file.</div> : failed ? <div role="status" className="rounded-md border bg-muted p-4 text-sm" data-print-problem="This image could not be loaded, so the PDF shows \u201cImage unavailable\u201d. Put the picture beside the document (underleaf_asset add) or fix its address.">Image unavailable{alt ? `: ${alt}` : ''}</div> : cropping && natural ? (
                   <ImageCropper
                     src={src}
                     alt={alt}

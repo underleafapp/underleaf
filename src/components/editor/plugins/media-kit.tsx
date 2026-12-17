@@ -43,7 +43,8 @@ export const MediaKit = [
       uploadConfig: {
         audio: { maxFileCount: 0, mediaType: KEYS.file },
         blob: { maxFileCount: 1, maxFileSize: '8MB', mediaType: KEYS.file, minFileCount: 1 },
-        image: { maxFileCount: 3, maxFileSize: '4MB', mediaType: KEYS.img, minFileCount: 1 },
+        // Pictures are scaled down before they are stored; the app refuses what is still over 25 MiB, and says so.
+        image: { maxFileCount: 3, maxFileSize: '64MB', mediaType: KEYS.img, minFileCount: 1 },
         pdf: { maxFileCount: 1, maxFileSize: '4MB', mediaType: KEYS.file, minFileCount: 1 },
         text: { maxFileCount: 1, maxFileSize: '64KB', mediaType: KEYS.file, minFileCount: 1 },
         video: { maxFileCount: 0, mediaType: KEYS.file },

@@ -55,6 +55,27 @@ function keepKeysInPage(editor: SlateEditor, event: KeyboardEvent): void {
 }
 
 /**
+ * Plate's hidden input for selected blocks is focused by Plate itself; as a Tab stop it was the last one in the
+ * window, where Tab and Shift+Tab both stayed. It is taken out of the Tab order and named for screen readers.
+ */
+function ShadowInputOutOfTabOrder() {
+  useEffect(() => {
+    const tame = () => {
+      for (const input of document.querySelectorAll<HTMLInputElement>('input.slate-shadow-input:not([tabindex="-1"])')) {
+        input.tabIndex = -1
+        input.setAttribute('aria-label', 'Selected blocks')
+      }
+    }
+    tame()
+    // Plate adds the input to the body once the editor has mounted.
+    const observer = new MutationObserver(tame)
+    observer.observe(document.body, { childList: true })
+    return () => observer.disconnect()
+  }, [])
+  return null
+}
+
+/**
  * Undo or a removed block can take focus with it, leaving it on the page's
  * body, where typing and Tab went nowhere (Tab then walked into the header).
  * A key pressed with nothing focused goes back to the page, at its last caret.
@@ -155,6 +176,7 @@ export const BlockSelectionKit = [
         <>
           <BlockMenu />
           <BodyKeysToPage />
+          <ShadowInputOutOfTabOrder />
         </>
       ),
     },
