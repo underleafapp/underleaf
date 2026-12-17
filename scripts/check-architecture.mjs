@@ -16,11 +16,8 @@ const APPROVED_BROWSER_TRANSPORT_FILES = new Set([
   // The bridge `underleaf open` gives its page: the app's commands over HTTP.
   "src/lib/served-app.ts",
   // These fetch external assets, rather than application API endpoints.
-  "src/editor/export/markdown.ts",
+  "src/lib/markdown-parse.ts",
   "src/editor/export/markdown-assets.ts",
-  "src/editor/export/media/media-fetch.ts",
-  // The app's own Paged.js asset, for paginating print.
-  "src/editor/export/print/paged-bundle.ts",
 ])
 
 

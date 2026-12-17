@@ -6,16 +6,16 @@
       "maxLines": 630
     },
     "src/components/ui/block-menu.tsx": {
-      "maxLines": 533
+      "maxLines": 524
     },
     "src/components/ui/font-color-toolbar-button.tsx": {
-      "maxLines": 525
+      "maxLines": 523
     },
     "src/components/ui/inline-combobox.tsx": {
-      "maxLines": 513
+      "maxLines": 512
     },
     "src/components/ui/table-node.tsx": {
-      "maxLines": 1537
+      "maxLines": 1530
     },
     "src/vendor/stageshow/kit/act.ts": {
       "maxLines": 669
@@ -28,19 +28,10 @@
   "forbiddenImportExceptions": [],
   "sourcePolicyExceptions": [],
   "sourcePolicyCounts": {
-    "src/components/editor-dock.tsx": {
-      "design-handwritten-shadow": 1
-    },
     "src/components/error-boundary.tsx": {
       "design-arbitrary-font-size": 1
     },
-    "src/components/font-family-picker.tsx": {
-      "design-raw-palette-color": 1
-    },
     "src/components/not-found.tsx": {
-      "design-arbitrary-font-size": 1
-    },
-    "src/components/ui/calendar.tsx": {
       "design-arbitrary-font-size": 1
     },
     "src/components/ui/equation-node-static.tsx": {
@@ -51,9 +42,6 @@
     },
     "src/components/ui/footnote-node.tsx": {
       "design-raw-palette-color": 7
-    },
-    "src/components/ui/input-borderless.tsx": {
-      "design-raw-palette-color": 1
     },
     "src/components/ui/kbd-node-static.tsx": {
       "design-handwritten-shadow": 2
@@ -73,10 +61,6 @@
     "src/components/ui/plate/calendar.tsx": {
       "design-arbitrary-font-size": 1
     },
-    "src/components/ui/reference-nodes.tsx": {
-      "design-arbitrary-font-size": 1,
-      "design-raw-palette-color": 6
-    },
     "src/components/ui/sheet.tsx": {
       "design-handwritten-shadow": 1
     },
@@ -84,9 +68,6 @@
       "design-handwritten-shadow": 1
     },
     "src/components/ui/toc-node-static.tsx": {
-      "design-raw-palette-color": 1
-    },
-    "src/components/ui/toc-node.tsx": {
       "design-raw-palette-color": 1
     },
     "src/editor/ai/transforms.ts": {
@@ -98,10 +79,6 @@
     },
     "src/features/image-crop/image-cropper.tsx": {
       "design-handwritten-shadow": 2
-    },
-    "src/features/inline-ai/inline-ai-diff-review.tsx": {
-      "design-raw-palette-color": 25,
-      "design-arbitrary-font-size": 2
     },
     "src/features/local/local-document-card.tsx": {
       "design-arbitrary-font-size": 4
@@ -117,15 +94,6 @@
     },
     "src/features/page-view/zoom-control.tsx": {
       "design-handwritten-shadow": 1
-    },
-    "src/features/sponsor/data.tsx": {
-      "design-arbitrary-font-size": 2
-    },
-    "src/lib/performance.ts": {
-      "browser-raw-fetch": 1
-    },
-    "src/routes/design.tsx": {
-      "design-handwritten-shadow": 3
     },
     "src/routes/help/index.tsx": {
       "design-arbitrary-font-size": 3

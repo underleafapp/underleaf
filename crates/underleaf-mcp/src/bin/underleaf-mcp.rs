@@ -1,42 +1,5 @@
-//! `underleaf-mcp --root <folder>`: the headless MCP server, for agents that drive Underleaf without the app open.
-//! `underleaf-mcp engine`: the desktop app's engine (JSON lines on stdin and stdout, `underleaf-engine`).
+//! `underleaf-mcp`: the MCP server and the app's engine. One program with `underleaf`; see `underleaf_mcp::cli`.
 
-fn main() {
-    if std::env::args().nth(1).as_deref() == Some("engine") {
-        underleaf_engine::run();
-        return;
-    }
-    // `underleaf export` asks this of the engine beside an installed app: one that answers can print headless.
-    if std::env::args().nth(1).as_deref() == Some("--version") {
-        println!("underleaf-mcp {}", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")));
-        return;
-    }
-    let mut args = std::env::args().skip(1);
-    let mut root = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let (mut mode, mut approval, mut session) = (None, None, String::new());
-    let mut sources = underleaf_mcp::sources::SourcesConfig::default();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--root" => {
-                if let Some(value) = args.next() {
-                    root = value.into();
-                }
-            }
-            "--commands" => mode = args.next().and_then(|m| underleaf_mcp::run_command::Mode::parse(&m)),
-            "--approval" => approval = args.next(),
-            "--session" => session = args.next().unwrap_or_default(),
-            "--sources" => sources.folders.extend(args.next().map(std::path::PathBuf::from)),
-            "--document" => sources.document = args.next().map(std::path::PathBuf::from),
-            "--help" | "-h" => {
-                eprintln!("underleaf-mcp [--root <folder>] [--commands ask|turbo --approval <host:port> --session <name>] [--sources <folder>]... [--document <file>]\nServes Underleaf over MCP on stdin and stdout.");
-                return;
-            }
-            _ => {}
-        }
-    }
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-    if let Err(error) = runtime.block_on(underleaf_mcp::serve_stdio_full(root, mode.map(|mode| underleaf_mcp::run_command::CommandConfig { mode, approval, session }), sources)) {
-        eprintln!("Underleaf MCP server stopped: {error}");
-        std::process::exit(1);
-    }
+fn main() -> std::process::ExitCode {
+    underleaf_mcp::cli::main()
 }

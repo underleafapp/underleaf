@@ -9,6 +9,7 @@ import os from "node:os"
 import path from "node:path"
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
+import * as commandLine from "./command-line"
 import { engine } from "./engine"
 import { exportRequestFile, prepareExport, runExport } from "./export"
 import { APP_ID, registerFileTypes } from "./file-types"
@@ -666,6 +667,10 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "update_seen":
       updateStatus = { ...updateStatus, updatedFrom: undefined }
       return null
+    case "command_line_status":
+      return commandLine.status()
+    case "install_command_line":
+      return commandLine.install()
     case "app_icon":
       return appIcon
     case "set_app_icon":
@@ -764,6 +769,7 @@ if (exportRequest) {
     ready = true
     for (const file of pending.splice(0)) void openDocumentFile(file)
     void registerFileTypes()
+    commandLine.keepCurrent()
     void engine.call("ping").catch(() => {})
     updater.cleanUp()
     noteVersionChange()

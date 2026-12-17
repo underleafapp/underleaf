@@ -323,7 +323,17 @@ if [ "$want_app" = 1 ]; then
 fi
 
 cli_installed=0
-if [ "${UNDERLEAF_NO_CLI:-0}" != 1 ]; then
+# With the app installed, the command line is the app's own `underleaf-mcp` (one program), linked
+# rather than downloaded again: it updates with the app, and the app keeps the link.
+if [ "$app_installed" = 1 ]; then
+  if [ "$os" = darwin ]; then app_cli="$app_path/Contents/MacOS/underleaf-mcp"; else app_cli="$app_path/underleaf-mcp"; fi
+fi
+if [ "${UNDERLEAF_NO_CLI:-0}" != 1 ] && [ -n "${app_cli:-}" ] && [ -x "$app_cli" ]; then
+  mkdir -p "$install_dir"
+  ln -sfn "$app_cli" "$install_dir/.underleaf.new" && mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
+  ok "Installed the command line" "$(tilde "$install_dir/underleaf") $g_dot part of the app"
+  cli_installed=1
+elif [ "${UNDERLEAF_NO_CLI:-0}" != 1 ]; then
   if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf" "Downloading the command line"; then
     mkdir -p "$install_dir"
     # Replace by rename so a running copy keeps working.

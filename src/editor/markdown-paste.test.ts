@@ -18,7 +18,8 @@ import { handleMarkdownPaste } from "./markdown-paste"
 
 // Measure clipboard behavior after Vitest transforms the optional codec graph;
 // cold module transformation is substantially slower than browser chunk loading.
-beforeAll(async () => { await import('./export/markdown') }, 30000)
+// The Rust parser (src/generated/underleaf.wasm, `bun run build:wasm`) loads once.
+beforeAll(async () => { await (await import('@/lib/markdown-parse')).parseMarkdown({ markdown: '# warm' }) }, 30000)
 
 function makeEditor(type = "p") {
   const insertNodes = vi.fn()

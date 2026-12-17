@@ -1,0 +1,63 @@
+//! Clipboard Markdown into Plate nodes: the one paste parser, for the app (through the engine), the
+//! editor served by `underleaf open` and the browser editor (compiled to WebAssembly, crates/underleaf-wasm).
+
+use serde_json::{json, Value};
+
+use crate::parse::{parse_underleaf_markdown, ParseContext};
+
+fn strings(value: &Value) -> Vec<String> {
+    value.as_array().map(|items| items.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default()
+}
+
+/// `{ markdown, existingIds?, citationKeys?, hasBibliography? }` to `{ nodes, bibtexImports }`, or null when
+/// the text is not Markdown the editor should take (the caller then inserts it as plain text).
+pub fn parse_paste(request: &Value) -> Value {
+    parse_paste_with(request, None)
+}
+
+/// [`parse_paste`] with the IDs new nodes get (the browser's own random source).
+pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> String>>) -> Value {
+    let markdown = request["markdown"].as_str().unwrap_or_default();
+    let result = parse_underleaf_markdown(
+        markdown,
+        &ParseContext {
+            existing_ids: strings(&request["existingIds"]),
+            citation_keys: strings(&request["citationKeys"]),
+            has_bibliography: request["hasBibliography"].as_bool().unwrap_or(false),
+            id_factory,
+            known_bare_citations_only: true,
+            regenerate_conflicts: true,
+            chat_export: false,
+            known_ids: vec![],
+        },
+    );
+    if result.diagnostics.iter().any(|d| d.severity == "error" && d.code == "markdown-invalid-content") {
+        return Value::Null;
+    }
+    if result.content.is_empty() && result.bibtex_imports.is_empty() {
+        return Value::Null;
+    }
+    json!({ "nodes": result.content, "bibtexImports": result.bibtex_imports })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_becomes_nodes_with_ids_new_to_the_document() {
+        let answer = parse_paste(&json!({ "markdown": "# Methods {#sec-methods}\n\nSee page @sec-methods{.page} for details.", "existingIds": ["sec-methods"] }));
+        let nodes = answer["nodes"].as_array().expect("nodes");
+        assert_eq!(nodes[0]["type"], "h1");
+        assert_ne!(nodes[0]["id"], "sec-methods", "an ID the document already has is made new");
+        let refs: Vec<&Value> = nodes[1]["children"].as_array().unwrap().iter().filter(|c| c["type"] == "ref").collect();
+        assert_eq!(refs[0]["form"], "page");
+    }
+
+    #[test]
+    fn an_unknown_bare_key_stays_text_and_nothing_gives_null() {
+        let answer = parse_paste(&json!({ "markdown": "Hello @someone{.page} there." }));
+        assert!(answer.to_string().contains("@someone{.page}"));
+        assert_eq!(parse_paste(&json!({ "markdown": "" })), Value::Null);
+    }
+}

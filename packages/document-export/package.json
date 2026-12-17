@@ -5,15 +5,11 @@
   "exports": {
     "./fonts": "./src/fonts.ts",
     "./node-utils": "./src/node-utils.ts",
-    "./markdown": "./src/markdown.ts",
     "./markdown-rules": "./src/markdown-rules.ts",
     "./markdown-paste-heuristics": "./src/markdown-paste-heuristics.ts",
-    "./underleaf-markdown": "./src/underleaf-markdown.ts",
-    "./headless-underleaf-markdown": "./src/headless-underleaf-markdown.ts",
     "./underleaf-md-preprocess": "./src/underleaf-md-preprocess.ts",
     "./underleaf-md-sample.test-data": "./src/underleaf-md-sample.test-data.ts",
     "./html": "./src/html.ts",
-    "./print/*": "./src/print/*.ts",
     "./variables": "./src/variables.ts",
     "./callout-icons": "./src/callout-icons.ts",
     "./callout-colors": "./src/callout-colors.ts",
@@ -28,16 +24,15 @@
     "./drawing": "./src/drawing.ts",
     "./image-settings": "./src/image-settings.ts",
     "./document-ir": "./src/document-ir.ts",
-    "./headless-editor-kit": "./src/headless-editor-kit.ts",
     "./reference-elements-static": "./src/reference-elements-static.tsx",
     "./theorem-element-static": "./src/theorem-element-static.tsx",
     "./entry-element-static": "./src/entry-element-static.tsx",
     "./entry-pages": "./src/entry-pages.tsx",
-    "./markdown-plugin": "./src/markdown-plugin.ts",
     "./custom-node-definitions": "./src/custom-node-definitions.ts",
     "./html-node-properties": "./src/html-node-properties.ts",
     "./media-caption": "./src/media-caption.ts",
     "./divider-style": "./src/divider-style.ts",
-    "./table-elements-static": "./src/table-elements-static.tsx"
+    "./table-elements-static": "./src/table-elements-static.tsx",
+    "./print/*": "./src/print/*.ts"
   }
 }
