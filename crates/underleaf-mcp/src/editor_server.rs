@@ -92,12 +92,50 @@ impl Pages {
     }
 }
 
-/// The key the addresses carry: fresh each time the server starts, so an address that was copied, logged or
-/// left in a browser's history stops working with the server that printed it. Earlier versions kept one key
-/// in `<state>/editor-key` for every run; that file is removed.
+/// The key the addresses carry: kept (readable by this user only) in the state folder, so a page left
+/// open across a restart of `underleaf open` on the same port reconnects and saves what it holds,
+/// instead of being refused for a key that changed. A kept key that others could read (the file's mode
+/// lets the group or anyone read it, or it is a link) is thrown away and replaced; a fresh random key when
+/// none can be kept.
 fn lasting_key() -> String {
-    let _ = std::fs::remove_file(crate::state_directory().join("editor-key"));
-    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+    let fresh = || uuid::Uuid::new_v4().simple().to_string();
+    let folder = crate::state_directory();
+    let file = folder.join("editor-key");
+    if private_file(&file) {
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            let text = text.trim();
+            if text.len() == 32 && text.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return text.to_string();
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&file);
+    let key = fresh();
+    if std::fs::create_dir_all(&folder).is_ok() {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        if let Ok(mut out) = options.open(&file) {
+            use std::io::Write as _;
+            let _ = out.write_all(key.as_bytes());
+        }
+    }
+    key
+}
+
+/// A plain file only its owner, this user, can read.
+fn private_file(file: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(file) else { return false };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        // SAFETY: getuid has no preconditions.
+        let me = unsafe { libc::getuid() };
+        meta.file_type().is_file() && meta.mode() & 0o077 == 0 && meta.uid() == me
+    }
+    #[cfg(not(unix))]
+    meta.file_type().is_file()
 }
 
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg", "tif", "tiff", "heic", "heif", "ico"];
