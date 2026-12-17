@@ -4,8 +4,6 @@ import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf
 import { EntryPreview } from "./entry-element-static"
 import { cleanNumberText, contactHref, formatAmount, invoiceTotals } from "./entry-pages"
 import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
-import { underleafMarkdown as codec } from "./headless-underleaf-markdown"
-import { canonicalBlock } from "./underleaf-md-compare"
 
 describe("whole-page record blocks", () => {
   it("works out an invoice's subtotal, tax and total from its line items", () => {
@@ -46,12 +44,6 @@ describe("whole-page record blocks", () => {
     expect(invoice).toContain("$2,904.00")
     // A new, empty block prints nothing it was not given.
     expect(renderToStaticMarkup(<EntryPreview entry={createEntryNode("invoice")} />)).not.toContain("Item or service")
-  })
-
-  it("round-trips both pages through an ```entry fence", () => {
-    const content = (["resume", "invoice"] as const).map((kind, index) => ({ id: `p${index}`, type: "entry", ...ENTRY_KIND_DEFINITIONS[kind].example, children: [{ text: "" }] }))
-    const back = codec.parse(codec.serialize(content)).content
-    content.forEach((node, index) => expect(canonicalBlock(back[index])).toBe(canonicalBlock(node)))
   })
 
   it("has no resume-only records left", () => {

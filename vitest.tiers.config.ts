@@ -9,11 +9,6 @@ const alias = [
   { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
 ]
 
-const pipelineFiles = [
-  "src/editor/export/markdown.test.ts",
-  "src/editor/export/media/media.test.ts",
-]
-
 // Two workers by default for the 8 GB dev machine; CI runners raise it with VITEST_MAX_WORKERS.
 const maxWorkers = Number(process.env.VITEST_MAX_WORKERS) || 2
 
@@ -69,8 +64,6 @@ export default defineConfig({
           "**/*.fragile.test.*",
           "**/*integration.test.*",
           "**/integration/**/*.test.*",
-          "src/editor/export/markdown.test.ts",
-          "src/editor/export/media/media.test.ts",
           "src/contracts/**/*.contract.test.{ts,tsx}",
           "packages/**/*.contract.test.{ts,tsx}",
         ],
@@ -97,15 +90,6 @@ export default defineConfig({
           "src/**/*.adversarial.test.{ts,tsx}",
           "src/**/*.fragile.test.{ts,tsx}",
         ],
-      },
-    },
-    {
-      resolve: { alias },
-      plugins: [react()],
-      test: {
-        name: "pipeline",
-        ...browser,
-        include: pipelineFiles,
       },
     },
     {

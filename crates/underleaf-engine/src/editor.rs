@@ -17,7 +17,6 @@ use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
 use underleaf_document::diff::VersionChanges;
 use underleaf_document::state::Variable;
 use underleaf_editor::Editor;
-use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 
 /// Directory events arrive in bursts (a write, a rename); the file is read once after they settle.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -256,57 +255,10 @@ pub fn compare_version(sessions: &Sessions, path: String, version: u64, current_
     serde_json::to_value(changes).map_err(|e| e.to_string())
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MarkdownPasteRequest {
-    pub markdown: String,
-    #[serde(default)]
-    pub existing_ids: Vec<String>,
-    #[serde(default)]
-    pub citation_keys: Vec<String>,
-    #[serde(default)]
-    pub has_bibliography: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MarkdownPasteResponse {
-    pub nodes: Vec<Value>,
-    pub bibtex_imports: Vec<String>,
-}
-
-/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread.
-pub fn parse_paste(request: MarkdownPasteRequest) -> Result<Value, String> {
-    let parsed: Option<MarkdownPasteResponse> = (|| {
-        let result = parse_underleaf_markdown(
-            &request.markdown,
-            &ParseContext {
-                existing_ids: request.existing_ids,
-                citation_keys: request.citation_keys,
-                has_bibliography: request.has_bibliography,
-                id_factory: None,
-                known_bare_citations_only: true,
-                regenerate_conflicts: true,
-                chat_export: false,
-                known_ids: vec![],
-            },
-        );
-        if result
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == "error" && d.code == "markdown-invalid-content")
-        {
-            return None;
-        }
-        if result.content.is_empty() && result.bibtex_imports.is_empty() {
-            return None;
-        }
-        Some(MarkdownPasteResponse {
-            nodes: result.content,
-            bibtex_imports: result.bibtex_imports,
-        })
-    })();
-    serde_json::to_value(parsed).map_err(|e| e.to_string())
+/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread
+/// (`underleaf_markdown::paste`, the same parser the browser editor runs as WebAssembly).
+pub fn parse_paste(request: Value) -> Result<Value, String> {
+    Ok(underleaf_markdown::paste::parse_paste(&request))
 }
 
 /// Records the file as it is now as a labelled version.
