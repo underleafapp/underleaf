@@ -201,16 +201,19 @@ impl Host {
         }
         let (model, effort) = pick_model(&self.models(request.agent, &[]), request.model.as_deref(), request.effort.as_deref());
         let arguments = agent_arguments(request.agent, &self.mcp, &ArgumentOptions { resume: request.resume.as_deref(), model: model.as_deref(), effort: effort.as_deref() });
+        let mut understood = 0usize;
         let exit = run_streaming(&executable, &arguments, &prompt, &folder, &self.env, cancel, None, &mut |line| {
             for event in parse_line(request.agent, line) {
+                understood += 1;
                 send(event);
             }
         });
         match exit {
             Err(error) => send(AgentEvent::failed(format!("{name} could not be started: {error}"))),
             Ok(exit) if exit.cancelled => send(AgentEvent::cancelled()),
+            Ok(exit) if exit.code == Some(0) && understood == 0 => send(AgentEvent::failed(format!("{name} finished, but nothing it printed could be read as a reply. Check that {name} is up to date."))),
             Ok(exit) if exit.code == Some(0) => send(AgentEvent::done_ok()),
-            Ok(exit) => send(AgentEvent::failed(last_stderr_line(&exit.stderr).unwrap_or_else(|| format!("{name} exited with status {}.", exit.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into()))))),
+            Ok(exit) => send(AgentEvent::failed(last_stderr_line(&exit.stderr).unwrap_or_else(|| exit.describe(&name)))),
         }
     }
 
@@ -343,6 +346,6 @@ fn run_step(command: &[String], env: &Environment, timeout: Duration, links: boo
         Err(error) => StepResult::Failed(Some(error)),
         Ok(exit) if exit.cancelled => StepResult::Cancelled,
         Ok(exit) if exit.code == Some(0) => StepResult::Ok,
-        Ok(exit) => StepResult::Failed(Some(if !last.is_empty() { last } else { format!("The command exited with status {}.", exit.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into())) })),
+        Ok(exit) => StepResult::Failed(Some(if !last.is_empty() { last } else { exit.describe("The command") })),
     }
 }

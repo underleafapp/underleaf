@@ -29,9 +29,11 @@ import { useBrowserAutosave } from '@/features/browser-editor/use-browser-docume
 import { AppDownloadBanner } from '@/features/browser-editor/app-download-banner';
 import { DownloadDialog, openDownloadDialog } from '@/features/browser-editor/download-dialog';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { PRINT_MODE } from '@/lib/print-mode';
 import { setBrowserEditorActive } from '@/lib/product-mode';
 import { desktopApp } from '@/lib/desktop-app';
+import { servedMarker } from '@/lib/served-app';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { markPerformance } from '@/lib/performance';
@@ -64,6 +66,7 @@ const EDITOR_ICONS = { weight: 'regular' } as const;
 
 export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
   const document = useDocument(source);
+  const errorDetail = useDocumentStore((state) => state.errorDetail);
   const inBrowser = source.kind === 'browser';
   useEffect(() => {
     setBrowserEditorActive(inBrowser);
@@ -95,12 +98,19 @@ export function DocumentEditorPage({ source }: DocumentEditorPageProps) {
           <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
             This browser can't keep documents here (private windows often can't). Download Underleaf to keep your documents as files on your computer.
           </p>
-        ) : (
+        ) : servedMarker() ? (
           <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
-            This editor session has ended or the file could not be read. Run
+            {errorDetail ? `${errorDetail} ` : ''}This editor session has ended or the file could not be read. Run
             <code className="mx-1 font-mono">underleaf open</code>
             again to keep editing.
           </p>
+        ) : (
+          <>
+            <p className="max-w-md text-sm text-muted-foreground leading-relaxed">
+              {errorDetail ? `${errorDetail} ` : 'The file could not be read. '}The file was not changed.
+            </p>
+            <Button variant="secondary" onClick={() => { window.location.assign('/'); }}>Back to Documents</Button>
+          </>
         )}
       </div>
     );

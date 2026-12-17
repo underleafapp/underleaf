@@ -6,7 +6,7 @@ import { insertCallout } from '@platejs/callout';
 import { insertCodeBlock, toggleCodeBlock } from '@platejs/code-block';
 import { insertDate } from '@platejs/date';
 import { isOrderedList } from '@platejs/list';
-import { insertFootnote } from '@platejs/footnote';
+import { getFootnoteDefinition, getNextFootnoteIdentifier, insertFootnote } from '@platejs/footnote';
 import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
 import { triggerFloatingLink } from '@platejs/link/react';
 import { insertEquation, insertInlineEquation } from '@platejs/math';
@@ -33,6 +33,21 @@ import { equalTableColumnSizes } from '@/features/table/table-layout';
 /** Side by side: the value is kept as is so saved slash-menu history and tests still match. */
 const ACTION_SIDE_BY_SIDE = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
+
+/**
+ * Inserts a footnote and puts the caret in its text at once. Plate's own focusing goes through navigation,
+ * which lands a moment later: the first key typed went into the body and the rest into the footnote.
+ */
+function insertFootnoteAndWrite(editor: PlateEditor): void {
+  const identifier = getNextFootnoteIdentifier(editor);
+  insertFootnote(editor, { select: true, identifier, focusDefinition: false });
+  const definition = getFootnoteDefinition(editor, { identifier });
+  if (!definition) return;
+  const point = editor.api.start(definition[1]);
+  if (!point) return;
+  editor.tf.select(point);
+  editor.tf.focus();
+}
 
 function actionFor<Action>(actions: Record<string, Action>, type: string): Action | undefined {
   return Object.hasOwn(actions, type) ? actions[type] : undefined;
@@ -211,7 +226,7 @@ const insertInlineMap: Record<
   (editor: PlateEditor, type: string) => void
 > = {
   [KEYS.date]: (editor) => insertDate(editor, { select: true }),
-  [ACTION_FOOTNOTE]: (editor) => insertFootnote(editor, { select: true }),
+  [ACTION_FOOTNOTE]: (editor) => insertFootnoteAndWrite(editor),
   action_reference: (editor) => openReferencePicker(editor, 'ref'),
   action_cite: (editor) => openReferencePicker(editor, 'cite'),
   [KEYS.inlineEquation]: (editor) =>

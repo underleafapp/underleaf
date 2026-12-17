@@ -1,5 +1,6 @@
 import type { Value } from "platejs"
 import { Scrubber } from "slate"
+import { NODE_ID_OPTIONS } from "./node-id-options"
 
 import { NavigationFeedbackPlugin, usePlateEditor } from "platejs/react"
 
@@ -47,12 +48,7 @@ export function underleafEditorOptions(
     // page view needs the blocks as direct children of the editor, and sets
     // content-visibility on them itself.
     chunking: { chunkSize: 48, contentVisibilityAuto: false },
-    nodeId: {
-      idCreator: () => crypto.randomUUID(),
-      filterInline: true,
-      filterText: true,
-      initialValueIds: "if-needed" as const,
-    },
+    nodeId: NODE_ID_OPTIONS,
     value: options.value ?? [{ type: "p", children: [{ text: "" }] }],
   }
 }

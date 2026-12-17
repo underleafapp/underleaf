@@ -39,9 +39,17 @@ export function useLiveSessionLoader(sessionId: string | undefined, initialConte
         if (controller.signal.aborted) return
         logger.warn(`[live] session could not be opened: ${error instanceof Error ? error.message : String(error)}`)
         const store = useDocumentStore.getState()
+        useDocumentStore.setState({ errorDetail: openErrorText(error) })
         store.setErrorReason("not-found")
         store.setIsLoaded(true)
       })
     return () => controller.abort()
   }, [initialContentRef, sessionId])
+}
+
+/** The engine's reason, as one sentence for the page. */
+function openErrorText(error: unknown): string | undefined {
+  const raw = error instanceof Error ? error.message : typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : typeof error === "string" ? error : undefined
+  const text = raw?.trim().replace(/^Error:\s*/, "")
+  return text ? text.slice(0, 500) : undefined
 }

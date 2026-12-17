@@ -62,8 +62,16 @@ function keepKeysInPage(editor: SlateEditor, event: KeyboardEvent): void {
 function BodyKeysToPage() {
   const editor = useEditorRef()
   useEffect(() => {
+    // A click outside the page (the window's title, the desk) means the person left the text: keys typed then
+    // are not theirs to put in at the old caret, and Cmd+A then typing must not replace the document.
+    let leftByClick = false
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      leftByClick = !target?.closest?.('[data-slate-editor]')
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (document.activeElement !== document.body && document.activeElement !== null) return
+      if (leftByClick) return
       if (event.defaultPrevented || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
       if (editor.api.isReadOnly() || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (editor.getOption(BlockSelectionPlugin, 'isSelectingSome')) return
@@ -77,7 +85,11 @@ function BodyKeysToPage() {
       }
     }
     document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
   }, [editor])
   return null
 }

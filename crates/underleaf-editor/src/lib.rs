@@ -106,6 +106,12 @@ impl Editor {
     /// Saves the editor's state. `base_digest` is the file digest the editor last synced; when the file
     /// has moved on, the editor's changes are merged into it by block instead of replacing it.
     pub fn save(&self, path: &str, state: &Value, base_digest: &str) -> Result<Saved, AgentError> {
+        self.save_as(path, state, base_digest, None)
+    }
+
+    /// A save with its own line in the version history (`summary`, such as a restore), instead of being
+    /// folded into the editing session's version.
+    pub fn save_as(&self, path: &str, state: &Value, base_digest: &str, summary: Option<&str>) -> Result<Saved, AgentError> {
         let mine: DocumentState = serde_json::from_value(state.clone()).map_err(|e| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {e}")))?;
         validate_state(&mine).map_err(|m| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {m}")))?;
         // Resolved as for a new file, so a file deleted while open can be written back.
@@ -149,11 +155,11 @@ impl Editor {
             &RecordInput {
                 bytes: &bytes,
                 author: Author { kind: AuthorKind::Person, name: Some("Editor".into()) },
-                summary: "Edited in the editor".into(),
+                summary: summary.map(|s| s.chars().take(200).collect()).unwrap_or_else(|| "Edited in the editor".into()),
                 operation_id: None,
                 label: None,
                 previous: Some(Previous { bytes: &before, file_digest: file_digest(&before) }),
-                coalesce: true,
+                coalesce: summary.is_none(),
                 now: None,
             },
         );

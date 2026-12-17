@@ -32,7 +32,7 @@
     "check:architecture:update-baseline": "node scripts/check-architecture.mjs --write-baseline",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:bundle:update-baseline": "node scripts/check-bundle-budget.mjs --update-baseline",
-    "postinstall": "node scripts/patch-drawesome.mjs && node scripts/patch-react-dom.mjs && node scripts/patch-slate-react.mjs",
+    "postinstall": "node scripts/patch-drawesome.mjs && node scripts/patch-react-dom.mjs && node scripts/patch-slate-react.mjs && node scripts/patch-platejs-slate.mjs",
     "build:desktop": "bun scripts/build-desktop-app.ts",
     "app": "bun apps/desktop/build.ts && electron apps/desktop"
   },

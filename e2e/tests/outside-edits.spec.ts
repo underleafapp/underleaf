@@ -1,0 +1,88 @@
+import { execFileSync } from "node:child_process"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { test, expect, p, textOf } from "../support/app"
+
+// Edits lost or misplaced while an agent writes to the open document, and keys that went where the person
+// didn't put the caret (GitHub issue 139).
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+const cli = process.env.UNDERLEAF_E2E_CLI ?? path.join(root, "target/debug/underleaf")
+const mod = process.platform === "darwin" ? "Meta" : "Control"
+
+/** A find-and-replace through the command line, as an agent's tool call makes it. */
+function replaceText(file: string, find: string, replace: string) {
+  const target = { kind: "local", path: file }
+  const read = execFileSync(cli, ["tool", "underleaf_read", "-"], { input: JSON.stringify({ action: "document_read", target }), cwd: path.dirname(file) }).toString()
+  const revision = read.match(/"revision":\s*"([^"]+)"/)![1]
+  execFileSync(cli, ["tool", "underleaf_apply", "-"], {
+    input: JSON.stringify({ action: "operations", apiVersion: 1, target, expectedRevision: revision, operations: [{ name: "replaceText", args: { find, replace } }] }),
+    cwd: path.dirname(file),
+    stdio: "pipe",
+  })
+}
+
+test("typing carries on where the caret is while an agent changes other paragraphs", async ({ app, page }) => {
+  await app.open({ title: "Notes", content: [p("Title paragraph"), p("Para A."), p("Para B.")] })
+  const [, a] = (await app.saved()).content
+  await app.clickEndOf(a.id)
+  for (let chunk = 0; chunk < 9; chunk++) {
+    await page.keyboard.type(` T${chunk}`)
+    if (chunk % 3 === 2) {
+      replaceText(app.path, chunk === 2 ? "Para B." : `Para B${chunk - 3}.`, `Para B${chunk}.`)
+      await page.waitForTimeout(1200)
+    }
+  }
+  await expect.poll(async () => (await app.saved()).content.map(textOf).join("|"), { timeout: 10_000 }).toBe("Title paragraph|Para A. T0 T1 T2 T3 T4 T5 T6 T7 T8|Para B8.")
+  app.expectNoErrors()
+})
+
+test("an agent's fix and the person's typing in one paragraph are both kept", async ({ app, page }) => {
+  await app.open([p("Para B.")])
+  const [b] = (await app.saved()).content
+  await app.clickEndOf(b.id)
+  await page.keyboard.type(" APPSIDE")
+  // The agent writes before the editor's save goes out.
+  replaceText(app.path, "Para B.", "Para B CLISIDE.")
+  await expect.poll(async () => (await app.saved()).content.map(textOf).join("|"), { timeout: 10_000 }).toBe("Para B CLISIDE. APPSIDE")
+})
+
+test("after a click on the document's name, Select All and typing leave the document alone", async ({ app, page }) => {
+  await app.open({ title: "Keep me", content: [p("First."), p("Second.")] })
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  await page.locator('[data-tour="title"]').click()
+  await page.keyboard.press(`${mod}+a`)
+  await page.keyboard.type("gone")
+  await app.idle()
+  expect((await app.saved()).content.map(textOf)).toEqual(["First.", "Second."])
+})
+
+test("Undo in the document's name field does not undo the document", async ({ app, page }) => {
+  await app.open({ title: "Name", content: [p("One")] })
+  const [one] = (await app.saved()).content
+  await app.clickEndOf(one.id)
+  await page.keyboard.type(" two")
+  await app.idle()
+  await page.locator('[data-tour="title"]').dblclick()
+  const name = page.getByRole("textbox", { name: "Document name" })
+  await expect(name).toBeFocused()
+  await page.keyboard.press(`${mod}+z`)
+  await page.keyboard.press(`${mod}+z`)
+  await page.keyboard.press("Escape")
+  await app.idle()
+  expect((await app.saved()).content.map(textOf)[0]).toBe("One two")
+})
+
+test("a footnote from the slash menu takes every typed character", async ({ app, page }) => {
+  await app.open([p("Body")])
+  const [body] = (await app.saved()).content
+  await app.clickEndOf(body.id)
+  await page.keyboard.type(" ")
+  await app.slash("footnote")
+  await page.keyboard.type("Note text")
+  await app.idle()
+  const texts = (await app.saved()).content.map(textOf)
+  expect(texts[0].trim()).toBe("Body")
+  expect(texts.join("|")).toContain("Note text")
+})

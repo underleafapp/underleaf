@@ -212,6 +212,14 @@ const EquationPopoverContent = ({
   const onClose = () => {
     setOpen(false);
 
+    // An inline equation left empty (the button, then Escape or Done) is not kept as a blank one.
+    const path = editor.api.findPath(element);
+    const current = path ? editor.api.node<TEquationElement>(path)?.[0] : undefined;
+    if (isInline && path && current && !current.texExpression?.trim()) {
+      editor.tf.removeNodes({ at: path });
+      editor.tf.focus();
+      return;
+    }
     // The caret goes back to the page just after the equation, so typing carries on.
     editor.tf.select(element, { focus: true, next: true });
   };
