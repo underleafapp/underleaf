@@ -83,6 +83,21 @@ export function LocalHome() {
     catch (caught) { toast.error(message(caught)) }
     finally { setBusy(null) }
   }
+  /**
+   * After a rename, trash or restore the card it started from may be gone or redrawn: focus goes to the card at the
+   * same place in the list (or the last one), not to the page's body.
+   */
+  const keepFocusAt = (path: string) => {
+    const cards = Array.from(window.document.querySelectorAll<HTMLElement>("[data-open-area]"))
+    const at = Math.max(0, cards.findIndex((card) => card.closest("[data-document-path]")?.getAttribute("data-document-path") === path))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const active = window.document.activeElement
+      if (active && active !== window.document.body) return
+      const now = Array.from(window.document.querySelectorAll<HTMLElement>("[data-open-area]"))
+      const same = now.find((card) => card.closest("[data-document-path]")?.getAttribute("data-document-path") === path)
+      ;(same ?? now[Math.min(at, now.length - 1)])?.focus()
+    }))
+  }
 
   const create = () => run("new", async () => go((await createLocalDocument("Untitled")).url))
   const useTemplate = (template: LocalTemplate) => run(`template:${template.id}`, async () => go((await createLocalDocument("", template.id)).url))
@@ -104,14 +119,16 @@ export function LocalHome() {
     await trashLocalDocument(document.path)
     toast.success(`Moved “${document.title}” to the trash`, { action: { label: "Undo", onClick: () => { void restoreLocalDocument(document.path).then(() => refresh()) } } })
     await refresh()
+    keepFocusAt(document.path)
   })
-  const rename = (document: LocalDocument, title: string) => { setRenaming(null); return run(document.path, async () => { await renameLocalDocument(document.path, title); await refresh() }) }
+  const rename = (document: LocalDocument, title: string) => { setRenaming(null); keepFocusAt(document.path); return run(document.path, async () => { await renameLocalDocument(document.path, title); await refresh(); keepFocusAt(document.path) }) }
   const duplicate = (document: LocalDocument) => run(document.path, async () => { await duplicateLocalDocument(document.path); await refresh(); toast.success(`Duplicated “${document.title}”`) })
-  const restore = (document: LocalDocument) => run(document.path, async () => { await restoreLocalDocument(document.path); await refresh() })
+  const restore = (document: LocalDocument) => run(document.path, async () => { await restoreLocalDocument(document.path); await refresh(); keepFocusAt(document.path) })
   const destroy = (document: LocalDocument) => run(document.path, async () => {
     if (!await confirmAction({ title: `Delete “${document.title}” for good?`, message: "This can't be undone.", confirm: "Delete", destructive: true })) return
     await deleteLocalDocument(document.path)
     await refresh()
+    keepFocusAt(document.path)
   })
 
   // Native app menu items (File > New Document, Import…) call these.
@@ -128,7 +145,7 @@ export function LocalHome() {
     onOpen: () => { void open(document) },
     onStartRename: () => setRenaming(document.path),
     onRename: (title) => { void rename(document, title) },
-    onCancelRename: () => setRenaming(null),
+    onCancelRename: () => { setRenaming(null); keepFocusAt(document.path) },
     onDuplicate: () => { void duplicate(document) },
     onExport: () => { void exportLocalDocument({ path: document.path }) },
     onTrash: () => { void trash(document) },

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react"
+import { installRegionKeys } from "./region-keys"
 import type { PlateEditor } from "platejs/react"
 import { BlockSelectionPlugin } from "@platejs/selection/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
@@ -120,6 +121,15 @@ export function useEditorPlatformCommands({ editor, saveNow, setExportOpen, setV
 
   useEffect(() => installKeyboardCommandAdapter({ bus: commandBus, bindings: keyboardBindings }), [commandBus, keyboardBindings]);
   useEffect(() => installDocumentUndoShortcut(commandBus), [commandBus]);
+  useEffect(() => installRegionKeys(() => {
+    editor.meta._forceFocus = true;
+    try {
+      if (editor.selection) editor.tf.focus();
+      else editor.tf.focus({ edge: 'start' });
+    } finally {
+      editor.meta._forceFocus = undefined;
+    }
+  }), [editor]);
 
   return commandBus
 }

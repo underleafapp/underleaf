@@ -259,6 +259,7 @@ function EquationNumberingSwitch() {
       <label htmlFor="equation-numbering">Number equations in this document</label>
       <Switch
         id="equation-numbering"
+        aria-label="Number equations in this document"
         checked={numbered}
         onCheckedChange={(on) => setPublishing((previous) => {
           const next = { ...previous };

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { assetService } from '@/lib/asset-service';
 import { isBrowserEditor } from '@/lib/product-mode';
 import { useDocumentStore } from '@/editor/document/store';
+import { relabelPastedFootnotes } from '@/editor/paste-footnotes';
 
 /** The app stores no picture larger than this (the engine's limit for a document's images). */
 export const MAX_PASTED_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -79,7 +80,9 @@ async function storeDataImages(editor: PlateEditor, pending: Pending[]): Promise
  */
 export const DataImagesPlugin = createPlatePlugin({ key: 'dataImages' }).overrideEditor(({ editor, tf: { insertFragment } }) => ({
   transforms: {
-    insertFragment(fragment, options) {
+    insertFragment(pasted, options) {
+      // Notes brought along with a pasted passage get labels of their own (paste-footnotes.ts).
+      const fragment = relabelPastedFootnotes(pasted, editor.children);
       if (isBrowserEditor()) return insertFragment(fragment, options);
       const pending: Pending[] = [];
       const dropped = { count: 0 };

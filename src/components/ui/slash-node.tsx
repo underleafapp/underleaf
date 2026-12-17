@@ -407,7 +407,7 @@ export function SlashInputElement(
         setValue={setSearch}
         filter={slashFilter}
       >
-        <InlineComboboxInput />
+        <InlineComboboxInput aria-label="Search blocks to insert" />
 
         <InlineComboboxContent native align="start" className="max-h-[min(296px,var(--available-height))] w-56 scroll-py-[5px]">
           <InlineComboboxEmpty>No matching blocks</InlineComboboxEmpty>

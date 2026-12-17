@@ -128,3 +128,15 @@ fn pictures_beside_the_document_that_cannot_print_are_errors() {
     assert!(check_document(&data, None).iter().any(|d| d.code == "image-unavailable"));
     std::fs::remove_dir_all(&folder).ok();
 }
+
+#[test]
+fn a_note_inside_a_note_gets_one_warning() {
+    let content = json!([
+        { "type": "p", "id": "p", "children": [{ "text": "Text." }, { "type": "footnoteReference", "identifier": "a", "children": [{ "text": "" }] }, { "text": "" }] },
+        { "type": "footnoteDefinition", "id": "a", "identifier": "a", "children": [{ "text": "First note.[^b]" }] },
+        { "type": "footnoteDefinition", "id": "b", "identifier": "b", "children": [{ "text": "Nested." }] },
+    ]);
+    let found = check_document(&content, None);
+    let footnotes: Vec<&str> = found.iter().filter(|d| d.code.starts_with("footnote")).map(|d| d.code.as_str()).collect();
+    assert_eq!(footnotes, vec!["footnote-nested"], "{found:?}");
+}

@@ -156,7 +156,7 @@ function General() {
       </Row>
       {analytics.state ? (
         <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
-          <div className="flex justify-end"><Switch checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
+          <div className="flex justify-end"><Switch aria-label="Usage analytics" checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
         </Row>
       ) : null}
       <CommandLine />
