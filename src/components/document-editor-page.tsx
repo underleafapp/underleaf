@@ -36,6 +36,7 @@ import { desktopApp } from '@/lib/desktop-app';
 import { servedMarker } from '@/lib/served-app';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
+import { trackSettingsUndo } from '@/editor/document/settings-undo';
 import { markPerformance } from '@/lib/performance';
 import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -206,6 +207,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
     enableMetadataUndo(editor);
+    return trackSettingsUndo(editor);
   }, [editor]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);

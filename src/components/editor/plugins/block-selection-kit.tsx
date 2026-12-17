@@ -1,7 +1,7 @@
 'use client'
 
 import { BlockSelectionPlugin } from '@platejs/selection/react'
-import { KEYS, type SlateEditor, type TElement } from 'platejs'
+import { KEYS, type Point, type SlateEditor, type TElement } from 'platejs'
 import { useEffect } from 'react'
 import { createPlatePlugin, useEditorRef } from 'platejs/react'
 
@@ -94,7 +94,25 @@ function BodyKeysToPage() {
   return null
 }
 
+/**
+ * Copying or cutting selected blocks selects each block in turn; for an empty last block Plate asks for a
+ * range that ends at the point after it, which doesn't exist, and Slate threw "Cannot remove the focus
+ * selection property". A range with no end is taken as the point where it starts.
+ */
+const WholeRangesOnly = createPlatePlugin({ key: 'underleaf-whole-ranges' }).overrideEditor(({ tf: { select } }) => ({
+  transforms: {
+    select(target, options) {
+      const range = target as { anchor?: Point; focus?: Point } | undefined
+      if (range && typeof range === 'object' && 'anchor' in range && range.anchor && !range.focus) {
+        return select({ anchor: range.anchor, focus: range.anchor }, options)
+      }
+      return select(target, options)
+    },
+  },
+}))
+
 export const BlockSelectionKit = [
+  WholeRangesOnly,
   BlockSelectionPlugin.configure(({ editor }) => ({
     options: {
       enableContextMenu: true,
