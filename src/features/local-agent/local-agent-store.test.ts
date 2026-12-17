@@ -128,23 +128,39 @@ describe('accept and undo', () => {
     vi.resetModules();
     const p = (id: string, text: string) => ({ id, type: 'p', children: [{ text }] });
     let doc: ReturnType<typeof p>[] = [p('a', 'one'), p('b', 'two')];
+    let settings: Record<string, unknown> = { title: 'Doc', publishing: { fontSize: 11 } };
     vi.doMock('./local-agent-client', () => ({
       runLocalAgent: async (_request: unknown, onEvent: (event: unknown) => void) => {
-        doc = [p('a', 'one!'), p('b', 'two'), p('c', 'new')];
+        const { reportOutsideChange } = await import('@/features/desktop-editor/apply-outside');
+        // The person types in "b" while the agent works: that is not the agent's change.
+        doc = [p('a', 'one'), p('b', 'two typed')];
+        const before = doc;
+        const metaBefore = settings;
+        doc = [p('b', 'two typed'), p('a', 'one!'), p('c', 'new')];
+        settings = { title: 'Renamed', publishing: { fontSize: 11 } };
+        reportOutsideChange({ before, after: doc, metaBefore, metaAfter: settings });
         onEvent({ type: 'done', ok: true });
       },
     }));
     const { setDocumentBridge } = await import('./document-bridge');
     const { runUndoOps } = await import('./turn-changes');
-    setDocumentBridge({ read: () => doc, apply: (ops) => { doc = runUndoOps(doc, ops) as typeof doc; } });
+    setDocumentBridge({
+      read: () => doc,
+      apply: (ops) => { doc = runUndoOps(doc, ops) as typeof doc; },
+      readSettings: () => settings,
+      applySettings: (next) => { settings = { ...settings, ...next }; },
+    });
     const { useLocalAgentStore } = await import('./local-agent-store');
     const store = useLocalAgentStore;
     await store.getState().send({ sessionId: 's', prompt: 'edit' });
     const [turn] = store.getState().turns;
     expect(turn!.review).toBe('pending');
     expect(turn!.changes).toHaveLength(2);
+    expect(turn!.order).toBeDefined();
+    expect(turn!.settings).toBeDefined();
     store.getState().undoTurn(turn!.id);
-    expect(doc).toEqual([p('a', 'one'), p('b', 'two')]);
+    expect(doc).toEqual([p('a', 'one'), p('b', 'two typed')]);
+    expect(settings.title).toBe('Doc');
     expect(store.getState().turns[0]!.review).toBe('undone');
     setDocumentBridge(undefined);
     vi.doUnmock('./local-agent-client');

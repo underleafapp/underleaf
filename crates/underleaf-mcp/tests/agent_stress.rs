@@ -227,3 +227,24 @@ fn a_missing_file_is_not_found_and_leaves_nothing() {
     assert_eq!(error_code(&deleted), Some("TARGET_NOT_FOUND"), "{deleted}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn an_agent_given_one_document_cannot_change_or_delete_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = Runtime::new(dir.path());
+    create(&open, dir.path(), "a", Some("Mine."));
+    let b = create(&open, dir.path(), "b", Some("Theirs."));
+    let rt = Runtime::new(dir.path()).scoped(Some(dir.path().join("a.underleaf")));
+    let target_b = json!({ "kind": "local", "path": dir.path().join("b.underleaf") });
+    let delete = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target_b, "expectedRevision": b["expectedRevision"], "confirmPermanent": true }));
+    assert_eq!(error_code(&delete), Some("FORBIDDEN"), "{delete}");
+    let edit = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": target_b, "expectedRevision": b["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Theirs", "replace": "Gone" } }] }));
+    assert_eq!(error_code(&edit), Some("FORBIDDEN"), "{edit}");
+    assert!(dir.path().join("b.underleaf").exists());
+    // Reading the other document, and writing the open one, still work.
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": target_b, "format": "compact" }));
+    assert!(error_code(&read).is_none(), "{read}");
+    let a = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": dir.path().join("a.underleaf") } }));
+    let mine = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": { "kind": "local", "path": dir.path().join("a.underleaf") }, "expectedRevision": a["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Mine", "replace": "Ours" } }] }));
+    assert!(error_code(&mine).is_none(), "{mine}");
+}
