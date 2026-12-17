@@ -77,10 +77,12 @@ export async function executeAiTransform(
 
 async function parseAiContent(editor: PlateEditor, result: string): Promise<Value | null> {
   try {
-    const { PlateMarkdownCodec } = await import('@/editor/export/markdown');
-    const value = PlateMarkdownCodec.deserialize(result);
-    if (!value.length || !PlateMarkdownCodec.validate(value).success) return null;
-    return freshenFragmentIds(value, collectNodeIds(editor.children));
+    const { parseMarkdown } = await import('@/lib/markdown-parse');
+    const existingIds = Array.from(collectNodeIds(editor.children));
+    const parsed = await parseMarkdown({ markdown: result, existingIds });
+    const value = (parsed?.nodes ?? []) as Value;
+    if (!value.length) return null;
+    return freshenFragmentIds(value, new Set(existingIds));
   } catch {
     return null;
   }

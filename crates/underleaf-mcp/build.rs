@@ -41,6 +41,10 @@ fn main() {
             if name.starts_with("assets/KaTeX_") && (name.ends_with(".ttf") || name.ends_with(".woff")) {
                 continue;
             }
+            // The browser editor's own parser: a served page asks this program instead (`markdown`, served-app.ts).
+            if name.ends_with(".wasm") {
+                continue;
+            }
             let packed = [".woff2", ".png", ".jpg", ".webp", ".gz"].iter().any(|ext| name.ends_with(ext));
             let method = if packed { CompressionMethod::Stored } else { CompressionMethod::Deflated };
             let mut bytes = vec![];

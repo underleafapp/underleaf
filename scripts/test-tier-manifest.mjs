@@ -7,13 +7,7 @@ import path from "node:path"
  * starts, and so a new naming convention cannot silently fall back to the
  * broad unit project.
  */
-export const TEST_TIERS = ["unit", "contract", "adversarial", "pipeline", "integration"]
-
-export const PIPELINE_FILES = new Set([
-  "src/editor/export/markdown.test.ts",
-  "src/editor/export/codec-audit.test.ts",
-  "src/editor/export/media/media.test.ts",
-])
+export const TEST_TIERS = ["unit", "contract", "adversarial", "integration"]
 
 const TEST_FILE_RE = /\.(?:test|spec)(?:\.[^.]+)?\.(?:ts|tsx|js|jsx|mjs|cjs)$/
 const SPECIAL_FILE_RE = /\.(?:adversarial|fragile)\.test\./
@@ -36,14 +30,12 @@ export async function discoverTests(root = process.cwd()) {
 }
 
 /**
- * Classify one test path. The order is intentional: platform and pipeline
- * suites are more specific than the broad unit tier.
+ * Classify one test path. The order is intentional: platform suites are more specific than the broad unit tier.
  */
 export function classifyTestPath(file) {
   const normalized = file.split(path.sep).join("/")
   if (SPECIAL_FILE_RE.test(normalized)) return "adversarial"
   if (normalized.includes("/integration/") || /[-.]integration\.test\./.test(normalized)) return "integration"
-  if (PIPELINE_FILES.has(normalized)) return "pipeline"
   if (/\.contract\.test\./.test(normalized)) {
     return "contract"
   }
