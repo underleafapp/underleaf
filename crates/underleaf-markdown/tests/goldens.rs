@@ -1,4 +1,5 @@
-//! Replays `goldens.json`, recorded from the TypeScript serializer by `gen-goldens.ts`.
+//! Replays `goldens.json`, first recorded from the former TypeScript serializer by `gen-goldens.ts`.
+//! The TypeScript codec is gone; Rust is the only one, and deliberate changes edit the JSON.
 
 use serde_json::Value;
 use underleaf_markdown::{join_blocks, serialize_blocks};

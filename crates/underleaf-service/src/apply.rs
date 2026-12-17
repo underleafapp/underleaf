@@ -36,6 +36,9 @@ pub struct ExpandFailure {
 pub type Expander = dyn Fn(&DocumentState, &[OperationRequest], &str) -> Result<ExpandedBatch, ExpandFailure>;
 
 /// The Underleaf Markdown codec as an `Expander`.
+/// The message of a write that another write overtook between its read and its commit.
+const COMMIT_RACE: &str = "The selected document changed before the operation committed.";
+
 pub fn markdown_expander(state: &DocumentState, operations: &[OperationRequest], operation_id: &str) -> Result<ExpandedBatch, ExpandFailure> {
     let requests: Vec<OpRequest> = operations.iter().map(|o| OpRequest { name: o.name.clone(), args: o.args.clone() }).collect();
     match expand_markdown_operations(state, &requests, operation_id) {
@@ -137,8 +140,23 @@ impl<'a> OperationService<'a> {
         out
     }
 
-    /// Applies one operation envelope (`OperationResult` JSON comes back, ok or not).
+    /// Applies one operation envelope (`OperationResult` JSON comes back, ok or not). A write that lost
+    /// a race with another one landing at the same moment is tried again against the new file, so it
+    /// is merged exactly as the same stale revision sent a moment later would be.
     pub fn apply(&self, raw: &Value, actor: &Actor) -> Value {
+        let mut attempt = 0;
+        loop {
+            let result = self.apply_once(raw, actor);
+            let lost_race = result["ok"] == json!(false) && result["error"]["code"] == "STALE_REVISION" && result["error"]["message"] == COMMIT_RACE;
+            if !lost_race || attempt >= 20 {
+                return result;
+            }
+            attempt += 1;
+            std::thread::sleep(std::time::Duration::from_millis(5 * attempt));
+        }
+    }
+
+    fn apply_once(&self, raw: &Value, actor: &Actor) -> Value {
         let envelope = match parse_envelope(raw) {
             Ok(envelope) => envelope,
             Err(message) => return failure_result(&AgentError::new("INVALID_INPUT", message), None, None),
@@ -332,7 +350,7 @@ impl<'a> OperationService<'a> {
                 parse_receipt_result(&receipt, &envelope, &hash)
             }
             Ok(CommitOutcome::Conflict { current_revision }) => fail(
-                AgentError::new("STALE_REVISION", "The selected document changed before the operation committed.")
+                AgentError::new("STALE_REVISION", COMMIT_RACE)
                     .retryable()
                     .recovery("Read the latest document and apply a new operation against its revision.")
                     .details(json!({ "currentRevision": current_revision })),

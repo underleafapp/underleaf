@@ -71,25 +71,90 @@ pub fn split_equation_tag(source: &str) -> String {
     format!("{}{}", &source[..found.start()], &source[end..])
 }
 
-/// Why a LaTeX expression won't typeset, or `None` when the Typst engine converts it.
+/// Why KaTeX (the editor's and the PDF's renderer, `throwOnError: false`) would print a LaTeX expression as
+/// red source, when that shows from the text: braces, environments or `\left`/`\right` left unpaired, or a
+/// command defined in terms of itself. `None` when nothing is wrong that can be seen without typesetting.
 pub fn latex_math_error(tex: &str) -> Option<String> {
-    // The converter panics on some unbalanced input (an unclosed \begin{aligned}); that is a problem in the
-    // expression, never a reason to stop the process.
-    static QUIET: std::sync::Once = std::sync::Once::new();
-    QUIET.call_once(|| {
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            if !info.location().is_some_and(|l| l.file().contains("tex2typst")) {
-                previous(info);
+    let mut depth: i64 = 0;
+    let bytes = tex.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 1,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Some("a } has no matching {".into());
+                }
             }
-        }));
-    });
-    match std::panic::catch_unwind(|| tex2typst_rs::tex2typst(tex)) {
-        Ok(Ok(converted)) if converted.trim().is_empty() => Some("the expression converts to nothing".into()),
-        Ok(Ok(_)) => None,
-        Ok(Err(error)) => Some(error.to_string()),
-        Err(_) => Some(unbalanced_environment(tex).unwrap_or_else(|| "the expression is not balanced (an environment or brace is left open)".into())),
+            _ => {}
+        }
+        i += 1;
     }
+    if depth > 0 {
+        return Some("a { is never closed".into());
+    }
+    if let Some(problem) = unbalanced_environment(tex) {
+        return Some(problem);
+    }
+    let commands = |name: &str| tex.match_indices(&format!("\\{name}")).filter(|(at, _)| !tex[at + name.len() + 1..].starts_with(|c: char| c.is_ascii_alphabetic())).count();
+    let (lefts, rights) = (commands("left"), commands("right"));
+    if lefts != rights {
+        return Some(format!("\\left and \\right must come in pairs ({lefts} \\left, {rights} \\right)"));
+    }
+    recursive_definition(tex).map(|name| format!("\\{name} is defined in terms of itself, so it never finishes expanding"))
+}
+
+/// A command a `\def`, `\gdef`, `\edef`, `\xdef`, `\newcommand` or `\renewcommand` defines using itself.
+fn recursive_definition(tex: &str) -> Option<String> {
+    static DEFINITION: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let definition = DEFINITION.get_or_init(|| regex::Regex::new(r"\\(?:[gex]?def|(?:re)?newcommand\*?|providecommand)\s*\{?\s*\\([A-Za-z]+)\s*\}?(?:\[\d\])?[^{]*\{").unwrap());
+    for found in definition.captures_iter(tex) {
+        let name = &found[1];
+        let body_start = found.get(0).unwrap().end();
+        let mut depth = 1;
+        let mut end = body_start;
+        let body = tex.as_bytes();
+        while end < body.len() && depth > 0 {
+            match body[end] {
+                b'\\' => end += 1,
+                b'{' => depth += 1,
+                b'}' => depth -= 1,
+                _ => {}
+            }
+            end += 1;
+        }
+        let inside = &tex[body_start..end.min(tex.len()).saturating_sub(if depth == 0 { 1 } else { 0 }).max(body_start)];
+        let mut rest = inside;
+        while let Some(at) = rest.find('\\') {
+            let after = &rest[at + 1..];
+            let word: String = after.chars().take_while(char::is_ascii_alphabetic).collect();
+            if word == name {
+                return Some(name.to_string());
+            }
+            rest = &after[word.len().max(1).min(after.len())..];
+        }
+    }
+    None
+}
+
+/// Commands KaTeX knows but refuses without `trust` (the page typesets with `trust: false`), printing their source in red.
+const UNTRUSTED_COMMANDS: &[&str] = &["href", "url", "includegraphics", "htmlClass", "htmlId", "htmlStyle", "htmlData"];
+
+/// The untrusted commands `tex` uses, each once, in order.
+pub fn untrusted_katex_commands(tex: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut rest = tex;
+    while let Some(at) = rest.find('\\') {
+        let after = &rest[at + 1..];
+        let word: String = after.chars().take_while(char::is_ascii_alphabetic).collect();
+        if UNTRUSTED_COMMANDS.contains(&word.as_str()) && !found.contains(&word) {
+            found.push(word.clone());
+        }
+        rest = &after[word.len().max(1).min(after.len())..];
+    }
+    found
 }
 
 /// Every command KaTeX (the editor's and the PDF's renderer) knows, written by `scripts/build-katex-commands.ts`,
@@ -100,7 +165,7 @@ const PAGE_MACROS: &[&str] = &["f"];
 /// Commands in `tex` that KaTeX would refuse (it prints the source in red), in order, each once.
 /// An expression that defines its own commands is trusted.
 pub fn unknown_katex_commands(tex: &str) -> Option<Vec<String>> {
-    if ["\\newcommand", "\\renewcommand", "\\def", "\\providecommand", "\\DeclareMathOperator", "\\let"].iter().any(|d| tex.contains(d)) {
+    if ["\\newcommand", "\\renewcommand", "\\def", "\\gdef", "\\edef", "\\xdef", "\\providecommand", "\\DeclareMathOperator", "\\let"].iter().any(|d| tex.contains(d)) {
         return None;
     }
     static KNOWN: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();
@@ -168,6 +233,13 @@ pub fn equation_conversion_problem(tex: &str, display: bool) -> Option<String> {
     let shown: String = source.split_whitespace().collect::<Vec<_>>().join(" ");
     let shown = if shown.chars().count() > 60 { format!("{}…", shown.chars().take(60).collect::<String>()) } else { shown };
     let label = format!("{} {}", if display { "Equation" } else { "Inline equation" }, if display { format!("$${shown}$$") } else { format!("${shown}$") });
+    let untrusted = untrusted_katex_commands(&source);
+    if !untrusted.is_empty() {
+        return Some(format!(
+            "{label} uses {}, which the math renderer refuses (links, pictures and HTML are not allowed in math), so the PDF shows the raw source in red. Put links and pictures in the text instead.",
+            untrusted.iter().map(|name| format!("\\{name}")).collect::<Vec<_>>().join(", ")
+        ));
+    }
     if let Some(unknown) = unknown_katex_commands(&source) {
         return Some(format!(
             "{label} uses {}, which the math renderer does not know, so the PDF shows the raw source in red. Use standard LaTeX math commands, or define it in the expression with \\newcommand.",
@@ -355,7 +427,7 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
         if empty("strokes") && empty("shapes") {
             add_once(&mut issues, Diagnostic {
                 code: "drawing-empty".into(),
-                severity: "error",
+                severity: "warning",
                 message: "This drawing has no shapes or strokes, so it prints as an empty frame. Give it shapes (boxes, arrows, curves, labels) or remove it.".into(),
                 path: block_path(*top_id),
             });
@@ -405,12 +477,37 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
     for issue in front_matter_issues(publishing.and_then(|p| p.get("frontMatter"))) {
         issues.push(Diagnostic { code: issue.code.to_string(), severity: issue.severity, message: issue.message, path: None });
     }
+    for issue in publishing_value_issues(publishing) {
+        issues.push(issue);
+    }
     for issue in design_issues(content, publishing) {
         let path = issue.path.as_ref().and_then(|p| p.first()).filter(|p| !p.is_empty()).map(|p| vec![p.clone()]);
         issues.push(Diagnostic { code: issue.code, severity: issue.severity, message: issue.message, path });
     }
     issues.truncate(500);
     issues
+}
+
+/// Settings stored (by hand or an old version) that print otherwise than they say: the print stylesheet
+/// takes body text from 6 to 72 pt and line spacing up to 4, and knows six paper sizes (print-css.ts, page-geometry.ts).
+fn publishing_value_issues(publishing: Option<&Map<String, Value>>) -> Vec<Diagnostic> {
+    let Some(publishing) = publishing else { return vec![] };
+    let mut out = vec![];
+    let mut add = |code: &str, message: String| out.push(Diagnostic { code: code.into(), severity: "warning", message, path: None });
+    if let Some(size) = publishing.get("fontSize").and_then(Value::as_f64) {
+        if size < 6.0 {
+            add("publishing-font-size", format!("fontSize {size} pt prints too small to read. Use updatePublishing with a fontSize from 9 to 14."));
+        } else if size > 72.0 {
+            add("publishing-font-size", format!("fontSize {size} pt is more than the page takes, so the text prints at 11 pt. Use updatePublishing with a fontSize from 9 to 14."));
+        }
+    }
+    if let Some(spacing) = publishing.get("lineSpacing").and_then(Value::as_f64).filter(|s| *s > 4.0) {
+        add("publishing-line-spacing", format!("lineSpacing {spacing} is more than the page takes, so lines print with the default spacing. Use updatePublishing with a lineSpacing from 1 to 2."));
+    }
+    if let Some(paper) = publishing.get("paperSize").and_then(Value::as_str).filter(|p| !underleaf_document::design_policy::PAPER_SIZES.contains(p)) {
+        add("publishing-paper-size", format!("paperSize \"{paper}\" is not a paper size, so the PDF is A4. Use one of {}.", underleaf_document::design_policy::PAPER_SIZES.join(", ")));
+    }
+    out
 }
 
 /// The schema problems of `content`, one per top-level block that fails (the first problem found in it).

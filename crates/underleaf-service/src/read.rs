@@ -192,22 +192,36 @@ pub fn read_document(repository: &LocalRepository, raw: &Value) -> Result<Value,
         if let Some(node) = &detached {
             candidate_items.push(node.clone());
         }
-        if byte_length(&make(candidate_items, index + 1, false)) > request.max_bytes {
+        let size = byte_length(&make(candidate_items, index + 1, false));
+        if size > request.max_bytes {
             item_too_large = true;
-            break;
+            // A first block bigger than the budget is still returned (up to the hard limit), so that
+            // following nextOffset always moves forward instead of returning nothing again.
+            if index > 0 || size > MAX_BYTES as usize {
+                break;
+            }
         }
         if let Some(node) = detached {
             content.push(node);
         }
         count = index + 1;
+        if item_too_large {
+            break;
+        }
     }
     let mut result = make(content.clone(), count, item_too_large);
-    while count > 0 && byte_length(&result) > request.max_bytes {
+    while count > 1 && byte_length(&result) > request.max_bytes {
         count -= 1;
         content.pop();
         result = make(content.clone(), count, true);
     }
-    if byte_length(&result) > request.max_bytes {
+    if count == 0 && available > 0 {
+        return Err(invalid(format!(
+            "The block at offset {start} is larger than the {MAX_BYTES} byte read limit, so it cannot be read in one piece; read the blocks after it with offset {}.",
+            start + 1
+        )));
+    }
+    if count == 0 && byte_length(&result) > request.max_bytes {
         return Err(invalid("maxBytes is too small for the selected target metadata; increase the read budget."));
     }
     Ok(result)

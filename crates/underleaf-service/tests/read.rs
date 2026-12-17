@@ -44,3 +44,26 @@ fn compact_read_returns_a_long_document_in_one_call() {
     let paged = read_document(&repository, &json!({"target": target, "limit": 1000, "maxBytes": 4096})).unwrap();
     assert!(paged.get("nextOffset").is_some(), "the byte budget still bounds a page");
 }
+
+/// A block bigger than maxBytes still comes back on its own, so following nextOffset always ends.
+#[test]
+fn a_block_over_the_budget_is_read_on_its_own() {
+    let big = "word ".repeat(120_000);
+    let content = vec![json!({"id": "a", "type": "p", "children": [{"text": "first"}]}), json!({"id": "b", "type": "p", "children": [{"text": big}]}), json!({"id": "c", "type": "p", "children": [{"text": "last"}]})];
+    let doc = json!({"version": 2, "schemaRevision": 2, "id": "doc-1", "title": "Big", "variables": [], "publishing": {}, "createdAt": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z", "content": content});
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("t.underleaf"), format!("{}\n", serde_json::to_string_pretty(&doc).unwrap())).unwrap();
+    let repository = LocalRepository::new(dir.path());
+    let mut offset = 0;
+    let mut reads = 0;
+    while reads < 10 {
+        let result = read_document(&repository, &json!({"target": {"kind": "local", "path": "t.underleaf"}, "format": "compact", "offset": offset, "maxBytes": 250_000})).unwrap();
+        assert!(result["returned"].as_u64().unwrap() > 0, "{}", result["returned"]);
+        reads += 1;
+        match result.get("nextOffset").and_then(Value::as_u64) {
+            Some(next) => offset = next as usize,
+            None => break,
+        }
+    }
+    assert!(reads <= 3, "took {reads} reads");
+}

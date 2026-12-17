@@ -76,7 +76,7 @@ fn io_error(error: &std::io::Error) -> AgentError {
     match (error.kind(), error.raw_os_error()) {
         (K::PermissionDenied | K::ReadOnlyFilesystem, _) | (_, Some(1 | 13 | 30)) => AgentError::new(
             "FORBIDDEN",
-            format!("Underleaf has no permission to write this file or its folder ({error}). Pick a folder you can write to, or change the file's permissions."),
+            format!("Underleaf has no permission to read or change this file or its folder ({error}). Check the file's and the folder's permissions, or pick a folder you can write to."),
         ),
         (K::StorageFull | K::QuotaExceeded, _) | (_, Some(28 | 122)) => {
             AgentError::new("STORAGE_UNAVAILABLE", "The disk is full; nothing was written. Free some space, then retry.").retryable()

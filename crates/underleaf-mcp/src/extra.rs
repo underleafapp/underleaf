@@ -34,7 +34,7 @@ pub fn actions() -> Vec<ActionDef> {
         def(
             READ,
             "history_read",
-            vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)), with_default("maxBytes", Ty::Int { min: 1024, max: 512_000 }, json!(250_000))],
+            vec![req("target", TARGET), req("snapshotId", Ty::Str { min: 1, max: 256 }), with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)), with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)), with_default("maxBytes", Ty::Int { min: 1024, max: 2_000_000 }, json!(250_000))],
             |rt, i| History::new(&rt.repository).read(&path_of(&i), &string(&i, "snapshotId"), number(&i, "offset", 0), number(&i, "limit", 20), number(&i, "maxBytes", 250_000)),
         ),
         def(READ, "history_diff", vec![req("target", TARGET), req("fromSnapshotId", Ty::Str { min: 1, max: 256 }), opt("toSnapshotId", Ty::Str { min: 1, max: 256 })], |rt, i| {

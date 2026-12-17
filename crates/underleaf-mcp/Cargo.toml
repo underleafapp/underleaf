@@ -15,7 +15,7 @@ path = "src/bin/underleaf.rs"
 
 [dependencies]
 rmcp = { version = "3", features = ["server", "transport-io"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync", "signal"] }
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"

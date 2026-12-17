@@ -435,7 +435,8 @@ fn serialize_node(node: &Json, state: &mut ListState, top: bool) -> Option<Block
                 Some(c) => plain_text(c)?,
             };
             let destination = link_destination(url)?;
-            plain(format!("![{}]({destination}){suffix}", escape_text(&caption, None)))
+            // A `]` would close the alt text; as an entity it cannot, and it never pairs with `\[` as math.
+            plain(format!("![{}]({destination}){suffix}", escape_text(&caption, None).replace(']', "&#93;")))
         }
         "table" => table_markdown(node, &suffix).and_then(plain),
         "code_block" => code_block_markdown(node, &suffix).and_then(plain),

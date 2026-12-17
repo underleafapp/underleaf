@@ -181,6 +181,63 @@ fn top_level_id(line: &str) -> Option<Value> {
     None
 }
 
+/// The longest line rmcp reads (its `DEFAULT_MAX_LINE_LENGTH`); a longer one it answers with a bare "Invalid request".
+const MAX_LINE: usize = 16 * 1024 * 1024;
+
+/// Reads one line into `buf`, keeping at most `MAX_LINE` bytes of it; returns the line's full length.
+async fn read_line_bounded<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, buf: &mut Vec<u8>) -> std::io::Result<usize> {
+    let mut total = 0;
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            return Ok(total);
+        }
+        let (take, done) = match available.iter().position(|&b| b == b'\n') {
+            Some(at) => (at + 1, true),
+            None => (available.len(), false),
+        };
+        let room = (MAX_LINE + 1).saturating_sub(buf.len());
+        buf.extend_from_slice(&available[..take.min(room)]);
+        total += take;
+        reader.consume(take);
+        if done {
+            return Ok(total);
+        }
+    }
+}
+
+/// The answer to a line longer than rmcp reads, with its id when the start of the line names one.
+fn too_large(prefix: &str, size: usize) -> Line {
+    let id = top_level_id(prefix).unwrap_or(Value::Null);
+    let message = format!(
+        "The request is {:.1} MB; one message can carry at most {} MB. Send large content in parts (several insertMarkdown operations), or put images and files in the document's folder and add them by path.",
+        size as f64 / 1_048_576.0,
+        MAX_LINE / 1_048_576
+    );
+    Line::Answer(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32600, "message": message } }).to_string())
+}
+
+/// A request sent before `initialize`: rmcp would answer with a confusing `_meta` error and close the
+/// connection, so say what the client has to do first. Once `initialize` is seen, nothing is held back.
+fn before_initialize(line: &str, initialized: &mut bool) -> Option<Line> {
+    if *initialized {
+        return None;
+    }
+    let message: Value = serde_json::from_str(line.trim().trim_start_matches('\u{feff}')).ok()?;
+    let method = message.get("method").and_then(Value::as_str)?;
+    if method == "initialize" {
+        *initialized = true;
+        return None;
+    }
+    let id = message.get("id")?;
+    if method == "ping" {
+        return Some(Line::Answer(json!({ "jsonrpc": "2.0", "id": id, "result": {} }).to_string()));
+    }
+    Some(Line::Answer(
+        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32002, "message": format!("The server is not initialized yet: send initialize first, then notifications/initialized, then {method}.") } }).to_string(),
+    ))
+}
+
 /// Runs `serve` with a reader and writer that stand for stdin and stdout behind the guard.
 pub fn guarded<I, O>(input: I, output: O) -> (impl AsyncRead + Send + Unpin + 'static, impl AsyncWrite + Send + Unpin + 'static)
 where
@@ -194,14 +251,23 @@ where
     tokio::spawn(async move {
         let mut reader = BufReader::new(input);
         let mut buf = Vec::new();
+        let mut initialized = false;
         loop {
             buf.clear();
-            match reader.read_until(b'\n', &mut buf).await {
+            let size = match read_line_bounded(&mut reader, &mut buf).await {
                 Ok(0) | Err(_) => break,
-                Ok(_) => {}
-            }
-            let line = String::from_utf8_lossy(&buf);
-            match check_line(&line) {
+                Ok(size) => size,
+            };
+            let checked = if size > MAX_LINE {
+                too_large(&String::from_utf8_lossy(&buf), size)
+            } else {
+                let line = String::from_utf8_lossy(&buf);
+                match before_initialize(&line, &mut initialized) {
+                    Some(answer) => answer,
+                    None => check_line(&line),
+                }
+            };
+            match checked {
                 Line::Forward(line) => {
                     let mut line = line;
                     if !line.ends_with('\n') {
@@ -242,6 +308,24 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_for_initialize_first() {
+        let mut initialized = false;
+        let Some(Line::Answer(answer)) = before_initialize(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#, &mut initialized) else { panic!("not answered") };
+        assert!(answer.contains("send initialize first"), "{answer}");
+        assert_eq!(before_initialize(r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#, &mut initialized), Some(Line::Answer(r#"{"jsonrpc":"2.0","id":2,"result":{}}"#.into())));
+        assert_eq!(before_initialize(r#"{"jsonrpc":"2.0","id":3,"method":"initialize","params":{}}"#, &mut initialized), None);
+        assert_eq!(before_initialize(r#"{"jsonrpc":"2.0","id":4,"method":"tools/list"}"#, &mut initialized), None);
+    }
+
+    #[test]
+    fn names_the_size_of_a_line_too_long_to_read() {
+        let Line::Answer(answer) = too_large(r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"x":"aaaa"#, 50 * 1_048_576) else { panic!() };
+        let value: Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!(value["id"], 7);
+        assert!(value["error"]["message"].as_str().unwrap().contains("50.0 MB"), "{answer}");
+    }
 
     #[test]
     fn passes_good_lines() {

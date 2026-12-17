@@ -211,15 +211,26 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                 if functions.is_none_or(|f| f.is_empty()) {
                     out.push(issue("plot-empty", "error", "This plot has no functions, so it prints empty axes. Give it at least one function (for example {\"expression\": \"sin(x)\"}) or remove it.".into(), id));
                 }
+                // The plot swaps a reversed range and widens an empty one by 1 on each side (function-plot-svg.ts).
                 for (low, high) in [("xMin", "xMax"), ("yMin", "yMax")] {
-                    if let (Some(a), Some(b)) = (node.get(low).and_then(Value::as_f64), node.get(high).and_then(Value::as_f64))
-                        && a >= b
-                    {
-                        out.push(issue("plot-range", "error", format!("This plot's {low} ({a}) is not below its {high} ({b}), so it draws nothing. Swap them."), id));
+                    if let (Some(a), Some(b)) = (node.get(low).and_then(Value::as_f64), node.get(high).and_then(Value::as_f64)) {
+                        if a == b {
+                            out.push(issue("plot-range", "warning", format!("This plot's {low} and {high} are both {a}, so it is drawn from {} to {}. Give it a range.", a - 1.0, a + 1.0), id));
+                        } else if a > b {
+                            out.push(issue("plot-range", "info", format!("This plot's {low} ({a}) is above its {high} ({b}); they are swapped when it is drawn."), id));
+                        }
                     }
                 }
             }
             "barchart" => {
+                // A pie or donut draws only positive values; with none it is an empty circle (chart-svg.ts).
+                if matches!(node.get("chartType").and_then(Value::as_str), Some("pie" | "donut" | "doughnut")) {
+                    let first = node.get("datasets").and_then(Value::as_array).and_then(|d| d.first()).and_then(|d| d.get("data")).and_then(Value::as_array);
+                    let total: f64 = first.into_iter().flatten().filter_map(Value::as_f64).filter(|v| *v > 0.0).sum();
+                    if total <= 0.0 {
+                        out.push(issue("chart-empty", "warning", "This pie chart has no value above zero, so it prints an empty circle. A pie shows parts of a positive whole; use a bar chart for negative values.".into(), id));
+                    }
+                }
                 let labels = node.get("labels").and_then(Value::as_array).map_or(0, Vec::len);
                 for (index, set) in node.get("datasets").and_then(Value::as_array).into_iter().flatten().enumerate() {
                     let Some(data) = set.get("data").and_then(Value::as_array) else { continue };

@@ -366,7 +366,7 @@
     "source": "Inline \\(x^2\\) and display:\n\n\\[\ny=1\n\\]\n\nmid \\[z\\] sentence",
     "chat": false,
     "result": {
-      "source": "Inline $x^2$ and display:\n\n$$\ny=1\n$$\n\nmid $z$ sentence",
+      "source": "Inline $x^2$ and display:\n\n$$\ny=1\n$$\n\nmid \\[z\\] sentence",
       "fences": [],
       "citations": [],
       "declaredIds": []

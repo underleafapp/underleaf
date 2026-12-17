@@ -64,6 +64,10 @@ impl Entry {
     }
 }
 
+/// `*a*`, `**a**`, `_a_` or `__a__` in text that cannot hold formatting.
+static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\*\*|__|\*|\b_)([^\s*_](?:[^*\n]*?[^\s*_])?)(?:\*\*|__|\*|_\b)").unwrap());
+static LIST_FROM_ZERO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}0+[.)][ \t]+\S").unwrap());
+static ORDERED_TASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^ {0,3}\d{1,9}[.)][ \t]+\[[ xX]\][ \t]").unwrap());
 static TOKEN_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{CITE_OPEN}(\\d+){CITE_CLOSE}|[ \\t]*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}")).unwrap());
 static ONLY_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{ID_OPEN}([^{ID_CLOSE}]*){ID_CLOSE}\s*$")).unwrap());
 static ONLY_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{FENCE_OPEN}(\d+){FENCE_CLOSE}\s*$")).unwrap());
@@ -266,6 +270,9 @@ fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value>
         if let (Some(kind), Some(Value::Array(kids))) = (kind, map.get("children")) {
             if !OPAQUE_TYPES.contains(&kind) {
                 let mut next = map.clone();
+                if let Some(caption) = map.get("caption").map(plain_text).filter(|c| has_sentinel(c)) {
+                    next.insert("caption".into(), json!([{ "text": caption_source(&caption, resolver.tokens) }]));
+                }
                 next.insert("children".into(), Value::Array(resolve_children(kids.clone(), resolver)));
                 result.push(Value::Object(next));
                 continue;
@@ -288,6 +295,60 @@ fn resolve_children(children: Vec<Value>, resolver: &mut Resolver) -> Vec<Value>
         }
     }
     if padded.is_empty() { vec![json!({ "text": "" })] } else { padded }
+}
+
+/// A citation as it was written, for text that stays text (a caption).
+fn citation_source(token: &CitationToken) -> String {
+    match token {
+        CitationToken::Bare { key, number, page } => format!("{}{}{}", if *number { "-" } else { "" }, crate::inline::citation_item(key, false), if *page { "{.page}" } else { "" }),
+        CitationToken::Group { keys, locator, prose } => {
+            let items: Vec<String> = keys.iter().map(|k| crate::inline::citation_item(k, false)).collect();
+            let locator = locator.as_ref().map(|l| format!(", {l}")).unwrap_or_default();
+            format!("[{}{locator}]{}", items.join("; "), if *prose { "{.prose}" } else { "" })
+        }
+    }
+}
+
+/// Caption text with each citation sentinel put back as its source, and any other sentinel dropped.
+fn caption_source(text: &str, tokens: &[CitationToken]) -> String {
+    let restored = TOKEN_PATTERN.replace_all(text, |caps: &regex::Captures| {
+        caps.get(1).and_then(|i| i.as_str().parse::<usize>().ok()).and_then(|i| tokens.get(i)).map(citation_source).unwrap_or_default()
+    });
+    crate::shared::strip_sentinels(&restored)
+}
+
+/// A caption is plain text: math, citations and references keep their Markdown source, links and marks their text.
+fn caption_plain(value: &Value) -> String {
+    match value {
+        Value::Array(items) => items.iter().map(caption_plain).collect(),
+        Value::Object(m) => {
+            if let Some(t) = m.get("text").and_then(Value::as_str) {
+                return t.to_string();
+            }
+            match m.get("type").and_then(Value::as_str) {
+                Some("inline_equation") => format!("${}$", m.get("texExpression").and_then(Value::as_str).unwrap_or("")),
+                Some("cite" | "ref") => crate::inline::serialize_inline(&[json!({ "text": "" }), value.clone(), json!({ "text": "" })]).unwrap_or_default(),
+                _ => m.get("children").map(caption_plain).unwrap_or_default(),
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+/// Captions print as plain text; a caption written with math, citations, references, links or
+/// formatting keeps their source as text, and says so.
+/// Whether inline content has anything a plain-text caption cannot show.
+fn has_rich_inline(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().any(has_rich_inline),
+        Value::Object(m) => m.contains_key("type") || m.keys().any(|k| k != "text") || m.get("children").is_some_and(has_rich_inline),
+        _ => false,
+    }
+}
+
+fn caption_diagnostic(source: &str, rich: bool) -> Option<Diagnostic> {
+    let marked = rich || source.contains('$') || source.contains('@') || source.contains("](") || source.contains("**") || source.contains('`');
+    marked.then(|| Diagnostic::new("markdown-caption-plain", "warning", format!("Captions are plain text, so the math, citations, references, links and formatting in \"{}\" are kept as written rather than typeset.", source.chars().take(80).collect::<String>())))
 }
 
 fn strip_generated_ids(value: Value) -> Value {
@@ -624,8 +685,14 @@ fn classify(raw: Vec<Value>, pre: &Preprocessed, resolver: &mut Resolver, contex
                 continue;
             }
         }
+        let mut diagnostics = vec![];
+        if let Some(caption) = node.get("caption").map(plain_text) {
+            let caption = if has_sentinel(&caption) { caption_source(&caption, resolver.tokens) } else { caption };
+            diagnostics.extend(caption_diagnostic(&caption, false));
+            node.insert("caption".into(), json!([{ "text": caption }]));
+        }
         let id = resolver.ids.last().cloned();
-        entries.push(Entry { node, id, diagnostics: vec![], drop: false });
+        entries.push(Entry { node, id, diagnostics, drop: false });
     }
     entries
 }
@@ -639,7 +706,7 @@ fn paragraph_node() -> Json {
 
 fn caption_text(entry: Option<&Entry>) -> String {
     match entry {
-        Some(e) if e.node.get("type").and_then(Value::as_str) == Some("p") && !e.node.contains_key("listStyleType") => e.node.get("children").map(plain_text).unwrap_or_default(),
+        Some(e) if e.node.get("type").and_then(Value::as_str) == Some("p") && !e.node.contains_key("listStyleType") => e.node.get("children").map(caption_plain).unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -660,6 +727,9 @@ fn merge_table_captions(entries: Vec<Entry>) -> Vec<Entry> {
             let caption = following.trim_start_matches("Table").trim_start_matches(':').trim().to_string();
             let caption = caption.trim().to_string();
             if !caption.is_empty() {
+                if next.node.get("children").is_some_and(has_rich_inline) {
+                    table.diagnostics.extend(caption_diagnostic(&caption, true));
+                }
                 table.node.insert("caption".into(), json!([{ "text": caption }]));
             }
             if next.id.is_some() {
@@ -677,6 +747,9 @@ fn merge_table_captions(entries: Vec<Entry>) -> Vec<Entry> {
             if caption.is_empty() {
                 table.node.shift_remove("caption");
             } else {
+                if entry.node.get("children").is_some_and(has_rich_inline) {
+                    table.diagnostics.extend(caption_diagnostic(&caption, true));
+                }
                 table.node.insert("caption".into(), json!([{ "text": caption }]));
             }
             if entry.id.is_some() && table.id.is_none() {
@@ -758,6 +831,14 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
                 let keys: Vec<String> = ignored.iter().map(|k| format!("\"{k}\"")).collect();
                 diagnostics.push(Diagnostic::new("front-matter-invalid", "warning", format!("Front matter keys {} are not used; set other options with set_publishing.", keys.join(", "))));
             }
+            let mut front_matter = front_matter;
+            if let Some(abstract_) = front_matter.get("abstract").and_then(Value::as_str).map(String::from) {
+                let plain = EMPHASIS.replace_all(&abstract_, "$2").into_owned();
+                if plain != abstract_ || plain.contains('$') {
+                    diagnostics.push(Diagnostic::new("front-matter-abstract-plain", "warning", "The abstract is plain text: emphasis marks were removed, and math is kept as written rather than typeset."));
+                    front_matter.insert("abstract".into(), plain.into());
+                }
+            }
             result.front_matter = Some(front_matter);
             result.number_sections = number_sections;
             result.cover = cover;
@@ -767,6 +848,13 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
     }
     let body = unwrap_figure_divs(&body_source);
     diagnostics.extend(lint_markdown_source(&body));
+    // What a list block cannot hold: numbering from 0, and numbers on a checklist.
+    if LIST_FROM_ZERO.is_match(&body) {
+        diagnostics.push(Diagnostic::new("markdown-list-start-zero", "warning", "Numbered lists start at 1 or more, so a list written from 0 starts at 1."));
+    }
+    if ORDERED_TASK.is_match(&body) {
+        diagnostics.push(Diagnostic::new("markdown-ordered-task-list", "warning", "A checklist has checkboxes rather than numbers, so a numbered task list became a checklist."));
+    }
     let pre = preprocess_markdown(&body, context.chat_export);
     let mut imports: Vec<String> = vec![];
     if js_trim(&pre.source).is_empty() {

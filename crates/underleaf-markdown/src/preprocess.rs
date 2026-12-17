@@ -357,7 +357,33 @@ fn read_key(chars: &[char], start: usize, unicode: bool) -> Option<(String, usiz
 }
 
 fn read_group(chars: &[char], start: usize) -> Option<(CitationToken, usize)> {
-    let mut position = start + 1;
+    read_group_from(chars, start + 1)
+}
+
+/// Pandoc's prefix, `[see @k2, ch. 3]`: a few words before the first key. The words stay text before the citation.
+fn read_prefixed_group(chars: &[char], start: usize) -> Option<(String, CitationToken, usize)> {
+    let mut at = start + 1;
+    while at < chars.len() && at - start <= 40 {
+        let c = chars[at];
+        if (c == '@' || (c == '-' && chars.get(at + 1) == Some(&'@'))) && chars[at - 1] == ' ' {
+            let prefix: String = chars[start + 1..at].iter().collect();
+            let prefix = crate::shared::js_trim(&prefix).to_string();
+            if prefix.is_empty() || !prefix.chars().any(char::is_alphabetic) {
+                return None;
+            }
+            let (token, end) = read_group_from(chars, at)?;
+            return Some((prefix, token, end));
+        }
+        if "[]@;\n\\$`*_<>{}".contains(c) {
+            return None;
+        }
+        at += 1;
+    }
+    None
+}
+
+fn read_group_from(chars: &[char], first: usize) -> Option<(CitationToken, usize)> {
+    let mut position = first;
     let mut keys = vec![];
     let mut locator = None;
     loop {
@@ -432,6 +458,14 @@ fn scan_citations(text: &str, tokens: &mut Vec<CitationToken>) -> String {
             if let Some((token, end)) = read_group(&chars, index) {
                 tokens.push(token);
                 out.push_str(&format!("{CITE_OPEN}{}{CITE_CLOSE}", tokens.len() - 1));
+                index = end;
+                continue;
+            }
+        }
+        if c == '[' && !previous.is_some_and(|p| matches!(p, '\\' | '!' | ']')) {
+            if let Some((prefix, token, end)) = read_prefixed_group(&chars, index) {
+                tokens.push(token);
+                out.push_str(&format!("{prefix} {CITE_OPEN}{}{CITE_CLOSE}", tokens.len() - 1));
                 index = end;
                 continue;
             }
