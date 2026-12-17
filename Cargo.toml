@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/underleaf-check", "crates/underleaf-document", "crates/underleaf-markdown", "crates/underleaf-mcp",
-    "crates/underleaf-editor", "crates/underleaf-agents", "crates/underleaf-engine", "crates/underleaf-service", "crates/underleaf-store"]
+    "crates/underleaf-editor", "crates/underleaf-agents", "crates/underleaf-engine", "crates/underleaf-service", "crates/underleaf-store", "crates/underleaf-wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -20,3 +20,9 @@ incremental = false
 [profile.dev.package."*"]
 debug = false
 opt-level = 1
+
+# The browser editor's WebAssembly: small rather than fast to build.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+panic = "abort"

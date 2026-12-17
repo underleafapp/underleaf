@@ -97,6 +97,10 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     set: (icon: string) => invoke("set_app_icon", { icon }),
     onChange: (listener: Listener) => listen("app-icon", listener),
   },
+  commandLine: {
+    status: () => invoke("command_line_status"),
+    install: () => invoke("install_command_line"),
+  },
   closeWindow: () => invoke("close_window"),
   pdf: {
     render: (request: unknown) => invoke("pdf_render", { request }),

@@ -60,6 +60,8 @@ jobs:
           node-version: 24.21.0
       - run: bun install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       # Without this every release compiled all dependencies from scratch (about 47 minutes on
       # the Mac runners). Release runs build from main, so their cache is readable by the next one.
       - uses: Swatinem/rust-cache@v2

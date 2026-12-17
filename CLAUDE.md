@@ -9,8 +9,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Running one test
 
 - One file: `bunx vitest run path/to/file.test.ts`. Filter by name with `-t "name"`.
-- One tier only: `bunx vitest run --config vitest.tiers.config.ts --project <unit|unit-packages|contract|adversarial|pipeline|integration|integration-node> path/to/file.test.ts`.
-- A test file's tier comes from its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`; anything else under `src/` or `packages/` is unit). Pipeline files are listed once, in `PIPELINE_FILES` in `scripts/test-tier-manifest.mjs`.
+- One tier only: `bunx vitest run --config vitest.tiers.config.ts --project <unit|unit-packages|contract|adversarial|integration|integration-node> path/to/file.test.ts`.
+- A test file's tier comes from its suffix (`.contract.test`, `.adversarial.test`, `-integration.test`; anything else under `src/` or `packages/` is unit).
+- The paste tests run the Rust Markdown parser as WebAssembly: `bun run build:wasm` once (needs `rustup target add wasm32-unknown-unknown`).
 - Keep Vitest at two workers or fewer (the dev machine has 8 GB). The tier config reads `VITEST_MAX_WORKERS` (default 2); CI raises it and splits the tiers with `--shard`, packing files by the run times in `scripts/test-durations.json` (`scripts/vitest-shard-sequencer.mjs`). After adding slow tests, refresh it with `bun scripts/update-test-durations.mjs`; a file it doesn't list counts as a median one.
 
 ## Workspace packages (`packages/*`)
@@ -19,7 +20,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 - `contracts`: runtime-neutral Zod schemas and error codes shared by the page.
 - `document-core`: pure document model and operations (authoring, numbering, bibliography, drawing shapes).
-- `document-export`: headless Plate kit, the Underleaf Markdown codec (the page's paste and read path), the print stylesheet and figure drawings (charts, plots, Mermaid, terminal).
+- `document-export`: the print stylesheet, figure drawings (charts, plots, Mermaid, terminal), paste heuristics and the chat renderer. The Underleaf Markdown codec itself is Rust only (`underleaf-markdown`; WebAssembly in the browser editor).
 
 ## The engine (`crates/*`, Rust)
 
@@ -35,7 +36,8 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-editor` | What the app's editor commands use: open, save with three-way merge, versions, telemetry choice, library |
 | `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
-| `underleaf-mcp` | The MCP server on rmcp (binary `underleaf-mcp`, which also runs the engine with `engine`) and the command line (binary `underleaf`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), and `open`, the editor served to any browser (AGENTS.md, Editor in any browser)) |
+| `underleaf-wasm` | The browser editor's copy of the Rust code as WebAssembly with no JS glue (`parse_paste` for now; `src/lib/markdown-parse.ts` loads it). Built by `bun run build:wasm` (profile `wasm`, `.cargo/config.toml` gives getrandom the page's crypto) |
+| `underleaf-mcp` | One program, `crates/underleaf-mcp/src/cli.rs`, built as two binaries that behave the same: the MCP server on rmcp (`underleaf-mcp` with no command), the app's engine (`engine`) and the command line (`underleaf`, or `underleaf-mcp <command>`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), and `open`, the editor served to any browser (AGENTS.md, Editor in any browser)) |
 
 The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. Word, HTML and PDF import (`underleaf_import`) is not ported.
 
@@ -45,7 +47,7 @@ The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json
 
 ## Distribution
 
-The desktop app is the product: Electron (`apps/desktop`), which ships its own Chromium, with the pages (`dist`) inside and the Rust engine (`underleaf-mcp`) beside the executable. `bun scripts/build-desktop-app.ts` (`bun run build:desktop`) builds the pages, the engine and the main process, packs them with `@electron/packager` and archives `underleaf-desktop-<os>-<cpu>.tar.gz` (`.zip` on Windows). The release layout is the one the old Tauri app used (macOS `Underleaf.app/Contents/MacOS/Underleaf`, Linux `Underleaf/underleaf-desktop`, Windows `Underleaf/Underleaf.exe`, `underleaf-mcp` beside it), so earlier installs update onto it. The `underleaf` command line comes from the same build but is not put inside the app. Releases: push a tag `vX.Y.Z` (or dispatch `release.yml` with `dry_run` false) and `.github/workflows/release.yml` builds, smoke-tests and publishes the GitHub release with `underleaf-desktop-*`, `underleaf-cli-<os>-<cpu>[.exe]` and `SHA256SUMS`. There is no npm package. The install scripts (`public/install.sh`, `public/install.ps1`) and the app's updater (`apps/desktop/src/updater.ts`, every 6 hours, `UNDERLEAF_NO_AUTO_UPDATE=1` turns it off; it stages the new version and swaps it in when the app quits) read the latest release. macOS binaries are ad-hoc signed only, with no notarization. Gatekeeper only checks quarantined files, and only browsers and mail set the quarantine flag, so ship through installs that never set it: the install script (curl) and the app's updater.
+The desktop app is the product: Electron (`apps/desktop`), which ships its own Chromium, with the pages (`dist`) inside and the Rust engine (`underleaf-mcp`) beside the executable. `bun scripts/build-desktop-app.ts` (`bun run build:desktop`) builds the pages, the engine and the main process, packs them with `@electron/packager` and archives `underleaf-desktop-<os>-<cpu>.tar.gz` (`.zip` on Windows). The release layout is the one the old Tauri app used (macOS `Underleaf.app/Contents/MacOS/Underleaf`, Linux `Underleaf/underleaf-desktop`, Windows `Underleaf/Underleaf.exe`, `underleaf-mcp` beside it), so earlier installs update onto it. The command line is the app's own `underleaf-mcp` (one program, see the crates table): Settings > General > Command line links `~/.underleaf/bin/underleaf` to it and adds that folder to the PATH (copied on Windows), the install script links it instead of downloading the CLI when it installs the app, and at each start the app re-points a command line already there at itself (`apps/desktop/src/command-line.ts`), so the CLI updates with the app. The standalone `underleaf-cli-*` download is for people without the app. Releases: push a tag `vX.Y.Z` (or dispatch `release.yml` with `dry_run` false) and `.github/workflows/release.yml` builds, smoke-tests and publishes the GitHub release with `underleaf-desktop-*`, `underleaf-cli-<os>-<cpu>[.exe]` and `SHA256SUMS`. There is no npm package. The install scripts (`public/install.sh`, `public/install.ps1`) and the app's updater (`apps/desktop/src/updater.ts`, every 6 hours, `UNDERLEAF_NO_AUTO_UPDATE=1` turns it off; it stages the new version and swaps it in when the app quits) read the latest release. macOS binaries are ad-hoc signed only, with no notarization. Gatekeeper only checks quarantined files, and only browsers and mail set the quarantine flag, so ship through installs that never set it: the install script (curl) and the app's updater.
 
 ## Desktop app (`apps/desktop`)
 

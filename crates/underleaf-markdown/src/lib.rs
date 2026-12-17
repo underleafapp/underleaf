@@ -12,6 +12,7 @@ pub mod inline;
 pub mod lint;
 pub mod mdast;
 pub mod parse;
+pub mod paste;
 pub mod preprocess;
 pub mod shared;
 pub mod syntax;
