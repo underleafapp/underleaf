@@ -1,6 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { Path, Point } from "platejs"
 import { enableMetadataUndo, type MetadataUndoEntry } from "@/editor/document/apply-agent-snapshot"
+import { quietly } from "@/editor/document/settings-undo"
 import { useDocumentStore } from "@/editor/document/store"
 import type { EditorDocument } from "@/lib/desktop-app"
 
@@ -121,7 +122,7 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
       if (anchor && focus) editor.tf.select({ anchor, focus })
     }
   }
-  useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables })
+  quietly(() => useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables }))
   reportOutsideChange({ before, after: [...editor.children] as Block[], metaBefore, metaAfter })
 }
 

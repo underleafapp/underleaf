@@ -149,6 +149,8 @@ pub struct SaveDeltaRequest {
     pub title: Option<String>,
     pub publishing: Option<Map<String, Value>>,
     pub variables: Option<Vec<Variable>>,
+    /// What this save is in the version history (a restore); otherwise an editing session's version.
+    pub summary: Option<String>,
 }
 
 fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Saved, fallback: Option<&Value>) {
@@ -192,7 +194,7 @@ pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, ba
             variables: delta.variables,
         })
         .map_err(|e| e.to_string())?;
-        match editor.save(&name, &live.value, &base_digest) {
+        match editor.save_as(&name, &live.value, &base_digest, delta.summary.as_deref()) {
             Ok(saved) => {
                 sync_live_after_save(&mut live, &saved, None);
                 Ok(saved)

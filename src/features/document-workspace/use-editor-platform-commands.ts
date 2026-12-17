@@ -157,6 +157,29 @@ function installDocumentUndoShortcut(bus: ReturnType<typeof createCommandBus>): 
     if (isTextEntry(event.target)) return
     if (bus.execute(redo ? PLATFORM_COMMAND_IDS.redo : PLATFORM_COMMAND_IDS.undo, event)) event.preventDefault()
   }
+  // In a field (Find, the document's name), Cmd+Z undoes the field's own typing. With nothing of its own left,
+  // Chromium would go on to the page's shared undo list and change the document out of sight: stop there.
+  const original = new WeakMap<Element, string>()
+  const field = (target: EventTarget | null) =>
+    target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null
+  const handleFocusIn = (event: FocusEvent) => {
+    const input = field(event.target)
+    if (input && !original.has(input)) original.set(input, input.value)
+  }
+  const handleFieldUndo = (event: KeyboardEvent) => {
+    if (event.altKey || !(event.metaKey || event.ctrlKey)) return
+    const key = event.key.toLowerCase()
+    if (key !== "z" && !(key === "y" && event.ctrlKey)) return
+    const input = field(event.target)
+    if (!input || input.closest("[data-slate-editor]")) return
+    if (input.value === (original.get(input) ?? input.value)) event.preventDefault()
+  }
   document.addEventListener("keydown", handleKeyDown)
-  return () => document.removeEventListener("keydown", handleKeyDown)
+  document.addEventListener("focusin", handleFocusIn, true)
+  document.addEventListener("keydown", handleFieldUndo, true)
+  return () => {
+    document.removeEventListener("keydown", handleKeyDown)
+    document.removeEventListener("focusin", handleFocusIn, true)
+    document.removeEventListener("keydown", handleFieldUndo, true)
+  }
 }

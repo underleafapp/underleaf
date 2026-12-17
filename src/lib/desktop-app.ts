@@ -37,6 +37,8 @@ export interface DocumentDeltaRequest {
   title?: string
   publishing?: Record<string, unknown>
   variables?: unknown[]
+  /** What this save is, in the version history (a restore); otherwise "Edited in the editor". */
+  summary?: string
 }
 
 export interface VersionChanges {

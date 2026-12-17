@@ -224,18 +224,7 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
     let recorded = push(&mut entries, &mut appended, entry, input.bytes)?;
 
     if entries.len() > LOCAL_HISTORY_LIMIT {
-        // Drop the oldest unlabelled versions first; labelled checkpoints stay.
-        let mut excess = entries.len() - LOCAL_HISTORY_LIMIT;
-        let kept: Vec<Entry> = entries
-            .into_iter()
-            .filter(|e| {
-                if e.label.is_some() || excess == 0 {
-                    return true;
-                }
-                excess -= 1;
-                false
-            })
-            .collect();
+        let kept = thin(entries, LOCAL_HISTORY_LIMIT);
         rewrite_log(file, &kept)?;
         remove_unreferenced(file, &kept);
     } else {
@@ -245,6 +234,39 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
         }
     }
     Ok(recorded)
+}
+
+/// Brings the log down to `limit` versions. The first version (the document as it was before anything was
+/// tracked) and labelled checkpoints always stay. Versions made in a burst (within a minute of the next one,
+/// such as an agent's run of edits) go first, oldest first; only then the oldest of the rest. So a long run of
+/// quick edits never pushes out the original text or the versions spread over the days before it.
+fn thin(entries: Vec<Entry>, limit: usize) -> Vec<Entry> {
+    let time = |e: &Entry| OffsetDateTime::parse(&e.created_at, &time::format_description::well_known::Rfc3339).ok();
+    let protected = |index: usize, e: &Entry| index == 0 || e.label.is_some();
+    let mut excess = entries.len().saturating_sub(limit);
+    let mut drop = vec![false; entries.len()];
+    // Never the newest: it is the current version.
+    let last = entries.len().saturating_sub(1);
+    for index in 0..last {
+        if excess == 0 {
+            break;
+        }
+        let (Some(at), Some(next)) = (time(&entries[index]), time(&entries[index + 1])) else { continue };
+        if !protected(index, &entries[index]) && (next - at).whole_seconds() < 60 {
+            drop[index] = true;
+            excess -= 1;
+        }
+    }
+    for index in 0..last {
+        if excess == 0 {
+            break;
+        }
+        if !drop[index] && !protected(index, &entries[index]) {
+            drop[index] = true;
+            excess -= 1;
+        }
+    }
+    entries.into_iter().zip(drop).filter(|(_, gone)| !gone).map(|(e, _)| e).collect()
 }
 
 /// The versions, newest first.
@@ -369,6 +391,22 @@ mod tests {
         let listed = list_versions(&file).unwrap();
         assert_eq!(listed.len(), LOCAL_HISTORY_LIMIT);
         assert!(listed.iter().any(|e| e.label.as_deref() == Some("keep")));
+    }
+
+    #[test]
+    fn a_burst_of_edits_never_pushes_out_the_first_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.underleaf");
+        record_version(&file, &input(b"original", "first")).unwrap();
+        for n in 1..=LOCAL_HISTORY_LIMIT + 5 {
+            record_version(&file, &input(n.to_string().as_bytes(), "w")).unwrap();
+        }
+        let listed = list_versions(&file).unwrap();
+        assert_eq!(listed.len(), LOCAL_HISTORY_LIMIT);
+        let oldest = listed.last().unwrap();
+        assert_eq!(oldest.version, 1);
+        assert_eq!(read_object(&file, &oldest.object).unwrap(), b"original");
+        assert_eq!(listed.first().unwrap().version as usize, LOCAL_HISTORY_LIMIT + 6);
     }
 
     #[test]
