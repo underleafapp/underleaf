@@ -92,13 +92,6 @@ export function applyAgentEvent(turn: AgentTurn, event: LocalAgentEvent, now: nu
   }
 }
 
-/** Fold a batch of events into the turn; nothing after the turn has ended. */
-export function applyAgentEvents(turn: AgentTurn, events: readonly LocalAgentEvent[]): AgentTurn {
-  let next = turn;
-  for (const event of events) if (next.status === 'running') next = applyAgentEvent(next, event);
-  return next;
-}
-
 interface LocalAgentState {
   agent: LocalAgentId;
   /** The model picked for each agent (`default` for its own setting). */
@@ -278,7 +271,7 @@ async function runMessage({ sessionId, prompt, selection, attachments = [] }: Qu
     if (pending.length === 0) return;
     const events = pending;
     pending = [];
-    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvents(candidate, events) : candidate) }));
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? events.reduce((turn, event) => turn.status === 'running' ? applyAgentEvent(turn, event) : turn, candidate) : candidate) }));
   };
   const update = (event: LocalAgentEvent) => {
     if (event.type === 'session') { set({ resume: event.id }); return; }
