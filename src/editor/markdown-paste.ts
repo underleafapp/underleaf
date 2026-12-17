@@ -10,7 +10,6 @@ import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
 import { parseMarkdown } from "@/lib/markdown-parse"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
-import { cleanOfficeHtml, isOfficeHtml, rtfToText } from "./office-paste"
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
 
@@ -260,6 +259,9 @@ function hasImageNode(value: unknown): boolean {
  * native Plate fragments keep their default behaviour, while source nodes
  * always receive literal text.
  */
+// Word, Google Docs and LibreOffice HTML (the cleaner itself loads on first such paste).
+const OFFICE_HTML = /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i
+
 export async function handleMarkdownPaste(
   event: ClipboardEvent<HTMLDivElement>,
   editor: PlateEditor,
@@ -307,18 +309,20 @@ export async function handleMarkdownPaste(
   if (!hasExplicitMarkdown && !html && isUrl(text)) return false
   // Word, Google Docs and LibreOffice: their HTML is tidied first (real lists, headings, marks), then
   // read by the editor's own HTML paste.
-  if (!hasExplicitMarkdown && html !== "" && isOfficeHtml(html) && !hasClipboardMathMarkup(html)) {
-    const cleaned = cleanOfficeHtml(html)
+  if (!hasExplicitMarkdown && html !== "" && OFFICE_HTML.test(html) && !hasClipboardMathMarkup(html)) {
+    event.preventDefault()
+    event.stopPropagation()
+    const tracked = options.target ?? captureEditorTarget(editor)
+    const cleaned = (await import("./office-paste")).cleanOfficeHtml(html)
+    const at = tracked.resolve()
     const data = {
       types: ["text/html", "text/plain"],
       files: [],
       items: [],
       getData: (type: string) => (type === "text/html" ? cleaned : type === "text/plain" ? text : ""),
     } as unknown as DataTransfer
-    event.preventDefault()
-    event.stopPropagation()
     editor.tf.withoutNormalizing(() => {
-      if (isValidSelection(editor, preferredSelection)) editor.tf.select(preferredSelection)
+      if (isValidSelection(editor, at)) editor.tf.select(at)
       editor.tf.insertData(data)
     })
     return true
@@ -337,11 +341,13 @@ export async function handleMarkdownPaste(
   // around ordinary source text, so that alone must not suppress conversion.
   if (!text && !hasMathHtml) {
     // A clipboard holding only RTF (some editors and terminals) would otherwise paste nothing.
-    const rtf = html ? "" : rtfToText(getClipboardData(clipboard, "text/rtf"))
-    if (!rtf) return false
+    const rtfSource = html ? "" : getClipboardData(clipboard, "text/rtf")
+    if (!rtfSource.startsWith("{\\rtf")) return false
     event.preventDefault()
     event.stopPropagation()
-    insertLiteral(editor, rtf, preferredSelection)
+    const tracked = options.target ?? captureEditorTarget(editor)
+    const rtf = (await import("./office-paste")).rtfToText(rtfSource)
+    if (rtf) insertLiteral(editor, rtf, tracked.resolve())
     return true
   }
 
