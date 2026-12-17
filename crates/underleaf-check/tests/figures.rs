@@ -140,3 +140,18 @@ fn a_note_inside_a_note_gets_one_warning() {
     let footnotes: Vec<&str> = found.iter().filter(|d| d.code.starts_with("footnote")).map(|d| d.code.as_str()).collect();
     assert_eq!(footnotes, vec!["footnote-nested"], "{found:?}");
 }
+
+#[test]
+fn content_too_wide_to_read_is_flagged() {
+    let long_tex = (0..80).map(|i| format!("x_{{{i}}}")).collect::<Vec<_>>().join(" + ");
+    let content = json!([
+        { "type": "equation", "id": "eq", "texExpression": long_tex, "children": [{ "text": "" }] },
+        { "type": "equation", "id": "ok", "texExpression": "a + b \\\\ c + d", "children": [{ "text": "" }] },
+        { "type": "terminal", "id": "term", "source": format!("$ echo {}", "x".repeat(3000)), "children": [{ "text": "" }] },
+        { "type": "mermaid", "id": "big", "source": format!("flowchart TD\n{}", (0..300).map(|i| format!("  n{i} --> n{}", i + 1)).collect::<Vec<_>>().join("\n")), "children": [{ "text": "" }] },
+    ]);
+    let found = check_document(&content, None);
+    let flagged: Vec<(String, String)> = found.iter().filter(|d| d.code == "content-too-wide" || d.code == "diagram-too-large").map(|d| (d.code.clone(), d.path.as_ref().unwrap().join("/"))).collect();
+    assert_eq!(flagged.len(), 3, "{found:?}");
+    assert!(!flagged.iter().any(|(_, p)| p.ends_with("ok")));
+}

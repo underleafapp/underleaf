@@ -50,6 +50,15 @@ describe("paginate", () => {
     expect(placement.splits.length).toBe(1)
   })
 
+  it("keeps room for a table's header row at the top of each later page", () => {
+    const rows = Array.from({ length: 100 }, (_, index) => (index + 1) * 30)
+    const layout = paginate([block("table", 3000, { gapBefore: 0, kind: "rows", repeat: 30 })], metrics, () => rows)
+    const [first, second] = layout.placements.get("table")!.splits
+    // The first page holds 33 rows (990px); the next starts 30px below its top, so it holds 32.
+    expect(first).toEqual({ offset: 990, size: 1200 + 30 - 990 })
+    expect(second!.offset).toBe(990 + 32 * 30)
+  })
+
   it("splits a code block taller than a page on the next page when its first line has no room at the foot of this one", () => {
     // A 60px first row (the code box's top padding and line) and then 2,000px of 20px rows, starting 20px above the page's foot.
     const rows = [60, ...Array.from({ length: 100 }, (_, index) => 60 + (index + 1) * 20)]
