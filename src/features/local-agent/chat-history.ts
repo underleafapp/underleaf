@@ -13,6 +13,11 @@ export interface SavedChat {
   createdAt: number;
   updatedAt: number;
   turns: AgentTurn[];
+  /**
+   * The conversation came from a file this app did not write (an imported `.uleaf`, or a chats file put beside
+   * the document): it is shown, but never replayed or resumed, since the person may not have said any of it.
+   */
+  foreign?: true;
 }
 
 /** What is kept beside the document (`.<name>.chats.json`, and `chats.json` inside a `.uleaf`). */
@@ -77,6 +82,12 @@ function parseChanges(raw: unknown): BlockChange[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
+function parseOrder(raw: unknown): { before: string[]; after: string[] } | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.before) || !Array.isArray(raw.after)) return undefined;
+  const ids = (list: unknown[]) => list.filter((id): id is string => typeof id === 'string').slice(0, 20_000);
+  return { before: ids(raw.before), after: ids(raw.after) };
+}
+
 function parseAttachments(raw: unknown): TurnAttachment[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out = raw.slice(0, 50).flatMap((entry): TurnAttachment[] => {
@@ -91,8 +102,14 @@ function parseAttachments(raw: unknown): TurnAttachment[] | undefined {
 }
 
 /** The document's source folders as saved, dropping anything that is not a path. */
+/** Whether the app itself wrote this chats file (the engine checks its seal and says `trusted: false` otherwise). */
+function trusted(raw: Record<string, unknown>): boolean {
+  return raw.trusted !== false;
+}
+
 export function parseSources(raw: unknown): string[] {
-  if (!isRecord(raw) || !Array.isArray(raw.sources)) return [];
+  // Folders named by a file the app did not write are never handed to the agent.
+  if (!isRecord(raw) || !Array.isArray(raw.sources) || !trusted(raw)) return [];
   const paths = raw.sources.flatMap((entry) => typeof entry === 'string' && entry.length > 0 && entry.length <= 4096 ? [entry] : []);
   return [...new Set(paths)].slice(0, MAX_SOURCES);
 }
@@ -110,13 +127,17 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
   const error = text(raw.error, 2000);
   const startedAt = time(raw.startedAt);
   const endedAt = time(raw.endedAt);
-  const changes = parseChanges(raw.changes);
+  const changes = parseChanges(raw.changes) ?? (raw.order || raw.settings ? [] : undefined);
+  const order = parseOrder(raw.order);
+  const settings = isRecord(raw.settings) && isRecord(raw.settings.before) && isRecord(raw.settings.after) ? { before: raw.settings.before, after: raw.settings.after } : undefined;
   const review = REVIEWS.find((candidate) => candidate === raw.review);
   const reviewNote = text(raw.reviewNote, 500);
   const attachments = parseAttachments(raw.attachments);
   return {
     id, agent, prompt, status,
     ...(changes ? { changes, review: review ?? 'pending' } : {}),
+    ...(changes && order ? { order } : {}),
+    ...(changes && settings ? { settings } : {}),
     ...(reviewNote ? { reviewNote } : {}),
     items: raw.items.flatMap((item) => parseItem(item) ?? []),
     ...(selection ? { selection } : {}),
@@ -130,6 +151,7 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
 /** Reads what the file holds, dropping whatever is malformed. A turn that was still running when the app closed counts as stopped. */
 export function parseChatFile(raw: unknown): SavedChat[] {
   if (!isRecord(raw) || !Array.isArray(raw.chats)) return [];
+  const sealed = trusted(raw);
   const chats: SavedChat[] = [];
   for (const entry of raw.chats) {
     if (!isRecord(entry) || !Array.isArray(entry.turns)) continue;
@@ -137,13 +159,15 @@ export function parseChatFile(raw: unknown): SavedChat[] {
     const agent = LOCAL_AGENT_IDS.find((candidate) => candidate === entry.agent);
     const turns = entry.turns.slice(-MAX_SAVED_TURNS).flatMap((turn) => parseTurn(turn) ?? []);
     if (!id || !agent || turns.length === 0) continue;
-    const resume = typeof entry.resume === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(entry.resume) ? entry.resume : undefined;
+    const foreign = !sealed || entry.foreign === true;
+    const resume = !foreign && typeof entry.resume === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(entry.resume) ? entry.resume : undefined;
     const updatedAt = time(entry.updatedAt) ?? turns.at(-1)?.endedAt ?? turns.at(-1)?.startedAt ?? 0;
     chats.push({
       id, agent, turns, updatedAt,
       title: text(entry.title, 200)?.trim() || chatTitle(turns[0]!.prompt),
       createdAt: time(entry.createdAt) ?? updatedAt,
       ...(resume ? { resume } : {}),
+      ...(foreign ? { foreign: true as const } : {}),
     });
   }
   return newestFirst(chats).slice(0, MAX_SAVED_CHATS);

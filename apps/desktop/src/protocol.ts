@@ -3,7 +3,7 @@
  * inside the app, plus the images stored beside open documents (`<name>.assets/`), which the page
  * refers to by relative path (`/live/<name>.assets/<file>`). There is no web server and no port.
  */
-import { readFile } from "node:fs/promises"
+import { readFile, realpath, stat } from "node:fs/promises"
 import path from "node:path"
 import { app, protocol } from "electron"
 import { engine } from "./engine"
@@ -92,15 +92,39 @@ export function serveHeadless(): void {
   marker = Promise.resolve(markerScript({ apiVersion: 1 }))
 }
 
-async function documentAsset(relative: string): Promise<Response> {
+/** What a document's page may load from beside it: pictures, and nothing else (not the document, its chats or other files). */
+const MEDIA = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".svg", ".tif", ".tiff", ".heic", ".heif", ".ico"])
+/** Larger files are not images a page should hold. */
+export const MAX_ASSET_BYTES = 64 * 1024 * 1024
+
+/**
+ * A picture beside an open document. Only plain files of a picture type are served, never through a link
+ * that leads out of the document's folder, and never a pipe or a device that would never end.
+ */
+export async function assetFile(folder: string, relative: string): Promise<string | undefined> {
   const parts = relative.split("/")
-  if (parts.some((part) => !part || part === "." || part === "..") || relative.includes("\\")) return notFound()
+  if (parts.some((part) => !part || part === "." || part === ".." || part.includes("\0")) || relative.includes("\\")) return undefined
+  if (!MEDIA.has(path.extname(relative).toLowerCase())) return undefined
+  try {
+    const root = await realpath(folder)
+    const file = await realpath(path.join(folder, ...parts))
+    if (!file.startsWith(root + path.sep)) return undefined
+    const info = await stat(file)
+    if (!info.isFile() || info.size > MAX_ASSET_BYTES) return undefined
+    return file
+  } catch {
+    return undefined
+  }
+}
+
+async function documentAsset(relative: string): Promise<Response> {
   for (const folder of await openFolders()) {
-    const file = path.join(folder, ...parts)
+    const file = await assetFile(folder, relative)
+    if (!file) continue
     try {
       return respond(200, typeOf(file), new Uint8Array(await readFile(file)))
     } catch {
-      // not in this folder
+      // gone meanwhile
     }
   }
   return notFound()
@@ -174,7 +198,8 @@ export function handleScheme(): void {
           // not a file
         }
       }
-      if (segments[segments.length - 1]?.includes(".")) return notFound()
+      // A file that isn't there, or an address meant for a server (`/api/…`), is not a page.
+      if (segments[segments.length - 1]?.includes(".") || segments[0] === "api") return notFound()
     }
     // Every other address is a page of the single-page app.
     return pageShell()

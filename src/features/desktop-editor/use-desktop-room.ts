@@ -1,12 +1,12 @@
 import { useEffect } from "react"
 import type { PlateEditor } from "platejs/react"
-import type { Value } from "platejs"
 import { canonicalJson } from "@underleaf/document-core/digest"
 import { desktopApp, type EditorDocument } from "@/lib/desktop-app"
 import { useDocumentStore } from "@/editor/document/store"
 import { toast } from "sonner"
 import { logger } from "@/lib/client-logger"
 import { DeltaTracker } from "@/features/desktop-editor/document-delta"
+import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
 import { baseDigests, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
 /** The one notice shown while saves fail. */
@@ -63,8 +63,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
       deltaTracker.invalidate()
       applying = true
       try {
-        editor.tf.setValue(document.content as unknown as Value)
-        useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables })
+        applyOutsideDocument(editor, document)
       } finally { applying = false }
     }
 

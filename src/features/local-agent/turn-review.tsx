@@ -59,6 +59,13 @@ const KIND_BADGE: Record<BlockChange['kind'], { label: string; className: string
  * proportional DiffTicks, expandable inline word-level block diffs,
  * click-to-jump on the page, and tactile Undo / Accept controls.
  */
+/** "Changed 3 blocks", "Changed 3 blocks and the settings", "Changed the settings", "Moved blocks". */
+function changeSummary(blocks: number, moved: boolean, settings: boolean): string {
+  const parts = [...(blocks > 0 ? [blockCount(blocks)] : []), ...(settings ? ['the settings'] : [])];
+  if (parts.length === 0) return moved ? 'Moved blocks' : 'Changed nothing';
+  return `Changed ${parts.join(' and ')}${moved ? ', moved blocks' : ''}`;
+}
+
 export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
   const accept = useLocalAgentStore((state) => state.acceptTurn);
   const undo = useLocalAgentStore((state) => state.undoTurn);
@@ -91,7 +98,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
           title="Show the changes on the page"
           onClick={() => jumpToIds(liveIds(changes))}
         >
-          Changed {blockCount(changes.length)}
+          {changeSummary(changes.length, Boolean(turn.order), Boolean(turn.settings))}
         </button>
         <button
           type="button"

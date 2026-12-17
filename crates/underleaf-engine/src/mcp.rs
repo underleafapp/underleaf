@@ -16,11 +16,11 @@ pub fn server(root: &std::path::Path) -> McpCommand {
 
 /// The same, offering the agent a tool that runs commands: `mode` is "ask" (the app asks the person at
 /// `approval` first) or "turbo" (no asking); `session` names the run to the app.
-pub fn server_with_commands(root: &std::path::Path, mode: &str, approval: Option<String>, session: &str) -> McpCommand {
+pub fn server_with_commands(root: &std::path::Path, mode: &str, approval: Option<(String, &std::path::Path)>, session: &str) -> McpCommand {
     let mut command = server(root);
     command.args.extend(["--commands".to_string(), mode.to_string(), "--session".to_string(), session.to_string()]);
-    if let Some(address) = approval {
-        command.args.extend(["--approval".to_string(), address]);
+    if let Some((address, key)) = approval {
+        command.args.extend(["--approval".to_string(), address, "--approval-key".to_string(), key.to_string_lossy().into_owned()]);
     }
     command
 }

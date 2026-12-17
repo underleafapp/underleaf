@@ -88,6 +88,10 @@ impl ServerHandler for UnderleafServer {
             let result: CallToolResult = from_json(result)?;
             return Ok(result.into());
         }
+        // Images the agent read from its sources are copied beside the document when a write places them.
+        if name != run_command::TOOL && !self.sources.is_empty() {
+            self.sources.materialize(&arguments.to_string());
+        }
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
@@ -140,7 +144,7 @@ pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Opt
         let what = if root.exists() { "is a file, not a folder" } else { "does not exist" };
         return Err(format!("--root {} {what}. Point --root at the folder that holds the documents.", root.display()).into());
     }
-    let runtime = Arc::new(Runtime::new(root));
+    let runtime = Arc::new(Runtime::new(root).scoped(sources.document.clone()));
     let service = UnderleafServer::new(runtime)
         .with_commands(commands)
         .with_sources(sources)
