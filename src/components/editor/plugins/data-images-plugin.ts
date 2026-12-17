@@ -51,15 +51,33 @@ export function takeDataImages(fragment: Descendant[], pending: Pending[], dropp
   return out;
 }
 
+/** A `data:` URL as a file. */
+function dataUrlFile(url: string): File {
+  const comma = url.indexOf(',');
+  const meta = url.slice(5, comma);
+  const type = meta.split(';')[0] || 'image/png';
+  const payload = url.slice(comma + 1);
+  const bytes = /;base64/i.test(meta)
+    ? Uint8Array.from(atob(payload.replace(/\s+/g, '')), (c) => c.charCodeAt(0))
+    : new TextEncoder().encode(decodeURIComponent(payload));
+  return new File([bytes], `pasted.${type.split('/')[1]?.split('+')[0] || 'png'}`, { type });
+}
+
+/** Stores one picture beside the document: a `data:` one from its bytes, a web one downloaded as Markdown imports do. */
+async function storeOne(url: string, draftId: string): Promise<{ url: string }> {
+  if (/^data:/i.test(url)) return assetService.upload(crypto.randomUUID(), dataUrlFile(url), { type: 'draft-image', draftId, compress: true });
+  const node: Record<string, unknown> = { type: 'img', url, children: [{ text: '' }] };
+  const { materializeMarkdownImages } = await import('@/editor/export/markdown-assets');
+  await materializeMarkdownImages([node] as never, draftId);
+  return { url: String(node.url) };
+}
+
 async function storeDataImages(editor: PlateEditor, pending: Pending[]): Promise<void> {
   const draftId = useDocumentStore.getState().id;
   if (!draftId) return;
   for (const { id, url } of pending) {
     try {
-      const blob = await (await fetch(url)).blob();
-      const type = blob.type || 'image/png';
-      const file = new File([blob], `pasted.${type.split('/')[1]?.split('+')[0] || 'png'}`, { type });
-      const stored = await assetService.upload(crypto.randomUUID(), file, { type: 'draft-image', draftId, compress: true });
+      const stored = await storeOne(url, draftId);
       const entry = editor.api.node<TElement>({ at: [], match: (n) => (n as { id?: unknown }).id === id && (n as { url?: unknown }).url === url });
       if (!entry) continue;
       const at: Path = entry[1];
