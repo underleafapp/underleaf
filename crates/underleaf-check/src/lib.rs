@@ -230,6 +230,11 @@ pub fn image_source_problem(url: &str) -> Option<String> {
     None
 }
 
+/// Past these, wide content scaled to the page width prints too small to read.
+const MAX_DIAGRAM_STEPS: usize = 120;
+const MAX_EQUATION_LINE: usize = 220;
+const MAX_TERMINAL_LINE: usize = 240;
+
 /// Images whose file is missing beside the document (`folder` is the document's folder).
 pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -432,6 +437,33 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
                 message: "This flowchart runs left to right with many steps, so it is scaled down to fit the page width and its text prints very small. Use `flowchart TD` (top to bottom) or split it into two diagrams.".into(),
                 path: block_path(*top_id),
             });
+        } else if steps > MAX_DIAGRAM_STEPS {
+            add_once(&mut issues, Diagnostic {
+                code: "diagram-too-large".into(),
+                severity: "warning",
+                message: format!("This diagram has {steps} connections; a diagram is scaled to fit one page, so past about {MAX_DIAGRAM_STEPS} its text prints too small to read. Split it into several diagrams."),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    // Wide content is scaled down to the text width: past these sizes it prints too small to read.
+    for (node, top_id) in &nodes {
+        let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
+        let message = match kind {
+            "equation" => {
+                let tex = node.get("texExpression").and_then(Value::as_str).unwrap_or("");
+                let longest = tex.split("\\\\").map(|line| line.chars().filter(|c| !c.is_whitespace()).count()).max().unwrap_or(0);
+                (longest > MAX_EQUATION_LINE).then(|| format!("This equation has a line of {longest} characters with no line break, so it is shrunk to the page width and prints too small to read. Break it into lines (an aligned environment with \\\\) or into several equations."))
+            }
+            "terminal" => {
+                let source = node.get("source").and_then(Value::as_str).unwrap_or("");
+                let longest = source.lines().map(|line| line.chars().count()).max().unwrap_or(0);
+                (longest > MAX_TERMINAL_LINE).then(|| format!("This terminal block has a line of {longest} characters; the block is scaled to the page width, so it prints too small to read. Wrap or shorten the long lines."))
+            }
+            _ => None,
+        };
+        if let Some(message) = message {
+            add_once(&mut issues, Diagnostic { code: "content-too-wide".into(), severity: "warning", message, path: block_path(*top_id) });
         }
     }
     for (node, top_id) in &nodes {
