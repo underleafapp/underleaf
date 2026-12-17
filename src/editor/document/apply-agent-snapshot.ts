@@ -1,6 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { Value } from "platejs"
 import type { PublishingSettings, UnderleafDocument, VariableDefinition } from "./schema"
+import { quietly } from "./settings-undo"
 import { isDocumentEditingLocked, useDocumentStore } from "./store"
 
 export interface MetadataUndoEntry {
@@ -64,13 +65,15 @@ export function enableMetadataUndo(editor: PlateEditor): void {
     const undos = history?.undos
     const nextBatch = undos?.[undos.length - 1]
     const metadata = metadataUndoFor(nextBatch)
-    originalUndo()
-    if (metadata) {
-      const store = useDocumentStore.getState()
-      store.setTitle(metadata.before.title)
-      store.setPublishing(metadata.before.publishing)
-      store.setVariables(metadata.before.variables)
-    }
+    quietly(() => {
+      originalUndo()
+      if (metadata) {
+        const store = useDocumentStore.getState()
+        store.setTitle(metadata.before.title)
+        store.setPublishing(metadata.before.publishing)
+        store.setVariables(metadata.before.variables)
+      }
+    })
   }
 
   editor.redo = () => {
@@ -79,13 +82,15 @@ export function enableMetadataUndo(editor: PlateEditor): void {
     const redos = history?.redos
     const nextBatch = redos?.[redos.length - 1]
     const metadata = metadataUndoFor(nextBatch)
-    originalRedo()
-    if (metadata) {
-      const store = useDocumentStore.getState()
-      store.setTitle(metadata.after.title)
-      store.setPublishing(metadata.after.publishing)
-      store.setVariables(metadata.after.variables)
-    }
+    quietly(() => {
+      originalRedo()
+      if (metadata) {
+        const store = useDocumentStore.getState()
+        store.setTitle(metadata.after.title)
+        store.setPublishing(metadata.after.publishing)
+        store.setVariables(metadata.after.variables)
+      }
+    })
   }
 }
 
@@ -133,9 +138,11 @@ export function applyAgentSnapshot(
   }
 
   // Update store metadata
-  store.setTitle(afterMetadata.title)
-  store.setPublishing(afterMetadata.publishing)
-  store.setVariables(afterMetadata.variables)
+  quietly(() => {
+    store.setTitle(afterMetadata.title)
+    store.setPublishing(afterMetadata.publishing)
+    store.setVariables(afterMetadata.variables)
+  })
   if (options?.cloudVersion !== undefined) {
     store.setCloudVersion(options.cloudVersion)
   }

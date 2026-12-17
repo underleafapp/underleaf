@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { NodeApi, type TElement } from "platejs"
 import { useEditorRef, useEditorSelector } from "platejs/react"
+import { toast } from "sonner"
 import { ArrowDownIcon, ArrowUpIcon, CaretRightIcon, SparkleIcon, XIcon } from "@phosphor-icons/react"
 import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/store"
 import { cn } from "@/lib/utils"
@@ -12,6 +13,15 @@ import { useMeaningSearch } from "./use-meaning-search"
 
 const iconButton = "flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 const field = "h-7 min-w-0 flex-1 rounded-md bg-fill-hover px-2 text-ui outline-none placeholder:text-ink-faint focus-visible:ring-1 focus-visible:ring-line-strong"
+
+function blockElement(editor: ReturnType<typeof useEditorRef>, path: number[]): HTMLElement | null {
+  try {
+    const node = NodeApi.get(editor, path)
+    return node ? editor.api.toDOMNode(node) ?? null : null
+  } catch {
+    return null
+  }
+}
 
 /** Find in document (Cmd+F): next and previous, the match count, case, and replace. Escape closes it. */
 export function FindBar() {
@@ -55,7 +65,9 @@ function FindBarBody() {
   useEffect(() => {
     if (!FIND_HIGHLIGHTS) editor.api.redecorate()
     const frame = requestAnimationFrame(() => {
-      const current = FIND_HIGHLIGHTS ? currentFindRange()?.startContainer.parentElement : document.querySelector(".ul-find-current")
+      const match = currentMatches(editor)[index]
+      // A match in a caption or an equation has no text range: its block is shown instead.
+      const current = match?.field ? blockElement(editor, match.path) : FIND_HIGHLIGHTS ? currentFindRange()?.startContainer.parentElement : document.querySelector(".ul-find-current")
       current?.scrollIntoView({ block: "center", behavior: "smooth" })
     })
     return () => cancelAnimationFrame(frame)
@@ -84,6 +96,8 @@ function FindBarBody() {
 
   const replaceAll = () => {
     if (locked || total === 0) return
+    const left = matches.filter((match) => match.field).length
+    if (left > 0) toast.info(`${left} ${left === 1 ? "match is" : "matches are"} in captions or equations and ${left === 1 ? "was" : "were"} not replaced. Change ${left === 1 ? "it" : "them"} there.`, { id: "underleaf-find-left" })
     // Last match first, so earlier offsets in a block stay valid.
     editor.tf.withoutNormalizing(() => {
       for (let position = total - 1; position >= 0; position -= 1) {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowSquareOutIcon, GearSixIcon, LifebuoyIcon, RobotIcon, InfoIcon, type Icon } from "@phosphor-icons/react"
 
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
@@ -8,7 +9,7 @@ import { AboutUpdates } from "@/features/app-update/update-settings"
 import { AgentSettings } from "@/features/local-agent/agent-settings"
 import { ConnectApps } from "@/features/local-agent/connect-apps"
 import { setAnalyticsCapturing } from "@/lib/analytics"
-import { desktopApp } from "@/lib/desktop-app"
+import { desktopApp, type CommandLineStatus } from "@/lib/desktop-app"
 import { ACCENTS, setAccent, useAccent } from "@/lib/app-accent"
 import { appIconImage, useAppIcon, type AppIcon } from "@/lib/app-icon"
 import { localTelemetry } from "@/lib/product-mode"
@@ -101,6 +102,36 @@ function useAnalyticsChoice() {
   return { state, change }
 }
 
+/** `underleaf` in a terminal: the app's own program, put on the PATH and updated with the app. */
+function CommandLine() {
+  const commandLine = desktopApp()?.commandLine
+  const [state, setState] = useState<CommandLineStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    let current = true
+    commandLine?.status().then((value) => { if (current) setState(value) }, () => undefined)
+    return () => { current = false }
+  }, [commandLine])
+  if (!commandLine || !state) return null
+  const ready = state.installed && state.onPath
+  const install = () => {
+    setBusy(true)
+    setError("")
+    commandLine.install().then(setState, (reason: unknown) => setError(String(reason))).finally(() => setBusy(false))
+  }
+  const hint = error || (ready
+    ? `Run underleaf in a new terminal to read, check and print documents, or serve them to agents. It updates with the app.`
+    : `Read, check and print documents from a terminal, and serve them to agents. Installs ${state.path} and adds it to your PATH.`)
+  return (
+    <Row title="Command line" hint={hint}>
+      <div className="flex justify-end">
+        {ready ? <span className="text-ui text-muted-foreground" data-testid="command-line-installed">Installed</span> : <Button size="sm" variant="outline" disabled={busy} onClick={install}>{busy ? "Installing…" : "Install"}</Button>}
+      </div>
+    </Row>
+  )
+}
+
 function General() {
   const theme = useThemeStore((state) => state.theme)
   const setTheme = useThemeStore((state) => state.setTheme)
@@ -125,9 +156,10 @@ function General() {
       </Row>
       {analytics.state ? (
         <Row title="Usage analytics" hint={analytics.state.locked ? "Set by an environment variable (DO_NOT_TRACK, UNDERLEAF_TELEMETRY or CI) on this computer." : "Anonymous, and never your documents. Turning it back on takes effect the next time Underleaf starts."}>
-          <div className="flex justify-end"><Switch checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
+          <div className="flex justify-end"><Switch aria-label="Usage analytics" checked={analytics.state.enabled} disabled={analytics.state.locked} onCheckedChange={analytics.change} /></div>
         </Row>
       ) : null}
+      <CommandLine />
     </Group>
   )
 }

@@ -17,7 +17,6 @@ use underleaf_document::delta::{BlockPatch, DeltaDocument, DocumentDelta};
 use underleaf_document::diff::VersionChanges;
 use underleaf_document::state::Variable;
 use underleaf_editor::Editor;
-use underleaf_markdown::parse::{parse_underleaf_markdown, ParseContext};
 
 /// Directory events arrive in bursts (a write, a rename); the file is read once after they settle.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -150,6 +149,8 @@ pub struct SaveDeltaRequest {
     pub title: Option<String>,
     pub publishing: Option<Map<String, Value>>,
     pub variables: Option<Vec<Variable>>,
+    /// What this save is in the version history (a restore); otherwise an editing session's version.
+    pub summary: Option<String>,
 }
 
 fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Saved, fallback: Option<&Value>) {
@@ -193,7 +194,7 @@ pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, ba
             variables: delta.variables,
         })
         .map_err(|e| e.to_string())?;
-        match editor.save(&name, &live.value, &base_digest) {
+        match editor.save_as(&name, &live.value, &base_digest, delta.summary.as_deref()) {
             Ok(saved) => {
                 sync_live_after_save(&mut live, &saved, None);
                 Ok(saved)
@@ -256,57 +257,10 @@ pub fn compare_version(sessions: &Sessions, path: String, version: u64, current_
     serde_json::to_value(changes).map_err(|e| e.to_string())
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MarkdownPasteRequest {
-    pub markdown: String,
-    #[serde(default)]
-    pub existing_ids: Vec<String>,
-    #[serde(default)]
-    pub citation_keys: Vec<String>,
-    #[serde(default)]
-    pub has_bibliography: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MarkdownPasteResponse {
-    pub nodes: Vec<Value>,
-    pub bibtex_imports: Vec<String>,
-}
-
-/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread.
-pub fn parse_paste(request: MarkdownPasteRequest) -> Result<Value, String> {
-    let parsed: Option<MarkdownPasteResponse> = (|| {
-        let result = parse_underleaf_markdown(
-            &request.markdown,
-            &ParseContext {
-                existing_ids: request.existing_ids,
-                citation_keys: request.citation_keys,
-                has_bibliography: request.has_bibliography,
-                id_factory: None,
-                known_bare_citations_only: true,
-                regenerate_conflicts: true,
-                chat_export: false,
-                known_ids: vec![],
-            },
-        );
-        if result
-            .diagnostics
-            .iter()
-            .any(|d| d.severity == "error" && d.code == "markdown-invalid-content")
-        {
-            return None;
-        }
-        if result.content.is_empty() && result.bibtex_imports.is_empty() {
-            return None;
-        }
-        Some(MarkdownPasteResponse {
-            nodes: result.content,
-            bibtex_imports: result.bibtex_imports,
-        })
-    })();
-    serde_json::to_value(parsed).map_err(|e| e.to_string())
+/// Parses clipboard Underleaf Markdown into Plate nodes + BibTeX imports off the UI thread
+/// (`underleaf_markdown::paste`, the same parser the browser editor runs as WebAssembly).
+pub fn parse_paste(request: Value) -> Result<Value, String> {
+    Ok(underleaf_markdown::paste::parse_paste(&request))
 }
 
 /// Records the file as it is now as a labelled version.
@@ -315,15 +269,121 @@ pub fn checkpoint(path: String, label: String) -> Result<(), String> {
     editor.checkpoint(&name, &label).map_err(error)
 }
 
-/// The Agent panel's saved conversations for the document (null when there are none).
+/// The Agent panel's saved conversations for the document (null when there are none). A file this app did not
+/// seal (one inside an imported `.uleaf`, or put beside the document by someone else) comes with
+/// `trusted: false`, and the page then never resumes, replays or hands its folders to an agent.
 pub fn chats(path: String) -> Result<Option<Value>, String> {
     let (editor, name) = editor_for(&path)?;
-    editor.chats(&name).map_err(error)
+    Ok(editor.chats(&name).map_err(error)?.map(chats_seal::open))
 }
 
 pub fn save_chats(path: String, chats: Value) -> Result<(), String> {
     let (editor, name) = editor_for(&path)?;
-    editor.save_chats(&name, &chats).map_err(error)
+    editor.save_chats(&name, &chats_seal::seal(chats)).map_err(error)
+}
+
+/// An HMAC-SHA256 over the chats file with a key only this user's app has (`<config>/chats.key`).
+pub(crate) mod chats_seal {
+    use serde_json::Value;
+    use sha2::{Digest, Sha256};
+
+    const FIELD: &str = "seal";
+
+    fn key() -> Option<Vec<u8>> {
+        let file = crate::locations::config_dir().join("chats.key");
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            if text.trim().len() >= 32 {
+                return Some(text.trim().as_bytes().to_vec());
+            }
+        }
+        let fresh = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+        std::fs::create_dir_all(file.parent()?).ok()?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        match options.open(&file) {
+            Ok(mut out) => {
+                std::io::Write::write_all(&mut out, fresh.as_bytes()).ok()?;
+                Some(fresh.into_bytes())
+            }
+            // Another window made it first.
+            Err(_) => std::fs::read_to_string(&file).ok().map(|t| t.trim().as_bytes().to_vec()).filter(|k| k.len() >= 32),
+        }
+    }
+
+    fn hmac(key: &[u8], message: &[u8]) -> String {
+        let mut block = [0u8; 64];
+        if key.len() > 64 {
+            block[..32].copy_from_slice(&Sha256::digest(key));
+        } else {
+            block[..key.len()].copy_from_slice(key);
+        }
+        let inner: Vec<u8> = block.iter().map(|b| b ^ 0x36).collect();
+        let outer: Vec<u8> = block.iter().map(|b| b ^ 0x5c).collect();
+        let inner_hash = Sha256::new().chain_update(&inner).chain_update(message).finalize();
+        let digest = Sha256::new().chain_update(&outer).chain_update(inner_hash).finalize();
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn bare(mut chats: Value) -> Value {
+        if let Some(map) = chats.as_object_mut() {
+            map.remove(FIELD);
+            map.remove("trusted");
+        }
+        chats
+    }
+
+    pub fn seal(chats: Value) -> Value {
+        seal_with(key(), chats)
+    }
+
+    pub fn open(chats: Value) -> Value {
+        open_with(key(), chats)
+    }
+
+    fn seal_with(key: Option<Vec<u8>>, chats: Value) -> Value {
+        let mut chats = bare(chats);
+        if let (Some(key), Ok(bytes)) = (key, serde_json::to_vec(&chats)) {
+            if let Some(map) = chats.as_object_mut() {
+                map.insert(FIELD.into(), hmac(&key, &bytes).into());
+            }
+        }
+        chats
+    }
+
+    fn open_with(key: Option<Vec<u8>>, chats: Value) -> Value {
+        let seal = chats.get(FIELD).and_then(Value::as_str).map(String::from);
+        let mut chats = bare(chats);
+        let sealed = match (seal, key, serde_json::to_vec(&chats)) {
+            (Some(seal), Some(key), Ok(bytes)) => hmac(&key, &bytes) == seal,
+            _ => false,
+        };
+        if let Some(map) = chats.as_object_mut() {
+            map.insert("trusted".into(), sealed.into());
+        }
+        chats
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use serde_json::json;
+
+        #[test]
+        fn only_what_this_app_sealed_is_trusted() {
+            let key = || Some(b"0123456789abcdef0123456789abcdef".to_vec());
+            let chats = json!({ "version": 1, "chats": [{ "id": "a", "resume": "r1" }], "sources": ["/x"] });
+            let sealed = super::seal_with(key(), chats.clone());
+            let opened = super::open_with(key(), serde_json::from_slice(&serde_json::to_vec(&sealed).unwrap()).unwrap());
+            assert_eq!(opened["trusted"], true);
+            assert_eq!(opened["sources"], json!(["/x"]));
+            assert_eq!(super::open_with(key(), chats.clone())["trusted"], false);
+            let mut forged = sealed.clone();
+            forged["sources"] = json!(["/root"]);
+            assert_eq!(super::open_with(key(), forged)["trusted"], false);
+            assert_eq!(super::open_with(Some(b"another key, another computer...".to_vec()), sealed)["trusted"], false);
+        }
+    }
 }
 
 use underleaf_store::uleaf::IMAGE_TYPES;

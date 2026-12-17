@@ -106,3 +106,52 @@ fn round_two_traps_are_reported() {
     }
     assert_eq!(found.iter().filter(|c| *c == "entry-empty").count(), 2, "{found:?}");
 }
+
+#[test]
+fn pictures_beside_the_document_that_cannot_print_are_errors() {
+    let folder = std::env::temp_dir().join(format!("ul-check-pictures-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("ok.png"), b"\x89PNG\r\n\x1a\n rest").unwrap();
+    std::fs::write(folder.join("scan.tif"), b"II*\0 rest of a tiff").unwrap();
+    std::fs::write(folder.join("photo.jpg"), b"\0\0\0\x18ftypheic\0\0\0\0").unwrap();
+    std::fs::write(folder.join("page.png"), b"<!doctype html><html>").unwrap();
+    std::fs::write(folder.join("empty.png"), b"").unwrap();
+    let image = |id: &str, url: &str| json!({ "type": "img", "id": id, "url": url, "children": [{ "text": "" }] });
+    let content = vec![image("a", "ok.png"), image("b", "scan.tif"), image("c", "photo.jpg"), image("d", "page.png"), image("e", "empty.png")];
+    let found = underleaf_check::missing_image_files(&content, &folder);
+    let flagged: Vec<String> = found.iter().map(|d| d.path.as_ref().unwrap().join("/")).collect();
+    assert_eq!(flagged.len(), 4, "{found:?}");
+    assert!(!flagged.iter().any(|p| p.contains('a')), "{found:?}");
+    assert!(found.iter().any(|d| d.message.contains("TIFF")));
+    assert!(found.iter().any(|d| d.message.contains("HEIC")));
+    let data = json!([{ "type": "img", "id": "t", "url": "data:image/tiff;base64,SUkqAA==", "children": [{ "text": "" }] }]);
+    assert!(check_document(&data, None).iter().any(|d| d.code == "image-unavailable"));
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+fn a_note_inside_a_note_gets_one_warning() {
+    let content = json!([
+        { "type": "p", "id": "p", "children": [{ "text": "Text." }, { "type": "footnoteReference", "identifier": "a", "children": [{ "text": "" }] }, { "text": "" }] },
+        { "type": "footnoteDefinition", "id": "a", "identifier": "a", "children": [{ "text": "First note.[^b]" }] },
+        { "type": "footnoteDefinition", "id": "b", "identifier": "b", "children": [{ "text": "Nested." }] },
+    ]);
+    let found = check_document(&content, None);
+    let footnotes: Vec<&str> = found.iter().filter(|d| d.code.starts_with("footnote")).map(|d| d.code.as_str()).collect();
+    assert_eq!(footnotes, vec!["footnote-nested"], "{found:?}");
+}
+
+#[test]
+fn content_too_wide_to_read_is_flagged() {
+    let long_tex = (0..80).map(|i| format!("x_{{{i}}}")).collect::<Vec<_>>().join(" + ");
+    let content = json!([
+        { "type": "equation", "id": "eq", "texExpression": long_tex, "children": [{ "text": "" }] },
+        { "type": "equation", "id": "ok", "texExpression": "a + b \\\\ c + d", "children": [{ "text": "" }] },
+        { "type": "terminal", "id": "term", "source": format!("$ echo {}", "x".repeat(3000)), "children": [{ "text": "" }] },
+        { "type": "mermaid", "id": "big", "source": format!("flowchart TD\n{}", (0..300).map(|i| format!("  n{i} --> n{}", i + 1)).collect::<Vec<_>>().join("\n")), "children": [{ "text": "" }] },
+    ]);
+    let found = check_document(&content, None);
+    let flagged: Vec<(String, String)> = found.iter().filter(|d| d.code == "content-too-wide" || d.code == "diagram-too-large").map(|d| (d.code.clone(), d.path.as_ref().unwrap().join("/"))).collect();
+    assert_eq!(flagged.len(), 3, "{found:?}");
+    assert!(!flagged.iter().any(|(_, p)| p.ends_with("ok")));
+}

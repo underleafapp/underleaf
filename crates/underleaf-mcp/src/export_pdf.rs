@@ -214,8 +214,9 @@ fn printer(log: &dyn Fn(&str)) -> Result<PathBuf, AgentError> {
     // The engine inside the app (the MCP server agents in the app get) prints with that app. Only
     // `underleaf-mcp` looks beside itself: on macOS and Windows file names ignore case, so beside the
     // `underleaf` command line "Underleaf" would be the command line itself.
-    if let Ok(exe) = std::env::current_exe() {
-        if exe.file_stem().is_some_and(|stem| stem == "underleaf-mcp") {
+    // `underleaf` on the PATH may be a link to the app's own `underleaf-mcp`, so the link is followed first.
+    if let Ok(exe) = std::env::current_exe().and_then(|exe| exe.canonicalize()) {
+        if exe.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case("underleaf-mcp")) {
             let beside = exe.parent().map(executable_beside);
             if let Some(beside) = beside.filter(|b| b.is_file()) {
                 return Ok(beside);

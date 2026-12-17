@@ -38,14 +38,30 @@ pub fn marketplace_templates(catalog: &Value) -> Vec<Value> {
     let mut seen: Vec<&str> = TEMPLATES.iter().filter_map(|t| t["id"].as_str()).collect();
     let mut out = vec![];
     for template in list {
-        let (Some(id), Some(_), Some(_)) = (template["id"].as_str(), template["name"].as_str(), template["markdown"].as_str()) else { continue };
+        let (Some(id), Some(name), Some(markdown)) = (template["id"].as_str(), template["name"].as_str(), template["markdown"].as_str()) else { continue };
+        // Every field the Open screen shows must be text, and the Markdown of a size and depth the codec reads
+        // quickly: one bad entry is left out rather than breaking the list.
+        let text_or_absent = |key: &str| template.get(key).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|t| t.chars().count() <= 2_000));
         if !valid_id(id) || seen.contains(&id) || !(template["publishing"].is_null() || template["publishing"].is_object()) {
+            continue;
+        }
+        if name.trim().is_empty() || name.chars().count() > 200 || !text_or_absent("description") || !text_or_absent("category") || !sane_markdown(markdown) {
             continue;
         }
         seen.push(id);
         out.push(template.clone());
     }
     out
+}
+
+/// Markdown a template may hold: at most 2 MB, and no line nested deeper than 32 levels of quotes or lists.
+fn sane_markdown(markdown: &str) -> bool {
+    markdown.len() <= 2 * 1024 * 1024
+        && markdown.lines().all(|line| {
+            let nesting = line.chars().take_while(|c| matches!(c, '>' | ' ' | '\t' | '-' | '*' | '+')).filter(|c| matches!(c, '>' | '-' | '*' | '+')).count();
+            let indent = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+            nesting <= 32 && indent <= 128
+        })
 }
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -233,5 +249,24 @@ mod resume_template_tests {
         let preview = resume_preview(&parsed.content[0]).unwrap();
         assert_eq!(preview[0]["text"], "Your Name");
         assert!(preview.iter().any(|b| b["text"] == "Experience"));
+    }
+}
+
+#[cfg(test)]
+mod marketplace_tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_template_is_left_out_and_the_rest_listed() {
+        let good = serde_json::json!({ "id": "good", "name": "Good", "markdown": "# Hi", "description": "Fine" });
+        let catalog = serde_json::json!({ "version": 1, "templates": [
+            good,
+            { "id": "object", "name": "X", "markdown": "x", "description": { "a": 1 } },
+            { "id": "deep", "name": "Deep", "markdown": ">".repeat(50_000) },
+            { "id": "nameless", "name": " ", "markdown": "x" },
+        ] });
+        let listed = marketplace_templates(&catalog);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["id"], "good");
     }
 }

@@ -80,7 +80,7 @@ export function Stepper({ label, value, steps, format, onChange }: {
 export function SwitchRow({ id, label, checked, nested, onChange }: { id: string; label: string; checked: boolean; nested?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <PanelRow label={label} htmlFor={id} nested={nested}>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Switch id={id} aria-label={label} checked={checked} onCheckedChange={onChange} />
     </PanelRow>
   );
 }

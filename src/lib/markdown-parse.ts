@@ -1,0 +1,68 @@
+/**
+ * Underleaf Markdown into Plate nodes, by the one Rust parser (`underleaf_markdown::paste`): the app
+ * and the editor `underleaf open` serves ask the engine; the browser editor runs the same code as
+ * WebAssembly (crates/underleaf-wasm, built by `bun run build:wasm` into src/generated/), loaded on
+ * first use. There is no second parser in TypeScript to drift from it.
+ */
+import { desktopApp, type MarkdownPasteRequest } from "@/lib/desktop-app"
+
+export type ParsedMarkdown = { nodes: unknown[]; bibtexImports: string[] }
+
+type Exports = {
+  memory: WebAssembly.Memory
+  alloc(len: number): number
+  dealloc(ptr: number, len: number): void
+  result_ptr(): number
+  result_len(): number
+  parse_paste(ptr: number, len: number): void
+}
+
+let loading: Promise<Exports> | null = null
+
+async function wasmBytes(): Promise<ArrayBuffer> {
+  if (import.meta.env.MODE === "test") {
+    // Tests run in Node: the file the build makes, read from disk.
+    const { readFile } = await import(/* @vite-ignore */ "node:fs/promises")
+    const bytes: Uint8Array = await readFile(`${process.cwd()}/src/generated/underleaf.wasm`)
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+  }
+  const response = await fetch(new URL("../generated/underleaf.wasm", import.meta.url))
+  if (!response.ok) throw new Error(`The Markdown parser did not load (${response.status}).`)
+  return response.arrayBuffer()
+}
+
+function load(): Promise<Exports> {
+  loading ??= (async () => {
+    const bytes = await wasmBytes()
+    let memory: WebAssembly.Memory | null = null
+    const { instance } = await WebAssembly.instantiate(bytes, {
+      env: { random_fill: (ptr: number, len: number) => { crypto.getRandomValues(new Uint8Array(memory!.buffer, ptr, len)) } },
+    })
+    const exports = instance.exports as unknown as Exports
+    memory = exports.memory
+    return exports
+  })()
+  loading.catch(() => { loading = null })
+  return loading
+}
+
+/** Calls one function of the WebAssembly engine with a JSON request and returns its JSON answer. */
+async function call<T>(name: "parse_paste", request: unknown): Promise<T> {
+  const engine = await load()
+  const input = new TextEncoder().encode(JSON.stringify(request))
+  const ptr = engine.alloc(input.length)
+  try {
+    new Uint8Array(engine.memory.buffer, ptr, input.length).set(input)
+    engine[name](ptr, input.length)
+  } finally {
+    engine.dealloc(ptr, input.length)
+  }
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(engine.memory.buffer, engine.result_ptr(), engine.result_len()))) as T
+}
+
+/** Clipboard or agent Markdown as nodes with IDs that are new to `existingIds`, or null when it is not Markdown worth parsing. */
+export async function parseMarkdown(request: MarkdownPasteRequest): Promise<ParsedMarkdown | null> {
+  const app = desktopApp()?.markdown?.parsePaste
+  if (app) return app(request)
+  return call<ParsedMarkdown | null>("parse_paste", request)
+}

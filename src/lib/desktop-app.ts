@@ -37,6 +37,8 @@ export interface DocumentDeltaRequest {
   title?: string
   publishing?: Record<string, unknown>
   variables?: unknown[]
+  /** What this save is, in the version history (a restore); otherwise "Edited in the editor". */
+  summary?: string
 }
 
 export interface VersionChanges {
@@ -52,6 +54,13 @@ export interface RenderedPdf {
   byteLength: number
   /** The first page as a PNG data URL. */
   preview: string
+}
+
+/** Where `underleaf` is on this computer, and whether new terminals find it. */
+export interface CommandLineStatus {
+  path: string
+  installed: boolean
+  onPath: boolean
 }
 
 export interface MarkdownPasteRequest {
@@ -157,6 +166,11 @@ export interface DesktopApp {
     pickFolder?(): Promise<string | null>
     /** Where a dropped file or folder is on disk ("" for pasted data). */
     pathOf?(file: File): string
+  }
+  /** The `underleaf` command line, which is the app's own `underleaf-mcp` put on the PATH (the app). */
+  commandLine?: {
+    status(): Promise<CommandLineStatus>
+    install(): Promise<CommandLineStatus>
   }
   /** The app's MCP server (`underleaf-mcp` beside the app, for the library), named in the setup prompt (the app). */
   mcp?: {

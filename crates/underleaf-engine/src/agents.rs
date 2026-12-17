@@ -128,7 +128,9 @@ impl Agents {
                 // A look may be under way (started at launch): wait for it rather than start another.
                 let _wait = locked(&self.looking);
                 drop(_wait);
-                match locked(&self.listed).clone() {
+                // Bound first: a guard in the match's own expression would be held into refresh_list.
+                let listed = locked(&self.listed).clone();
+                match listed {
                     Some((_, list)) => list,
                     None => self.refresh_list(),
                 }
@@ -150,11 +152,17 @@ impl Agents {
             runs.insert(key.clone(), cancel.clone());
         }
         let root = file.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+        // Held for the whole run: dropping it forgets the run's secret.
+        let mut _run_key = None;
         let mut server = match request.commands.as_deref().unwrap_or("ask") {
             "off" => crate::mcp::server(&root),
             mode => {
                 let mode = if mode == "turbo" { "turbo" } else { "ask" };
-                let approval = if mode == "ask" { approvals.address() } else { None };
+                _run_key = if mode == "ask" { approvals.key_for(&request.session_id) } else { None };
+                let approval = match (&_run_key, mode == "ask") {
+                    (Some(key), true) => approvals.address().map(|address| (address, key.file.as_path())),
+                    _ => None,
+                };
                 crate::mcp::server_with_commands(&root, mode, approval, &request.session_id)
             }
         };
@@ -167,7 +175,8 @@ impl Agents {
             prompt: material.prompt(request.prompt),
             model: request.model,
             effort: request.effort,
-            resume: request.resume,
+            // A conversation id comes back from the page and the chats file: one that isn't plain starts afresh.
+            resume: request.resume.filter(|id| underleaf_agents::commands::plain_resume(id)),
             selection: request.selection.map(|s| Selection { text: s.text, block_ids: s.block_ids }),
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -248,7 +257,9 @@ impl Material {
     }
 
     fn add_to(&self, server: &mut underleaf_agents::commands::McpCommand, file: &std::path::Path) {
+        // The agent may change only this document (`underleaf-mcp --document`), whatever else is in the folder.
         if self.attachments.is_empty() && self.folders.is_empty() {
+            server.args.extend(["--document".to_string(), file.to_string_lossy().into_owned()]);
             return;
         }
         let inbox = crate::editor::attachments_dir(file);
@@ -269,7 +280,7 @@ impl Material {
         if !self.attachments.is_empty() {
             note.push_str("The person attached these files to this message:\n");
             for (path, name) in &self.attachments {
-                note.push_str(&format!("- {name}: {}\n", path.display()));
+                note.push_str(&format!("- {}: {}\n", underleaf_agents::commands::one_line(name), underleaf_agents::commands::one_line(&path.display().to_string())));
             }
             note.push_str(
                 "Read each one with the underleaf_sources tool (read{path}). Put what they ask for into the document: place every image with the Markdown that read returns, next to the text it belongs to (two or three related images side by side in a columns block), with a short caption, and arrange the material under fitting headings rather than in one heap at the end.\n",
@@ -313,10 +324,10 @@ fn overview(folder: &std::path::Path) -> String {
         .map(|entries| entries.flatten().filter(|e| !hidden(&e.file_name().to_string_lossy())).map(|e| (!e.path().is_dir(), e.file_name().to_string_lossy().into_owned())).collect())
         .unwrap_or_default();
     top.sort();
-    let shown: Vec<String> = top.iter().take(OVERVIEW_ENTRIES).map(|(file, name)| if *file { name.clone() } else { format!("{name}/") }).collect();
+    let shown: Vec<String> = top.iter().take(OVERVIEW_ENTRIES).map(|(file, name)| underleaf_agents::commands::one_line(&if *file { name.clone() } else { format!("{name}/") })).collect();
     let more = top.len().saturating_sub(OVERVIEW_ENTRIES);
     let files = if count >= OVERVIEW_COUNT { format!("{OVERVIEW_COUNT}+ files") } else { format!("{count} files") };
-    let mut line = format!("- {} ({files})", folder.display());
+    let mut line = format!("- {} ({files})", underleaf_agents::commands::one_line(&folder.display().to_string()));
     if !shown.is_empty() {
         line.push_str(&format!(": {}{}", shown.join(", "), if more > 0 { format!(", and {more} more") } else { String::new() }));
     }

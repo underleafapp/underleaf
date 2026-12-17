@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import type { Value } from "platejs"
-import { underleafMarkdown } from "../../headless-underleaf-markdown"
 import { FOOTNOTE_AGAIN_KEY, FOOTNOTE_KEY, prepareFootnotes } from "./footnotes"
 
 const p = (id: string, children: unknown[]) => ({ id, type: "p", children })
@@ -38,20 +37,5 @@ describe("prepareFootnotes", () => {
     expect(notes[0]).toMatchObject({ n: 1, children: [{ text: "gone" }] })
     expect(notes[1]).toMatchObject({ children: [{ text: "First." }, { text: " " }, { text: "Second." }] })
     expect(missing).toEqual(["gone"])
-  })
-})
-
-describe("page references in Underleaf Markdown", () => {
-  it("parses @id{.page} as a page ref and writes it back", () => {
-    const markdown = "# Methods {#sec-methods}\n\nSee page @sec-methods{.page} for details."
-    const { content } = underleafMarkdown.parse(markdown)
-    const paragraph = content[1] as { children: Record<string, unknown>[] }
-    expect(paragraph.children.find((child) => child.type === "ref")).toMatchObject({ target: "sec-methods", form: "page" })
-    expect(underleafMarkdown.serialize(content)).toContain("See page @sec-methods{.page} for details.")
-  })
-
-  it("keeps {.page} after a citation key as text", () => {
-    const { content } = underleafMarkdown.parse("Hello @someone{.page} there.")
-    expect(JSON.stringify(content)).toContain("@someone{.page}")
   })
 })

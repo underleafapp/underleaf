@@ -227,3 +227,70 @@ fn a_missing_file_is_not_found_and_leaves_nothing() {
     assert_eq!(error_code(&deleted), Some("TARGET_NOT_FOUND"), "{deleted}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn an_agent_given_one_document_cannot_change_or_delete_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = Runtime::new(dir.path());
+    create(&open, dir.path(), "a", Some("Mine."));
+    let b = create(&open, dir.path(), "b", Some("Theirs."));
+    let rt = Runtime::new(dir.path()).scoped(Some(dir.path().join("a.underleaf")));
+    let target_b = json!({ "kind": "local", "path": dir.path().join("b.underleaf") });
+    let delete = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target_b, "expectedRevision": b["expectedRevision"], "confirmPermanent": true }));
+    assert_eq!(error_code(&delete), Some("FORBIDDEN"), "{delete}");
+    let edit = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": target_b, "expectedRevision": b["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Theirs", "replace": "Gone" } }] }));
+    assert_eq!(error_code(&edit), Some("FORBIDDEN"), "{edit}");
+    assert!(dir.path().join("b.underleaf").exists());
+    // Reading the other document, and writing the open one, still work.
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": target_b, "format": "compact" }));
+    assert!(error_code(&read).is_none(), "{read}");
+    let a = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": dir.path().join("a.underleaf") } }));
+    let mine = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": { "kind": "local", "path": dir.path().join("a.underleaf") }, "expectedRevision": a["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Mine", "replace": "Ours" } }] }));
+    assert!(error_code(&mine).is_none(), "{mine}");
+}
+
+fn text_of(rt: &Runtime, file: &std::path::Path) -> (String, Value) {
+    let read = call(rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": file }, "format": "compact" }));
+    (read.to_string(), read)
+}
+
+#[test]
+fn undo_right_after_a_restore_takes_the_restore_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let created = create(&rt, dir.path(), "u", Some("S0"));
+    let file = dir.path().join("u.underleaf");
+    let target = json!({ "kind": "local", "path": file });
+    let mut digest = created["expectedRevision"]["fileDigest"].clone();
+    for n in 1..=4 {
+        let applied = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": target, "expectedRevision": { "fileDigest": digest }, "operations": [{ "name": "replaceText", "args": { "find": format!("S{}", n - 1), "replace": format!("S{n}") } }] }));
+        assert!(error_code(&applied).is_none(), "{applied}");
+        digest = applied["expectedRevision"]["fileDigest"].clone();
+    }
+    let list = call(&rt, "underleaf_read", json!({ "action": "history_list", "target": target, "limit": 50 }));
+    let versions = list["snapshots"].as_array().or(list["versions"].as_array()).unwrap_or_else(|| panic!("{list}")).clone();
+    let s2 = versions.iter().find(|v| call(&rt, "underleaf_read", json!({ "action": "history_read", "target": target, "snapshotId": v["snapshotId"] })).to_string().contains("S2")).unwrap_or_else(|| panic!("{list}"));
+    let restored = call(&rt, "underleaf_history", json!({ "action": "restore", "target": target, "snapshotId": s2["snapshotId"], "expectedRevision": { "fileDigest": digest } }));
+    assert!(error_code(&restored).is_none(), "{restored}");
+    assert!(text_of(&rt, &file).0.contains("S2"));
+    let undone = call(&rt, "underleaf_history", json!({ "action": "undo", "target": target, "expectedRevision": { "fileDigest": restored["fileDigest"] } }));
+    assert!(error_code(&undone).is_none(), "{undone}");
+    let (text, _) = text_of(&rt, &file);
+    assert!(text.contains("S4"), "{text}");
+    // Undoing again keeps walking back, past the restore: the version before S4.
+    let again = call(&rt, "underleaf_history", json!({ "action": "undo", "target": target, "expectedRevision": { "fileDigest": undone["fileDigest"] } }));
+    assert!(error_code(&again).is_none(), "{again}");
+    assert!(text_of(&rt, &file).0.contains("S3"), "{}", text_of(&rt, &file).0);
+}
+
+#[test]
+fn a_snapshot_takes_the_revision_read_returns() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    create(&rt, dir.path(), "r", Some("One."));
+    let file = dir.path().join("r.underleaf");
+    let read = call(&rt, "underleaf_read", json!({ "action": "document_read", "target": { "kind": "local", "path": file }, "format": "json" }));
+    let revision = read["revision"].as_str().unwrap_or_else(|| panic!("{read}")).to_string();
+    let snap = call(&rt, "underleaf_history", json!({ "action": "snapshot", "target": { "kind": "local", "path": file }, "expectedRevision": { "revision": revision }, "reason": "before" }));
+    assert!(error_code(&snap).is_none(), "{snap}");
+}

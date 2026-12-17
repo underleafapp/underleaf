@@ -1,0 +1,17 @@
+[package]
+name = "underleaf-wasm"
+version = "0.0.0"
+description = "The Rust document code for the browser editor (WebAssembly): the Markdown paste parser"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+underleaf-markdown = { path = "../underleaf-markdown" }
+uuid = { version = "1", features = ["rng-getrandom"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = "0.4"

@@ -2,6 +2,9 @@
 //! (`packages/runtime-node/src/history/service.ts`). Every save is a version kept beside the file;
 //! checkpoints are the older named list in `<file>.versions`. Restoring is an ordinary guarded write.
 
+/// The reason an undo's version carries, before the version it went back to.
+const UNDO_PREFIX: &str = "Undid back to version ";
+
 use serde_json::{json, Map, Value};
 use time::OffsetDateTime;
 use underleaf_document::canonical::{digest, document_revision};
@@ -229,8 +232,11 @@ impl<'a> History<'a> {
         let file = self.repository.resolve(path, false)?;
         let _lock = FileLock::acquire(&file).map_err(AgentError::from)?;
         let current = self.capture(path)?;
-        if expected.get("fileDigest").and_then(Value::as_str) != Some(current.file_digest.as_str()) {
-            return Err(AgentError::new("STALE_REVISION", "The document changed before this snapshot was requested."));
+        // Either name of what the agent read will do: the fileDigest, or the revision that read and apply return.
+        let digest_matches = expected.get("fileDigest").and_then(Value::as_str) == Some(current.file_digest.as_str());
+        let revision_matches = expected.get("revision").and_then(Value::as_str) == Some(revision_of(&current.document.state()).as_str());
+        if !digest_matches && !revision_matches {
+            return Err(AgentError::new("STALE_REVISION", "The document changed before this snapshot was requested.").recovery("Read the document again and pass its fileDigest or revision."));
         }
         let mut list = self.checkpoints(path)?;
         if let Some(found) = existing(&list) {
@@ -256,6 +262,12 @@ impl<'a> History<'a> {
     }
 
     pub fn restore(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
+        self.restore_as(path, snapshot_id, expected, operation_id, actor, false)
+    }
+
+    /// A restore; `undo` marks it as an undo's, which a following undo walks back past (a plain restore
+    /// is itself a step an undo takes back).
+    fn restore_as(&self, path: &str, snapshot_id: &str, expected: &Value, operation_id: &str, actor: &Actor, undo: bool) -> Result<Value, AgentError> {
         // A damaged file has no revision to name: restoring a version is how it is repaired.
         if let Err(error) = self.repository.read(path)
             && error.code == "DOCUMENT_INVALID"
@@ -264,7 +276,9 @@ impl<'a> History<'a> {
             return self.recover(path, version, &error);
         }
         let (snapshot, document) = self.read_full(path, snapshot_id)?;
-        let reason = if snapshot["kind"] == "version" {
+        let reason = if undo && snapshot["kind"] == "version" {
+            format!("{UNDO_PREFIX}{}", snapshot["version"])
+        } else if snapshot["kind"] == "version" {
             format!("Restored version {}", snapshot["version"])
         } else {
             match snapshot["reason"].as_str() {
@@ -307,6 +321,8 @@ impl<'a> History<'a> {
         }))
     }
 
+    /// Undo goes back one version from the current one. A restore is a version like any other, so undoing
+    /// right after one goes back to what was there before it; undoing again after an undo keeps walking back.
     pub fn undo(&self, path: &str, expected: &Value, steps: u64, operation_id: &str, actor: &Actor) -> Result<Value, AgentError> {
         if !(1..=50).contains(&steps) {
             return Err(invalid("Undo between 1 and 50 steps."));
@@ -317,14 +333,14 @@ impl<'a> History<'a> {
         // Undoing again after an undo keeps walking back instead of redoing.
         if current_first {
             let reason = versions[0].value["reason"].as_str().unwrap_or_default();
-            if let Some(number) = reason.strip_prefix("Restored version ").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse::<u64>().ok()) {
+            if let Some(number) = reason.strip_prefix(UNDO_PREFIX).filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse::<u64>().ok()) {
                 earlier.retain(|s| s.version < number);
             }
         }
         let chosen = earlier.get(steps as usize - 1).ok_or_else(|| {
             AgentError::new("TARGET_NOT_FOUND", if earlier.is_empty() { "There is no earlier version to go back to.".to_string() } else { format!("Only {} earlier version(s) exist.", earlier.len()) })
         })?;
-        let mut result = self.restore(path, &chosen.id, expected, operation_id, actor)?;
+        let mut result = self.restore_as(path, &chosen.id, expected, operation_id, actor, true)?;
         if result["ok"] == true {
             result["restoredSnapshotId"] = json!(chosen.id);
         }

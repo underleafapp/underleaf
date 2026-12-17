@@ -95,7 +95,7 @@ impl Editor {
     /// The Agent panel's saved conversations for the document, if any.
     pub fn chats(&self, path: &str) -> Result<Option<Value>, AgentError> {
         let file = self.repository().resolve(path, false)?;
-        Ok(underleaf_store::chats::read_chats(&file))
+        underleaf_store::chats::read_chats_checked(&file).map_err(storage)
     }
 
     pub fn save_chats(&self, path: &str, chats: &Value) -> Result<(), AgentError> {

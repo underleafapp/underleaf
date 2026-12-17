@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
-import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatExtras, parseChatFile, parseSources, replayContext, toChatFile, type ChatFileExtras, type SavedChat } from './chat-history';
 import { modelKey, useEnabledAgents } from './enabled-agents';
 import { desktopApp, type AgentAttachment } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
 import { getDocumentBridge, settledDocument } from './document-bridge';
-import { diffBlocks, keepable, planUndo, reviewAfterUndo, type BlockChange, type BlockNode, type TurnReview } from './turn-changes';
+import { keepable, OutsideRecorder, planOrder, planUndo, reviewAfterUndo, runUndoOps, sameValue, type BlockChange, type BlockNode, type OrderChange, type SettingsChange, type TurnReview } from './turn-changes';
+import { onOutsideChange } from '@/features/desktop-editor/apply-outside';
 
 const AGENT_KEY = 'underleaf:local-agent';
 const MODELS_KEY = 'underleaf:local-agent-models';
@@ -49,6 +50,9 @@ export interface AgentTurn {
   endedAt?: number;
   /** The blocks this turn changed, for Accept and Undo. Absent when it changed nothing (or too much to keep). */
   changes?: BlockChange[];
+  /** The block order the turn changed, and the title and settings it changed. */
+  order?: OrderChange;
+  settings?: SettingsChange;
   review?: TurnReview;
   /** Why the turn cannot be undone here, or what an undo left alone. */
   reviewNote?: string;
@@ -113,6 +117,12 @@ interface LocalAgentState {
   chats: SavedChat[];
   /** True while the open conversation was reopened from the saved list and the agent has not answered in it yet. */
   restored: boolean;
+  /** The open conversation came from a file the app did not write: it is never replayed to the agent. */
+  foreign: boolean;
+  /** What the document's chats file holds that this version doesn't show, written back on each save. */
+  chatExtras?: ChatFileExtras;
+  /** The chats file is there but couldn't be read (too large, damaged): it is never written over. */
+  chatsLocked?: boolean;
   /** Messages waiting for the agent, in the order they will run. */
   queue: QueuedMessage[];
   /** Stopping a run holds the queue until the person resumes it. */
@@ -187,6 +197,7 @@ export function currentChat(state: LocalAgentState): SavedChat | undefined {
   return {
     id: state.chatId, title: chatTitle(first.prompt), agent: state.agent,
     ...(state.resume ? { resume: state.resume } : {}),
+    ...(state.foreign ? { foreign: true as const } : {}),
     createdAt: state.chatCreatedAt, updatedAt: last.endedAt ?? last.startedAt ?? Date.now(), turns: state.turns,
   };
 }
@@ -197,14 +208,14 @@ let saving: Promise<void> = Promise.resolve();
 function persist(state: LocalAgentState): void {
   const editor = desktopApp()?.editor;
   const path = state.liveSessionId ? chatFilePath(state.liveSessionId) : undefined;
-  if (!editor?.saveChats || !path) return;
+  if (!editor?.saveChats || !path || state.chatsLocked) return;
   const current = currentChat(state);
-  const file = toChatFile(current ? [current, ...state.chats] : state.chats, state.sources);
+  const file = toChatFile(current ? [current, ...state.chats] : state.chats, state.sources, state.chatExtras);
   saving = saving.then(() => editor.saveChats(path, file)).catch(() => { /* the conversation stays on the page; the next change tries again */ });
 }
 
-function freshChat(): Pick<LocalAgentState, 'chatId' | 'chatCreatedAt' | 'restored'> {
-  return { chatId: crypto.randomUUID(), chatCreatedAt: Date.now(), restored: false };
+function freshChat(): Pick<LocalAgentState, 'chatId' | 'chatCreatedAt' | 'restored' | 'foreign'> {
+  return { chatId: crypto.randomUUID(), chatCreatedAt: Date.now(), restored: false, foreign: false };
 }
 
 /** The saved list with the open conversation put away in it. */
@@ -233,7 +244,7 @@ async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
 }
 
 async function runMessage({ sessionId, prompt, selection, attachments = [] }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
-  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], ...freshChat() });
+  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], chatExtras: undefined, chatsLocked: false, ...freshChat() });
   const { agent, resume, models, efforts, restored, sources } = get();
   const material = {
     ...(attachments.length > 0 ? { attachments: attachments.map(({ path, name }) => ({ path, name })) } : {}),
@@ -244,10 +255,12 @@ async function runMessage({ sessionId, prompt, selection, attachments = [] }: Qu
   const model = hidden ? LOCAL_AGENT_DEFAULT_MODEL : models[agent];
   const effort = hidden ? LOCAL_AGENT_DEFAULT_MODEL : efforts[agent];
   // A reopened conversation the agent cannot pick back up is replayed to it as text.
-  const replay = restored ? replayContext(get().turns) : '';
+  const replay = restored && !get().foreign ? replayContext(get().turns) : '';
   const controller = new AbortController();
   const id = crypto.randomUUID();
-  const documentBefore = getDocumentBridge()?.read();
+  // Only what arrives from outside the editor while the turn runs is the agent's: what the person types meanwhile is not.
+  const recorder = new OutsideRecorder();
+  const stopRecording = onOutsideChange((change) => recorder.add(change.before as readonly BlockNode[], change.after as readonly BlockNode[], change.metaBefore, change.metaAfter));
   const shown = attachments.map(({ name, kind, url }): TurnAttachment => ({ name, kind, url }));
   const turn: AgentTurn = {
     id, agent, prompt,
@@ -308,20 +321,24 @@ async function runMessage({ sessionId, prompt, selection, attachments = [] }: Qu
       ? { type: 'done', ok: false, cancelled: true }
       : { type: 'done', ok: false, error: error instanceof Error ? error.message : String(error) });
   }
-  await recordChanges(id, documentBefore, set, get);
+  try {
+    await settledDocument();
+  } finally {
+    stopRecording();
+  }
+  recordChanges(id, recorder, set, get);
 }
 
 /** Notes what the turn changed on the page, once the agent's last write has arrived. */
-async function recordChanges(id: string, before: BlockNode[] | undefined, set: StoreSet, get: () => LocalAgentState): Promise<void> {
-  if (!before) return;
-  const after = await settledDocument();
-  if (!after) return;
-  const changes = diffBlocks(before, after);
-  if (changes.length === 0) return;
+function recordChanges(id: string, recorder: OutsideRecorder, set: StoreSet, get: () => LocalAgentState): void {
+  const changes = recorder.changes();
+  const order = recorder.order();
+  const settings = recorder.settings();
+  if (changes.length === 0 && !order && !settings) return;
   const kept = keepable(changes);
   set((state) => ({
     turns: state.turns.map((turn) => turn.id !== id ? turn : kept
-      ? { ...turn, changes, review: 'pending' }
+      ? { ...turn, changes, ...(order ? { order } : {}), ...(settings ? { settings } : {}), review: 'pending' }
       : { ...turn, reviewNote: 'This turn changed too much to undo here. Restore an earlier version from History.' }),
   }));
   persist(get());
@@ -410,8 +427,21 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     const turn = get().turns.find((candidate) => candidate.id === id);
     const bridge = getDocumentBridge();
     if (!turn?.changes || turn.review !== 'pending' || !bridge) return;
-    const plan = planUndo(bridge.read(), turn.changes);
-    if (plan.ops.length > 0) bridge.apply(plan.ops);
+    const current = bridge.read();
+    const plan = planUndo(current, turn.changes);
+    const moves = planOrder(runUndoOps(current, plan.ops), turn.order);
+    if (plan.ops.length > 0 || moves.length > 0) bridge.apply([...plan.ops, ...moves]);
+    if (turn.order && moves.length === 0) plan.kept += 1;
+    if (turn.settings && bridge.readSettings && bridge.applySettings) {
+      // Settings go back only where they still are as the turn left them.
+      const now = bridge.readSettings();
+      const restored: Record<string, unknown> = {};
+      for (const key of Object.keys(turn.settings.before)) {
+        if (sameValue(now[key], turn.settings.after[key]) && !sameValue(turn.settings.before[key], turn.settings.after[key])) restored[key] = turn.settings.before[key];
+        else if (!sameValue(now[key], turn.settings.after[key])) plan.kept += 1;
+      }
+      if (Object.keys(restored).length > 0) { bridge.applySettings(restored); plan.reverted += 1; }
+    }
     const note = plan.kept > 0
       ? `${plan.kept === 1 ? '1 block was' : `${plan.kept} blocks were`} edited since, so ${plan.kept === 1 ? 'it was' : 'they were'} left as is.`
       : undefined;
@@ -420,20 +450,26 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   },
   async openSession(sessionId) {
     if (get().liveSessionId === sessionId || get().running) return;
-    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], queue: [], queuePaused: false, ...freshChat() });
+    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], chatExtras: undefined, chatsLocked: false, queue: [], queuePaused: false, ...freshChat() });
     const path = chatFilePath(sessionId);
     const editor = desktopApp()?.editor;
     if (!path || !editor?.chats) return;
     let saved: SavedChat[] = [];
     let sources: string[] = [];
+    let extras: ChatFileExtras | undefined;
+    let locked = false;
     try {
       const file = await editor.chats(path);
       saved = parseChatFile(file);
       sources = parseSources(file);
-    } catch { /* none to show */ }
+      extras = parseChatExtras(file);
+    } catch {
+      // The file is there but can't be read: show none, and never write over it.
+      locked = true;
+    }
     // Another file may have been opened while this one loaded.
     if (get().liveSessionId === sessionId) {
-      set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)], sources: [...new Set([...state.sources, ...sources])].slice(0, MAX_SOURCES) }));
+      set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)], sources: [...new Set([...state.sources, ...sources])].slice(0, MAX_SOURCES), chatExtras: extras, chatsLocked: locked }));
     }
   },
   openChat(id) {
@@ -442,7 +478,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     const chat = state.chats.find((candidate) => candidate.id === id);
     if (!chat) return;
     set({
-      agent: chat.agent, resume: chat.resume, turns: chat.turns, chatId: chat.id, chatCreatedAt: chat.createdAt, restored: true,
+      agent: chat.agent, resume: chat.foreign ? undefined : chat.resume, turns: chat.turns, chatId: chat.id, chatCreatedAt: chat.createdAt, restored: true, foreign: Boolean(chat.foreign),
       queue: [], queuePaused: false,
       chats: newestFirst([...archived(state), ].filter((other) => other.id !== chat.id)),
     });

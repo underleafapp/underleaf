@@ -195,6 +195,9 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
 [data-pv-split] { display: flow-root; }
+/* A table's header row drawn again at the top of each page the table runs on to (block-geometry.ts applyRowGaps). */
+td[data-pv-head], th[data-pv-head] { position: relative; }
+td[data-pv-head]::before, th[data-pv-head]::before { content: attr(data-pv-head); position: absolute; left: 0; right: 0; top: var(--pv-head-top); height: var(--pv-head-h); box-sizing: border-box; padding: 0.32em 0.6em; font-weight: 700; overflow: hidden; border-bottom: inherit; pointer-events: none; }
 [data-pv-split="top"]::before { content: ""; display: block; float: none; width: auto; height: var(--pv-float-height); shape-outside: none; }
 [data-pv-split]:not([data-pv-split="top"])::before { content: ""; float: left; width: 100%; height: var(--pv-float-height); shape-outside: var(--pv-float-shape); pointer-events: none; }
 `

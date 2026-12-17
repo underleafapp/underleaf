@@ -202,7 +202,7 @@ describe("compressImage", () => {
     const file = new File(["data"], "photo.jpeg", { type: "image/jpeg" })
     mockCompress.mockResolvedValue(new File(["x"], "photo.jpeg", { type: "image/jpeg" }))
     await compressImage(file, { maxWidth: 500, quality: 0.5, format: "image/webp" })
-    expect(mockCompress).toHaveBeenCalledWith(file, { maxWidthOrHeight: 500, initialQuality: 0.5, fileType: "image/webp" })
+    expect(mockCompress).toHaveBeenCalledWith(file, { useWebWorker: false, maxWidthOrHeight: 500, initialQuality: 0.5, fileType: "image/webp" })
   })
 
   it("returns original file when compressed is larger", async () => {

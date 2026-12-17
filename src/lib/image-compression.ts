@@ -31,7 +31,9 @@ function loadImage(file: File): Promise<HTMLImageElement> {
 export async function compressImage(file: File, opts: CompressOptions): Promise<File> {
   if (file.type === "image/svg+xml" || file.type === "image/gif") return file
 
-  const options: Parameters<typeof imageCompression>[1] = {}
+  // No web worker: the library's worker loads its own script from cdn.jsdelivr.net, a network call in a
+  // local app that also fails offline. Compressing on the page is quick enough for the sizes pasted.
+  const options: Parameters<typeof imageCompression>[1] = { useWebWorker: false }
   if (opts.maxWidth) options.maxWidthOrHeight = opts.maxWidth
   if (opts.quality != null) options.initialQuality = opts.quality
   if (opts.format) options.fileType = opts.format
