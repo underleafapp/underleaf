@@ -1,10 +1,8 @@
-import { createPlatePlugin, type PlateEditor } from 'platejs/react';
-import type { Descendant, Path, TElement } from 'platejs';
+import { createPlatePlugin } from 'platejs/react';
+import type { Descendant, TElement } from 'platejs';
 import { toast } from 'sonner';
 
-import { assetService } from '@/lib/asset-service';
 import { isBrowserEditor } from '@/lib/product-mode';
-import { useDocumentStore } from '@/editor/document/store';
 import { relabelPastedFootnotes } from '@/editor/paste-footnotes';
 
 /** The app stores no picture larger than this (the engine's limit for a document's images). */
@@ -18,7 +16,7 @@ export function dataUrlBytes(url: string): number {
   return /;base64$/i.test(url.slice(0, comma)) ? Math.floor((payload * 3) / 4) : payload;
 }
 
-interface Pending {
+export interface Pending {
   id: string;
   url: string;
 }
@@ -51,47 +49,6 @@ export function takeDataImages(fragment: Descendant[], pending: Pending[], dropp
   return out;
 }
 
-/** A `data:` URL as a file. */
-function dataUrlFile(url: string): File {
-  const comma = url.indexOf(',');
-  const meta = url.slice(5, comma);
-  const type = meta.split(';')[0] || 'image/png';
-  const payload = url.slice(comma + 1);
-  const bytes = /;base64/i.test(meta)
-    ? Uint8Array.from(atob(payload.replace(/\s+/g, '')), (c) => c.charCodeAt(0))
-    : new TextEncoder().encode(decodeURIComponent(payload));
-  return new File([bytes], `pasted.${type.split('/')[1]?.split('+')[0] || 'png'}`, { type });
-}
-
-/** Stores one picture beside the document: a `data:` one from its bytes, a web one downloaded as Markdown imports do. */
-async function storeOne(url: string, draftId: string): Promise<{ url: string }> {
-  if (/^data:/i.test(url)) return assetService.upload(crypto.randomUUID(), dataUrlFile(url), { type: 'draft-image', draftId, compress: true });
-  const node: Record<string, unknown> = { type: 'img', url, children: [{ text: '' }] };
-  const { materializeMarkdownImages } = await import('@/editor/export/markdown-assets');
-  await materializeMarkdownImages([node] as never, draftId);
-  return { url: String(node.url) };
-}
-
-async function storeDataImages(editor: PlateEditor, pending: Pending[]): Promise<void> {
-  const draftId = useDocumentStore.getState().id;
-  if (!draftId) return;
-  for (const { id, url } of pending) {
-    try {
-      const stored = await storeOne(url, draftId);
-      const entry = editor.api.node<TElement>({ at: [], match: (n) => (n as { id?: unknown }).id === id && (n as { url?: unknown }).url === url });
-      if (!entry) continue;
-      const at: Path = entry[1];
-      // The stored copy replaces the embedded one; it is the same picture, so it is not an edit of its own to undo.
-      editor.tf.withoutSaving(() => editor.tf.setNodes({ url: stored.url }, { at }));
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      toast.error(/^data:/i.test(url)
-        ? `A pasted picture could not be stored beside the document: ${reason}`
-        : 'A pasted web picture could not be downloaded, so it stays on the web and prints as “Image unavailable”. Save it and add it from the file.');
-    }
-  }
-}
-
 /**
  * In the app, pictures pasted as `data:` or web URLs go to the document's assets folder like any other pasted picture,
  * under the same 25 MiB limit, instead of making the document as large as its pictures or leaving them on the web.
@@ -107,7 +64,8 @@ export const DataImagesPlugin = createPlatePlugin({ key: 'dataImages' }).overrid
       const kept = takeDataImages(fragment, pending, dropped);
       if (dropped.count > 0) toast.error(`${dropped.count === 1 ? 'A pasted picture is' : `${dropped.count} pasted pictures are`} larger than 25 MB and ${dropped.count === 1 ? 'was' : 'were'} left out.`);
       insertFragment(kept, options);
-      if (pending.length > 0) void storeDataImages(editor, pending);
+      // Storing them (and the decoding it needs) loads on the first such paste.
+      if (pending.length > 0) void import('./data-images-store').then(({ storeDataImages }) => storeDataImages(editor, pending));
     },
   },
 }));
