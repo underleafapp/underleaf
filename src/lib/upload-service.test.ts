@@ -369,30 +369,17 @@ describe("uploadBlob", () => {
     expect(req.headers["x-filename"]).toBe("photo.jpg")
   })
 
-  it("converts HEIC on the local server when the browser cannot decode it", async () => {
+  it("refuses a HEIC the page cannot decode, with no request to a server", async () => {
     const { compressImage } = await import("@/lib/image-compression")
     vi.mocked(compressImage).mockRejectedValueOnce(new Error("no decoder"))
     window.__UNDERLEAF_LOCAL__ = {} as NonNullable<typeof window.__UNDERLEAF_LOCAL__>
     const mockFetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, blob: () => Promise.resolve(new Blob(["jpg"], { type: "image/jpeg" })) })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve({ url: "/api/uploads/key20", contentType: "image/jpeg", key: "key20" }),
-      })
     vi.stubGlobal("fetch", mockFetch)
     try {
       const { uploadBlob } = await import("./upload-service")
       const file = new File(["heic-bytes"], "IMG_0001.HEIC", { type: "" })
-      const result = await uploadBlob("key20", file, { type: "draft-image", compress: true })
-
-      expect(result.contentType).toBe("image/jpeg")
-      const [convertUrl, convertReq] = mockFetch.mock.calls[0]
-      expect(convertUrl).toContain("/api/local/convert-image")
-      expect(convertReq.method).toBe("POST")
-      expect(convertReq.headers["Content-Type"]).toBe("image/heic")
-      const [, uploadReq] = mockFetch.mock.calls[1]
-      expect(uploadReq.headers["Content-Type"]).toBe("image/jpeg")
-      expect(uploadReq.headers["x-filename"]).toBe("IMG_0001.jpg")
+      await expect(uploadBlob("key20", file, { type: "draft-image", compress: true })).rejects.toThrow(/HEIC/)
+      expect(mockFetch).not.toHaveBeenCalled()
     } finally {
       delete window.__UNDERLEAF_LOCAL__
     }

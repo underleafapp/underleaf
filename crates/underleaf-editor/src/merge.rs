@@ -1,6 +1,8 @@
 //! Three-way merge of the editor's state with a change made to the file meanwhile, by top-level block:
 //! `base` is what the editor last synced, `theirs` what the file holds now and `mine` what the editor
-//! holds. A block only one side changed takes that side's version; one both changed keeps the editor's.
+//! holds. A block only one side changed takes that side's version. In one both changed, edits to different
+//! parts of its text are both kept (the person typing at the end of a paragraph an agent fixed a word in);
+//! where they overlap, or the block's shape changed on both sides, the editor's version is kept.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -30,6 +32,95 @@ fn pick<T: Clone + PartialEq>(base: &T, theirs: &T, mine: &T) -> T {
     if mine != base { mine.clone() } else { theirs.clone() }
 }
 
+/// The block with every text leaf emptied: two blocks with the same shape differ only in their text.
+fn shape(block: &Value) -> Value {
+    match block {
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), if k == "text" && v.is_string() { Value::String(String::new()) } else { shape(v) })).collect()),
+        Value::Array(items) => Value::Array(items.iter().map(shape).collect()),
+        other => other.clone(),
+    }
+}
+
+fn texts<'a>(block: &'a Value, out: &mut Vec<&'a str>) {
+    match block {
+        Value::Object(map) => {
+            for (k, v) in map {
+                match (k.as_str(), v) {
+                    ("text", Value::String(text)) => out.push(text),
+                    _ => texts(v, out),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| texts(v, out)),
+        _ => {}
+    }
+}
+
+fn set_texts(block: &mut Value, next: &mut impl Iterator<Item = String>) {
+    match block {
+        Value::Object(map) => {
+            for (k, v) in map.iter_mut() {
+                if k == "text" && v.is_string() {
+                    if let Some(text) = next.next() {
+                        *v = Value::String(text);
+                    }
+                } else {
+                    set_texts(v, next);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| set_texts(v, next)),
+        _ => {}
+    }
+}
+
+/// The one stretch of `base` that `changed` replaced: (start, end in base, replacement), in characters.
+fn edit(base: &[char], changed: &[char]) -> (usize, usize, Vec<char>) {
+    let prefix = base.iter().zip(changed).take_while(|(a, b)| a == b).count();
+    let room = base.len().min(changed.len()) - prefix;
+    let suffix = base.iter().rev().zip(changed.iter().rev()).take(room).take_while(|(a, b)| a == b).count();
+    (prefix, base.len() - suffix, changed[prefix..changed.len() - suffix].to_vec())
+}
+
+/// Both sides' edits to one text, when they touch different stretches of it.
+fn merge_one(base: &str, theirs: &str, mine: &str) -> Option<String> {
+    if theirs == base {
+        return Some(mine.to_string());
+    }
+    if mine == base || mine == theirs {
+        return Some(theirs.to_string());
+    }
+    let base: Vec<char> = base.chars().collect();
+    let (t, m) = (edit(&base, &theirs.chars().collect::<Vec<_>>()), edit(&base, &mine.chars().collect::<Vec<_>>()));
+    let (first, second) = if t.0 <= m.0 { (t, m) } else { (m, t) };
+    // Overlapping, or both at one point (which goes first is a guess): not ours to decide.
+    if first.1 > second.0 || first.0 == second.0 {
+        return None;
+    }
+    let mut out: Vec<char> = base[..first.0].to_vec();
+    out.extend(&first.2);
+    out.extend(&base[first.1..second.0]);
+    out.extend(&second.2);
+    out.extend(&base[second.1..]);
+    Some(out.into_iter().collect())
+}
+
+/// A block both sides changed, with both kept when only its text changed and in different places.
+fn merge_text(base: &Value, theirs: &Value, mine: &Value) -> Option<Value> {
+    let form = shape(base);
+    if shape(theirs) != form || shape(mine) != form {
+        return None;
+    }
+    let (mut b, mut t, mut m) = (Vec::new(), Vec::new(), Vec::new());
+    texts(base, &mut b);
+    texts(theirs, &mut t);
+    texts(mine, &mut m);
+    let joined: Option<Vec<String>> = b.iter().zip(&t).zip(&m).map(|((b, t), m)| merge_one(b, t, m)).collect();
+    let mut block = mine.clone();
+    set_texts(&mut block, &mut joined?.into_iter());
+    Some(block)
+}
+
 pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState) -> Merged {
     let (base_blocks, their_blocks, my_blocks) = (table(&base.content), table(&theirs.content), table(&mine.content));
     let mut kept = Vec::new();
@@ -44,6 +135,11 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
             Some(mine_block) => {
                 let mine_changed = before.as_deref() != Some(key(mine_block).as_str());
                 if mine_changed && theirs_changed && key(mine_block) != key(block) {
+                    if let Some(joined) = base_blocks.get(block_id).and_then(|b| merge_text(b, block, mine_block)) {
+                        result.push(joined);
+                        placed.insert(block_id.to_string());
+                        continue;
+                    }
                     kept.push(block_id.to_string());
                 }
                 result.push(if mine_changed { (*mine_block).clone() } else { block.clone() });
@@ -87,4 +183,24 @@ pub fn merge(base: &DocumentState, theirs: &DocumentState, mine: &DocumentState)
         variables: if canonical_json(&serde_json::to_value(&mine.variables).unwrap_or_default()) != canonical_json(&serde_json::to_value(&base.variables).unwrap_or_default()) { mine.variables.clone() } else { theirs.variables.clone() },
     };
     Merged { state, kept_editor_blocks: kept }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_one;
+
+    #[test]
+    fn edits_to_different_parts_of_a_text_are_both_kept() {
+        assert_eq!(merge_one("Para B.", "Para B CLISIDE.", "Para B. APPSIDE").as_deref(), Some("Para B CLISIDE. APPSIDE"));
+        assert_eq!(merge_one("one two three", "ONE two three", "one two THREE").as_deref(), Some("ONE two THREE"));
+        assert_eq!(merge_one("abc", "abc", "abcd").as_deref(), Some("abcd"));
+        assert_eq!(merge_one("abc", "xbc", "xbc").as_deref(), Some("xbc"));
+    }
+
+    #[test]
+    fn overlapping_edits_are_not_merged() {
+        assert_eq!(merge_one("mine 1", "theirs", "mine 2"), None);
+        assert_eq!(merge_one("ab", "aXb", "aYb"), None);
+        assert_eq!(merge_one("abc", "aXc", "abYc").as_deref(), Some("aXYc"));
+    }
 }

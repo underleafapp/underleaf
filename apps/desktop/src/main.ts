@@ -4,10 +4,10 @@
  * Settings has a window of its own. Documents, history and agents live in the engine (engine.ts);
  * PDFs are Chromium printing the editor's pages (print.ts).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, type BrowserWindowConstructorOptions, type WebContents } from "electron"
 import * as attention from "./attention"
 import * as commandLine from "./command-line"
 import { engine } from "./engine"
@@ -20,6 +20,7 @@ import { noteOpened, updateJumpList } from "./recent"
 import { documentPath, readSession, writeSession } from "./session"
 import { systemColors, watchSystemColors, stopWatchingSystemColors } from "./system-colors"
 import * as updater from "./updater"
+import { onScreen, readJsonObject, rectangle, writeJsonObject } from "./json-file"
 
 const LAUNCHER_SIZE = { width: 880, height: 540 }
 const SETTINGS_SIZE = { width: 600, height: 640 }
@@ -47,6 +48,11 @@ if (process.platform === "linux") {
   // falls back to GTK's dialog where no portal is running.
   app.commandLine.appendSwitch("xdg-portal-required-version", "3")
 }
+// A local app makes no calls of its own to Google: no component updates (redirector.gvt1.com), no field trials,
+// no background networking. Spelling dictionaries on Windows and Linux are still fetched once, when spelling is used.
+app.commandLine.appendSwitch("disable-component-update")
+app.commandLine.appendSwitch("disable-background-networking")
+app.commandLine.appendSwitch("disable-field-trial-config")
 // Windows ties notifications, the Jump List and the taskbar button to this id (also on the Start menu shortcut).
 if (process.platform === "win32") app.setAppUserModelId(APP_ID)
 if (exportRequestFile) prepareExport()
@@ -122,21 +128,22 @@ function restyleWindows(): void {
 
 /** Sizes and places editor windows had, so each document reopens where it was. */
 const boundsFile = () => path.join(app.getPath("userData"), "window-bounds.json")
-let savedBounds: Record<string, Electron.Rectangle> = {}
-try {
-  savedBounds = JSON.parse(readFileSync(boundsFile(), "utf8"))
-} catch {
-  savedBounds = {}
+const savedBounds: Record<string, Electron.Rectangle> = {}
+for (const [key, value] of Object.entries(readJsonObject(boundsFile()))) {
+  const bounds = rectangle(value)
+  if (bounds) savedBounds[key] = bounds
 }
 function rememberBounds(key: string, window: BrowserWindow): void {
   if (window.isDestroyed() || window.isFullScreen() || window.isMaximized()) return
   savedBounds[key] = window.getBounds()
-  try {
-    mkdirSync(path.dirname(boundsFile()), { recursive: true })
-    writeFileSync(boundsFile(), JSON.stringify(savedBounds))
-  } catch {
-    // not worth failing over
-  }
+  writeJsonObject(boundsFile(), savedBounds)
+}
+
+/** Saved bounds that still land on a screen; a window whose screen is gone opens centred instead. */
+function visibleBounds(key: string): Electron.Rectangle | undefined {
+  const bounds = savedBounds[key]
+  if (!bounds) return undefined
+  return onScreen(bounds, screen.getAllDisplays().map((display) => display.workArea)) ? bounds : undefined
 }
 
 function makeWindow(options: BrowserWindowConstructorOptions, overlayHeight = TITLEBAR_HEIGHT): BrowserWindow {
@@ -255,7 +262,7 @@ function openEditor(url: string, tabOf?: BrowserWindow): void {
   const key = documentKey(address)
   let window = editors.get(key)
   if (!window || window.isDestroyed()) {
-    const bounds = savedBounds[key]
+    const bounds = visibleBounds(key)
     window = makeWindow({
       ...EDITOR_SIZE,
       minWidth: EDITOR_MIN.width,
@@ -343,17 +350,22 @@ function showAppMenu(window: BrowserWindow, x = 12, y = TITLEBAR_HEIGHT): void {
   Menu.getApplicationMenu()?.popup({ window, x: Math.round(x), y: Math.round(y) })
 }
 
+const MAX_RESTORED = 12
+
 /** Opens the documents that were open when the app last quit; false when there were none. */
 function restoreSession(): boolean {
   if (process.env.UNDERLEAF_NO_RESTORE === "1") return false
-  const documents = readSession()
-  for (const doc of documents) {
-    try {
-      openEditor(doc.url)
-    } catch {
-      // a document that is gone stays closed
-    }
-  }
+  // A long list reopens a few windows at a time, and only the most recent ones: each window is a whole page.
+  const documents = readSession().slice(-MAX_RESTORED)
+  documents.forEach((doc, index) => {
+    setTimeout(() => {
+      try {
+        openEditor(doc.url)
+      } catch {
+        // a document that is gone stays closed
+      }
+    }, Math.floor(index / 3) * 400)
+  })
   return documents.length > 0
 }
 
@@ -511,19 +523,15 @@ function restartToUpdate(): void {
 type AppIcon = "light" | "dark"
 const prefsFile = () => path.join(app.getPath("userData"), "app-prefs.json")
 function readPrefs(): { icon?: AppIcon; lastVersion?: string } {
-  try {
-    return JSON.parse(readFileSync(prefsFile(), "utf8"))
-  } catch {
-    return {}
+  const prefs = readJsonObject(prefsFile())
+  return {
+    ...(prefs.icon === "dark" || prefs.icon === "light" ? { icon: prefs.icon } : {}),
+    ...(typeof prefs.lastVersion === "string" ? { lastVersion: prefs.lastVersion } : {}),
   }
 }
 function writePrefs(change: { icon?: AppIcon; lastVersion?: string }): void {
-  try {
-    mkdirSync(path.dirname(prefsFile()), { recursive: true })
-    writeFileSync(prefsFile(), JSON.stringify({ ...readPrefs(), ...change }))
-  } catch {
-    // kept for this run
-  }
+  // Kept for this run when it can't be written.
+  writeJsonObject(prefsFile(), { ...readJsonObject(prefsFile()), ...change })
 }
 let appIcon: AppIcon = readPrefs().icon === "dark" ? "dark" : "light"
 const iconImage = () => nativeImage.createFromPath(path.join(app.getAppPath(), "build", appIcon === "dark" ? "icon-dark.png" : "icon.png"))

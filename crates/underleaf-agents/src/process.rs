@@ -193,8 +193,35 @@ fn watch(pid: u32, cancel: Cancel, timeout: Option<Duration>) -> std::sync::mpsc
 
 pub struct Exit {
     pub code: Option<i32>,
+    /// The signal that ended it, on Unix (a crash, a kill).
+    pub signal: Option<i32>,
     pub stderr: String,
     pub cancelled: bool,
+}
+
+impl Exit {
+    /// How it ended, for a sentence such as "Claude exited with status 2."
+    pub fn describe(&self, name: &str) -> String {
+        match (self.code, self.signal) {
+            (Some(code), _) => format!("{name} exited with status {code}."),
+            (None, Some(11)) => format!("{name} crashed (signal 11, a segmentation fault)."),
+            (None, Some(9)) => format!("{name} was killed (signal 9), perhaps for using too much memory."),
+            (None, Some(signal)) => format!("{name} was stopped by signal {signal}."),
+            (None, None) => format!("{name} stopped without an exit status."),
+        }
+    }
+}
+
+fn signal_of(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        std::os::unix::process::ExitStatusExt::signal(status)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        None
+    }
 }
 
 /// Runs a command with `input` on stdin, calling `on_line` for each line it prints, until it exits.
@@ -230,7 +257,7 @@ pub fn run_streaming(program: &Path, args: &[String], input: &str, cwd: &Path, e
     let _ = done.send(());
     let _ = writer.join();
     let stderr = error_reader.join().unwrap_or_default();
-    Ok(Exit { code: status.code(), stderr, cancelled: cancel.is_cancelled() })
+    Ok(Exit { code: status.code(), signal: signal_of(&status), stderr, cancelled: cancel.is_cancelled() })
 }
 
 /// Runs a command to exit with `input` on stdin; its stdout, or the last stderr line if it printed none.
@@ -246,7 +273,7 @@ pub fn run_to_completion(program: &Path, args: &[String], input: &str, cwd: &Pat
     if exit.code == Some(0) || !output.trim().is_empty() {
         return Ok(output);
     }
-    Err(last_line(&exit.stderr).unwrap_or_else(|| format!("The agent exited with status {}.", exit.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into()))))
+    Err(last_line(&exit.stderr).unwrap_or_else(|| exit.describe("The agent")))
 }
 
 pub fn last_stderr_line(stderr: &str) -> Option<String> {
@@ -281,5 +308,5 @@ pub fn run_streaming_merged(program: &Path, args: &[String], env: &Environment, 
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     let _ = done.send(());
-    Ok(Exit { code: status.code(), stderr: String::new(), cancelled: cancel.is_cancelled() })
+    Ok(Exit { code: status.code(), signal: signal_of(&status), stderr: String::new(), cancelled: cancel.is_cancelled() })
 }

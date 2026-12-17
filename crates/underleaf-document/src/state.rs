@@ -115,7 +115,12 @@ impl UnderleafDocument {
     pub fn parse(value: Value) -> Result<UnderleafDocument, String> {
         let document: UnderleafDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
         if document.version != CURRENT_DOCUMENT_VERSION || document.schema_revision != CURRENT_SCHEMA_REVISION {
-            return Err("Unsupported document version".into());
+            let newer = document.version > CURRENT_DOCUMENT_VERSION || document.schema_revision > CURRENT_SCHEMA_REVISION;
+            return Err(if newer {
+                format!("Unsupported document version: this document (version {}, schema revision {}) was made by a newer Underleaf. Update Underleaf to open it.", document.version, document.schema_revision)
+            } else {
+                format!("Unsupported document version: this document (version {}, schema revision {}) comes from an early Underleaf that this version can no longer read. Open it in its own version and copy its text into a new document.", document.version, document.schema_revision)
+            });
         }
         if document.id.is_empty() {
             return Err("Document id is required".into());

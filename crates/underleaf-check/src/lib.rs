@@ -302,6 +302,11 @@ pub fn image_source_problem(url: &str) -> Option<String> {
     None
 }
 
+/// Past these, wide content scaled to the page width prints too small to read.
+const MAX_DIAGRAM_STEPS: usize = 120;
+const MAX_EQUATION_LINE: usize = 220;
+const MAX_TERMINAL_LINE: usize = 240;
+
 /// Images whose file is missing beside the document (`folder` is the document's folder).
 pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -315,16 +320,72 @@ pub fn missing_image_files(content: &[Value], folder: &std::path::Path) -> Vec<D
         }
         let relative = url.split(['?', '#']).next().unwrap_or(url);
         let decoded = percent_decode(relative);
-        if !folder.join(&decoded).is_file() {
-            out.push(Diagnostic {
-                code: "image-unavailable".into(),
-                severity: "error",
-                message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
-                path: block_path(top_id),
-            });
+        let file = folder.join(&decoded);
+        if file.is_file() {
+            if let Some(problem) = unprintable_picture_file(&file) {
+                out.push(Diagnostic {
+                    code: "image-unavailable".into(),
+                    severity: "error",
+                    message: format!("The image file \"{}\" {problem}", decoded.chars().take(120).collect::<String>()),
+                    path: block_path(top_id),
+                });
+            }
+            continue;
         }
+        out.push(Diagnostic {
+            code: "image-unavailable".into(),
+            severity: "error",
+            message: format!("The image file \"{}\" is not beside the document, so it prints as \"Image unavailable\". Add the picture with underleaf_asset add.", decoded.chars().take(120).collect::<String>()),
+            path: block_path(top_id),
+        });
     }
     out
+}
+
+/// Pictures larger than this are not printed (the app serves no bigger file to its pages).
+const MAX_PICTURE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Why a picture file beside the document would print as "Image unavailable": a format Chromium can't
+/// draw (TIFF, HEIC), bytes that are no picture at all, or a file too large to print.
+pub fn unprintable_picture_file(file: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let size = std::fs::metadata(file).ok()?.len();
+    if size > MAX_PICTURE_BYTES {
+        return Some(format!("is {} MB, larger than the 64 MB a printed picture may be, so it prints as \"Image unavailable\". Add a smaller copy.", size / (1024 * 1024)));
+    }
+    let mut head = [0u8; 64];
+    let read = std::fs::File::open(file).and_then(|mut f| f.read(&mut head)).ok()?;
+    match picture_format(&head[..read]) {
+        Some(Picture::Printable) => None,
+        Some(Picture::Unprintable(name)) => Some(format!("is a {name} picture, which PDFs can't show, so it prints as \"Image unavailable\". Convert it to PNG or JPEG and add it again.")),
+        None if read == 0 => Some("is empty, so it prints as \"Image unavailable\". Add the picture again.".into()),
+        None => Some("is not a picture Underleaf can print (PNG, JPEG, GIF, WebP, AVIF, BMP or SVG), so it prints as \"Image unavailable\".".into()),
+    }
+}
+
+enum Picture {
+    Printable,
+    Unprintable(&'static str),
+}
+
+fn picture_format(head: &[u8]) -> Option<Picture> {
+    let ftyp = head.len() >= 12 && &head[4..8] == b"ftyp";
+    if head.starts_with(b"\x89PNG") || head.starts_with(&[0xFF, 0xD8]) || head.starts_with(b"GIF8") || head.starts_with(b"BM")
+        || (head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP")
+        || (ftyp && matches!(&head[8..12], b"avif" | b"avis"))
+        || head.starts_with(&[0, 0, 1, 0])
+    {
+        return Some(Picture::Printable);
+    }
+    if head.starts_with(b"II*\0") || head.starts_with(b"MM\0*") {
+        return Some(Picture::Unprintable("TIFF"));
+    }
+    if ftyp && matches!(&head[8..12], b"heic" | b"heix" | b"heim" | b"heis" | b"mif1" | b"msf1" | b"hevc") {
+        return Some(Picture::Unprintable("HEIC"));
+    }
+    let text = String::from_utf8_lossy(head).to_lowercase();
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    (text.starts_with("<svg") || text.starts_with("<?xml") || text.starts_with("<!--") || text.starts_with("<!doctype svg")).then_some(Picture::Printable)
 }
 
 fn percent_decode(text: &str) -> String {
@@ -448,6 +509,33 @@ pub fn validation_issues(content: &[Value], publishing: Option<&Map<String, Valu
                 message: "This flowchart runs left to right with many steps, so it is scaled down to fit the page width and its text prints very small. Use `flowchart TD` (top to bottom) or split it into two diagrams.".into(),
                 path: block_path(*top_id),
             });
+        } else if steps > MAX_DIAGRAM_STEPS {
+            add_once(&mut issues, Diagnostic {
+                code: "diagram-too-large".into(),
+                severity: "warning",
+                message: format!("This diagram has {steps} connections; a diagram is scaled to fit one page, so past about {MAX_DIAGRAM_STEPS} its text prints too small to read. Split it into several diagrams."),
+                path: block_path(*top_id),
+            });
+        }
+    }
+    // Wide content is scaled down to the text width: past these sizes it prints too small to read.
+    for (node, top_id) in &nodes {
+        let kind = node.get("type").and_then(Value::as_str).unwrap_or("");
+        let message = match kind {
+            "equation" => {
+                let tex = node.get("texExpression").and_then(Value::as_str).unwrap_or("");
+                let longest = tex.split("\\\\").map(|line| line.chars().filter(|c| !c.is_whitespace()).count()).max().unwrap_or(0);
+                (longest > MAX_EQUATION_LINE).then(|| format!("This equation has a line of {longest} characters with no line break, so it is shrunk to the page width and prints too small to read. Break it into lines (an aligned environment with \\\\) or into several equations."))
+            }
+            "terminal" => {
+                let source = node.get("source").and_then(Value::as_str).unwrap_or("");
+                let longest = source.lines().map(|line| line.chars().count()).max().unwrap_or(0);
+                (longest > MAX_TERMINAL_LINE).then(|| format!("This terminal block has a line of {longest} characters; the block is scaled to the page width, so it prints too small to read. Wrap or shorten the long lines."))
+            }
+            _ => None,
+        };
+        if let Some(message) = message {
+            add_once(&mut issues, Diagnostic { code: "content-too-wide".into(), severity: "warning", message, path: block_path(*top_id) });
         }
     }
     for (node, top_id) in &nodes {

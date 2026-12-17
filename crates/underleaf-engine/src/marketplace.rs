@@ -42,26 +42,56 @@ fn download() -> Result<Value, String> {
     Ok(catalog)
 }
 
-/// The newest catalog the app can get without making the person wait long.
-pub fn catalog() -> Value {
-    let cached = read_cache();
-    let fresh = cached.as_ref().is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < REFRESH_AFTER));
-    if fresh || std::env::var("UNDERLEAF_NO_MARKETPLACE").as_deref() == Ok("1") {
-        return cached.map(|(c, _)| c).unwrap_or_else(|| MARKETPLACE_SEED.clone());
+static REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn refresh() -> Result<Value, String> {
+    let catalog = download()?;
+    if let Ok(bytes) = serde_json::to_vec(&catalog) {
+        let _ = std::fs::create_dir_all(user_data_dir());
+        let temporary = cache_file().with_extension("json.tmp");
+        if std::fs::write(&temporary, bytes).is_ok() {
+            let _ = std::fs::rename(&temporary, cache_file());
+        }
     }
-    match download() {
-        Ok(catalog) => {
-            if let Ok(bytes) = serde_json::to_vec(&catalog) {
-                let _ = std::fs::create_dir_all(user_data_dir());
-                let _ = std::fs::write(cache_file(), bytes);
+    Ok(catalog)
+}
+
+/// The catalog to show now, never waiting on the network once there is one to show: the last good copy (or the
+/// bundled one) at once, with a new copy fetched behind it when it is old. Only a first visit with nothing
+/// downloaded yet waits, up to the download's time limit. `UNDERLEAF_NO_MARKETPLACE=1` shows only the bundled one.
+pub fn catalog() -> Value {
+    if std::env::var("UNDERLEAF_NO_MARKETPLACE").as_deref() == Ok("1") {
+        return MARKETPLACE_SEED.clone();
+    }
+    let cached = read_cache().filter(|(c, _)| !marketplace_templates(c).is_empty());
+    let fresh = cached.as_ref().is_some_and(|(_, at)| at.elapsed().is_ok_and(|age| age < REFRESH_AFTER));
+    match cached {
+        Some((catalog, _)) => {
+            if !fresh && !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                std::thread::spawn(|| {
+                    let _ = refresh();
+                    REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+                });
             }
             catalog
         }
-        Err(_) => cached.map(|(c, _)| c).unwrap_or_else(|| MARKETPLACE_SEED.clone()),
+        None => {
+            // Nothing kept yet: the bundled catalog now, and the website's for the next visit.
+            if !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                std::thread::spawn(|| {
+                    let _ = refresh();
+                    REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+            MARKETPLACE_SEED.clone()
+        }
     }
 }
 
 /// The last catalog the app has, without going to the network: what `catalog` showed the person.
 pub fn known_catalog() -> Value {
-    read_cache().map(|(c, _)| c).unwrap_or_else(|| MARKETPLACE_SEED.clone())
+    if std::env::var("UNDERLEAF_NO_MARKETPLACE").as_deref() == Ok("1") {
+        return MARKETPLACE_SEED.clone();
+    }
+    read_cache().map(|(c, _)| c).filter(|c| !marketplace_templates(c).is_empty()).unwrap_or_else(|| MARKETPLACE_SEED.clone())
 }

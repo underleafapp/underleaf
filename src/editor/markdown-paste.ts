@@ -4,7 +4,7 @@ import type { PlateEditor } from "platejs/react"
 import { isUrl } from 'platejs'
 import type { TElement, Value } from "platejs"
 import { collectNodeIds, nodeType, uniqueNodeId } from "./document/node-utils"
-import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
+import { hasLikelyMarkdownRecoveryHazard, hasUnsafeMarkdownPasteSyntax, isClearlyStructuredMarkdown, tameRawHtml, normalizeBreakTags, normalizePastedMathArtifacts } from "@underleaf/document-export/markdown-paste-heuristics"
 
 import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
@@ -28,7 +28,8 @@ function isClipboardType(type: string, expected: string): boolean {
 function getClipboardData(clipboard: DataTransfer, type: string): string {
   try {
     const actualType = Array.from(clipboard.types).find(candidate => isClipboardType(candidate, type))
-    return (actualType ? clipboard.getData(actualType) : "") || clipboard.getData(type) || ""
+    // NUL characters (from some apps' clipboards) are never text a document should keep.
+    return ((actualType ? clipboard.getData(actualType) : "") || clipboard.getData(type) || "").replace(/\u0000/g, "")
   } catch {
     return ""
   }
@@ -41,7 +42,9 @@ function getClipboardData(clipboard: DataTransfer, type: string): string {
  * actually represents formatting Plate can retain.
  */
 function normalizeClipboardCodeText(value: string): string {
-  return value.replace(/\r\n?/g, "\n").trim()
+  // Whitespace is left out of the comparison: an HTML document's textContent has no line breaks between its
+  // blocks, so HTML of more than one block never matched its own plain text and lost every link and heading.
+  return value.replace(/\s+/g, "")
 }
 
 function hasUnfaithfulCodeHtml(html: string, plainText: string): boolean {
@@ -146,6 +149,42 @@ function insertionSelection(editor: PlateEditor, preferred?: PlateEditor["select
   return null
 }
 
+/**
+ * Blocks pasted into a table cell or a heading go in at the caret, as blocks of their own: the heading (or the
+ * cell's paragraph) is split there. Slate's fragment insertion spread them over the following cells, dropping
+ * the rest, or put them above the heading. A single paragraph, or a table pasted over cells, keeps the
+ * ordinary path. Whether this handled it.
+ */
+function insertAsBlocksHere(editor: PlateEditor, nodes: Value, at: NonNullable<PlateEditor["selection"]>): boolean {
+  if (nodes.length === 0 || typeof editor.api?.block !== "function" || typeof editor.tf.splitNodes !== "function") return false
+  const single = nodes.length === 1 ? nodeType(nodes[0]) : null
+  if (single === "p" || single === "table") return false
+  let entry: ReturnType<typeof editor.api.block>
+  try { entry = editor.api.block({ at: at.anchor }) } catch { return false }
+  if (!entry) return false
+  const [block, path] = entry
+  const inCell = editor.api.above?.({ at: path, match: (node) => ["td", "th"].includes(nodeType(node)) }) !== undefined
+  const heading = /^h[1-6]$/.test(nodeType(block))
+  if (!inCell && !heading) return false
+  const expanded = at.anchor.offset !== at.focus.offset || at.anchor.path.join() !== at.focus.path.join()
+  if (expanded) editor.tf.delete({ at })
+  const point = editor.selection?.anchor ?? at.anchor
+  const empty = editor.api.isEmpty?.(block) === true
+  let target = path
+  if (empty) {
+    editor.tf.removeNodes({ at: path })
+  } else if (editor.api.isStart?.(point, path)) {
+    target = path
+  } else if (editor.api.isEnd?.(point, path)) {
+    target = [...path.slice(0, -1), path[path.length - 1] + 1]
+  } else {
+    editor.tf.splitNodes({ at: point, always: true })
+    target = [...path.slice(0, -1), path[path.length - 1] + 1]
+  }
+  editor.tf.insertNodes(nodes, { at: target, select: true })
+  return true
+}
+
 function insertNodesAtSelection(
   editor: PlateEditor,
   nodes: Value,
@@ -153,6 +192,7 @@ function insertNodesAtSelection(
 ): void {
   editor.tf.withoutNormalizing(() => {
     const at = insertionSelection(editor, preferredSelection) ?? undefined
+    if (at && insertAsBlocksHere(editor, nodes, at)) return
     if (at && typeof editor.tf.insertFragment === "function") editor.tf.insertFragment(nodes, { at })
     else if (at) editor.tf.insertNodes(nodes, { at, select: true })
     else editor.tf.insertNodes(nodes, { select: true })
@@ -219,6 +259,9 @@ function hasImageNode(value: unknown): boolean {
  * native Plate fragments keep their default behaviour, while source nodes
  * always receive literal text.
  */
+// Word, Google Docs and LibreOffice HTML (the cleaner itself loads on first such paste).
+const OFFICE_HTML = /urn:schemas-microsoft-com:office|\bmso-|docs-internal-guid|content="LibreOffice|class="?Mso/i
+
 export async function handleMarkdownPaste(
   event: ClipboardEvent<HTMLDivElement>,
   editor: PlateEditor,
@@ -264,6 +307,26 @@ export async function handleMarkdownPaste(
   }
 
   if (!hasExplicitMarkdown && !html && isUrl(text)) return false
+  // Word, Google Docs and LibreOffice: their HTML is tidied first (real lists, headings, marks), then
+  // read by the editor's own HTML paste.
+  if (!hasExplicitMarkdown && html !== "" && OFFICE_HTML.test(html) && !hasClipboardMathMarkup(html)) {
+    event.preventDefault()
+    event.stopPropagation()
+    const tracked = options.target ?? captureEditorTarget(editor)
+    const cleaned = (await import("./office-paste")).cleanOfficeHtml(html)
+    const at = tracked.resolve()
+    const data = {
+      types: ["text/html", "text/plain"],
+      files: [],
+      items: [],
+      getData: (type: string) => (type === "text/html" ? cleaned : type === "text/plain" ? text : ""),
+    } as unknown as DataTransfer
+    editor.tf.withoutNormalizing(() => {
+      if (isValidSelection(editor, at)) editor.tf.select(at)
+      editor.tf.insertData(data)
+    })
+    return true
+  }
   const hasMathHtml = !hasExplicitMarkdown && (hasClipboardMathMarkup(html) || /\bdata-underleaf-node\s*=/.test(html))
 
   // Claim MathJax/KaTeX clipboard content synchronously. The codec is loaded
@@ -276,7 +339,17 @@ export async function handleMarkdownPaste(
 
   // Preserve semantic HTML whenever available. Browsers add HTML wrappers
   // around ordinary source text, so that alone must not suppress conversion.
-  if (!text && !hasMathHtml) return false
+  if (!text && !hasMathHtml) {
+    // A clipboard holding only RTF (some editors and terminals) would otherwise paste nothing.
+    const rtfSource = html ? "" : getClipboardData(clipboard, "text/rtf")
+    if (!rtfSource.startsWith("{\\rtf")) return false
+    event.preventDefault()
+    event.stopPropagation()
+    const tracked = options.target ?? captureEditorTarget(editor)
+    const rtf = (await import("./office-paste")).rtfToText(rtfSource)
+    if (rtf) insertLiteral(editor, rtf, tracked.resolve())
+    return true
+  }
 
   if (hasMathHtml) {
     const tracked = options.target ?? captureEditorTarget(editor)
@@ -313,7 +386,7 @@ export async function handleMarkdownPaste(
 
   if (!text || (hasPreservableRichHtml(html, text) && !hasExplicitMarkdown)) return false
 
-  const markdown = normalizeBreakTags(explicitMarkdown) || text
+  let markdown = normalizeBreakTags(explicitMarkdown) || text
   // Single-line inline Markdown previously belonged to Plate's native parser.
   // Preserve the literal paragraph-per-line fallback for ambiguous multiline prose.
   const claimPlainText = options.claimPlainText === true && !html && !/[\r\n]/.test(markdown)
@@ -325,9 +398,19 @@ export async function handleMarkdownPaste(
   }
   // Underleaf-only syntax ({#id}, @{key}, ```bibtex) is rewritten into plain
   // Markdown first, so the safety heuristics judge what the parser will see.
-  const prepared = preprocessMarkdown(markdown)
+  let prepared = preprocessMarkdown(markdown)
   const isStructuredMarkdown = !!explicitMarkdown || claimPlainText || prepared.fences.length > 0 || isClearlyStructuredMarkdown(prepared.source)
-  const hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
+  let hasUnsafeSyntax = hasUnsafeMarkdownPasteSyntax(prepared.source)
+  if (hasUnsafeSyntax && isStructuredMarkdown) {
+    // A stray tag in otherwise clear Markdown: keep the structure, show the tag as text.
+    const tamed = tameRawHtml(markdown)
+    const tamedPrepared = preprocessMarkdown(tamed)
+    if (!hasUnsafeMarkdownPasteSyntax(tamedPrepared.source)) {
+      markdown = tamed
+      prepared = tamedPrepared
+      hasUnsafeSyntax = false
+    }
+  }
   if (!isStructuredMarkdown || hasUnsafeSyntax) {
     // Plate's native Markdown/MDX recovery can truncate malformed JSX-like
     // source (for example C headers) and can reinterpret raw HTML. Once rich

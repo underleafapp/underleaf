@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { radioArrowKeys } from "@/lib/radio-keys"
 import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 
@@ -107,6 +108,19 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
     return () => window.removeEventListener('keydown', onKey);
   }, [advance, last]);
 
+  // A step's controls replace the last one's: if focus went with them, it goes to this step's choice, or its field, or
+  // the button that moves on, never to the page's body.
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const main = mainRef.current;
+      const target = main?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], [data-name-field], footer button:last-of-type, main button');
+      target?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [index]);
+
   const typing = step === 'name' && nameDraft.length > 0 && mood === 'idle';
   const chipiMood: ChipiMood = typing ? 'listening' : hovered && mood === 'idle' ? 'curious' : mood;
   const lookAt = hovered ? `[data-choice="${hovered}"]` : step === 'name' ? '[data-name-field]' : null;
@@ -114,7 +128,7 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
   const choose = (pick: () => void) => { pick(); react('happy'); };
 
   return (
-    <main className="relative flex h-screen cursor-default select-none flex-col overflow-hidden text-foreground">
+    <main ref={mainRef} className="relative flex h-screen cursor-default select-none flex-col overflow-hidden text-foreground">
       <WelcomeBackdrop />
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
       <LayoutGroup>
@@ -154,14 +168,14 @@ export function WelcomeFlow({ onDone }: { onDone: (next: 'blank' | 'tour' | 'hom
                   ) : null}
                 </SpeechBubble>
                 {step === 'theme' ? (
-                  <div role="radiogroup" aria-label="Theme" className="flex gap-3">
+                  <div role="radiogroup" aria-label="Theme" className="flex gap-3" onKeyDown={radioArrowKeys}>
                     <Choice id="light" selected={theme === 'light'} label="Light" hint="Bright and paper-like" onHover={setHovered} onSelect={() => choose(() => setTheme('light'))}><ChoicePreview theme="light" /></Choice>
                     <Choice id="dark" selected={theme === 'dark'} label="Dark" hint="Easy on the eyes" onHover={setHovered} onSelect={() => choose(() => setTheme('dark'))}><ChoicePreview theme="dark" /></Choice>
                     <Choice id="system" selected={theme === 'system'} label="Automatic" hint="Follows your system" onHover={setHovered} onSelect={() => choose(() => setTheme('system'))}><ChoicePreview theme="system" /></Choice>
                   </div>
                 ) : null}
                 {step === 'sidebar' ? (
-                  <div role="radiogroup" aria-label="Sidebar side" className="flex gap-3">
+                  <div role="radiogroup" aria-label="Sidebar side" className="flex gap-3" onKeyDown={radioArrowKeys}>
                     <Choice id="sidebar-left" selected={sidebarSide === 'left'} label="Left" hint="Panel on the left, outline on the right" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('left'))}><SidebarPreview side="left" /></Choice>
                     <Choice id="sidebar-right" selected={sidebarSide === 'right'} label="Right" hint="Panel on the right, outline on the left" onHover={setHovered} onSelect={() => choose(() => setSidebarSide('right'))}><SidebarPreview side="right" /></Choice>
                   </div>

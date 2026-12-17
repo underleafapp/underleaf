@@ -344,6 +344,24 @@ describe("handleMarkdownPaste", () => {
     expect(event.preventDefault).toHaveBeenCalledTimes(1)
   })
 
+  it("keeps headings and lists when the Markdown holds one stray HTML tag", async () => {
+    const editor = makeEditor()
+    const event = pasteEvent("# Keys\n\nPress <kbd>Ctrl</kbd> and <span>x</span>.\n\n- a\n- b")
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+    const inserted = JSON.stringify(editor.insertNodes.mock.calls[0]?.[0])
+    expect(inserted).toContain('"type":"h1"')
+    expect(inserted).toContain('"listStyleType"')
+    expect(inserted).toContain('"code":true')
+    expect(inserted).toContain("<span>x</span>")
+  })
+
+  it("leaves rich HTML with code in it to the rich paste, links and headings kept", async () => {
+    const editor = makeEditor()
+    const html = "<h2>Install</h2><p>See <a href=\"https://example.com\">docs</a>.</p><pre><code>npm i x</code></pre>"
+    const event = pasteEvent("Install\n\nSee docs.\n\nnpm i x", { html })
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(false)
+  })
+
   it("inserts unsafe multiline text literally instead of delegating to MDX recovery", async () => {
     const editor = makeEditor()
     const event = pasteEvent("<Widget value={broken\nsecond line")

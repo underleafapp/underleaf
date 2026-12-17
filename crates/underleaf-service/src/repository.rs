@@ -91,6 +91,18 @@ pub(crate) fn write_replacing(file: &Path, value: &Value) -> Result<(), StoreErr
 }
 
 /// The JSON of a document file, with a message that names what is wrong with it.
+/// Files kept beside a document are named after it (`.<name>.history`, `.<name>.operations`…) and a file name has
+/// at most 255 bytes: a document whose name leaves no room for them can be read but not changed.
+pub const MAX_NAME_BYTES: usize = 200;
+
+pub fn long_name_problem(file: &Path) -> Result<(), AgentError> {
+    let length = file.file_name().map(|n| n.to_string_lossy().len()).unwrap_or(0);
+    if length > MAX_NAME_BYTES {
+        return Err(AgentError::new("INVALID_INPUT", format!("This document's file name is {length} bytes long, and Underleaf keeps its history in files named after it, which must fit in 255 bytes. Rename the file to at most {MAX_NAME_BYTES} bytes to save changes.")));
+    }
+    Ok(())
+}
+
 pub fn parse_document_json(bytes: &[u8]) -> Result<Value, AgentError> {
     let invalid = |message: String| AgentError::new("DOCUMENT_INVALID", message);
     let text = std::str::from_utf8(bytes).map_err(|e| invalid(format!("The file is not UTF-8 text (byte {} is not).", e.valid_up_to())))?;
@@ -209,14 +221,15 @@ impl LocalRepository {
         bind_identity(file, operation_id, "document", request_hash)
     }
 
-    /// History is best effort: the write already committed, so a failure here never fails it.
-    fn record_version(&self, file: &Path, request: &CommitRequest, bytes: &[u8], previous: &[u8]) {
+    /// History is best effort: the write already committed, so a failure here never fails it, but the answer
+    /// says so (see `commit_mutation`). Whether the version was recorded.
+    fn record_version(&self, file: &Path, request: &CommitRequest, bytes: &[u8], previous: &[u8]) -> bool {
         let author = match request.actor.source {
             Source::Website => Author { kind: AuthorKind::Person, name: None },
             Source::Mcp => Author { kind: AuthorKind::Agent, name: Some("Agent (MCP)".into()) },
             _ => Author { kind: AuthorKind::Agent, name: Some("Agent (CLI)".into()) },
         };
-        let _ = record_version(
+        record_version(
             file,
             &RecordInput {
                 bytes,
@@ -228,11 +241,13 @@ impl LocalRepository {
                 coalesce: false,
                 now: None,
             },
-        );
+        )
+        .is_ok()
     }
 
     pub fn commit_mutation(&self, request: &CommitRequest) -> Result<CommitOutcome, AgentError> {
         let file = self.resolve(request.path, false)?;
+        long_name_problem(&file)?;
         let _lock = FileLock::acquire(&file)?;
         let previous = self.journal(&file, request.operation_id)?;
         if previous.as_ref().is_some_and(|p| p["receipt"]["requestHash"].as_str() != Some(request.request_hash)) {
@@ -281,10 +296,19 @@ impl LocalRepository {
                 result.insert("fileDigest".into(), after.into());
                 committed["receipt"]["result"] = Value::Object(result);
                 write_replacing(&journal_file, &committed).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was written, but its receipt could not be recorded."))?;
-                if let Some(previous_bytes) = previous_bytes {
-                    self.record_version(&file, request, &bytes, &previous_bytes);
+                let recorded = previous_bytes.is_none_or(|previous_bytes| self.record_version(&file, request, &bytes, &previous_bytes));
+                let mut receipt = Self::receipt_from(&committed);
+                if !recorded {
+                    if let Some(list) = receipt.result.get_mut("diagnostics").and_then(Value::as_array_mut) {
+                        list.push(crate::contracts::diagnostic(
+                            "HISTORY_NOT_RECORDED",
+                            "warning",
+                            "The change was saved, but it could not be added to the document's version history (another program may be holding it). It will show up in history as a change made outside Underleaf.",
+                            None,
+                        ));
+                    }
                 }
-                Ok(CommitOutcome::Committed(Self::receipt_from(&committed)))
+                Ok(CommitOutcome::Committed(receipt))
             }
             Err(StoreError::StaleRevision(_)) => {
                 // The guarded publish proved this write did not replace the document. Remove its pending

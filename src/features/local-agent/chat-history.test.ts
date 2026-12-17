@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chatFilePath, chatTitle, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { chatFilePath, chatTitle, parseChatExtras, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
 import type { AgentTurn } from './local-agent-store';
 
 const turn = (id: string, prompt: string, reply: string, status: AgentTurn['status'] = 'done'): AgentTurn => ({
@@ -23,6 +23,19 @@ describe('saved chats', () => {
     const file = toChatFile([older, chat]);
     expect(file.chats.map((c) => c.id)).toEqual(['a', 'b']);
     expect(parseChatFile(JSON.parse(JSON.stringify(file)))).toEqual(file.chats);
+  });
+
+  it('writes back what this version does not read: other agents, new fields, old turns, every chat', () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, title: 'x', agent: 'claude', createdAt: i, updatedAt: i, turns: [turn(`t${i}`, 'Hi', 'Hello')] }));
+    const longChat = { ...many[0], id: 'long', turns: Array.from({ length: 250 }, (_, i) => turn(`l${i}`, 'q', 'a')), future: { x: 1 } };
+    const raw = { version: 1, chats: [...many, longChat, { id: 'z', agent: 'future-agent', turns: [{ id: 'q' }] }], later: true, trusted: true };
+    const read = JSON.parse(JSON.stringify(toChatFile(parseChatFile(raw), [], parseChatExtras(raw))));
+    expect(read.chats).toHaveLength(62);
+    expect(read.later).toBe(true);
+    const long = read.chats.find((c: { id: string }) => c.id === 'long');
+    expect(long.turns).toHaveLength(250);
+    expect(long.future).toEqual({ x: 1 });
+    expect(read.chats.some((c: { agent: string }) => c.agent === 'future-agent')).toBe(true);
   });
 
   it('drops what is malformed and settles turns that never finished', () => {

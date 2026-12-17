@@ -1,12 +1,13 @@
 import { useEffect } from "react"
 import type { PlateEditor } from "platejs/react"
-import type { Value } from "platejs"
 import { canonicalJson } from "@underleaf/document-core/digest"
 import { desktopApp, type EditorDocument } from "@/lib/desktop-app"
 import { useDocumentStore } from "@/editor/document/store"
 import { toast } from "sonner"
+import { takeSaveReason } from "./save-reason"
 import { logger } from "@/lib/client-logger"
 import { DeltaTracker } from "@/features/desktop-editor/document-delta"
+import { applyOutsideDocument } from "@/features/desktop-editor/apply-outside"
 import { baseDigests, desktopSessionPath, isDesktopSession } from "@/features/desktop-editor/desktop-session"
 
 /** The one notice shown while saves fail. */
@@ -46,6 +47,8 @@ export function useDesktopRoom(editor: PlateEditor): void {
     const runSave = async (saveBase: string, doc: ReturnType<typeof stateToSave>) => {
       if (!app.saveDelta) return app.save(path, doc, saveBase)
       const { delta } = deltaTracker.compute(doc)
+      const summary = takeSaveReason()
+      if (summary) delta.summary = summary
       try {
         return await app.saveDelta(path, delta, saveBase)
       } catch (error) {
@@ -55,6 +58,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
         }
         deltaTracker.invalidate()
         const full = deltaTracker.compute(doc, { forceReset: true })
+        if (summary) full.delta.summary = summary
         return await app.saveDelta(path, full.delta, saveBase)
       }
     }
@@ -63,8 +67,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
       deltaTracker.invalidate()
       applying = true
       try {
-        editor.tf.setValue(document.content as unknown as Value)
-        useDocumentStore.setState({ title: document.title, publishing: document.publishing, variables: document.variables })
+        applyOutsideDocument(editor, document)
       } finally { applying = false }
     }
 
@@ -93,6 +96,13 @@ export function useDesktopRoom(editor: PlateEditor): void {
         // Edits typed during a merge keep the old base, so the next save merges again.
         baseDigests.set(sessionId, base)
         store().setLive({ message: result.keptEditorBlocks.length > 0 ? "conflict" : null })
+        if (result.keptEditorBlocks.length > 0) {
+          const count = result.keptEditorBlocks.length
+          toast.info(count === 1 ? "Your edit replaced a change made outside the editor" : `Your edits replaced ${count} changes made outside the editor`, {
+            id: "underleaf-merge-conflict",
+            description: "You and another app changed the same text at the same time. The other version is in Version history.",
+          })
+        }
         if (!editedMeanwhile) store().markSaved(revision)
         else schedule()
         if (failures > 0) { failures = 0; toast.dismiss(SAVE_TOAST) }

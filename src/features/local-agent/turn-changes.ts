@@ -68,7 +68,110 @@ export function keepable(changes: readonly BlockChange[]): boolean {
 export type UndoOp =
   | { type: 'remove'; id: string }
   | { type: 'replace'; id: string; node: BlockNode }
-  | { type: 'insert'; node: BlockNode; afterId?: string; index: number };
+  | { type: 'insert'; node: BlockNode; afterId?: string; index: number }
+  | { type: 'move'; id: string; index: number };
+
+/** The order of the blocks a turn moved, by id, before and after it. */
+export interface OrderChange { before: string[]; after: string[] }
+
+/** The document's title and settings, before and after a turn changed them. */
+export interface SettingsChange { before: Record<string, unknown>; after: Record<string, unknown> }
+
+/**
+ * What a turn did, from the changes made outside the editor while it ran (the agent's writes), never from
+ * what the person typed meanwhile: for each block, how it was before the first write that touched it and
+ * after the last one; the block order; and the title and settings.
+ */
+export class OutsideRecorder {
+  private first = new Map<string, { node: BlockNode | null; prev?: string; index: number }>();
+  private last = new Map<string, { node: BlockNode | null; prev?: string; index: number }>();
+  private orderBefore?: string[];
+  private orderAfter?: string[];
+  private metaBefore?: Record<string, unknown>;
+  private metaAfter?: Record<string, unknown>;
+
+  add(before: readonly BlockNode[], after: readonly BlockNode[], metaBefore: Record<string, unknown>, metaAfter: Record<string, unknown>): void {
+    const ids = (blocks: readonly BlockNode[]) => blocks.map(idOf).filter((id): id is string => Boolean(id));
+    this.orderBefore ??= ids(before);
+    this.orderAfter = ids(after);
+    this.metaBefore ??= metaBefore;
+    this.metaAfter = metaAfter;
+    const place = (blocks: readonly BlockNode[]) => {
+      const out = new Map<string, { node: BlockNode; prev?: string; index: number }>();
+      blocks.forEach((node, index) => {
+        const id = idOf(node);
+        const prev = index > 0 ? idOf(blocks[index - 1]!) : undefined;
+        if (id) out.set(id, { node, ...(prev ? { prev } : {}), index });
+      });
+      return out;
+    };
+    const was = place(before);
+    const now = place(after);
+    for (const change of diffBlocks(before, after)) {
+      if (!this.first.has(change.id)) {
+        const old = was.get(change.id);
+        this.first.set(change.id, old ?? { node: null, index: change.index });
+      }
+      const fresh = now.get(change.id);
+      this.last.set(change.id, fresh ?? { node: null, ...(was.get(change.id)?.prev ? { prev: was.get(change.id)!.prev } : {}), index: change.index });
+    }
+  }
+
+  changes(): BlockChange[] {
+    const out: BlockChange[] = [];
+    for (const [id, first] of this.first) {
+      const last = this.last.get(id);
+      if (!last) continue;
+      if (!first.node && last.node) out.push({ id, kind: 'added', after: last.node, ...(last.prev ? { prev: last.prev } : {}), index: last.index });
+      else if (first.node && !last.node) out.push({ id, kind: 'removed', before: first.node, ...(first.prev ? { prev: first.prev } : {}), index: first.index });
+      else if (first.node && last.node && !sameValue(first.node, last.node)) out.push({ id, kind: 'changed', before: first.node, after: last.node, index: last.index });
+    }
+    return out;
+  }
+
+  order(): OrderChange | undefined {
+    if (!this.orderBefore || !this.orderAfter) return undefined;
+    const after = new Set(this.orderAfter);
+    const before = new Set(this.orderBefore);
+    const common = (list: string[], other: Set<string>) => list.filter((id) => other.has(id));
+    const was = common(this.orderBefore, after);
+    const now = common(this.orderAfter, before);
+    return was.some((id, index) => now[index] !== id) ? { before: was, after: now } : undefined;
+  }
+
+  settings(): SettingsChange | undefined {
+    if (!this.metaBefore || !this.metaAfter || sameValue(this.metaBefore, this.metaAfter)) return undefined;
+    return { before: this.metaBefore, after: this.metaAfter };
+  }
+}
+
+/**
+ * Moves that put back the order a turn changed, when the blocks it moved are still in the order it left them
+ * (the person hasn't reordered them since). Blocks the turn didn't know keep their places.
+ */
+export function planOrder(current: readonly BlockNode[], order: OrderChange | undefined): UndoOp[] {
+  if (!order) return [];
+  const known = new Set(order.before);
+  const ids = current.map(idOf);
+  const now = ids.filter((id): id is string => Boolean(id) && known.has(id!));
+  const after = order.after.filter((id) => now.includes(id));
+  if (now.length !== after.length || now.some((id, index) => id !== after[index])) return [];
+  const rank = new Map(order.before.map((id, index) => [id, index]));
+  const sorted = [...now].sort((a, b) => rank.get(a)! - rank.get(b)!);
+  const slots = ids.flatMap((id, index) => id && known.has(id) ? [index] : []);
+  const target = [...ids];
+  slots.forEach((slot, n) => { target[slot] = sorted[n]; });
+  const ops: UndoOp[] = [];
+  const working = [...ids];
+  target.forEach((id, index) => {
+    if (!id || working[index] === id) return;
+    const from = working.indexOf(id);
+    if (from < 0) return;
+    working.splice(index, 0, ...working.splice(from, 1));
+    ops.push({ type: 'move', id, index });
+  });
+  return ops;
+}
 
 export interface UndoPlan {
   ops: UndoOp[];
@@ -115,6 +218,7 @@ export function runUndoOps(blocks: readonly BlockNode[], ops: readonly UndoOp[])
     }
     const at = next.findIndex((node) => idOf(node) === op.id);
     if (at < 0) continue;
+    if (op.type === 'move') { next.splice(op.index, 0, ...next.splice(at, 1)); continue; }
     if (op.type === 'remove') next.splice(at, 1);
     else next[at] = op.node;
   }

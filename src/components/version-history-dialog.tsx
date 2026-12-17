@@ -15,6 +15,7 @@ import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/edit
 import { compareVersion, describeChanges } from '@/editor/document/version-diff'
 import { useDocumentStore } from '@/editor/document/store'
 import { desktopPaths } from '@/features/desktop-editor/desktop-session'
+import { describeNextSave, takeSaveReason } from '@/features/desktop-editor/save-reason'
 import { desktopApp, type VersionChanges } from '@/lib/desktop-app'
 import { cn } from '@/lib/utils'
 
@@ -151,11 +152,19 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
   const loadOlder = () => {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
     const cursor = list.nextCursor
+    const firstNew = list.items.length
     setList({ ...list, loadingMore: true })
     loadVersionHistory(documentId, cursor)
-      .then((page) => setList((current) => current.status === 'ready'
-        ? { status: 'ready', items: [...current.items, ...page.items.filter((item) => !current.items.some((known) => known.id === item.id))], nextCursor: page.nextCursor }
-        : current))
+      .then((page) => {
+        setList((current) => current.status === 'ready'
+          ? { status: 'ready', items: [...current.items, ...page.items.filter((item) => !current.items.some((known) => known.id === item.id))], nextCursor: page.nextCursor }
+          : current)
+        // When the button goes (nothing older is left), focus moves to the first version it brought, not to the body.
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return
+          document.querySelectorAll<HTMLElement>('[id^="version-"]')[firstNew]?.focus()
+        })
+      })
       .catch(() => setList((current) => current.status === 'ready' ? { ...current, loadingMore: false } : current))
   }
 
@@ -173,10 +182,12 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
     setRestoring(true)
     setRestoreError(null)
     try {
+      describeNextSave(`Restored the version from ${dayLabel(selected.timestamp).toLowerCase()}, ${timeLabel(selected.timestamp)}`)
       await restoreSnapshot(editor, previewSnapshot)
       toast.success(`Restored the version from ${dayLabel(selected.timestamp).toLowerCase()}, ${timeLabel(selected.timestamp)}. What you had is kept in history.`)
       onOpenChange(false)
     } catch (error) {
+      takeSaveReason()
       setRestoreError(error instanceof RestoreSnapshotError ? error.message : 'Could not restore this version. Please try again.')
     } finally {
       setRestoring(false)
@@ -237,7 +248,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
                 </section>
               ))}
               {list.status === 'ready' && list.nextCursor && (
-                <Button size="sm" variant="ghost" className="mt-2 w-full" onClick={loadOlder} disabled={list.loadingMore}>
+                <Button size="sm" variant="ghost" className="mt-2 w-full" onClick={loadOlder} aria-disabled={list.loadingMore || undefined} aria-busy={list.loadingMore || undefined}>
                   {list.loadingMore ? 'Loading…' : 'Show older versions'}
                 </Button>
               )}

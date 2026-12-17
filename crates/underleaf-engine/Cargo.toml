@@ -21,3 +21,4 @@ underleaf-document = { path = "../underleaf-document" }
 underleaf-markdown = { path = "../underleaf-markdown" }
 underleaf-store = { path = "../underleaf-store" }
 underleaf-service = { path = "../underleaf-service" }
+sha2 = "0.10"

@@ -159,7 +159,7 @@ pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, f
             [
                 "You are working inside the Underleaf editor. The person has this document open and watches it as you work:".to_string(),
                 json!({ "kind": "local", "path": file }).to_string(),
-                "Read and change it only with the Underleaf MCP tools (read it with document_read, format \"compact\", before changing it). Work on this document unless the person names another one, and do not create other files.".to_string(),
+                "Read and change it only with the Underleaf MCP tools (read it with document_read, format \"compact\", before changing it). Change only this document: other documents can be read but not changed, and do not create other files.".to_string(),
                 "Each write shows up in the person's editor straight away, so do not hand out editor or preview links and do not run `underleaf open` or `underleaf preview`.".to_string(),
                 "Check your work before you reply: run document_check and fix every error it reports, read back what you wrote, and make sure every drawing, diagram and chart you added really draws something (a drawing needs shapes). If a tool call failed or part of the request is not done, retry or fix it; if you cannot, say plainly what is missing instead of saying it is done.".to_string(),
                 "Reply in two to five short sentences of plain language, as you would to a colleague: say what you changed, section by section, or answer the question. Name sections by their headings and the document by its title. Never write block or figure ids (#fig-…) in your words, nor file names or paths, tool names, diagnostics or other internal fields, raw LaTeX or Markdown syntax, or JSON. When you answer a question about the document, cite where the answer is: link a heading or short phrase to its block id, as [Liability cap](#block-b12), with the ids from document_read. Only a link target may hold an id.".to_string(),
@@ -168,12 +168,29 @@ pub fn agent_prompt(prompt: &str, selection: Option<&Selection>, resume: bool, f
         );
     }
     if let Some(selection) = selection.filter(|s| !s.text.trim().is_empty() || !s.block_ids.is_empty()) {
-        let blocks = if selection.block_ids.is_empty() { String::new() } else { format!(" (in {})", selection.block_ids.iter().map(|id| format!("{{#{id}}}")).collect::<Vec<_>>().join(", ")) };
+        // Ids come from the file, which anyone may have written: only plain ids are named, so one can't carry words.
+        let ids: Vec<&String> = selection.block_ids.iter().filter(|id| plain_id(id)).take(50).collect();
+        let blocks = if ids.is_empty() { String::new() } else { format!(" (in {})", ids.iter().map(|id| format!("{{#{id}}}")).collect::<Vec<_>>().join(", ")) };
         let quoted = if selection.text.trim().is_empty() { String::new() } else { format!("\n{}", selection.text.trim().split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")) };
         parts.push(format!("The person has selected this{blocks}:{quoted}\n{SELECTION_RULE}"));
     }
     parts.push(prompt.to_string());
     parts.join("\n\n")
+}
+
+/// A block id as the editor makes them: letters, digits, `-`, `_`, `.` and `:`, at most 128 characters.
+pub fn plain_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+}
+
+/// A conversation id an agent gave back: never one that could be read as an option.
+pub fn plain_resume(id: &str) -> bool {
+    plain_id(id) && !id.starts_with('-')
+}
+
+/// A name from a file or folder, on one line and without characters that change how text reads.
+pub fn one_line(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}') { ' ' } else { c }).collect()
 }
 
 pub fn clip(text: &str, max: usize) -> String {

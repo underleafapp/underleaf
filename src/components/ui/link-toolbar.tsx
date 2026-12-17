@@ -30,6 +30,8 @@ import {
 
 import { buttonVariants } from '@/components/ui/plate/button';
 import { Separator } from '@/components/ui/separator';
+import { linkDestination } from '@/lib/link-destination';
+import { confirmAction } from '@/lib/native-ui';
 
 const popoverVariants = cva(
   'z-50 w-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden'
@@ -147,6 +149,7 @@ export function LinkFloatingToolbar({
     input
   ) : (
     <div className="box-content flex items-center">
+      <LinkAddress />
       <button
         className={buttonVariants({ size: 'sm', variant: 'ghost' })}
         type="button"
@@ -188,11 +191,10 @@ export function LinkFloatingToolbar({
   );
 }
 
-function LinkOpenButton() {
+function useLinkAttributes() {
   const editor = useEditorRef();
   const selection = useEditorSelection();
-
-  const attributes = React.useMemo(
+  return React.useMemo(
     () => {
       const entry = editor.api.node<TLinkElement>({
         match: { type: editor.getType(KEYS.link) },
@@ -206,10 +208,39 @@ function LinkOpenButton() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editor, selection]
   );
+}
+
+/** Where the link goes, so a look-alike address or one hiding a user name is seen before it is opened. */
+function LinkAddress() {
+  const attributes = useLinkAttributes() as { href?: string };
+  const destination = linkDestination(attributes.href);
+  if (!destination) return null;
+  return (
+    <span
+      className={'max-w-56 truncate px-2 text-xs ' + (destination.warning ? 'text-destructive' : 'text-muted-foreground')}
+      title={destination.warning ? `${destination.warning} ${destination.shown}` : destination.shown}
+    >
+      {destination.shown}
+    </span>
+  );
+}
+
+function LinkOpenButton() {
+  const attributes = useLinkAttributes() as { href?: string };
+  const destination = linkDestination(attributes.href);
 
   return (
     <a
       {...attributes}
+      onClick={(event) => {
+        if (!destination?.warning || !attributes.href) return;
+        // A look-alike address or one hiding a user name opens only once the person has seen where it goes.
+        event.preventDefault();
+        const href = attributes.href;
+        void confirmAction({ title: 'Open this link?', message: `${destination.warning}\n\n${destination.shown}`, confirm: 'Open' }).then((ok) => {
+          if (ok) window.open(href, '_blank', 'noopener,noreferrer');
+        });
+      }}
       className={buttonVariants({
         size: 'sm',
         variant: 'ghost',

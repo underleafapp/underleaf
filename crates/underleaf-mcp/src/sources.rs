@@ -27,17 +27,42 @@ const MAX_READ_BYTES: u64 = 60 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 3_500_000;
 const VIEW_EDGE: u32 = 1568;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct SourcesConfig {
     /// Folders the agent may read: the message's attachments and the document's source folders.
     pub folders: Vec<PathBuf>,
-    /// The document the material is for; images outside its folder are copied beside it when read.
+    /// The document the material is for; images outside its folder are copied beside it once a write uses them.
     pub document: Option<PathBuf>,
+    /// Images read from outside the document's folder, by the path `read` gave them beside the document. Reading
+    /// changes nothing; the copy is made only when a write names that path (`materialize`).
+    pub placed: std::sync::Mutex<std::collections::HashMap<String, PathBuf>>,
+}
+
+impl Clone for SourcesConfig {
+    fn clone(&self) -> Self {
+        SourcesConfig { folders: self.folders.clone(), document: self.document.clone(), placed: std::sync::Mutex::new(self.placed.lock().map(|p| p.clone()).unwrap_or_default()) }
+    }
 }
 
 impl SourcesConfig {
     pub fn is_empty(&self) -> bool {
         self.folders.is_empty()
+    }
+
+    /// Copies beside the document the images `read` placed that this write's input names.
+    pub fn materialize(&self, input: &str) {
+        let Some(folder) = self.document.as_ref().and_then(|d| d.parent()).and_then(|f| std::fs::canonicalize(f).ok()) else { return };
+        let Ok(placed) = self.placed.lock() else { return };
+        for (relative, source) in placed.iter() {
+            let target = folder.join(relative);
+            if input.contains(relative.as_str()) && !target.exists() {
+                if let (Some(parent), Ok(bytes)) = (target.parent(), std::fs::read(source)) {
+                    if std::fs::create_dir_all(parent).is_ok() {
+                        let _ = std::fs::write(&target, bytes);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -394,7 +419,13 @@ fn word_text(file: &Path) -> Result<String, String> {
     let reader = std::fs::File::open(file).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(reader).map_err(|_| "This Word file could not be read.".to_string())?;
     let mut xml = String::new();
-    archive.by_name("word/document.xml").map_err(|_| "This Word file could not be read.".to_string())?.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+    // The text is read only up to a limit: a small file can unpack to gigabytes.
+    const MAX_XML: u64 = 64 * 1024 * 1024;
+    let entry = archive.by_name("word/document.xml").map_err(|_| "This Word file could not be read.".to_string())?;
+    entry.take(MAX_XML + 1).read_to_string(&mut xml).map_err(|_| "This Word file could not be read.".to_string())?;
+    if xml.len() as u64 > MAX_XML {
+        return Err("This Word file's text is too large to read (over 64 MB unpacked).".into());
+    }
     let breaks = regex::Regex::new(r"</w:p>|<w:br[^>]*/>|<w:tab[^>]*/>").unwrap();
     let tags = regex::Regex::new(r"<[^>]+>").unwrap();
     let text = breaks.replace_all(&xml, |c: &regex::Captures| if c[0].starts_with("<w:tab") { "\t" } else { "\n" });
@@ -421,10 +452,9 @@ fn placed_url(config: &SourcesConfig, file: &Path) -> Option<String> {
             let digest = underleaf_document::canonical::digest_bytes(&bytes);
             let name = format!("{}-{}", &digest[..8.min(digest.len())], safe_name(&file.file_name()?.to_string_lossy()));
             let target = PathBuf::from(format!("{stem}.assets")).join("sources").join(name);
-            let absolute = folder.join(&target);
-            if !absolute.exists() {
-                std::fs::create_dir_all(absolute.parent()?).ok()?;
-                std::fs::write(&absolute, bytes).ok()?;
+            let relative = target.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+            if let Ok(mut placed) = config.placed.lock() {
+                placed.insert(relative, file.to_path_buf());
             }
             target
         }
@@ -561,7 +591,7 @@ mod tests {
         std::fs::write(material.join("heart photo.png"), png.get_ref()).unwrap();
         std::fs::write(docs.join("Heart guide.assets/attachments/scan.png"), png.get_ref()).unwrap();
         std::fs::write(dir.path().join("outside.txt"), "not yours").unwrap();
-        let config = SourcesConfig { folders: vec![docs.join("Heart guide.assets/attachments"), material], document: Some(docs.join("Heart guide.underleaf")) };
+        let config = SourcesConfig { folders: vec![docs.join("Heart guide.assets/attachments"), material], document: Some(docs.join("Heart guide.underleaf")), ..Default::default() };
         (dir, config)
     }
 
@@ -610,7 +640,7 @@ mod tests {
                 std::fs::write(sub.join(format!("note {file:03}.md")), format!("Note {folder}-{file}: the heart beats.\n")).unwrap();
             }
         }
-        let config = SourcesConfig { folders: vec![dir.path().to_path_buf()], document: None };
+        let config = SourcesConfig { folders: vec![dir.path().to_path_buf()], document: None, ..Default::default() };
         let started = std::time::Instant::now();
         let top = run(&config, &json!({ "action": "list" }));
         assert!(top.text.contains("2000+ files"), "{}", top.text);
@@ -647,11 +677,14 @@ mod tests {
         let attached = run(&config, &json!({ "action": "read", "path": config.folders[0].join("scan.png") }));
         assert_eq!(attached.image.as_ref().unwrap().0, "image/png");
         assert!(attached.text.contains("![Scan](<Heart guide.assets/attachments/scan.png>)"), "{}", attached.text);
-        // From a folder outside the document's: copied beside the document first.
+        // From a folder outside the document's: reading changes nothing; a write that places it copies it beside the document.
         let photo = run(&config, &json!({ "action": "read", "path": config.folders[1].join("heart photo.png") }));
         let url = photo.text.split("](<").nth(1).unwrap().split(">)").next().unwrap().to_string();
         assert!(url.starts_with("Heart guide.assets/sources/"), "{url}");
-        assert!(config.document.as_ref().unwrap().parent().unwrap().join(&url).exists());
+        let placed = config.document.as_ref().unwrap().parent().unwrap().join(&url);
+        assert!(!placed.exists());
+        config.materialize(&format!("![Photo](<{url}>)"));
+        assert!(placed.exists());
         assert!(photo.text.contains("40 by 30 pixels"));
     }
 

@@ -182,10 +182,12 @@ function OpenArea({ actions, chooser, className, children }: { actions: Document
     <button
       type="button"
       aria-pressed={chooser ? chooser.selected : undefined}
+      data-open-area
       className={cn("cursor-default text-left", actions.loading && "opacity-60", actions.trashView && !chooser && "pointer-events-none", className)}
-      onClick={() => { if (chooser) chooser.onSelect(); else if (!actions.trashView) actions.onOpen() }}
-      onDoubleClick={() => { if (chooser && !actions.trashView) actions.onOpen() }}
-      disabled={actions.busy}
+      onClick={() => { if (actions.busy) return; if (chooser) chooser.onSelect(); else if (!actions.trashView) actions.onOpen() }}
+      onDoubleClick={() => { if (!actions.busy && chooser && !actions.trashView) actions.onOpen() }}
+      // Not `disabled`: a disabled button drops focus to the page's body while another action runs.
+      aria-disabled={actions.busy || undefined}
     >
       {children}
     </button>
@@ -195,7 +197,7 @@ function OpenArea({ actions, chooser, className, children }: { actions: Document
 /** A page-shaped card: a preview of the first blocks, then the title and when it was edited. */
 export function DocumentCard({ document, actions, compact = false, chooser }: { document: LocalDocument; actions: DocumentActions; compact?: boolean; chooser?: CardChooser }) {
   return (
-    <li className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
+    <li data-document-path={document.path} className="group relative flex min-w-0 flex-col" onContextMenu={onDocumentContextMenu(actions)}>
       <OpenArea actions={actions} chooser={chooser} className="block w-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
         <span className={cn("relative block overflow-hidden rounded-xl border border-line bg-fill-hover transition-colors group-hover:border-line-strong dark:bg-black/35", compact ? "h-[124px] px-3.5 pt-3.5" : "h-[168px] px-5 pt-5", chooser?.selected && "border-transparent ring-2 ring-brand ring-offset-2 ring-offset-background")}>
           <span className={PAPER}>
@@ -220,7 +222,7 @@ export function DocumentCard({ document, actions, compact = false, chooser }: { 
 /** A list row. The hover covers the whole row, menu button included. */
 export function DocumentRow({ document, actions }: { document: LocalDocument; actions: DocumentActions }) {
   return (
-    <li className="group flex items-center pr-1 hover:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover" onContextMenu={onDocumentContextMenu(actions)}>
+    <li data-document-path={document.path} className="group flex items-center pr-1 hover:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover" onContextMenu={onDocumentContextMenu(actions)}>
       {actions.renaming ? (
         <div className="menu-row min-h-12 flex-1 rounded-none px-3">
           <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />

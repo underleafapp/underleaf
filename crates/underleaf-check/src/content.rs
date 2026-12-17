@@ -112,6 +112,9 @@ pub fn image_bytes_problem(url: &str) -> Option<String> {
             let text = text.trim_start_matches('\u{feff}').trim_start();
             text.starts_with('<') || text.starts_with("%3c")
         }
+        "image/tiff" | "image/heic" | "image/heif" => {
+            return Some(format!("{} pictures can't be shown in a PDF, so it prints as \"Image unavailable\". Convert it to PNG or JPEG and add it again.", if mime == "image/tiff" { "TIFF" } else { "HEIC" }));
+        }
         _ => return None,
     };
     (!fits).then(|| format!("The data is not a {} picture, so nothing prints in its place. Add the image again from its file.", mime.trim_start_matches("image/").to_uppercase()))
@@ -168,6 +171,35 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
         .iter()
         .filter(|(n, _)| matches!(n.get("type").and_then(Value::as_str), Some("footnoteReference" | "footnote")))
         .filter_map(|(n, _)| n.get("identifier").and_then(Value::as_str))
+        .collect();
+    // A footnote mark written inside another footnote (`[^a]: … [^b]`): notes can't nest, so the mark prints as typed
+    // and the inner note is left out. One warning says so, on the outer note, instead of two that disagree.
+    let defined: std::collections::HashSet<&str> = nodes
+        .iter()
+        .filter(|(n, _)| n.get("type").and_then(Value::as_str) == Some("footnoteDefinition"))
+        .filter_map(|(n, _)| n.get("identifier").and_then(Value::as_str))
+        .collect();
+    let nested: std::collections::HashSet<String> = nodes
+        .iter()
+        .filter(|(n, _)| n.get("type").and_then(Value::as_str) == Some("footnoteDefinition"))
+        .flat_map(|(n, _)| {
+            let mut text = String::new();
+            let mut stack = vec![*n];
+            while let Some(node) = stack.pop() {
+                if let Some(t) = node.get("text").and_then(Value::as_str) {
+                    text.push_str(t);
+                }
+                stack.extend(node.get("children").and_then(Value::as_array).into_iter().flatten().rev());
+            }
+            let mut marks = Vec::new();
+            let mut rest = text.as_str();
+            while let Some(mark) = literal_footnote(rest) {
+                marks.push(mark[2..mark.len() - 1].to_string());
+                rest = &rest[rest.find(mark).unwrap() + mark.len()..];
+            }
+            marks
+        })
+        .filter(|label| defined.contains(label.as_str()))
         .collect();
     let numbered_levels = publishing.and_then(|p| p.get("headingNumbering")).and_then(Value::as_str).map_or(0, |p| p.split('.').count());
     for (node, top_id) in nodes {
@@ -260,7 +292,7 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             }
             "footnoteDefinition" => {
                 let identifier = node.get("identifier").and_then(Value::as_str).unwrap_or_default();
-                if !called.contains(identifier) {
+                if !called.contains(identifier) && !nested.contains(identifier) {
                     out.push(issue("footnote-unused", "warning", format!("The footnote [^{identifier}] is never called from the text, so it is left out of the PDF. Put [^{identifier}] where the note belongs, or remove it."), id));
                 }
             }
@@ -319,7 +351,9 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
         if leaves.lines().any(|l| l.trim_start().starts_with(":::")) {
             out.push(issue("markdown-literal", "error", "This text holds `:::` markup, which prints as typed: a callout, theorem or column block that was not read. Rewrite it as a valid fenced div (underleaf_read action guide authoring) or remove the colons.".into(), id));
         }
-        if let Some(mark) = literal_footnote(&leaves) {
+        if let Some(mark) = literal_footnote(&leaves).filter(|mark| nested.contains(&mark[2..mark.len() - 1])) {
+            out.push(issue("footnote-nested", "warning", format!("The footnote mark {mark} is inside another footnote; footnotes can't have notes of their own, so {mark} prints as typed and its note is left out of the PDF. Put that note's text in this footnote instead."), id));
+        } else if let Some(mark) = literal_footnote(&leaves) {
             out.push(issue("footnote-literal", "warning", format!("The footnote mark {mark} has no footnote, so it prints as typed. Add its definition ([^label]: text) or remove the mark."), id));
         } else if leaves.contains("^[") && leaves[leaves.find("^[").unwrap()..].contains(']') {
             out.push(issue("footnote-literal", "warning", "An inline note `^[…]` prints as typed. Write it as a footnote: a mark [^1] in the text and its definition `[^1]: text` on its own line.".into(), id));

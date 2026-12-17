@@ -12,6 +12,11 @@ export function MediaUploadToast() {
   return null;
 }
 
+function names(files: readonly { name: string }[]): string {
+  const list = files.map((f) => `“${f.name}”`);
+  return list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.join(', ') || 'The file';
+}
+
 const useUploadErrorToast = () => {
   const uploadError = usePluginOption(PlaceholderPlugin, 'error');
 
@@ -22,35 +27,23 @@ const useUploadErrorToast = () => {
 
     switch (code) {
       case UploadErrorCode.INVALID_FILE_SIZE: {
-        toast.error(
-          `The size of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is invalid`
-        );
+        toast.error(`${names(data.files)} could not be added: the file is empty or its size is unreadable.`);
 
         break;
       }
       case UploadErrorCode.INVALID_FILE_TYPE: {
-        toast.error(
-          `The type of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is invalid`
-        );
+        toast.error(`${names(data.files)} could not be added: only pictures (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP) go in a document.`);
 
         break;
       }
       case UploadErrorCode.TOO_LARGE: {
-        toast.error(
-          `The size of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is too large than ${data.maxFileSize}`
-        );
+        toast.error(`${names(data.files)} could not be added: pictures may be at most ${data.maxFileSize}.`);
 
         break;
       }
       case UploadErrorCode.TOO_LESS_FILES: {
         toast.error(
-          `The mini um number of files is ${data.minFileCount} for ${data.fileType}`
+          `Add at least ${data.minFileCount} file${data.minFileCount === 1 ? '' : 's'}.`
         );
 
         break;
@@ -61,9 +54,7 @@ const useUploadErrorToast = () => {
           break;
         }
         toast.error(
-          `The maximum number of files is ${data.maxFileCount} ${
-            data.fileType ? `for ${data.fileType}` : ''
-          }`
+          `At most ${data.maxFileCount} pictures can be added at once.`
         );
 
         break;

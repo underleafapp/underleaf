@@ -8,7 +8,6 @@ import type { PlateElementProps } from 'platejs/react';
 import {
   PlaceholderPlugin,
   PlaceholderProvider,
-  updateUploadHistory,
 } from '@platejs/media/react';
 import { ImageIcon, Loader2Icon } from "@/components/ui/icons";
 import { KEYS } from 'platejs';
@@ -34,6 +33,17 @@ const CONTENT: Record<
     icon: <ImageIcon />,
   },
 };
+
+/** Undo of the paste puts back the picture, not the placeholder it replaced (as Plate's updateUploadHistory). */
+function replacePlaceholderInHistory(editor: PlateElementProps['editor'], placeholderId: string, node: object): void {
+  const undos = editor.history.undos;
+  const index = undos.findLastIndex((batch) => batch.operations.some((op) => op.type === 'insert_node' && (op.node as { id?: unknown }).id === placeholderId));
+  if (index < 0) return;
+  undos[index] = {
+    ...undos[index],
+    operations: undos[index].operations.map((op) => (op.type === 'insert_node' && (op.node as { id?: unknown }).id === placeholderId ? { ...op, node: node as typeof op.node } : op)),
+  };
+}
 
 export const PlaceholderElement = withHOC(
   PlaceholderProvider,
@@ -82,21 +92,18 @@ export const PlaceholderElement = withHOC(
       editor.tf.withoutSaving(() => {
         editor.tf.removeNodes({ at: path });
 
+        // Only what the picture needs is stored: no upload bookkeeping (isUpload, name, placeholderId).
         const node = {
           id: (element.id as string) || crypto.randomUUID(),
           children: [{ text: '' }],
-          initialHeight: imageRef.current?.height,
-          initialWidth: imageRef.current?.width,
-          isUpload: true,
-          name: element.mediaType === KEYS.file ? uploadedFile.name : '',
-          placeholderId: element.id as string,
           type: element.mediaType!,
           url: uploadedFile.url,
+          ...(element.mediaType === KEYS.file ? { name: uploadedFile.name } : {}),
         };
 
         editor.tf.insertNodes(node, { at: path });
 
-        updateUploadHistory(editor, node);
+        replacePlaceholderInHistory(editor, element.id as string, node);
       });
 
       api.placeholder.removeUploadingFile(element.id as string);
@@ -124,6 +131,17 @@ export const PlaceholderElement = withHOC(
         isReplaced.current = false;
       };
     }, [api.placeholder, element.id, replaceCurrentPlaceholder, uploadedFile]);
+
+    // A pasted or dropped picture that could not be added leaves nothing behind: the reason is shown in a toast
+    // (useUploadFile), and a placeholder would only stay in the file as an empty block.
+    React.useEffect(() => {
+      if (!error || !isReplaced.current) return;
+      const path = editor.api.findPath(element);
+      if (path) editor.tf.removeNodes({ at: path });
+      api.placeholder.removeUploadingFile(element.id as string);
+      useUploadStore.getState().removeUpload(element.id as string);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [error]);
 
     return (
       <PlateElement className="my-1" {...props}>
