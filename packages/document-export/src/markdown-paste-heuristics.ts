@@ -186,6 +186,19 @@ export function hasUnsafeMarkdownPasteSyntax(markdown: string): boolean {
 }
 
 /**
+ * Markdown with a stray HTML tag (a `<kbd>` in a README) is still Markdown: the common inline tags become
+ * their Markdown marks and any other tag is escaped to show as text, outside code and math. Without this, one
+ * tag made the whole paste literal text, headings and lists included.
+ */
+export function tameRawHtml(markdown: string): string {
+  return mapMarkdownProse(markdown, (text) => text
+    .replace(/<kbd>([^<`\n]*)<\/kbd>/gi, "`$1`")
+    .replace(/<(strong|b)>([^<*\n]*)<\/\1>/gi, "**$2**")
+    .replace(/<(em|i)>([^<*\n]*)<\/\1>/gi, "*$2*")
+    .replace(/<(?!(?:https?|mailto):)(?=[A-Za-z/!?])/g, "\\<"))
+}
+
+/**
  * Detect source-like angle-bracket paths that MDX's incomplete-tag recovery
  * can truncate even though the plain Markdown AST has no unsafe HTML node.
  * This is intentionally separate from `hasUnsafeMarkdownPasteSyntax`: a
