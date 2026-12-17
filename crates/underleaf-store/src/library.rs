@@ -18,7 +18,8 @@ use crate::paths::resolve_project_path;
 use crate::uleaf::{Imported, asset_directory, unpack_uleaf, write_imported_document};
 use crate::{Result, StoreError};
 
-const MAX_FILES: usize = 500;
+/// Documents looked at in one listing; past this the listing says it is incomplete.
+const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 4;
 const TITLE_SCAN_BYTES: usize = 16 * 1024;
 const MAX_PREVIEW_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -67,31 +68,85 @@ pub fn write_flags(file: &Path, flags: Flags) -> Result<()> {
     Ok(())
 }
 
-/// The title near the top of a document file, without parsing the whole thing.
+/// The document's own title (its top-level `"title"`, never one inside a block such as a callout's), read
+/// from the head of the file without parsing it all; a file whose title comes later is parsed whole when small.
 fn read_title(file: &Path) -> Option<String> {
     use std::io::Read;
+    if !fs::symlink_metadata(file).ok()?.is_file() {
+        return None;
+    }
     let mut buffer = vec![0u8; TITLE_SCAN_BYTES];
     let read = fs::File::open(file).ok()?.read(&mut buffer).ok()?;
-    let head = String::from_utf8_lossy(&buffer[..read]);
-    let start = head.find("\"title\"")?;
-    let rest = head[start + 7..].trim_start().strip_prefix(':')?.trim_start();
-    // A JSON string: scan to its closing quote, honouring escapes.
-    let mut end = None;
-    let mut escaped = false;
-    for (i, c) in rest.char_indices().skip(1) {
-        match (escaped, c) {
-            (true, _) => escaped = false,
-            (false, '\\') => escaped = true,
-            (false, '"') => {
-                end = Some(i + 1);
-                break;
+    let title = match top_level_title(&buffer[..read]) {
+        Some(found) => found,
+        None if read == TITLE_SCAN_BYTES && fs::metadata(file).ok()?.len() <= MAX_PREVIEW_FILE_BYTES => {
+            let value: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+            value.get("title")?.as_str()?.to_string()
+        }
+        None => return None,
+    };
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+/// The string value of the key `"title"` at the top level of a JSON object, scanning bytes and tracking depth.
+fn top_level_title(bytes: &[u8]) -> Option<String> {
+    let mut depth = 0usize;
+    let mut i = 0;
+    let mut expecting_key = false;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => {
+                depth += 1;
+                expecting_key = depth == 1;
+            }
+            b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b',' => expecting_key = depth == 1,
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    if bytes[i] == b'\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                let end = (i + 1).min(bytes.len());
+                if depth == 1 && expecting_key {
+                    expecting_key = false;
+                    if &bytes[start..end] == b"\"title\"" {
+                        let mut j = end;
+                        while j < bytes.len() && (bytes[j] as char).is_ascii_whitespace() {
+                            j += 1;
+                        }
+                        if bytes.get(j) != Some(&b':') {
+                            return None;
+                        }
+                        j += 1;
+                        while j < bytes.len() && (bytes[j] as char).is_ascii_whitespace() {
+                            j += 1;
+                        }
+                        let value_start = j;
+                        if bytes.get(j) != Some(&b'"') {
+                            return None;
+                        }
+                        j += 1;
+                        while j < bytes.len() && bytes[j] != b'"' {
+                            if bytes[j] == b'\\' {
+                                j += 1;
+                            }
+                            j += 1;
+                        }
+                        return serde_json::from_slice::<String>(bytes.get(value_start..j + 1)?).ok();
+                    }
+                }
             }
             _ => {}
         }
+        i += 1;
     }
-    let title: String = serde_json::from_str(&rest[..end?]).ok()?;
-    let title = title.trim();
-    (!title.is_empty()).then(|| title.to_string())
+    None
 }
 
 fn stem(file: &Path) -> String {
@@ -219,6 +274,12 @@ pub fn remove_document_files(file: &Path) {
     let _ = fs::remove_dir_all(crate::history::history_directory(file));
     let _ = fs::remove_file(flags_file(file));
     crate::chats::remove_chats(file);
+    // Write receipts and the write lock go with it (a delete's own receipt, in `.lifecycle`, stays for retries).
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for side in ["operations", "operation-identities"] {
+        let _ = fs::remove_dir_all(file.with_file_name(format!(".{name}.{side}")));
+    }
+    let _ = fs::remove_file(file.with_file_name(format!(".{name}.lock")));
 }
 
 fn read_document_value(file: &Path) -> Result<Map<String, Value>> {
@@ -262,13 +323,42 @@ fn move_document_files(file: &Path, target: &Path) -> Result<()> {
         (file.with_file_name(format!(".{from}.history")), target.with_file_name(format!(".{to}.history"))),
         (flags_file(file), flags_file(target)),
         (crate::chats::chats_file(file), crate::chats::chats_file(target)),
+        (file.with_file_name(format!(".{from}.operations")), target.with_file_name(format!(".{to}.operations"))),
+        (file.with_file_name(format!(".{from}.operation-identities")), target.with_file_name(format!(".{to}.operation-identities"))),
     ];
-    fs::rename(file, target)?;
+    rename_no_clobber(file, target)?;
+    let _ = fs::remove_file(file.with_file_name(format!(".{from}.lock")));
     for (source, destination) in companions {
         if source.exists() && !destination.exists() {
-            fs::rename(source, destination)?;
+            let _ = rename_no_clobber(&source, &destination);
         }
     }
+    Ok(())
+}
+
+/// Serializes renames in this process: the title check and the move happen as one step.
+static RENAME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Renames `from` to `to` only if nothing is at `to`, even if another process makes it meanwhile: a plain rename
+/// replaces what is there. A file is linked under the new name first (which fails if the name is taken), then
+/// the old name removed; a folder, or a file system without links, falls back to a check and a rename.
+fn rename_no_clobber(from: &Path, to: &Path) -> Result<()> {
+    if from.is_file() {
+        match fs::hard_link(from, to) {
+            Ok(()) => {
+                fs::remove_file(from)?;
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(StoreError::Conflict(format!("{} already exists.", to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())));
+            }
+            Err(_) => {}
+        }
+    }
+    if to.exists() || fs::symlink_metadata(to).is_ok() {
+        return Err(StoreError::Conflict(format!("{} already exists.", to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())));
+    }
+    fs::rename(from, to)?;
     Ok(())
 }
 
@@ -276,6 +366,7 @@ fn move_document_files(file: &Path, target: &Path) -> Result<()> {
 /// title. With `rename_file` the file and its companions take a name from the
 /// title too. Returns the document's path afterwards.
 pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<PathBuf> {
+    let _serial = RENAME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut document = read_document_value(file)?;
     let next = if title.trim().is_empty() { "Untitled" } else { title.trim() };
     if title_taken_by(file, next).is_some() {
@@ -300,8 +391,12 @@ pub fn rename_document(file: &Path, title: &str, rename_file: bool) -> Result<Pa
         if target.exists() {
             continue;
         }
-        move_document_files(file, &target)?;
-        return Ok(target);
+        match move_document_files(file, &target) {
+            Ok(()) => return Ok(target),
+            // Taken between the check and the move (another program): try the next name.
+            Err(StoreError::Conflict(_)) => continue,
+            Err(e) => return Err(e),
+        }
     }
     Ok(file.to_path_buf())
 }
@@ -407,10 +502,8 @@ pub fn preview_block(node: &Value) -> Option<PreviewBlock> {
 }
 
 pub fn read_preview(file: &Path) -> Vec<PreviewBlock> {
-    if fs::metadata(file).map(|m| m.len() > MAX_PREVIEW_FILE_BYTES).unwrap_or(true) {
-        return vec![];
-    }
-    let Ok(bytes) = fs::read(file) else { return vec![] };
+    // Only a plain file is read: a pipe or a device named .underleaf would never end.
+    let Ok(bytes) = read_bounded(file, MAX_PREVIEW_FILE_BYTES) else { return vec![] };
     let Ok(document) = serde_json::from_slice::<Value>(&bytes) else { return vec![] };
     let Some(content) = document.get("content").and_then(Value::as_array) else { return vec![] };
     content.iter().filter_map(preview_block).take(MAX_PREVIEW_BLOCKS).collect()
@@ -498,5 +591,55 @@ mod tests {
     fn file_names() {
         assert_eq!(file_name_for_title("A: B/C?"), "A BC");
         assert_eq!(file_name_for_title("???"), "Untitled");
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+
+    #[test]
+    fn the_title_is_the_documents_own_not_a_blocks() {
+        assert_eq!(top_level_title(br#"{"content":[{"type":"callout","title":"Note"}],"title":"Real"}"#).as_deref(), Some("Real"));
+        assert_eq!(top_level_title(br#"{"title":"A \"q\" b","content":[]}"#).as_deref(), Some("A \"q\" b"));
+        assert_eq!(top_level_title(br#"{"content":[{"title":"x"}]"#), None);
+    }
+
+    #[test]
+    fn every_document_is_listed_past_five_hundred() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..700 {
+            fs::write(dir.path().join(format!("d{i}.underleaf")), format!(r#"{{"title":"Doc {i}"}}"#)).unwrap();
+        }
+        let listing = list_documents(dir.path(), &[], false);
+        assert_eq!(listing.files.len(), 700);
+        assert!(!listing.truncated);
+    }
+
+    #[test]
+    fn two_renames_to_one_title_never_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.underleaf");
+        let b = dir.path().join("b.underleaf");
+        fs::write(&a, r#"{"title":"a"}"#).unwrap();
+        fs::write(&b, r#"{"title":"b"}"#).unwrap();
+        let (ta, tb) = (a.clone(), b.clone());
+        let one = std::thread::spawn(move || rename_document(&ta, "Same", true));
+        let two = std::thread::spawn(move || rename_document(&tb, "Same", true));
+        let results = [one.join().unwrap(), two.join().unwrap()];
+        let files: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".underleaf") && !e.file_name().to_string_lossy().starts_with('.')).collect();
+        assert_eq!(files.len(), 2, "{results:?}");
+        assert!(results.iter().filter(|r| r.is_ok()).count() >= 1);
+    }
+
+    #[test]
+    fn a_rename_never_replaces_a_file_that_appears_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.underleaf");
+        let taken = dir.path().join("t.underleaf");
+        fs::write(&a, "a").unwrap();
+        fs::write(&taken, "keep").unwrap();
+        assert!(rename_no_clobber(&a, &taken).is_err());
+        assert_eq!(fs::read_to_string(&taken).unwrap(), "keep");
     }
 }

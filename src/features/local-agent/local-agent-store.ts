@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_EFFORT_ID, LOCAL_AGENT_IDS, LOCAL_AGENT_MODEL_ID, type LocalAgentEvent, type LocalAgentId, type LocalAgentRunRequest } from '@underleaf/contracts/agent/local-agent';
 
-import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatFile, parseSources, replayContext, toChatFile, type SavedChat } from './chat-history';
+import { chatFilePath, chatTitle, MAX_SOURCES, newestFirst, parseChatExtras, parseChatFile, parseSources, replayContext, toChatFile, type ChatFileExtras, type SavedChat } from './chat-history';
 import { modelKey, useEnabledAgents } from './enabled-agents';
 import { desktopApp, type AgentAttachment } from '@/lib/desktop-app';
 import { runLocalAgent } from './local-agent-client';
@@ -112,6 +112,10 @@ interface LocalAgentState {
   restored: boolean;
   /** The open conversation came from a file the app did not write: it is never replayed to the agent. */
   foreign: boolean;
+  /** What the document's chats file holds that this version doesn't show, written back on each save. */
+  chatExtras?: ChatFileExtras;
+  /** The chats file is there but couldn't be read (too large, damaged): it is never written over. */
+  chatsLocked?: boolean;
   /** Messages waiting for the agent, in the order they will run. */
   queue: QueuedMessage[];
   /** Stopping a run holds the queue until the person resumes it. */
@@ -194,9 +198,9 @@ let saving: Promise<void> = Promise.resolve();
 function persist(state: LocalAgentState): void {
   const editor = desktopApp()?.editor;
   const path = state.liveSessionId ? chatFilePath(state.liveSessionId) : undefined;
-  if (!editor?.saveChats || !path) return;
+  if (!editor?.saveChats || !path || state.chatsLocked) return;
   const current = currentChat(state);
-  const file = toChatFile(current ? [current, ...state.chats] : state.chats, state.sources);
+  const file = toChatFile(current ? [current, ...state.chats] : state.chats, state.sources, state.chatExtras);
   saving = saving.then(() => editor.saveChats(path, file)).catch(() => { /* the conversation stays on the page; the next change tries again */ });
 }
 
@@ -230,7 +234,7 @@ async function drain(set: StoreSet, get: () => LocalAgentState): Promise<void> {
 }
 
 async function runMessage({ sessionId, prompt, selection, attachments = [] }: QueuedMessage, set: StoreSet, get: () => LocalAgentState): Promise<void> {
-  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], ...freshChat() });
+  if (get().liveSessionId !== sessionId) set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], chatExtras: undefined, chatsLocked: false, ...freshChat() });
   const { agent, resume, models, efforts, restored, sources } = get();
   const material = {
     ...(attachments.length > 0 ? { attachments: attachments.map(({ path, name }) => ({ path, name })) } : {}),
@@ -416,20 +420,26 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
   },
   async openSession(sessionId) {
     if (get().liveSessionId === sessionId || get().running) return;
-    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], queue: [], queuePaused: false, ...freshChat() });
+    set({ liveSessionId: sessionId, resume: undefined, turns: [], chats: [], sources: [], chatExtras: undefined, chatsLocked: false, queue: [], queuePaused: false, ...freshChat() });
     const path = chatFilePath(sessionId);
     const editor = desktopApp()?.editor;
     if (!path || !editor?.chats) return;
     let saved: SavedChat[] = [];
     let sources: string[] = [];
+    let extras: ChatFileExtras | undefined;
+    let locked = false;
     try {
       const file = await editor.chats(path);
       saved = parseChatFile(file);
       sources = parseSources(file);
-    } catch { /* none to show */ }
+      extras = parseChatExtras(file);
+    } catch {
+      // The file is there but can't be read: show none, and never write over it.
+      locked = true;
+    }
     // Another file may have been opened while this one loaded.
     if (get().liveSessionId === sessionId) {
-      set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)], sources: [...new Set([...state.sources, ...sources])].slice(0, MAX_SOURCES) }));
+      set((state) => ({ chats: [...state.chats, ...saved.filter((chat) => chat.id !== state.chatId)], sources: [...new Set([...state.sources, ...sources])].slice(0, MAX_SOURCES), chatExtras: extras, chatsLocked: locked }));
     }
   },
   openChat(id) {
