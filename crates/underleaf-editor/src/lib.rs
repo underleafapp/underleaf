@@ -110,6 +110,7 @@ impl Editor {
         validate_state(&mine).map_err(|m| AgentError::new("INVALID_INPUT", format!("The editor produced an invalid document: {m}")))?;
         // Resolved as for a new file, so a file deleted while open can be written back.
         let file = self.repository.resolve(path, true)?;
+        underleaf_service::repository::long_name_problem(&file)?;
         let _lock = FileLock::acquire(&file).map_err(|e| AgentError::new("STORAGE_UNAVAILABLE", e.to_string()))?;
         if !file.exists() {
             // The file was deleted or moved while it was open: what the editor shows is the only

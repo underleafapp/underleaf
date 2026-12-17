@@ -83,16 +83,27 @@ pub fn import_file(file: String) -> Result<Value, String> {
 }
 
 /// A document packed as `.uleaf`: `{ name, bytes }` (base64), for the window to save where the person chooses.
-pub fn export(path: String) -> Result<Value, String> {
+pub fn export(sessions: &Sessions, path: String) -> Result<Value, String> {
     use base64::Engine as _;
     let file = Path::new(&path);
     // The open editor's file may be anywhere; a library document is named relative to the library.
     let (bytes, name) = if file.is_absolute() {
+        // Only an Underleaf document, never any file the page names (a planted path, a system file).
+        let is_document = file.extension().is_some_and(|e| e == "underleaf")
+            && std::fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file())
+            && sessions.open_paths().iter().any(|open| same_file(open, file));
+        if !is_document {
+            return Err("Only an Underleaf document can be exported.".into());
+        }
         underleaf_store::uleaf::pack_uleaf(file).map(|(bytes, name, _)| (bytes, name)).map_err(|e| e.to_string())?
     } else {
         library()?.export(&path)?
     };
     Ok(json!({ "name": name, "bytes": base64::engine::general_purpose::STANDARD.encode(bytes) }))
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
 }
 
 /// The library's newest documents, for File > Open Recent: `[{ path, title, url }]`.

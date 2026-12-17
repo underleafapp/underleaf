@@ -26,6 +26,16 @@ pub fn read_chats(file: &Path) -> Option<Value> {
     parse(&read_bounded(&chats_file(file), MAX_CHATS_BYTES as u64).ok()?)
 }
 
+/// The same, but a file that is there and can't be read is an error, so nobody saves over it as if it were empty.
+pub fn read_chats_checked(file: &Path) -> Result<Option<Value>> {
+    let path = chats_file(file);
+    if fs::symlink_metadata(&path).is_err() {
+        return Ok(None);
+    }
+    let bytes = read_bounded(&path, MAX_CHATS_BYTES as u64).map_err(|_| StoreError::InvalidInput("The saved conversations are too large or can't be read; they are left as they are.".into()))?;
+    parse(&bytes).map(Some).ok_or_else(|| StoreError::InvalidInput("The saved conversations are damaged; they are left as they are.".into()))
+}
+
 pub fn write_chats(file: &Path, chats: &Value) -> Result<()> {
     if !chats.is_object() {
         return Err(StoreError::InvalidInput("The saved conversations must be an object.".into()));

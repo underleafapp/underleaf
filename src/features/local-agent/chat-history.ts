@@ -18,6 +18,28 @@ export interface SavedChat {
    * the document): it is shown, but never replayed or resumed, since the person may not have said any of it.
    */
   foreign?: true;
+  /** What this version doesn't read in the saved chat (fields from a newer version, turns past the ones shown), written back as it was. */
+  kept?: { fields: Record<string, unknown>; olderTurns: unknown[] };
+}
+
+/** What the file holds that this version doesn't show, so saving never drops it. */
+export interface ChatFileExtras {
+  /** Saved chats this version can't read (an agent it doesn't know), as they were. */
+  chats: unknown[];
+  /** Top-level fields it doesn't know. */
+  fields: Record<string, unknown>;
+}
+
+const CHAT_KEYS = new Set(['id', 'title', 'agent', 'resume', 'createdAt', 'updatedAt', 'turns', 'foreign']);
+const FILE_KEYS = new Set(['version', 'chats', 'sources', 'trusted', 'seal']);
+
+export function parseChatExtras(raw: unknown): ChatFileExtras {
+  if (!isRecord(raw)) return { chats: [], fields: {} };
+  const fields = Object.fromEntries(Object.entries(raw).filter(([key]) => !FILE_KEYS.has(key)));
+  const unread = Array.isArray(raw.chats) ? raw.chats.filter((entry) => parseChat(entry, true) === undefined) : [];
+  // A chat from a file the app didn't seal stays marked when it is written back.
+  const chats = trusted(raw) ? unread : unread.map((entry) => isRecord(entry) ? { ...entry, foreign: true } : entry);
+  return { chats, fields };
 }
 
 /** What is kept beside the document (`.<name>.chats.json`, and `chats.json` inside a `.uleaf`). */
@@ -148,39 +170,48 @@ function parseTurn(raw: unknown): AgentTurn | undefined {
   };
 }
 
+function parseChat(entry: unknown, sealed: boolean): SavedChat | undefined {
+  if (!isRecord(entry) || !Array.isArray(entry.turns)) return undefined;
+  const id = text(entry.id, 200);
+  const agent = LOCAL_AGENT_IDS.find((candidate) => candidate === entry.agent);
+  const shown = entry.turns.slice(-MAX_SAVED_TURNS);
+  const turns = shown.flatMap((turn) => parseTurn(turn) ?? []);
+  if (!id || !agent || turns.length === 0) return undefined;
+  const foreign = !sealed || entry.foreign === true;
+  const resume = !foreign && typeof entry.resume === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(entry.resume) ? entry.resume : undefined;
+  const updatedAt = time(entry.updatedAt) ?? turns.at(-1)?.endedAt ?? turns.at(-1)?.startedAt ?? 0;
+  const fields = Object.fromEntries(Object.entries(entry).filter(([key]) => !CHAT_KEYS.has(key)));
+  const olderTurns = entry.turns.slice(0, entry.turns.length - shown.length);
+  return {
+    id, agent, turns, updatedAt,
+    title: text(entry.title, 200)?.trim() || chatTitle(turns[0]!.prompt),
+    createdAt: time(entry.createdAt) ?? updatedAt,
+    ...(resume ? { resume } : {}),
+    ...(foreign ? { foreign: true as const } : {}),
+    ...(Object.keys(fields).length > 0 || olderTurns.length > 0 ? { kept: { fields, olderTurns } } : {}),
+  };
+}
+
 /** Reads what the file holds, dropping whatever is malformed. A turn that was still running when the app closed counts as stopped. */
 export function parseChatFile(raw: unknown): SavedChat[] {
   if (!isRecord(raw) || !Array.isArray(raw.chats)) return [];
   const sealed = trusted(raw);
-  const chats: SavedChat[] = [];
-  for (const entry of raw.chats) {
-    if (!isRecord(entry) || !Array.isArray(entry.turns)) continue;
-    const id = text(entry.id, 200);
-    const agent = LOCAL_AGENT_IDS.find((candidate) => candidate === entry.agent);
-    const turns = entry.turns.slice(-MAX_SAVED_TURNS).flatMap((turn) => parseTurn(turn) ?? []);
-    if (!id || !agent || turns.length === 0) continue;
-    const foreign = !sealed || entry.foreign === true;
-    const resume = !foreign && typeof entry.resume === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/.test(entry.resume) ? entry.resume : undefined;
-    const updatedAt = time(entry.updatedAt) ?? turns.at(-1)?.endedAt ?? turns.at(-1)?.startedAt ?? 0;
-    chats.push({
-      id, agent, turns, updatedAt,
-      title: text(entry.title, 200)?.trim() || chatTitle(turns[0]!.prompt),
-      createdAt: time(entry.createdAt) ?? updatedAt,
-      ...(resume ? { resume } : {}),
-      ...(foreign ? { foreign: true as const } : {}),
-    });
-  }
-  return newestFirst(chats).slice(0, MAX_SAVED_CHATS);
+  return newestFirst(raw.chats.flatMap((entry) => parseChat(entry, sealed) ?? []));
 }
 
 export function newestFirst(chats: readonly SavedChat[]): SavedChat[] {
   return [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function toChatFile(chats: readonly SavedChat[], sources: readonly string[] = []): ChatFile {
+/** The file to write: every chat (none is dropped to fit a list), with what this version didn't read put back. */
+export function toChatFile(chats: readonly SavedChat[], sources: readonly string[] = [], extras?: ChatFileExtras): ChatFile {
+  const written = newestFirst(chats).map(({ kept, ...chat }) => kept
+    ? { ...kept.fields, ...chat, turns: [...kept.olderTurns, ...chat.turns] } as SavedChat
+    : chat);
   return {
+    ...(extras?.fields ?? {}),
     version: 1,
-    chats: newestFirst(chats).slice(0, MAX_SAVED_CHATS).map((chat) => ({ ...chat, turns: chat.turns.slice(-MAX_SAVED_TURNS) })),
+    chats: [...written, ...((extras?.chats ?? []) as SavedChat[])],
     ...(sources.length > 0 ? { sources: sources.slice(0, MAX_SOURCES) } : {}),
   };
 }
