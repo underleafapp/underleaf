@@ -11,6 +11,64 @@ export interface BlockChange {
   prev?: string;
   /** Its position in that same document. */
   index: number;
+  /** For a changed block, each of the agent's writes to it as a text patch, so Undo can take out only those and keep what the person typed in between. */
+  patches?: TextPatch[];
+}
+
+/**
+ * One write's change to a block's JSON: `removed` (what it was) became `inserted`, between `left` and `right`.
+ * Found again by its context, so it still applies when the person typed elsewhere in the block.
+ */
+export interface TextPatch { left: string; removed: string; inserted: string; right: string }
+
+const PATCH_CONTEXT = 32;
+
+/** The one region where `before` and `after` differ, as a patch from `before` to `after`. */
+export function textPatch(before: string, after: string): TextPatch {
+  const most = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < most && before[prefix] === after[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < most - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix += 1;
+  return {
+    left: before.slice(Math.max(0, prefix - PATCH_CONTEXT), prefix),
+    removed: before.slice(prefix, before.length - suffix),
+    inserted: after.slice(prefix, after.length - suffix),
+    right: before.slice(before.length - suffix, before.length - suffix + PATCH_CONTEXT),
+  };
+}
+
+function onlyMatch(text: string, needle: string): number {
+  if (!needle) return -1;
+  const at = text.indexOf(needle);
+  return at >= 0 && text.indexOf(needle, at + 1) < 0 ? at : -1;
+}
+
+/** Undoes `patch` (puts `removed` back where `inserted` is) in `text`, or undefined when it can't be found just once. */
+function unapply(text: string, patch: TextPatch): string | undefined {
+  for (const size of [PATCH_CONTEXT, 12, 4, 0]) {
+    const left = patch.left.slice(Math.max(0, patch.left.length - size));
+    const right = patch.right.slice(0, size);
+    const at = onlyMatch(text, left + patch.inserted + right);
+    if (at >= 0) {
+      const start = at + left.length;
+      return text.slice(0, start) + patch.removed + text.slice(start + patch.inserted.length);
+    }
+  }
+  return undefined;
+}
+
+/** The block with the agent's writes taken out, newest first, keeping everything else; undefined if one won't apply. */
+export function unpatchBlock(node: BlockNode, patches: readonly TextPatch[]): BlockNode | undefined {
+  let text: string | undefined = JSON.stringify(node);
+  for (let index = patches.length - 1; index >= 0 && text !== undefined; index -= 1) text = unapply(text, patches[index]!);
+  if (text === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(text) as BlockNode;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.id === node.id ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether the person has dealt with the turn's changes yet. */
@@ -84,6 +142,7 @@ export interface SettingsChange { before: Record<string, unknown>; after: Record
  */
 export class OutsideRecorder {
   private first = new Map<string, { node: BlockNode | null; prev?: string; index: number }>();
+  private patches = new Map<string, TextPatch[]>();
   private last = new Map<string, { node: BlockNode | null; prev?: string; index: number }>();
   private orderBefore?: string[];
   private orderAfter?: string[];
@@ -108,6 +167,11 @@ export class OutsideRecorder {
     const was = place(before);
     const now = place(after);
     for (const change of diffBlocks(before, after)) {
+      if (change.kind === 'changed' && change.before && change.after) {
+        const list = this.patches.get(change.id) ?? [];
+        list.push(textPatch(JSON.stringify(change.before), JSON.stringify(change.after)));
+        this.patches.set(change.id, list);
+      }
       if (!this.first.has(change.id)) {
         const old = was.get(change.id);
         this.first.set(change.id, old ?? { node: null, index: change.index });
@@ -124,7 +188,10 @@ export class OutsideRecorder {
       if (!last) continue;
       if (!first.node && last.node) out.push({ id, kind: 'added', after: last.node, ...(last.prev ? { prev: last.prev } : {}), index: last.index });
       else if (first.node && !last.node) out.push({ id, kind: 'removed', before: first.node, ...(first.prev ? { prev: first.prev } : {}), index: first.index });
-      else if (first.node && last.node && !sameValue(first.node, last.node)) out.push({ id, kind: 'changed', before: first.node, after: last.node, index: last.index });
+      else if (first.node && last.node && !sameValue(first.node, last.node)) {
+        const patches = this.patches.get(id);
+        out.push({ id, kind: 'changed', before: first.node, after: last.node, index: last.index, ...(patches?.length ? { patches } : {}) });
+      }
     }
     return out;
   }
@@ -198,7 +265,10 @@ export function planUndo(current: readonly BlockNode[], changes: readonly BlockC
       if (!now) continue;
       if (change.after && sameValue(now, change.after)) { ops.push({ type: 'remove', id: change.id }); reverted += 1; } else kept += 1;
     } else if (change.kind === 'changed') {
-      if (now && change.after && change.before && sameValue(now, change.after)) { ops.push({ type: 'replace', id: change.id, node: change.before }); reverted += 1; } else kept += 1;
+      // Take out only the agent's writes, so words the person typed into the block meanwhile stay.
+      const unpatched = now && change.patches?.length ? unpatchBlock(now, change.patches) : undefined;
+      if (now && unpatched && !sameValue(unpatched, now)) { ops.push({ type: 'replace', id: change.id, node: unpatched }); reverted += 1; }
+      else if (now && change.after && change.before && sameValue(now, change.after)) { ops.push({ type: 'replace', id: change.id, node: change.before }); reverted += 1; } else kept += 1;
     } else if (change.before && !now) {
       ops.push({ type: 'insert', node: change.before, ...(change.prev ? { afterId: change.prev } : {}), index: change.index });
       reverted += 1;

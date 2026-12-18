@@ -3,6 +3,7 @@
  * inside the app, plus the images stored beside open documents (`<name>.assets/`), which the page
  * refers to by relative path (`/live/<name>.assets/<file>`). There is no web server and no port.
  */
+import { realpathSync } from "node:fs"
 import { readFile, realpath, stat } from "node:fs/promises"
 import path from "node:path"
 import { app, protocol } from "electron"
@@ -206,7 +207,17 @@ export function handleScheme(): void {
   })
 }
 
-/** The page of a document that is open by its file path. */
+/**
+ * The page of a document that is open by its file path. The path is the file's real one, so a link to an open
+ * file (or another spelling of its name) brings its window forward: two windows on one file each kept only their
+ * own edits to a paragraph, the last to save winning.
+ */
 export function documentUrl(file: string): string {
-  return `${BASE}/live/${encodeURIComponent(`file:${file}`)}`
+  let real = file
+  try {
+    real = realpathSync.native(file)
+  } catch {
+    // Not there (yet): kept as given.
+  }
+  return `${BASE}/live/${encodeURIComponent(`file:${real}`)}`
 }

@@ -242,7 +242,10 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
 /// quick edits never pushes out the original text or the versions spread over the days before it.
 fn thin(entries: Vec<Entry>, limit: usize) -> Vec<Entry> {
     let time = |e: &Entry| OffsetDateTime::parse(&e.created_at, &time::format_description::well_known::Rfc3339).ok();
-    let protected = |index: usize, e: &Entry| index == 0 || e.label.is_some();
+    // The first version, and the one right after it when the first came a moment before (a new, empty document
+    // and then its first text: without it, a long run of edits pushed out the original text).
+    let filled_at_once = entries.len() > 1 && matches!((time(&entries[0]), time(&entries[1])), (Some(a), Some(b)) if (b - a).whole_seconds() < 60);
+    let protected = |index: usize, e: &Entry| index == 0 || (index == 1 && filled_at_once) || e.label.is_some();
     let mut excess = entries.len().saturating_sub(limit);
     let mut drop = vec![false; entries.len()];
     // Never the newest: it is the current version.

@@ -73,7 +73,7 @@ export function UpdateReadyCard({ status, onLater, showIcon = true }: { status: 
         <div className="mx-4 mt-3 rounded-md bg-fill-hover px-3 py-2">
           <p className="mb-1 text-2xs font-medium text-muted-foreground">What’s new</p>
           <ul className="max-h-40 list-disc space-y-0.5 overflow-y-auto pl-4 text-xs leading-snug" aria-label="What’s new">
-            {notes.map((note) => <li key={note}>{note}</li>)}
+            {notes.map((note) => <li key={note} dir="auto" className="[overflow-wrap:anywhere] [unicode-bidi:isolate]">{note}</li>)}
           </ul>
         </div>
       ) : null}

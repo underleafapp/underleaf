@@ -226,6 +226,10 @@ fn read_fields(scanner: &mut Scanner, context: &mut Context, close: char) -> Res
         let name = scanner.until("=,})").trim_matches(is_js_space).to_lowercase();
         if scanner.peek() != Some('=') {
             context.warn("bibtex-syntax", format!("Skipped malformed field \"{}\" with no \"=\".", head(&name, 40)));
+            // Step over a stray `}` or `)` that does not close this entry, so the loop always moves on.
+            if let Some(stray) = scanner.peek().filter(|&c| c != close && c != ',') {
+                scanner.position += stray.len_utf8();
+            }
             continue;
         }
         scanner.position += 1;

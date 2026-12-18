@@ -125,7 +125,11 @@ fn recursive_definition(tex: &str) -> Option<String> {
             }
             end += 1;
         }
-        let inside = &tex[body_start..end.min(tex.len()).saturating_sub(if depth == 0 { 1 } else { 0 }).max(body_start)];
+        let mut stop = end.min(tex.len()).saturating_sub(if depth == 0 { 1 } else { 0 }).max(body_start);
+        while !tex.is_char_boundary(stop) {
+            stop += 1;
+        }
+        let inside = &tex[body_start..stop];
         let mut rest = inside;
         while let Some(at) = rest.find('\\') {
             let after = &rest[at + 1..];
@@ -133,10 +137,15 @@ fn recursive_definition(tex: &str) -> Option<String> {
             if word == name {
                 return Some(name.to_string());
             }
-            rest = &after[word.len().max(1).min(after.len())..];
+            rest = &after[skip_command(after, &word)..];
         }
     }
     None
+}
+
+/// Bytes to step over after a backslash: the command's letters, or one whole character (never half of one).
+fn skip_command(after: &str, word: &str) -> usize {
+    if word.is_empty() { after.chars().next().map_or(0, char::len_utf8) } else { word.len() }
 }
 
 /// Commands KaTeX knows but refuses without `trust` (the page typesets with `trust: false`), printing their source in red.
@@ -152,7 +161,7 @@ pub fn untrusted_katex_commands(tex: &str) -> Vec<String> {
         if UNTRUSTED_COMMANDS.contains(&word.as_str()) && !found.contains(&word) {
             found.push(word.clone());
         }
-        rest = &after[word.len().max(1).min(after.len())..];
+        rest = &after[skip_command(after, &word)..];
     }
     found
 }

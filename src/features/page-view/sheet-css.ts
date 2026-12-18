@@ -248,11 +248,11 @@ export interface SheetFront {
  * The cover and title block as print renders them. They come from publishing settings, not from blocks.
  * With `editableCover`, every cover field is drawn (empty ones as placeholders) and marked for editing in place.
  */
-export function buildSheetFront(publishing: Partial<PublishingSettings> | undefined, options: { editableCover?: boolean } = {}): SheetFront {
+export function buildSheetFront(publishing: Partial<PublishingSettings> | undefined, options: { editableCover?: boolean; documentTitle?: string } = {}): SheetFront {
   const frontMatter = parseFrontMatter(publishing?.frontMatter)
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
   return {
-    coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover }) : "",
+    coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover, documentTitle: options.documentTitle }) : "",
     frontHtml: renderFrontMatterHtml(frontMatter),
   }
 }

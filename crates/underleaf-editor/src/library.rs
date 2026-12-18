@@ -45,7 +45,7 @@ pub fn marketplace_templates(catalog: &Value) -> Vec<Value> {
         if !valid_id(id) || seen.contains(&id) || !(template["publishing"].is_null() || template["publishing"].is_object()) {
             continue;
         }
-        if name.trim().is_empty() || name.chars().count() > 200 || !text_or_absent("description") || !text_or_absent("category") || !sane_markdown(markdown) {
+        if name.trim().is_empty() || name.chars().count() > 200 || !text_or_absent("description") || !text_or_absent("category") || template["category"].as_str().is_some_and(|c| c.chars().count() > 60) || !sane_markdown(markdown) {
             continue;
         }
         seen.push(id);

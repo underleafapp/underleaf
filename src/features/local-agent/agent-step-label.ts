@@ -63,8 +63,9 @@ function labelFor(step: Pick<AgentStep, 'name' | 'action'>): Label {
 /** A plain-language line for one step the agent took. Tool names and commands never show. */
 export function agentStepLabel(step: AgentStep): string {
   const running = step.status === 'running';
-  if (step.name === 'shell') return running ? 'Running a command…' : 'Ran a command';
-  const label = labelFor(step);
+  const label: Label = step.name === 'shell' ? ['Running a command', 'Ran a command'] : labelFor(step);
+  // A failed call did not do what it says: "Tried editing the document", never "Edited the document".
+  if (step.status === 'failed') return `Tried ${label[0].charAt(0).toLowerCase()}${label[0].slice(1)}`;
   return running ? `${label[0]}…` : label[1];
 }
 

@@ -21,9 +21,31 @@ function wordListItem(paragraph: Element): { level: number; ordered: boolean } |
   const list = /mso-list:\s*l\d+\s+level(\d+)/i.exec(style)
   if (!list && !/MsoListParagraph/i.test(paragraph.className)) return null
   const marker = paragraph.querySelector('span[style*="mso-list:Ignore" i], span[style*="mso-list: Ignore" i]')
-  const label = (marker?.textContent ?? "").replace(/\s+/g, "")
+  let label = (marker?.textContent ?? "").replace(/\s+/g, "")
   marker?.remove()
+  // Word's `<![if !supportLists]>` form loses the marker's span, leaving "·" and its spaces as the item's first text.
+  if (!marker) label = stripTypedMarker(paragraph)
   return { level: Math.max(1, Number(list?.[1] ?? 1)), ordered: label !== "" && !BULLET.test(label) }
+}
+
+/** Takes a typed-out bullet or number ("·", "1.", "a)") and the spaces after it off the start of a list paragraph; returns it. */
+function stripTypedMarker(paragraph: Element): string {
+  const walker = paragraph.ownerDocument.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
+  let marker = ""
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (!marker) {
+      if (!node.data.trim()) continue
+      // The marker, then spaces in the same text or in the ones after it (Word puts them in a span of their own).
+      const found = /^[\s\u00a0]*([·•▪◦o§\-–*]|\d{1,3}[.)]|[a-zA-Z][.)]|[ivxlcdm]{1,6}[.)])(?=[\s\u00a0]|$)/.exec(node.data)
+      if (!found) return ""
+      marker = found[1]!
+      node.data = node.data.slice(found[0].length)
+    }
+    const rest = node.data.replace(/^[\s\u00a0]+/, "")
+    node.data = rest
+    if (rest) break
+  }
+  return marker
 }
 
 function groupWordLists(body: HTMLElement): void {

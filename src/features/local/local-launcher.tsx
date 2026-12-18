@@ -162,7 +162,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
               <div className="space-y-6">
                 {templateGroups.map(([category, group]) => (
                   <section key={category} aria-label={category}>
-                    {templateGroups.length > 1 ? <h2 className="px-1 pb-2 text-xs font-medium text-muted-foreground">{category}</h2> : null}
+                    {templateGroups.length > 1 ? <h2 className="px-1 pb-2 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{category}</h2> : null}
                     <ul aria-label={`${category} templates`} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
                       {group.map((template) => (
                         <TemplateCard key={template.id} template={template} selected={template.id === choice} loading={busy === `template:${template.id}`} disabled={!idle} onSelect={() => setChoice(template.id)} onUse={() => onUseTemplate(template)} />

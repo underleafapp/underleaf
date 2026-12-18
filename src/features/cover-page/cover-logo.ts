@@ -41,8 +41,21 @@ export async function coverLogoFromFile(source: File, noun = "logo"): Promise<st
   const url = await readAsDataUrl(scaled)
   if (url.length > COVER_LOGO_MAX_LENGTH) throw new Error(`That image is too large for a ${noun}. Try one under 3 MB.`)
   const logo = safeCoverLogo(url)
-  if (!logo) throw new Error(`Use a PNG, JPEG, WebP, GIF or SVG image for the ${noun}.`)
+  if (!logo || !(await decodes(logo))) throw new Error(`Use a PNG, JPEG, WebP, GIF or SVG image for the ${noun}.`)
   return logo
+}
+
+/** Whether the browser can draw the image: random bytes named `.png` would print as a broken picture. */
+async function decodes(url: string): Promise<boolean> {
+  if (typeof Image === "undefined" || typeof navigator === "undefined" || /jsdom/i.test(navigator.userAgent)) return true
+  const image = new Image()
+  image.src = url
+  try {
+    await Promise.race([image.decode(), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 5_000))])
+    return image.naturalWidth > 0
+  } catch {
+    return false
+  }
 }
 
 /**

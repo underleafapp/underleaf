@@ -113,9 +113,7 @@ pub fn publish_under_lock(file: &Path, bytes: &[u8], options: &WriteOptions) -> 
         // A file with more than one name (a hard link) is written in place, so every name keeps the new content.
         #[cfg(unix)]
         if std::os::unix::fs::MetadataExt::nlink(meta) > 1 {
-            let mut out = OpenOptions::new().write(true).truncate(true).open(file)?;
-            out.write_all(bytes)?;
-            out.sync_all()?;
+            write_in_place(file, bytes)?;
             return Ok(file_digest(bytes));
         }
     }
@@ -146,6 +144,40 @@ pub fn publish_under_lock(file: &Path, bytes: &[u8], options: &WriteOptions) -> 
     #[cfg(unix)]
     File::open(directory).and_then(|d| d.sync_all()).ok();
     Ok(file_digest(bytes))
+}
+
+/// Writes a hard-linked file in place without ever leaving it half written: the new bytes must first fit in a
+/// copy beside it (on a full disk nothing is touched), and if writing in place still fails, the old bytes go back.
+/// Truncating first left a full disk's document empty or cut off mid-JSON.
+#[cfg(unix)]
+fn write_in_place(file: &Path, bytes: &[u8]) -> Result<()> {
+    let old = fs::read(file)?;
+    let directory = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    {
+        let mut room = tempfile::Builder::new().prefix(".underleaf-").suffix(".tmp").tempfile_in(directory)?;
+        room.write_all(bytes)?;
+        room.as_file().sync_all()?;
+        // Dropped here: its space is free again for the file to grow into.
+    }
+    let attempt = (|| -> std::io::Result<()> {
+        let mut out = OpenOptions::new().write(true).open(file)?;
+        out.write_all(bytes)?;
+        out.set_len(bytes.len() as u64)?;
+        out.sync_all()
+    })();
+    if let Err(error) = attempt {
+        let restored = OpenOptions::new().write(true).open(file).and_then(|mut out| {
+            out.write_all(&old)?;
+            out.set_len(old.len() as u64)?;
+            out.sync_all()
+        });
+        return Err(StoreError::Storage(format!(
+            "{} could not be written ({error}){}",
+            file.display(),
+            if restored.is_ok() { "; it was left as it was." } else { "; restore it from Version history." }
+        )));
+    }
+    Ok(())
 }
 
 pub fn write_atomic(file: &Path, bytes: &[u8], options: &WriteOptions) -> Result<String> {

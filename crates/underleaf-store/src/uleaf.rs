@@ -132,7 +132,8 @@ pub fn pack_uleaf(file: &Path) -> Result<(Vec<u8>, String, UnderleafDocument)> {
     zip.write_all(br#"{"format":"uleaf","version":1}"#)?;
     zip.start_file("document.json", options).map_err(zip_error)?;
     zip.write_all(serde_json::to_string_pretty(&portable).map_err(zip_error)?.as_bytes())?;
-    if let Some(chats) = crate::chats::read_chats(file) {
+    if let Some(mut chats) = crate::chats::read_chats(file) {
+        scrub_local_paths(&mut chats, file);
         zip.start_file("chats.json", options).map_err(zip_error)?;
         zip.write_all(serde_json::to_string(&chats).map_err(zip_error)?.as_bytes())?;
     }
@@ -232,6 +233,36 @@ pub fn write_imported_document(file: &Path, imported: &Imported) -> Result<()> {
     Ok(())
 }
 
+/// A shared `.uleaf` says nothing about the computer it came from: the chats' source folders go, and paths in the
+/// conversation are written relative to the document's folder (`.`) or the home folder (`~`).
+fn scrub_local_paths(chats: &mut Value, file: &Path) {
+    if let Some(map) = chats.as_object_mut() {
+        map.remove("sources");
+    }
+    let folder = file.parent().map(|p| p.to_string_lossy().into_owned()).filter(|p| p.len() > 1);
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| h.to_string_lossy().into_owned()).filter(|h| h.len() > 1);
+    fn walk(value: &mut Value, folder: Option<&str>, home: Option<&str>) {
+        match value {
+            Value::String(text) => {
+                if let Some(folder) = folder {
+                    if text.contains(folder) {
+                        *text = text.replace(folder, ".");
+                    }
+                }
+                if let Some(home) = home {
+                    if text.contains(home) {
+                        *text = text.replace(home, "~");
+                    }
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| walk(item, folder, home)),
+            Value::Object(map) => map.values_mut().for_each(|item| walk(item, folder, home)),
+            _ => {}
+        }
+    }
+    walk(chats, folder.as_deref(), home.as_deref());
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -254,7 +285,8 @@ mod tests {
         std::fs::create_dir(dir.path().join("Guide.assets")).unwrap();
         std::fs::write(dir.path().join("Guide.assets/pic.png"), b"png").unwrap();
         std::fs::write(dir.path().join("Guide.assets/.hidden"), b"x").unwrap();
-        crate::chats::write_chats(&file, &json!({"version": 1, "chats": [{"id": "c"}]})).unwrap();
+        let folder = dir.path().to_string_lossy().into_owned();
+        crate::chats::write_chats(&file, &json!({"version": 1, "chats": [{"id": "c", "note": format!("{folder}/notes.txt")}], "sources": [folder]})).unwrap();
 
         let (bytes, name, _) = pack_uleaf(&file).unwrap();
         assert_eq!(name, "A Guide.uleaf");
@@ -268,7 +300,10 @@ mod tests {
         let written: Value = serde_json::from_slice(&std::fs::read(&target).unwrap()).unwrap();
         assert_eq!(written["content"][0]["url"], "Copy.assets/pic.png");
         assert_eq!(std::fs::read(dir.path().join("Copy.assets/pic.png")).unwrap(), b"png");
-        assert_eq!(crate::chats::read_chats(&target).unwrap()["chats"][0]["id"], "c");
+        let chats = crate::chats::read_chats(&target).unwrap();
+        assert_eq!(chats["chats"][0]["id"], "c");
+        assert_eq!(chats["chats"][0]["note"], "./notes.txt");
+        assert!(chats.get("sources").is_none());
         assert!(matches!(write_imported_document(&target, &imported), Err(StoreError::Conflict(_))));
     }
 

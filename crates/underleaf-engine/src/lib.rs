@@ -172,8 +172,11 @@ pub fn run() {
             }
         }));
     }
-    // The window closed its end: finish what was asked, then stop.
-    for handle in running {
-        let _ = handle.join();
+    // The window closed its end (the app quit or was killed): stop the agents, so none goes on writing to a
+    // document nobody has open, give them a few seconds to end, then stop.
+    engine().agents.cancel_all();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while running.iter().any(|h| !h.is_finished()) && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
