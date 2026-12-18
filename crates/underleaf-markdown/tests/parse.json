@@ -1748,7 +1748,7 @@
         {
           "code": "front-matter-invalid",
           "severity": "warning",
-          "message": "Front matter keys \"license\" are not used; set other options with set_publishing."
+          "message": "Front matter keys \"license\" are not used; set other options with the underleaf_apply action set_publishing."
         }
       ],
       "bibtexImports": [],

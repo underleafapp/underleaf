@@ -123,3 +123,39 @@ pub fn find_div_close(lines: &[&str], from: usize) -> Option<usize> {
     }
     None
 }
+
+/// For every div opener (outside code fences), the line that closes it, found in one pass by the same rules as
+/// [`find_div_close`]: scanning on from each opener took the square of the length when thousands were never closed.
+pub fn div_closes(lines: &[&str]) -> std::collections::HashMap<usize, usize> {
+    let mut closes = std::collections::HashMap::new();
+    let mut open: Vec<usize> = vec![];
+    let mut fence: Option<(char, usize)> = None;
+    for (index, line) in lines.iter().enumerate() {
+        if let Some((ch, length)) = fence {
+            if let Some(close) = FENCE_CLOSE.captures(line) {
+                let run = &close[1];
+                if run.starts_with(ch) && run.len() >= length {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(found) = FENCE_OPEN.captures(line) {
+            let run = &found[1];
+            fence = Some((run.chars().next().unwrap(), run.len()));
+            continue;
+        }
+        if let Some(opener) = DIV_OPENER.captures(line) {
+            if parse_div_attributes(&opener[2]).is_some() {
+                open.push(index);
+                continue;
+            }
+        }
+        if DIV_CLOSER.is_match(line) {
+            if let Some(opener) = open.pop() {
+                closes.insert(opener, index);
+            }
+        }
+    }
+    closes
+}

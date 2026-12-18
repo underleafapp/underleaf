@@ -55,7 +55,8 @@ export function compareVersions(a: string, b: string): number {
 
 export function versionOf(tag: string): string | null {
   const version = tag.replace(/^v/, "")
-  return /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ? version : null
+  // SemVer: a pre-release is dot-separated identifiers, none empty (`v9.9.9-..` is not a version).
+  return /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(version) ? version : null
 }
 
 /** The installed app: `Underleaf.app` on macOS, the folder that holds the executable elsewhere. */
@@ -101,7 +102,8 @@ export function releaseNotes(body: string | undefined, version: string): string[
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => /^[-*] /.test(line))
-    .map((line) => line.slice(2).replace(/\s+by @\S+ in \S+$/, "").trim())
+    // Direction overrides and invisible characters would turn or hide the text around them.
+    .map((line) => line.slice(2).replace(/[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/g, "").replace(/\s+by @\S+ in \S+$/, "").trim().slice(0, 300))
     .filter((line) => line && line !== `Underleaf ${version}`)
     .slice(0, 12)
 }
