@@ -70,6 +70,33 @@ pub(crate) fn side_file(file: &Path, suffix: &str, operation_id: &str) -> PathBu
     file.with_file_name(format!(".{name}.{suffix}")).join(format!("{key}.json"))
 }
 
+/// Receipts and operation IDs kept per document: a retry after a lost answer comes within minutes, so a day's worth,
+/// and at most this many, are enough (each write left files that were never removed: 500 after 60 writes).
+const SIDE_FILES_KEPT: usize = 200;
+const SIDE_FILE_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+const SIDE_FILE_YOUNGEST_PRUNED: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Removes old receipts and operation IDs beside `file`: those over a day old, and past the newest
+/// [`SIDE_FILES_KEPT`] those over ten minutes old.
+pub(crate) fn prune_side_files(file: &Path) {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let now = std::time::SystemTime::now();
+    for suffix in ["operations", "operation-identities"] {
+        let Ok(entries) = fs::read_dir(file.with_file_name(format!(".{name}.{suffix}"))) else { continue };
+        let mut files: Vec<(std::time::Duration, PathBuf)> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && e.file_name().to_string_lossy().ends_with(".json"))
+            .filter_map(|e| Some((now.duration_since(e.metadata().ok()?.modified().ok()?).unwrap_or_default(), e.path())))
+            .collect();
+        files.sort_by_key(|(age, _)| *age);
+        for (index, (age, path)) in files.iter().enumerate() {
+            if *age > SIDE_FILE_AGE || (index >= SIDE_FILES_KEPT && *age > SIDE_FILE_YOUNGEST_PRUNED) {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+}
+
 fn journal_path(file: &Path, operation_id: &str) -> PathBuf {
     side_file(file, "operations", operation_id)
 }
@@ -296,6 +323,7 @@ impl LocalRepository {
                 result.insert("fileDigest".into(), after.into());
                 committed["receipt"]["result"] = Value::Object(result);
                 write_replacing(&journal_file, &committed).map_err(|_| AgentError::new("COMMIT_UNKNOWN", "The document was written, but its receipt could not be recorded."))?;
+                prune_side_files(&file);
                 let recorded = previous_bytes.is_none_or(|previous_bytes| self.record_version(&file, request, &bytes, &previous_bytes));
                 let mut receipt = Self::receipt_from(&committed);
                 if !recorded {
@@ -351,4 +379,28 @@ pub(crate) fn bind_identity(file: &Path, operation_id: &str, namespace: &str, re
     write_replacing(&identity, &json!({ "namespace": namespace, "requestHash": request_hash }))
         .map_err(|_| AgentError::new("STORAGE_UNAVAILABLE", "The local operation ID could not be recorded safely."))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_receipts_are_pruned_and_recent_ones_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("doc.underleaf");
+        let receipts = dir.path().join(".doc.underleaf.operations");
+        fs::create_dir_all(&receipts).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+        for index in 0..300 {
+            let path = receipts.join(format!("{index}.json"));
+            fs::write(&path, "{}").unwrap();
+            if index < 50 {
+                fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+            }
+        }
+        prune_side_files(&file);
+        // The 50 day-old ones go; the 250 written just now stay (none is ten minutes old yet).
+        assert_eq!(fs::read_dir(&receipts).unwrap().count(), 250);
+    }
 }

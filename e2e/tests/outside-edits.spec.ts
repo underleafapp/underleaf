@@ -74,6 +74,22 @@ test("Undo in the document's name field does not undo the document", async ({ ap
   expect((await app.saved()).content.map(textOf)[0]).toBe("One two")
 })
 
+test("a footnote clicked in the slash menu, in the middle of a line, takes every typed character", async ({ app, page }) => {
+  await app.open([p("Body text here")])
+  const [body] = (await app.saved()).content
+  await app.clickEndOf(body.id)
+  // Just before "text", after a space, where the slash menu opens.
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowLeft")
+  await page.keyboard.type("/")
+  await page.keyboard.type("footnote", { delay: 10 })
+  await page.getByRole("option").first().click()
+  await page.keyboard.type("Note text")
+  await app.idle()
+  const texts = (await app.saved()).content.map(textOf)
+  expect(texts[0]).toBe("Body text here")
+  expect(texts.join("|")).toContain("Note text")
+})
+
 test("a footnote from the slash menu takes every typed character", async ({ app, page }) => {
   await app.open([p("Body")])
   const [body] = (await app.saved()).content

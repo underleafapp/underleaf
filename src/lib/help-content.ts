@@ -296,6 +296,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+=", desc: "Zoom in (Cmd+- zooms out, Cmd+0 fits the page to the window)" },
             { key: "Cmd+Alt+P", desc: "Show or hide the side panel" },
             { key: "F6", desc: "Move between the header, the page, the editing toolbar and the side panel (Shift+F6 goes back). In the page Tab indents, so this is how to leave the text by keyboard" },
+            { key: "Escape, then Tab", desc: "Leave the text for the next control (Shift+Tab for the one before)" },
             { key: "F10", desc: "Open the app menu on Windows and Linux (Alt works too)" },
             { key: "Cmd+Q", desc: "Quit" },
           ] },

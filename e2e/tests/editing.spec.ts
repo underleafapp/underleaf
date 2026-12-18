@@ -267,3 +267,26 @@ test("moving a paragraph with Alt+Shift+Up keeps moving it and typing goes into 
   expect(texts.slice(1)).toEqual(["One", "Two"])
   expect(texts[0]).toContain("Three")
 })
+
+test("Tab stays in the page, and Escape then Tab leaves it for the next control", async ({ app, page }) => {
+  await app.open([p("Alpha"), p("Beta")])
+  const [, block] = (await app.saved()).content
+  await app.clickEndOf(block.id)
+  const inPage = () => app.editor.evaluate((editor) => editor.contains(document.activeElement))
+  await page.keyboard.press("Tab")
+  expect(await inPage(), "a plain Tab keeps the caret in the page").toBe(true)
+  await page.waitForTimeout(400)
+  const indented = (await app.saved()).content[1].indent
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Tab")
+  expect(await inPage(), "Escape then Tab moves focus out of the page").toBe(false)
+  await page.waitForTimeout(400)
+  expect((await app.saved()).content[1].indent, "the Tab that left did not indent").toBe(indented)
+  await app.clickEndOf(block.id)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Tab")
+  // Escape selected the block, so focus sits in the selected-blocks input, which is the page's too.
+  const stayed = await page.evaluate(() => Boolean(document.activeElement?.closest("[data-slate-editor]") || document.activeElement?.matches("input.slate-shadow-input")))
+  expect(stayed, "a key between Escape and Tab keeps Tab in the page").toBe(true)
+})

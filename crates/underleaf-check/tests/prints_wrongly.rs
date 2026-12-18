@@ -52,3 +52,10 @@ fn a_pie_of_no_positive_values_is_flagged() {
     assert!(codes(&pie(json!([-1, -2])), None).iter().any(|c| c == "chart-empty:warning"));
     assert!(!codes(&pie(json!([1, 2])), None).iter().any(|c| c.starts_with("chart-empty")));
 }
+
+#[test]
+fn a_drawing_with_millions_of_points_is_warned_about() {
+    let points: Vec<Value> = (0..150_000).map(|i| json!([i % 800, i % 600, 0.5])).collect();
+    let content = json!([{ "type": "drawing", "id": "d", "strokes": [{ "id": 1, "pen": "pen", "color": "#000", "size": 4, "opacity": 1, "points": points }], "children": [{ "text": "" }] }]);
+    assert!(codes(&content, None).contains(&"drawing-too-detailed:warning".to_string()));
+}

@@ -29,6 +29,8 @@ pub struct Agents {
     /// One run per file; one setup per agent.
     runs: Mutex<HashMap<String, Cancel>>,
     setups: Mutex<HashMap<String, Cancel>>,
+    /// Inline AI questions under way, by the id the page gave them (find by meaning stops one it no longer wants).
+    inline: Mutex<HashMap<String, Cancel>>,
     /// The last answer of `list`, with when it was made.
     listed: Mutex<Option<(Instant, Value)>>,
     /// Held while a look is under way, so callers wait for it instead of starting another.
@@ -97,6 +99,8 @@ pub struct InlineArgs {
     prompt: Option<String>,
     context: Option<String>,
     agent: Option<String>,
+    /// Names the question so `inline_ai_cancel` can stop it.
+    id: Option<String>,
 }
 
 impl Agents {
@@ -194,7 +198,14 @@ impl Agents {
 
     /// Stops every agent run and setup: the window is gone, so nothing may keep writing to its documents.
     pub fn cancel_all(&self) {
-        for cancel in locked(&self.runs).values().chain(locked(&self.setups).values()) {
+        for cancel in locked(&self.runs).values().chain(locked(&self.setups).values()).chain(locked(&self.inline).values()) {
+            cancel.cancel();
+        }
+    }
+
+    /// Stops an inline AI question (its agent's process) that the page no longer wants.
+    pub fn cancel_inline(&self, id: &str) {
+        if let Some(cancel) = locked(&self.inline).get(id) {
             cancel.cancel();
         }
     }
@@ -222,8 +233,15 @@ impl Agents {
         let host = self.shared();
         let agent = request.agent.as_deref().and_then(|id| agent_named(id).ok());
         let cancel = Cancel::new();
+        if let Some(id) = &request.id {
+            locked(&self.inline).insert(id.clone(), cancel.clone());
+        }
         let inline = InlineAiRequest { text: request.text, action: request.action, prompt: request.prompt, context: request.context };
-        match run_inline_ai(&inline, |prompt| host.complete(agent, prompt, &cancel)) {
+        let answer = run_inline_ai(&inline, |prompt| host.complete(agent, prompt, &cancel));
+        if let Some(id) = &request.id {
+            locked(&self.inline).remove(id);
+        }
+        match answer {
             Ok(out) => Ok(match out.data {
                 Some(data) => json!({ "result": out.result, "data": data }),
                 None => json!({ "result": out.result }),

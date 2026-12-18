@@ -76,6 +76,36 @@ function ShadowInputOutOfTabOrder() {
 }
 
 /**
+ * The page keeps Tab for indenting and table cells, so Tab alone never leaves the text. As in code editors
+ * (CodeMirror, Monaco), Escape and then Tab does: the Tab right after an Escape in the page is left to the browser,
+ * which moves focus on to the next control (Shift+Tab to the one before). F6 moves between the window's parts too.
+ */
+function EscapeThenTabLeaves() {
+  useEffect(() => {
+    let armed = false
+    const inPage = (target: EventTarget | null) => target instanceof Element && target.closest('[data-slate-editor], input.slate-shadow-input') !== null
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && armed && !event.metaKey && !event.ctrlKey && !event.altKey && inPage(event.target)) {
+        armed = false
+        // The page's own handlers never see this Tab, so nothing indents and the browser moves focus.
+        event.stopPropagation()
+        return
+      }
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
+      armed = event.key === 'Escape' && inPage(event.target)
+    }
+    const disarm = () => { armed = false }
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('pointerdown', disarm, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('pointerdown', disarm, true)
+    }
+  }, [])
+  return null
+}
+
+/**
  * Undo or a removed block can take focus with it, leaving it on the page's
  * body, where typing and Tab went nowhere (Tab then walked into the header).
  * A key pressed with nothing focused goes back to the page, at its last caret.
@@ -177,6 +207,7 @@ export const BlockSelectionKit = [
           <BlockMenu />
           <BodyKeysToPage />
           <ShadowInputOutOfTabOrder />
+          <EscapeThenTabLeaves />
         </>
       ),
     },

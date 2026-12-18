@@ -49,15 +49,30 @@ pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> Stri
     if result.diagnostics.iter().any(|d| d.severity == "error" && d.code == "markdown-invalid-content") {
         return Value::Null;
     }
-    if result.content.is_empty() && result.bibtex_imports.is_empty() {
+    let front_matter = result.front_matter.filter(|fields| !fields.is_empty());
+    if result.content.is_empty() && result.bibtex_imports.is_empty() && front_matter.is_none() {
         return Value::Null;
     }
-    json!({ "nodes": result.content, "bibtexImports": result.bibtex_imports })
+    let mut answer = json!({ "nodes": result.content, "bibtexImports": result.bibtex_imports });
+    // Front matter is the document's title block, as for an agent's insertMarkdown: the page merges it in.
+    if let Some(fields) = front_matter {
+        answer["frontMatter"] = Value::Object(fields);
+    }
+    answer
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn front_matter_comes_back_for_the_title_block() {
+        let answer = parse_paste(&json!({ "markdown": "---\ntitle: Pasted paper\nauthor: Ada\n---\n\n# Intro\n\nText." }));
+        assert_eq!(answer["frontMatter"]["title"], "Pasted paper");
+        assert_eq!(answer["nodes"][0]["type"], "h1");
+        let alone = parse_paste(&json!({ "markdown": "---\ntitle: Only this\n---\n" }));
+        assert_eq!(alone["frontMatter"]["title"], "Only this");
+    }
 
     #[test]
     fn thousands_of_nested_quotes_paste_without_overflowing() {

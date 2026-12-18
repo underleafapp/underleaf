@@ -10,6 +10,12 @@ import { captureEditorTarget } from "./selection-target"
 import { preprocessMarkdown } from "@underleaf/document-export/underleaf-md-preprocess"
 import { parseMarkdown } from "@/lib/markdown-parse"
 import { citationKeysOf, hasBibliography, mergeBibtexIntoEditor } from "./markdown-paste-bibtex"
+import { useDocumentStore } from "./document/store"
+
+/** A paste's front matter fills the document's title block (fields it names replace the ones there), as an agent's insertMarkdown does. */
+function mergeFrontMatter(fields: Record<string, unknown>): void {
+  useDocumentStore.getState().setPublishing((current) => ({ ...current, frontMatter: { ...(current.frontMatter ?? {}), ...fields } as typeof current.frontMatter }))
+}
 
 const SOURCE_NODE_PATTERN = /(?:code|equation|math|mermaid|drawing|source)/i
 
@@ -434,6 +440,7 @@ export async function handleMarkdownPaste(
   try {
     let nodes: Value | null = null
     let bibtexImports: string[] = []
+    let frontMatter: Record<string, unknown> | undefined
     try {
       // `isStructuredMarkdown` and `hasUnsafeSyntax` were settled above: this is Markdown to parse.
       const pasted = await parseMarkdown({
@@ -444,6 +451,7 @@ export async function handleMarkdownPaste(
       })
       nodes = (pasted?.nodes as Value | undefined) ?? null
       bibtexImports = pasted?.bibtexImports ?? []
+      frontMatter = pasted?.frontMatter
       if (nodes && draftId && hasImageNode(nodes)) {
         // Use the same asset materializer as .md imports. Failure is non-fatal:
         // the parsed document is still inserted with its original image URL so
@@ -456,7 +464,7 @@ export async function handleMarkdownPaste(
       insertLiteral(editor, text, tracked.resolve())
       return true
     }
-    if (!nodes || (nodes.length === 0 && bibtexImports.length === 0)) {
+    if (!nodes || (nodes.length === 0 && bibtexImports.length === 0 && !frontMatter)) {
       if (tracked.hadSelection && !tracked.resolve()) return true
       insertLiteral(editor, text, tracked.resolve())
       return true
@@ -469,6 +477,7 @@ export async function handleMarkdownPaste(
       if (tracked.hadSelection && !tracked.resolve()) return true
       if (nodes.length > 0) insertNodesAtSelection(editor, nodes, tracked.resolve())
       mergeBibtexIntoEditor(editor, bibtexImports)
+      if (frontMatter) mergeFrontMatter(frontMatter)
       return true
     } catch {
       // The clipboard has already been intercepted, so preserve the original

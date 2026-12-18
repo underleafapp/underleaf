@@ -98,7 +98,10 @@ for (const seed of [Number(process.env.E2E_SEED ?? 1), 2, 3, 7]) {
         actions.push(JSON.stringify(text))
         await page.keyboard.type(text)
       } else {
-        const key = KEYS[Math.floor(next() * KEYS.length)]
+        let key = KEYS[Math.floor(next() * KEYS.length)]
+        // Escape then Tab leaves the page on purpose (the keyboard's way out of the text); this test is about keys
+        // that stay in it.
+        if (key.endsWith("Tab") && actions.at(-1) === "Escape") key = "ArrowRight"
         actions.push(key)
         await page.keyboard.press(key)
       }

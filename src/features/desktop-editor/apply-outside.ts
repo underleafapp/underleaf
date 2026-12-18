@@ -1,9 +1,10 @@
 import type { PlateEditor } from "platejs/react"
 import type { Path, Point } from "platejs"
-import { enableMetadataUndo, type MetadataUndoEntry } from "@/editor/document/apply-agent-snapshot"
+import type { MetadataUndoEntry } from "@/editor/document/apply-agent-snapshot"
 import { quietly } from "@/editor/document/settings-undo"
 import { useDocumentStore } from "@/editor/document/store"
 import type { EditorDocument } from "@/lib/desktop-app"
+import { rebaseHistory } from "./rebase-history"
 
 type Block = { id?: unknown } & Record<string, unknown>
 type Metadata = MetadataUndoEntry["before"]
@@ -83,10 +84,10 @@ function pointFor(editor: PlateEditor, anchor: Anchor): Point | undefined {
 /**
  * Takes in the file as an agent or another program left it, changing only the blocks that differ, so the
  * caret stays where the person is typing (replacing the whole value put it at the top of the document).
- * The change is one undo step, and an undo also puts back the title and settings it changed.
+ * The change is not an undo step: Ctrl+Z steps back through the person's own edits, which are moved past it
+ * (`rebaseHistory`), and an agent's turn has its own Undo.
  */
 export function applyOutsideDocument(editor: PlateEditor, document: EditorDocument): void {
-  enableMetadataUndo(editor)
   const next = document.content as unknown as Block[]
   const before = [...editor.children] as Block[]
   const store = useDocumentStore.getState()
@@ -98,7 +99,8 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
   const contentChanged = before.length !== next.length || before.some((node, index) => node !== next[index] && !same(node, next[index]))
 
   if (contentChanged) {
-    editor.tf.withNewBatch(() => {
+    const start = editor.operations.length
+    editor.tf.withoutSaving(() => {
       editor.tf.withoutNormalizing(() => {
         const wanted = new Set(next.map(idOf).filter((id): id is string => Boolean(id)))
         // Blocks that are gone, last first so the paths ahead stay right.
@@ -139,8 +141,7 @@ export function applyOutsideDocument(editor: PlateEditor, document: EditorDocume
         while (editor.children.length > next.length) editor.tf.removeNodes({ at: [editor.children.length - 1] })
       })
     })
-    const batch = editor.history?.undos?.[editor.history.undos.length - 1]
-    if (batch && !same(metaBefore, metaAfter)) Object.assign(batch, { metadataUndo: { before: metaBefore, after: metaAfter } satisfies MetadataUndoEntry })
+    rebaseHistory(editor.history as never, editor.operations.slice(start))
     if (anchors) {
       const anchor = pointFor(editor, anchors.anchor)
       const focus = pointFor(editor, anchors.focus)

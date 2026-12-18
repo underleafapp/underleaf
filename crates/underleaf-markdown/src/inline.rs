@@ -69,7 +69,22 @@ pub fn escape_text(text: &str, previous: Option<char>) -> String {
             _ => out.push(c),
         }
     }
-    out
+    if !text.contains('\n') && previous != Some('\n') {
+        return out;
+    }
+    // A line after a line break is a line start too: a `|`, `#`, `>`, `-` or `1.` there would begin a table, heading,
+    // quote or list (a quote's text "quote\n| a | b |" came back as a table in the quote).
+    let mut lines = out.split("\\\n").map(String::from).collect::<Vec<_>>();
+    for (index, line) in lines.iter_mut().enumerate() {
+        if index == 0 && previous != Some('\n') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+        let (lead, rest) = line.split_at(indent);
+        let escaped = if rest.starts_with('|') { format!("\\{rest}") } else { escape_line_start(rest) };
+        *line = format!("{lead}{escaped}");
+    }
+    lines.join("\\\n")
 }
 
 /// Escape the characters that would turn the start of a line into block syntax.

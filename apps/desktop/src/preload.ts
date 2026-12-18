@@ -147,6 +147,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     setup: (agent: string, login: boolean, onEvent: Listener) => stream("agents_setup", { agent, login }, onEvent),
     cancelSetup: (agent: string) => invoke("agents_setup_cancel", { agent }),
     inlineAi: (request: unknown) => invoke("inline_ai", { request }),
+    inlineAiCancel: (id: string) => invoke("inline_ai_cancel", { id }),
     attach: (path: string, name: string, contentType: string, bytes: ArrayBuffer) => invoke("agents_attach", { path, name, contentType, bytes: new Uint8Array(bytes) }),
     pickFiles: (path: string) => invoke("agents_pick_files", { path }),
     pickFolder: () => invoke("agents_pick_folder"),

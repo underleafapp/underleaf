@@ -237,8 +237,9 @@ pub fn record_version(file: &Path, input: &RecordInput) -> Result<Entry> {
 }
 
 /// Brings the log down to `limit` versions. The first version (the document as it was before anything was
-/// tracked) and labelled checkpoints always stay. Versions made in a burst (within a minute of the next one,
-/// such as an agent's run of edits) go first, oldest first; only then the oldest of the rest. So a long run of
+/// tracked) and labelled checkpoints always stay. Versions inside a burst (within a minute of the ones before and
+/// after, such as an agent's run of edits) go first, oldest first, keeping where each burst began and ended; only
+/// then the oldest of the rest. So a long run of
 /// quick edits never pushes out the original text or the versions spread over the days before it.
 fn thin(entries: Vec<Entry>, limit: usize) -> Vec<Entry> {
     let time = |e: &Entry| OffsetDateTime::parse(&e.created_at, &time::format_description::well_known::Rfc3339).ok();
@@ -250,12 +251,13 @@ fn thin(entries: Vec<Entry>, limit: usize) -> Vec<Entry> {
     let mut drop = vec![false; entries.len()];
     // Never the newest: it is the current version.
     let last = entries.len().saturating_sub(1);
-    for index in 0..last {
+    // The inside of a burst goes first: its first version (the text before the run began) and its last stay.
+    for index in 1..last {
         if excess == 0 {
             break;
         }
-        let (Some(at), Some(next)) = (time(&entries[index]), time(&entries[index + 1])) else { continue };
-        if !protected(index, &entries[index]) && (next - at).whole_seconds() < 60 {
+        let (Some(before), Some(at), Some(next)) = (time(&entries[index - 1]), time(&entries[index]), time(&entries[index + 1])) else { continue };
+        if !protected(index, &entries[index]) && (next - at).whole_seconds() < 60 && (at - before).whole_seconds() < 60 {
             drop[index] = true;
             excess -= 1;
         }
@@ -320,6 +322,25 @@ mod tests {
 
     fn input<'a>(bytes: &'a [u8], summary: &str) -> RecordInput<'a> {
         RecordInput { bytes, author: person(), summary: summary.into(), operation_id: None, label: None, previous: None, coalesce: false, now: None }
+    }
+
+    #[test]
+    fn a_thousand_quick_edits_keep_the_text_before_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.underleaf");
+        let start = OffsetDateTime::now_utc() - time::Duration::hours(2);
+        let at = |seconds: i64| RecordInput { now: Some(start + time::Duration::seconds(seconds)), ..input(b"", "") };
+        record_version(&file, &RecordInput { bytes: b"{}", ..at(0) }).unwrap();
+        // The original text, written minutes after the empty document was made.
+        record_version(&file, &RecordInput { bytes: b"{\"text\":\"original\"}", ..at(600) }).unwrap();
+        for n in 0..1010 {
+            let bytes = format!("{{\"text\":\"edit {n}\"}}");
+            record_version(&file, &RecordInput { bytes: bytes.as_bytes(), ..at(601 + n) }).unwrap();
+        }
+        let kept: Vec<Vec<u8>> = list_versions(&file).unwrap().iter().map(|e| read_version(&file, e.version).unwrap().1).collect();
+        assert!(kept.len() <= LOCAL_HISTORY_LIMIT);
+        assert!(kept.iter().any(|b| b == b"{\"text\":\"original\"}"), "the original text is still in History");
+        assert!(kept.iter().any(|b| b == b"{\"text\":\"edit 1009\"}"));
     }
 
     #[test]
