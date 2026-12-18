@@ -9,7 +9,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::chat::{normalize_chat_markdown, normalize_tex_math_delimiters};
-use crate::div::{DIV_OPENER, find_div_close, parse_div_attributes};
+use crate::div::{DIV_OPENER, div_closes, parse_div_attributes};
 use crate::shared::{BRACED_KEY, CITE_CLOSE, CITE_OPEN, FENCE_CLOSE, FENCE_OPEN, ID_CLOSE, ID_OPEN, image_attributes, strip_sentinels};
 use crate::syntax::opaque_ranges;
 
@@ -159,6 +159,8 @@ fn id_line(id: &str) -> Vec<String> {
 
 fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut HashSet<String>) -> String {
     let lines: Vec<&str> = source.split('\n').collect();
+    // Each div opener's closing line, found once (scanning on from every opener took seconds for thousands).
+    let closes = div_closes(&lines);
     let mut out: Vec<String> = vec![];
     let mut fence: Option<(char, usize)> = None;
     let mut math = false;
@@ -210,7 +212,7 @@ fn scan_lines(source: &str, fences: &mut Vec<CapturedFence>, declared: &mut Hash
         }
         if let Some(div) = DIV_OPENER.captures(line) {
             if parse_div_attributes(&div[2]).is_some() {
-                if let Some(close) = find_div_close(&lines, index + 1) {
+                if let Some(&close) = closes.get(&index) {
                     fences.push(CapturedFence { kind: "div".into(), info: div[2].trim().to_string(), body: lines[index + 1..close].join("\n") });
                     out.extend([String::new(), format!("{FENCE_OPEN}{}{FENCE_CLOSE}", fences.len() - 1), String::new()]);
                     index = close + 1;

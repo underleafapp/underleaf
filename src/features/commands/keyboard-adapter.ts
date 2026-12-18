@@ -44,7 +44,14 @@ export interface KeyboardCommandAdapterOptions {
   bindings: readonly KeyboardCommandBinding[]
   target?: KeyboardCommandTarget | null
   shouldIgnoreTarget?: (target: EventTarget | null) => boolean
+  /**
+   * Commands that also run from Plate's hidden input, which holds focus while blocks are selected: moving the
+   * selected blocks again. Other shortcuts there are Plate's own (undo, copy, delete of the selected blocks).
+   */
+  blockSelectionCommands?: readonly string[]
 }
+
+const isShadowInput = (target: EventTarget | null) => typeof Element !== "undefined" && target instanceof Element && target.matches("input.slate-shadow-input")
 
 export function installKeyboardCommandAdapter({
   bus,
@@ -52,7 +59,6 @@ export function installKeyboardCommandAdapter({
   target = typeof document !== "undefined" ? document : null,
   shouldIgnoreTarget = (eventTarget) => {
     if (typeof Element === "undefined" || !(eventTarget instanceof Element)) return false
-
     return Boolean(eventTarget.closest([
       "input",
       "textarea",
@@ -68,6 +74,7 @@ export function installKeyboardCommandAdapter({
       "[data-keyboard-shortcuts=\"false\"]",
     ].join(", ")))
   },
+  blockSelectionCommands = ["editor.move-block-up", "editor.move-block-down"],
 }: KeyboardCommandAdapterOptions): () => void {
   if (!target) return () => undefined
 
@@ -75,8 +82,9 @@ export function installKeyboardCommandAdapter({
     // Plate's own shortcut handlers run on the editable before this document
     // listener. Never let a global command shadow a handled editor shortcut.
     if (event.defaultPrevented) return
-    if (shouldIgnoreTarget(event.target)) return
-    const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate))
+    const fromBlockSelection = isShadowInput(event.target)
+    if (!fromBlockSelection && shouldIgnoreTarget(event.target)) return
+    const binding = bindings.find((candidate) => matchesKeyboardBinding(event, candidate) && (!fromBlockSelection || blockSelectionCommands.includes(candidate.id)))
     if (!binding || !bus.execute(binding.id, event)) return
     event.preventDefault()
   }

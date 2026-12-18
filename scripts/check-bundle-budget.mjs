@@ -21,9 +21,10 @@ const budgetEnv = {
   // 1014: Find drawn with CSS highlights and the lingering block-handle hover (CI measured 1012.7).
   // 1018: Find across accents, captions and math, link safety, F6 regions, footnote relabelling on paste and the page
   // view's repeated table header rows (Office paste, RTF, copy-out and picture storing load on demand).
-  // 1022: the continuous view and its switch, and the shared-link page (/s/<id>), which loads with the editor's chunk
-  // so the editor is not split into more pieces (Share's popover and account code load on demand). Measured 1019.9.
-  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1022) * 1024,
+  // 1020: the caret kept through outside writes, per-turn Undo by text patch and the long-command card (CI measured 1018.3).
+  // 1024: the continuous view and its switch, and the shared-link page (/s/<id>), which loads with the editor's chunk
+  // so the editor is not split into more pieces (Share's popover and account code load on demand).
+  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1024) * 1024,
   globalCssGzipBytes: Number(process.env.GLOBAL_CSS_GZIP_BUDGET_KIB ?? 75) * 1024,
 }
 const report = buildReport({ stats, packageJson, globalCssBytes, budgets: budgetEnv })

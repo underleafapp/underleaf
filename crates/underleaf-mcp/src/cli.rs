@@ -135,6 +135,14 @@ fn command_line() -> ExitCode {
                 }
             }
         }
+        ["tool", _, _, extra, ..] => {
+            eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
+            ExitCode::FAILURE
+        }
+        ["read" | "check" | "export", _, extra, ..] => {
+            eprintln!("{} takes one document; {extra} is one argument too many.\n\n{USAGE}", words[0]);
+            ExitCode::FAILURE
+        }
         ["tool", name, rest @ ..] => {
             let mut raw = rest.first().map(|s| s.to_string()).unwrap_or_else(|| "{}".into());
             if raw == "-" {
@@ -199,7 +207,8 @@ fn command_line() -> ExitCode {
                 }
                 Err(error) => {
                     eprintln!("{}", error.message);
-                    ExitCode::FAILURE
+                    // Stopped by Ctrl+C: the shell's usual status for an interrupt (128 + SIGINT).
+                    if error.message.contains("Ctrl+C") { ExitCode::from(130) } else { ExitCode::FAILURE }
                 }
             }
         }

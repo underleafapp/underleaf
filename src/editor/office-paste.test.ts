@@ -43,3 +43,13 @@ describe("office paste", () => {
     expect(rtfToText("not rtf")).toBe("")
   })
 })
+
+describe("Word lists whose bullet lost its span", () => {
+  it("drops the typed-out bullet and spaces", () => {
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body><p class=MsoListParagraphCxSpFirst style='mso-list:l0 level1 lfo1'><span style='font-family:Symbol'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;&nbsp;&nbsp;</span></span>First</p><p class=MsoListParagraphCxSpLast style='mso-list:l0 level1 lfo1'><span style='font-family:Symbol'>·&nbsp;&nbsp;&nbsp; </span>Second</p></body></html>`
+    const out = cleanOfficeHtml(html)
+    expect(out).toContain("<ul>")
+    expect(out).not.toContain("·")
+    expect(out).toContain("First")
+  })
+})

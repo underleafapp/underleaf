@@ -829,7 +829,7 @@ pub fn parse_underleaf_markdown(markdown: &str, context: &ParseContext) -> Parse
         Split::Ok { front_matter, rest, ignored, number_sections, cover, max_pages } => {
             if !ignored.is_empty() {
                 let keys: Vec<String> = ignored.iter().map(|k| format!("\"{k}\"")).collect();
-                diagnostics.push(Diagnostic::new("front-matter-invalid", "warning", format!("Front matter keys {} are not used; set other options with set_publishing.", keys.join(", "))));
+                diagnostics.push(Diagnostic::new("front-matter-invalid", "warning", format!("Front matter keys {} are not used; set other options with the underleaf_apply action set_publishing.", keys.join(", "))));
             }
             let mut front_matter = front_matter;
             if let Some(abstract_) = front_matter.get("abstract").and_then(Value::as_str).map(String::from) {

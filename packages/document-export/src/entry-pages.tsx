@@ -86,7 +86,8 @@ const ENTRY_PLACEHOLDERS: Record<SectionStyle, { title: string; titleRight: stri
 
 /** A contact item as a link: an email gets mailto:, a web address https://; a phone number stays text. */
 export function contactHref(label: string, url: string): string {
-  if (url) return url
+  // Only web, mail and phone links: a `file:`, `underleaf:` or `javascript:` address is printed as text, never a live link.
+  if (url) return /^(https?:|mailto:|tel:)/i.test(url.trim()) ? url.trim() : ""
   const text = label.trim()
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) return `mailto:${text}`
   if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(text) && !/^[\d\s.()+-]+$/.test(text)) return /^https?:/i.test(text) ? text : `https://${text}`
@@ -246,10 +247,37 @@ export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
 // ---------------------------------------------------------------------------
 // Invoice.
 
+/**
+ * Digits with one `.` for the decimal point, from a number written with either separator: `1,234.56` and
+ * `1.234,56` are both 1234.56, `12,50` is 12.50 (a lone comma before three digits, `1,234`, groups thousands).
+ */
+function decimalDigits(text: string): string {
+  const kept = text.replace(/[^\d.,]/g, "")
+  const lastDot = kept.lastIndexOf(".")
+  const lastComma = kept.lastIndexOf(",")
+  let decimal: "." | "," | undefined
+  if (lastDot >= 0 && lastComma >= 0) decimal = lastDot > lastComma ? "." : ","
+  else if (lastComma >= 0) decimal = kept.indexOf(",") === lastComma && !/^\d{3}$/.test(kept.slice(lastComma + 1)) ? "," : undefined
+  else if (lastDot >= 0) decimal = "."
+  if (!decimal) return kept.replace(/[.,]/g, "")
+  const at = decimal === "." ? (lastComma >= 0 ? lastDot : kept.indexOf(".")) : lastComma
+  const whole = kept.slice(0, at).replace(/[.,]/g, "")
+  const fraction = kept.slice(at + 1).replace(/[.,]/g, "")
+  return `${whole}.${fraction}`
+}
+
+/** The number an amount or quantity holds, however it is written: `€1.234,56`, `1e3`, `-5`, `(100)` (negative). */
 export function parseAmount(value: string): number {
-  const cleaned = value.replace(/[^0-9.-]/g, "")
-  const number = Number.parseFloat(cleaned)
-  return Number.isFinite(number) ? number : 0
+  const text = value.trim()
+  const scientific = /^[+-]?(?:\d+\.?\d*|\.\d+)e[+-]?\d+$/i.exec(text.replace(/\s/g, ""))
+  if (scientific) {
+    const number = Number(scientific[0])
+    return Number.isFinite(number) ? number : 0
+  }
+  const negative = /^\(.*\)$/.test(text) || /^[^\d]*[-\u2212]/.test(text)
+  const number = Number.parseFloat(decimalDigits(text))
+  if (!Number.isFinite(number)) return 0
+  return negative ? -number : number
 }
 
 export function formatAmount(value: number, currency: string): string {
@@ -257,10 +285,9 @@ export function formatAmount(value: number, currency: string): string {
   return `${value < 0 ? "-" : ""}${currency}${formatted}`
 }
 
-/** Keeps digits and the first decimal point of what was typed into a numeric field. */
+/** Keeps the plain number typed into a numeric field, with a `.` for its decimal point (`12,50` is kept as `12.50`). */
 export function cleanNumberText(text: string): string {
-  const [whole = "", ...rest] = text.replace(/[^\d.]/g, "").split(".")
-  return rest.length ? `${whole}.${rest.join("")}` : whole
+  return decimalDigits(text)
 }
 
 /** Subtotal, tax and total of an invoice's line items. */

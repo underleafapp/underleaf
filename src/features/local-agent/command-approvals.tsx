@@ -77,6 +77,9 @@ export function visibleText(text: string): string {
  * The command as it will run, made so that nothing in it can hide: invisible characters are shown as codes,
  * and long runs of spaces or blank lines, which could push the rest out of sight, are shown as a count.
  */
+const LONG_COMMAND_CHARS = 400;
+const LONG_COMMAND_TAIL = 120;
+
 export function visibleCommand(command: string): { text: string; notes: string[] } {
   const notes: string[] = [];
   let text = visibleText(command);
@@ -86,5 +89,11 @@ export function visibleCommand(command: string): { text: string; notes: string[]
   if (text !== before) notes.push('Long runs of spaces or blank lines are shown as counts.');
   const lines = command.split('\n').length;
   if (lines > 12) notes.push(`It is ${lines} lines long: read all of it before you run it.`);
+  // One long line wraps out of sight as surely as many lines do: say how long it is, and what it ends with.
+  if (command.length > LONG_COMMAND_CHARS) {
+    notes.push(`It is ${command.length.toLocaleString('en-US')} characters long: read all of it before you run it.`);
+    notes.push(`It ends with: …${visibleText(command.slice(-LONG_COMMAND_TAIL)).replace(/\s+/g, ' ')}`);
+  }
+  if (/\|\s*(?:sudo\s+)?(?:sh|bash|zsh|fish|dash|ksh|pwsh|powershell|iex|python3?|node|perl|ruby)\b/i.test(command)) notes.push('It pipes text into a program that runs it.');
   return { text, notes };
 }

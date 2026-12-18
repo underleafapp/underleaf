@@ -53,6 +53,12 @@ if (process.platform === "linux") {
 app.commandLine.appendSwitch("disable-component-update")
 app.commandLine.appendSwitch("disable-background-networking")
 app.commandLine.appendSwitch("disable-field-trial-config")
+// Printing a PDF never needs Google, and someone who said Do Not Track gets no dictionary download either:
+// Chromium is told the address doesn't exist, so it is never contacted (switching spelling off came too late,
+// after the download had started).
+if (exportRequestFile || process.env.DO_NOT_TRACK === "1" || process.env.UNDERLEAF_TELEMETRY === "0" || process.env.UNDERLEAF_TELEMETRY === "off") {
+  app.commandLine.appendSwitch("host-resolver-rules", "MAP redirector.gvt1.com ~NOTFOUND, MAP *.gvt1.com ~NOTFOUND, MAP clients2.google.com ~NOTFOUND, MAP update.googleapis.com ~NOTFOUND")
+}
 // Windows ties notifications, the Jump List and the taskbar button to this id (also on the Start menu shortcut).
 if (process.platform === "win32") app.setAppUserModelId(APP_ID)
 if (exportRequestFile) prepareExport()

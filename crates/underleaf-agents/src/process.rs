@@ -152,6 +152,39 @@ pub fn spawn(program: &Path, args: &[String], cwd: &Path, env: &Environment, std
     command.spawn()
 }
 
+/// On Unix, a watcher in the agent's process group that stops the group once this process's end of a pipe
+/// closes: if the engine dies (the app was force-quit or crashed), the agent, its MCP server and what it ran go
+/// too, instead of writing on to a document nobody has open. Dropping it after the agent ended is harmless.
+pub struct ParentWatch(Option<Child>);
+
+impl Drop for ParentWatch {
+    fn drop(&mut self) {
+        if let Some(mut watcher) = self.0.take() {
+            drop(watcher.stdin.take());
+            std::thread::spawn(move || {
+                let _ = watcher.wait();
+            });
+        }
+    }
+}
+
+#[cfg(unix)]
+pub fn watch_parent(pid: u32) -> ParentWatch {
+    let mut watcher = Command::new("sh");
+    watcher
+        .args(["-c", "trap '' TERM; read _ignored; kill -TERM -\"$0\" 2>/dev/null || exit 0; sleep 3; kill -KILL -\"$0\" 2>/dev/null", &pid.to_string()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    std::os::unix::process::CommandExt::process_group(&mut watcher, pid as i32);
+    ParentWatch(watcher.spawn().ok())
+}
+
+#[cfg(not(unix))]
+pub fn watch_parent(_pid: u32) -> ParentWatch {
+    ParentWatch(None)
+}
+
 /// Signals the process and everything it started: first politely, then for good after a grace period.
 fn terminate(pid: u32) {
     #[cfg(unix)]
@@ -227,6 +260,7 @@ fn signal_of(status: &std::process::ExitStatus) -> Option<i32> {
 /// Runs a command with `input` on stdin, calling `on_line` for each line it prints, until it exits.
 pub fn run_streaming(program: &Path, args: &[String], input: &str, cwd: &Path, env: &Environment, cancel: &Cancel, timeout: Option<Duration>, on_line: &mut dyn FnMut(&str)) -> Result<Exit, String> {
     let mut child = spawn(program, args, cwd, env, true).map_err(|e| e.to_string())?;
+    let _parent_watch = watch_parent(child.id());
     let mut stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
@@ -284,6 +318,7 @@ pub fn last_stderr_line(stderr: &str) -> Option<String> {
 pub fn run_streaming_merged(program: &Path, args: &[String], env: &Environment, cancel: &Cancel, timeout: Option<Duration>, on_line: &mut dyn FnMut(&str)) -> Result<Exit, String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
     let mut child = spawn(program, args, &cwd, env, false).map_err(|e| e.to_string())?;
+    let _parent_watch = watch_parent(child.id());
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let done = watch(child.id(), cancel.clone(), timeout);

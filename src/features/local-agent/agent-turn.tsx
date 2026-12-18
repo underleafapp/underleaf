@@ -291,7 +291,7 @@ function distinctKinds(steps: readonly AgentStep[]): AgentStepKind[] {
 export function stepSummary(steps: readonly AgentStep[]): string {
   const counts = new Map<string, number>();
   for (const step of steps) {
-    const label = agentStepLabel({ ...step, status: 'done' });
+    const label = agentStepLabel({ ...step, status: step.status === 'failed' ? 'failed' : 'done' });
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   const parts = [...counts].map(([label, count]) => (count > 1 ? `${label} ×${count}` : label));

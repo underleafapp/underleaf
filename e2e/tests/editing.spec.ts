@@ -253,3 +253,17 @@ test("find marks every match, steps through them and replaces one", async ({ app
   await page.getByRole("button", { name: "Close find" }).click()
   expect(await page.evaluate(() => CSS.highlights.size)).toBe(0)
 })
+
+test("moving a paragraph with Alt+Shift+Up keeps moving it and typing goes into the text, not over it", async ({ app, page }) => {
+  await app.open([p("One"), p("Two"), p("Three")])
+  const [, , three] = (await app.saved()).content
+  await app.clickEndOf(three.id)
+  await page.keyboard.press("Alt+Shift+ArrowUp")
+  await page.keyboard.press("Alt+Shift+ArrowUp")
+  await expect.poll(async () => (await app.saved()).content.map(textOf)).toEqual(["Three", "One", "Two"])
+  await page.keyboard.type("!")
+  await app.idle()
+  const texts = (await app.saved()).content.map(textOf)
+  expect(texts.slice(1)).toEqual(["One", "Two"])
+  expect(texts[0]).toContain("Three")
+})
