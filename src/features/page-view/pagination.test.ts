@@ -59,6 +59,13 @@ describe("paginate", () => {
     expect(second!.offset).toBe(990 + 32 * 30)
   })
 
+  it("keeps room for the header row of a short table that is still taller than a page", () => {
+    const rows = Array.from({ length: 40 }, (_, index) => (index + 1) * 40)
+    const layout = paginate([block("table", 1600, { gapBefore: 0, kind: "keep", repeat: 40 })], metrics, () => rows)
+    const [first] = layout.placements.get("table")!.splits
+    expect(first!.size).toBe(1200 + 40 - first!.offset)
+  })
+
   it("splits a code block taller than a page on the next page when its first line has no room at the foot of this one", () => {
     // A 60px first row (the code box's top padding and line) and then 2,000px of 20px rows, starting 20px above the page's foot.
     const rows = [60, ...Array.from({ length: 100 }, (_, index) => 60 + (index + 1) * 20)]
@@ -93,6 +100,12 @@ describe("paginate", () => {
     const lines = Array.from({ length: 10 }, (_, index) => (index + 1) * 20)
     const layout = paginate([block("a", 960, { gapBefore: 0 }), block("p", 200, { kind: "text" })], metrics, () => lines)
     expect(layout.placements.get("p")).toMatchObject({ page: 1, top: 1200, splits: [] })
+  })
+
+  it("keeps a chapter heading and its first section heading with the text after them", () => {
+    const layout = paginate([block("a", 880, { gapBefore: 0 }), block("h1", 40, { kind: "heading" }), block("h2", 30, { kind: "heading" }), block("b", 300)], metrics)
+    expect(layout.placements.get("h1")).toMatchObject({ page: 1, top: 1200 })
+    expect(layout.placements.get("h2")!.page).toBe(1)
   })
 
   it("keeps a heading with the block that follows it", () => {

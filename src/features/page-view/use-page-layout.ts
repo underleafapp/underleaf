@@ -198,7 +198,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
           breakBefore: chapterBreaks && types.get(id) === "h1",
           // A block that starts a page keeps its top margin there, as it does in print.
           topMargin: marginTop,
-          ...(kind === "rows" ? { repeat: headerRowHeight(inner, zoom) } : {}),
+          ...(isRowKind(kind) ? { repeat: headerRowHeight(inner, zoom) } : {}),
         })
       }
 

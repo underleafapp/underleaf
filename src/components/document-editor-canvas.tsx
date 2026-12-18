@@ -350,7 +350,7 @@ export function DocumentEditorCanvas({
             >
               <Editor
                 aria-label="Document editor"
-                aria-description="Tab indents. Press F6 to move to the toolbar and panels, and F6 again to come back."
+                aria-description="Tab indents. Press Escape and then Tab to leave the text, or F6 to move to the toolbar and panels, and F6 again to come back."
                 variant="page"
                 disabled={isMutationLocked}
                 readOnly={isMutationLocked || readOnly}

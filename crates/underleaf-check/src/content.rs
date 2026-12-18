@@ -233,6 +233,13 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
                     ));
                 }
             }
+            "drawing" => {
+                // The page draws at most this many points (MAX_DRAWING_POINTS, packages/document-export/src/drawing.ts).
+                let points: usize = node.get("strokes").and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.get("points").and_then(Value::as_array)).map(Vec::len).sum();
+                if points > 100_000 {
+                    out.push(issue("drawing-too-detailed", "warning", format!("This drawing has {points} points; it is drawn and printed from 100,000 of them, evenly spread, and makes the file large. Draw it with fewer points or shapes, or use an image."), id));
+                }
+            }
             "img" => {
                 if let Some(problem) = node.get("url").and_then(Value::as_str).and_then(image_bytes_problem) {
                     out.push(issue("image-unavailable", "error", format!("This image: {problem}"), id));

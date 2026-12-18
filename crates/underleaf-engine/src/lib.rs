@@ -140,6 +140,10 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "inline_ai" => e.agents.inline_ai(arg(args, "request")?),
+        "inline_ai_cancel" => {
+            e.agents.cancel_inline(&arg::<String>(args, "id")?);
+            Ok(Value::Null)
+        }
         "mcp_server" => mcp::server_line(),
         "account_status" => Ok(share::status()),
         // The shell opens the address in the browser when it sees this event (apps/desktop/src/main.ts).

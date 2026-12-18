@@ -22,9 +22,10 @@ const budgetEnv = {
   // 1018: Find across accents, captions and math, link safety, F6 regions, footnote relabelling on paste and the page
   // view's repeated table header rows (Office paste, RTF, copy-out and picture storing load on demand).
   // 1020: the caret kept through outside writes, per-turn Undo by text patch and the long-command card (CI measured 1018.3).
-  // 1024: the continuous view and its switch, and the shared-link page (/s/<id>), which loads with the editor's chunk
+  // 1022: Undo that steps over outside writes, Escape then Tab, front matter on paste (CI measures about 1.4 KiB over local).
+  // 1026: the continuous view and its switch, and the shared-link page (/s/<id>), which loads with the editor's chunk
   // so the editor is not split into more pieces (Share's popover and account code load on demand).
-  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1024) * 1024,
+  editorGzipBytes: Number(process.env.EDITOR_GZIP_BUDGET_KIB ?? 1026) * 1024,
   globalCssGzipBytes: Number(process.env.GLOBAL_CSS_GZIP_BUDGET_KIB ?? 75) * 1024,
 }
 const report = buildReport({ stats, packageJson, globalCssBytes, budgets: budgetEnv })

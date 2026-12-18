@@ -14,7 +14,7 @@
 //! Called as `underleaf-mcp` with no command (`underleaf-mcp --root <folder> [--commands ...]`), it is the
 //! MCP server, as agents' settings and the app's Agent tab start it.
 //!
-//! Paths are relative to `--root` (default: the current folder; read, check and export default to the file's folder). The exit status is 1 when a tool fails.
+//! Paths are relative to `--root` (default: the current folder; read, check, export and a tool call naming a document default to the document's folder). The exit status is 1 when a tool fails.
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -99,6 +99,27 @@ fn abs(args: &Args, file: &str) -> String {
     args.root.join(file).to_string_lossy().into_owned()
 }
 
+/// The root for `underleaf tool`: `--root` when given; else, as for read and check, the folder of the document the
+/// input names (its `target.path`, or a create's `scope.rootPath`), with that path made absolute. A relative path
+/// then means the same in `tool` as in `read` (`tool` refused `../a.underleaf` that `read` opened).
+fn tool_root(args: &Args, mut input: Value) -> (std::path::PathBuf, Value) {
+    if args.root_given {
+        return (args.root.clone(), input);
+    }
+    if let Some(path) = input.pointer("/target/path").and_then(Value::as_str).map(String::from) {
+        input["target"]["path"] = abs(args, &path).into();
+        return (args.root_for(&path), input);
+    }
+    if let Some(folder) = input.pointer("/scope/rootPath").and_then(Value::as_str).map(String::from) {
+        let folder = args.root.join(folder);
+        if folder.is_dir() {
+            input["scope"]["rootPath"] = folder.to_string_lossy().into_owned().into();
+            return (folder, input);
+        }
+    }
+    (args.root.clone(), input)
+}
+
 fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
     let canonical = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let folder = path.parent().map(canonical).unwrap_or_default();
@@ -150,7 +171,10 @@ fn command_line() -> ExitCode {
                 let _ = std::io::stdin().read_to_string(&mut raw);
             }
             match serde_json::from_str::<Value>(&raw) {
-                Ok(input) => run(&Runtime::new(args.root), name, input),
+                Ok(input) => {
+                    let (root, input) = tool_root(&args, input);
+                    run(&Runtime::new(root), name, input)
+                }
                 Err(error) => {
                     // The same envelope the tool answers with, so a script reads one shape. JSON text with a
                     // lone surrogate (\ud800) is not valid here, as in JSON parsers generally.
