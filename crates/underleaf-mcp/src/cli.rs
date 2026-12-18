@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser]   (the editor at a local address, for any browser; saves go to the file)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check and export, the file's own folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -106,7 +106,7 @@ fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
 }
 
 /// The options the commands read; anything else is a typo the person should hear about.
-const KNOWN_FLAGS: [&str; 9] = ["--against", "--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root"];
+const KNOWN_FLAGS: [&str; 11] = ["--against", "--out", "--format", "--port", "--compact", "--browser", "--version", "--help", "--root", "--off", "--continuous"];
 
 fn command_line() -> ExitCode {
     let args = Args::parse();
@@ -225,6 +225,12 @@ fn command_line() -> ExitCode {
                     }
                 }
             }
+            // `--continuous`: one long page with no page breaks, like a web page (the editor's view setting, for this tab).
+            if args.flag("--continuous").is_some() {
+                for (_, url) in opened.iter_mut() {
+                    url.push_str(if url.contains('?') { "&view=continuous" } else { "?view=continuous" });
+                }
+            }
             for (_, url) in &opened {
                 println!("{url}");
             }
@@ -238,6 +244,59 @@ fn command_line() -> ExitCode {
             }
             loop {
                 std::thread::park();
+            }
+        }
+        ["login"] => {
+            let signed = underleaf_engine::share::sign_in(&|url| {
+                eprintln!("Opening Google sign-in in your browser. If it does not open, go to:\n  {url}");
+                open_in_browser(url);
+            });
+            match signed {
+                Ok(status) => {
+                    println!("Signed in as {}.", status["email"].as_str().unwrap_or("?"));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        ["logout"] => match underleaf_engine::share::sign_out() {
+            Ok(_) => {
+                println!("Signed out.");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        ["whoami"] => {
+            let status = underleaf_engine::share::status();
+            match status["email"].as_str() {
+                Some(email) => println!("{email}"),
+                None => println!("Not signed in. Run `underleaf login` to share documents."),
+            }
+            ExitCode::SUCCESS
+        }
+        ["share", file] => {
+            let document = args.root.join(file);
+            let result = if args.flag("--off").is_some() { underleaf_engine::share::unpublish(&document) } else { underleaf_engine::share::publish(&document) };
+            match result {
+                Ok(value) if value["shared"] == true => {
+                    println!("{}", value["url"].as_str().unwrap_or(""));
+                    eprintln!("{}", if value["updated"] == true { "Updated the link: it shows the document as it is now." } else { "Anyone with this link can read the document. Run this again to update it, or add --off to turn it off." });
+                    ExitCode::SUCCESS
+                }
+                Ok(value) => {
+                    println!("{}", if value.get("removed").is_some() { "The link is off." } else { "This document has no link." });
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
             }
         }
         ["version"] => {
@@ -260,7 +319,7 @@ fn command_line() -> ExitCode {
 }
 
 /// The commands the command line answers; anything else, as `underleaf-mcp`, is the MCP server's flags.
-const COMMANDS: [&str; 8] = ["mcp", "tool", "read", "check", "export", "open", "version", "help"];
+const COMMANDS: [&str; 12] = ["mcp", "tool", "read", "check", "export", "open", "version", "help", "login", "logout", "whoami", "share"];
 
 fn version() -> &'static str {
     option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))

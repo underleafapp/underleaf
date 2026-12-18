@@ -563,6 +563,7 @@ const ENGINE_COMMANDS = new Set([
   "library_list", "library_preview", "library_templates", "library_create", "library_open", "library_rename", "library_duplicate",
   "library_trash", "library_restore", "library_delete",
   "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "mcp_server",
+  "account_status", "account_sign_out", "share_status", "share_publish", "share_unpublish",
 ])
 
 /** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */
@@ -636,6 +637,12 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
       }
       return running
     }
+    case "account_sign_in":
+      // The engine waits on a loopback address for underleaf.xyz to send the sign-in back; the browser goes to Google.
+      return engine.call("account_sign_in", {}, (event) => {
+        const url = (event as { kind?: string; url?: string } | null)?.url
+        if ((event as { kind?: string } | null)?.kind === "open" && typeof url === "string") openOutside(url)
+      })
     case "agents_pick_files":
       return pickAttachments(window, String(args.path))
     case "agents_pick_folder": {

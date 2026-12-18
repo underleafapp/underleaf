@@ -20,6 +20,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 - `contracts`: runtime-neutral Zod schemas and error codes shared by the page.
 - `document-core`: pure document model and operations (authoring, numbering, bibliography, drawing shapes).
+- `accounts`: the website's API for Google sign-in and share links (Cloudflare Pages Functions in `functions/` hand requests to it); tested against SQLite with `node:sqlite` (Node 22.5+).
 - `document-export`: the print stylesheet, figure drawings (charts, plots, Mermaid, terminal), paste heuristics and the chat renderer. The Underleaf Markdown codec itself is Rust only (`underleaf-markdown`; WebAssembly in the browser editor).
 
 ## The engine (`crates/*`, Rust)
@@ -37,7 +38,7 @@ Files, history, agents and MCP are Rust, in the root Cargo workspace (`cargo tes
 | `underleaf-agents` | Claude, Codex and Antigravity (ACP) hosts, setup, inline AI |
 | `underleaf-engine` | The app's helper process: `underleaf-mcp engine` answers the window's commands as JSON lines on stdin/stdout |
 | `underleaf-wasm` | The browser editor's copy of the Rust code as WebAssembly with no JS glue (`parse_paste` for now; `src/lib/markdown-parse.ts` loads it). Built by `bun run build:wasm` (profile `wasm`, `.cargo/config.toml` gives getrandom the page's crypto) |
-| `underleaf-mcp` | One program, `crates/underleaf-mcp/src/cli.rs`, built as two binaries that behave the same: the MCP server on rmcp (`underleaf-mcp` with no command), the app's engine (`engine`) and the command line (`underleaf`, or `underleaf-mcp <command>`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), and `open`, the editor served to any browser (AGENTS.md, Editor in any browser)) |
+| `underleaf-mcp` | One program, `crates/underleaf-mcp/src/cli.rs`, built as two binaries that behave the same: the MCP server on rmcp (`underleaf-mcp` with no command), the app's engine (`engine`) and the command line (`underleaf`, or `underleaf-mcp <command>`: `mcp serve`, `tool`, `read`, `check`, `export`, which prints a PDF through the desktop app run headless (see AGENTS.md, Exports), `open`, the editor served to any browser (AGENTS.md, Editor in any browser), and `login`/`share`, share links (AGENTS.md, Continuous view and share links)) |
 
 The MCP tool list is the recorded one in `crates/underleaf-mcp/assets/tools.json` (`underleaf_read`, `underleaf_apply`, ...); add capabilities as actions. Word, HTML and PDF import (`underleaf_import`) is not ported.
 

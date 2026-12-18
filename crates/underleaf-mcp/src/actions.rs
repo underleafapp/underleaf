@@ -146,17 +146,23 @@ pub fn all() -> Vec<ActionDef> {
             ],
             create_document,
         ),
-        def(DOCUMENT, "open", vec![req("target", TARGET)], |rt, input| {
+        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], |rt, input| {
             let path = path_of(&input);
             rt.capture(&path)?;
             let resolved = rt.resolve(&path)?;
             // The editor as a web page served by this process (editor_server.rs), for the browser in the
             // agent's app or the person's own; it lives as long as this server.
             let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
+            // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
+            let mut url = opened.url;
+            if let Some(view) = text(&input, "view") {
+                url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
+                url.push_str(view);
+            }
             Ok(json!({
                 "target": input["target"],
                 "path": resolved.to_string_lossy(),
-                "editorUrl": opened.url,
+                "editorUrl": url,
                 "sessionId": opened.session_id,
                 "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file, live while this MCP server runs. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
             }))
@@ -167,6 +173,21 @@ pub fn all() -> Vec<ActionDef> {
                 return Err(AgentError::new("TARGET_NOT_FOUND", "No editor was opened with this sessionId: use the sessionId that open returned."));
             }
             Ok(json!({ "sessionId": id, "closed": true }))
+        }),
+        def(DOCUMENT, "share", vec![req("target", TARGET)], |rt, input| {
+            let resolved = rt.resolve(&path_of(&input))?;
+            let shared = underleaf_engine::share::publish(&resolved).map_err(|e| AgentError::new(if e.contains("Sign in") || e.contains("sign-in") { "NOT_SIGNED_IN" } else { "SHARE_FAILED" }, e))?;
+            Ok(json!({
+                "target": input["target"],
+                "shareUrl": shared["url"],
+                "updated": shared["updated"],
+                "note": "Give shareUrl to the person: anyone with it can read the document as it is now, as one continuous page, without signing in; nobody can edit it. Share again after changes to update the same link; unshare turns it off.",
+            }))
+        }),
+        def(DOCUMENT, "unshare", vec![req("target", TARGET)], |rt, input| {
+            let resolved = rt.resolve(&path_of(&input))?;
+            let result = underleaf_engine::share::unpublish(&resolved).map_err(|e| AgentError::new("SHARE_FAILED", e))?;
+            Ok(json!({ "target": input["target"], "shared": false, "removed": result.get("removed").cloned().unwrap_or(Value::Null) }))
         }),
         def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
         write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {

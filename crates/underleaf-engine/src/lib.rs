@@ -15,6 +15,7 @@ mod library;
 pub mod locations;
 mod marketplace;
 mod mcp;
+pub mod share;
 
 use std::io::{BufRead, Write};
 use std::sync::{Mutex, OnceLock};
@@ -140,6 +141,13 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         }
         "inline_ai" => e.agents.inline_ai(arg(args, "request")?),
         "mcp_server" => mcp::server_line(),
+        "account_status" => Ok(share::status()),
+        // The shell opens the address in the browser when it sees this event (apps/desktop/src/main.ts).
+        "account_sign_in" => share::sign_in(&|url| stream(id, json!({ "kind": "open", "url": url }))),
+        "account_sign_out" => share::sign_out(),
+        "share_status" => Ok(share::share_status(std::path::Path::new(&arg::<String>(args, "path")?))),
+        "share_publish" => share::publish(std::path::Path::new(&arg::<String>(args, "path")?)),
+        "share_unpublish" => share::unpublish(std::path::Path::new(&arg::<String>(args, "path")?)),
         other => Err(format!("Unknown command \"{other}\".")),
     }
 }

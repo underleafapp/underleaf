@@ -9,7 +9,8 @@ import { DndPlugin } from '@platejs/dnd';
 import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
-import { DocumentEditorHeader, HeaderActions } from '@/components/document-editor-header';
+import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
+import { desktopSessionPath, isDesktopSession } from '@/features/desktop-editor/desktop-session';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
@@ -47,6 +48,8 @@ import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOu
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
+// Share only matters once pressed; its popover and account code load on their own.
+const ShareButton = lazy(() => import('@/features/share/share-button').then((module) => ({ default: module.ShareButton })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
 
@@ -199,6 +202,8 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
+  // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
+  const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
   const askAgent = useCallback(() => {
     setPanelTab('agent');
     setPagePanelOpen(true);
@@ -331,6 +336,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   versionHistoryOpen={versionHistoryOpen}
                   pageSettingsOpen={pagePanelOpen && !isReadOnly}
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
+                  share={sharePath ? <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={saveNow} className={HEADER_ICON_BUTTON} /></Suspense> : undefined}
                 />
               </div>
               {!isReadOnly && (
@@ -375,3 +381,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     </IconContext.Provider>
   );
 }
+
+// The shared-link page (/s/<id>) is the same editor, read-only and continuous. It is exported from here so it loads
+// with this chunk instead of splitting the editor's code into more pieces (scripts/check-bundle-budget.mjs).
+export { SharedDocumentPage } from '@/features/shared-view/shared-document-page';

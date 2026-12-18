@@ -7,6 +7,9 @@
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
 /** A document as the app reads it from its file. */
+export type AccountStatus = { signedIn: true; email: string; name: string | null; server: string } | { signedIn: false; server: string }
+export type ShareStatus = { shared: true; id: string; url: string } | { shared: false }
+
 export interface EditorDocument {
   id: string
   createdAt: string
@@ -127,6 +130,20 @@ export interface DesktopApp {
     upload(path: string, key: string, contentType: string, bytes: ArrayBuffer): Promise<{ url: string, contentType: string, key: string }>
     /** Called when the file changes outside the editor; returns the unsubscribe. */
     onChanged(listener: (change: { path: string; document: EditorDocument; fileDigest: string }) => void): () => void
+  }
+  /** The person's Underleaf account, used for share links (the app). */
+  account?: {
+    status(): Promise<AccountStatus>
+    /** Opens Google's sign-in in the browser and resolves once it has finished (up to five minutes). */
+    signIn(): Promise<AccountStatus>
+    signOut(): Promise<AccountStatus>
+  }
+  /** Share links on underleaf.xyz for a document file (the app). */
+  share?: {
+    status(path: string): Promise<ShareStatus>
+    /** Shares the file, or publishes its newer state behind the link it already has. */
+    publish(path: string): Promise<ShareStatus & { updated?: boolean }>
+    unpublish(path: string): Promise<ShareStatus>
   }
   /** The library of documents: the app reads and writes the folder itself (the app). */
   library?: {

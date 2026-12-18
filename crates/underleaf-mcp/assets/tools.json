@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_document",
-    "description": "Create, rename, duplicate, star, trash, restore and delete whole local documents, and print them as PDFs. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations. Actions: create{scope,title?,operationId?,document?,fileName?,markdown?,expectedRevision?} (local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics and expectedRevision) open{target} (serves the full editor for the file on 127.0.0.1 and returns editorUrl, live while this server runs: open it in your built-in browser or give it to the person) close_session{sessionId} (stop serving the editor that open started, by the sessionId it returned; the file keeps its last saved content) export_pdf{target,outputPath?} (prints a PDF exactly as Export in the app does, default beside the document; the first export without the app installed downloads it once, ~140 MB) rename{target,expectedRevision,operationId?,title} duplicate{target,expectedRevision,operationId?} star{target,expectedRevision,operationId?,starred} trash{target,expectedRevision,operationId?} restore{target,expectedRevision,operationId?} delete{target,expectedRevision,operationId?,confirmPermanent=true} (permanent)",
+    "description": "Create, rename, duplicate, star, trash, restore and delete whole local documents, and print them as PDFs. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations. Actions: create{scope,title?,operationId?,document?,fileName?,markdown?,expectedRevision?} (local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics and expectedRevision) open{target,view?} (serves the full editor for the file on 127.0.0.1 and returns editorUrl, live while this server runs: open it in your built-in browser or give it to the person; view 'continuous' shows one long page with no page breaks, like a web page) close_session{sessionId} (stop serving the editor that open started, by the sessionId it returned; the file keeps its last saved content) share{target} (publishes a read-only copy on underleaf.xyz and returns shareUrl, which anyone can open without signing in; sharing again updates the same link; needs the person signed in with `underleaf login`) unshare{target} (turns the link off) export_pdf{target,outputPath?} (prints a PDF exactly as Export in the app does, default beside the document; the first export without the app installed downloads it once, ~140 MB) rename{target,expectedRevision,operationId?,title} duplicate{target,expectedRevision,operationId?} star{target,expectedRevision,operationId?,starred} trash{target,expectedRevision,operationId?} restore{target,expectedRevision,operationId?} delete{target,expectedRevision,operationId?,confirmPermanent=true} (permanent)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -11,6 +11,8 @@
             "create",
             "open",
             "close_session",
+            "share",
+            "unshare",
             "export_pdf",
             "rename",
             "duplicate",
@@ -77,6 +79,14 @@
         "outputPath": {
           "type": "string",
           "description": "export_pdf: where to write the PDF, ending in .pdf"
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "pages",
+            "continuous"
+          ],
+          "description": "open: pages (what prints, the default) or continuous"
         }
       },
       "required": [

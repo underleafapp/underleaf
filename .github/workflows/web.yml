@@ -46,6 +46,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      # The accounts API's tests run its SQL on node:sqlite (Node 22.5 and later), as D1 runs it on SQLite.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       # The paste tests run the Rust Markdown parser as the browser editor does (src/lib/markdown-parse.ts).
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -98,6 +102,25 @@ jobs:
         with:
           name: web-dist
           path: dist
+
+      # Accounts and share links (functions/, packages/accounts) need the D1 tables and the R2 bucket. If either
+      # can't be set up (a token without D1 or R2 rights), the static site still deploys, without the API.
+      - name: Set up accounts and share links (D1 tables, R2 bucket)
+        id: accounts
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bunx wrangler@4 r2 bucket list | grep -q 'underleaf-shares' || bunx wrangler@4 r2 bucket create underleaf-shares
+          bunx wrangler@4 d1 migrations apply underleaf --remote
+
+      - name: Without them, deploy the static site only
+        if: steps.accounts.outcome != 'success'
+        run: |
+          echo "::warning::Accounts and share links were not set up; deploying the website without its API."
+          rm -rf functions
+          sed -i '/^\[\[d1_databases\]\]/,$d' wrangler.toml
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4

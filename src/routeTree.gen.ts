@@ -20,6 +20,7 @@ import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as HelpIndexRouteImport } from './routes/help/index'
 import { Route as HelpTopicRouteImport } from './routes/help.$topic'
 import { Route as LiveSessionIdRouteImport } from './routes/live.$sessionId'
+import { Route as SShareIdRouteImport } from './routes/s.$shareId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const LiveSessionIdRoute = LiveSessionIdRouteImport.update({
   path: '/live/$sessionId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SShareIdRoute = SShareIdRouteImport.update({
+  id: '/s/$shareId',
+  path: '/s/$shareId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/blog': typeof BlogIndexRoute
   '/help': typeof HelpIndexRoute
 }
@@ -113,6 +121,7 @@ export interface FileRoutesById {
   '/blog/$slug': typeof BlogSlugRoute
   '/help/$topic': typeof HelpTopicRoute
   '/live/$sessionId': typeof LiveSessionIdRoute
+  '/s/$shareId': typeof SShareIdRoute
   '/blog/': typeof BlogIndexRoute
   '/help/': typeof HelpIndexRoute
 }
@@ -128,6 +137,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
+    | '/s/$shareId'
     | '/blog/'
     | '/help/'
   fileRoutesByTo: FileRoutesByTo
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
+    | '/s/$shareId'
     | '/blog'
     | '/help'
   id:
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/blog/$slug'
     | '/help/$topic'
     | '/live/$sessionId'
+    | '/s/$shareId'
     | '/blog/'
     | '/help/'
   fileRoutesById: FileRoutesById
@@ -166,6 +178,7 @@ export interface RootRouteChildren {
   WriteRoute: typeof WriteRoute
   HelpTopicRoute: typeof HelpTopicRoute
   LiveSessionIdRoute: typeof LiveSessionIdRoute
+  SShareIdRoute: typeof SShareIdRoute
   HelpIndexRoute: typeof HelpIndexRoute
 }
 
@@ -248,6 +261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LiveSessionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/$shareId': {
+      id: '/s/$shareId'
+      path: '/s/$shareId'
+      fullPath: '/s/$shareId'
+      preLoaderRoute: typeof SShareIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -272,6 +292,7 @@ const rootRouteChildren: RootRouteChildren = {
   WriteRoute: WriteRoute,
   HelpTopicRoute: HelpTopicRoute,
   LiveSessionIdRoute: LiveSessionIdRoute,
+  SShareIdRoute: SShareIdRoute,
   HelpIndexRoute: HelpIndexRoute,
 }
 export const routeTree = rootRouteImport

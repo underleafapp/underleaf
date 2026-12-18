@@ -11,17 +11,20 @@ const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
  * Cmd/Ctrl with +, - and 0 zoom the page instead of the whole browser tab,
  * as in other document editors. `shownZoom` is the scale on screen now.
  */
-export function usePageZoomShortcuts(shownZoom: number) {
+export function usePageZoomShortcuts(shownZoom: number, enabled = true) {
   const setZoom = usePageZoom((state) => state.setZoom);
   const shown = useRef(shownZoom);
   shown.current = shownZoom;
   // The desktop app's View menu (Zoom In, Zoom Out, Actual Size) calls these; see apps/tauri/src-tauri/src/menu.rs.
   useEffect(() => {
+    // The continuous view is always at full size: the menu's zoom items and the shortcuts are left to the browser.
+    if (!enabled) return;
     const target = window as { underleafZoom?: { step(direction: 1 | -1): void; fit(): void } };
     target.underleafZoom = { step: (direction) => setZoom(stepZoom(shown.current, direction)), fit: () => setZoom(null) };
     return () => { delete target.underleafZoom; };
-  }, [setZoom]);
+  }, [setZoom, enabled]);
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.key === '=' || event.key === '+') setZoom(stepZoom(shownZoom, 1));
@@ -32,11 +35,14 @@ export function usePageZoomShortcuts(shownZoom: number) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setZoom, shownZoom]);
+  }, [setZoom, shownZoom, enabled]);
 }
 
-/** Zoom out, the scale (click to fit the window again), zoom in. Sits at the desk's bottom right. */
-export function ZoomControl({ shownZoom, className, style }: { shownZoom: number; className?: string; style?: React.CSSProperties }) {
+/**
+ * Zoom out, the scale (click to fit the window again), zoom in. Sits at the desk's bottom right, after `leading` (the
+ * view switch); without `zoomable` (the continuous view, always at full size) only `leading` shows.
+ */
+export function ZoomControl({ shownZoom, className, style, leading, zoomable = true }: { shownZoom: number; className?: string; style?: React.CSSProperties; leading?: React.ReactNode; zoomable?: boolean }) {
   const zoom = usePageZoom((state) => state.zoom);
   const setZoom = usePageZoom((state) => state.setZoom);
   const percent = `${Math.round(shownZoom * 100)}%`;
@@ -45,10 +51,13 @@ export function ZoomControl({ shownZoom, className, style }: { shownZoom: number
   return (
     <div
       role="group"
-      aria-label="Zoom"
+      aria-label={zoomable ? 'Zoom' : 'View'}
       style={style}
       className={cn('pointer-events-auto flex items-center gap-0.5 rounded-lg bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
     >
+      {leading}
+      {leading && zoomable && <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />}
+      {zoomable && (<>
       <Tooltip>
         <TooltipTrigger asChild>
           <button type="button" aria-label="Zoom out" className={cn(button, 'w-7')} disabled={shownZoom <= stepZoom(shownZoom, -1)} onClick={() => setZoom(stepZoom(shownZoom, -1))}>
@@ -73,6 +82,7 @@ export function ZoomControl({ shownZoom, className, style }: { shownZoom: number
         </TooltipTrigger>
         <TooltipContent>Zoom in ({MOD}+)</TooltipContent>
       </Tooltip>
+      </>)}
     </div>
   );
 }

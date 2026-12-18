@@ -112,6 +112,9 @@
         "vitest": "^5.1.2",
       },
     },
+    "packages/accounts": {
+      "name": "@underleaf/accounts",
+    },
     "packages/contracts": {
       "name": "@underleaf/contracts",
       "dependencies": {
@@ -661,6 +664,8 @@
     "@udecode/react-utils": ["@udecode/react-utils@52.3.4", "", { "dependencies": { "@radix-ui/react-slot": "^1.2.3", "@udecode/utils": "52.3.4", "clsx": "^2.1.1", "react-compiler-runtime": "^1.0.0" }, "peerDependencies": { "react": ">=18.0.0", "react-dom": ">=18.0.0" } }, "sha512-qN95XzH6OlzJ9UjWVhvOuLJoDrFwhBOk2itYAmSxsfdMFxF3A+SzYes4gj05Udv2kVZsRd3eAgvn/Znd9EYmJw=="],
 
     "@udecode/utils": ["@udecode/utils@52.3.4", "", {}, "sha512-I1l2FL+FacNitwSgOA3Gh/PoyP1FS7t5bmEURxClqKA2/1rtdovZ9O61qRYN9mdABTJBTyn5BxKDlwp98QvqlQ=="],
+
+    "@underleaf/accounts": ["@underleaf/accounts@workspace:packages/accounts"],
 
     "@underleaf/contracts": ["@underleaf/contracts@workspace:packages/contracts"],
 
