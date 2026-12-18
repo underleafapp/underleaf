@@ -32,35 +32,48 @@ function paintColors(editorElement: Element): void {
   style.textContent = `::highlight(${MATCH}) { background-color: color-mix(in oklab, ${brand} 20%, transparent); } ::highlight(${CURRENT}) { background-color: color-mix(in oklab, ${brand} 50%, transparent); }`
 }
 
-/** Draws the matches, the current one stronger, and returns the current one's range (to scroll to). */
-export function paintFindHighlights(editor: PlateEditor, matches: FindMatch[], current: number): Range | null {
+/** The DOM range of each match, by its position in the list, as last drawn. */
+let drawn: Array<Range | undefined> = []
+
+/**
+ * Draws every match. Done once per query and text change: stepping to the next match only moves the
+ * current one (`markCurrentFind`), since turning 22,000 matches into DOM ranges takes a while.
+ */
+export function paintFindHighlights(editor: PlateEditor, matches: FindMatch[]): void {
   clearFindHighlights()
-  if (matches.length === 0) return null
+  if (matches.length === 0) return
   const root = editor.api.toDOMNode(editor)
   if (root) paintColors(root)
-  const others: Range[] = []
-  let currentRange: Range | null = null
-  matches.forEach((match, index) => {
+  drawn = matches.map((match) => {
     const block = NodeApi.get<TElement>(editor, match.path)
     const range = block && matchRange(block, match)
-    if (!range) return
-    let dom: Range | undefined
+    if (!range) return undefined
     try {
-      dom = editor.api.toDOMRange(range)
+      return editor.api.toDOMRange(range) ?? undefined
     } catch {
-      dom = undefined
+      return undefined
     }
-    if (!dom) return
-    if (index === current) currentRange = dom
-    else others.push(dom)
   })
-  CSS.highlights.set(MATCH, new Highlight(...others))
-  if (currentRange) CSS.highlights.set(CURRENT, new Highlight(currentRange))
-  return currentRange
+  CSS.highlights.set(MATCH, new Highlight(...drawn.filter((range): range is Range => range !== undefined)))
+}
+
+/** Draws the match at `index` stronger, over the others, and returns its range (to scroll to). */
+export function markCurrentFind(index: number): Range | null {
+  if (!FIND_HIGHLIGHTS) return null
+  const range = drawn[index]
+  if (!range) {
+    CSS.highlights.delete(CURRENT)
+    return null
+  }
+  const highlight = new Highlight(range)
+  highlight.priority = 1
+  CSS.highlights.set(CURRENT, highlight)
+  return range
 }
 
 export function clearFindHighlights(): void {
   if (!FIND_HIGHLIGHTS) return
+  drawn = []
   CSS.highlights.delete(MATCH)
   CSS.highlights.delete(CURRENT)
 }

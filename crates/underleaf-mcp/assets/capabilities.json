@@ -4,7 +4,7 @@
   "format": "UnderleafDocument",
   "version": 2,
   "schemaRevision": 2,
-  "maxNodes": 10000,
+  "maxNodes": 100000,
   "maxDepth": 100
  },
  "operations": [

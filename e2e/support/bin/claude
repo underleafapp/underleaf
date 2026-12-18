@@ -131,6 +131,14 @@ async function main() {
     return
   }
   if (/attached these files|source folders/.test(prompt)) return arrangeMaterial(file, prompt)
+  // A long reply: "flood <n>" streams n messages of about 2 KB each, as fast as the pipe takes them.
+  const flood = prompt.match(/\bflood (\d+)\b/)
+  if (flood) {
+    const line = "The agent keeps talking about the document, its sections and **what it found**. "
+    for (let i = 0; i < Number(flood[1]); i++) say({ type: "assistant", message: { content: [{ type: "text", text: `Message ${i}. ${line.repeat(26)}` }] } })
+    say({ type: "result", subtype: "success", is_error: false, result: "Done." })
+    return
+  }
   const sections = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
   const chunks = [sections.slice(0, 2).join("\n"), sections.slice(2, 4).join("\n"), sections.slice(4).join("\n")]
   const target = { kind: "local", path: file }

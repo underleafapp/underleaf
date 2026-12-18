@@ -1,11 +1,12 @@
 import { _electron, expect } from "@playwright/test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { test, h, p, withIds, type Node } from "../support/app"
-import { heartDocument } from "../support/layout"
+import { setPanel } from "../support/layout"
+import { longDocument } from "./long-document"
 
 // How the app feels, measured in the real app: start, opening a long document, a key press and Enter
 // in the middle of it, and scrolling through it. Not a pass/fail test: it prints numbers to compare
@@ -18,28 +19,6 @@ const results: Record<string, string> = {}
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 const p90 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length * 0.9)]
 const ms = (value: number) => `${value.toFixed(1)} ms`
-
-/** The guide's own ids would repeat in each copy; the harness gives every node a new one. */
-function withoutIds(nodes: unknown[]): unknown[] {
-  return nodes.map((node) => {
-    if (!node || typeof node !== "object" || "text" in node) return node
-    const { id: _id, children, ...rest } = node as Node
-    return { ...rest, ...(children ? { children: withoutIds(children) } : {}) }
-  })
-}
-
-/** A long document: the agent's guide (figures, tables, charts) ten times, with a run of text between. */
-function longDocument(): Node[] {
-  const guide = heartDocument().content
-  const out: Node[] = []
-  for (let part = 1; part <= 10; part++) {
-    out.push(h(1, `Part ${part}`))
-    for (let line = 0; line < 30; line++) out.push(p(`Paragraph ${part}.${line}: the quick brown fox jumps over the lazy dog while the editor keeps every page in place and the text flows on.`))
-    out.push(p("A point", { listStyleType: "disc", indent: 1 }))
-    out.push(...(withoutIds(structuredClone(guide)) as Node[]))
-  }
-  return out
-}
 
 /**
  * Opens the document as the app opens one, three times; done when the last page has appeared (polled
@@ -290,4 +269,101 @@ test("a document of tables: open", async ({ page }) => {
     content.push({ type: "table", children: Array.from({ length: 4 }, (_, r) => ({ type: "tr", children: Array.from({ length: 4 }, (_, c) => cell(`r${r} c${c}`)) })) } as Node)
   }
   results["open 60 tables: last page shown (median)"] = ms(await timeOpen(page, content))
+})
+
+test("a long agent reply: 1,000 messages of 2 KB", async ({ app, page }) => {
+  await app.open([p("Start")], "Reply.underleaf")
+  await setPanel(page, true)
+  await page.getByRole("tab", { name: "Agent" }).click()
+  const composer = page.getByRole("textbox", { name: /Message/ }).last()
+  await composer.click()
+  await page.keyboard.type("flood 1000")
+  await page.evaluate(() => {
+    const w = window as unknown as { __longest: number; __stop: boolean }
+    w.__longest = 0
+    w.__stop = false
+    let last = performance.now()
+    const tick = (now: number) => {
+      w.__longest = Math.max(w.__longest, now - last)
+      last = now
+      if (!w.__stop) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  const started = Date.now()
+  await page.keyboard.press("Enter")
+  await expect(page.getByText(/^Done/).first()).toBeVisible({ timeout: 280_000 })
+  results["agent reply 1,000 x 2 KB: until done"] = ms(Date.now() - started)
+  results["agent reply: longest frame"] = ms(await page.evaluate(() => {
+    const w = window as unknown as { __longest: number; __stop: boolean }
+    w.__stop = true
+    return w.__longest
+  }))
+  results["agent reply: heap after (MB)"] = String(Math.round((await page.evaluate(() => (performance as unknown as { memory: { usedJSHeapSize: number } }).memory.usedJSHeapSize)) / 1e6))
+})
+
+test("paste a 200 x 50 HTML table (10,000 cells)", async ({ app, page }) => {
+  await app.open([p("Before")], "Paste.underleaf")
+  const [block] = (await app.saved()).content
+  await app.clickEndOf(block.id)
+  const started = Date.now()
+  const handler = await page.evaluate(() => {
+    const rows = Array.from({ length: 200 }, (_, r) => `<tr>${Array.from({ length: 50 }, (_, c) => `<td>r${r}c${c}</td>`).join("")}</tr>`).join("")
+    const data = new DataTransfer()
+    data.setData("text/html", `<table><tbody>${rows}</tbody></table>`)
+    data.setData("text/plain", "table")
+    const t = performance.now()
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    return performance.now() - t
+  })
+  await expect(app.editor.locator("table td").filter({ hasText: /^r199c49$/ })).toHaveCount(1, { timeout: 280_000 })
+  results["paste 10,000-cell table: handler"] = ms(handler)
+  results["paste 10,000-cell table: until shown"] = ms(Date.now() - started)
+  await expect.poll(() => readFileSync(app.path, "utf8").includes("r199c49"), { timeout: 120_000 }).toBe(true)
+  results["paste 10,000-cell table: until saved"] = ms(Date.now() - started)
+})
+
+test("open a 50 x 50 display matrix", async ({ app, page }) => {
+  const rows = Array.from({ length: 50 }, (_, r) => Array.from({ length: 50 }, (_, c) => `a_{${r},${c}}`).join(" & ")).join(" \\\\ ")
+  const times: number[] = []
+  for (let run = 0; run < 3; run++) {
+    await app.open([p("Start")], `warm-${run}.underleaf`)
+    const started = Date.now()
+    await app.open([p("Before"), { type: "equation", texExpression: `\\begin{pmatrix} ${rows} \\end{pmatrix}`, children: [{ text: "" }] } as Node, p("After")], `matrix-${run}.underleaf`)
+    // Drawn and scaled to the text width.
+    await page.waitForFunction(() => Boolean((document.querySelector(".katex-display") as HTMLElement | null)?.style.zoom))
+    times.push(Date.now() - started)
+  }
+  results["open 50 x 50 matrix: drawn and fitted (median)"] = ms(median(times))
+})
+
+test("find: step through 22,000 matches", async ({ app, page }) => {
+  await app.open(Array.from({ length: 1000 }, (_, i) => p(`${i}: ${"fox ".repeat(22)}`)), "Find.underleaf")
+  const [first] = (await app.saved()).content
+  await app.clickEndOf(first.id)
+  const mod = process.platform === "darwin" ? "Meta" : "Control"
+  await page.keyboard.press(`${mod}+f`)
+  const shown = await timeAction(page, () => page.keyboard.type("fox"), 4000)
+  results["find 22,000 matches: query shown"] = ms(shown.done)
+  const steps: Array<{ done: number; longest: number }> = []
+  for (let i = 0; i < 6; i++) steps.push(await timeAction(page, () => page.keyboard.press("Enter"), 800))
+  results["find 22,000 matches: next match (median)"] = ms(median(steps.map((s) => s.done)))
+  results["find 22,000 matches: next match longest frame"] = ms(median(steps.map((s) => s.longest)))
+  await expect(page.getByRole("search", { name: "Find in document" })).toContainText("7 of 22000")
+})
+
+test("export a long document as a PDF", async ({ app, page }) => {
+  await app.open(longDocument(), "Export.underleaf")
+  const doc = { ...(await app.saved()), path: app.path }
+  const times: number[] = []
+  let pages = 0
+  for (let run = 0; run < 3; run++) {
+    const started = Date.now()
+    pages = await page.evaluate(async (doc) => {
+      const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ token: string; pageCount: number }> } } }).__UNDERLEAF_APP__
+      return (await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path })).pageCount
+    }, doc)
+    times.push(Date.now() - started)
+  }
+  results[`export PDF, ${pages} pages (median)`] = ms(median(times))
 })

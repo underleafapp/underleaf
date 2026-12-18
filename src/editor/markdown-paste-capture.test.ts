@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlateEditor } from 'platejs/react'
 import type { ClipboardEvent } from 'react'
-import { captureMarkdownPaste } from './markdown-paste-capture'
+import { captureMarkdownPaste, countHtmlElements, MAX_PASTED_HTML_ELEMENTS } from './markdown-paste-capture'
 
 const { handle } = vi.hoisted(() => ({ handle: vi.fn() }))
 vi.mock('./markdown-paste', () => ({ handleMarkdownPaste: handle }))
@@ -106,5 +106,22 @@ describe('lazy Markdown clipboard capture', () => {
     await pending
     expect(handle).not.toHaveBeenCalled()
     expect(e.api.rangeRefs().size).toBe(0)
+  })
+})
+
+describe('oversized HTML pastes', () => {
+  it('counts the elements the HTML opens, and stops counting past the limit', () => {
+    expect(countHtmlElements('<table><tr><td>a</td><td>b</td></tr></table> 1 < 2 <br/>')).toBe(5)
+    expect(countHtmlElements('<td>x</td>'.repeat(50_000))).toBe(MAX_PASTED_HTML_ELEMENTS + 1)
+  })
+
+  it('refuses a paste with more elements than a document can hold, without inserting anything', async () => {
+    const target = editor()
+    const big = `<table>${'<tr><td>x</td></tr>'.repeat(MAX_PASTED_HTML_ELEMENTS)}</table>`
+    const paste = event('x', big)
+    expect(await captureMarkdownPaste(paste, target)).toBe(true)
+    expect(paste.preventDefault).toHaveBeenCalled()
+    expect(handle).not.toHaveBeenCalled()
+    expect(target.children.map((node) => node.id)).toEqual(['first', 'second'])
   })
 })
