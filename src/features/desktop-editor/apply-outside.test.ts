@@ -59,3 +59,39 @@ describe("taking in a change made outside the editor", () => {
     expect(mapOffset("one two", "one 2 two", 2)).toBe(2)
   })
 })
+
+describe("Undo after a change made outside the editor", () => {
+  beforeEach(() => resetDocumentStore())
+  const texts = (editor: ReturnType<typeof createPlateEditor>) => editor.children.map((n) => (n as { children: { text: string }[] }).children[0]!.text)
+
+  it("steps back through the person's own typing, not the other program's change", () => {
+    const editor = createPlateEditor({ value: [p("a", "Para A"), p("b", "Para B")] })
+    editor.tf.select({ path: [0, 0], offset: 6 })
+    editor.tf.insertText(" mine")
+    applyOutsideDocument(editor, doc([p("n", "New first"), p("a", "Para A mine"), p("b", "Para B by the agent")]))
+    editor.undo()
+    expect(texts(editor)).toEqual(["New first", "Para A", "Para B by the agent"])
+    editor.redo()
+    expect(texts(editor)).toEqual(["New first", "Para A mine", "Para B by the agent"])
+  })
+
+  it("drops undo steps in a block the other program rewrote rather than undo the wrong text", () => {
+    const editor = createPlateEditor({ value: [p("a", "Para A"), p("b", "Para B")] })
+    editor.tf.select({ path: [1, 0], offset: 6 })
+    editor.tf.insertText(" X")
+    applyOutsideDocument(editor, doc([p("a", "Para A"), p("b", "Agent Para B X")]))
+    editor.undo()
+    expect(texts(editor)).toEqual(["Para A", "Agent Para B X"])
+  })
+
+  it("keeps Enter and Backspace undoable around blocks added above", () => {
+    const editor = createPlateEditor({ value: [p("a", "One two"), p("b", "Three")] })
+    editor.tf.select({ path: [1, 0], offset: 5 })
+    editor.tf.insertBreak()
+    editor.tf.insertText("Four")
+    applyOutsideDocument(editor, doc([p("z", "Top"), ...editor.children as never[]]))
+    editor.undo()
+    editor.undo()
+    expect(texts(editor)).toEqual(["Top", "One two", "Three"])
+  })
+})

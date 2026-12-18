@@ -6,7 +6,8 @@
  */
 import { desktopApp, type MarkdownPasteRequest } from "@/lib/desktop-app"
 
-export type ParsedMarkdown = { nodes: unknown[]; bibtexImports: string[] }
+/** `frontMatter`: the paste's YAML front matter (title, authors, abstract…), for the document's title block. */
+export type ParsedMarkdown = { nodes: unknown[]; bibtexImports: string[]; frontMatter?: Record<string, unknown> }
 
 type Exports = {
   memory: WebAssembly.Memory

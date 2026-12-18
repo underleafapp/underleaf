@@ -40,9 +40,15 @@ export async function storeDataImages(editor: PlateEditor, pending: Pending[]): 
       editor.tf.withoutSaving(() => editor.tf.setNodes({ url: stored.url }, { at }));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      toast.error(/^data:/i.test(url)
-        ? `A pasted picture could not be stored beside the document: ${reason}`
-        : 'A pasted web picture could not be downloaded, so it stays on the web and prints as “Image unavailable”. Save it and add it from the file.');
+      if (/^data:/i.test(url)) {
+        // Left in place, the picture's bytes would stay inside the document file (past the upload limit, and
+        // unreadable anyway), so it is taken out again.
+        const entry = editor.api.node<TElement>({ at: [], match: (n) => (n as { id?: unknown }).id === id && (n as { url?: unknown }).url === url });
+        if (entry) editor.tf.withoutSaving(() => editor.tf.removeNodes({ at: entry[1] }));
+        toast.error(`A pasted picture was left out because it could not be stored beside the document: ${reason}`);
+      } else {
+        toast.error('A pasted web picture could not be downloaded, so it stays on the web and prints as “Image unavailable”. Save it and add it from the file.');
+      }
     }
   }
 }

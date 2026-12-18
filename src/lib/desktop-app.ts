@@ -157,7 +157,9 @@ export interface DesktopApp {
     setup(agent: string, login: boolean, onEvent: (event: import("@underleaf/contracts/agent/local-agent").LocalAgentSetupEvent) => void): Promise<void>
     cancelSetup(agent: string): Promise<void>
     /** Rejects with a JSON string `{ status, error }`. */
-    inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
+    inlineAi(request: { text?: string, action: string, prompt?: string, context?: string, agent?: string, id?: string }): Promise<{ result: string, data?: Record<string, unknown> }>
+    /** Stops the inline AI question started with this `id` (its agent's process). */
+    inlineAiCancel?(id: string): Promise<void>
     /** Saves a file attached to an Agent message in `<name>.assets/attachments/` beside the document `path`. */
     attach?(path: string, name: string, contentType: string, bytes: ArrayBuffer): Promise<AgentAttachment>
     /** The system's Open panel for files to attach; the files it saved (none when cancelled). */

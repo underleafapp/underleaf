@@ -46,3 +46,14 @@ fn seeded_documents_round_trip() {
     }
     assert!(failures.is_empty(), "{} unstable, first:\n{}", failures.len(), failures[0]);
 }
+
+#[test]
+fn a_quote_then_a_table_stay_apart() {
+    for markdown in ["> quote\n| a | b |\n| - | - |\n| 1 | 2 |", "> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |", "> quote\n| a | b |", "> quote\n# not a heading\n- not a list"] {
+        round_trips(markdown).unwrap();
+        let first = parse_underleaf_markdown(markdown, &ParseContext::default()).content;
+        let written = serialize(&first, &SerializeOptions::default());
+        assert!(!written.contains("```underleaf"), "written as Markdown, not a JSON fence: {written}");
+    }
+}
+

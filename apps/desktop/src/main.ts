@@ -568,7 +568,7 @@ const ENGINE_COMMANDS = new Set([
   "editor_chats", "editor_save_chats", "markdown_parse_paste",
   "library_list", "library_preview", "library_templates", "library_create", "library_open", "library_rename", "library_duplicate",
   "library_trash", "library_restore", "library_delete",
-  "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "mcp_server",
+  "agents_list", "agents_cancel", "agents_approve", "agents_setup_cancel", "inline_ai", "inline_ai_cancel", "mcp_server",
 ])
 
 /** The Agent chat's attach button: files chosen in the system's Open panel, saved beside the document like pasted ones. */

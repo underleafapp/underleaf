@@ -165,6 +165,18 @@ describe("handleMarkdownPaste", () => {
     )
   }, 10_000)
 
+  it("puts pasted front matter in the document's title block", async () => {
+    const { useDocumentStore, resetDocumentStore } = await import("./document/store")
+    resetDocumentStore()
+    const editor = makeEditor()
+    const event = pasteEvent("---\ntitle: Pasted paper\nauthor: Ada Lovelace\n---\n\n# Intro\n\n- one\n- two")
+
+    await expect(handleMarkdownPaste(event, editor)).resolves.toBe(true)
+
+    expect(useDocumentStore.getState().publishing.frontMatter).toMatchObject({ title: "Pasted paper" })
+    expect(editor.insertNodes).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ type: "h1" })]), expect.anything())
+  }, 10_000)
+
   it("pastes source nodes literally and leaves rich HTML to the native path", async () => {
     const codeEditor = makeEditor("code_block")
     const codeEvent = pasteEvent("# Heading\n\n- one\n- two")

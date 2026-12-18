@@ -142,8 +142,17 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       // A heading stays with what follows it.
       const next = blocks[index + 1]
       if (block.kind === "heading") {
-        if (next && next.kind !== "break" && top + block.height + next.gapBefore + next.height > pageLimit(page) + EPSILON) {
-          need = block.height + next.gapBefore + minimumNeed(next)
+        if (next && next.kind !== "break") {
+          // Headings one after another (a chapter, then its first section) go on together with the first lines after them.
+          need = block.height
+          let after = index + 1
+          while (blocks[after]?.kind === "heading" && blocks[after + 1] && blocks[after + 1]!.kind !== "break") {
+            need += blocks[after]!.gapBefore + blocks[after]!.height
+            after += 1
+          }
+          const following = blocks[after]
+          if (following && following.kind !== "break") need += following.gapBefore + minimumNeed(following)
+          need = Math.max(block.height, Math.min(need, contentHeight))
         }
       }
       const fits = top + need <= pageLimit(page) + EPSILON
@@ -152,7 +161,7 @@ export function paginate(blocks: readonly MeasuredBlock[], metrics: PageMetrics,
       const tallKeep = block.kind === "keep" && block.height > contentHeight + EPSILON
       if (!fits && (block.kind === "text" || block.kind === "rows" || tallKeep)) {
         const lines = readLines?.(block.id)
-        const plan = () => (lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1, block.kind === "rows" ? block.repeat ?? 0 : 0) : undefined)
+        const plan = () => (lines ? splitLines(lines, top, page, pageLimit, pageTop, block.kind === "text" ? ORPHANS : 1, block.kind === "text" ? WIDOWS : 1, block.kind === "rows" || tallKeep ? block.repeat ?? 0 : 0) : undefined)
         let planned = plan()
         if (!planned && !atPageTop && (block.height <= contentHeight || tallKeep || block.kind === "rows")) {
           moveToNextPage()

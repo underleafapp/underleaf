@@ -34,9 +34,28 @@ function isUsableStroke(value: unknown): value is Stroke {
   return true
 }
 
+/**
+ * Points a drawing is drawn with at most. A drawing is 800 × 600 board units, so this is far more than the eye can
+ * tell apart; one with millions (48 MB in one test) took 36 s to open and kept the PDF from printing. Past it, each
+ * stroke keeps an even share of its points (its ends always), as `underleaf check` warns.
+ */
+export const MAX_DRAWING_POINTS = 100_000
+
+function thinned(strokes: Stroke[]): Stroke[] {
+  const total = strokes.reduce((sum, stroke) => sum + stroke.points.length, 0)
+  if (total <= MAX_DRAWING_POINTS) return strokes
+  const share = MAX_DRAWING_POINTS / total
+  return strokes.map((stroke) => {
+    const keep = Math.max(2, Math.floor(stroke.points.length * share))
+    if (stroke.points.length <= keep) return stroke
+    const step = (stroke.points.length - 1) / (keep - 1)
+    return { ...stroke, points: Array.from({ length: keep }, (_, index) => stroke.points[Math.round(index * step)]!) }
+  })
+}
+
 export function sanitizeStrokes(strokes: unknown): Stroke[] {
   if (!Array.isArray(strokes)) return []
-  return strokes.filter(isUsableStroke)
+  return thinned(strokes.filter(isUsableStroke))
 }
 
 // drawesome assigns stroke ids from a module-level counter that resets to 0 on
