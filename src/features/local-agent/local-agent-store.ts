@@ -179,6 +179,9 @@ function remember(key: string, picks: AgentModels) {
 
 let queued = 0;
 
+/** How long a burst of events from the agent is gathered before the conversation is drawn again. */
+const EVENT_BATCH_MS = 50;
+
 /** The open conversation as it is saved, or nothing before the first request. */
 export function currentChat(state: LocalAgentState): SavedChat | undefined {
   const first = state.turns[0];
@@ -260,10 +263,30 @@ async function runMessage({ sessionId, prompt, selection, attachments = [] }: Qu
   };
   set((state) => ({ turns: [...state.turns, turn], controller, restored: false }));
   persist(get());
+  // Events are folded in together, at most every EVENT_BATCH_MS: an agent can stream thousands of messages a
+  // second, and one store update (and render) for each would freeze the window.
+  let pending: LocalAgentEvent[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    if (pending.length === 0) return;
+    const events = pending;
+    pending = [];
+    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? events.reduce((turn, event) => turn.status === 'running' ? applyAgentEvent(turn, event) : turn, candidate) : candidate) }));
+  };
   const update = (event: LocalAgentEvent) => {
     if (event.type === 'session') { set({ resume: event.id }); return; }
-    set((state) => ({ turns: state.turns.map((candidate) => candidate.id === id && candidate.status === 'running' ? applyAgentEvent(candidate, event) : candidate) }));
-    if (event.type === 'done') persist(get());
+    pending.push(event);
+    if (event.type === 'done') {
+      clearTimeout(timer);
+      timer = undefined;
+      flush();
+      persist(get());
+      return;
+    }
+    // The first event of a burst shows at once, the rest with the next batch.
+    if (timer !== undefined) return;
+    flush();
+    timer = setTimeout(() => { timer = undefined; flush(); }, EVENT_BATCH_MS);
   };
   /** One run. With `holdFailure`, a failure before the agent said or did anything is returned instead of shown. */
   const attempt = async (resumeId: string | undefined, prefix: string, holdFailure: boolean): Promise<LocalAgentEvent | undefined> => {

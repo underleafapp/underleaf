@@ -1,6 +1,21 @@
 import type { ClipboardEvent } from 'react'
 import type { PlateEditor } from 'platejs/react'
+import { toast } from 'sonner'
 import { captureEditorTarget } from './selection-target'
+
+/**
+ * The most HTML elements one paste may bring. Each becomes at least one node, and a document holds 100,000;
+ * past this a paste would freeze the window for minutes and then could not be saved.
+ */
+export const MAX_PASTED_HTML_ELEMENTS = 30_000
+
+/** How many elements the HTML opens, counting no further than `limit + 1`. */
+export function countHtmlElements(html: string, limit = MAX_PASTED_HTML_ELEMENTS): number {
+  const tag = /<[a-z][a-z0-9-]*[\s>/]/gi
+  let count = 0
+  while (tag.exec(html) && count <= limit) count++
+  return count
+}
 
 /** Own the event before loading parsers; clipboard data may expire after dispatch. */
 export async function captureMarkdownPaste(
@@ -19,6 +34,12 @@ export async function captureMarkdownPaste(
   }
   if (/\bdata-(?:slate|plate)-fragment\s*=/i.test(values.get('text/html') ?? '')) return false
   if (![...values.values()].some(Boolean)) return false
+  if (countHtmlElements(values.get('text/html') ?? '') > MAX_PASTED_HTML_ELEMENTS) {
+    event.preventDefault()
+    event.stopPropagation()
+    toast.error('That is too much to paste at once', { description: 'Paste it in smaller parts, such as a few thousand table cells at a time.' })
+    return true
+  }
   const tracked = captureEditorTarget(editor)
   if (tracked.hadSelection && !tracked.resolve()) { tracked.release(); return false }
   const dataTransfer = { types, files: [], items: [], getData: (type: string) => values.get(type) ?? '' } as unknown as DataTransfer

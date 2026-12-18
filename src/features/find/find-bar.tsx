@@ -7,7 +7,7 @@ import { isDocumentEditingLocked, useDocumentStore } from "@/editor/document/sto
 import { cn } from "@/lib/utils"
 import { currentMatches, useFindStore } from "./find-store"
 import { matchRange } from "./find-matches"
-import { clearFindHighlights, currentFindRange, FIND_HIGHLIGHTS, paintFindHighlights } from "./find-highlights"
+import { clearFindHighlights, currentFindRange, FIND_HIGHLIGHTS, markCurrentFind, paintFindHighlights } from "./find-highlights"
 import { MeaningResults } from "./meaning-results"
 import { useMeaningSearch } from "./use-meaning-search"
 
@@ -56,8 +56,11 @@ function FindBarBody() {
   // The matches are drawn by the browser where it can (find-highlights.ts), and again when the text
   // changes under them; elsewhere as decorations, which re-render the blocks.
   useEffect(() => {
-    if (FIND_HIGHLIGHTS) paintFindHighlights(editor, matches, index)
-  }, [editor, matches, index, children])
+    if (FIND_HIGHLIGHTS) paintFindHighlights(editor, matches)
+  }, [editor, matches, children])
+  useEffect(() => {
+    if (FIND_HIGHLIGHTS) markCurrentFind(index)
+  }, [matches, index, children])
 
   useEffect(() => {
     if (!FIND_HIGHLIGHTS) editor.api.redecorate()

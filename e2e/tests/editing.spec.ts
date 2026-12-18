@@ -230,21 +230,21 @@ test("find marks every match, steps through them and replaces one", async ({ app
   await page.keyboard.press(process.platform === "darwin" ? "Meta+f" : "Control+f")
   await page.getByRole("textbox", { name: "Find", exact: true }).fill("fox")
   await expect(page.getByText("1 of 3")).toBeVisible()
-  // The browser draws the matches (CSS highlights), the current one apart from the rest.
+  // The browser draws the matches (CSS highlights), and the current one again, over them.
   const marked = () => page.evaluate(() => {
     const current = CSS.highlights.get("ul-find-current")
     const range = current ? ([...current][0] as Range) : null
     return { others: CSS.highlights.get("ul-find")?.size ?? 0, current: range ? `${range.toString()}@${range.startOffset}` : "" }
   })
-  expect(await marked()).toEqual({ others: 2, current: "fox@4" })
+  expect(await marked()).toEqual({ others: 3, current: "fox@4" })
   await page.keyboard.press("Enter")
   await expect(page.getByText("2 of 3")).toBeVisible()
-  expect(await marked()).toEqual({ others: 2, current: "fox@22" })
+  expect(await marked()).toEqual({ others: 3, current: "fox@22" })
   // Typing in the page moves the marks with the text.
   await app.clickEndOf(ids[1])
   await page.keyboard.press("Home")
   await page.keyboard.type("Then ")
-  await expect.poll(async () => (await page.evaluate(() => [...(CSS.highlights.get("ul-find") ?? [])].map((r) => (r as Range).toString())))).toEqual(["fox", "fox"])
+  await expect.poll(async () => (await page.evaluate(() => [...(CSS.highlights.get("ul-find") ?? [])].map((r) => (r as Range).toString())))).toEqual(["fox", "fox", "fox"])
   await page.getByRole("button", { name: "Show replace" }).click()
   await page.getByRole("textbox", { name: "Replace with" }).fill("cat")
   await page.getByRole("button", { name: "All" }).click()
