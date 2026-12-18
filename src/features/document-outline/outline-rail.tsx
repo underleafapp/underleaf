@@ -68,9 +68,28 @@ export function useMediaQuery(media: string): boolean {
   return matches;
 }
 
-/** True while the window is wide enough to keep the outline beside the page. */
-export function useOutlineRailFits(): boolean {
-  return useMediaQuery(OUTLINE_RAIL_QUERY);
+/**
+ * Desk (the window less a docked side panel) the outline needs beside the page: below it the page would shrink
+ * to a strip (224px at 1,025px wide with both docked), so the outline steps aside instead.
+ */
+export const OUTLINE_RAIL_MIN_DESK_PX = 900;
+
+/** The window's width, kept up to date. */
+function useWindowWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const update = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return width;
+}
+
+/** True while the window is wide enough to keep the outline beside the page, and beside a docked panel `panelPx` wide. */
+export function useOutlineRailFits(panelPx = 0): boolean {
+  const wide = useMediaQuery(OUTLINE_RAIL_QUERY);
+  const width = useWindowWidth();
+  return wide && width - panelPx >= OUTLINE_RAIL_MIN_DESK_PX;
 }
 
 const OUTLINE_EDGE_MASK = 'linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 18px), transparent 100%)';

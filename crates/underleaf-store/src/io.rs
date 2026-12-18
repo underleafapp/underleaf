@@ -41,10 +41,27 @@ pub fn read_bounded(file: &Path, max: u64) -> Result<Vec<u8>> {
 /// How long `FileLock::acquire` waits for another writer.
 pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// An exclusive advisory lock on `<file>.lock`'s directory entry, held until dropped.
+/// An exclusive advisory lock on `<file>.lock`'s directory entry, held until dropped. On Unix the lock file is
+/// removed again when the lock is let go, so none are left beside documents, pictures and chats files: whoever
+/// locks checks afterwards that the file it locked is still the one at that name, and tries again if not.
 pub struct FileLock {
     file: File,
     path: PathBuf,
+}
+
+/// Whether `file` (open) is still the file at `path`.
+#[cfg(unix)]
+fn still_at(file: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), fs::metadata(path)) {
+        (Ok(open), Ok(named)) => open.dev() == named.dev() && open.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn still_at(_file: &File, _path: &Path) -> bool {
+    true
 }
 
 impl FileLock {
@@ -54,28 +71,38 @@ impl FileLock {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
         // Writes hold the lock for milliseconds; one held far longer belongs to a stuck process.
         // Wait a while, then say so, rather than leave the caller waiting with no answer.
         let started = std::time::Instant::now();
-        while !FileExt::try_lock_exclusive(&file)? {
-            if started.elapsed() >= LOCK_WAIT {
-                return Err(StoreError::Storage(format!(
-                    "Another process has been writing this document for over {} seconds ({} is locked). Retry shortly; if it stays locked, close other programs using the document.",
-                    LOCK_WAIT.as_secs(),
-                    target.display()
-                )));
+        loop {
+            let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+            loop {
+                if FileExt::try_lock_exclusive(&file)? {
+                    break;
+                }
+                if started.elapsed() >= LOCK_WAIT {
+                    return Err(StoreError::Storage(format!(
+                        "Another process has been writing this document for over {} seconds ({} is locked). Retry shortly; if it stays locked, close other programs using the document.",
+                        LOCK_WAIT.as_secs(),
+                        target.display()
+                    )));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            // The holder before removed the file as it let go: this lock is on a name nobody else sees.
+            if still_at(&file, &path) {
+                return Ok(FileLock { file, path });
+            }
         }
-        Ok(FileLock { file, path })
     }
 }
 
 impl Drop for FileLock {
     fn drop(&mut self) {
+        // Removed while still held, so a process waiting on this file finds it gone and locks a new one.
+        #[cfg(unix)]
+        let _ = fs::remove_file(&self.path);
         let _ = FileExt::unlock(&self.file);
-        let _ = &self.path;
     }
 }
 

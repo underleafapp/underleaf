@@ -18,7 +18,8 @@ export interface InlineAiResponse {
 }
 
 export interface InlineAiService {
-  run: (request: InlineAiRequest) => Promise<InlineAiResponse>
+  /** `signal` stops the question, and the agent answering it, when aborted. */
+  run: (request: InlineAiRequest, signal?: AbortSignal) => Promise<InlineAiResponse>
 }
 
 function asResponse(value: unknown): InlineAiResponse {
@@ -60,14 +61,15 @@ export function createInlineAiService({
   endpoint?: string
 } = {}): InlineAiService {
   return {
-    async run(request) {
-      const local = desktopInlineAi({ text: request.text, action: request.action, context: request.context, ...(request.prompt ? { prompt: request.prompt } : {}), ...(chosenAgent() ? { agent: chosenAgent() } : {}) })
+    async run(request, signal) {
+      const local = desktopInlineAi({ text: request.text, action: request.action, context: request.context, ...(request.prompt ? { prompt: request.prompt } : {}), ...(chosenAgent() ? { agent: chosenAgent() } : {}) }, signal)
       if (local) return asResponse(await local)
       requireApp("inline_ai")
       const requestFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
       const response = await requestFetch(endpoint, {
         method: "POST",
         credentials: getApiCredentials(),
+        ...(signal ? { signal } : {}),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: request.text,

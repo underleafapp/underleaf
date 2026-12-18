@@ -1,7 +1,7 @@
 /**
  * F6 and Shift+F6 move focus between the editor window's parts, as in other desktop apps: the header's buttons, the
- * page, the editing toolbar, the side panel and the outline. The page keeps Tab for indenting, so this is the way out
- * of the text by keyboard (Help, Keyboard Shortcuts, and the page's own description say so).
+ * page, the editing toolbar, the side panel and the outline. The page keeps Tab for indenting, so this (or Escape and
+ * then Tab) is the way out of the text by keyboard (Help, Keyboard Shortcuts, and the page's own description say so).
  */
 const REGIONS = [
   "header",

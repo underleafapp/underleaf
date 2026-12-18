@@ -294,3 +294,23 @@ fn a_snapshot_takes_the_revision_read_returns() {
     let snap = call(&rt, "underleaf_history", json!({ "action": "snapshot", "target": { "kind": "local", "path": file }, "expectedRevision": { "revision": revision }, "reason": "before" }));
     assert!(error_code(&snap).is_none(), "{snap}");
 }
+
+#[test]
+fn tool_and_read_take_a_relative_path_the_same_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let docs = dir.path().join("docs");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&docs).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let run = |args: &[&str], input: &str| {
+        let mut child = Command::new(binary()).args(args).current_dir(&elsewhere).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let created = run(&["tool", "underleaf_document", "-"], r#"{"action":"create","scope":{"kind":"local","rootPath":"../docs"},"fileName":"a.underleaf","title":"Relative","markdown":"Hi"}"#);
+    assert!(created.contains("\"ok\": true"), "{created}");
+    let by_tool = run(&["tool", "underleaf_read", "-"], r#"{"action":"document_read","target":{"kind":"local","path":"../docs/a.underleaf"}}"#);
+    let by_read = run(&["read", "../docs/a.underleaf"], "");
+    assert!(by_tool.contains("\"title\": \"Relative\""), "{by_tool}");
+    assert!(by_read.contains("\"title\": \"Relative\""), "{by_read}");
+}
