@@ -45,7 +45,7 @@ describe('agentStepLabel', () => {
   it('names steps in plain words, by tense', () => {
     expect(agentStepLabel({ id: '1', name: 'underleaf_read', action: 'document_read', status: 'running' })).toBe('Reading the document…');
     expect(agentStepLabel({ id: '1', name: 'underleaf_read', action: 'document_check_against', status: 'done' })).toBe('Checked the document');
-    expect(agentStepLabel({ id: '1', name: 'underleaf_apply', status: 'failed' })).toBe('Edited the document');
+    expect(agentStepLabel({ id: '1', name: 'underleaf_apply', status: 'failed' })).toBe('Tried editing the document');
     expect(agentStepLabel({ id: '1', name: 'shell', action: 'cat SKILL.md', status: 'done' })).toBe('Ran a command');
     expect(agentStepLabel({ id: '1', name: 'mystery', action: 'x', status: 'done' })).toBe('Worked on it');
     // Antigravity reports a free-text title; the raw tool and file names never show.

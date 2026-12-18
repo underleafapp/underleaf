@@ -127,7 +127,8 @@ export function DocumentEditorCanvas({
   const publishing = useDocumentStore((state) => state.publishing);
   const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
   const coverEditable = !readOnly && !isMutationLocked;
-  const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable }), [publishing, coverEditable]);
+  const documentTitle = useDocumentStore((state) => state.title);
+  const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
   const hasCover = front.coverHtml !== '';
   const sheetCss = useMemo(
     () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),

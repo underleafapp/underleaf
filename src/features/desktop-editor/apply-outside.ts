@@ -34,11 +34,34 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 /** A point named by its top-level block's id, so it can be found again after blocks move. */
-interface Anchor { id?: string; index: number; rest: Path; offset: number }
+interface Anchor { id?: string; index: number; rest: Path; offset: number; text?: string }
+
+function leafText(editor: PlateEditor, path: Path): string | undefined {
+  const leaf = editor.api.node(path)
+  const text = leaf ? (leaf[0] as { text?: unknown }).text : undefined
+  return typeof text === "string" ? text : undefined
+}
 
 function anchorOf(editor: PlateEditor, point: Point): Anchor {
   const [index = 0, ...rest] = point.path
-  return { id: idOf(editor.children[index]), index, rest, offset: point.offset }
+  return { id: idOf(editor.children[index]), index, rest, offset: point.offset, text: leafText(editor, point.path) }
+}
+
+/**
+ * Where an offset in `before` lands in `after`: text the other program added or removed ahead of the
+ * caret moves it along, so typing goes on where the person was (it kept the old number and jumped back).
+ */
+export function mapOffset(before: string, after: string, offset: number): number {
+  if (before === after) return offset
+  const most = Math.min(before.length, after.length)
+  let prefix = 0
+  while (prefix < most && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix += 1
+  let suffix = 0
+  while (suffix < most - prefix && before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)) suffix += 1
+  if (offset <= prefix) return offset
+  const fromEnd = before.length - offset
+  if (fromEnd <= suffix) return after.length - fromEnd
+  return Math.max(prefix, Math.min(after.length, after.length - fromEnd))
 }
 
 function pointFor(editor: PlateEditor, anchor: Anchor): Point | undefined {
@@ -49,9 +72,11 @@ function pointFor(editor: PlateEditor, anchor: Anchor): Point | undefined {
     return at >= 0 ? editor.api.start([at]) ?? undefined : undefined
   }
   const path = [index, ...anchor.rest]
-  const leaf = editor.api.node(path)
-  const text = leaf && typeof (leaf[0] as { text?: unknown }).text === "string" ? (leaf[0] as { text: string }).text : undefined
-  if (text !== undefined) return { path, offset: Math.min(anchor.offset, text.length) }
+  const text = leafText(editor, path)
+  if (text !== undefined) {
+    const offset = anchor.text === undefined ? anchor.offset : mapOffset(anchor.text, text, anchor.offset)
+    return { path, offset: Math.min(offset, text.length) }
+  }
   return editor.api.end([index]) ?? undefined
 }
 

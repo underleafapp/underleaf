@@ -91,6 +91,9 @@ fn is_void(node: &Json) -> bool {
 struct ListState {
     counters: Vec<i64>,
     previous_indent: i64,
+    /// Per level, whether the list there is written `1)` rather than `1.`: a list that starts again right after
+    /// another one switches, since Markdown reads `1.` after `2.` as the same list going on (two lists became one).
+    parens: Vec<bool>,
 }
 
 fn list_prefix(node: &Json, state: &mut ListState) -> Option<String> {
@@ -103,16 +106,23 @@ fn list_prefix(node: &Json, state: &mut ListState) -> Option<String> {
         return None;
     }
     let pad = "    ".repeat((indent - 1) as usize);
+    let continues = state.previous_indent >= indent;
     state.counters.resize(indent as usize, 0);
+    state.parens.resize(indent as usize, false);
     let slot = (indent - 1) as usize;
     if style == "decimal" {
         let number = match node.get("listStart").and_then(Value::as_i64) {
             Some(n) if n >= 0 => n,
             _ => state.counters[slot] + 1,
         };
+        if !continues || state.counters[slot] == 0 {
+            state.parens[slot] = false;
+        } else if number != state.counters[slot] + 1 {
+            state.parens[slot] = !state.parens[slot];
+        }
         state.counters[slot] = number;
         state.previous_indent = indent;
-        return Some(format!("{pad}{number}. "));
+        return Some(format!("{pad}{number}{} ", if state.parens[slot] { ")" } else { "." }));
     }
     state.counters[slot] = 0;
     state.previous_indent = indent;

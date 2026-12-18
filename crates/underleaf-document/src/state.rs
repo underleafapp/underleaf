@@ -113,7 +113,10 @@ impl UnderleafDocument {
 
     /// Parses and validates untrusted JSON; the error is the first problem, in the TypeScript wording where one exists.
     pub fn parse(value: Value) -> Result<UnderleafDocument, String> {
-        let document: UnderleafDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut document: UnderleafDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        // A drawing written without its `strokes` (only shapes, or nothing yet) is read as one with none, instead of
+        // the whole document being refused for it.
+        fill_missing_strokes(&mut document.content);
         if document.version != CURRENT_DOCUMENT_VERSION || document.schema_revision != CURRENT_SCHEMA_REVISION {
             let newer = document.version > CURRENT_DOCUMENT_VERSION || document.schema_revision > CURRENT_SCHEMA_REVISION;
             return Err(if newer {
@@ -134,6 +137,18 @@ impl UnderleafDocument {
         let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text.into_bytes()
+    }
+}
+
+fn fill_missing_strokes(nodes: &mut [Value]) {
+    for node in nodes {
+        let Some(map) = node.as_object_mut() else { continue };
+        if map.get("type").and_then(Value::as_str) == Some("drawing") && !map.contains_key("strokes") {
+            map.insert("strokes".into(), Value::Array(vec![]));
+        }
+        if let Some(Value::Array(children)) = map.get_mut("children") {
+            fill_missing_strokes(children);
+        }
     }
 }
 

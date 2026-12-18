@@ -15,11 +15,26 @@ pub fn parse_paste(request: &Value) -> Value {
     parse_paste_with(request, None)
 }
 
+/// Quotes nested deeper than this are flattened to it on paste: thousands of `>` overflowed the parser's stack.
+const MAX_QUOTE_DEPTH: usize = 64;
+
+/// The text with every line's run of `>` markers cut to [`MAX_QUOTE_DEPTH`].
+fn cap_quote_depth(markdown: &str) -> std::borrow::Cow<'_, str> {
+    static QUOTES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?m)^[ \t]*>(?:[ \t]*>)*").unwrap());
+    if !QUOTES.find_iter(markdown).any(|m| m.as_str().matches('>').count() > MAX_QUOTE_DEPTH) {
+        return std::borrow::Cow::Borrowed(markdown);
+    }
+    QUOTES.replace_all(markdown, |found: &regex::Captures| {
+        let run = &found[0];
+        if run.matches('>').count() > MAX_QUOTE_DEPTH { ">".repeat(MAX_QUOTE_DEPTH) } else { run.to_string() }
+    })
+}
+
 /// [`parse_paste`] with the IDs new nodes get (the browser's own random source).
 pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> String>>) -> Value {
-    let markdown = request["markdown"].as_str().unwrap_or_default();
+    let markdown = cap_quote_depth(request["markdown"].as_str().unwrap_or_default());
     let result = parse_underleaf_markdown(
-        markdown,
+        &markdown,
         &ParseContext {
             existing_ids: strings(&request["existingIds"]),
             citation_keys: strings(&request["citationKeys"]),
@@ -43,6 +58,14 @@ pub fn parse_paste_with(request: &Value, id_factory: Option<Box<dyn Fn() -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thousands_of_nested_quotes_paste_without_overflowing() {
+        let answer = parse_paste(&json!({ "markdown": format!("{}deep", ">".repeat(2000)) }));
+        assert!(answer.to_string().contains("deep"));
+        let answer = parse_paste(&json!({ "markdown": format!("{}deep", "> ".repeat(2000)) }));
+        assert!(answer.to_string().contains("deep"));
+    }
 
     #[test]
     fn markdown_becomes_nodes_with_ids_new_to_the_document() {

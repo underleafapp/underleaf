@@ -202,11 +202,12 @@ function Memo({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   return (
     <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid currentColor" }) }}>
       {heading || kit.editing ? <div data-empty-part={heading ? undefined : ""} style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
-      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "1.2em", rowGap: "0.2em" }}>
+      {/* minmax(0, 1fr) and overflow-wrap: a long To or Subject wraps inside the page instead of running off it. */}
+      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: "1.2em", rowGap: "0.2em" }}>
         {rows.map(([key, label, placeholder]) => (
           <div key={key} style={{ display: "contents" }}>
             <div style={{ fontWeight: 700 }}>{label}:</div>
-            <div style={key === "subject" ? { fontWeight: 600 } : undefined}>{kit.text([key], entryText(entry, key), { placeholder })}</div>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere", ...(key === "subject" ? { fontWeight: 600 } : {}) }}>{kit.text([key], entryText(entry, key), { placeholder })}</div>
           </div>
         ))}
       </div>

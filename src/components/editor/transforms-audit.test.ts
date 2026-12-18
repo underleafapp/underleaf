@@ -75,3 +75,14 @@ it('T20: a chart typed into an empty paragraph replaces it and leaves the caret 
   expect(editor.children.map((node) => node.type)).toEqual(['p', 'barchart', 'mermaid', 'p', 'p'])
   uuid.mockRestore()
 })
+
+it('R5-08: moving a block from the caret keeps the caret in its text, so typing goes on there', () => {
+  const editor = editorAt()
+  editor.tf.select({ path: [1, 0], offset: 1 })
+  moveSelectedBlocks(editor, 'up')
+  expect(editor.children.map((node) => node.id)).toEqual(['b', 'a', 'c'])
+  expect(editor.selection?.anchor).toEqual({ path: [0, 0], offset: 1 })
+  moveSelectedBlocks(editor, 'down')
+  expect(editor.children.map((node) => node.id)).toEqual(['a', 'b', 'c'])
+  expect(editor.selection?.anchor.path).toEqual([1, 0])
+})

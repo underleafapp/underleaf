@@ -44,12 +44,16 @@ export function keepWithinWidth(target: HTMLElement): () => void {
   // once, unscaled, and again only when the fonts arrive; a new width only sets a new scale from it.
   let natural = -1
   let fitted = -1
+  // The text size the natural width was measured at: a larger document font makes the equation wider at the same room.
+  let measuredAt = ''
+  const fontSize = () => (typeof getComputedStyle === 'function' ? getComputedStyle(target).fontSize : '')
   const fit = (remeasure: boolean) => {
     const display = target.querySelector<HTMLElement>('.katex-display')
     if (!display) return
     if (remeasure || natural < 0) {
       display.style.zoom = ''
       natural = display.scrollWidth
+      measuredAt = fontSize()
     }
     const room = target.clientWidth
     fitted = room
@@ -61,10 +65,13 @@ export function keepWithinWidth(target: HTMLElement): () => void {
   if (waiting) void document.fonts.ready.then(() => { waiting = false; fit(true) })
   else fit(true)
   if (typeof ResizeObserver === 'undefined') return () => {}
-  // Only a new width refits: scaling changes the height, which must not start another round.
+  // A new width refits; a new text size (which changes the height too) measures again. Scaling changes only the
+  // height, at the same text size, so it never starts another round.
   const observer = new ResizeObserver(entries => {
+    if (waiting) return
+    if (fontSize() !== measuredAt) { fit(true); return }
     const next = entries[0]?.contentRect.width ?? 0
-    if (waiting || Math.abs(next - fitted) < 0.5) return
+    if (Math.abs(next - fitted) < 0.5) return
     fit(false)
   })
   observer.observe(target)

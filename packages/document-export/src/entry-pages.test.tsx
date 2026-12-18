@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from "@underleaf/document-core/entry"
 import { EntryPreview } from "./entry-element-static"
-import { cleanNumberText, contactHref, formatAmount, invoiceTotals } from "./entry-pages"
+import { cleanNumberText, contactHref, formatAmount, invoiceTotals, parseAmount } from "./entry-pages"
 import { normalizeCoverPageConfig, renderCoverHtml } from "./print/print-front"
 
 describe("whole-page record blocks", () => {
@@ -16,6 +16,21 @@ describe("whole-page record blocks", () => {
     expect(cleanNumberText("-50abc")).toBe("50")
     expect(cleanNumberText("7.5.2")).toBe("7.52")
     expect(cleanNumberText("abc")).toBe("")
+    expect(cleanNumberText("12,50")).toBe("12.50")
+    expect(cleanNumberText("1.234,56")).toBe("1234.56")
+    expect(cleanNumberText("1,234.56")).toBe("1234.56")
+  })
+
+  it("reads amounts written with either decimal separator, in scientific notation, or negative in parentheses", () => {
+    expect(parseAmount("12,50")).toBe(12.5)
+    expect(parseAmount("€1.234,56")).toBe(1234.56)
+    expect(parseAmount("$1,234.56")).toBe(1234.56)
+    expect(parseAmount("1,234")).toBe(1234)
+    expect(parseAmount("1e3")).toBe(1000)
+    expect(parseAmount("(100)")).toBe(-100)
+    expect(parseAmount("-5")).toBe(-5)
+    expect(parseAmount("1 234,5")).toBe(1234.5)
+    expect(parseAmount("abc")).toBe(0)
   })
 
   it("links an email and a web address on a resume, but not a phone number", () => {
@@ -23,6 +38,8 @@ describe("whole-page record blocks", () => {
     expect(contactHref("github.com/jane", "")).toBe("https://github.com/jane")
     expect(contactHref("555-123-4567", "")).toBe("")
     expect(contactHref("Portfolio", "https://jane.dev")).toBe("https://jane.dev")
+    expect(contactHref("Notes", "file:///etc/passwd")).toBe("")
+    expect(contactHref("Open", "underleaf://localhost/x")).toBe("")
   })
 
   it("prints a cover block with its fields, leaving out the ones left empty", () => {
