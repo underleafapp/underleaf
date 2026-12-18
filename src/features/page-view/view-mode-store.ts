@@ -22,7 +22,7 @@ export function viewModeFromUrl(search: string): PageViewMode | undefined {
 export const usePageViewMode = create<PageViewModeState>()(
   persist(
     (set) => ({
-      mode: "pages",
+      mode: "continuous",
       setMode: (mode) => set({ mode }),
     }),
     {
@@ -31,7 +31,7 @@ export const usePageViewMode = create<PageViewModeState>()(
       merge: (persisted, current) => {
         const kept = (persisted as Partial<PageViewModeState> | undefined)?.mode
         const fromUrl = typeof window === "undefined" ? undefined : viewModeFromUrl(window.location.search)
-        return { ...current, mode: fromUrl ?? (kept === "continuous" ? "continuous" : "pages") }
+        return { ...current, mode: fromUrl ?? (kept === "pages" ? "pages" : current.mode) }
       },
       partialize: (state) => ({ mode: state.mode }),
     },

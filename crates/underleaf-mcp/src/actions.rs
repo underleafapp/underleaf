@@ -96,11 +96,12 @@ pub fn all() -> Vec<ActionDef> {
                 with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
                 opt("limit", Ty::ClampedInt { min: 1, max: 100_000 }),
                 with_default("maxBytes", Ty::Int { min: 1024, max: 2_000_000 }, json!(250_000)),
-                with_default("format", Ty::Enum(&["json", "compact"]), json!("json")),
+                with_default("format", Ty::Enum(&["json", "markdown", "compact"]), json!("json")),
             ],
             |rt, input| {
-                let compact = text(&input, "format") == Some("compact");
+                let compact = matches!(text(&input, "format"), Some("markdown" | "compact"));
                 let mut request = page(&input);
+                if compact { request.insert("format".into(), "compact".into()); }
                 let limit = input.get("limit").and_then(Value::as_u64).map(|l| l.min(1000)).unwrap_or(if compact { 1000 } else { 20 });
                 request.insert("limit".into(), json!(limit));
                 let read = rt.read(&Value::Object(request))?;
@@ -176,7 +177,7 @@ pub fn all() -> Vec<ActionDef> {
         }),
         def(DOCUMENT, "share", vec![req("target", TARGET)], |rt, input| {
             let resolved = rt.resolve(&path_of(&input))?;
-            let shared = underleaf_engine::share::publish(&resolved).map_err(|e| AgentError::new(if e.contains("Sign in") || e.contains("sign-in") { "NOT_SIGNED_IN" } else { "SHARE_FAILED" }, e))?;
+            let shared = underleaf_engine::share::publish(&resolved).map_err(share_error)?;
             Ok(json!({
                 "target": input["target"],
                 "shareUrl": shared["url"],
@@ -186,7 +187,7 @@ pub fn all() -> Vec<ActionDef> {
         }),
         def(DOCUMENT, "unshare", vec![req("target", TARGET)], |rt, input| {
             let resolved = rt.resolve(&path_of(&input))?;
-            let result = underleaf_engine::share::unpublish(&resolved).map_err(|e| AgentError::new("SHARE_FAILED", e))?;
+            let result = underleaf_engine::share::unpublish(&resolved).map_err(share_error)?;
             Ok(json!({ "target": input["target"], "shared": false, "removed": result.get("removed").cloned().unwrap_or(Value::Null) }))
         }),
         def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
@@ -269,6 +270,14 @@ fn export_pdf(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "pageCount": printed.page_count,
         "byteLength": printed.byte_length,
     }))
+}
+
+fn share_error(message: String) -> AgentError {
+    if message.starts_with("Sign in to Underleaf") || message.starts_with("Your Underleaf sign-in has ended") {
+        return AgentError::new("NOT_SIGNED_IN", message).retryable()
+            .recovery("Ask the person to sign in using Share in the app or underleaf login, then retry.");
+    }
+    AgentError::new("SHARE_FAILED", message)
 }
 
 fn lifecycle_request(input: &Input) -> Input {

@@ -5,7 +5,7 @@
 //!
 //!   underleaf mcp serve [--root <folder>]      serve MCP on stdin and stdout
 //!   underleaf tool <name> [<json>]             call one tool (the input is JSON, or `-` for stdin)
-//!   underleaf read <file> [--compact]          the document's blocks
+//!   underleaf read <file> [--format markdown|json]          the document's blocks
 //!   underleaf check <file>                     compile-free diagnostics
 //!   underleaf export <file> [--out <file.pdf>]  print a PDF, exactly as Export in the app does
 //!   underleaf open <file> [--port <n>] [--browser]  the editor as a web page on this computer, live with the file
@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use serde_json::{json, Value};
 use crate::runtime::Runtime;
 
-const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--compact]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
+const USAGE: &str = "underleaf mcp serve [--root <folder>]\nunderleaf tool <name> [<json>|-]\nunderleaf read <file> [--format markdown|json]\nunderleaf check <file>   (exits 2 when the document has errors)\nunderleaf export <file> [--out <file.pdf>]   (a PDF, as Export in the app makes it)\nunderleaf open <file>... [--port <n>] [--browser] [--continuous]   (the editor at a local address, for any browser; saves go to the file)\nunderleaf login | logout | whoami   (your Underleaf account, for share links)\nunderleaf share <file> [--off]   (a read-only link anyone can open; sharing again updates it, --off turns it off)\n\nGlobal: --root <folder> (default: the current folder; for read, check, export and a tool input naming a document, that document's folder). Tool names and inputs: underleaf tool underleaf_read '{\"action\":\"capabilities\"}'.";
 
 struct Args {
     root: std::path::PathBuf,
@@ -160,7 +160,7 @@ fn command_line() -> ExitCode {
             eprintln!("underleaf tool takes a tool name and one JSON input; {extra} is one argument too many (quote the JSON).\n\n{USAGE}");
             ExitCode::FAILURE
         }
-        ["read" | "check" | "export", _, extra, ..] => {
+        ["read" | "check" | "export" | "share", _, extra, ..] => {
             eprintln!("{} takes one document; {extra} is one argument too many.\n\n{USAGE}", words[0]);
             ExitCode::FAILURE
         }
@@ -189,8 +189,8 @@ fn command_line() -> ExitCode {
             }
         }
         ["read", file] => {
-            let compact = args.flag("--compact").is_some();
-            run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": if compact { "compact" } else { "json" } }))
+            let format = args.flag("--format").and_then(Option::as_deref).unwrap_or(if args.flag("--compact").is_some() { "compact" } else { "json" });
+            run(&Runtime::new(args.root_for(file)), "underleaf_read", json!({ "action": "document_read", "target": target(&abs(&args, file)), "format": format }))
         }
         ["check", file] => {
             let runtime = Runtime::new(args.root_for(file));
@@ -314,23 +314,26 @@ fn command_line() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["share", file] => {
-            let document = args.root.join(file);
-            let result = if args.flag("--off").is_some() { underleaf_engine::share::unpublish(&document) } else { underleaf_engine::share::publish(&document) };
-            match result {
-                Ok(value) if value["shared"] == true => {
-                    println!("{}", value["url"].as_str().unwrap_or(""));
-                    eprintln!("{}", if value["updated"] == true { "Updated the link: it shows the document as it is now." } else { "Anyone with this link can read the document. Run this again to update it, or add --off to turn it off." });
-                    ExitCode::SUCCESS
-                }
-                Ok(value) => {
-                    println!("{}", if value.get("removed").is_some() { "The link is off." } else { "This document has no link." });
-                    ExitCode::SUCCESS
-                }
-                Err(error) => {
-                    eprintln!("{error}");
-                    ExitCode::FAILURE
-                }
+            let unshare = args.flag("--off").is_some();
+            let output = Runtime::new(args.root_for(file)).call("underleaf_document", &json!({
+                "action": if unshare { "unshare" } else { "share" },
+                "target": target(&abs(&args, file)),
+            }));
+            let result = output.structured.unwrap_or_default();
+            if output.is_error {
+                eprintln!("{}", result["error"]["message"].as_str().unwrap_or(&output.text));
+                return ExitCode::FAILURE;
             }
+            if unshare {
+                println!("{}", if result["removed"].is_string() { "The link is off." } else { "This document has no link." });
+            } else if let Some(url) = result["shareUrl"].as_str() {
+                println!("{url}");
+                eprintln!("{}", if result["updated"] == true { "Updated the link: it shows the document as it is now." } else { "Anyone with this link can read the document. Run this again to update it, or add --off to turn it off." });
+            } else {
+                eprintln!("The share service did not return a link. Run the command again.");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
         }
         ["version"] => {
             println!("underleaf {}", version());

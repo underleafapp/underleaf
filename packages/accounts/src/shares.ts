@@ -136,4 +136,3 @@ export async function deleteAllShares(env: Env, userId: string, now: number): Pr
   await env.DB.prepare("UPDATE shares SET deleted_at = ? WHERE owner_id = ? AND deleted_at IS NULL").bind(now, userId).run()
   for (const { id } of results) await env.SHARES.delete(objectKey(id))
 }
-

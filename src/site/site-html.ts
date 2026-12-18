@@ -163,6 +163,7 @@ export function llmsTxt(pages: SitePage[], agentGuides: AgentGuide[]): string {
     "",
     "Then make a PDF of any document, exactly as the app's Export prints it: `underleaf export paper.underleaf --out paper.pdf`, or the MCP action `underleaf_document` `export_pdf`.",
     "",
+    "To give someone a browser link, use the MCP action `underleaf_document` `share` or the command `underleaf share paper.underleaf`. Sign in once to publish. Readers can open the continuous copy without signing in.",
     "To show the person a document, or let them edit it, serve the full editor at a local address: the MCP action `underleaf_document` `open` returns `editorUrl` (live while the server runs), and `underleaf open paper.underleaf` does the same from a terminal. Open it in your app's built-in browser or give the person the link; their edits save to the file and your writes show there at once.",
     "",
     "Or paste this prompt into any agent that can run commands or edit its own settings; it installs the command line (no app) and connects itself:",

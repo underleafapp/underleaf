@@ -79,7 +79,7 @@ export class App {
   }
 
   /** Writes the document to a file of its own and opens it as the app opens a document window. */
-  async open(spec: DocumentSpec | Node[], name = "doc.underleaf"): Promise<void> {
+  async open(spec: DocumentSpec | Node[], name = "doc.underleaf", view?: "pages" | "continuous"): Promise<void> {
     const doc = Array.isArray(spec) ? { content: spec } : spec
     this.path = `${this.dir}/${name}`
     const now = new Date().toISOString()
@@ -95,11 +95,16 @@ export class App {
       updatedAt: now,
     }
     writeFileSync(this.path, JSON.stringify(file, null, 2))
-    await this.page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${this.path}`)}`)
+    await this.page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${this.path}`)}${view ? `?view=${view}` : ""}`)
     await expect(this.editor).toBeVisible()
     if (process.env.E2E_STACKS) await this.page.evaluate(() => { (Error as unknown as { stackTraceLimit: number }).stackTraceLimit = 80 }).catch(() => undefined)
-    await this.page.locator('[data-page-sheet="1"]').waitFor()
+    if (view === "pages") await this.page.locator('[data-page-sheet="1"]').waitFor()
     await this.idle()
+  }
+
+  /** Opens with print layout for tests that inspect the page geometry. */
+  openPages(spec: DocumentSpec | Node[], name?: string): Promise<void> {
+    return this.open(spec, name, "pages")
   }
 
   /** Waits until the page has sent nothing to the engine for `quietMs` (layouts and saves are done). */

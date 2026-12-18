@@ -52,7 +52,7 @@ impl ServerHandler for UnderleafServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
             .with_server_info(Implementation::new("underleaf", option_env!("UNDERLEAF_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))))
-            .with_instructions(assets::server_instructions(&self.runtime.root.to_string_lossy()))
+            .with_instructions(assets::server_instructions(&self.runtime.root.to_string_lossy(), self.runtime.only.as_deref()))
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {

@@ -29,7 +29,7 @@ test.describe("long, rich documents", () => {
   // The same guide with 0 to 9 extra lines before the timeline puts every figure against a page end somewhere.
   for (const filler of [0, 3, 6, 9]) {
     test(`an agent's long guide lies on its pages at every zoom (shifted by ${filler} lines)`, async ({ app, page }) => {
-      await app.open(heartDocument(filler))
+      await app.openPages(heartDocument(filler))
       await setPanel(page, false)
       await expect(page.locator("[data-page-sheet]")).not.toHaveCount(1)
       for (const percent of [100, 50, 67, 125, 200]) {
@@ -44,7 +44,7 @@ test.describe("long, rich documents", () => {
   }
 
   test("an agent writing the document while it is open leaves no block off the pages", async ({ app, page }) => {
-    await app.open([p("Start")])
+    await app.openPages([p("Start")])
     const doc = heartDocument()
     const markdown = readFileSync(path.join(root, "e2e/fixtures/heart.md"), "utf8").split(/\n(?=# )/)
     const target = { kind: "local", path: app.path }
@@ -73,7 +73,7 @@ test.describe("long, rich documents", () => {
   })
 
   test("a block that grows as the pages are laid out still moves the pages", async ({ app, page }) => {
-    await app.open(Array.from({ length: 30 }, (_, index) => p(`Paragraph ${index + 1} with enough words to take up a line of the page.`)))
+    await app.openPages(Array.from({ length: 30 }, (_, index) => p(`Paragraph ${index + 1} with enough words to take up a line of the page.`)))
     expect(await page.locator("[data-page-sheet]").count()).toBe(1)
     await app.clickEndOf((await app.saved()).content[5]!.id)
     // The block the slash menu inserts grows in the same frame as the layout that measured it (as a diagram does when it
@@ -104,7 +104,7 @@ test.describe("long, rich documents", () => {
   })
 
   test("nothing floats over the text when the pointer rests on a block", async ({ app, page }) => {
-    await app.open(heartDocument())
+    await app.openPages(heartDocument())
     await setPanel(page, false)
     const blocks = page.locator('[data-slate-editor="true"] > *')
     const count = await blocks.count()
@@ -139,7 +139,7 @@ test.describe("long, rich documents", () => {
   })
 
   test("a page zoomed wider than the room beside the side panel goes on behind it and scrolls out", async ({ app, page }) => {
-    await app.open(heartDocument())
+    await app.openPages(heartDocument())
     // As on a Mac: the panel shows the window's material. Its look must not change when a page goes under it.
     await page.evaluate(() => document.documentElement.classList.add("window-material"))
     const panel = page.getByRole("complementary", { name: "Document panel" })
@@ -166,7 +166,7 @@ test.describe("long, rich documents", () => {
 
   for (const side of ["right", "left"] as const) {
     test(`the title is centered over the page with the side panel on the ${side}, open or closed`, async ({ app, page }) => {
-      await app.open(heartDocument())
+      await app.openPages(heartDocument())
       await page.evaluate((chosen) => localStorage.setItem("underleaf-sidebar-side", chosen), side)
       await page.reload()
       await app.editor.waitFor()
@@ -188,7 +188,7 @@ test.describe("long, rich documents", () => {
 
 test("a whole agent turn writes a long document that lies on its pages, and a retried step is not a failure", async ({ app, page }) => {
   test.setTimeout(120_000)
-  await app.open([p("Start")])
+  await app.openPages([p("Start")])
   await setPanel(page, true)
   await page.getByRole("tab", { name: "Agent" }).click()
   const composer = page.getByRole("textbox", { name: /Ask|Message|agent/i }).last()

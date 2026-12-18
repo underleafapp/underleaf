@@ -19,6 +19,10 @@ pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../as
 const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 
 /// Sent to every client on initialize, so an agent that has not loaded the skill starts with the one-call workflow.
-pub fn server_instructions(project_root: &str) -> String {
-    INSTRUCTIONS.replace("\"{{ROOT}}\"", &serde_json::to_string(project_root).unwrap_or_default())
+pub fn server_instructions(project_root: &str, document: Option<&std::path::Path>) -> String {
+    let start = match document {
+        Some(path) => format!("Work on the open document: {}. Read it for its block IDs and revision before writing.", serde_json::Value::String(path.to_string_lossy().into_owned())),
+        None => format!("To write a new document in one call, use underleaf_document create {{scope: {{kind: \"local\", rootPath: {}}}, fileName, markdown}}.", serde_json::Value::String(project_root.into())),
+    };
+    INSTRUCTIONS.replace("{{START}}", &start)
 }

@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use underleaf_store::io::FileLock;
 
 use crate::locations::config_dir;
 
@@ -100,7 +101,18 @@ fn server_error(status: u16, body: &str) -> String {
     }
 }
 
-fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<(u16, Value), String> {
+struct RequestError {
+    status: Option<u16>,
+    message: String,
+}
+
+impl From<RequestError> for String {
+    fn from(error: RequestError) -> Self {
+        error.message
+    }
+}
+
+fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Value, RequestError> {
     let url = format!("{}{path}", server());
     let agent = agent();
     let mut response = match (method, body) {
@@ -124,16 +136,16 @@ fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> 
             if let Some(token) = token {
                 request = request.header("Authorization", &format!("Bearer {token}"));
             }
-            request.send(serde_json::to_vec(body.unwrap_or(&Value::Null)).map_err(|e| e.to_string())?)
+            request.send(serde_json::to_vec(body.unwrap_or(&Value::Null)).map_err(|error| RequestError { status: None, message: error.to_string() })?)
         }
     }
-    .map_err(|e| format!("Could not reach {}: {e}", server()))?;
+    .map_err(|error| RequestError { status: None, message: format!("Could not reach {}: {error}", server()) })?;
     let status = response.status().as_u16();
     let text = response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().unwrap_or_default();
     if !(200..300).contains(&status) {
-        return Err(server_error(status, &text));
+        return Err(RequestError { status: Some(status), message: server_error(status, &text) });
     }
-    Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+    Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
 /// Who is signed in, without asking the server.
@@ -167,7 +179,7 @@ pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
             Err(e) => return Err(e.to_string()),
         }
     };
-    let (_, me) = call("GET", "/api/auth/me", Some(&token), None)?;
+    let me = call("GET", "/api/auth/me", Some(&token), None)?;
     let email = me.pointer("/user/email").and_then(Value::as_str).unwrap_or_default().to_string();
     let name = me.pointer("/user/name").and_then(Value::as_str).map(str::to_string);
     let account = Account { server: server(), token, email, name };
@@ -257,6 +269,7 @@ pub fn share_status(path: &Path) -> Value {
 /// Shares the document at `path` (or publishes its newer state behind the link it already has).
 pub fn publish(path: &Path) -> Result<Value, String> {
     let account = signed_in()?;
+    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
     let document = shareable_document(path)?;
     let title = document.get("title").and_then(Value::as_str).unwrap_or("").to_string();
     let body = json!({ "document": document, "title": title });
@@ -269,11 +282,12 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     let existing = shares.get(&key).filter(|r| r.server == server()).cloned();
     let (reply, updated) = match existing {
         Some(record) => match call("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
-            Ok((_, reply)) => (reply, true),
-            // The link was turned off (on the web, or by someone signed in elsewhere): a new one.
-            Err(_) => (call("POST", "/api/shares", Some(&account.token), Some(&body))?.1, false),
+            Ok(reply) => (reply, true),
+            // Create only when the server confirmed that the previous link is gone.
+            Err(error) if error.status == Some(404) => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
+            Err(error) => return Err(error.into()),
         },
-        None => (call("POST", "/api/shares", Some(&account.token), Some(&body))?.1, false),
+        None => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
     };
     let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
     let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
@@ -285,6 +299,7 @@ pub fn publish(path: &Path) -> Result<Value, String> {
 /// Turns the file's link off: it stops working and the copy on underleaf.xyz is deleted.
 pub fn unpublish(path: &Path) -> Result<Value, String> {
     let key = file_key(path);
+    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
     let mut shares = read_shares();
     let Some(record) = shares.get(&key).filter(|r| r.server == server()).cloned() else {
         return Ok(json!({ "shared": false }));
@@ -293,8 +308,8 @@ pub fn unpublish(path: &Path) -> Result<Value, String> {
     match call("DELETE", &format!("/api/shares/{}", record.id), Some(&account.token), None) {
         Ok(_) => {}
         // Already gone on the server: forget it here too.
-        Err(e) if e.contains("turned off") || e.contains("No such") => {}
-        Err(e) => return Err(e),
+        Err(error) if error.status == Some(404) => {}
+        Err(error) => return Err(error.into()),
     }
     shares.remove(&key);
     write_shares(&shares)?;

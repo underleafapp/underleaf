@@ -9,7 +9,7 @@ import { test, expect, p, h } from "../support/app"
 test("Export makes a PDF with the same pages as the editor", async ({ app, page }) => {
   test.setTimeout(120_000)
   const body = Array.from({ length: 40 }, (_, i) => p(`Paragraph ${i}. ${"Words that fill the line and wrap onto the next one. ".repeat(4)}`))
-  await app.open({ title: "Pages", content: [h(1, "A long document"), ...body] })
+  await app.openPages({ title: "Pages", content: [h(1, "A long document"), ...body] })
   const pages = await page.locator("[data-page-sheet]").count()
   expect(pages).toBeGreaterThan(1)
   for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
@@ -33,7 +33,7 @@ test("Export makes a PDF with the same pages as the editor", async ({ app, page 
 test("The command line prints the same pages headless, while the app is open", async ({ app, page }, testInfo) => {
   test.setTimeout(120_000)
   const body = Array.from({ length: 40 }, (_, i) => p(`Paragraph ${i}. ${"Words that fill the line and wrap onto the next one. ".repeat(4)}`))
-  await app.open({ title: "Headless", content: [h(1, "Printed from the command line"), ...body] })
+  await app.openPages({ title: "Headless", content: [h(1, "Printed from the command line"), ...body] })
   const pages = await page.locator("[data-page-sheet]").count()
   expect(pages).toBeGreaterThan(1)
   await app.saved()
@@ -83,7 +83,7 @@ function pageTexts(pdf: Buffer): string[] {
 test("A cover page, page breaks and chapters print every page's text", async ({ app, page }) => {
   test.setTimeout(120_000)
   const filler = (n: number) => Array.from({ length: n }, (_, i) => p(`Line ${i}. ${"Words that fill the line and wrap onto the next one. ".repeat(3)}`))
-  await app.open({
+  await app.openPages({
     title: "Covered",
     publishing: { coverPage: { enabled: true, title: "Covered" }, chapterBreaks: true },
     content: [h(1, "Introduction"), ...filler(4), { type: "pagebreak", children: [{ text: "" }] }, p("After the break"), ...filler(4), h(1, "Second chapter"), ...filler(30)],
@@ -107,7 +107,7 @@ test("A paragraph many pages long prints on every page", async ({ app, page }) =
   test.setTimeout(120_000)
   // Each page's copy keeps the paragraph only up to a page below it (src/lib/print-trim.ts).
   const words = Array.from({ length: 4000 }, (_, i) => ["alpha", "beta", "gamma", "delta", "lorem", "ipsum"][(i * 7) % 6]).join(" ")
-  await app.open({ title: "Tall", content: [h(1, "One long paragraph"), p(words)] })
+  await app.openPages({ title: "Tall", content: [h(1, "One long paragraph"), p(words)] })
   const pages = await page.locator("[data-page-sheet]").count()
   expect(pages).toBeGreaterThanOrEqual(5)
   for (const file of readdirSync(app.pdfDir)) rmSync(path.join(app.pdfDir, file))
@@ -139,7 +139,7 @@ async function printedText(app: { saved(): Promise<Record<string, unknown>>; pat
 // GitHub issue 137: what fell at a page's foot was pushed out of the page's box by print and never printed.
 test("Every line at every page break prints, once", async ({ app, page }) => {
   test.setTimeout(120_000)
-  await app.open({ title: "Plain", content: [h(1, "Plain"), ...Array.from({ length: 300 }, (_, i) => p(`paraL${String(i).padStart(3, "0")} lorem ipsum dolor sit amet consectetur.`))] })
+  await app.openPages({ title: "Plain", content: [h(1, "Plain"), ...Array.from({ length: 300 }, (_, i) => p(`paraL${String(i).padStart(3, "0")} lorem ipsum dolor sit amet consectetur.`))] })
   const text = (await printedText(app, page)).join("\n")
   const found = text.match(/paraL\d{3}/g) ?? []
   expect(new Set(found).size).toBe(300)
@@ -149,7 +149,7 @@ test("Every line at every page break prints, once", async ({ app, page }) => {
 test("A code block after a heading prints all its lines", async ({ app, page }) => {
   test.setTimeout(120_000)
   const lines = Array.from({ length: 80 }, (_, i) => ({ type: "code_line", children: [{ text: `x_${i} = ${i}` }] }))
-  await app.open({ title: "Code", content: [h(1, "Heading"), { type: "code_block", lang: "python", children: lines }] })
+  await app.openPages({ title: "Code", content: [h(1, "Heading"), { type: "code_block", lang: "python", children: lines }] })
   const found = (await printedText(app, page)).join("\n").match(/x_\d+/g) ?? []
   expect(new Set(found).size).toBe(80)
 })
@@ -158,7 +158,7 @@ test("A long table repeats its header row on each page", async ({ app, page }) =
   test.setTimeout(120_000)
   const cell = (type: string, text: string) => ({ type, children: [p(text)] })
   const rows = [{ type: "tr", children: [cell("th", "Colname"), cell("th", "Valuename")] }, ...Array.from({ length: 120 }, (_, i) => ({ type: "tr", children: [cell("td", `row${i}`), cell("td", `${i * 3}`)] }))]
-  await app.open({ title: "Table", content: [h(1, "Results"), { type: "table", children: rows }] })
+  await app.openPages({ title: "Table", content: [h(1, "Results"), { type: "table", children: rows }] })
   const pages = await printedText(app, page)
   expect(pages.length).toBeGreaterThan(2)
   pages.forEach((text, index) => expect(text, `page ${index + 1}`).toContain("Colname"))

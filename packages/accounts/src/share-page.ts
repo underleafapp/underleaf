@@ -59,4 +59,3 @@ export async function sharePagePolicy(html: string): Promise<string> {
     "frame-ancestors 'none'",
   ].join("; ")
 }
-
