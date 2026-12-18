@@ -108,3 +108,23 @@ fn bibtex_matches_typescript() {
     }
     assert!(failures.is_empty(), "{} differ\n{}", failures.len(), failures.join("\n"));
 }
+
+/// Stray brackets in a field list (`@book{k,(y)}`) once looped forever, piling up warnings until memory ran out.
+#[test]
+fn stray_brackets_always_finish() {
+    for source in ["@book{k,(y)}", "@book(k,{y})", "@book{k,)}", "@book(k,})", "@string{(}", "@book{k, a = {x}, ) }"] {
+        let result = underleaf_document::bibtex::parse_bibtex(source);
+        assert!(result.diagnostics.len() < 10, "{source}: {} diagnostics", result.diagnostics.len());
+    }
+    let pieces = ["@book", "{", "}", "(", ")", ",", "=", "k", "\"", "#", " ", "@string", "é"];
+    let mut seed: u64 = 11;
+    for _ in 0..5_000 {
+        let mut source = String::new();
+        for _ in 0..24 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            source.push_str(pieces[(seed >> 33) as usize % pieces.len()]);
+        }
+        let result = underleaf_document::bibtex::parse_bibtex(&source);
+        assert!(result.diagnostics.len() < 200, "{source}");
+    }
+}

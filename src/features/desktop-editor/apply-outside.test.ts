@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { createPlateEditor } from "platejs/react"
 import { resetDocumentStore, useDocumentStore } from "@/editor/document/store"
 import type { EditorDocument } from "@/lib/desktop-app"
-import { applyOutsideDocument, onOutsideChange } from "./apply-outside"
+import { applyOutsideDocument, mapOffset, onOutsideChange } from "./apply-outside"
 
 const p = (id: string, text: string, type = "p") => ({ id, type, children: [{ text }] })
 
@@ -40,5 +40,22 @@ describe("taking in a change made outside the editor", () => {
     applyOutsideDocument(editor, doc([p("c", "C"), p("a", "A2")]))
     expect(editor.children.map((n) => (n as { id: string }).id)).toEqual(["c", "a"])
     expect((editor.children[1] as { children: { text: string }[] }).children[0]!.text).toBe("A2")
+  })
+
+  it("keeps typing in place when another program writes to the same paragraph", () => {
+    const editor = createPlateEditor({ value: [p("a", "Para A. T0 T1")] })
+    editor.tf.select({ path: [0, 0], offset: 13 })
+    applyOutsideDocument(editor, doc([p("a", "CLIFRONT Para A. T0 T1")]))
+    editor.tf.insertText(" T2")
+    expect((editor.children[0] as { children: { text: string }[] }).children[0]!.text).toBe("CLIFRONT Para A. T0 T1 T2")
+  })
+
+  it("maps an offset across text added or removed around it", () => {
+    expect(mapOffset("abc", "Xabc", 3)).toBe(4)
+    expect(mapOffset("abc", "abcX", 3)).toBe(3)
+    expect(mapOffset("abc", "abc", 2)).toBe(2)
+    expect(mapOffset("hello world", "hello", 11)).toBe(5)
+    expect(mapOffset("one two", "one 2 two", 7)).toBe(9)
+    expect(mapOffset("one two", "one 2 two", 2)).toBe(2)
   })
 })

@@ -52,6 +52,8 @@ export function installKeyboardCommandAdapter({
   target = typeof document !== "undefined" ? document : null,
   shouldIgnoreTarget = (eventTarget) => {
     if (typeof Element === "undefined" || !(eventTarget instanceof Element)) return false
+    // Plate's hidden input that holds focus while blocks are selected: shortcuts such as moving blocks work there.
+    if (eventTarget.matches("input.slate-shadow-input")) return false
 
     return Boolean(eventTarget.closest([
       "input",

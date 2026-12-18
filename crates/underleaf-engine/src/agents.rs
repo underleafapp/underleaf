@@ -158,11 +158,9 @@ impl Agents {
             "off" => crate::mcp::server(&root),
             mode => {
                 let mode = if mode == "turbo" { "turbo" } else { "ask" };
-                _run_key = if mode == "ask" { approvals.key_for(&request.session_id) } else { None };
-                let approval = match (&_run_key, mode == "ask") {
-                    (Some(key), true) => approvals.address().map(|address| (address, key.file.as_path())),
-                    _ => None,
-                };
+                // Turbo gets the way to ask too: a command that would touch other documents still asks first.
+                _run_key = approvals.key_for(&request.session_id);
+                let approval = _run_key.as_ref().and_then(|key| approvals.address().map(|address| (address, key.file.as_path())));
                 crate::mcp::server_with_commands(&root, mode, approval, &request.session_id)
             }
         };
@@ -191,6 +189,13 @@ impl Agents {
             if let Some(cancel) = locked(&self.runs).get(&*file.to_string_lossy()) {
                 cancel.cancel();
             }
+        }
+    }
+
+    /// Stops every agent run and setup: the window is gone, so nothing may keep writing to its documents.
+    pub fn cancel_all(&self) {
+        for cancel in locked(&self.runs).values().chain(locked(&self.setups).values()) {
+            cancel.cancel();
         }
     }
 

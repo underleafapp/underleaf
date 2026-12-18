@@ -100,6 +100,8 @@ export interface CoverHtmlOptions {
    * Print leaves it off, and the HTML is then exactly what print has always had.
    */
   editable?: boolean
+  /** A cover with no title of its own shows the document's (templates leave the cover's title empty). */
+  documentTitle?: string
 }
 
 export function renderCoverHtml(cover: CoverPageConfig, fontCss?: string, options: CoverHtmlOptions = {}): string {
@@ -113,10 +115,11 @@ export function renderCoverHtml(cover: CoverPageConfig, fontCss?: string, option
     // Print leaves an empty field out; the editor keeps it (marked) so it can be typed into, and hides it while the cover is not in use.
     return `<div class="${className}"${style ? ` style="${style}"` : ""} data-cover-field="${key}" data-placeholder="${COVER_FIELD_PLACEHOLDERS[key]}"${value ? "" : " data-empty-part"}>${escapeHtml(value)}</div>`
   }
+  // A cover with no title of its own shows the document's, the same in the editor and the PDF; with neither it is "Untitled".
+  const shownTitle = cover.title?.trim() || options.documentTitle?.trim() || ""
   const title = (style: string) => editable
-    // An empty title prints as "Untitled"; the editor shows the same word as its placeholder.
-    ? `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""} data-cover-field="title" data-placeholder="Untitled">${escapeHtml(cover.title?.trim() ?? "")}</h1>`
-    : `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""}>${escapeHtml(cover.title || "Untitled")}</h1>`
+    ? `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""} data-cover-field="title" data-placeholder="Untitled">${escapeHtml(shownTitle)}</h1>`
+    : `<h1 class="ul-cover-title"${style ? ` style="${style}"` : ""}>${escapeHtml(shownTitle || "Untitled")}</h1>`
   const hasDate = editable || !!cover.date?.trim()
   // The date and the space above it go together; in the editor an empty date takes neither until the cover is in use.
   const dated = (space: string, style = "") => {

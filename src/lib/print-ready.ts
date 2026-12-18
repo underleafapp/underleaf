@@ -110,26 +110,32 @@ function contentBottom(sheet: HTMLElement): number {
 
 /**
  * Cuts the laid-out sheet into one clipped box per page, each holding the
- * whole sheet shifted up to that page. Chromium then prints each box on a
+ * sheet shifted up to that page. Chromium then prints each box on a
  * page of its own and never re-flows anything: if the sheet were printed as
  * it is, Chromium would fragment it and drop the space the page view opens
  * at the top of a page (margins at a page break are truncated).
+ *
+ * Only the first page holds the whole sheet. Every other page is built from an empty copy of the sheet (no blocks,
+ * no paper) with its own sheet of paper and copies of only the blocks it shows: copying the whole sheet for every
+ * page grew with the square of the length, and a 500-page document took the print window past 3.5 GB and crashed it.
  */
 function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, heightPx: number): void {
   const host = document.createElement("div")
   host.className = "ul-print-pages"
   const parent = sheet.parentElement
-  if (!parent) return
-  // Where each block lies, before the sheet moves: each later page's copy keeps only its own blocks (see lighten).
+  const editor = sheet.querySelector("[data-slate-editor]")
+  if (!parent || !editor) return
+  // Where each block lies, before the sheet moves: each later page's copy holds only its own blocks.
   const origin = sheet.getBoundingClientRect().top
-  const elements = Array.from(sheet.querySelector("[data-slate-editor]")?.children ?? [])
+  const elements = Array.from(editor.children)
   const blocks = elements.map((block) => {
     const rect = block.getBoundingClientRect()
     return { top: rect.top - origin, bottom: rect.bottom - origin }
   })
-  const sheets = Array.from(sheet.querySelectorAll("[data-page-sheet]"))
+  const sheets = Array.from(sheet.querySelectorAll<HTMLElement>("[data-page-sheet]"))
   // Paragraphs taller than a page, measured now, while the sheet is laid out once and nothing else is on the page.
   const tall = findTallBlocks(sheet, elements, blocks, pageCount, heightPx)
+  const template = pageTemplate(sheet, editor, sheets[0]?.parentElement ?? null)
   parent.insertBefore(host, sheet)
   for (let index = 0; index < pageCount; index += 1) {
     const page = document.createElement("div")
@@ -137,29 +143,36 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
     page.style.width = `${widthPx}px`
     page.style.height = `${heightPx}px`
     // The first page keeps the original, so the first copy of anything with an id (an SVG marker) is a shown one.
-    const content = index === 0 ? sheet : (sheet.cloneNode(true) as HTMLElement)
+    const content = index === 0 ? sheet : (template.cloneNode(true) as HTMLElement)
     content.style.position = "absolute"
     content.style.left = "0"
     content.style.top = `${-index * heightPx}px`
     page.appendChild(content)
     host.appendChild(page)
-    // The first page keeps everything: an SVG on a later page may use a marker or gradient by an id that resolves to
-    // its first copy, there.
-    if (index === 0) continue
-    lighten(content, blocks, elements, tall, sheets.length, index, heightPx)
+    if (index > 0) fillPage(content, sheets[index], blocks, elements, tall, sheets.length, index, heightPx)
   }
-  // The first page's own copy is cut last, once every page has been copied from it whole.
+  // The first page's own copy is cut last, once every page has been copied from it.
   for (const [at, block] of tall) {
     if (blocks[at]!.top < heightPx) cutAfter(elements[at]!, lineStartOn(block, 2))
   }
 }
 
-/**
- * Leaves, in one page's copy, only the blocks that page shows: the blocks above it become one empty spacer of their
- * height and the blocks below it go. Chromium then lays out and prints a page's worth of blocks per page instead of
- * the whole document again for every page (a 17-page document with diagrams took 15 seconds to print). If the page's
- * own blocks would not sit exactly where they did, the copy is left whole.
- */
+/** A copy of the sheet with no blocks and no sheets of paper: what each later page starts from. */
+function pageTemplate(sheet: HTMLElement, editor: Element, paper: Element | null): HTMLElement {
+  editor.setAttribute("data-print-blocks", "")
+  paper?.setAttribute("data-print-paper", "")
+  const blocks = Array.from(editor.childNodes)
+  const sheets = paper ? Array.from(paper.childNodes) : []
+  editor.replaceChildren()
+  paper?.replaceChildren()
+  const template = sheet.cloneNode(true) as HTMLElement
+  editor.replaceChildren(...blocks)
+  paper?.replaceChildren(...sheets)
+  editor.removeAttribute("data-print-blocks")
+  paper?.removeAttribute("data-print-paper")
+  return template
+}
+
 /**
  * The page whose first line a tall paragraph's copy for page `index` is cut at. Printing breaks lines a little
  * differently from the layout the line starts were measured on, and the difference adds up over the pages: a
@@ -170,44 +183,45 @@ function cutPage(index: number, sheetCount: number): number {
   return Math.min(sheetCount, index + 2 + Math.ceil(index * 0.1))
 }
 
-function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: number }[], originals: readonly Element[], tall: ReadonlyMap<number, TallBlock>, sheetCount: number, index: number, heightPx: number): void {
+/**
+ * Puts in one page's empty copy its own sheet of paper and only the blocks that page shows: the blocks above it are
+ * one empty spacer of their height, the blocks below it another (a copy whose content ended at its page's last block
+ * lost that block in the PDF: Chromium printed the clipped box short of it). If the page's own blocks would not sit
+ * exactly where they did, the copy gets every block.
+ */
+function fillPage(content: HTMLElement, paper: HTMLElement | undefined, blocks: readonly { top: number; bottom: number }[], originals: readonly Element[], tall: ReadonlyMap<number, TallBlock>, sheetCount: number, index: number, heightPx: number): void {
+  const editor = content.querySelector("[data-print-blocks]")
+  content.querySelectorAll("[data-print-blocks], [data-print-paper]").forEach((element) => {
+    if (element.hasAttribute("data-print-paper") && paper) element.appendChild(paper.cloneNode(true))
+    element.removeAttribute("data-print-blocks")
+    element.removeAttribute("data-print-paper")
+  })
+  if (!editor || blocks.length === 0) return
   const top = index * heightPx - 1
   const bottom = (index + 1) * heightPx + 1
-  const editor = content.querySelector("[data-slate-editor]")
-  const copies = Array.from(editor?.children ?? []) as HTMLElement[]
-  if (!editor || copies.length !== blocks.length || copies.length === 0) return
   const shown = (at: number) => blocks[at]!.bottom >= top && blocks[at]!.top <= bottom
-  const first = copies.findIndex((_, at) => shown(at))
-  if (first < 0) return
+  const first = blocks.findIndex((_, at) => shown(at))
+  const everything = () => editor.replaceChildren(...originals.map((original) => original.cloneNode(true)))
+  if (first < 0) {
+    everything()
+    return
+  }
   let last = first
-  while (last + 1 < copies.length && shown(last + 1)) last += 1
-  content.querySelectorAll<HTMLElement>("[data-page-sheet]").forEach((other, at) => {
-    if (at !== index && at < sheetCount) other.style.visibility = "hidden"
-  })
-  // A paragraph taller than a page loses its text from a page below this one on (see print-trim.ts), before anything
-  // is measured, so the copy never lays out the rest of it.
-  const cut = tall.has(last)
-  if (cut) cutAfter(copies[last]!, lineStartOn(tall.get(last), cutPage(index, sheetCount)))
-  if (first === 0 && last === copies.length - 1) return
-  const origin = () => content.getBoundingClientRect().top
-  const offset = (at: number) => copies[at]!.getBoundingClientRect().top - origin() - blocks[at]!.top
-  const before = copies.slice(0, first)
-  const after = copies.slice(last + 1)
+  while (last + 1 < blocks.length && shown(last + 1)) last += 1
+  const copies = originals.slice(first, last + 1).map((original) => original.cloneNode(true) as HTMLElement)
+  // A paragraph taller than a page loses its text from a page below this one on (see print-trim.ts), so the copy
+  // never lays out the rest of it.
+  if (tall.has(last)) cutAfter(copies[copies.length - 1]!, lineStartOn(tall.get(last), cutPage(index, sheetCount)))
   const spacer = document.createElement("div")
   spacer.setAttribute("aria-hidden", "true")
   spacer.style.height = `${first === 0 ? 0 : blocks[first]!.top - blocks[0]!.top}px`
-  // The blocks below the page give way to an empty spacer of their height rather than going: a copy whose content
-  // ended at its page's last block lost that block in the PDF (Chromium printed the clipped box short of it).
   const tail = document.createElement("div")
   tail.setAttribute("aria-hidden", "true")
-  if (after.length > 0) {
-    tail.style.height = `${Math.max(0, blocks[blocks.length - 1]!.bottom - blocks[last]!.bottom)}px`
-    editor.insertBefore(tail, after[0]!)
-  }
-  for (const block of after) block.remove()
+  tail.style.height = `${Math.max(0, blocks[blocks.length - 1]!.bottom - blocks[last]!.bottom)}px`
+  editor.replaceChildren(...(first > 0 ? [spacer] : []), ...copies, ...(last < blocks.length - 1 ? [tail] : []))
+  const origin = () => content.getBoundingClientRect().top
+  const offset = (at: number) => copies[at - first]!.getBoundingClientRect().top - origin() - blocks[at]!.top
   if (first > 0) {
-    editor.insertBefore(spacer, copies[0]!)
-    for (const block of before) block.remove()
     // Margins collapse differently against a spacer than against the blocks it stands for: correct by what moved.
     for (let tries = 0; tries < 2; tries += 1) {
       const moved = offset(first)
@@ -216,8 +230,5 @@ function lighten(content: HTMLElement, blocks: readonly { top: number; bottom: n
     }
   }
   if (Math.abs(offset(first)) <= 0.5 && Math.abs(offset(last)) <= 0.5) return
-  // Not exact: put the copy back as it was, with fresh copies of any block that was cut.
-  spacer.remove()
-  tail.remove()
-  editor.replaceChildren(...copies.map((copy, at) => (cut && at === last ? originals[at]!.cloneNode(true) : copy)))
+  everything()
 }

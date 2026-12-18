@@ -481,6 +481,9 @@ export const moveSelectedBlocks = (
   if (!canMoveSelectedBlocks(editor, direction)) return;
 
   const selectedIds = entryIds(entries);
+  // Moved from a caret, the caret goes along and typing goes on in the text: turning it into a block selection
+  // put focus in Plate's hidden input, where the next letter replaced the whole moved paragraph.
+  const blocksSelected = Boolean(editor.getOption(BlockSelectionPlugin, 'isSelectingSome'));
   const delta = direction === 'up' ? -1 : 1;
   const moveOrder = direction === 'up' ? indices : [...indices].reverse();
 
@@ -490,7 +493,7 @@ export const moveSelectedBlocks = (
     }
   });
 
-  if (selectionApi && selectedIds.length > 0) {
+  if (blocksSelected && selectionApi && selectedIds.length > 0) {
     selectionApi.set(selectedIds);
   }
 };

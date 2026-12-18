@@ -16,6 +16,9 @@ const SAVE_TOAST = "underleaf-save-failed"
 /** Edits are written this long after the last one. */
 const SAVE_DELAY_MS = 300
 
+/** Steady typing never pauses for the delay above, so a save goes out at least this often while it goes on. */
+const SAVE_MAX_WAIT_MS = 1_500
+
 /**
  * Keeps the open file and the editor together in the desktop app: the editor's state is saved through
  * the app a moment after each edit (it merges an outside change by block instead of overwriting it),
@@ -35,6 +38,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
     const deltaTracker = new DeltaTracker()
     let base = baseDigests.get(sessionId) ?? ""
     let timer: ReturnType<typeof setTimeout> | undefined
+    let waitingSince = 0
     let saving = false
     let again = false
     let applying = false
@@ -73,8 +77,11 @@ export function useDesktopRoom(editor: PlateEditor): void {
 
     const schedule = () => {
       if (closed) return
+      const now = Date.now()
+      if (timer === undefined) waitingSince = now
       clearTimeout(timer)
-      timer = setTimeout(() => { void save() }, SAVE_DELAY_MS)
+      const delay = Math.max(0, Math.min(SAVE_DELAY_MS, waitingSince + SAVE_MAX_WAIT_MS - now))
+      timer = setTimeout(() => { timer = undefined; void save() }, delay)
     }
 
     const save = async () => {
@@ -114,7 +121,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
         failures += 1
         // Say so (once, until a save works again), and keep trying: the edits are only on this page.
         toast.error("Your latest edits aren't saved yet", { id: SAVE_TOAST, description: message, duration: Infinity })
-        if (!closed) { clearTimeout(timer); timer = setTimeout(() => { void save() }, Math.min(30_000, 2_000 * failures)) }
+        if (!closed) { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void save() }, Math.min(30_000, 2_000 * failures)) }
       } finally {
         saving = false
         if (again) { again = false; schedule() }
@@ -138,7 +145,7 @@ export function useDesktopRoom(editor: PlateEditor): void {
       adopt(change.document)
       store().markSaved()
     })
-    const flush = () => { if (timer !== undefined) { clearTimeout(timer); void save() } }
+    const flush = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; void save() } }
     window.addEventListener("pagehide", flush)
 
     return () => {

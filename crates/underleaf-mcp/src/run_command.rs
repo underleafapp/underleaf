@@ -47,6 +47,21 @@ pub struct CommandConfig {
     pub key: Option<String>,
 }
 
+/// Why a command must be shown to the person even in Turbo, if it must: the agent may change only the open
+/// document through Underleaf's own tools, so a shell command that names a document, a document's history,
+/// or deletes with wildcards or outside the folder asks first.
+pub fn needs_approval_in_turbo(command: &str) -> Option<&'static str> {
+    static DOCUMENTS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)\.(underleaf|uleaf)\b|\.history\b").unwrap());
+    static DELETES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)(^|[\s;&|(`$])(rm|rmdir|unlink|shred|del|erase|rd|Remove-Item|trash)(\s|$)|\s-delete\b").unwrap());
+    if DOCUMENTS.is_match(command) {
+        return Some("it names an Underleaf document or its history");
+    }
+    if DELETES.is_match(command) && (command.contains('*') || command.contains('?') || command.contains("..") || command.contains('~') || command.split_whitespace().any(|w| w.starts_with('/') || w.contains(":\\"))) {
+        return Some("it deletes with a wildcard or outside the document's folder");
+    }
+    None
+}
+
 /// Longest command line accepted, in characters.
 const MAX_COMMAND_CHARS: usize = 20_000;
 
@@ -161,7 +176,7 @@ fn kill_tree(child: &mut std::process::Child) {
 #[cfg(unix)]
 fn watch_group(group: u32) -> Option<std::process::Child> {
     let mut watcher = Command::new("sh");
-    watcher.args(["-c", "read _ignored; kill -KILL -- -\"$0\" 2>/dev/null", &group.to_string()]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    watcher.args(["-c", "read _ignored; kill -KILL -\"$0\" 2>/dev/null", &group.to_string()]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
     std::os::unix::process::CommandExt::process_group(&mut watcher, group as i32);
     watcher.spawn().ok()
 }
@@ -187,9 +202,12 @@ pub fn run(config: &CommandConfig, root: &Path, arguments: &Value) -> ToolOutput
         }
     };
     let timeout = Duration::from_secs(arguments.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(DEFAULT_TIMEOUT_SECONDS).clamp(1, MAX_TIMEOUT_SECONDS));
-    if config.mode == Mode::Ask {
+    if config.mode == Mode::Ask || needs_approval_in_turbo(command).is_some() {
         if let Err(reason) = approved(config, command, &cwd) {
-            return failure(reason);
+            return failure(match needs_approval_in_turbo(command) {
+                Some(why) if config.mode == Mode::Turbo => format!("This command needs the person's approval even in Turbo mode, because {why}. {reason}"),
+                _ => reason,
+            });
         }
     }
 
@@ -291,6 +309,20 @@ mod tests {
         let out = run(&turbo(), &dir.path().canonicalize().unwrap(), &json!({ "command": "sleep 30", "timeoutSeconds": 1 }));
         assert!(out.text.starts_with("Stopped after 1 seconds"), "{}", out.text);
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn turbo_still_asks_before_touching_other_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("b.underleaf"), "{}").unwrap();
+        for command in ["rm -f b.underleaf .b.underleaf.history -r", "mv b.underleaf x", "rm -rf *", "rm -rf ../other", "find . -name x -delete -o -name '*'"] {
+            let out = run(&turbo(), &dir.path().canonicalize().unwrap(), &json!({ "command": command }));
+            assert!(out.is_error && out.text.contains("even in Turbo"), "{command}: {}", out.text);
+        }
+        assert!(dir.path().join("b.underleaf").exists());
+        for command in ["echo hi", "rm -f build.log", "cargo run", "python3 plot.py"] {
+            assert!(needs_approval_in_turbo(command).is_none(), "{command}");
+        }
     }
 
     #[test]
