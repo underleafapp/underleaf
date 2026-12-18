@@ -87,6 +87,7 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
         if (quiet || now - started > LONGEST_MS) {
           observer.disconnect()
           const problems = printProblems(root)
+          dropZeroWidthMarks(root)
           splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
           // Two frames, so the pages are painted before the picture and the print.
           requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...size, problems })))
@@ -98,6 +99,19 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
     }
     void check()
   })
+}
+
+/**
+ * The editor keeps U+FEFF in empty lines and beside inline elements so the caret has somewhere to stand; printed,
+ * they ended up in the PDF's text (copying or searching it found them). They take no room, so nothing moves.
+ */
+function dropZeroWidthMarks(root: HTMLElement): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const marked: Text[] = []
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if ((node as Text).data.includes("\uFEFF")) marked.push(node as Text)
+  }
+  for (const node of marked) node.data = node.data.replaceAll("\uFEFF", "")
 }
 
 /** How far below the sheet's top its last block ends. */
