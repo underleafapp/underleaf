@@ -540,7 +540,9 @@ impl Editor {
                     return refused();
                 }
                 let documents: Vec<String> = self.documents.lock().map(|d| d.iter().cloned().collect()).unwrap_or_default();
-                json_answer(&json!({ "instance": self.instance, "version": VERSION, "documents": documents }))
+                // `events`: the count to ask for events after, taken before the page reads its files again, so no change between is lost.
+                let events = self.events.after(None, Duration::ZERO).0;
+                json_answer(&json!({ "instance": self.instance, "version": VERSION, "documents": documents, "events": events }))
             }
             ("POST", Some("api")) if segments.len() == 3 && segments[1] == "call" => {
                 if !self.same_origin(request) {

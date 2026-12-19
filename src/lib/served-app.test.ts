@@ -52,6 +52,39 @@ describe("served-app", () => {
     expect(calls.lastIndexOf("/api/call/editor_open")).toBeLessThan(calls.lastIndexOf("/api/call/editor_save"))
   })
 
+  it("keeps asking when the server goes away again while the files are read, and counts events from its hello", async () => {
+    let up = false
+    let openFails = 1
+    const asked: string[] = []
+    const fetchImpl = vi.fn(async (url: string) => {
+      asked.push(url)
+      if (url === "/api/hello") {
+        if (!up) throw new TypeError("Failed to fetch")
+        return jsonResponse({ instance: "n", documents: ["/a.underleaf"], events: 12 })
+      }
+      if (url === "/api/call/editor_open" && asked.includes("/api/hello")) {
+        if (openFails-- > 0) return new Response("", { status: 503 })
+        return jsonResponse({ ok: { fileDigest: "d1", document: {} } })
+      }
+      if (url.startsWith("/api/events")) {
+        if (!up) throw new TypeError("Failed to fetch")
+        return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 12, events: [], instance: "n" })), 20))
+      }
+      if (!up && url !== "/api/call/editor_open") throw new TypeError("Failed to fetch")
+      return jsonResponse({ ok: { fileDigest: "d2" } })
+    })
+    const app = createServedApp({ key: "k", instance: "o", events: 3 }, fetchImpl as unknown as typeof fetch)
+    await app.editor!.open("/a.underleaf")
+    const stop = app.editor!.onChanged(() => undefined)
+    await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
+    up = true
+    const saved = app.editor!.save("/a.underleaf", { content: [], title: "", publishing: {}, variables: [] }, "d0")
+    await expect(saved).resolves.toEqual({ fileDigest: "d2" })
+    expect(app.connection.get().state).toBe("connected")
+    await vi.waitFor(() => expect(asked).toContain("/api/events?after=12"))
+    stop()
+  }, 10_000)
+
   it("reads the files again when another server answers for events, and asks it from its own count", async () => {
     const asked: string[] = []
     const fetchImpl = vi.fn(async (url: string) => {

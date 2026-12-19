@@ -77,8 +77,9 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     watchers.forEach((watcher) => watcher())
   }
   let instance = marker.instance
-  /** Bumped at each reconnection: the event loop then starts counting from the new server's number. */
+  /** Bumped at each reconnection: the event loop then counts from `resumeAfter`, the new server's number. */
   let generation = 0
+  let resumeAfter: number | null = null
   let waiting: Array<() => void> = []
   const opened = new Set<string>()
   const listeners = new Map<string, Set<Listener>>()
@@ -115,13 +116,17 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       try {
         const response = await fetchImpl("/api/hello", { headers })
         if (response.ok) {
-          const hello = await response.json() as { instance?: string; documents?: string[] }
+          const hello = await response.json() as { instance?: string; documents?: string[]; events?: number }
           const serves = new Set(hello.documents ?? [])
           if ([...opened].every((path) => serves.has(path))) {
             instance = hello.instance
+            // Counted before the files are read again: a change made in between still arrives as an event.
+            resumeAfter = typeof hello.events === "number" ? hello.events : null
             generation += 1
             setConnection({ state: "connected", since: 0 })
             await resync()
+            // It went away again while the files were read: keep asking.
+            if ((connection.state as ServedConnection["state"]) !== "connected") { await sleep(PROBE_FAST_MS); continue }
             const resume = waiting
             waiting = []
             resume.forEach((go) => go())
@@ -160,7 +165,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     let counted = generation
     while ([...listeners.values()].some((set) => set.size > 0)) {
       await whenBack()
-      if (counted !== generation) { counted = generation; after = null }
+      if (counted !== generation) { counted = generation; after = resumeAfter }
       let response: Response
       try {
         response = await fetchImpl(`/api/events${after === null ? "" : `?after=${after}`}`, { headers })
