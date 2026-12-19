@@ -55,6 +55,42 @@ $version = if ($env:UNDERLEAF_VERSION) { $env:UNDERLEAF_VERSION.TrimStart("v") }
 if (-not $version -or $version -like "*/*") { throw "Could not read the latest Underleaf version from $releases. Set UNDERLEAF_VERSION (for example 0.4.7) to install a specific one." }
 $base = "$releases/download/v$version"
 
+# Output, drawn like install.sh's: a heading, one line per finished step and the next steps.
+# Glyphs are written as code points so the script reads the same in any encoding.
+$check = [string][char]0x2713; $leaf = [string][char]0x2767; $dot = [string][char]0x00B7
+function Write-Step($label, $detail) {
+  Write-Host "  $check " -ForegroundColor Green -NoNewline
+  Write-Host ("{0,-14} " -f $label) -NoNewline
+  Write-Host $detail -ForegroundColor DarkGray
+}
+function Write-Wrapped($indent, $text, $color) {
+  # At most 80 columns; a double-quoted run (a path with spaces) is never split.
+  $width = 80
+  try { $width = [Math]::Min(80, $Host.UI.RawUI.WindowSize.Width) } catch {}
+  if ($width -lt 40) { $width = 80 }
+  $words = New-Object System.Collections.Generic.List[string]
+  $word = ""; $open = $false
+  foreach ($w in ($text -split " ")) {
+    $word = if ($word) { "$word $w" } else { $w }
+    if ((($w.ToCharArray() | Where-Object { $_ -eq '"' }).Count % 2) -eq 1) { $open = -not $open }
+    if (-not $open) { $words.Add($word); $word = "" }
+  }
+  if ($word) { $words.Add($word) }
+  $line = ""
+  foreach ($w in $words) {
+    if ($line -and ($indent.Length + $line.Length + 1 + $w.Length) -gt $width) {
+      if ($color) { Write-Host "$indent$line" -ForegroundColor $color } else { Write-Host "$indent$line" }
+      $line = $w
+    } else { $line = if ($line) { "$line $w" } else { $w } }
+  }
+  if ($line) { if ($color) { Write-Host "$indent$line" -ForegroundColor $color } else { Write-Host "$indent$line" } }
+}
+Write-Host ""
+Write-Host "  $leaf " -ForegroundColor DarkYellow -NoNewline
+Write-Host "Underleaf $version  " -NoNewline
+Write-Host "Windows on x64" -ForegroundColor DarkGray
+Write-Host ""
+
 $sumsText = (Invoke-WebRequest -Uri "$base/SHA256SUMS" -UseBasicParsing).Content
 if ($sumsText -is [byte[]]) { $sumsText = [System.Text.Encoding]::UTF8.GetString($sumsText) }
 $sumsText = [string]$sumsText
@@ -74,7 +110,6 @@ if ($env:UNDERLEAF_NO_CLI -ne "1") {
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("underleaf-" + [System.Guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-      Write-Host "Downloading the underleaf command line $version..."
       $file = Join-Path $tmp $name
       Invoke-WebRequest -Uri "$base/$name" -OutFile $file -UseBasicParsing
       if (([string](Get-FileHash $file -Algorithm SHA256).Hash).ToLower() -ne $expected) { throw "The download does not match its checksum." }
@@ -87,7 +122,7 @@ if ($env:UNDERLEAF_NO_CLI -ne "1") {
         Move-Item $target $old -Force
       }
       Move-Item $file $target -Force
-      Write-Host "Installed the underleaf command line to $target"
+      Write-Step "Command line" "$target $dot $([Math]::Round((Get-Item $target).Length / 1MB, 1)) MB"
       $cliInstalled = $true
     } finally {
       Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -95,12 +130,14 @@ if ($env:UNDERLEAF_NO_CLI -ne "1") {
   }
 }
 
+$pathAdded = $false
 if ($cliInstalled -and $env:UNDERLEAF_NO_MODIFY_PATH -ne "1") {
   # A user with no PATH of their own has none to read: that comes back as null, not "".
   $userPath = [string][Environment]::GetEnvironmentVariable("Path", "User")
   if (-not (($userPath -split ";") -contains $installDir)) {
     [Environment]::SetEnvironmentVariable("Path", ((@($userPath.TrimEnd(";"), $installDir) | Where-Object { $_ }) -join ";"), "User")
-    Write-Host "Added $installDir to your user PATH; open a new terminal to use 'underleaf'."
+    Write-Step "PATH" "added to your user PATH"
+    $pathAdded = $true
   }
   $env:Path = "$installDir;$env:Path"
 }
@@ -113,9 +150,8 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
   try {
     $expected = Get-Expected $asset
     if (-not $expected) {
-      Write-Host "Underleaf $version has no desktop app for Windows; nothing was installed."
+      Write-Host "  ! Underleaf $version has no desktop app for Windows." -ForegroundColor Yellow
     } else {
-      Write-Host "Downloading the Underleaf app..."
       $zip = Join-Path $appTmp $asset
       Invoke-WebRequest -Uri "$base/$asset" -OutFile $zip -UseBasicParsing
       if (([string](Get-FileHash $zip -Algorithm SHA256).Hash).ToLower() -ne $expected) { throw "The app download does not match its checksum." }
@@ -151,10 +187,10 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
       Set-Item -Path "$classes\Underleaf.Document\shell\open\command" -Value "`"$exe`" `"%1`""
 
       $appInstalled = $true
-      Write-Host "Installed the Underleaf app to $appDir"
+      Write-Step "App" "$appDir $dot $([Math]::Round((Get-Item $zip).Length / 1MB, 1)) MB"
     }
   } catch {
-    Write-Host "The Underleaf app was not installed: $($_.Exception.Message)"
+    Write-Host "  ! The app was not installed: $($_.Exception.Message)" -ForegroundColor Yellow
   } finally {
     Remove-Item $appTmp -Recurse -Force -ErrorAction SilentlyContinue
   }
@@ -162,17 +198,38 @@ if ($env:UNDERLEAF_NO_APP -ne "1") {
 
 if (-not $appInstalled -and -not $cliInstalled) { throw "Nothing was installed." }
 Write-Host ""
-if ($appInstalled) { Write-Host "Done. Open Underleaf from the Start menu." } else { Write-Host "Done. Try: underleaf --help" }
+if ($appInstalled) {
+  Write-Host "  Underleaf is ready."
+  Write-Host "  Open it from the Start menu."
+} else {
+  Write-Host "  The Underleaf command line is ready."
+  Write-Host "  Try " -NoNewline; Write-Host "underleaf --help" -ForegroundColor DarkYellow -NoNewline; Write-Host "."
+}
+if ($pathAdded) { Write-Host "  Open a new terminal first so it finds underleaf." -ForegroundColor DarkGray }
 # The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
 if ($cliInstalled) {
   $docs = Join-Path $env:APPDATA "Underleaf\Documents"
   $cli = Join-Path $installDir "underleaf.exe"
   New-Item -ItemType Directory -Force -Path $docs | Out-Null
+  $prompt = "Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: `"$cli`" mcp serve --root `"$docs`". Add it to your own app's MCP settings, for every project, under the name `"underleaf`", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  # The prompt also goes to the clipboard, so it is one paste away.
+  $copied = $false
+  try { Set-Clipboard -Value $prompt -ErrorAction Stop; $copied = $true } catch {
+    try { $prompt | & (Join-Path $env:SystemRoot "System32\clip.exe"); if ($LASTEXITCODE -eq 0) { $copied = $true } } catch {}
+  }
   Write-Host ""
-  Write-Host "To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
+  Write-Host "  Use it from your agent"
+  if ($copied) {
+    Write-Host "  Paste this into Claude, Codex, Cursor or any other agent. " -NoNewline
+    Write-Host "It is on your clipboard." -ForegroundColor Green
+  } else {
+    Write-Host "  Paste this into Claude, Codex, Cursor or any other agent:"
+  }
   Write-Host ""
-  Write-Host "Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: `"$cli`" mcp serve --root `"$docs`". Add it to your own app's MCP settings, for every project, under the name `"underleaf`", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  Write-Wrapped "    " $prompt
   Write-Host ""
-  Write-Host "Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:"
-  Write-Host "`"$cli`" mcp serve --root `"$docs`""
+  Write-Wrapped "  " "Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:" "DarkGray"
+  Write-Host ""
+  Write-Host "    `"$cli`" mcp serve --root `"$docs`"" -ForegroundColor DarkYellow
 }
+Write-Host ""
