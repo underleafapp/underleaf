@@ -123,7 +123,7 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
-      className={cn("-mx-1 h-px bg-border", className)}
+      className={cn("native-menu-separator", className)}
       {...props}
     />
   )
@@ -137,7 +137,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex cursor-default items-center menu-row min-h-8 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex cursor-default items-center menu-row min-h-8 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-[selected=true]:bg-(--menu-highlight) data-[selected=true]:text-(--menu-highlight-ink) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}

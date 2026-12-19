@@ -17,6 +17,7 @@ import {
 
 import { ToolbarButton } from './toolbar';
 import {
+  ClearFormattingIcon,
   HighlightIcon,
   InlineCodeIcon,
   KeyboardShortcutIcon,
@@ -102,6 +103,16 @@ export function MoreToolbarButton({
             <SubscriptIcon />
             Subscript
             {/* (⌘+.) */}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              editor.tf.removeMarks();
+              editor.tf.focus();
+            }}
+          >
+            <ClearFormattingIcon />
+            Clear formatting
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

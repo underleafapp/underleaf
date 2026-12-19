@@ -53,7 +53,7 @@ export function ZoomControl({ shownZoom, className, style, leading, zoomable = t
       role="group"
       aria-label={zoomable ? 'Zoom' : 'View'}
       style={style}
-      className={cn('pointer-events-auto flex items-center gap-0.5 rounded-lg bg-popover/95 p-0.5 text-popover-foreground shadow-[0_0_0_0.5px_var(--line-strong),var(--elevation-md)] backdrop-blur print:hidden', className)}
+      className={cn('native-toolbar pointer-events-auto flex items-center gap-0.5 print:hidden', className)}
     >
       {leading}
       {leading && zoomable && <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />}

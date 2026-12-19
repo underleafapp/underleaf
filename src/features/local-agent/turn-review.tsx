@@ -104,7 +104,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="ml-auto flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
+          className="ml-auto flex h-5 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
         >
           <span>{expanded ? 'Hide' : 'Diff'}</span>
           <CaretDownIcon className={cn('size-2.5 transition-transform duration-150', expanded && 'rotate-180')} />
@@ -146,7 +146,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
                 whileTap={running ? undefined : press}
                 disabled={running}
                 onClick={() => undo(turn.id)}
-                className="flex h-6 items-center gap-1 rounded-full px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:opacity-40"
+                className="flex h-6 items-center gap-1 rounded-md px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:opacity-40"
               >
                 <ArrowCounterClockwiseIcon className="size-3" />
                 <span>Undo</span>
@@ -156,7 +156,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
                 whileTap={running ? undefined : press}
                 disabled={running}
                 onClick={() => accept(turn.id)}
-                className="flex h-6 items-center gap-1 rounded-full bg-primary px-2.5 text-2xs font-medium text-primary-foreground shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="flex h-6 items-center gap-1 rounded-md bg-primary px-2.5 text-2xs font-medium text-primary-foreground shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 <CheckIcon className="size-3" />
                 <span>Accept</span>

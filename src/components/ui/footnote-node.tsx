@@ -451,14 +451,14 @@ export function FootnoteInputElement(props: PlateElementProps) {
       >
         <InlineComboboxInput className="min-w-[1ch]" />
 
-        <InlineComboboxContent className="my-1.5 w-72">
+        <InlineComboboxContent native className="my-1.5 w-72">
           {showCreateOption || filteredIdentifiers.length > 0 ? null : (
             <InlineComboboxEmpty>No footnotes</InlineComboboxEmpty>
           )}
 
           <InlineComboboxGroup>
             {showCreateOption && (!query || numericQuery) ? (
-              <InlineComboboxItem
+              <InlineComboboxItem native
                 value={`new-${proposedIdentifier}`}
                 onClick={() => insertSelectedFootnote(proposedIdentifier)}
               >
@@ -472,7 +472,7 @@ export function FootnoteInputElement(props: PlateElementProps) {
             ) : null}
 
             {filteredIdentifiers.map((identifier: string) => (
-              <InlineComboboxItem
+              <InlineComboboxItem native
                 key={identifier}
                 value={`footnote-${identifier}`}
                 onClick={() => insertSelectedFootnote(identifier)}

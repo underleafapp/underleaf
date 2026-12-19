@@ -1016,7 +1016,7 @@ function TableFloatingToolbarContent({
                   <DropdownMenuItem onClick={onDeleteRow}>Delete row</DropdownMenuItem>
                   <DropdownMenuItem onClick={onDeleteColumn}>Delete column</DropdownMenuItem>
                   <DropdownMenuItem
-                    className="text-destructive focus:text-destructive"
+                    className="not-data-highlighted:text-destructive"
                     onClick={(event) => buttonProps?.onClick?.(event as never)}
                   >
                     Delete table
@@ -1033,7 +1033,7 @@ function TableFloatingToolbarContent({
 
 /** One look for the small toolbars that float above a block. */
 const blockToolbarClassName =
-  'flex w-auto max-w-[80vw] flex-row flex-nowrap items-center overflow-x-auto rounded-lg border border-border/80 bg-popover p-1 text-popover-foreground shadow-lg scrollbar-hide print:hidden';
+  'native-toolbar p-[3px] flex w-auto max-w-[80vw] flex-row flex-nowrap items-center overflow-x-auto scrollbar-hide print:hidden';
 
 /** Makes the first row a header (bold, repeated on every page in print) or plain again. */
 function TableHeaderRowButton() {

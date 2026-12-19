@@ -1,16 +1,11 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { KEYS } from 'platejs';
 import { useEditorReadOnly } from 'platejs/react';
 
 import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
-import { InlineEquationToolbarButton } from '@/components/ui/equation-toolbar-button';
-import { BoldIcon, ItalicIcon } from '@/components/ui/icons';
 import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
-import { LinkToolbarButton } from '@/components/ui/link-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
-import { MarkToolbarButton } from '@/components/ui/mark-toolbar-button';
 import { Toolbar } from '@/components/ui/toolbar';
 import { TextStyleToolbarButton, useTextContext } from '@/components/ui/text-style-toolbar-button';
 import type { PagePlacement } from '@/components/document-editor-canvas';
@@ -18,8 +13,11 @@ import { cn } from '@/lib/utils';
 
 /**
  * The always-visible editing toolbar, docked near the bottom of the editor
- * area. Render it inside `<Plate>` in a positioned parent. Hidden when the
- * editor is read-only and in print. The selection toolbar stays separate.
+ * area: what applies to the paragraph at the caret (text style, lists,
+ * alignment and indent under ⋯) and inserting blocks. Marks on selected text
+ * are the selection toolbar's alone, so the two never repeat a control.
+ * Render it inside `<Plate>` in a positioned parent. Hidden when the editor
+ * is read-only and in print.
  */
 /** Desk kept clear on each side of the pill (the container's `px-3`). */
 const DOCK_EDGE_PX = 12;
@@ -87,15 +85,6 @@ export function EditorDock({ className, style, placement }: {
           <DockSeparator />
         </Reveal>
         <Reveal show={context.inText}>
-          <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">
-            <BoldIcon />
-          </MarkToolbarButton>
-          <MarkToolbarButton nodeType={KEYS.italic} tooltip="Italic (Mod+I)">
-            <ItalicIcon />
-          </MarkToolbarButton>
-          <LinkToolbarButton />
-          <InlineEquationToolbarButton />
-          <DockSeparator />
           <BulletedListToolbarButton />
           <NumberedListToolbarButton />
           <DockSeparator />
