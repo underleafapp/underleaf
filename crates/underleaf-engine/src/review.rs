@@ -84,7 +84,7 @@ pub(crate) fn apply(path: &Path, snapshot: &Snapshot, ops: Value) -> Result<(), 
     let repo = LocalRepository::new(path.parent().ok_or("Missing folder.")?);
     let result=OperationService::new(&repo).apply(&json!({"apiVersion":1,"target":{"kind":"local","path":path},
         "operationId":Uuid::new_v4().to_string(),"expectedRevision":{"fileDigest":snapshot.file_digest},
-        "operations":ops}),&Actor::new(Source::Internal));
+        "operations":ops}),&Actor::new(Source::Website));
     if result["ok"] != true {
         return Err(result["error"]["message"]
             .as_str()
@@ -125,6 +125,11 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
     }
     let mut result = json!({"ok":true});
     update(&path, id, |data| {
+        if !agent && matches!(action, "review_accept" | "review_undo") {
+            let kept = crate::review_changes::decide(&path, &snapshot, data, input)?;
+            result["kept"] = json!(kept);
+            return Ok(());
+        }
         let threads = data["threads"].as_array_mut().ok_or("Invalid threads.")?;
         let author = if agent { "Agent" } else { "You" };
         match action {

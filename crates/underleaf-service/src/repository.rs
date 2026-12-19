@@ -231,6 +231,14 @@ impl LocalRepository {
         Ok(Some(Self::receipt_from(&recovered)))
     }
 
+    /// Version keys of the actual committed edit, even when a stale batch was rebased.
+    pub fn mutation_versions(&self, path: &str, operation_id: &str) -> Option<(String,String)> {
+        let file = self.resolve(path, false).ok()?;
+        let journal = self.journal(&file, operation_id).ok()??;
+        if journal["receipt"]["result"]["persisted"] != true { return None; }
+        Some((journal["beforeDigest"].as_str()?.into(), journal["afterDigest"].as_str()?.into()))
+    }
+
     pub fn find_mutation_receipt(&self, path: &str, operation_id: &str) -> Result<Option<Receipt>, AgentError> {
         let file = self.resolve(path, true)?;
         if !file.exists() {

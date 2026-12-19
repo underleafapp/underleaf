@@ -107,7 +107,7 @@
   },
   {
     "name": "underleaf_apply",
-    "description": "comment_add{target,blockId,quote?,text} leaves a note. suggest_change{target,blockId,quote,text,replacement} proposes an edit for approval. comment_reply{target,threadId,text} or comment_resolve{target,threadId}. Change a document in one all-or-nothing batch; the result has diagnostics, the changed blocks before and after, and the expectedRevision for your next write. Operations: underleaf://guide/operations. Actions: operations{apiVersion?=1,operationId?,target,expectedRevision,operations,reason?} ([{name,args}]: replaceText{find,replace,all?} matches any text the compact read shows (front matter, table rows, fence JSON); insertMarkdown{markdown,afterId?}; replaceWithMarkdown{nodeIds,markdown}; setElementProperties{nodeId,properties}; updatePublishing{...}) set_publishing{target,expectedRevision,operationId?,reason?,publishing} (change only the fields you pass; frontMatter merges field by field, null removes a field) set_variables{target,expectedRevision,operationId?,reason?,variables} (replace all variables)",
+    "description": "For operations, set_publishing and set_variables, reuse one reviewId per user request for grouped review and selective undo. comment_add{target,blockId,quote?,text} leaves a note. suggest_change{target,blockId,quote,text,replacement} proposes an edit for approval. comment_reply{target,threadId,text} or comment_resolve{target,threadId}. Change a document in one all-or-nothing batch; the result has diagnostics, the changed blocks before and after, and the expectedRevision for your next write. Operations: underleaf://guide/operations. Actions: operations{apiVersion?=1,operationId?,target,expectedRevision,operations,reason?} ([{name,args}]: replaceText{find,replace,all?} matches any text the compact read shows (front matter, table rows, fence JSON); insertMarkdown{markdown,afterId?}; replaceWithMarkdown{nodeIds,markdown}; setElementProperties{nodeId,properties}; updatePublishing{...}) set_publishing{target,expectedRevision,operationId?,reason?,publishing} (change only the fields you pass; frontMatter merges field by field, null removes a field) set_variables{target,expectedRevision,operationId?,reason?,variables} (replace all variables)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -182,6 +182,9 @@
           "type": "string"
         },
         "threadId": {
+          "type": "string"
+        },
+        "reviewId": {
           "type": "string"
         }
       },

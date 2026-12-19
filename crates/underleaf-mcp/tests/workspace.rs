@@ -84,3 +84,45 @@ fn suggestions_wait_for_acceptance_and_dont_follow_changed_text() {
     );
     assert_eq!(list["threads"][1]["detached"], true);
 }
+
+#[test]
+fn undo_groups_keeps_later_author_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":rt.root},"title":"Draft","markdown":"First\n\nSecond"}),
+    );
+    let target = &doc["target"];
+    let path = rt.resolve(target["path"].as_str().unwrap()).unwrap();
+    let change = |a: &str, b: &str, id: &str| {
+        let current = rt.capture(target["path"].as_str().unwrap()).unwrap();
+        let output = call(
+            &rt,
+            "underleaf_apply",
+            json!({"action":"operations","reviewId":id,"target":target,"expectedRevision":{"fileDigest":current.file_digest},
+            "operations":[{"name":"replaceText","args":{"find":a,"replace":b}}]}),
+        );
+        assert_eq!(output["reviewId"], id, "{output}");
+    };
+    change("First", "Opening", "one");
+    change("Second", "Conclusion", "one");
+    change("Conclusion", "Author text", "two");
+    let result = underleaf_engine::review::command(
+        &path,
+        &json!({"action":"review_undo","reviewId":"one"}),
+        false,
+    )
+    .unwrap();
+    assert_eq!(result["kept"], 1);
+    let read = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_read","target":target,"format":"markdown"}),
+    );
+    assert!(
+        read.to_string().contains("First") && read.to_string().contains("Author text"),
+        "{read}"
+    );
+}

@@ -232,6 +232,9 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
     ];
+    for action in actions.iter_mut().filter(|a| a.tool == APPLY) {
+        action.fields.push(opt("reviewId", Ty::Str {min:1,max:128}));
+    }
     for name in ["comment_list","comment_add","comment_reply","comment_resolve","suggest_change"] {
         let mut fields = vec![req("target", TARGET)];
         let string = Ty::Str { min: 1, max: 8000 };
@@ -301,7 +304,22 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    Ok(rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope)))
+    let mut result = rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope));
+    // The desktop Agent tab already owns review for its scoped process.
+    if rt.only.is_none() && result["ok"] == true && result.get("edited").is_some() {
+        let op = envelope["operationId"].as_str().unwrap_or_default();
+        let group = text(input, "reviewId").unwrap_or(op);
+        let label = text(input,"reason").unwrap_or("Agent edits");
+        if let Some((a,b)) = rt.repository.mutation_versions(&path,op)
+            && let Ok(file) = rt.resolve(&path)
+            && let Some(after) = rt.repository.read_revision(&path,&b) {
+            match underleaf_engine::review_changes::record(&file,&after.id,group,op,(&a,&b),label,&result["edited"]) {
+                Ok(()) => result["reviewId"] = json!(group),
+                Err(error) => result["reviewWarning"] = json!(error),
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// A document given to create, with what only a file needs filled in when left out: the version, schema

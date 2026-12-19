@@ -9,6 +9,14 @@ import { jumpToBlock } from '@/features/block-jump/block-jump'
 import { desktopApp } from '@/lib/desktop-app'
 import { flushDesktopSave } from './use-desktop-room'
 
+interface Group {
+  reviewId: string
+  label: string
+  changes: { id: string; before?: string; after?: string }[]
+  settings?: boolean
+  truncated?: boolean
+}
+
 interface Thread {
   threadId: string
   blockId: string
@@ -64,10 +72,32 @@ function Discussion({ thread, submit }: { thread: Thread; submit: Submit }) {
   </article>
 }
 
+function Changes({ group, submit }: { group: Group; submit: Submit }) {
+  const { reviewId } = group
+  return <article className="space-y-2 border-t py-3">
+    <details>
+      <summary className="cursor-pointer font-medium">{group.label}</summary>
+      {group.changes.map(({ id, before, after }, index) =>
+        <button key={index} className="my-2 block w-full space-y-1 whitespace-pre-wrap text-left"
+          onClick={() => { if (!jumpToBlock(id)) toast.info('This block was removed.') }}>
+          {before && <del className="block text-muted-foreground">{before}</del>}
+          {after && <ins className="block bg-emerald-500/10 no-underline">{after}</ins>}
+        </button>)}
+      {group.settings && <p>Document settings changed.</p>}
+      {group.truncated && <p>See version history for the complete changes.</p>}
+    </details>
+    <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="sm" onClick={() => submit({ action: 'review_undo', reviewId })}>Undo edits</Button>
+      <Button variant="secondary" size="sm" onClick={() => submit({ action: 'review_accept', reviewId })}>Accept</Button>
+    </div>
+  </article>
+}
+
 export function DocumentReview({ path, className }: { path: string; className: string }) {
   const editor = useEditorRef()
   const [open, setOpen] = useState(false)
   const [selection, setSelection] = useState<EditorSelection | null>(null)
+  const [groups, setGroups] = useState<Group[]>([])
   const [threads, setThreads] = useState<Thread[]>([])
   const [resolved, setResolved] = useState(false)
   const [error, setError] = useState('')
@@ -80,9 +110,10 @@ export function DocumentReview({ path, className }: { path: string; className: s
     const load = async () => {
       try {
         if (!document.hidden) {
-          const data = await review(path, { action: 'comment_list' }) as { threads: Thread[] }
+          const data = await review(path, { action: 'comment_list' }) as { threads: Thread[]; groups: Group[] }
           if (!stopped) {
             setThreads(data.threads)
+            setGroups(data.groups)
             setError('')
           }
         }
@@ -98,7 +129,8 @@ export function DocumentReview({ path, className }: { path: string; className: s
   const submit: Submit = async (request) => {
     try {
       await flushDesktopSave()
-      await review(path, request)
+      const result = await review(path, request) as { kept?: number }
+      if (result.kept) toast.info('Kept blocks or settings that changed since the agent edited them.')
       refresh((v) => v + 1)
       return true
     } catch (err) {
@@ -106,7 +138,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
       return false
     }
   }
-  const count = threads.filter(t => !t.resolved).length
+  const count = groups.length + threads.filter(t => !t.resolved).length
   return <Popover open={open} onOpenChange={(next) => {
     if (next) setSelection(readEditorSelection(editor))
     setOpen(next)
@@ -128,6 +160,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
             <Composer submit={submit} anchor={{ action: 'comment_add', blockId: selection.blockIds[0], quote: selection.text }} /></>
           : <p className="text-muted-foreground">Select text within one block to leave a comment.</p>}
       </div>}
+      {!resolved && groups.map(group => <Changes key={group.reviewId} group={group} submit={submit} />)}
       {threads.filter(t => t.resolved === resolved).map(thread => <Discussion key={thread.threadId} thread={thread} submit={submit} />)}
       {resolved && !threads.some(t => t.resolved) && <p>No resolved comments.</p>}
     </PopoverContent>

@@ -17,6 +17,7 @@ mod marketplace;
 mod mcp;
 pub mod share;
 pub mod review;
+pub mod review_changes;
 
 use std::io::{BufRead, Write};
 use std::sync::{Mutex, OnceLock};
