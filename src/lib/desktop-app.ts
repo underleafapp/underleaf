@@ -195,9 +195,10 @@ export interface DesktopApp {
   mcp?: {
     server(): Promise<{ command: string; args: string[] }>
   }
-  /** Parses Underleaf Markdown clipboard text off the UI thread (the app). */
+  /** The shared Underleaf Markdown codec, off the UI thread (the app). */
   markdown?: {
     parsePaste?(request: MarkdownPasteRequest): Promise<{ nodes: unknown[]; bibtexImports: string[] } | null>
+    serialize?(request: { content: unknown[]; publishing: unknown }): Promise<string | null>
   }
   /** System menus and alerts drawn by the operating system instead of the page (the Tauri app; `src/lib/native-ui.ts`). */
   native?: {

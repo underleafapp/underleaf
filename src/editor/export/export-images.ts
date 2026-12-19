@@ -1,0 +1,35 @@
+import type { Value } from "platejs"
+import { isNodeRecord } from "@/editor/document/node-utils"
+import { assetService } from "@/lib/asset-service"
+
+function blobDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** Relative images are served beside the editor. Embed them before exporting away from that URL. */
+export async function embedExportImages(value: Value): Promise<Value> {
+  const localImages = new Map<string, Promise<string>>()
+  const embed = (url: string) => {
+    let pending = localImages.get(url)
+    if (!pending) {
+      pending = assetService.readDocumentImage(url).then(blobDataUrl)
+      localImages.set(url, pending)
+    }
+    return pending
+  }
+
+  const visit = async (node: unknown): Promise<unknown> => {
+    if (!isNodeRecord(node) || !Array.isArray(node.children)) return node
+    const children = await Promise.all(node.children.map(visit))
+    if (node.type !== "img") return { ...node, children }
+    const url = assetService.safeUrl(node.url ?? node.imageUrl)
+    if (!url || /^(?:data:|https?:)/i.test(url)) return { ...node, children }
+    return { ...node, url: await embed(url), children }
+  }
+  return await Promise.all(value.map(visit)) as Value
+}

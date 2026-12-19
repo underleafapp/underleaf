@@ -5,6 +5,7 @@ pub mod blocks;
 pub mod chat;
 pub mod codec;
 pub mod div;
+pub mod export;
 pub mod expand;
 pub mod replace_text;
 pub mod front_matter;

@@ -222,8 +222,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "PDFs",
+        heading: "Exporting a document",
         content: [
+          { type: "p", text: "Choose Word (.docx) in Export to download an editable file for Microsoft Word or Google Docs. You can also download Markdown, HTML or plain text." },
           { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
           { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
         ],

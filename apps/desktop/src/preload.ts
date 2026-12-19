@@ -174,6 +174,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
   },
   markdown: {
     parsePaste: (request: unknown) => invoke("markdown_parse_paste", { request }),
+    serialize: (request: unknown) => invoke("markdown_export", { request }),
   },
   onUpdateReady: (listener: (version: string) => void) => listen("update-ready", listener as Listener),
 })
