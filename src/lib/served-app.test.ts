@@ -114,6 +114,40 @@ describe("served-app", () => {
     expect(JSON.parse(String(init.body)).bytes).toBe("AQID")
   })
 
+  it("publishes a highlight and clears it on the same page in order", async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => jsonResponse({ ok: null }))
+    const app = createServedApp({ key: "k", editorSessionId: "session" }, fetchImpl as unknown as typeof fetch)
+    const selection = { text: "highlight", blockIds: ["p1"], truncated: false }
+    await app.editor!.setSelection!("/a.underleaf", selection)
+    await app.editor!.setSelection!("/a.underleaf", null)
+    const [[url, first], [, second]] = fetchImpl.mock.calls
+    const selected = JSON.parse(String(first.body))
+    expect(url).toBe("/api/call/editor_set_selection")
+    expect(selected).toEqual({ path: "/a.underleaf", sessionId: "session", pageId: expect.any(String), sequence: 1, selection })
+    expect(JSON.parse(String(second.body))).toEqual({ ...selected, sequence: 2, selection: null })
+    expect(second.keepalive).toBe(true)
+  })
+
+  it("sends a highlight made while the server was away to the new server's session", async () => {
+    let up = true
+    const bodies: Array<Record<string, unknown>> = []
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!up) throw new TypeError("Failed to fetch")
+      if (url === "/api/hello") return jsonResponse({ instance: "new", documents: ["/a.underleaf"], sessions: { "/a.underleaf": "fresh" } })
+      if (url === "/api/call/editor_set_selection") bodies.push(JSON.parse(String(init?.body)))
+      if (url.startsWith("/api/events")) return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 1, events: [], instance: "new" })), 20))
+      return jsonResponse({ ok: null })
+    })
+    const app = createServedApp({ key: "k", instance: "old", editorSessionId: "stale" }, fetchImpl as unknown as typeof fetch)
+    await app.editor!.open("/a.underleaf")
+    up = false
+    const sent = app.editor!.setSelection!("/a.underleaf", { text: "hi", blockIds: ["p1"], truncated: false })
+    await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
+    up = true
+    await sent
+    expect(bodies.map((body) => body.sessionId)).toEqual(["fresh"])
+  })
+
   it("passes on changes to the file from the event the page was served at, and stops asking once nobody listens", async () => {
     const asked: string[] = []
     let answered = 0

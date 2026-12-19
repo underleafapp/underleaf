@@ -386,7 +386,7 @@
   },
   {
     "name": "underleaf_read",
-    "description": "Read documents and supporting data. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
+    "description": "Read documents and supporting data. Use editor_selection{target?} when asked about highlighted text in a live editor opened by this MCP server. It returns the selected text, block IDs, and document target, or says whether no document or several documents have a selection. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -400,6 +400,7 @@
             "formats",
             "document_list",
             "document_read",
+            "editor_selection",
             "document_check",
             "document_link",
             "document_publishing",

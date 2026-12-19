@@ -1,8 +1,8 @@
 import type { Value } from "platejs"
 import type { UnderleafDocument } from "@/editor/document/schema"
+import { resolveThemeTokens } from "@underleaf/document-core/theme"
 
-/** Word export is switched off for now; `./docx.ts` is kept but not offered. */
-export type ExportJobFormat = "markdown" | "underleaf"
+export type ExportJobFormat = "markdown" | "underleaf" | "html" | "text" | "docx"
 
 export interface ExportJobRequest {
   format: ExportJobFormat
@@ -28,25 +28,53 @@ export function exportStem(title: string): string {
     .slice(0, 120) || "document"
 }
 
-/**
- * Format adapters for non-React callers. The dialog supplies already-previewed
- * text/PDF bytes where available, so downloading never changes serialization
- * output or repeats expensive work.
- */
+function documentContent(value?: Value): Value {
+  if (!value) throw new Error("Document content is unavailable")
+  return value
+}
+
+function textFile(content: string, filename: string, type: string): ExportJobResult {
+  return { blob: new Blob([content], { type }), filename }
+}
+
 export async function createExportJob(request: ExportJobRequest): Promise<ExportJobResult> {
   const stem = exportStem(request.title)
   switch (request.format) {
-    case "markdown":
-      if (request.markdownText === undefined) throw new Error("Markdown source is not ready")
-      return { blob: new Blob([request.markdownText], { type: "text/markdown" }), filename: `${stem}.md` }
+    case "markdown": {
+      const markdown = request.markdownText ?? await exportMarkdown(documentContent(request.value), request.publishing)
+      return textFile(markdown, `${stem}.md`, "text/markdown")
+    }
+    case "text": {
+      const { fragmentToText } = await import("@/editor/clipboard-out")
+      const { exportFrontMatter, resolveExportValue } = await import("./editable-html")
+      const value = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
+      const front = exportFrontMatter(request.title, request.publishing)
+      const parsed = new DOMParser().parseFromString(front.replace(/<\/(?:div|p|h1)>/g, "$&\n"), "text/html")
+      const prefix = parsed.body.textContent?.split("\n").map((line) => line.trim()).filter(Boolean).join("\n")
+      const content = [prefix, fragmentToText(value)].filter(Boolean).join("\n\n")
+      return textFile(content, `${stem}.txt`, "text/plain;charset=utf-8")
+    }
+    case "html":
+    case "docx": {
+      const { embedExportImages } = await import("./export-images")
+      const { editableHtml, resolveExportValue } = await import("./editable-html")
+      const value = resolveExportValue(documentContent(request.value), request.publishing, request.variables)
+      const body = await editableHtml(request.title, await embedExportImages(value), request.publishing)
+      if (request.format === "docx") {
+        const { exportDocx } = await import("./docx")
+        return { blob: await exportDocx(body, request.title, request.publishing), filename: `${stem}.docx` }
+      }
+      const { wrapHtmlDocument } = await import("./html")
+      const { tokens } = resolveThemeTokens(request.publishing)
+      return textFile(wrapHtmlDocument(body, { title: request.title, fontFamily: tokens.bodyFont }), `${stem}.html`, "text/html;charset=utf-8")
+    }
     case "underleaf": {
-      if (!request.value) throw new Error("Document content is unavailable")
       const doc: UnderleafDocument = {
         version: 2,
         schemaRevision: 2,
         id: request.id || crypto.randomUUID(),
         title: request.title,
-        content: request.value as UnderleafDocument["content"],
+        content: documentContent(request.value) as UnderleafDocument["content"],
         variables: request.variables ?? [],
         publishing: request.publishing ?? {},
         createdAt: request.createdAt || new Date().toISOString(),
@@ -58,4 +86,10 @@ export async function createExportJob(request: ExportJobRequest): Promise<Export
       }
     }
   }
+}
+
+async function exportMarkdown(value: Value, publishing: ExportJobRequest["publishing"]): Promise<string> {
+  const { serializeMarkdown } = await import("@/lib/markdown-parse")
+  const { embedExportImages } = await import("./export-images")
+  return serializeMarkdown(await embedExportImages(value), publishing ?? {})
 }

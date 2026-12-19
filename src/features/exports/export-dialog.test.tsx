@@ -54,7 +54,7 @@ describe('ExportDialog', () => {
 
     expect(screen.getByRole('heading', { name: 'Download' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Download PDF/i })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'PDF' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'PDF' })).toBeChecked()
     expect(screen.queryByText('A PDF that matches the page.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Page settings/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
@@ -86,14 +86,21 @@ describe('ExportDialog', () => {
     ), { timeout: 1000 })
   })
 
-  it('does not offer Word export', () => {
+  it('offers PDF, editable downloads and the Underleaf file', () => {
     renderDialog()
-    expect(screen.queryByRole('radio', { name: 'Word' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value))
+      .toEqual(['pdf', 'docx', 'markdown', 'html', 'text', 'underleaf'])
   })
 
-  it('offers only PDF and the Underleaf file', () => {
-    renderDialog()
-    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['PDF', 'Underleaf file'])
+  it('downloads the current editor content when plain text is selected', async () => {
+    const onOpenChange = vi.fn()
+    renderDialog(onOpenChange)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('radio', { name: 'Plain text' }))
+    await user.click(screen.getByRole('button', { name: 'Download text' }))
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.txt'))
+    expect(savePdf).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('shows a retryable compile error and closes on Escape', async () => {

@@ -16,10 +16,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Segmented } from '@/components/ui/segmented';
 import { renderPdf, savePdf } from '@/editor/export/print/print-document';
 import type { RenderedPdf } from '@/lib/desktop-app';
-import { createExportJob } from '@/editor/export/export-job';
+import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
@@ -39,10 +38,14 @@ function errorDetail(err: unknown): string {
   return clean.length > 240 ? `${clean.slice(0, 237)}…` : clean;
 }
 
-export type ExportFormat = 'pdf' | 'underleaf';
+export type ExportFormat = 'pdf' | ExportJobFormat;
 
 const FORMATS = [
   { value: 'pdf', label: 'PDF', description: '', action: 'Download PDF' },
+  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Download Word file' },
+  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Download Markdown' },
+  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Download HTML' },
+  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Download text' },
   { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Download file' },
 ] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
 
@@ -75,7 +78,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
-    if (!open || format !== 'pdf' ) return;
+    if (!open || format !== 'pdf') return;
     let cancelled = false;
     const controller = new AbortController();
     setPreviewState('compiling');
@@ -133,21 +136,24 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       return;
     }
     const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
-    if (session) {
+    if (format === 'underleaf' && session) {
       // The engine packs the saved file and its images into one .uleaf.
       if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
       onOpenChange(false);
       return;
     }
     return download(
-      () => createExportJob({ format: 'underleaf', title, value: value(), id: id || undefined, createdAt: createdAt || undefined, variables, publishing }),
-      'Downloaded Underleaf document', 'Failed to export the document. Please try again.', () => trackEvent('export_underleaf'),
+      () => createExportJob({ format, title, value: value(), id: id || undefined, createdAt: createdAt || undefined, variables, publishing }),
+      `Downloaded ${selected.label}`, 'Could not export the document.',
+      () => trackEvent(`export_${format}`),
     );
   };
 
   const selected = FORMATS.find((candidate) => candidate.value === format) ?? FORMATS[0];
+  const needsImages = format !== 'text';
   const exportDisabled = busy
-    || (format === 'pdf' && (isUploadingImages || ((previewState === 'compiling' || previewState === 'error'))));
+    || (needsImages && isUploadingImages)
+    || (format === 'pdf' && previewState !== 'ready');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
@@ -157,8 +163,23 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-5">
-          <Segmented label="Format" value={format} options={FORMATS} onChange={setFormat} />
-          {selected.description && <p className="text-xs text-muted-foreground">{selected.description}</p>}
+          <fieldset className="grid grid-cols-2 gap-2" disabled={busy} aria-label="Format" aria-describedby={selected.description ? 'export-format-description' : undefined}>
+            {FORMATS.map((option) => (
+              <label key={option.value} className="flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm has-checked:border-brand has-checked:bg-fill-selected">
+                <input
+                  type="radio"
+                  name="export-format"
+                  className="size-3.5 shrink-0 accent-brand"
+                  value={option.value}
+                  checked={format === option.value}
+                  onChange={() => setFormat(option.value)}
+                />
+                {option.label}
+              </label>
+            ))}
+          </fieldset>
+          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{selected.description}</p>}
+          {needsImages && isUploadingImages && <p role="status" className="text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
 
           {format === 'pdf' && (
             <div className="flex items-start gap-4">

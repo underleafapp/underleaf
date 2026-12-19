@@ -53,6 +53,15 @@ pub unsafe extern "C" fn parse_paste(ptr: *const u8, len: usize) {
     answer(ptr, len, underleaf_markdown::paste::parse_paste);
 }
 
+/// Serialize the live editor's content and front matter to Underleaf Markdown.
+///
+/// # Safety
+/// `ptr` and `len` name a JSON request written into memory from `alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn export_markdown(ptr: *const u8, len: usize) {
+    answer(ptr, len, underleaf_markdown::export::export_markdown);
+}
+
 #[cfg(target_arch = "wasm32")]
 mod random {
     #[link(wasm_import_module = "env")]

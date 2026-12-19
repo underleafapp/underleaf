@@ -11,6 +11,7 @@ import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
 import { desktopSessionPath, isDesktopSession } from '@/features/desktop-editor/desktop-session';
+import { ServedSelection } from '@/features/desktop-editor/served-selection';
 import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
@@ -259,6 +260,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
+              <ServedSelection sessionId={liveSessionId} />
               <DocumentEditorCommands
                 editor={editor}
                 commandBus={commandBus}

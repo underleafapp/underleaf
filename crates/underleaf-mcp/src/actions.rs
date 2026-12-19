@@ -109,6 +109,10 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
         def(READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
+        def(READ, "editor_selection", vec![opt("target", TARGET)], |rt, input| {
+            let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
+            crate::editor_server::selection(path.as_deref())
+        }),
         def(READ, "document_link", vec![req("target", TARGET)], |rt, input| {
             let path = path_of(&input);
             rt.capture(&path)?;
@@ -165,7 +169,7 @@ pub fn all() -> Vec<ActionDef> {
                 "path": resolved.to_string_lossy(),
                 "editorUrl": url,
                 "sessionId": opened.session_id,
-                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
+                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
             }))
         }),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {

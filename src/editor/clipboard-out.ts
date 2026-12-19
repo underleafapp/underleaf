@@ -38,8 +38,25 @@ function listPrefix(node: Node): string {
   return `${indent}${style === "decimal" || style === "lower-alpha" || style === "upper-roman" ? `${Number(node.listStart ?? 1)}.` : "-"} `
 }
 
+/** Keys of a record block (`entry`) that are settings or pictures, not printed text. */
+const ENTRY_NON_TEXT = new Set(["type", "id", "kind", "variant", "children", "logo", "image", "url", "currency", "taxRate", "dateLine"])
+
+/** A record block keeps its text in named fields: one line per field, a row's parts side by side. */
+function entryLines(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() ? [value.trim()] : []
+  if (Array.isArray(value)) return value.flatMap(entryLines)
+  if (!value || typeof value !== "object") return []
+  const fields = Object.entries(value as Record<string, unknown>).filter(([key]) => !ENTRY_NON_TEXT.has(key))
+  const row = fields.flatMap(([, field]) => (typeof field === "string" && field.trim() ? [field.trim()] : [])).join(" — ")
+  return [...(row ? [row] : []), ...fields.flatMap(([, field]) => (typeof field === "string" ? [] : entryLines(field)))]
+}
+
 function blockText(node: Node): string {
   const type = node.type ?? ""
+  if (type === "entry") {
+    const fields = Object.entries(node).filter(([key]) => !ENTRY_NON_TEXT.has(key))
+    return fields.flatMap(([, field]) => (typeof field === "string" ? entryLines(field) : [entryLines(field).join("\n")].filter(Boolean))).join("\n\n")
+  }
   if (type === "equation") return `$$\n${String(node.texExpression ?? "")}\n$$`
   if (type === "code_block") return `\`\`\`${typeof node.lang === "string" ? node.lang : ""}\n${kids(node).map(inlineText).join("\n")}\n\`\`\``
   if (type === "mermaid" || type === "terminal") return `\`\`\`${type}\n${String(node.source ?? "")}\n\`\`\`${captionString(node) ? `\n${captionString(node)}` : ""}`
