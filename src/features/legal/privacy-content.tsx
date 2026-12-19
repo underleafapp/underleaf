@@ -4,7 +4,7 @@ function PrivacyPolicyContent() {
   return (
     <>
       <p>
-        Underleaf is a document editor that runs on your computer. There are no Underleaf accounts, and your documents are never sent to Underleaf. This policy explains the little data that does leave your computer, and how to turn it off. It covers:
+        Underleaf is a document editor that runs on your computer. You need no account to use it, and your documents are never sent to Underleaf unless you share one with a link. This policy explains the little data that does leave your computer, and how to turn it off. It covers:
       </p>
       <ul>
         <li><strong>The desktop app</strong> for macOS, Windows and Linux, with the <code>underleaf</code> command line tool and the MCP server that ship with it.</li>
@@ -13,10 +13,19 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="documents" title="Your Documents">
         <p>
-          Documents are <code>.underleaf</code> files in folders you choose. Their images and attachments are kept in a <code>&lt;name&gt;.assets</code> folder beside the file, and their version history in a hidden <code>.&lt;name&gt;.history</code> folder beside it. PDFs are printed on your computer. Underleaf has no servers that store, read or render documents.
+          Documents are <code>.underleaf</code> files in folders you choose. Their images and attachments are kept in a <code>&lt;name&gt;.assets</code> folder beside the file, and their version history in a hidden <code>.&lt;name&gt;.history</code> folder beside it. PDFs are printed on your computer. Underleaf's servers keep a document only when you share it (below).
         </p>
         <p>
           The editor on the website keeps its draft in your browser's storage on your device. Clearing your browser's site data deletes it.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="sharing" title="Accounts and Share Links">
+        <p>
+          Sharing a document with a link is optional and needs an Underleaf account, made by signing in with Google. We keep your Google account's e-mail address, name and picture, a record of each signed-in browser or computer, and the documents you share.
+        </p>
+        <p>
+          When you share a document, a copy of it, with its pictures, is stored on Cloudflare (R2 and D1) under a link with a random address. Anyone with the link can read that copy without signing in, and sees your name as the person who shared it. Sharing again replaces the copy. Turning the link off deletes the copy at once. Shared pages are kept out of search engines. Deleting your account turns every link off and deletes the copies.
         </p>
       </LegalSection>
 
@@ -64,14 +73,15 @@ function PrivacyPolicyContent() {
 
       <LegalSection id="storage" title="Cookies and Local Storage">
         <p>
-          The website sets no cookies of its own and no advertising or social media cookies. Your browser's local storage holds your preferences (theme, accent, panel layout), the website editor's draft and the analytics identifier described above. You can clear it at any time in your browser's settings. The app keeps the same preferences, and its analytics choice and install identifier, in its own settings on your computer.
+          The website sets one cookie of its own, and only when you sign in to share links: <code>__session</code>, which keeps you signed in for 30 days. It sets no advertising or social media cookies. Your browser's local storage holds your preferences (theme, accent, panel layout), the website editor's draft and the analytics identifier described above. You can clear it at any time in your browser's settings. The app keeps the same preferences, and its analytics choice and install identifier, in its own settings on your computer.
         </p>
       </LegalSection>
 
       <LegalSection id="processors" title="Service Providers">
         <ul>
           <li><strong>PostHog</strong>: anonymous usage analytics (can be turned off)</li>
-          <li><strong>Cloudflare</strong>: website hosting and cookieless page counts</li>
+          <li><strong>Cloudflare</strong>: website hosting, cookieless page counts, and storing accounts and shared documents</li>
+          <li><strong>Google</strong>: signing in, if you make an account to share links</li>
           <li><strong>GitHub</strong>: downloads, updates and the source code</li>
         </ul>
         <p>Each provider handles data under its own terms and privacy policy. The AI assistant you choose is your own provider, not ours.</p>
@@ -109,6 +119,7 @@ function PrivacyPolicyContent() {
 
 const PRIVACY_ITEMS = [
   { title: "Your Documents", href: "#documents" },
+  { title: "Accounts and Share Links", href: "#sharing" },
   { title: "AI Agents", href: "#agents" },
   { title: "Anonymous Usage Analytics", href: "#analytics" },
   { title: "Other Network Requests", href: "#network" },
@@ -121,7 +132,7 @@ const PRIVACY_ITEMS = [
 
 export const privacyDocument: LegalDocument = {
   title: "Privacy Policy",
-  lastUpdated: "December 14, 2026",
+  lastUpdated: "December 18, 2026",
   initialActiveId: "documents",
   items: PRIVACY_ITEMS,
   content: <PrivacyPolicyContent />,

@@ -120,6 +120,17 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     upload: (path: string, key: string, contentType: string, bytes: ArrayBuffer) => invoke("editor_upload", { path, key, contentType, bytes: new Uint8Array(bytes) }),
     onChanged: (listener: Listener) => listen("editor-changed", listener),
   },
+  /** Underleaf account and share links (crates/underleaf-engine/src/share.rs). */
+  account: {
+    status: () => invoke("account_status"),
+    signIn: () => invoke("account_sign_in"),
+    signOut: () => invoke("account_sign_out"),
+  },
+  share: {
+    status: (path: string) => invoke("share_status", { path }),
+    publish: (path: string) => invoke("share_publish", { path }),
+    unpublish: (path: string) => invoke("share_unpublish", { path }),
+  },
   library: {
     list: (trashed?: boolean) => invoke("library_list", { trashed }),
     preview: (path: string) => invoke("library_preview", { path }),

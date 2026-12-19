@@ -179,7 +179,7 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
  * mode the page under the panel must read as a dark sidebar with a hint of the page, never as a white sheet on top.
  */
 test("a page under the side panel is blurred and dimmed, not shown on top", async ({ app, page }) => {
-  await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body ".repeat(80))])
+  await app.openPages([{ type: "h1", children: [{ text: "Title" }] }, p("Body ".repeat(80))])
   await page.evaluate(() => { document.documentElement.classList.add("dark", "window-material") })
   try {
     await setPanel(page, false)

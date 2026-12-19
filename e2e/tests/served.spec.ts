@@ -102,6 +102,8 @@ const test = base.extend<{ served: Served }, { browser: Browser }>({
 
 test("The editor opens in a plain browser, saves to the file and shows an agent's writes live", async ({ served }) => {
   const { page } = served
+  await expect(page.locator(".ul-sheet")).toHaveAttribute("data-view", "continuous")
+  await expect(page.locator("[data-page-sheet]")).toHaveCount(0)
   await expect(page.getByText("The first paragraph.")).toBeVisible()
   // A page in someone's browser: no Agent tab (the agent opened it) and no tour offer over the page.
   await expect(page.getByText("Hi, I’m Chipi!")).toHaveCount(0)

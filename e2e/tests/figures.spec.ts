@@ -26,7 +26,7 @@ async function dragHandle(page: import("@playwright/test").Page, figure: import(
 
 for (const [id, zoom] of [["fig-conduction", 100], ["fig-flow", 100], ["fig-flow", 150]] as const) {
   test(`a diagram resizes from its edge handles, larger and back smaller (${id} at ${zoom}%)`, async ({ app, page }) => {
-    await app.open(heartDocument())
+    await app.openPages(heartDocument())
     await zoomTo(page, zoom)
     const figure = page.locator(`[data-block-id="${id}"]`).first()
     const larger = await dragHandle(page, figure, "right", 100)
@@ -67,7 +67,7 @@ for (const [label, extra] of [["at its natural size", {}], ["resized to the full
   for (const filler of [0, 12]) {
     test(`a diagram taller than a page scales to fit one page (${label}, ${filler} lines before it)`, async ({ app, page }) => {
       const lines = Array.from({ length: filler }, (_, index) => ({ type: "p", children: [{ text: `A line before the diagram (${index + 1}).` }] }))
-      await app.open([
+      await app.openPages([
         { type: "h1", children: [{ text: "Blood flow" }] },
         ...lines,
         { type: "mermaid", id: "tall-flow", source: TALL_FLOW, caption: "Sequential pathway of blood through the heart", ...extra, children: [{ text: "" }] },
@@ -88,7 +88,7 @@ for (const [label, extra] of [["at its natural size", {}], ["resized to the full
 for (const extra of [{}, { width: "100%" }] as const) {
   test(`a terminal block longer than a page scales to fit one page (${"width" in extra ? "full width" : "natural size"})`, async ({ app, page }) => {
     const output = Array.from({ length: 140 }, (_, index) => `line ${index + 1}: compiling module_${index}.rs ... ok`).join("\n")
-    await app.open([
+    await app.openPages([
       { type: "h1", children: [{ text: "Build log" }] },
       { type: "terminal", id: "long-log", source: `$ cargo build\n${output}`, title: "zsh", ...extra, children: [{ text: "" }] },
       { type: "p", children: [{ text: "After the log." }] },

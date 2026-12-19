@@ -61,7 +61,7 @@ async function chooseFromAddMenu(app: import("@playwright/test").ElectronApplica
 
 test("pictures pasted and dropped in the Agent chat are placed on the pages, and a folder added to the document is read", async ({ app, page, electron }) => {
   test.setTimeout(120_000)
-  await app.open([p("Start")], "Heart.underleaf")
+  await app.openPages([p("Start")], "Heart.underleaf")
   const folder = path.join(path.dirname(app.path), "Research")
   mkdirSync(path.join(folder, ".cache"), { recursive: true })
   writeFileSync(path.join(folder, "valves.md"), "The mitral valve has two leaflets.\n\nThe aortic valve has three.\n")

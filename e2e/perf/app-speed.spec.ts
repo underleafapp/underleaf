@@ -34,7 +34,7 @@ async function timeOpen(page: import("@playwright/test").Page, content: Node[]):
     const now = new Date().toISOString()
     writeFileSync(file, JSON.stringify({ version: 2, schemaRevision: 2, id: crypto.randomUUID(), title: "Open", content: withIds(content), variables: [], publishing: {}, createdAt: now, updatedAt: now }))
     const started = Date.now()
-    await page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${file}`)}`)
+    await page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${file}`)}?view=pages`)
     let pages = 0
     let changed = Date.now()
     while (Date.now() - changed < 1000) {
@@ -75,7 +75,6 @@ test("start: launch to a document's editor", async () => {
     const page = await app.firstWindow()
     firstWindow.push(Date.now() - started)
     await expect(page.locator('[data-slate-editor="true"][aria-label="Document editor"]')).toBeVisible({ timeout: 30_000 })
-    await page.locator('[data-page-sheet="1"]').waitFor()
     times.push(Date.now() - started)
     await app.close().catch(() => undefined)
     rmSync(userData, { recursive: true, force: true })
@@ -87,7 +86,7 @@ test("start: launch to a document's editor", async () => {
 test("a long document: open, type, Enter, scroll", async ({ app, page }) => {
   const content = longDocument()
   results["open long doc: last page shown (median)"] = ms(await timeOpen(page, content))
-  await app.open(content, "long.underleaf")
+  await app.openPages(content, "long.underleaf")
   results["long doc blocks / pages"] = `${content.length} / ${await page.locator("[data-page-sheet]").count()}`
 
   // Each key's time from the key event to the frame after it, as Chromium's event timing reports it

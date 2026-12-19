@@ -17,10 +17,10 @@ import { DocumentTitle } from '@/components/document-title';
 import type { SidebarSide } from '@/features/page-settings/sidebar-side';
 import { desktopApp } from '@/lib/desktop-app';
 import { cn } from '@/lib/utils';
-import type { CSSProperties, MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 
 /** Every icon button in the header: ghost, muted until hovered, pressed while its panel is open. */
-const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
+export const HEADER_ICON_BUTTON = 'size-8 shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground';
 
 export interface DocumentEditorHeaderProps {
   onOpenCommandMenu: () => void;
@@ -32,6 +32,8 @@ export interface DocumentEditorHeaderProps {
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
+  /** The Share button, where the document can be shared (the app). */
+  share?: ReactNode;
 }
 
 /**
@@ -117,11 +119,13 @@ export function HeaderActions({
   versionHistoryOpen = false,
   pageSettingsOpen = false,
   onTogglePageSettings,
+  share,
   side,
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
   const actions = (
     <>
           <UpdateCorner />
+          {share}
           {onOpenVersionHistory && (
             <Button
               variant="ghost"

@@ -1,0 +1,466 @@
+//! Accounts and share links, from the app, the command line and the MCP server alike.
+//!
+//! Signing in opens Google's page on underleaf.xyz in the browser; the site sends a token back to a one-time loopback
+//! address here (as `gh auth login` does), kept in `<config>/account.json`. Sharing copies the document, its pictures
+//! inlined as data URLs, to underleaf.xyz, which answers with a link anyone can read (packages/accounts). Sharing the
+//! same file again updates that link (`<config>/shares.json` remembers which link each file has).
+//! `UNDERLEAF_SHARE_URL` points at another server (a local `wrangler pages dev`).
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use underleaf_store::io::FileLock;
+
+use crate::locations::config_dir;
+
+const DEFAULT_SERVER: &str = "https://underleaf.xyz";
+/// The server refuses more (packages/accounts/src/limits.ts).
+pub const MAX_SHARE_BYTES: usize = 25 * 1024 * 1024;
+const SIGN_IN_WAIT: Duration = Duration::from_secs(5 * 60);
+
+pub fn server() -> String {
+    std::env::var("UNDERLEAF_SHARE_URL").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| DEFAULT_SERVER.into()).trim_end_matches('/').to_string()
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Account {
+    server: String,
+    token: String,
+    email: String,
+    name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct ShareRecord {
+    id: String,
+    url: String,
+    server: String,
+    /// The account (its e-mail) that made the link: only it can update or turn it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+}
+
+/// Another account can't change a link, and the server answers it as if the link were gone: say so instead.
+fn check_owner(record: &ShareRecord, account: &Account) -> Result<(), String> {
+    match &record.owner {
+        Some(owner) if owner != &account.email => Err(format!(
+            "This document's link was made by {owner}, and you are signed in as {}. Sign in as {owner} to update it or turn it off (`underleaf login`, or Share in the app).",
+            account.email
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn account_file() -> PathBuf {
+    config_dir().join("account.json")
+}
+
+fn shares_file() -> PathBuf {
+    config_dir().join("shares.json")
+}
+
+/// Written so only this person can read it: the token signs in as them.
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
+    let temporary = path.with_extension("tmp");
+    {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&temporary).map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+}
+
+fn read_account() -> Option<Account> {
+    let account: Account = serde_json::from_slice(&std::fs::read(account_file()).ok()?).ok()?;
+    // A sign-in to another server (a test one) does not count here.
+    (account.server == server()).then_some(account)
+}
+
+fn read_shares() -> BTreeMap<String, ShareRecord> {
+    std::fs::read(shares_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn write_shares(shares: &BTreeMap<String, ShareRecord>) -> Result<(), String> {
+    write_private(&shares_file(), &serde_json::to_vec_pretty(shares).map_err(|e| e.to_string())?)
+}
+
+/// Changes the kept links under the lock on `shares.json`, held only while the file is read and written.
+fn update_shares(change: impl FnOnce(&mut BTreeMap<String, ShareRecord>)) -> Result<(), String> {
+    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
+    let mut shares = read_shares();
+    change(&mut shares);
+    write_shares(&shares)
+}
+
+/// One share or unshare of a file at a time, so two at once do not make two links. Other files are not held up.
+fn document_lock(key: &str) -> Result<FileLock, String> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(key.as_bytes());
+    let name: String = digest.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
+    FileLock::acquire(&config_dir().join("share-locks").join(name)).map_err(|error| error.to_string())
+}
+
+fn file_key(path: &Path) -> String {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(120))).build().into()
+}
+
+/// The server's own message for an error reply, or a plain one.
+fn server_error(status: u16, body: &str) -> String {
+    let message = serde_json::from_str::<Value>(body).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string));
+    match (status, message) {
+        (401, _) => "Your Underleaf sign-in has ended. Sign in again (`underleaf login`, or Share in the app).".into(),
+        (_, Some(message)) => message,
+        (status, None) => format!("underleaf.xyz answered {status}."),
+    }
+}
+
+struct RequestError {
+    status: Option<u16>,
+    message: String,
+}
+
+impl From<RequestError> for String {
+    fn from(error: RequestError) -> Self {
+        error.message
+    }
+}
+
+fn call(method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Value, RequestError> {
+    let url = format!("{}{path}", server());
+    let agent = agent();
+    let mut response = match (method, body) {
+        ("GET", _) => {
+            let mut request = agent.get(&url).header("User-Agent", "underleaf-app");
+            if let Some(token) = token {
+                request = request.header("Authorization", &format!("Bearer {token}"));
+            }
+            request.call()
+        }
+        ("DELETE", _) => {
+            let mut request = agent.delete(&url).header("User-Agent", "underleaf-app");
+            if let Some(token) = token {
+                request = request.header("Authorization", &format!("Bearer {token}"));
+            }
+            request.call()
+        }
+        (method, body) => {
+            let mut request = if method == "PUT" { agent.put(&url) } else { agent.post(&url) };
+            request = request.header("User-Agent", "underleaf-app").header("Content-Type", "application/json");
+            if let Some(token) = token {
+                request = request.header("Authorization", &format!("Bearer {token}"));
+            }
+            request.send(serde_json::to_vec(body.unwrap_or(&Value::Null)).map_err(|error| RequestError { status: None, message: error.to_string() })?)
+        }
+    }
+    .map_err(|error| RequestError { status: None, message: format!("Could not reach {}: {error}", server()) })?;
+    let status = response.status().as_u16();
+    let text = response.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(RequestError { status: Some(status), message: server_error(status, &text) });
+    }
+    Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+/// Who is signed in, without asking the server.
+pub fn status() -> Value {
+    match read_account() {
+        Some(account) => json!({ "signedIn": true, "email": account.email, "name": account.name, "server": account.server }),
+        None => json!({ "signedIn": false, "server": server() }),
+    }
+}
+
+/// Opens Google's sign-in in the browser and waits (up to five minutes) for the site to send the token back.
+/// `open` shows the address: the app's shell opens it, the command line prints it too.
+pub fn sign_in(open: &dyn Fn(&str)) -> Result<Value, String> {
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Could not listen for the sign-in: {e}"))?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let state = uuid::Uuid::new_v4().simple().to_string();
+    open(&format!("{}/api/auth/google?app_port={port}&app_state={state}", server()));
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let started = Instant::now();
+    let token = loop {
+        if started.elapsed() > SIGN_IN_WAIT {
+            return Err("Sign-in took longer than five minutes. Try again.".into());
+        }
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if let Some(outcome) = answer_callback(stream, &state) {
+                    break outcome?;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    let me = call("GET", "/api/auth/me", Some(&token), None)?;
+    let email = me.pointer("/user/email").and_then(Value::as_str).unwrap_or_default().to_string();
+    let name = me.pointer("/user/name").and_then(Value::as_str).map(str::to_string);
+    let account = Account { server: server(), token, email, name };
+    write_private(&account_file(), &serde_json::to_vec_pretty(&account).map_err(|e| e.to_string())?)?;
+    Ok(status())
+}
+
+/// One request to the loopback address: the sign-in's answer when it is `/callback` with our state, else nothing.
+fn answer_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).ok()?;
+    let target = line.split_whitespace().nth(1)?.to_string();
+    let query = target.strip_prefix("/callback?")?;
+    let params: BTreeMap<String, String> = query.split('&').filter_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        Some((percent_decode(key), percent_decode(value)))
+    }).collect();
+    if params.get("state").map(String::as_str) != Some(state) {
+        let _ = reply(&mut stream, "This sign-in link is not the one Underleaf is waiting for.");
+        return None;
+    }
+    let outcome = match (params.get("token"), params.get("error")) {
+        (Some(token), _) if token.starts_with("ul_") => Ok(token.clone()),
+        (_, Some(error)) if error == "denied" => Err("Sign-in was cancelled.".to_string()),
+        (_, Some(error)) => Err(format!("Sign-in failed ({error}).")),
+        _ => Err("Sign-in failed.".to_string()),
+    };
+    let _ = reply(&mut stream, if outcome.is_ok() { "You're signed in to Underleaf. You can close this tab." } else { "Sign-in didn't finish. You can close this tab and try again." });
+    Some(outcome)
+}
+
+fn reply(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
+    let body = format!("<!doctype html><meta charset=utf-8><title>Underleaf</title><body style=\"font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0\"><p>{message}</p>");
+    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}", body.len())
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => out.push(b' '),
+            b'%' if index + 2 < bytes.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or(""), 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        index += 2;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            byte => out.push(byte),
+        }
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Signs out here and turns the token off on the server.
+pub fn sign_out() -> Result<Value, String> {
+    if let Some(account) = read_account() {
+        let _ = call("POST", "/api/auth/signout", Some(&account.token), Some(&json!({})));
+    }
+    match std::fs::remove_file(account_file()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    Ok(status())
+}
+
+fn signed_in() -> Result<Account, String> {
+    read_account().ok_or_else(|| "Sign in to Underleaf to share: run `underleaf login`, or press Share in the app.".to_string())
+}
+
+/// The link a file was last shared at, if any.
+pub fn share_status(path: &Path) -> Value {
+    match read_shares().get(&file_key(path)).filter(|r| r.server == server()) {
+        Some(record) => json!({ "shared": true, "id": record.id, "url": record.url }),
+        None => json!({ "shared": false }),
+    }
+}
+
+/// Shares the document at `path` (or publishes its newer state behind the link it already has).
+pub fn publish(path: &Path) -> Result<Value, String> {
+    let account = signed_in()?;
+    let key = file_key(path);
+    let _lock = document_lock(&key)?;
+    let document = shareable_document(path)?;
+    let title = document.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    let body = json!({ "document": document, "title": title });
+    let size = serde_json::to_vec(&body).map(|b| b.len()).unwrap_or(0);
+    if size > MAX_SHARE_BYTES {
+        return Err(format!("This document is {} MB with its pictures; shared documents can be up to {} MB.", size / 1024 / 1024, MAX_SHARE_BYTES / 1024 / 1024));
+    }
+    let existing = read_shares().get(&key).filter(|r| r.server == server()).cloned();
+    if let Some(record) = &existing {
+        check_owner(record, &account)?;
+    }
+    let (reply, updated) = match existing {
+        Some(record) => match call("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
+            Ok(reply) => (reply, true),
+            // Create only when the server confirmed that the previous link is gone.
+            Err(error) if error.status == Some(404) => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
+            Err(error) => return Err(error.into()),
+        },
+        None => (call("POST", "/api/shares", Some(&account.token), Some(&body))?, false),
+    };
+    let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
+    let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
+    update_shares(|shares| { shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server(), owner: Some(account.email.clone()) }); })?;
+    Ok(json!({ "shared": true, "id": id, "url": url, "updated": updated, "title": reply.pointer("/share/title").cloned().unwrap_or(Value::Null) }))
+}
+
+/// Turns the file's link off: it stops working and the copy on underleaf.xyz is deleted.
+pub fn unpublish(path: &Path) -> Result<Value, String> {
+    let key = file_key(path);
+    let _lock = document_lock(&key)?;
+    let Some(record) = read_shares().get(&key).filter(|r| r.server == server()).cloned() else {
+        return Ok(json!({ "shared": false }));
+    };
+    let account = signed_in()?;
+    check_owner(&record, &account)?;
+    match call("DELETE", &format!("/api/shares/{}", record.id), Some(&account.token), None) {
+        Ok(_) => {}
+        // Already gone on the server: forget it here too.
+        Err(error) if error.status == Some(404) => {}
+        Err(error) => return Err(error.into()),
+    }
+    update_shares(|shares| { shares.remove(&key); })?;
+    Ok(json!({ "shared": false, "removed": record.url }))
+}
+
+/// The document as it is shared: checked, with each picture kept beside it inlined as a data URL, so the copy on
+/// the web needs nothing from this computer.
+pub fn shareable_document(path: &Path) -> Result<Value, String> {
+    let raw = std::fs::read(path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    let value: Value = serde_json::from_slice(&raw).map_err(|e| format!("{} is not an Underleaf document: {e}", path.display()))?;
+    let document = underleaf_document::UnderleafDocument::parse(value)?;
+    let mut value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut budget = MAX_SHARE_BYTES;
+    inline_pictures(&mut value, &folder, &mut budget)?;
+    Ok(value)
+}
+
+fn mime_for(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        _ => return None,
+    })
+}
+
+/// A path relative to the document's folder that stays inside it: `x.assets/a.png`, never `../a.png` or `/etc/a.png`.
+fn local_picture(folder: &Path, url: &str) -> Option<PathBuf> {
+    if url.is_empty() || url.contains("://") || url.starts_with("data:") || url.starts_with('/') || url.starts_with('\\') || url.starts_with('#') || url.contains(':') {
+        return None;
+    }
+    let decoded = percent_decode(url.split(['?', '#']).next().unwrap_or(""));
+    let relative = Path::new(&decoded);
+    if relative.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let file = folder.join(relative);
+    let inside = file.canonicalize().ok()?.starts_with(folder.canonicalize().ok()?);
+    (inside && file.is_file()).then_some(file)
+}
+
+fn inline_pictures(value: &mut Value, folder: &Path, budget: &mut usize) -> Result<(), String> {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map.iter_mut() {
+                if let (true, Value::String(url)) = (matches!(key.as_str(), "url" | "src" | "logo" | "image"), &*child) {
+                    if let Some(file) = local_picture(folder, url) {
+                        if let (Some(mime), Ok(bytes)) = (mime_for(&file), std::fs::read(&file)) {
+                            let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                            // A picture left as a path would be missing on the web: refuse rather than share it broken.
+                            if encoded.len() >= *budget {
+                                return Err(format!("This document's pictures come to more than {} MB, the most a shared document can hold. Make them smaller or remove some, then share again.", MAX_SHARE_BYTES / 1024 / 1024));
+                            }
+                            *budget -= encoded.len();
+                            *child = Value::String(format!("data:{mime};base64,{encoded}"));
+                        }
+                    }
+                    continue;
+                }
+                inline_pictures(child, folder, budget)?;
+            }
+            Ok(())
+        }
+        Value::Array(items) => items.iter_mut().try_for_each(|item| inline_pictures(item, folder, budget)),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_beside_the_document_are_inlined_and_nothing_outside_it() {
+        let dir = std::env::temp_dir().join(format!("ul-share-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(dir.join("Plan.assets")).unwrap();
+        std::fs::write(dir.join("Plan.assets/pic.png"), b"\x89PNG").unwrap();
+        std::fs::write(dir.join("secret.txt"), b"no").unwrap();
+        let mut value = json!({ "content": [
+            { "type": "img", "url": "Plan.assets/pic.png", "children": [{ "text": "" }] },
+            { "type": "img", "url": "../etc/passwd", "children": [{ "text": "" }] },
+            { "type": "img", "url": "https://example.com/a.png", "children": [{ "text": "" }] },
+            { "type": "a", "url": "secret.txt", "children": [{ "text": "x" }] },
+        ] });
+        let mut budget = MAX_SHARE_BYTES;
+        inline_pictures(&mut value, &dir, &mut budget).unwrap();
+        assert_eq!(value["content"][0]["url"], "data:image/png;base64,iVBORw==");
+        assert_eq!(value["content"][1]["url"], "../etc/passwd");
+        assert_eq!(value["content"][2]["url"], "https://example.com/a.png");
+        assert_eq!(value["content"][3]["url"], "secret.txt");
+        // A picture past what is left is refused, not left as a path the web copy can't find.
+        let mut big = json!({ "content": [{ "type": "img", "url": "Plan.assets/pic.png", "children": [{ "text": "" }] }] });
+        let mut small_budget = 4;
+        assert!(inline_pictures(&mut big, &dir, &mut small_budget).unwrap_err().contains("MB"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn only_the_account_that_made_a_link_may_change_it() {
+        let account = |email: &str| Account { server: "s".into(), token: "t".into(), email: email.into(), name: None };
+        let record = |owner: Option<&str>| ShareRecord { id: "i".into(), url: "u".into(), server: "s".into(), owner: owner.map(str::to_string) };
+        assert!(check_owner(&record(Some("a@x")), &account("a@x")).is_ok());
+        assert!(check_owner(&record(None), &account("b@x")).is_ok());
+        let refused = check_owner(&record(Some("a@x")), &account("b@x")).unwrap_err();
+        assert!(refused.contains("a@x") && refused.contains("b@x"), "{refused}");
+        // Links kept before owners were recorded still read.
+        let old: ShareRecord = serde_json::from_str(r#"{"id":"i","url":"u","server":"s"}"#).unwrap();
+        assert!(old.owner.is_none());
+    }
+
+    #[test]
+    fn the_callback_is_decoded() {
+        assert_eq!(percent_decode("a%20b+c%2Fd"), "a b c/d");
+        assert_eq!(percent_decode("bad%zz"), "bad%zz");
+        assert_eq!(percent_decode("end%2"), "end%2");
+    }
+}
