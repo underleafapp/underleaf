@@ -83,7 +83,7 @@ export function MediaToolbar({
       <PopoverAnchor>{children}</PopoverAnchor>
 
       <PopoverContent
-        className="w-auto p-1"
+        className="native-toolbar w-auto p-[3px]"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {allowEditLink && isEditing ? (

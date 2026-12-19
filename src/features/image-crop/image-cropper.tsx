@@ -239,7 +239,7 @@ export function ImageCropper({ src, alt, naturalWidth, naturalHeight, initial, o
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5" onPointerDown={(event) => event.stopPropagation()}>
-        <div className="flex items-center gap-1.5 rounded-full p-1 surface-floating">
+        <div className="native-toolbar flex items-center gap-0.5">
           <Segmented label="Shape" value={ratioKey} options={RATIOS} onChange={chooseRatio} className="w-[340px]" />
           <button
             type="button"
@@ -247,21 +247,21 @@ export function ImageCropper({ src, alt, naturalWidth, naturalHeight, initial, o
             aria-label="Reset crop"
             disabled={isFullCrop(crop)}
             onClick={reset}
-            className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex items-center justify-center disabled:pointer-events-none disabled:opacity-40"
           >
             <ArrowCounterClockwiseIcon className="size-4" />
           </button>
           <button
             type="button"
             onClick={onCancel}
-            className="h-7 rounded-full px-3 text-xs font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+            className="px-2.5"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => onApply(finished(crop))}
-            className="h-7 rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            className="bg-primary! px-3 font-medium text-primary-foreground! hover:bg-primary/90!"
           >
             Done
           </button>

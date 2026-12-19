@@ -11,7 +11,7 @@ import { clearFindHighlights, currentFindRange, FIND_HIGHLIGHTS, markCurrentFind
 import { MeaningResults } from "./meaning-results"
 import { useMeaningSearch } from "./use-meaning-search"
 
-const iconButton = "flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+const iconButton = "flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
 const field = "h-7 min-w-0 flex-1 rounded-md bg-fill-hover px-2 text-ui outline-none placeholder:text-ink-faint focus-visible:ring-1 focus-visible:ring-line-strong"
 
 function blockElement(editor: ReturnType<typeof useEditorRef>, path: number[]): HTMLElement | null {
@@ -148,8 +148,8 @@ function FindBarBody() {
       {replacing && !byMeaning && (
         <div className="flex items-center gap-1 pl-7">
           <input className={field} placeholder="Replace with" aria-label="Replace with" value={replacement} onChange={(event) => store.getState().setReplacement(event.target.value)} />
-          <button type="button" className="h-6 shrink-0 rounded-full px-2.5 text-2xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceCurrent}>Replace</button>
-          <button type="button" className="h-6 shrink-0 rounded-full px-2.5 text-2xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceAll}>All</button>
+          <button type="button" className="h-6 shrink-0 rounded-md px-2.5 text-xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceCurrent}>Replace</button>
+          <button type="button" className="h-6 shrink-0 rounded-md px-2.5 text-xs hover:bg-fill-hover disabled:opacity-40" disabled={locked || total === 0} onClick={replaceAll}>All</button>
         </div>
       )}
     </div>

@@ -88,14 +88,15 @@ export function CoverPageSheet({ html, editable, style }: { html: string; editab
         <div
           data-underleaf-ui
           data-plate-prevent-deselect
-          className="surface-floating absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-full p-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/cover:opacity-100 max-md:opacity-100"
+          className="native-toolbar absolute top-3 right-3 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/cover:opacity-100 max-md:opacity-100"
         >
           <Segmented label="Cover layout" value={variant} options={LAYOUTS} onChange={(next) => updateCover({ variant: next })} className="w-60" />
+          <span aria-hidden className="mx-1 h-4 w-px bg-line" />
           {hasLogo
-            ? <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onMouseDown={keepEditorFocus} onClick={() => updateCover({ logo: undefined })}>Remove logo</button>
-            : <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => void chooseLogo()}>Add logo</button>}
-          <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => setDetailsOpen(true)}>Details…</button>
-          <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs text-destructive" onMouseDown={keepEditorFocus} onClick={() => updateCover({ enabled: false })}>Remove</button>
+            ? <button type="button" onMouseDown={keepEditorFocus} onClick={() => updateCover({ logo: undefined })}>Remove logo</button>
+            : <button type="button" onClick={() => void chooseLogo()}>Add logo</button>}
+          <button type="button" onClick={() => setDetailsOpen(true)}>Details…</button>
+          <button type="button" className="text-destructive!" onMouseDown={keepEditorFocus} onClick={() => updateCover({ enabled: false })}>Remove</button>
         </div>
       )}
       {detailsOpen && (
