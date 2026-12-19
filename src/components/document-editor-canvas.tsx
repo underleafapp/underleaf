@@ -10,6 +10,7 @@ import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { PageSheets } from '@/features/page-view/page-sheets';
+import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/features/page-view/view-publishing';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
 import { useCoverPages } from '@/features/page-view/cover-pages';
@@ -149,8 +150,12 @@ export function DocumentEditorCanvas({
   }, [setScrollContainerRef, dropRef]);
 
   const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const publishing = useDocumentStore((state) => state.publishing);
-  const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
+  const ownPublishing = useDocumentStore((state) => state.publishing);
+  const geometry = useMemo(() => sheetGeometry(ownPublishing), [ownPublishing]);
+  // The continuous view follows the app's theme: a light page goes dark in a dark app (on screen only; the pages
+  // view and print keep the document's colors). Every block under the canvas draws with this view of the settings.
+  const appDark = useAppDark();
+  const publishing = useMemo(() => continuous && appDark ? darkViewPublishing(ownPublishing) : ownPublishing, [continuous, appDark, ownPublishing]);
   const coverEditable = !readOnly && !isMutationLocked;
   const documentTitle = useDocumentStore((state) => state.title);
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
@@ -303,7 +308,7 @@ export function DocumentEditorCanvas({
   };
 
   return (
-    <>
+    <ViewPublishingContext.Provider value={publishing}>
     {continuous && !PRINT_MODE && (
       // In the continuous view there is no desk: the window beside the side panel is the page's color, as in a
       // document app, with the text column in it. Pages keep the desk between the sheets; the panel keeps its material.
@@ -379,6 +384,6 @@ export function DocumentEditorCanvas({
       </main>
     </div>
     {showZoomControl && <ZoomControl shownZoom={zoom} zoomable={!continuous} leading={<ViewModeToggle />} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
-    </>
+    </ViewPublishingContext.Provider>
   );
 }
