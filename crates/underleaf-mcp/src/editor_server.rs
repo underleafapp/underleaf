@@ -344,6 +344,10 @@ fn listen(port: u16, key: &str, exact: bool) -> Result<(std::net::TcpListener, V
     Ok((any()?, vec![]))
 }
 
+pub(crate) fn editor_origin() -> Option<String> {
+    start(0).ok().map(|editor| format!("http://127.0.0.1:{}", editor.port))
+}
+
 fn start(port: u16) -> Result<Arc<Editor>, String> {
     start_with(port, false)
 }

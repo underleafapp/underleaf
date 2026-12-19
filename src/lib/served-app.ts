@@ -70,6 +70,16 @@ const DOWN = Symbol("down")
 
 /** The bridge for a served page; `fetchImpl` is for tests. */
 export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = (...args) => fetch(...args)): DesktopApp & { served: true; connection: ServedConnectionStore } {
+  // A site framing a bookmarked URL without the key must never receive selection text.
+  let canvasOrigin: string | undefined
+  if (window.parent !== window && marker.editorSessionId) {
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || event.data?.type !== "underleaf-connect"
+        || event.data.key !== marker.key || event.origin === "null") return
+      canvasOrigin = event.origin
+      window.parent.postMessage({ type: "underleaf-ready" }, canvasOrigin)
+    })
+  }
   const headers = { "x-underleaf-key": marker.key }
   let connection: ServedConnection = { state: "connected", since: 0 }
   const watchers = new Set<() => void>()
@@ -223,6 +233,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
       close: (path) => { opened.delete(path); return call("editor_close", { path }) },
       setSelection: pageId ? (path, selection) => {
+        if (canvasOrigin) window.parent.postMessage({ type: "underleaf-selection", selection }, canvasOrigin)
         const sequence = ++selectionSequence
         // The session is looked up at each attempt: a server that came back meanwhile gave the document a new one.
         return call("editor_set_selection", () => ({

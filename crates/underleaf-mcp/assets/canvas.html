@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Underleaf</title>
+<style>
+:root{color-scheme:light dark;font:13px system-ui;color:light-dark(#293431,#e8ecea);background:light-dark(#fff,#222624)}
+body{margin:0}header{display:flex;align-items:center;gap:12px;padding:7px 12px;border-bottom:1px solid #8884}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:5px;padding:5px;cursor:pointer}
+button:hover{background:#8882}span{flex:1}iframe{border:0;width:100%;height:560px;display:block}
+pre{padding:1em 7%;white-space:pre-wrap;overflow-wrap:anywhere;font:17px/1.55 Georgia,serif}
+[hidden]{display:none}
+</style>
+<header><span role="status">Starting Underleaf…</span><button hidden>Open in browser ↗</button></header>
+<pre></pre><iframe title="Underleaf document" referrerpolicy="no-referrer" hidden></iframe>
+<script>
+const statusLine=document.querySelector('span'), frame=document.querySelector('iframe')
+const preview=document.querySelector('pre'), openButton=document.querySelector('button')
+let serial=0, editor, opening, timer, ready=false
+const send=(method,params,id)=>parent.postMessage({jsonrpc:'2.0',method,params,id},'*')
+const request=(method,params)=>{ send(method,params,++serial); return serial }
+const height=()=>send('ui/notifications/size-changed',{height:Math.ceil(document.body.getBoundingClientRect().height)})
+function fallback(){
+  statusLine.textContent='Open the local editor in your browser.'
+  frame.hidden=true
+  height()
+}
+openButton.onclick=()=>{opening=request('ui/open-link',{url:editor.href})}
+addEventListener('message',event=>{
+  const msg=event.data
+  if(!msg || typeof msg!=='object')return
+  if(editor && event.source===frame.contentWindow && event.origin===editor.origin){
+    if(msg.type==='underleaf-ready'){
+      clearTimeout(timer)
+      frame.hidden=false
+      statusLine.textContent='Underleaf'
+      height()
+    }
+    if(msg.type==='underleaf-selection'){
+      request('ui/update-model-context',{structuredContent:{underleafSelection:msg.selection}})
+    }
+    return
+  }
+  if(event.source!==parent || msg.jsonrpc!=='2.0')return
+  if(msg.id===init && !ready && msg.result){
+    ready=true
+    send('ui/notifications/initialized',{})
+    new ResizeObserver(height).observe(document.body)
+  }
+  if(!ready)return
+  if(opening && msg.id===opening && (msg.error || msg.result?.isError)){
+    preview.hidden=false
+    preview.textContent='Copy this private address into your browser.\n'+editor.href
+  }
+  if(msg.method==='ui/resource-teardown'){
+    clearTimeout(timer)
+    frame.remove()
+    parent.postMessage({jsonrpc:'2.0',id:msg.id,result:{}},'*')
+  }
+  if(msg.method==='ui/notifications/tool-input-partial' && !editor){
+    preview.textContent=String(msg.params?.arguments?.markdown??'').slice(0,12000)
+  }
+  if(msg.method!=='ui/notifications/tool-result' || editor)return
+  const result=msg.params?.structuredContent
+  preview.hidden=true
+  if(!result?.editorUrl){
+    statusLine.textContent=result?.editorWarning??result?.error?.message??'The editor is unavailable.'
+    return
+  }
+  const url=new URL(result.editorUrl)
+  if(url.protocol!=='http:' || url.hostname!=='127.0.0.1' || !url.pathname.startsWith('/live/'))return
+  editor=url
+  openButton.hidden=false
+  frame.onload=()=>frame.contentWindow.postMessage({type:'underleaf-connect',key:url.searchParams.get('key')},url.origin)
+  frame.src=url.href
+  frame.hidden=false
+  timer=setTimeout(fallback,12000)
+})
+const init=request('ui/initialize',{appInfo:{name:'Underleaf',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'})
+</script></html>

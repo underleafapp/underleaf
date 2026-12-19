@@ -35,3 +35,4 @@ pub fn state_directory() -> std::path::PathBuf {
 }
 
 mod outline;
+mod canvas;
