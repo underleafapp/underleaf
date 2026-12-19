@@ -82,6 +82,10 @@ export function continuousColumn(room: number, paperWidth: number, paperMargin: 
 const ZOOM_CONTROL_MIN_DESK_PX = 960;
 /** The view and zoom buttons' footprint from the desk's right edge (16px inset, ~178px wide), plus a gap. */
 const ZOOM_CONTROL_RESERVE_PX = 206;
+/** Narrower than `ZOOM_CONTROL_MIN_DESK_PX` (an agent app's browser pane, a small window), the view switch stays on its own. */
+const VIEW_TOGGLE_MIN_DESK_PX = 420;
+/** Its footprint: 16px inset, two 28px buttons in a 4px frame, and a gap. */
+const VIEW_TOGGLE_RESERVE_PX = 96;
 
 /**
  * Scale and left edge of the page on a desk `deskWidth` wide.
@@ -230,6 +234,7 @@ export function DocumentEditorCanvas({
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [scrollContainerRef, setChosenZoom, continuous]);
   const showZoomControl = !PRINT_MODE && !hideViewControls && deskWidth >= ZOOM_CONTROL_MIN_DESK_PX;
+  const showViewToggleOnly = !PRINT_MODE && !hideViewControls && !showZoomControl && deskWidth >= VIEW_TOGGLE_MIN_DESK_PX;
   // The page glides to its new place while the panel's edge travels, and only then: a page
   // that eased on every window resize or zoom would trail behind the window.
   // Known in the same render as the change, so the move itself is the one that eases.
@@ -250,9 +255,9 @@ export function DocumentEditorCanvas({
     onPagePlaced?.({
       centerPx: pageLeft === undefined ? deskWidth / 2 : (Math.max(0, pageLeft) + Math.min(deskWidth, pageLeft + width)) / 2,
       deskWidthPx: deskWidth,
-      rightReservePx: deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : 0,
+      rightReservePx: hideViewControls ? 0 : deskWidth >= ZOOM_CONTROL_MIN_DESK_PX ? ZOOM_CONTROL_RESERVE_PX : deskWidth >= VIEW_TOGGLE_MIN_DESK_PX ? VIEW_TOGGLE_RESERVE_PX : 0,
     });
-  }, [deskWidth, sheetWidthPx, zoom, pageLeft, onPagePlaced]);
+  }, [deskWidth, sheetWidthPx, zoom, pageLeft, onPagePlaced, hideViewControls]);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   // The sheet is scaled with a transform, which leaves its layout box at full
@@ -367,7 +372,7 @@ export function DocumentEditorCanvas({
         </div>
       </main>
     </div>
-    {showZoomControl && <ZoomControl shownZoom={zoom} zoomable={!continuous} leading={<ViewModeToggle />} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
+    {(showZoomControl || showViewToggleOnly) && <ZoomControl shownZoom={zoom} zoomable={showZoomControl && !continuous} leading={<ViewModeToggle />} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
     </>
   );
 }
