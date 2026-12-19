@@ -144,7 +144,8 @@ jobs:
           previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
           notes="$PWD/notes.md"
           if [ -n "$previous" ] && git -C source rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
-            git -C source log "$previous..$GITHUB_SHA" --merges --format='%b' | sed -e '/^[[:space:]]*$/d' -e 's/^/- /' > "$notes" || true
+            # Only pull request merges: a branch merged locally carries no title, and its body may list conflicts.
+            git -C source log "$previous..$GITHUB_SHA" --merges --grep='^Merge pull request #' --format='%b' | sed -e '/^[[:space:]]*$/d' -e '/^#/d' -e 's/^/- /' > "$notes" || true
           fi
           [ -s "$notes" ] || echo "Underleaf $version" > "$notes"
           cat "$notes"
