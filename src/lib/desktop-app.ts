@@ -6,10 +6,12 @@
  * moves the window as a title bar would (`app-region` in `index.css`). Windows
  * and Linux keep the system title bar and get only `html.desktop-app`.
  */
-/** A document as the app reads it from its file. */
+import type { EditorSelection } from '@/editor/read-selection'
+
 export type AccountStatus = { signedIn: true; email: string; name: string | null; server: string } | { signedIn: false; server: string }
 export type ShareStatus = { shared: true; id: string; url: string } | { shared: false }
 
+/** A document as the app reads it from its file. */
 export interface EditorDocument {
   id: string
   createdAt: string
@@ -118,6 +120,8 @@ export interface DesktopApp {
     save(path: string, state: { content: unknown; title: string; publishing: unknown; variables: unknown }, baseDigest: string): Promise<EditorSaveResult>
     saveDelta?(path: string, delta: DocumentDeltaRequest, baseDigest: string): Promise<EditorSaveResult>
     close(path: string): Promise<void>
+    /** Publishes the highlight to the MCP server that opened this page. Available in the served editor. */
+    setSelection?(path: string, selection: EditorSelection | null): Promise<void>
     /** The file's version history, newest first: a page older than `before`. */
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>

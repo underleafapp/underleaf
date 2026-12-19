@@ -189,6 +189,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "underleaf_read: read-only. Capabilities, list and read documents (format compact for Underleaf Markdown), check, history, assets and templates",
+            "Use the underleaf_read editor_selection action for text highlighted in an editor opened through this MCP connection. In your agent's chat, ask “Explain the selected text.” If more than one document has a highlight, name the document in chat.",
             "underleaf_document: create, rename, duplicate, trash, restore and delete whole documents. A new document can be written in one call from Markdown",
             "underleaf_apply: change a document in one all-or-nothing batch of operations (replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing and more), checked against the revision you last read",
             "underleaf_asset: add, replace, save and remove images and other media",

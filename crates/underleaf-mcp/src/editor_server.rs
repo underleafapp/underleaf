@@ -18,7 +18,9 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use underleaf_service::contracts::AgentError;
 
+use crate::editor_selection::OpenDocument;
 use crate::http::{Request, Response};
 
 const VERSION: &str = match option_env!("UNDERLEAF_VERSION") {
@@ -200,7 +202,7 @@ struct Editor {
     port: u16,
     key: String,
     pages: Pages,
-    documents: Mutex<BTreeSet<String>>,
+    documents: Mutex<BTreeMap<String, OpenDocument>>,
     events: Events,
     /// PDFs printed for Download, by token: the folder holding the file, and the name to save it as.
     pdfs: Mutex<HashMap<String, (tempfile::TempDir, String)>>,
@@ -218,19 +220,38 @@ pub struct Opened {
     pub session_id: String,
 }
 
-/// The documents served, by the session id `open` gave for each.
-static SESSIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-
 /// Stops serving the document opened as `session_id`: its pages can no longer read or save it (the file
 /// keeps what was last saved). False when no document was opened with that id.
 pub fn close(session_id: &str) -> bool {
-    let Some(path) = SESSIONS.lock().ok().and_then(|mut s| s.remove(&session_id.to_ascii_lowercase())) else { return false };
-    if let Some(editor) = EDITOR.lock().ok().and_then(|e| e.clone()) {
-        if let Ok(mut documents) = editor.documents.lock() {
-            documents.remove(&path);
-        }
-    }
-    true
+    let Some(editor) = EDITOR.lock().ok().and_then(|e| e.clone()) else { return false };
+    let Ok(mut documents) = editor.documents.lock() else { return false };
+    let count = documents.len();
+    documents.retain(|_, document| !document.session_id.eq_ignore_ascii_case(session_id));
+    documents.len() != count
+}
+
+/// Selections come only from editor pages served by this process.
+pub(crate) fn selection(target: Option<&Path>) -> Result<Value, AgentError> {
+    let unavailable = || AgentError::new("INTERNAL_ERROR", "The editor's selection is temporarily unavailable.");
+    let editor = EDITOR.lock().map_err(|_| unavailable())?.clone();
+    let none = || json!({ "status": "none", "note": "Open the document with underleaf_document open in this chat and highlight text in the editor." });
+    let Some(editor) = editor else { return Ok(none()) };
+    let documents = editor.documents.lock().map_err(|_| unavailable())?;
+    let target = target.map(plain_path);
+    let active: Vec<_> = documents.iter()
+        .filter(|(path, _)| target.as_ref().is_none_or(|target| *path == target))
+        .filter_map(|(path, document)| document.selection().map(|selection| (path, selection)))
+        .collect();
+    let target_for = |path: &str| json!({ "kind": "local", "path": path });
+    Ok(match active.as_slice() {
+        [] => none(),
+        [(path, selection)] => json!({ "status": "selected", "target": target_for(path), "selection": selection }),
+        _ => json!({
+            "status": "multiple",
+            "targets": active.iter().map(|(path, _)| target_for(path)).collect::<Vec<_>>(),
+            "note": "Several documents have a selection. Use the target named by the person, or ask which document they mean.",
+        }),
+    })
 }
 
 /// Serves `document` (an existing `.underleaf` file), starting the server on `port` (0: any free port)
@@ -244,17 +265,9 @@ pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
     // The page opens it the same way, so a file that is not a document fails here and not in the page.
     underleaf_engine::dispatch(&Value::Null, "editor_open", &json!({ "path": path }))?;
     let editor = start(port)?;
-    editor.documents.lock().map_err(|e| e.to_string())?.insert(path.clone());
+    let session_id = editor.documents.lock().map_err(|e| e.to_string())?
+        .entry(path.clone()).or_insert_with(OpenDocument::new).session_id.clone();
     let url = format!("http://127.0.0.1:{}{}?key={}", editor.port, underleaf_engine_editor_url(&path), editor.key);
-    let mut sessions = SESSIONS.lock().map_err(|e| e.to_string())?;
-    let session_id = match sessions.iter().find(|(_, p)| **p == path) {
-        Some((id, _)) => id.clone(),
-        None => {
-            let id = uuid::Uuid::new_v4().to_string();
-            sessions.insert(id.clone(), path.clone());
-            id
-        }
-    };
     Ok(Opened { url, port: editor.port, session_id })
 }
 
@@ -284,7 +297,7 @@ fn start(port: u16) -> Result<Arc<Editor>, String> {
         port,
         key: lasting_key(),
         pages,
-        documents: Mutex::new(BTreeSet::new()),
+        documents: Mutex::new(BTreeMap::new()),
         events: Events::default(),
         pdfs: Mutex::new(HashMap::new()),
     });
@@ -293,7 +306,7 @@ fn start(port: u16) -> Result<Arc<Editor>, String> {
         underleaf_engine::set_event_sink(|name, payload| {
             let Some(editor) = EDITOR.lock().ok().and_then(|e| e.clone()) else { return };
             let path = payload.get("path").and_then(Value::as_str).unwrap_or_default();
-            if name == "editor-changed" && editor.documents.lock().map(|d| d.contains(path)).unwrap_or(false) {
+            if name == "editor-changed" && editor.allowed(path) {
                 editor.events.push(json!({ "name": name, "payload": payload }));
             }
         });
@@ -480,7 +493,7 @@ impl Editor {
         }
         // Any other address is a page of the editor; the bare address goes to the first document.
         if !is_document {
-            if let Some(first) = self.documents.lock().ok().and_then(|d| d.iter().next().cloned()) {
+            if let Some(first) = self.documents.lock().ok().and_then(|d| d.keys().next().cloned()) {
                 return text(302, "").header("Location", &underleaf_engine_editor_url(&first));
             }
         }
@@ -489,6 +502,12 @@ impl Editor {
         let telemetry = underleaf_engine::dispatch(&Value::Null, "telemetry_status", &json!({})).ok();
         let events = self.events.after(None, Duration::ZERO).0;
         let mut marker = json!({ "apiVersion": 1, "served": { "key": self.key, "version": VERSION, "events": events } });
+        if let Some(path) = segments.get(1).and_then(|id| id.strip_prefix("file:"))
+            && let Ok(documents) = self.documents.lock()
+            && let Some(document) = documents.get(path)
+        {
+            marker["served"]["editorSessionId"] = json!(document.session_id);
+        }
         if let Some(status) = telemetry.filter(|s| s["enabled"] == json!(true)) {
             marker["telemetry"] = json!({ "installId": status["installId"], "version": VERSION });
         }
@@ -503,7 +522,7 @@ impl Editor {
     /// A picture beside an open document, which the page refers to by relative path. Only plain files of a
     /// picture type inside the document's folder (never through a link out of it, never a pipe or device).
     fn document_asset(&self, relative: &str) -> Response {
-        let folders: BTreeSet<PathBuf> = self.documents.lock().map(|d| d.iter().filter_map(|p| Path::new(p).parent().map(Path::to_path_buf)).collect()).unwrap_or_default();
+        let folders: BTreeSet<PathBuf> = self.documents.lock().map(|d| d.keys().filter_map(|p| Path::new(p).parent().map(Path::to_path_buf)).collect()).unwrap_or_default();
         for folder in folders {
             if let Some(file) = picture_beside(&folder, relative) {
                 if let Ok(bytes) = std::fs::read(&file) {
@@ -515,12 +534,19 @@ impl Editor {
     }
 
     fn allowed(&self, path: &str) -> bool {
-        self.documents.lock().map(|d| d.contains(path)).unwrap_or(false)
+        self.documents.lock().map(|d| d.contains_key(path)).unwrap_or(false)
     }
 
     fn call(&self, cmd: &str, args: &Value) -> Result<Value, String> {
         if cmd == "pdf_render" {
             return self.render_pdf(args.get("request").unwrap_or(&Value::Null));
+        }
+        if cmd == "editor_set_selection" {
+            let path = args["path"].as_str().ok_or("Which document?")?;
+            let mut documents = self.documents.lock().map_err(|e| e.to_string())?;
+            let document = documents.get_mut(path).ok_or("Only documents opened here can share a selection.")?;
+            document.update_selection(args)?;
+            return Ok(Value::Null);
         }
         if !COMMANDS.contains(&cmd) {
             return Err(format!("\"{cmd}\" is not available in a browser."));
@@ -631,8 +657,8 @@ mod tests {
             let body = args.to_string();
             get(port, &format!("POST /api/call/{cmd} HTTP/1.1\r\nHost: localhost:{port}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()))
         };
-        let paper = std::fs::canonicalize(dir.path().join("paper.underleaf")).unwrap().to_string_lossy().into_owned();
-        let other = std::fs::canonicalize(dir.path().join("other.underleaf")).unwrap().to_string_lossy().into_owned();
+        let paper = plain_path(&std::fs::canonicalize(dir.path().join("paper.underleaf")).unwrap());
+        let other = plain_path(&std::fs::canonicalize(dir.path().join("other.underleaf")).unwrap());
         let with_key = format!("X-Underleaf-Key: {key}\r\n");
         assert!(call("editor_open", json!({ "path": paper }), "").starts_with("HTTP/1.1 403"));
         assert!(call("editor_open", json!({ "path": paper }), &format!("{with_key}Origin: https://evil.example\r\n")).starts_with("HTTP/1.1 403"));
@@ -641,6 +667,51 @@ mod tests {
         assert!(call("library_list", json!({}), &format!("Cookie: a=b; underleaf-{port}={key}\r\n")).contains("not available in a browser"));
         assert!(call("agents_run", json!({ "request": {} }), &with_key).contains("not available in a browser"));
         assert!(get(port, &format!("GET /live/..%2F..%2Fetc%2Fpasswd/x HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{with_key}Connection: close\r\n\r\n")).starts_with("HTTP/1.1 404"));
+
+        let read_selection = |target: Option<&str>| {
+            let mut input = json!({ "action": "editor_selection" });
+            if let Some(target) = target {
+                input["target"] = json!({ "kind": "local", "path": target });
+            }
+            let output = runtime.call("underleaf_read", &input);
+            assert!(!output.is_error, "{}", output.text);
+            output.structured.unwrap()
+        };
+        let session = output.structured.unwrap()["sessionId"].as_str().unwrap().to_string();
+        assert!(page.contains(&format!("\"editorSessionId\":\"{session}\"")));
+        let page_id = uuid::Uuid::new_v4();
+        let highlight = json!({ "text": "ell", "blockIds": ["p1"], "truncated": false });
+        let update = |sequence, selection: Value| json!({
+            "path": paper, "sessionId": session, "pageId": page_id.to_string(),
+            "sequence": sequence, "selection": selection,
+        });
+
+        assert_eq!(read_selection(None)["status"], "none");
+        assert!(call("editor_set_selection", update(1, highlight.clone()), "").starts_with("HTTP/1.1 403"));
+        assert!(call("editor_set_selection", update(1, highlight.clone()), &with_key).contains("\"ok\":null"));
+        assert_eq!(read_selection(None)["selection"], highlight);
+        assert_eq!(read_selection(Some("paper.underleaf"))["selection"], highlight);
+        assert_eq!(read_selection(Some("other.underleaf"))["status"], "none");
+
+        let other_doc = open(Path::new(&other), 0).unwrap();
+        let other_update = json!({
+            "path": other, "sessionId": other_doc.session_id, "pageId": uuid::Uuid::new_v4().to_string(),
+            "sequence": 1, "selection": { "text": "Hello", "blockIds": ["p1"], "truncated": false },
+        });
+        assert!(call("editor_set_selection", other_update, &with_key).contains("\"ok\":null"));
+        let ambiguous = read_selection(None);
+        assert_eq!(ambiguous["status"], "multiple");
+        assert_eq!(ambiguous["targets"].as_array().unwrap().len(), 2);
+        assert!(ambiguous.get("selection").is_none());
+
+        assert!(call("editor_set_selection", update(3, Value::Null), &with_key).contains("\"ok\":null"));
+        assert!(call("editor_set_selection", update(2, highlight.clone()), &with_key).contains("\"ok\":null"));
+        assert_eq!(read_selection(Some("paper.underleaf"))["status"], "none");
+        assert_eq!(read_selection(None)["selection"]["text"], "Hello");
+        assert!(close(&other_doc.session_id));
+        assert_eq!(read_selection(None)["status"], "none");
+        assert!(close(&session));
+        assert!(call("editor_set_selection", update(4, highlight), &with_key).contains("\"err\""));
     }
 
     #[cfg(unix)]

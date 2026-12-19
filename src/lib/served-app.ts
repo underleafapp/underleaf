@@ -15,6 +15,8 @@ export interface ServedMarker {
   version?: string
   /** The server's last event number when it sent the page: later changes to the file are for it. */
   events?: number
+  /** The open document session that can receive this page's selection. */
+  editorSessionId?: string
 }
 
 type Listener = (payload: unknown) => void
@@ -37,13 +39,14 @@ function toBase64(bytes: ArrayBuffer): string {
 
 /** The bridge for a served page; `fetchImpl` is for tests. */
 export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = (...args) => fetch(...args)): DesktopApp & { served: true } {
-  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> => {
+  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}, keepalive?: boolean): Promise<T> => {
     let response: Response
     try {
       response = await fetchImpl(`/api/call/${cmd}`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-underleaf-key": marker.key },
         body: JSON.stringify(args),
+        keepalive,
       })
     } catch {
       throw new Error("The editor's server isn't answering. Start `underleaf open` again on the same port and this page carries on.")
@@ -81,6 +84,8 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     return () => { listeners.get(name)?.delete(listener) }
   }
 
+  const pageId = marker.editorSessionId ? crypto.randomUUID() : undefined
+  let selectionSequence = 0
   return {
     version: 4,
     appVersion: marker.version,
@@ -90,6 +95,9 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
       saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
       close: (path) => call("editor_close", { path }),
+      setSelection: pageId ? (path, selection) => call("editor_set_selection", {
+        path, sessionId: marker.editorSessionId, pageId, sequence: ++selectionSequence, selection,
+      }, selection === null) : undefined,
       versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
       version: (path, version) => call("editor_version", { path, version }),
       compareVersion: (path, version, currentContent) => call("editor_compare_version", { path, version, currentContent }),
