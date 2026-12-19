@@ -152,6 +152,10 @@ impl Runtime {
             let hint = format!("Fields for action {}: {} (a name ending in ? is optional).", definition.name, input::signature(definition.name, &definition.fields));
             self.input_error(issues, &hint)
         })?;
+        let mut validated = validated;
+        if definition.name.starts_with("comment_") || definition.name == "suggest_change" {
+            validated.insert("action".into(), json!(definition.name));
+        }
         (definition.run)(self, validated)
     }
 

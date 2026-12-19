@@ -124,6 +124,7 @@ export interface DesktopApp {
     setContext?(path: string, visibleBlocks: string[] | null): Promise<void>
     setSelection?(path: string, selection: EditorSelection | null): Promise<void>
     /** The file's version history, newest first: a page older than `before`. */
+    review?(path: string, request: Record<string, unknown>): Promise<unknown>
     versions(path: string, before?: string, limit?: number): Promise<unknown>
     version(path: string, version: number): Promise<unknown>
     compareVersion?(path: string, version: number, currentContent?: unknown[]): Promise<VersionChanges>

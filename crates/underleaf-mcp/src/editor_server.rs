@@ -50,6 +50,7 @@ const COMMANDS: &[&str] = &[
     "editor_save",
     "editor_save_delta",
     "editor_close",
+    "editor_review",
     "editor_versions",
     "editor_version",
     "editor_compare_version",

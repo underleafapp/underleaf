@@ -232,6 +232,20 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
     ];
+    for name in ["comment_list","comment_add","comment_reply","comment_resolve","suggest_change"] {
+        let mut fields = vec![req("target", TARGET)];
+        let string = Ty::Str { min: 1, max: 8000 };
+        if matches!(name,"comment_add"|"suggest_change") {
+            fields.push(req("blockId", string));
+            if name == "suggest_change" {
+                fields.push(req("quote", string));
+                fields.push(req("replacement", Ty::Str {min:0,max:8000}));
+            } else { fields.push(opt("quote", string)); }
+        }
+        if matches!(name,"comment_reply"|"comment_resolve") { fields.push(req("threadId", Ty::Uuid)); }
+        if !matches!(name,"comment_list"|"comment_resolve") { fields.push(req("text", string)); }
+        actions.push(def(if name=="comment_list" {READ} else {APPLY},name,fields,comment));
+    }
     actions.extend(crate::extra::actions());
     actions
 }
@@ -427,4 +441,10 @@ fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "sessionId": opened.session_id,
         "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
     }))
+}
+
+fn comment(rt: &Runtime, input: Input) -> Result<Value,AgentError> {
+    let path = rt.resolve(&path_of(&input))?;
+    underleaf_engine::review::command(&path,&Value::Object(input),true)
+        .map_err(|e|AgentError::new("INVALID_INPUT",e))
 }
