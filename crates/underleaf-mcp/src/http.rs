@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -76,24 +76,33 @@ fn reason(status: u16) -> &'static str {
 
 /// Answers every connection to `listener` with `handler`, each on a thread of its own.
 pub fn serve(listener: TcpListener, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
+    serve_until(listener, Arc::new(AtomicBool::new(false)), handler)
+}
+
+/// The same, until `stop` is set: then the listener is closed (once one more connection wakes the
+/// loop) and every connection closes after the response it is writing, so the port is free for another.
+pub fn serve_until(listener: TcpListener, stop: Arc<AtomicBool>, handler: impl Fn(&Request) -> Response + Send + Sync + 'static) {
     let handler = Arc::new(handler);
     let open = Arc::new(AtomicUsize::new(0));
     for mut stream in listener.incoming().flatten() {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
         if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
             open.fetch_sub(1, Ordering::SeqCst);
             let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
             let _ = write_response(&mut stream, "GET", Response::new(503, b"Too many connections.".to_vec()), false);
             continue;
         }
-        let (handler, open) = (handler.clone(), open.clone());
+        let (handler, open, stop) = (handler.clone(), open.clone(), stop.clone());
         std::thread::spawn(move || {
-            let _ = connection(stream, &*handler);
+            let _ = connection(stream, &*handler, &stop);
             open.fetch_sub(1, Ordering::SeqCst);
         });
     }
 }
 
-fn connection(stream: TcpStream, handler: &dyn Fn(&Request) -> Response) -> std::io::Result<()> {
+fn connection(stream: TcpStream, handler: &dyn Fn(&Request) -> Response, stop: &AtomicBool) -> std::io::Result<()> {
     let _ = stream.set_nodelay(true);
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = stream;
@@ -106,8 +115,9 @@ fn connection(stream: TcpStream, handler: &dyn Fn(&Request) -> Response) -> std:
                 return Ok(());
             }
         };
-        let keep_alive = !request.header("Connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
         let response = handler(&request);
+        // Once stopped, the browser opens a new connection, which reaches whoever has the port now.
+        let keep_alive = !request.header("Connection").is_some_and(|c| c.eq_ignore_ascii_case("close")) && !stop.load(Ordering::SeqCst);
         write_response(&mut writer, &request.method, response, keep_alive)?;
         if !keep_alive {
             return Ok(());

@@ -148,7 +148,10 @@ fn command_line() -> ExitCode {
     match words.as_slice() {
         ["mcp", "serve"] | ["mcp"] => {
             let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-            match runtime.block_on(crate::serve_stdio(args.root)) {
+            let result = runtime.block_on(crate::serve_stdio(args.root));
+            runtime.shutdown_background();
+            crate::editor_server::hand_to_linger();
+            match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("Underleaf MCP server stopped: {error}");
@@ -275,9 +278,12 @@ fn command_line() -> ExitCode {
                     open_in_browser(url);
                 }
             }
-            loop {
-                std::thread::park();
+            // Until Ctrl+C, or until another Underleaf takes the address over (it then serves these documents).
+            while crate::editor_server::serving() {
+                std::thread::park_timeout(std::time::Duration::from_secs(1));
             }
+            eprintln!("Another Underleaf process took over this address and serves these documents now; the page carries on there.");
+            ExitCode::SUCCESS
         }
         ["login"] => {
             let signed = underleaf_engine::share::sign_in(&|url| {
@@ -374,6 +380,11 @@ pub fn main() -> ExitCode {
             underleaf_engine::run();
             ExitCode::SUCCESS
         }
+        // Started by an MCP server that ended while a page was open on its editor (editor_lasting.rs).
+        Some("editor-linger") => match std::env::args().skip(2).collect::<Vec<_>>().as_slice() {
+            [flag, port] if flag == "--port" => port.parse::<u16>().map(crate::editor_server::linger).unwrap_or(ExitCode::FAILURE),
+            _ => ExitCode::FAILURE,
+        },
         // `underleaf export` asks this of the engine beside an installed app: one that answers can print headless.
         Some("--version") if called_as_server() => {
             println!("underleaf-mcp {}", version());
@@ -414,7 +425,12 @@ fn mcp_server() -> ExitCode {
         }
     }
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("the async runtime starts");
-    match runtime.block_on(crate::serve_stdio_full(root, mode.map(|mode| crate::run_command::CommandConfig { mode, approval, session, key }), sources)) {
+    let result = runtime.block_on(crate::serve_stdio_full(root, mode.map(|mode| crate::run_command::CommandConfig { mode, approval, session, key }), sources));
+    // The stdin reader may still be blocked: let it go rather than wait for it.
+    runtime.shutdown_background();
+    // The client went away (or stopped this server): a page open on its editor keeps its address and saves.
+    crate::editor_server::hand_to_linger();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Underleaf MCP server stopped: {error}");
