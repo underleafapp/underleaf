@@ -2,41 +2,14 @@
 
 Local-first AI document editor: a desktop app (Electron, macOS, Windows and Linux) on the person's computer (no account needed to write; an optional Google account only for share links). The page is the Plate editor (rich text, code, image, math, tables, charts, etc.) in React; files, history, agents and MCP are Rust (`crates/*`), run beside the app; Chromium prints the PDFs. The canonical persisted format is `UnderleafDocument` V2: a Plate value plus document metadata, publishing settings, and variables.
 
-## Stack
-
-| Layer | Tech |
-|---|---|
-| Package mgr | bun (v1.2.2, `bun.lock`) |
-| Lang | TypeScript (strict, `src/` only) |
-| Build | Vite 8 (Rolldown) + React 19 (React Compiler via Babel) + Tailwind CSS v4 |
-| Routing | TanStack Router (auto code-splitting, auto-generated `src/routeTree.gen.ts`) |
-| Engine | Rust crates run as the app's helper process (`underleaf-mcp engine`), reached through `window.__UNDERLEAF_APP__`; see CLAUDE.md |
-| Storage | `.underleaf` files on disk (V2 JSON), history in `.<name>.history/` beside each file |
-| Website | One Cloudflare Worker on the free plan: the built site as static assets (landing, blog, help, docs) plus a script for accounts and share links only (`worker/`, `packages/accounts`), deployed with the Cloudflare CLI (`cd worker && npx cf deploy`) |
-| Telemetry | Anonymous PostHog + Sentry, opt-out (`underleaf telemetry off`, `DO_NOT_TRACK=1`) |
-
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `bun run dev` / `dev:frontend` | Vite: the public website. The editor runs inside the desktop app: `bun run build:desktop` |
-| `bun run build` | Vite production build (Node heap capped at 4 GB) |
-| `bun run build:budget` | Production build, then enforce bundle-size budget |
-| `bun run perf:documents` | Run document performance benchmark |
-| `bun run perf:app` | How the real app feels (start, open, typing, Enter, scroll, autosave, undo, Find, Select All) in a long document; needs the e2e build. Compare two builds with `E2E_PAGES=<dist>` on one machine |
-| `bun run preview` | `vite preview` |
-| `bun run typecheck` | `tsc --noEmit` (`src/`) and every workspace package |
-| `bun run test` | Vitest (watch) |
-| `bun run test:run` | Vitest run once (at most two workers) |
-| `bun run test:coverage` | Vitest run + V8 coverage |
-| `bun run test:tiers` | Validate the test inventory, then run unit/contract/adversarial/integration projects |
-| `bun run test:unit` / `test:contract` / `test:adversarial` | Run one named Vitest tier after inventory validation |
-| `bun run test:integration` | Run the integration tier after inventory validation |
-| `bun run build:wasm` | Build the browser editor's WebAssembly (the Rust Markdown parser, `crates/underleaf-wasm`) into src/generated (not committed); `bun run build` runs it first |
-| `bun run check:architecture` | Check module-size, import-cycle, layer-boundary, and duplicate-library baselines |
-| `bun run check:architecture:update-baseline` | Intentionally record reviewed architecture exceptions |
-| `bun run check:bundle` | Enforce bundle budgets and print chunk/dependency deltas against the baseline |
-| `bun run check:bundle:update-baseline` | Intentionally record reviewed bundle metrics after a build |
+Scripts are in `package.json`. Not obvious from it:
+
+- `bun run dev` serves only the public website; the editor runs inside the desktop app (`bun run build:desktop`).
+- `bun run perf:app` measures how the real app feels (start, open, typing, Enter, scroll, autosave, undo, Find, Select All) in a long document; it needs the e2e build. Compare two builds with `E2E_PAGES=<dist>` on one machine.
+- `bun run build:wasm` builds the browser editor's WebAssembly (the Rust Markdown parser, `crates/underleaf-wasm`) into `src/generated` (not committed); `bun run build` runs it first.
+- The website deploys with the Cloudflare CLI: `cd worker && npx cf deploy`.
 
 **Verification order**: `typecheck` → `test:run` → `build`
 
@@ -81,7 +54,7 @@ No linter config exists; TS strict mode catches most issues.
 - **Icons**: `@phosphor-icons/react` at regular weight everywhere (`IconContext.Provider` in `main.tsx`). No other icon set.
 - **Client state**: Plate owns content/undo semantics; document metadata and save state live in the document store.
 - **Version history**: `.<name>.history/` beside each file (`crates/underleaf-store`), written on every MCP commit and by the editor's file room; a change made outside Underleaf is recorded before the next write. Named checkpoints are listed alongside. Restore and `document undo` are ordinary `replaceDocumentState` writes with an envelope `reason`, so a rollback is itself a version.
-- **Analytics**: opt-out and anonymous. `crates/underleaf-editor/src/telemetry.rs` keeps the choice and a random install id in the config directory; `DO_NOT_TRACK`, `UNDERLEAF_TELEMETRY` and `CI` override it, and the first `open` prints a notice. When allowed, the server puts `{installId, version}` in `__UNDERLEAF_LOCAL__.telemetry` and the page reports page views and feature events under that id (`src/components/analytics-provider.tsx`). Settings > General switches it (`analytics_choice` / `set_analytics_choice` in main, the engine's `telemetry_set`); off stops every open window at once. Events stay anonymous: `src/lib/analytics-privacy.ts` (PostHog `before_send`) strips document paths, query, hash, titles, full referrers and element text, and `analytics.ts` turns off everything PostHog would capture or load on its own. Keep the privacy page (`src/features/legal/privacy-content.tsx`) in step with what is sent. There is no crash reporting (`initSentry` is never called).
+- **Analytics**: opt-out and anonymous. `crates/underleaf-editor/src/telemetry.rs` keeps the choice and a random install id in the config directory; `DO_NOT_TRACK`, `UNDERLEAF_TELEMETRY` and `CI` override it. When allowed, the app puts `{installId, version}` in `__UNDERLEAF_LOCAL__.telemetry` (`apps/desktop/src/protocol.ts`) and the page reports page views and feature events under that id (`src/components/analytics-provider.tsx`). Settings > General switches it (`analytics_choice` / `set_analytics_choice` in main, the engine's `telemetry_set`); off stops every open window at once. Events stay anonymous: `src/lib/analytics-privacy.ts` (PostHog `before_send`) strips document paths, query, hash, titles, full referrers and element text, and `analytics.ts` turns off everything PostHog would capture or load on its own. Keep the privacy page (`src/features/legal/privacy-content.tsx`) in step with what is sent. There is no crash reporting (`initSentry` is never called).
 - **External component registries**: `components.json` (shadcn/ui).
 
 ## Maintainability guardrails
