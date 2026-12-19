@@ -61,6 +61,8 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
+        def(READ, "document_recent", vec![], crate::continuity::recent),
+        def(READ, "document_starters", vec![opt("query", Ty::Str {min:0,max:200}),opt("starter", Ty::Str {min:1,max:80})], crate::continuity::starters),
         def(READ, "document_preview", vec![req("target", TARGET), with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1))], crate::inspect::render),
         def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
             with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
@@ -354,9 +356,16 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     if let Some(name) = input.get("fileName") {
         request.insert("fileName".into(), name.clone());
     }
-    match input.get("document") {
-        Some(document) => request.insert("document".into(), complete_document(document)),
-        None => request.insert("title".into(), input["title"].clone()),
+    let starter = text(&input,"starter").map(crate::continuity::starter).transpose()?;
+    match (starter, input.get("document")) {
+        (Some(_), Some(_)) => return Err(AgentError::new("INVALID_INPUT", "Use a starter with Markdown or supply a complete document.")),
+        (Some(starter), None) => {
+            let doc = json!({"title":input["title"],"publishing":starter["publishing"],
+                "content":[{"id":Uuid::new_v4().to_string(),"type":"p","children":[{"text":""}]}]});
+            request.insert("document".into(), complete_document(&doc))
+        }
+        (None, Some(document)) => request.insert("document".into(), complete_document(document)),
+        (None, None) => request.insert("title".into(), input["title"].clone()),
     };
     let created = rt.lifecycle().create(&Value::Object(request), &rt.actor())?;
     let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
@@ -415,6 +424,7 @@ fn create_fields() -> Vec<Field> {
         req("scope", Ty::Scope),
         with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
         opt("operationId", OPERATION_ID),
+        opt("starter", Ty::Str { min: 1, max: 80 }),
         opt("document", Ty::Obj),
         opt("fileName", Ty::Str { min: 1, max: 200 }),
         opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),

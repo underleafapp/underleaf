@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_document",
-    "description": "draft{scope,title?,fileName?,markdown?,operationId?,view?} creates a live draft and returns editorUrl, target and expectedRevision. Start with the first section. Manage local documents. create{scope,fileName?,title?,markdown?,operationId?,document?} writes Markdown in one call. open{target,view?} returns a live local editorUrl. close_session{sessionId} stops it. share{target} publishes a read-only shareUrl after sign-in (underleaf login); share again to update it. unshare{target} revokes the link. export_pdf{target,outputPath?} prints the PDF and returns its path and pageCount. Other actions take target, expectedRevision and optional operationId: rename also needs title, star needs starred, and delete needs confirmPermanent=true. duplicate, trash and restore use the common fields. Guide: underleaf://guide/operations.",
+    "description": "Optional starter on create or draft uses the bundled page settings with your own Markdown. draft{scope,title?,fileName?,markdown?,operationId?,view?} creates a live draft and returns editorUrl, target and expectedRevision. Start with the first section. Manage local documents. create{scope,fileName?,title?,markdown?,operationId?,document?} writes Markdown in one call. open{target,view?} returns a live local editorUrl. close_session{sessionId} stops it. share{target} publishes a read-only shareUrl after sign-in (underleaf login); share again to update it. unshare{target} revokes the link. export_pdf{target,outputPath?} prints the PDF and returns its path and pageCount. Other actions take target, expectedRevision and optional operationId: rename also needs title, star needs starred, and delete needs confirmPermanent=true. duplicate, trash and restore use the common fields. Guide: underleaf://guide/operations.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -88,6 +88,17 @@
             "continuous"
           ],
           "description": "open: continuous (default) or pages (print layout)"
+        },
+        "starter": {
+          "type": "string",
+          "enum": [
+            "essay",
+            "report",
+            "paper",
+            "letter",
+            "resume",
+            "notes"
+          ]
         }
       },
       "required": [
@@ -409,7 +420,7 @@
   },
   {
     "name": "underleaf_read",
-    "description": "comment_list{target} lists anchored discussions, suggestions and review groups. editor_context{target?} returns active live documents, visible block IDs, recent edits, current heading and selection. Use document_list to resume a closed document. document_preview{target,page?} returns a rendered page image (1-based). document_layout{target,offset?,limit?} returns printed block positions, page count and diagnostics. document_outline{target} lists headings with IDs and offsets. document_section{target,headingId,offset?,limit?} reads Markdown through nested subsections. Offset is relative to the heading. Read documents and supporting data. Use editor_selection{target?} when asked about highlighted text in a live editor opened by this MCP server. It returns the selected text, block IDs, and document target, or says whether no document or several documents have a selection. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
+    "description": "document_recent{} lists recently opened documents in this root. document_starters{query?,starter?} ranks bundled starters or shows one example. comment_list{target} lists anchored discussions, suggestions and review groups. editor_context{target?} returns active live documents, visible block IDs, recent edits, current heading and selection. Use document_list to resume a closed document. document_preview{target,page?} returns a rendered page image (1-based). document_layout{target,offset?,limit?} returns printed block positions, page count and diagnostics. document_outline{target} lists headings with IDs and offsets. document_section{target,headingId,offset?,limit?} reads Markdown through nested subsections. Offset is relative to the heading. Read documents and supporting data. Use editor_selection{target?} when asked about highlighted text in a live editor opened by this MCP server. It returns the selected text, block IDs, and document target, or says whether no document or several documents have a selection. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -440,7 +451,9 @@
             "document_preview",
             "document_layout",
             "editor_context",
-            "comment_list"
+            "comment_list",
+            "document_recent",
+            "document_starters"
           ],
           "description": "Operation to perform; fields per action are listed in the tool description."
         },
@@ -525,6 +538,9 @@
         "page": {
           "type": "integer",
           "minimum": 1
+        },
+        "starter": {
+          "type": "string"
         }
       },
       "required": [

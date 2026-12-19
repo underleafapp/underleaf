@@ -126,3 +126,23 @@ fn undo_groups_keeps_later_author_edits() {
         "{read}"
     );
 }
+
+#[test]
+fn starters_use_real_settings_without_sample_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let list = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_starters","query":"quarterly report"}),
+    );
+    assert_eq!(list["starters"][0]["id"], "report");
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":rt.root},"starter":"report","title":"Review","markdown":"Our findings."}),
+    );
+    let snapshot = rt.capture(doc["target"]["path"].as_str().unwrap()).unwrap();
+    assert_eq!(snapshot.document.publishing["theme"], "report");
+    assert_eq!(snapshot.document.content.len(), 1);
+}

@@ -21,7 +21,7 @@ pub fn tool() -> Value {
     let mut tool = crate::assets::TOOLS[0].clone();
     tool["name"] = json!(TOOL);
     tool["description"] = json!(
-        "Prefer this for interactive documents. Show the editable Underleaf canvas in chat. draft{scope,title?,fileName?,markdown?,view?} starts a new document with just the opening section. open{target,view?} resumes one. Continue with underleaf_apply in the same canvas. Only offer editorUrl if embedding fails."
+        "Prefer this for interactive documents. Show the editable Underleaf canvas in chat. draft{scope,title?,fileName?,markdown?,starter?,view?} starts a new document with just the opening section. open{target,view?} resumes one. Continue with underleaf_apply in the same canvas. Only offer editorUrl if embedding fails."
     );
     tool["inputSchema"]["properties"]["action"]["enum"] = json!(["draft", "open"]);
     tool["_meta"] = json!({"ui":{"resourceUri":URI}});
