@@ -159,7 +159,8 @@ export function DocumentEditorCanvas({
     () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
     [publishing, title, hasCover, front.frontHtml],
   );
-  const darkPaper = useMemo(() => resolveTheme(publishing).dark, [publishing]);
+  const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
+  const darkPaper = paperTheme.dark;
 
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
@@ -303,6 +304,16 @@ export function DocumentEditorCanvas({
 
   return (
     <>
+    {continuous && !PRINT_MODE && (
+      // In the continuous view there is no desk: the window beside the side panel is the page's color, as in a
+      // document app, with the text column in it. Pages keep the desk between the sheets; the panel keeps its material.
+      <div
+        aria-hidden="true"
+        data-continuous-backdrop=""
+        className={cn('pointer-events-none absolute inset-y-0', gliding && SIDEBAR_EASE)}
+        style={{ left: panelSide === 'left' ? panelPx : 0, right: panelSide === 'right' ? panelPx : 0, background: paperTheme.bg }}
+      />
+    )}
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
@@ -326,8 +337,8 @@ export function DocumentEditorCanvas({
           onMouseDown={focusEnd}
         >
           {continuous ? (
-            // One long sheet of the page's color; edge to edge when the window is narrower than the paper.
-            <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 select-none', !column.fluid && 'rounded-xl shadow-page')} style={{ background: 'var(--ul-bg)' }} />
+            // The column on the page-colored canvas: no edge or shadow, so it reads as one surface with the window.
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none" style={{ background: 'var(--ul-bg)' }} />
           ) : (
             <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} />
           )}
