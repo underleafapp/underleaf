@@ -36,6 +36,7 @@ pub struct Printed {
     pub byte_length: u64,
     /// The first page as a PNG data URL (apps from before `underleaf open` leave it out).
     pub preview: Option<String>,
+    pub layout: Value,
     /// What the page could not draw as written (`{blockId, message}`), as the printing app saw it.
     pub problems: Vec<serde_json::Value>,
 }
@@ -67,7 +68,11 @@ pub fn print(document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Print
 
 /// Prints `value`, a document as the engine reads it, that is stored at `document` (its images resolve
 /// beside it), to `output`. `underleaf open` prints what the editor shows, which may be ahead of the file.
-pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+pub fn print_value(title: &str, value: Value, document: &Path, output: &Path, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
+    render(title, value, document, output, None, log)
+}
+
+pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Path, preview_page: Option<u64>, log: &dyn Fn(&str)) -> Result<Printed, AgentError> {
     let document = std::path::absolute(document).map_err(|e| failed(e.to_string()))?;
     let output = std::path::absolute(output).map_err(|e| failed(e.to_string()))?;
     // Drawings an older engine saved as shapes only are rebuilt, as the editor does when it opens a file.
@@ -82,13 +87,14 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
     sweep_stale_work();
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
     let (request_file, result_file, printed_file) = (work.path().join("request.json"), work.path().join("result.json"), work.path().join("document.pdf"));
-    let request = json!({
+    let mut request = json!({
         "title": title,
         "document": value,
         "documentPath": document.to_string_lossy(),
         "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
+    if let Some(page) = preview_page { request["previewPage"] = json!(page); }
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
     // One print at a time on this computer: each is a whole Chromium, and a few long documents at once
@@ -117,6 +123,7 @@ pub fn print_value(title: &str, mut value: Value, document: &Path, output: &Path
         output,
         page_count: result["pageCount"].as_u64().unwrap_or(0),
         byte_length: result["byteLength"].as_u64().unwrap_or(0),
+        layout: result["layout"].clone(),
         preview: result["preview"].as_str().map(str::to_string),
         problems: result["problems"].as_array().cloned().unwrap_or_default(),
     })

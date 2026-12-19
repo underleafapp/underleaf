@@ -1,0 +1,161 @@
+// Run with node after bun run build and cargo build -p underleaf-mcp.
+// Set UNDERLEAF_APP to also exercise the headless desktop printer.
+import { createServer } from 'node:http'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { chromium } from '@playwright/test'
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'underleaf-canvas-')))
+const server = spawn(resolve('target/debug/underleaf-mcp'), ['--root', root], {
+  env: { ...process.env, UNDERLEAF_CONFIG_DIR: join(root, '.config'), UNDERLEAF_PAGES: resolve('dist') },
+  stdio: ['pipe', 'pipe', 'inherit'],
+})
+const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]()
+let id = 0
+async function rpc(method, params) {
+  server.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
+  const response = JSON.parse((await lines.next()).value)
+  assert.equal(response.id, id)
+  assert(!response.error, JSON.stringify(response.error))
+  assert(!response.result.isError, response.result.content?.[0]?.text)
+  return response.result
+}
+const tool = (name, args) => rpc('tools/call', { name, arguments: args })
+const sites = []
+async function serve(html, headers = {}) {
+  const site = createServer((_, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html', ...headers })
+    response.end(html)
+  })
+  sites.push(site)
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+  return 'http://127.0.0.1:' + site.address().port
+}
+let browser
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
+  const mime = 'text/html;profile=mcp-app'
+  await rpc('initialize', {
+    protocolVersion: '2025-11-25',
+    clientInfo: { name: 'smoke', version: '1' },
+    capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [mime] } } },
+  })
+  server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+  const canvas = (await rpc('tools/list', {})).tools.find((t) => t.name === 'underleaf_canvas')
+  assert(canvas, 'Missing canvas tool')
+  const uri = canvas._meta.ui.resourceUri
+  const [resource] = (await rpc('resources/read', { uri })).contents
+  assert.equal(resource.mimeType, mime)
+  const draft = await tool(canvas.name, {
+    action: 'draft',
+    scope: { kind: 'local', rootPath: root },
+    title: 'Launch',
+    markdown: '# Schedule\n\nShip Friday.',
+  })
+  const { target, expectedRevision, editorUrl } = draft.structuredContent
+  assert.deepEqual(resource._meta.ui.csp.frameDomains, [new URL(editorUrl).origin])
+  const recent = (await tool('underleaf_read', { action: 'document_recent' })).structuredContent
+  assert.equal(recent.documents[0].title, 'Launch')
+  const page = await browser.newPage()
+  page.on('pageerror', (e) => console.error(e.message))
+  const host = await serve('<iframe width="900" height="670" sandbox="allow-scripts allow-same-origin"></iframe>')
+  const restricted = !!process.env.NO_FRAMES
+  await page.exposeFunction('invokeTool', tool)
+  const origin = await serve(resource.text, {
+    'Content-Security-Policy': restricted ? "frame-src 'none'" : 'frame-src ' + new URL(editorUrl).origin,
+  })
+  await page.goto(host)
+  await page.evaluate(
+    ({ result, origin }) => {
+      const frame = document.querySelector('iframe')
+      const send = (payload) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...payload }, origin)
+      window.addEventListener('message', ({ data }) => {
+        if (data.method === 'tools/call')
+          window
+            .invokeTool(data.params.name, data.params.arguments)
+            .then((result) => send({ id: data.id, result }))
+        if (data.method === 'ui/initialize') send({ id: data.id, result: { protocolVersion: '2026-01-26' } })
+        if (data.method === 'ui/notifications/initialized') {
+          send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'draft' } } })
+          send({ method: 'ui/notifications/tool-result', params: result })
+        }
+        if (data.method === 'ui/update-model-context')
+          window.passage = data.params.structuredContent.underleafSelection
+      })
+      frame.src = origin
+    },
+    { result: draft, origin },
+  )
+  const app = page.frameLocator('iframe')
+  if (restricted) {
+    await app.getByRole('button', { name: 'Edit', exact: true }).last().click({ timeout: 10000 })
+    await app.locator('textarea').fill('Ship Wednesday.')
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
+    await app.getByText('Ship Wednesday.').waitFor({ timeout: 5000 })
+    console.log('Restricted host editing passed')
+  } else {
+    const editor = app.frameLocator('iframe')
+    await editor.getByText('Ship Friday.').first().waitFor({ timeout: 15000 })
+    await app.getByText('Underleaf', { exact: true }).waitFor({ timeout: 5000 })
+    await editor.getByText('Ship Friday.').first().dblclick()
+    await page.waitForFunction(() => window.passage?.text, undefined, { timeout: 5000 })
+    await page.waitForTimeout(800)
+    const context = (await tool('underleaf_read', { action: 'editor_context', target })).structuredContent
+      .documents[0]
+    assert.equal(context.currentSection.title, 'Schedule')
+    assert(context.selection.text)
+    await tool('underleaf_apply', {
+      action: 'suggest_change',
+      target,
+      blockId: context.selection.blockIds[0],
+      quote: 'Friday',
+      replacement: 'Tuesday',
+      text: 'Check the deadline',
+    })
+    const change = await tool('underleaf_apply', {
+      action: 'operations',
+      target,
+      expectedRevision,
+      reason: 'Update launch date',
+      operations: [{ name: 'replaceText', args: { find: 'Friday', replace: 'Monday' } }],
+    })
+    assert(change.structuredContent.reviewId)
+    await editor.getByText('Ship Monday.').first().waitFor({ timeout: 7000 })
+    await editor.getByRole('button', { name: /Comments and changes/ }).click()
+    await editor.getByText('Undo edits').click()
+    await editor.getByText('Ship Friday.').first().waitFor({ timeout: 7000 })
+    await editor.getByText('Check the deadline').waitFor({ timeout: 5000 })
+    await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
+    await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
+    console.log('Live draft, selection, editor context, external edit and undo passed')
+    if (process.env.UNDERLEAF_APP) {
+      const revision = (await tool('underleaf_read', { action: 'document_outline', target })).structuredContent
+        .expectedRevision
+      await tool('underleaf_apply', {
+        action: 'operations',
+        target,
+        expectedRevision: revision,
+        operations: [{ name: 'insertMarkdown', args: { markdown: '{pagebreak}\n\n# Appendix\n\nSecond page.' } }],
+      })
+      const layout = (await tool('underleaf_read', { action: 'document_layout', target })).structuredContent
+      assert.equal(layout.pageCount, 2)
+      assert(layout.layout.positions.some((b) => b.blockId === context.currentSection.headingId))
+      const image = (await tool('underleaf_read', { action: 'document_preview', page: 2, target })).content[1]
+      assert.equal(image.mimeType, 'image/png')
+      assert(image.data.startsWith('iVBOR'))
+      const pdf = (await tool('underleaf_document', { action: 'export_pdf', target })).structuredContent
+      assert.equal(pdf.pageCount, 2)
+      assert(pdf.byteLength > 0)
+      console.log('Layout, second page PNG and standard PDF export passed')
+    }
+  }
+} finally {
+  await browser?.close()
+  for (const site of sites) site.close()
+  server.kill('SIGKILL')
+  rmSync(root, { recursive: true, force: true })
+}

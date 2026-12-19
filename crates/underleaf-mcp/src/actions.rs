@@ -61,6 +61,15 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
+        def(READ, "document_recent", vec![], crate::continuity::recent),
+        def(READ, "document_starters", vec![opt("query", Ty::Str {min:0,max:200}),opt("starter", Ty::Str {min:1,max:80})], crate::continuity::starters),
+        def(READ, "document_preview", vec![req("target", TARGET), with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1))], crate::inspect::render),
+        def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
+            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
+        def(READ, "document_outline", vec![req("target", TARGET)], crate::outline::outline),
+        def(READ, "document_section", vec![req("target", TARGET), req("headingId", Ty::Str { min: 1, max: 128 }),
+            with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
+            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(100))], crate::outline::section),
         // --- discovery ---
         def(READ, "capabilities", vec![opt("targetKind", Ty::Enum(&["local"]))], |rt, _| Ok(rt.capabilities_summary())),
         def(READ, "operation", vec![req("operationId", Ty::Str { min: 1, max: 128 })], |_, input| {
@@ -109,6 +118,10 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
         def(READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
+        def(READ, "editor_context", vec![opt("target", TARGET)], |rt, input| {
+            let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
+            crate::editor_server::context(rt, path.as_deref())
+        }),
         def(READ, "editor_selection", vec![opt("target", TARGET)], |rt, input| {
             let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
             crate::editor_server::selection(path.as_deref())
@@ -137,41 +150,13 @@ pub fn all() -> Vec<ActionDef> {
             }
         }),
         // --- documents: lifecycle ---
-        def(
-            DOCUMENT,
-            "create",
-            vec![
-                req("scope", Ty::Scope),
-                with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
-                opt("operationId", OPERATION_ID),
-                opt("document", Ty::Obj),
-                opt("fileName", Ty::Str { min: 1, max: 200 }),
-                opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
-                opt("expectedRevision", Ty::Obj),
-            ],
-            create_document,
-        ),
-        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], |rt, input| {
-            let path = path_of(&input);
-            rt.capture(&path)?;
-            let resolved = rt.resolve(&path)?;
-            // The editor as a web page served by this process (editor_server.rs), for the browser in the
-            // agent's app or the person's own. The address outlives this server (editor_lasting.rs).
-            let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
-            // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
-            let mut url = opened.url;
-            if let Some(view) = text(&input, "view") {
-                url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
-                url.push_str(view);
-            }
-            Ok(json!({
-                "target": input["target"],
-                "path": resolved.to_string_lossy(),
-                "editorUrl": url,
-                "sessionId": opened.session_id,
-                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
-            }))
-        }),
+        def(DOCUMENT, "create", create_fields(), create_document),
+        def(DOCUMENT, "draft", {
+            let mut fields = create_fields();
+            fields.push(opt("view", Ty::Enum(&["pages", "continuous"])));
+            fields
+        }, draft),
+        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], open_editor),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
             let id = input["sessionId"].as_str().unwrap_or_default();
             if !crate::editor_server::close(id) {
@@ -249,6 +234,23 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
     ];
+    for action in actions.iter_mut().filter(|a| a.tool == APPLY) {
+        action.fields.push(opt("reviewId", Ty::Str {min:1,max:128}));
+    }
+    for name in ["comment_list","comment_add","comment_reply","comment_resolve","suggest_change"] {
+        let mut fields = vec![req("target", TARGET)];
+        let string = Ty::Str { min: 1, max: 8000 };
+        if matches!(name,"comment_add"|"suggest_change") {
+            fields.push(req("blockId", string));
+            if name == "suggest_change" {
+                fields.push(req("quote", string));
+                fields.push(req("replacement", Ty::Str {min:0,max:8000}));
+            } else { fields.push(opt("quote", string)); }
+        }
+        if matches!(name,"comment_reply"|"comment_resolve") { fields.push(req("threadId", Ty::Uuid)); }
+        if !matches!(name,"comment_list"|"comment_resolve") { fields.push(req("text", string)); }
+        actions.push(def(if name=="comment_list" {READ} else {APPLY},name,fields,comment));
+    }
     actions.extend(crate::extra::actions());
     actions
 }
@@ -304,7 +306,22 @@ fn apply(rt: &Runtime, input: &Input, operations: Value) -> Result<Value, AgentE
     if let Some(reason) = text(input, "reason").map(str::trim).filter(|r| !r.is_empty()) {
         envelope["reason"] = reason.into();
     }
-    Ok(rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope)))
+    let mut result = rt.with_edit_report(&path, || crate::preview::apply(rt, &envelope));
+    // The desktop Agent tab already owns review for its scoped process.
+    if rt.only.is_none() && result["ok"] == true && result.get("edited").is_some() {
+        let op = envelope["operationId"].as_str().unwrap_or_default();
+        let group = text(input, "reviewId").unwrap_or(op);
+        let label = text(input,"reason").unwrap_or("Agent edits");
+        if let Some((a,b)) = rt.repository.mutation_versions(&path,op)
+            && let Ok(file) = rt.resolve(&path)
+            && let Some(after) = rt.repository.read_revision(&path,&b) {
+            match underleaf_engine::review_changes::record(&file,&after.id,group,op,(&a,&b),label,&result["edited"]) {
+                Ok(()) => result["reviewId"] = json!(group),
+                Err(error) => result["reviewWarning"] = json!(error),
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// A document given to create, with what only a file needs filled in when left out: the version, schema
@@ -339,9 +356,16 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
     if let Some(name) = input.get("fileName") {
         request.insert("fileName".into(), name.clone());
     }
-    match input.get("document") {
-        Some(document) => request.insert("document".into(), complete_document(document)),
-        None => request.insert("title".into(), input["title"].clone()),
+    let starter = text(&input,"starter").map(crate::continuity::starter).transpose()?;
+    match (starter, input.get("document")) {
+        (Some(_), Some(_)) => return Err(AgentError::new("INVALID_INPUT", "Use a starter with Markdown or supply a complete document.")),
+        (Some(starter), None) => {
+            let doc = json!({"title":input["title"],"publishing":starter["publishing"],
+                "content":[{"id":Uuid::new_v4().to_string(),"type":"p","children":[{"text":""}]}]});
+            request.insert("document".into(), complete_document(&doc))
+        }
+        (None, Some(document)) => request.insert("document".into(), complete_document(document)),
+        (None, None) => request.insert("title".into(), input["title"].clone()),
     };
     let created = rt.lifecycle().create(&Value::Object(request), &rt.actor())?;
     let path = created["target"]["path"].as_str().unwrap_or_default().to_string();
@@ -393,4 +417,62 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         }
     }
     Ok(shaped)
+}
+
+fn create_fields() -> Vec<Field> {
+    vec![
+        req("scope", Ty::Scope),
+        with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
+        opt("operationId", OPERATION_ID),
+        opt("starter", Ty::Str { min: 1, max: 80 }),
+        opt("document", Ty::Obj),
+        opt("fileName", Ty::Str { min: 1, max: 200 }),
+        opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
+        opt("expectedRevision", Ty::Obj),
+    ]
+}
+
+fn draft(rt: &Runtime, mut input: Input) -> Result<Value, AgentError> {
+    let view = input.remove("view").unwrap_or(json!("continuous"));
+    let mut created = create_document(rt, input)?;
+    if created["ok"] == false { return Ok(created); }
+    let mut open = Input::new();
+    open.insert("target".into(), created["target"].clone());
+    open.insert("view".into(), view);
+    match open_editor(rt, open) {
+        Ok(editor) => {
+            for key in ["sessionId", "editorUrl"] { created[key] = editor[key].clone(); }
+        }
+        // Creation succeeded. Never prompt a retry that duplicates the document.
+        Err(error) => created["editorWarning"] = json!(error.message),
+    }
+    Ok(created)
+}
+
+fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let path = path_of(&input);
+    rt.capture(&path)?;
+    let resolved = rt.resolve(&path)?;
+    // The editor as a web page served by this process (editor_server.rs), for the browser in the
+    // agent's app or the person's own. The address outlives this server (editor_lasting.rs).
+    let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
+    // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
+    let mut url = opened.url;
+    if let Some(view) = text(&input, "view") {
+        url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
+        url.push_str(view);
+    }
+    Ok(json!({
+        "target": input["target"],
+        "path": resolved.to_string_lossy(),
+        "editorUrl": url,
+        "sessionId": opened.session_id,
+        "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
+    }))
+}
+
+fn comment(rt: &Runtime, input: Input) -> Result<Value,AgentError> {
+    let path = rt.resolve(&path_of(&input))?;
+    underleaf_engine::review::command(&path,&Value::Object(input),true)
+        .map_err(|e|AgentError::new("INVALID_INPUT",e))
 }

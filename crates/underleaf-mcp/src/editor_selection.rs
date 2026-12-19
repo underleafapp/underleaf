@@ -9,12 +9,32 @@ pub(crate) struct OpenDocument {
     pub(crate) session_id: String,
     /// A clear sent on pagehide can arrive before an earlier highlight from the same page.
     sequences: HashMap<Uuid, u64>,
+    pub context: Option<(Uuid, u64, std::time::Instant, Value)>,
     selection: Option<(Uuid, Value)>,
 }
 
 impl OpenDocument {
     pub(crate) fn new() -> Self {
-        Self { session_id: Uuid::new_v4().to_string(), sequences: HashMap::new(), selection: None }
+        Self { session_id: Uuid::new_v4().to_string(), sequences: HashMap::new(), selection: None, context: None }
+    }
+
+    pub fn update_context(&mut self, args: &Value) -> Result<(), String> {
+        if args["sessionId"].as_str() != Some(&self.session_id) { return Err("Editor session ended.".into()); }
+        let page = args["pageId"].as_str().and_then(|id| Uuid::parse_str(id).ok()).ok_or("Missing page.")?;
+        let seq = args["sequence"].as_u64().ok_or("Missing sequence.")?;
+        if self.context.as_ref().is_some_and(|(owner, last, _, _)| *owner == page && seq <= *last) { return Ok(()); }
+        let context = &args["context"];
+        if context.is_null() {
+            if self.context.as_ref().is_some_and(|(owner, ..)| *owner == page) { self.context = None; }
+            return Ok(());
+        }
+        let mut clean = json!({});
+        for key in ["visibleBlocks","recentUserChanges"] {
+            let ids = context[key].as_array().filter(|a| a.len() <= 50 && a.iter().all(|v| v.as_str().is_some_and(|s| s.len() <= 512))).ok_or("Invalid block IDs.")?;
+            clean[key] = json!(ids);
+        }
+        self.context = Some((page, seq, std::time::Instant::now(), clean));
+        Ok(())
     }
 
     pub(crate) fn update_selection(&mut self, args: &Value) -> Result<(), String> {

@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld("__UNDERLEAF_APP__", {
     saveDelta: (path: string, delta: unknown, baseDigest: string) => invoke("editor_save_delta", { path, delta, baseDigest }),
     compareVersion: (path: string, version: number, currentContent?: unknown[]) => invoke("editor_compare_version", { path, version, currentContent }),
     close: (path: string) => invoke("editor_close", { path }),
+    review: (path: string, request: unknown) => invoke("editor_review", { path, request }),
     versions: (path: string, before?: string, limit?: number) => invoke("editor_versions", { path, before, limit }),
     version: (path: string, version: number) => invoke("editor_version", { path, version }),
     checkpoint: (path: string, label: string) => invoke("editor_checkpoint", { path, label }),

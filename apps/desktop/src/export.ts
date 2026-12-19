@@ -21,6 +21,7 @@ const FLAG = "--underleaf-export="
 export const exportRequestFile: string | null = process.argv.find((arg) => arg.startsWith(FLAG))?.slice(FLAG.length) || null
 
 interface ExportRequest {
+  previewPage?: number
   title?: string
   document: Record<string, unknown>
   documentPath: string
@@ -97,12 +98,12 @@ export async function runExport(requestFile: string): Promise<void> {
     resultFile = request.result
     if (!request.document || !request.documentPath || !request.output) throw new Error("The export request is missing its document or output.")
     const title = String(request.title ?? request.document.title ?? "Untitled")
-    const rendered = await pdf.render({ title, document: request.document, documentPath: request.documentPath })
+    const rendered = await pdf.render({ previewPage: request.previewPage, title, document: request.document, documentPath: request.documentPath })
     const bytes = pdf.bytes(rendered.token)
     if (!bytes) throw new Error("The PDF was not made.")
     writeFileSync(request.output, bytes)
     pdf.forget(rendered.token)
-    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, problems: rendered.problems }))
+    writeFileSync(resultFile, JSON.stringify({ pageCount: rendered.pageCount, byteLength: bytes.byteLength, preview: rendered.preview, layout: rendered.layout, problems: rendered.problems }))
   } catch (error) {
     code = 1
     let message = typeof error === "string" ? error : error instanceof Error ? error.message : String(error)

@@ -70,6 +70,16 @@ const DOWN = Symbol("down")
 
 /** The bridge for a served page; `fetchImpl` is for tests. */
 export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = (...args) => fetch(...args)): DesktopApp & { served: true; connection: ServedConnectionStore } {
+  // A site framing a bookmarked URL without the key must never receive selection text.
+  let canvasOrigin: string | undefined
+  if (window.parent !== window && marker.editorSessionId) {
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || event.data?.type !== "underleaf-connect"
+        || event.data.key !== marker.key || event.origin === "null") return
+      canvasOrigin = event.origin
+      window.parent.postMessage({ type: "underleaf-ready" }, canvasOrigin)
+    })
+  }
   const headers = { "x-underleaf-key": marker.key }
   let connection: ServedConnection = { state: "connected", since: 0 }
   const watchers = new Set<() => void>()
@@ -207,6 +217,8 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     return () => { listeners.get(name)?.delete(listener) }
   }
 
+  let recentUserChanges: string[] = []
+  let contextSequence = 0
   const pageId = marker.editorSessionId ? crypto.randomUUID() : undefined
   let selectionSequence = 0
   return {
@@ -220,15 +232,30 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     editor: {
       open: (path) => { opened.add(path); return call("editor_open", { path }) },
       save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
-      saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
+      saveDelta: (path, delta, baseDigest) => {
+        if (!delta.reset) recentUserChanges = delta.updated.flatMap(({ node }) => {
+          const id = (node as { id?: unknown })?.id
+          return typeof id === "string" ? [id] : []
+        }).slice(0, 50)
+        return call("editor_save_delta", { path, delta, baseDigest })
+      },
+      setContext: pageId ? (path, visibleBlocks) => {
+        const sequence = ++contextSequence
+        return call("editor_context", () => ({
+          path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence,
+          context: visibleBlocks ? { visibleBlocks, recentUserChanges } : null,
+        }), !visibleBlocks)
+      } : undefined,
       close: (path) => { opened.delete(path); return call("editor_close", { path }) },
       setSelection: pageId ? (path, selection) => {
+        if (canvasOrigin) window.parent.postMessage({ type: "underleaf-selection", selection }, canvasOrigin)
         const sequence = ++selectionSequence
         // The session is looked up at each attempt: a server that came back meanwhile gave the document a new one.
         return call("editor_set_selection", () => ({
           path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence, selection,
         }), selection === null)
       } : undefined,
+      review: (path, request) => call("editor_review", { path, request }),
       versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
       version: (path, version) => call("editor_version", { path, version }),
       compareVersion: (path, version, currentContent) => call("editor_compare_version", { path, version, currentContent }),

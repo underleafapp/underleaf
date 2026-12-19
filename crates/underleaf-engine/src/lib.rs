@@ -16,6 +16,8 @@ pub mod locations;
 mod marketplace;
 mod mcp;
 pub mod share;
+pub mod review;
+pub mod review_changes;
 
 use std::io::{BufRead, Write};
 use std::sync::{Mutex, OnceLock};
@@ -99,6 +101,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "editor_open_paths" => Ok(json!(e.sessions.open_paths())),
+        "editor_review" => review::command(&arg::<std::path::PathBuf>(args, "path")?, &args["request"], false),
         "editor_versions" => editor::versions(arg(args, "path")?, arg(args, "before")?, arg(args, "limit")?),
         "editor_version" => editor::version(arg(args, "path")?, arg(args, "version")?),
         "editor_compare_version" => editor::compare_version(&e.sessions, arg(args, "path")?, arg(args, "version")?, arg(args, "currentContent")?),

@@ -1,0 +1,148 @@
+use serde_json::{Value, json};
+use underleaf_mcp::Runtime;
+
+fn call(rt: &Runtime, tool: &str, input: Value) -> Value {
+    let out = rt.call(tool, &input);
+    assert!(!out.is_error, "{}", out.text);
+    out.structured.unwrap_or_else(|| json!(out.text))
+}
+
+#[test]
+fn section_pages_stay_inside_the_heading_and_include_subsections() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":dir.path().canonicalize().unwrap()},
+        "title":"Sections","markdown":"# One\n\nHello\n\n## Two\n\nMore\n\n# Three"}),
+    );
+    let target = &doc["target"];
+    let outline = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_outline","target":target}),
+    );
+    let section = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_section","target":target,
+        "headingId":outline["headings"][0]["headingId"],"offset":1}),
+    );
+    let text = section.as_str().unwrap();
+    assert!(
+        text.contains("More") && !text.contains("Three") && text.contains("\"total\":4"),
+        "{text}"
+    );
+    let scoped = rt.scoped(Some(dir.path().join("Sections.underleaf")));
+    let result = scoped.call(
+        "underleaf_document",
+        &json!({"action":"draft","scope":{"kind":"local","rootPath":dir.path().canonicalize().unwrap()}}),
+    );
+    assert!(result.text.contains("FORBIDDEN"));
+}
+
+#[test]
+fn suggestions_wait_for_acceptance_and_dont_follow_changed_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":rt.root},
+        "title":"Notes","markdown":"We launch tomorrow."}),
+    );
+    let target = &doc["target"];
+    let path = rt.resolve(target["path"].as_str().unwrap()).unwrap();
+    let snap = || rt.capture(target["path"].as_str().unwrap()).unwrap();
+    let block = snap().document.content[0]["id"].clone();
+    let suggest = || {
+        call(
+            &rt,
+            "underleaf_apply",
+            json!({"action":"suggest_change","target":target,"blockId":block,
+        "text":"Confirm timing","quote":"tomorrow","replacement":"Monday"}),
+        )
+    };
+    let a = suggest();
+    let b = suggest();
+    assert!(snap().document.content[0].to_string().contains("tomorrow"));
+    let accept = |id: &Value| {
+        underleaf_engine::review::command(
+            &path,
+            &json!({"action":"accept_suggestion","threadId":id}),
+            false,
+        )
+    };
+    accept(&a["threadId"]).unwrap();
+    assert!(snap().document.content[0].to_string().contains("Monday"));
+    assert!(accept(&b["threadId"]).is_err());
+    let list = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"comment_list","target":target}),
+    );
+    assert_eq!(list["threads"][1]["detached"], true);
+}
+
+#[test]
+fn undo_groups_keeps_later_author_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":rt.root},"title":"Draft","markdown":"First\n\nSecond"}),
+    );
+    let target = &doc["target"];
+    let path = rt.resolve(target["path"].as_str().unwrap()).unwrap();
+    let change = |a: &str, b: &str, id: &str| {
+        let current = rt.capture(target["path"].as_str().unwrap()).unwrap();
+        let output = call(
+            &rt,
+            "underleaf_apply",
+            json!({"action":"operations","reviewId":id,"target":target,"expectedRevision":{"fileDigest":current.file_digest},
+            "operations":[{"name":"replaceText","args":{"find":a,"replace":b}}]}),
+        );
+        assert_eq!(output["reviewId"], id, "{output}");
+    };
+    change("First", "Opening", "one");
+    change("Second", "Conclusion", "one");
+    change("Conclusion", "Author text", "two");
+    let result = underleaf_engine::review::command(
+        &path,
+        &json!({"action":"review_undo","reviewId":"one"}),
+        false,
+    )
+    .unwrap();
+    assert_eq!(result["kept"], 1);
+    let read = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_read","target":target,"format":"markdown"}),
+    );
+    assert!(
+        read.to_string().contains("First") && read.to_string().contains("Author text"),
+        "{read}"
+    );
+}
+
+#[test]
+fn starters_use_real_settings_without_sample_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let rt = Runtime::new(dir.path());
+    let list = call(
+        &rt,
+        "underleaf_read",
+        json!({"action":"document_starters","query":"quarterly report"}),
+    );
+    assert_eq!(list["starters"][0]["id"], "report");
+    let doc = call(
+        &rt,
+        "underleaf_document",
+        json!({"action":"create","scope":{"kind":"local","rootPath":rt.root},"starter":"report","title":"Review","markdown":"Our findings."}),
+    );
+    let snapshot = rt.capture(doc["target"]["path"].as_str().unwrap()).unwrap();
+    assert_eq!(snapshot.document.publishing["theme"], "report");
+    assert_eq!(snapshot.document.content.len(), 1);
+}

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Underleaf</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 13px system-ui;
+      color: light-dark(#293431, #e8ecea);
+      background: light-dark(#fff, #222624);
+    }
+    body {
+      margin: 0;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px;
+      border-bottom: 1px solid #8884;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      border-radius: 5px;
+      padding: 5px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #8882;
+    }
+    span {
+      flex: 1;
+    }
+    iframe {
+      border: 0;
+      width: 100%;
+      height: 560px;
+      display: block;
+    }
+    pre {
+      padding: 1em 7%;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font:
+        17px/1.55 Georgia,
+        serif;
+    }
+    main {
+      max-height: 490px;
+      padding: 0 7% 16px;
+      overflow: auto;
+      overflow-wrap: anywhere;
+      font:
+        16px/1.5 Georgia,
+        serif;
+    }
+    nav {
+      display: flex;
+      gap: 12px;
+      padding: 5px 12px;
+    }
+    nav button,
+    main button {
+      font: 13px system-ui;
+      border: 1px solid #8886;
+      padding: 6px 12px;
+    }
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 90px;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+    }
+    [hidden] {
+      display: none;
+    }
+  </style>
+  <header><span role="status">Starting Underleaf…</span><button hidden>Open in browser ↗</button></header>
+  <pre></pre>
+  <section hidden>
+    <nav><button>Previous</button><button>Refresh</button><button>Next</button></nav>
+    <main></main>
+  </section>
+  <iframe title="Underleaf document" referrerpolicy="no-referrer" hidden></iframe>
+  <script>
+    const statusLine = document.querySelector('span'),
+      frame = document.querySelector('iframe')
+    const preview = document.querySelector('pre'),
+      openButton = document.querySelector('button')
+    let serial = 0,
+      editor,
+      opening,
+      timer,
+      ready = false
+    const send = (method, params, id) => parent.postMessage({ jsonrpc: '2.0', method, params, id }, '*')
+    const request = (method, params) => {
+      send(method, params, ++serial)
+      return serial
+    }
+    const height = () =>
+      send('ui/notifications/size-changed', { height: Math.ceil(document.body.getBoundingClientRect().height) })
+    // Some web hosts decline nested loopback frames. Their MCP tool bridge
+    // can still read and edit simple text blocks, without any network access.
+    const compact = document.querySelector('section'),
+      paper = document.querySelector('main')
+    const [previous, refresh, next] = document.querySelectorAll('nav button')
+    let target,
+      pending,
+      offset = 0,
+      editing = false,
+      connected = false
+    function fallback() {
+      if (connected || !compact.hidden) return
+      clearTimeout(timer)
+      frame.hidden = true
+      compact.hidden = false
+      read(0)
+    }
+    function call(name, args, onSuccess) {
+      if (pending) return
+      const id = request('tools/call', { name, arguments: { target, ...args } })
+      pending = {
+        id,
+        onSuccess,
+        timeout: setTimeout(() => {
+          pending = null
+          statusLine.textContent = 'No response. Check the document before retrying.'
+        }, 15000),
+      }
+    }
+    function read(at) {
+      if (editing || pending) return
+      statusLine.textContent = 'Reading…'
+      call('underleaf_read', { action: 'document_read', format: 'json', offset: at, limit: 20 }, (doc) => {
+        offset = at
+        statusLine.textContent = doc.title
+        paper.replaceChildren()
+        previous.disabled = !at
+        next.disabled = !doc.nextOffset
+        next.onclick = () => read(doc.nextOffset)
+        previous.onclick = () => read(Math.max(0, at - 20))
+        refresh.onclick = () => read(at)
+        for (const block of doc.content) {
+          const tag = /^h[1-6]$/.test(block.type) ? block.type : 'p'
+          const row = document.createElement('div'),
+            text = document.createElement(tag)
+          const plain = (n) => n.text ?? n.children?.map(plain).join('') ?? ''
+          text.textContent = plain(block) || '[' + block.type + ']'
+          row.append(text)
+          if (
+            (tag !== 'p' || block.type === 'p') &&
+            block.children?.length === 1 &&
+            typeof block.children[0].text === 'string'
+          ) {
+            const edit = document.createElement('button')
+            edit.textContent = 'Edit'
+            row.append(edit)
+            edit.onclick = () => {
+              if (editing || pending) return
+              editing = true
+              const area = document.createElement('textarea'),
+                save = document.createElement('button'),
+                cancel = document.createElement('button')
+              area.value = block.children[0].text
+              save.textContent = 'Save'
+              cancel.textContent = 'Cancel'
+              cancel.onclick = () => {
+                if (!pending) {
+                  editing = false
+                  row.replaceChildren(text, edit)
+                }
+              }
+              save.onclick = () =>
+                call(
+                  'underleaf_apply',
+                  {
+                    action: 'operations',
+                    expectedRevision: doc.expectedRevision,
+                    reason: 'Edit in canvas',
+                    operations: [{ name: 'setText', args: { nodeId: block.id, path: [0], text: area.value } }],
+                  },
+                  () => {
+                    editing = false
+                    read(at)
+                  },
+                )
+              row.replaceChildren(area, save, cancel)
+              area.focus()
+            }
+          }
+          paper.append(row)
+        }
+      })
+    }
+    document.addEventListener('securitypolicyviolation', (e) => {
+      if (e.effectiveDirective === 'frame-src') fallback()
+    })
+    openButton.onclick = () => {
+      opening = request('ui/open-link', { url: editor.href })
+    }
+    addEventListener('message', (event) => {
+      const msg = event.data
+      if (!msg || typeof msg !== 'object') return
+      if (editor && event.source === frame.contentWindow && event.origin === editor.origin) {
+        if (msg.type === 'underleaf-ready' && compact.hidden) {
+          connected = true
+          clearTimeout(timer)
+          frame.hidden = false
+          statusLine.textContent = 'Underleaf'
+          height()
+        }
+        if (msg.type === 'underleaf-selection') {
+          request('ui/update-model-context', { structuredContent: { underleafSelection: msg.selection } })
+        }
+        return
+      }
+      if (event.source !== parent || msg.jsonrpc !== '2.0') return
+      if (msg.id === init && !ready && msg.result) {
+        ready = true
+        send('ui/notifications/initialized', {})
+        new ResizeObserver(height).observe(document.body)
+      }
+      if (!ready) return
+      if (pending && msg.id === pending.id) {
+        const { timeout, onSuccess } = pending
+        pending = null
+        clearTimeout(timeout)
+        if (msg.error || msg.result?.isError || !msg.result?.structuredContent) {
+          statusLine.textContent =
+            msg.result?.structuredContent?.error?.message ?? 'Open the document in your browser to continue.'
+        } else onSuccess(msg.result.structuredContent)
+      }
+      if (opening && msg.id === opening && (msg.error || msg.result?.isError)) {
+        preview.hidden = false
+        preview.textContent = 'Copy this private address into your browser.\n' + editor.href
+      }
+      if (msg.method === 'ui/resource-teardown') {
+        clearTimeout(timer)
+        frame.remove()
+        parent.postMessage({ jsonrpc: '2.0', id: msg.id, result: {} }, '*')
+      }
+      if (msg.method === 'ui/notifications/tool-input-partial' && !editor) {
+        preview.textContent = String(msg.params?.arguments?.markdown ?? '').slice(0, 12000)
+      }
+      if (msg.method !== 'ui/notifications/tool-result' || editor) return
+      const result = msg.params?.structuredContent
+      preview.hidden = true
+      if (!result?.editorUrl) {
+        statusLine.textContent = result?.editorWarning ?? result?.error?.message ?? 'The editor is unavailable.'
+        return
+      }
+      const url = new URL(result.editorUrl)
+      if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.pathname.startsWith('/live/')) return
+      target = result.target
+      editor = url
+      openButton.hidden = false
+      frame.onload = () =>
+        frame.contentWindow.postMessage(
+          { type: 'underleaf-connect', key: url.searchParams.get('key') },
+          url.origin,
+        )
+      frame.src = url.href
+      frame.hidden = false
+      timer = setTimeout(fallback, 5000)
+    })
+    const init = request('ui/initialize', {
+      appInfo: { name: 'Underleaf', version: '1.0.0' },
+      appCapabilities: {},
+      protocolVersion: '2026-01-26',
+    })
+  </script>
+</html>

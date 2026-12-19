@@ -11,6 +11,7 @@ import { app, BrowserWindow, dialog } from "electron"
 import { documentUrl, servePrintFolder } from "./protocol"
 
 export interface PrintRequest {
+  previewPage?: number
   title: string
   /** `{title, content, publishing, variables}`, as the editor has it now. */
   document: Record<string, unknown>
@@ -40,6 +41,7 @@ export interface Rendered {
   byteLength: number
   /** The first page as a PNG data URL, for the export dialog. */
   preview: string
+  layout?: { widthPx: number; heightPx: number; positions: unknown[] }
   /** What the page could not draw as written (see src/lib/print-ready.ts). */
   problems: { blockId: string | null; message: string }[]
 }
@@ -81,7 +83,7 @@ export async function render(request: PrintRequest): Promise<Rendered> {
       window.webContents.executeJavaScript(WAIT_FOR_PAGES, true),
       PAGES_TIMEOUT_MS,
       "The pages took too long to lay out.",
-    )) as { pageCount: number; widthPx: number; heightPx: number; problems?: Rendered["problems"] }
+    )) as { pageCount: number; widthPx: number; heightPx: number; positions: unknown[]; problems?: Rendered["problems"] }
     // The window shows exactly one sheet, so its picture is the first page.
     window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
     // The PDF's title is the page's: the document's own, not the app shell's.
@@ -101,11 +103,21 @@ export async function render(request: PrintRequest): Promise<Rendered> {
       await writeFile(process.env.UNDERLEAF_PRINT_DEBUG, (await window.webContents.capturePage()).toPNG())
       window.setContentSize(Math.ceil(layout.widthPx), Math.ceil(layout.heightPx))
     }
+    // Switch sheets only after printing. Do not scroll a document with fractional page heights.
+    if (request.previewPage !== undefined) {
+      const page = request.previewPage
+      if (!Number.isSafeInteger(page) || page < 1 || page > layout.pageCount) throw new Error(`Choose a page from 1 to ${layout.pageCount}.`)
+      await window.webContents.executeJavaScript(`new Promise(resolve => {
+        document.querySelectorAll('.ul-print-page').forEach((el,i) => { if (i !== ${page - 1}) el.style.display = 'none' })
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+      })`)
+    }
     const image = await window.webContents.capturePage({ x: 0, y: 0, width: Math.floor(layout.widthPx), height: Math.floor(layout.heightPx) })
     job.pdf = pdf
     // A PDF nobody saves is dropped after a while.
     job.timer = setTimeout(() => jobs.delete(token), 10 * 60 * 1000)
-    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: 240 }).toDataURL(), problems: layout.problems ?? [] }
+    return { token, pageCount: layout.pageCount, byteLength: pdf.byteLength, preview: image.resize({ width: request.previewPage ? 900 : 240 }).toDataURL(),
+      layout: request.previewPage ? { widthPx: layout.widthPx, heightPx: layout.heightPx, positions: layout.positions } : undefined, problems: layout.problems ?? [] }
   } catch (error) {
     jobs.delete(token)
     throw error instanceof Error ? error.message : String(error)
