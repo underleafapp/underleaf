@@ -11,7 +11,18 @@ fn parse(text: &str) -> Value {
 }
 
 pub static TOOLS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/tools.json")));
-pub static RESOURCES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/resources.json")));
+pub static RESOURCES: LazyLock<Value> = LazyLock::new(|| {
+    let mut resources = parse(include_str!("../assets/resources.json"));
+    let uri = "underleaf://guide/workspace";
+    let skill = include_str!("../../../skills/underleaf/SKILL.md");
+    let body = skill.split_once("\n---\n").map_or(skill, |(_, text)| text.trim());
+    resources.as_array_mut().expect("resource list").push(serde_json::json!({
+        "name":"underleaf-workspace", "uri":uri, "mimeType":"text/markdown",
+        "description":"Draft, edit, review and inspect a live document.",
+        "contents":[{"uri":uri,"mimeType":"text/markdown","text":body}]
+    }));
+    resources
+});
 pub static CAPABILITIES: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/capabilities.json")));
 pub static NODE_SCHEMAS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/node-schemas.json")));
 pub static FONTS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/fonts.json")));
