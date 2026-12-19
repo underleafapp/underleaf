@@ -150,13 +150,14 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
       <div
         data-underleaf-ui
         data-plate-prevent-deselect
-        className="surface-floating absolute top-2 right-3 z-10 flex items-center gap-1 rounded-full p-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/front:opacity-100 max-md:opacity-100"
+        className="native-toolbar absolute top-2 right-3 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/front:opacity-100 max-md:opacity-100"
       >
-        <span className="px-2 text-2xs font-medium text-muted-foreground">Title block</span>
-        <button type="button" className="menu-row rounded-full px-2.5 py-1 text-xs" onClick={() => setDetailsOpen(true)}>Details…</button>
+        <span className="px-1.5 text-muted-foreground">Title block</span>
+        <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
+        <button type="button" onClick={() => setDetailsOpen(true)}>Details…</button>
         <button
           type="button"
-          className="menu-row rounded-full px-2.5 py-1 text-xs text-destructive"
+          className="text-destructive!"
           onMouseDown={keepEditorFocus}
           onClick={() => setPublishing((prev) => {
             const publishing = { ...prev } as Record<string, unknown>;

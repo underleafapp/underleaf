@@ -119,7 +119,7 @@ export function AgentSetupList({ onReadyChange }: { onReadyChange?: (ready: bool
             {current ? (
               <button type="button" onClick={() => cancel(id)} className="shrink-0 cursor-default text-xs text-muted-foreground transition-colors hover:text-foreground">Cancel</button>
             ) : step === 'ready' ? null : step === 'install' || step === 'sign-in' ? (
-              <button type="button" onClick={() => void start(id, step)} className="shrink-0 cursor-default rounded-full bg-foreground/[0.08] px-3.5 py-1 text-ui font-medium transition-colors hover:bg-foreground/[0.14] active:scale-95">
+              <button type="button" onClick={() => void start(id, step)} className="shrink-0 cursor-default rounded-md bg-foreground/[0.08] px-3.5 py-1 text-ui font-medium transition-colors hover:bg-foreground/[0.14] active:scale-95">
                 {error ? 'Try again' : step === 'install' ? 'Install' : 'Sign in'}
               </button>
             ) : <CircleNotchIcon className="size-4 shrink-0 animate-spin text-muted-foreground" />}

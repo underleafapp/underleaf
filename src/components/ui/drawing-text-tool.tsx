@@ -29,12 +29,12 @@ export function textToStrokes(text: string, at: readonly [number, number], size:
 /** Size picker and hint for the text tool; sits above the canvas while the drawing is being edited. */
 export function DrawingTextButton({ active, size, onToggle, onSize }: { active: boolean; size: number; onToggle: () => void; onSize: (size: number) => void }) {
   return (
-    <div data-underleaf-ui="" className="sd absolute -top-9 right-0 z-50 flex items-center gap-1 rounded-full bg-background/95 p-0.5 font-sans text-xs shadow-2xs ring-1 ring-line">
-      <button type="button" aria-pressed={active} onClick={onToggle} className={cn('h-6 rounded-full px-2.5 font-medium transition-colors', active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground')}>
+    <div data-underleaf-ui="" className="sd native-toolbar absolute -top-11 right-0 z-50 flex items-center gap-0.5">
+      <button type="button" aria-pressed={active} onClick={onToggle} className="px-2.5">
         Text
       </button>
       {active && SIZES.map((option) => (
-        <button key={option.label} type="button" aria-label={`Text size ${option.label}`} aria-pressed={size === option.size} onClick={() => onSize(option.size)} className={cn('size-6 rounded-full transition-colors', size === option.size ? 'bg-fill-selected text-foreground' : 'text-muted-foreground hover:bg-fill-hover')}>
+        <button key={option.label} type="button" aria-label={`Text size ${option.label}`} aria-pressed={size === option.size} onClick={() => onSize(option.size)} className={cn(size !== option.size && 'text-muted-foreground!')}>
           {option.label}
         </button>
       ))}

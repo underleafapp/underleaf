@@ -93,7 +93,7 @@ export function HrElement(props: PlateElementProps) {
           data-plate-prevent-unselect
           onOpenAutoFocus={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
-          className="flex w-auto items-center gap-0.5 rounded-full p-1"
+          className="flex w-auto items-center gap-0.5 p-1"
           style={colors}
         >
           <div role="radiogroup" aria-label="Divider style" className="flex items-center gap-0.5">
@@ -169,7 +169,7 @@ function ToolButton({ label, pressed, toggle, onClick, children }: {
       title={label}
       onClick={onClick}
       className={cn(
-        'flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-full px-1.5 text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        'flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
         pressed && 'bg-fill-selected text-foreground'
       )}
     >
