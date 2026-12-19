@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent, type CSSProperties } from 'react';
 import { useDrop } from 'react-dnd';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { HEADER_PX } from '@/components/progressive-fade';
@@ -170,6 +170,9 @@ export function DocumentEditorCanvas({
   );
   const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
   const darkPaper = paperTheme.dark;
+  // In the continuous view a page whose lightness matches the app's is drawn on the app's own background color
+  // (the desk), so the document and the window are one surface. A dark page in a light app keeps its own color.
+  const pageColor = continuous && darkPaper === appDark ? 'var(--desk)' : paperTheme.bg;
 
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
@@ -321,7 +324,7 @@ export function DocumentEditorCanvas({
         aria-hidden="true"
         data-continuous-backdrop=""
         className={cn('pointer-events-none absolute inset-y-0', gliding && SIDEBAR_EASE)}
-        style={{ left: panelSide === 'left' ? panelPx : 0, right: panelSide === 'right' ? panelPx : 0, background: paperTheme.bg }}
+        style={{ left: panelSide === 'left' ? panelPx : 0, right: panelSide === 'right' ? panelPx : 0, background: pageColor }}
       />
     )}
     <div
@@ -343,7 +346,7 @@ export function DocumentEditorCanvas({
           // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,
           // and WebKit (the Mac app) rounds each line there, so lines crept against
           // the pages as the zoom changed. A transform keeps print layout at every zoom.
-          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
+          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0', ...(continuous ? { '--ul-bg': pageColor } as CSSProperties : {}) }}
           onMouseDown={focusEnd}
         >
           {continuous ? (
