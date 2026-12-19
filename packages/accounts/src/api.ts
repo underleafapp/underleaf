@@ -7,7 +7,7 @@ import { isRateLimited } from "./rate-limit"
 export type { Env, Network } from "./platform"
 
 /**
- * The website's whole API (`functions/api/[[path]].ts`): sign-in, the account and share links.
+ * The website's whole API (`worker/index.ts`): sign-in, the account and share links.
  *
  *   GET    /api/auth/google      Google sign-in (?return=/path, or ?app_port=&app_state= for the app and CLI)
  *   GET    /api/auth/callback    Google comes back here
