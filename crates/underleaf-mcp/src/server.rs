@@ -157,6 +157,31 @@ pub async fn serve_stdio_full(root: impl Into<std::path::PathBuf>, commands: Opt
                 error.into()
             }
         })?;
-    service.waiting().await?;
+    // Until the client disconnects, or stops this server with a signal (as agents' apps do with idle servers):
+    // either way the caller then lets a page open on the editor carry on (editor_server::hand_to_linger).
+    tokio::select! {
+        waited = service.waiting() => { waited?; }
+        () = stop_signal() => {}
+    }
     Ok(())
+}
+
+#[cfg(unix)]
+async fn stop_signal() {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut terminate), Ok(mut interrupt), Ok(mut hangup)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()), signal(SignalKind::hangup())) else {
+        return std::future::pending().await;
+    };
+    tokio::select! {
+        _ = terminate.recv() => {}
+        _ = interrupt.recv() => {}
+        _ = hangup.recv() => {}
+    }
+}
+
+#[cfg(not(unix))]
+async fn stop_signal() {
+    if tokio::signal::ctrl_c().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }

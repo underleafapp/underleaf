@@ -35,6 +35,7 @@ import { PRINT_MODE } from '@/lib/print-mode';
 import { setBrowserEditorActive } from '@/lib/product-mode';
 import { desktopApp } from '@/lib/desktop-app';
 import { servedMarker } from '@/lib/served-app';
+import { ServedConnectionNotice } from '@/features/served/served-connection-notice';
 import { isDocumentEditingLocked, useDocumentStore } from '@/editor/document/store';
 import { enableMetadataUndo } from '@/editor/document/apply-agent-snapshot';
 import { trackSettingsUndo } from '@/editor/document/settings-undo';
@@ -45,6 +46,7 @@ import { DocumentEditorCommands } from '@/features/document-workspace/document-e
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
+import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
@@ -296,12 +298,16 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     instant={resizingPanel}
                     onPagePlaced={setPagePlacement}
                   />
-                  {outlineOpen && (
+                  {outlineOpen ? (
                     <OutlineRail side={outlineSide}>
                       <OutlineList scrollContainerRef={scrollContainerRef} />
                     </OutlineRail>
+                  ) : (
+                    // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
+                    <OutlineHover side={outlineSide} scrollContainerRef={scrollContainerRef} />
                   )}
                   <FindBar />
+                  {desktopApp()?.served && <ServedConnectionNotice />}
                   <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                 </div>
                 </div>

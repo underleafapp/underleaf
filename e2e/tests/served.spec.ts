@@ -213,11 +213,12 @@ test("A deleted file is written back, and a page outlives a restart of the serve
   await page.keyboard.type(" Typed after the delete.")
   await expect.poll(() => { try { return readFileSync(file, "utf8").includes("Typed after the delete.") } catch { return false } }, { timeout: 10_000 }).toBe(true)
 
-  // The server stops: the page says its edits aren't saved, and saves them once it is back.
+  // The server stops: the page says it is reconnecting, keeps the edits, and saves them once it is back.
   served.stop()
   await page.keyboard.type(" Typed while it was down.")
-  await expect(page.locator("[data-sonner-toast]")).toContainText("aren't saved yet", { timeout: 10_000 })
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting to Underleaf" })).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
   await served.start()
   await expect.poll(() => readFileSync(file, "utf8").includes("Typed while it was down."), { timeout: 20_000 }).toBe(true)
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
+  await expect(page.getByRole("status").filter({ hasText: "Reconnecting to Underleaf" })).toHaveCount(0)
 })

@@ -126,21 +126,69 @@ function sameOutline(a: readonly StructuredOutlineItem[], b: readonly Structured
   });
 }
 
-/** Headings and objects as a list of labels; the one at the top of the window is marked. */
-export function OutlineList({ scrollContainerRef, onItemClick }: {
-  scrollContainerRef: RefObject<HTMLElement | null>;
-  onItemClick?: () => void;
-}) {
+/** The outline's entries, kept the same while typing inside a paragraph leaves them as they were. */
+export function useOutlineItems(): StructuredOutlineItem[] {
   const previous = useRef<StructuredOutlineItem[]>([]);
   // Typing inside a paragraph leaves the outline as it was, so the list does not re-render per key.
-  const items = useStructureSelector((children) => {
+  return useStructureSelector((children) => {
     const next = extractStructuredOutline(children);
     if (sameOutline(previous.current, next)) return previous.current;
     previous.current = next;
     return next;
   }, []);
-  const editor = useEditorRef();
+}
+
+/**
+ * The entry at the top of the window, kept up to date as it scrolls. While `pinned` holds an entry (one just
+ * clicked, whose scroll is running) that one is marked, until the person scrolls or types.
+ */
+export function useActiveOutlineUrl(scrollContainerRef: RefObject<HTMLElement | null>, urls: readonly string[], pinned?: RefObject<string | undefined>): [string | undefined, (url: string | undefined) => void] {
   const [activeUrl, setActiveUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (pinned?.current) {
+        setActiveUrl(pinned.current);
+        return;
+      }
+      const line = container.getBoundingClientRect().top + 140;
+      let current: string | undefined = urls[0];
+      for (const url of urls) {
+        const target = findOutlineTarget(url);
+        if (!target) continue;
+        if (target.getBoundingClientRect().top > line) break;
+        current = url;
+      }
+      setActiveUrl(current);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const unpin = () => {
+      if (pinned) pinned.current = undefined;
+    };
+    schedule();
+    container.addEventListener('scroll', schedule, { passive: true });
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.addEventListener(type, unpin, { passive: true });
+    return () => {
+      container.removeEventListener('scroll', schedule);
+      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.removeEventListener(type, unpin);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [scrollContainerRef, urls, pinned]);
+  return [activeUrl, setActiveUrl];
+}
+
+/** Headings and objects as a list of labels; the one at the top of the window is marked. */
+export function OutlineList({ scrollContainerRef, onItemClick }: {
+  scrollContainerRef: RefObject<HTMLElement | null>;
+  onItemClick?: () => void;
+}) {
+  const items = useOutlineItems();
+  const editor = useEditorRef();
   // The entry being dragged, the entries that go with it (a heading's section) and the gap it would drop into.
   const [dragUrl, setDragUrl] = useState<string | undefined>(undefined);
   const [dropGap, setDropGap] = useState<number | undefined>(undefined);
@@ -160,42 +208,7 @@ export function OutlineList({ scrollContainerRef, onItemClick }: {
   // A clicked entry stays marked while its scroll runs: the block it lands on can sit
   // above the reading line together with the next one, which would otherwise win.
   const pinned = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      if (pinned.current) {
-        setActiveUrl(pinned.current);
-        return;
-      }
-      const line = container.getBoundingClientRect().top + 140;
-      let current: string | undefined = urls[0];
-      for (const url of urls) {
-        const target = findOutlineTarget(url);
-        if (!target) continue;
-        if (target.getBoundingClientRect().top > line) break;
-        current = url;
-      }
-      setActiveUrl(current);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    const unpin = () => {
-      pinned.current = undefined;
-    };
-    schedule();
-    container.addEventListener('scroll', schedule, { passive: true });
-    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.addEventListener(type, unpin, { passive: true });
-    return () => {
-      container.removeEventListener('scroll', schedule);
-      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) container.removeEventListener(type, unpin);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [scrollContainerRef, urls]);
+  const [activeUrl, setActiveUrl] = useActiveOutlineUrl(scrollContainerRef, urls, pinned);
 
   if (items.length === 0) {
     return <p className="border-border border-l py-0.5 pl-3 text-muted-foreground/80 text-xs leading-relaxed">Headings, tables and figures appear here as you add them.</p>;
