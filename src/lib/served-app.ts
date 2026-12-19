@@ -21,6 +21,8 @@ export interface ServedMarker {
   events?: number
   /** The server's own id: another one answering means the page reached a new server (after a restart). */
   instance?: string
+  /** The open document session that can receive this page's selection. */
+  editorSessionId?: string
 }
 
 /**
@@ -77,6 +79,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     watchers.forEach((watcher) => watcher())
   }
   let instance = marker.instance
+  let sessionIds: Record<string, string> = {}
   /** Bumped at each reconnection: the event loop then counts from `resumeAfter`, the new server's number. */
   let generation = 0
   let resumeAfter: number | null = null
@@ -86,10 +89,10 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
   const emit = (name: string, payload: unknown) => listeners.get(name)?.forEach((listener) => listener(payload))
 
   /** One command, once: its answer, or DOWN when the server is not there to give one. */
-  const send = async (cmd: string, args: Record<string, unknown>): Promise<{ ok?: unknown; err?: unknown } | typeof DOWN> => {
+  const send = async (cmd: string, args: Record<string, unknown>, keepalive?: boolean): Promise<{ ok?: unknown; err?: unknown } | typeof DOWN> => {
     let response: Response
     try {
-      response = await fetchImpl(`/api/call/${cmd}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(args) })
+      response = await fetchImpl(`/api/call/${cmd}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(args), keepalive })
     } catch {
       return DOWN
     }
@@ -116,10 +119,12 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       try {
         const response = await fetchImpl("/api/hello", { headers })
         if (response.ok) {
-          const hello = await response.json() as { instance?: string; documents?: string[]; events?: number }
+          const hello = await response.json() as { instance?: string; documents?: string[]; sessions?: Record<string, string>; events?: number }
           const serves = new Set(hello.documents ?? [])
           if ([...opened].every((path) => serves.has(path))) {
             instance = hello.instance
+            // The new server gave each document its own editor session: the selection goes to that one.
+            sessionIds = hello.sessions ?? {}
             // Counted before the files are read again: a change made in between still arrives as an event.
             resumeAfter = typeof hello.events === "number" ? hello.events : null
             generation += 1
@@ -147,10 +152,10 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
   }
   const whenBack = () => connection.state === "connected" ? Promise.resolve() : new Promise<void>((resolve) => { waiting.push(resolve) })
 
-  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> => {
+  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}, keepalive?: boolean): Promise<T> => {
     for (;;) {
       await whenBack()
-      const answer = await send(cmd, args)
+      const answer = await send(cmd, args, keepalive)
       if (answer === DOWN) { wentAway(); continue }
       if ("err" in answer) throw answer.err
       return answer.ok as T
@@ -201,6 +206,8 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     return () => { listeners.get(name)?.delete(listener) }
   }
 
+  const pageId = marker.editorSessionId ? crypto.randomUUID() : undefined
+  let selectionSequence = 0
   return {
     version: 4,
     appVersion: marker.version,
@@ -214,6 +221,9 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
       saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
       close: (path) => { opened.delete(path); return call("editor_close", { path }) },
+      setSelection: pageId ? (path, selection) => call("editor_set_selection", {
+        path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence: ++selectionSequence, selection,
+      }, selection === null) : undefined,
       versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
       version: (path, version) => call("editor_version", { path, version }),
       compareVersion: (path, version, currentContent) => call("editor_compare_version", { path, version, currentContent }),

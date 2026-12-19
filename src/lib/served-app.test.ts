@@ -114,6 +114,20 @@ describe("served-app", () => {
     expect(JSON.parse(String(init.body)).bytes).toBe("AQID")
   })
 
+  it("publishes a highlight and clears it on the same page in order", async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => jsonResponse({ ok: null }))
+    const app = createServedApp({ key: "k", editorSessionId: "session" }, fetchImpl as unknown as typeof fetch)
+    const selection = { text: "highlight", blockIds: ["p1"], truncated: false }
+    await app.editor!.setSelection!("/a.underleaf", selection)
+    await app.editor!.setSelection!("/a.underleaf", null)
+    const [[url, first], [, second]] = fetchImpl.mock.calls
+    const selected = JSON.parse(String(first.body))
+    expect(url).toBe("/api/call/editor_set_selection")
+    expect(selected).toEqual({ path: "/a.underleaf", sessionId: "session", pageId: expect.any(String), sequence: 1, selection })
+    expect(JSON.parse(String(second.body))).toEqual({ ...selected, sequence: 2, selection: null })
+    expect(second.keepalive).toBe(true)
+  })
+
   it("passes on changes to the file from the event the page was served at, and stops asking once nobody listens", async () => {
     const asked: string[] = []
     let answered = 0
