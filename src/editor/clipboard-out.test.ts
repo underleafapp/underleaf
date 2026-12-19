@@ -40,3 +40,14 @@ describe("what a copy gives other apps", () => {
     expect(fragmentToHtml([{ type: "p", children: [{ type: "a", url: "javascript:alert(1)", children: [{ text: "x" }] }] }])).not.toContain("javascript")
   })
 })
+
+describe("record blocks as text", () => {
+  it("keeps the text a record block stores in its fields", () => {
+    const problem = { type: "entry", kind: "problem", title: "Squares", question: "Show that $x^2 \\ge 0$.", solution: "Both signs give a non-negative product.", children: [{ text: "" }] }
+    expect(fragmentToText([problem])).toBe("Squares\n\nShow that $x^2 \\ge 0$.\n\nBoth signs give a non-negative product.")
+    const invoice = { type: "entry", kind: "invoice", number: "INV-1", currency: "$", items: [{ description: "Design", quantity: "1", price: "2400" }], children: [{ text: "" }] }
+    expect(fragmentToText([invoice])).toBe("INV-1\n\nDesign — 1 — 2400")
+    const resume = { type: "entry", kind: "resume", name: "Jane", sections: [{ title: "Experience", entries: [{ title: "Engineer", titleRight: "2024", bullets: ["Shipped it"] }] }], children: [{ text: "" }] }
+    expect(fragmentToText([resume])).toBe("Jane\n\nExperience\nEngineer — 2024\nShipped it")
+  })
+})

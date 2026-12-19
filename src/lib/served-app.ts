@@ -152,10 +152,11 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
   }
   const whenBack = () => connection.state === "connected" ? Promise.resolve() : new Promise<void>((resolve) => { waiting.push(resolve) })
 
-  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> = {}, keepalive?: boolean): Promise<T> => {
+  /** `args` may be a function, read again at each attempt: what it sends can change once the server is back. */
+  const call = async <T = unknown>(cmd: string, args: Record<string, unknown> | (() => Record<string, unknown>) = {}, keepalive?: boolean): Promise<T> => {
     for (;;) {
       await whenBack()
-      const answer = await send(cmd, args, keepalive)
+      const answer = await send(cmd, typeof args === "function" ? args() : args, keepalive)
       if (answer === DOWN) { wentAway(); continue }
       if ("err" in answer) throw answer.err
       return answer.ok as T
@@ -221,9 +222,13 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
       saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
       close: (path) => { opened.delete(path); return call("editor_close", { path }) },
-      setSelection: pageId ? (path, selection) => call("editor_set_selection", {
-        path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence: ++selectionSequence, selection,
-      }, selection === null) : undefined,
+      setSelection: pageId ? (path, selection) => {
+        const sequence = ++selectionSequence
+        // The session is looked up at each attempt: a server that came back meanwhile gave the document a new one.
+        return call("editor_set_selection", () => ({
+          path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence, selection,
+        }), selection === null)
+      } : undefined,
       versions: (path, before, limit) => call("editor_versions", { path, before, limit }),
       version: (path, version) => call("editor_version", { path, version }),
       compareVersion: (path, version, currentContent) => call("editor_compare_version", { path, version, currentContent }),
