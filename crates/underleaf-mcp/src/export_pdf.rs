@@ -87,14 +87,14 @@ pub(crate) fn render(title: &str, mut value: Value, document: &Path, output: &Pa
     sweep_stale_work();
     let work = tempfile::Builder::new().prefix("underleaf-export-").tempdir().map_err(|e| failed(e.to_string()))?;
     let (request_file, result_file, printed_file) = (work.path().join("request.json"), work.path().join("result.json"), work.path().join("document.pdf"));
-    let request = json!({
+    let mut request = json!({
         "title": title,
         "document": value,
-        "previewPage": preview_page,
         "documentPath": document.to_string_lossy(),
         "output": printed_file.to_string_lossy(),
         "result": result_file.to_string_lossy(),
     });
+    if let Some(page) = preview_page { request["previewPage"] = json!(page); }
     let bytes = serde_json::to_vec(&request).unwrap_or_default();
     std::fs::write(&request_file, &bytes).map_err(|e| failed(e.to_string()))?;
     // One print at a time on this computer: each is a whole Chromium, and a few long documents at once

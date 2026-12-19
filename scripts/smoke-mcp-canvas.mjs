@@ -58,6 +58,8 @@ try {
   })
   const { target, expectedRevision, editorUrl } = draft.structuredContent
   assert.deepEqual(resource._meta.ui.csp.frameDomains, [new URL(editorUrl).origin])
+  const recent = (await tool('underleaf_read', { action: 'document_recent' })).structuredContent
+  assert.equal(recent.documents[0].title, 'Launch')
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.error(e.message))
   const host = await serve('<iframe width="900" height="670" sandbox="allow-scripts allow-same-origin"></iframe>')
@@ -145,7 +147,10 @@ try {
       const image = (await tool('underleaf_read', { action: 'document_preview', page: 2, target })).content[1]
       assert.equal(image.mimeType, 'image/png')
       assert(image.data.startsWith('iVBOR'))
-      console.log('Layout and PNG preview passed')
+      const pdf = (await tool('underleaf_document', { action: 'export_pdf', target })).structuredContent
+      assert.equal(pdf.pageCount, 2)
+      assert(pdf.byteLength > 0)
+      console.log('Layout, second page PNG and standard PDF export passed')
     }
   }
 } finally {
