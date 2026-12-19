@@ -958,6 +958,9 @@ pub(crate) fn context(rt: &crate::Runtime, target: Option<&Path>) -> Result<Valu
         }
         value["target"] = json!({"kind":"local","path":path});
         value["title"] = json!(snapshot.document.title);
+        if let Ok(notes) = underleaf_engine::review::command(Path::new(&path), &json!({"action":"comment_list"}), true) {
+            value["unresolvedComments"] = json!(notes["threads"].as_array().into_iter().flatten().filter(|t| t["resolved"]!=true).count());
+        }
         documents.push(value);
     }
     Ok(json!({"documents": documents}))

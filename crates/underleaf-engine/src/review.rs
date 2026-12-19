@@ -17,7 +17,7 @@ fn location(path: &Path) -> Result<PathBuf, String> {
     Ok(config_dir().join("reviews").join(format!("{key:x}.json")))
 }
 
-pub(crate) fn load(file: &Path) -> Result<Value, String> {
+fn load(file: &Path) -> Result<Value, String> {
     match std::fs::read(file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({"threads":[],"groups":[]})),
@@ -25,7 +25,7 @@ pub(crate) fn load(file: &Path) -> Result<Value, String> {
     }
 }
 
-pub fn update(
+pub(crate) fn update(
     path: &Path,
     id: &str,
     edit: impl FnOnce(&mut Value) -> Result<(), String>,
@@ -98,8 +98,21 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
     let action = field(input, "action")?;
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     let file = location(&path)?;
+    // An idle tab checks only file metadata. Re-read the document and notes when
+    // either file changes, including after an external write detaches a quote.
+    let stamp = |p: &Path| {
+        std::fs::metadata(p)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|t| t.as_nanos().to_string())
+    };
+    let version = json!([stamp(&path), stamp(&file)]);
+    if !agent && action == "comment_list" && input["version"] == version {
+        return Ok(json!({"unchanged":true}));
+    }
     if action == "comment_list" && !file.exists() {
-        return Ok(json!({"threads":[],"groups":[]}));
+        return Ok(json!({"threads":[],"groups":[],"version":version}));
     }
     let repo = LocalRepository::new(path.parent().ok_or("Missing folder.")?);
     let snapshot = repo
@@ -110,7 +123,7 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
     if action == "comment_list" {
         let mut data = load(&file)?;
         if data["documentId"] != *id {
-            return Ok(json!({"threads":[],"groups":[]}));
+            return Ok(json!({"threads":[],"groups":[],"version":version}));
         }
         for thread in data["threads"].as_array_mut().ok_or("Invalid threads.")? {
             thread["detached"] = json!(!anchored(&snapshot, thread));
@@ -120,6 +133,9 @@ pub fn command(path: &Path, input: &Value, agent: bool) -> Result<Value, String>
                 .as_object_mut()
                 .ok_or("Invalid group.")?
                 .remove("steps");
+        }
+        if !agent {
+            data["version"] = version;
         }
         return Ok(data);
     }

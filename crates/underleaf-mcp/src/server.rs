@@ -108,7 +108,8 @@ impl ServerHandler for UnderleafServer {
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
         if let Some(mut structured) = output.structured {
             if preview && !output.is_error {
-                let image = structured["png"].take();
+                let image = structured.as_object_mut().and_then(|m| m.remove("png"))
+                    .ok_or_else(|| internal("No PNG returned by the printer."))?;
                 result["content"] = json!([{"type":"text","text":structured.to_string()},
                     {"type":"image","mimeType":"image/png","data":image}]);
             }

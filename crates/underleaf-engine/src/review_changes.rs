@@ -141,7 +141,29 @@ fn reverse(current: &mut DocumentState, before: &DocumentState, after: &Document
             }
         };
     }
-    restore!(publishing);
+    let keys: HashSet<_> = before
+        .publishing
+        .keys()
+        .chain(after.publishing.keys())
+        .collect();
+    for key in keys {
+        let (a, b) = (before.publishing.get(key), after.publishing.get(key));
+        if a == b {
+            continue;
+        }
+        if current.publishing.get(key) != b {
+            kept += 1;
+            continue;
+        }
+        match a {
+            Some(value) => {
+                current.publishing.insert(key.clone(), value.clone());
+            }
+            None => {
+                current.publishing.remove(key);
+            }
+        }
+    }
     restore!(variables);
     restore!(title);
     kept

@@ -133,7 +133,7 @@ function Changes({ group, submit }: { group: Group; submit: Submit }) {
             }}
           >
             {before && <del className="block text-muted-foreground">{before}</del>}
-            {after && <ins className="block bg-emerald-500/10 no-underline">{after}</ins>}
+            {after && <ins className="block bg-brand/10 no-underline">{after}</ins>}
           </button>
         ))}
         {group.settings && <p>Document settings changed.</p>}
@@ -165,13 +165,19 @@ export function DocumentReview({ path, className }: { path: string; className: s
     if (!review) return
     let stopped = false
     let timer: number
+    let stamp: unknown
     const load = async () => {
       try {
         if (!document.hidden) {
-          const data = (await review(path, { action: 'comment_list' })) as { threads: Thread[]; groups: Group[] }
+          const data = (await review(path, { action: 'comment_list', version: stamp })) as
+            | { unchanged: true }
+            | { version: unknown; threads: Thread[]; groups: Group[] }
           if (!stopped) {
-            setThreads(data.threads)
-            setGroups(data.groups)
+            if (!('unchanged' in data)) {
+              stamp = data.version
+              setThreads(data.threads)
+              setGroups(data.groups)
+            }
             setError('')
           }
         }
