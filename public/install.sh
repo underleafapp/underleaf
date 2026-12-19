@@ -59,8 +59,8 @@ live=0      # 1 while a spinner or progress line is on screen
 bg_pid=     # the background job a spinner is watching
 clear_line() { if [ "$live" = 1 ]; then printf '\r%s[2K' "$esc" >&2; live=0; fi; }
 say() { clear_line; printf '%s\n' "$*" >&2; }
-# A finished step: a check, a label padded to one column, and a dim detail.
-ok() { clear_line; printf '  %s%s%s %-28s %s%s%s\n' "$green" "$g_ok" "$reset" "$1" "$dim" "${2:-}" "$reset" >&2; }
+# A finished step: a check, a short label padded to one column, and a dim detail.
+ok() { clear_line; printf '  %s%s%s %-14s %s%s%s\n' "$green" "$g_ok" "$reset" "$1" "$dim" "${2:-}" "$reset" >&2; }
 warn() { clear_line; printf '  %s%s%s %s\n' "$yellow" "$g_warn" "$reset" "$*" >&2; }
 fail() { clear_line; printf '  %s%s %s%s\n\n' "$red" "$g_fail" "$*" "$reset" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "'$1' is required to install Underleaf."; }
@@ -81,15 +81,16 @@ spin_glyph() {
   printf '%s%s%s' "$accent" "$s" "$reset"
 }
 
-# Runs a command in the background with a spinner beside the label; returns its status.
+# Runs a command in the background with a spinner, the step's label and what it
+# is doing (dim); returns its status.
 run_step() {
-  label="$1"; shift
+  label="$1"; doing="$2"; shift 2
   if [ "$tty" = 0 ]; then "$@"; return; fi
   "$@" 2>/dev/null &
   bg_pid=$!
   while kill -0 "$bg_pid" 2>/dev/null; do
     frame=$(( (frame + 1) % 20 ))
-    printf '\r%s[2K  %s %s%s' "$esc" "$(spin_glyph)" "$label" "$g_ell" >&2
+    printf '\r%s[2K  %s %-14s %s%s%s%s' "$esc" "$(spin_glyph)" "$label" "$dim" "$doing" "$g_ell" "$reset" >&2
     live=1
     nap
   done
@@ -120,7 +121,8 @@ download() {
   curl -fsSL -D "$tmp/headers" "$url" -o "$out" 2>/dev/null &
   bg_pid=$!
   total=0
-  width=$(( cols - 66 )); [ "$width" -gt 30 ] && width=30
+  # Room for "  ⠋ App            " before the bar and " 100%  141.8 MB of 141.8 MB" after it.
+  width=$(( cols - 48 )); [ "$width" -gt 24 ] && width=24
   while kill -0 "$bg_pid" 2>/dev/null; do
     got=$( { wc -c <"$out" | tr -d ' '; } 2>/dev/null) || got=0
     [ -n "$got" ] || got=0
@@ -129,7 +131,7 @@ download() {
       total=$(tr -d '\r' <"$tmp/headers" | awk 'tolower($1) == "content-length:" { n = $2 } END { print n + 0 }')
     fi
     frame=$(( (frame + 1) % 20 ))
-    line="  $(spin_glyph) $(printf '%-28s' "$label")"
+    line="  $(spin_glyph) $(printf '%-14s' "$label")"
     if [ "$total" -gt 0 ]; then
       pct=$(( got * 100 / total )); [ "$pct" -gt 100 ] && pct=100
       if [ "$width" -ge 10 ]; then
@@ -199,23 +201,23 @@ case "$os-$arch" in
 esac
 
 say ""
-say "  $accent$g_leaf$reset ${bold}Underleaf$reset"
-say ""
 
 if [ -n "${UNDERLEAF_VERSION:-}" ]; then
   version="${UNDERLEAF_VERSION#v}"
 else
   # /releases/latest redirects to /releases/tag/v<version>.
-  run_step "Finding the latest release" \
+  run_step "Underleaf" "Finding the latest version" \
     curl -fsSLI -o "$tmp/latest" -w '%{url_effective}' "$releases/latest" >"$tmp/latest-url" || true
   version=$(sed -n 's|.*/tag/v\{0,1\}||p' "$tmp/latest-url" 2>/dev/null) || true
   [ -n "$version" ] || fail "Could not read the latest Underleaf version from $releases."
 fi
 base="$releases/download/v$version"
 
-run_step "Finding the latest release" curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" \
+run_step "Underleaf" "Finding the latest version" curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" \
   || fail "Underleaf $version has no release at $releases."
-ok "Found Underleaf $version" "$platform"
+# The heading waits for the version, so it can carry it.
+say "  $accent$g_leaf$reset ${bold}Underleaf$reset $version  $dim$platform$reset"
+say ""
 
 sha256() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
@@ -307,12 +309,12 @@ if [ "$want_app" = 1 ]; then
     app_home="${UNDERLEAF_APP_DIR:-$HOME/.local/share/underleaf}"; app_path="$app_home/Underleaf"
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
   fi
-  if fetch "underleaf-desktop-$os-$arch.tar.gz" "$tmp/app.tgz" "Downloading the app"; then
+  if fetch "underleaf-desktop-$os-$arch.tar.gz" "$tmp/app.tgz" "App"; then
     app_size=$fetched_bytes
     mkdir -p "$tmp/app"
     if [ "$os" = darwin ]; then step=install_mac_app; else step=install_linux_app; fi
-    if run_step "Installing the app" tar -xzf "$tmp/app.tgz" -C "$tmp/app" && run_step "Installing the app" "$step"; then
-      ok "Installed the app" "$(tilde "$app_path") $g_dot $(human "$app_size")"
+    if run_step "App" "Installing" tar -xzf "$tmp/app.tgz" -C "$tmp/app" && run_step "App" "Installing" "$step"; then
+      ok "App" "$(tilde "$app_path") $g_dot $(human "$app_size")"
       app_installed=1
     else
       warn "Could not install the app to $(tilde "$app_path")."
@@ -331,16 +333,16 @@ fi
 if [ "${UNDERLEAF_NO_CLI:-0}" != 1 ] && [ -n "${app_cli:-}" ] && [ -x "$app_cli" ]; then
   mkdir -p "$install_dir"
   ln -sfn "$app_cli" "$install_dir/.underleaf.new" && mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
-  ok "Installed the command line" "$(tilde "$install_dir/underleaf") $g_dot part of the app"
+  ok "Command line" "$(tilde "$install_dir/underleaf") $g_dot linked to the app"
   cli_installed=1
 elif [ "${UNDERLEAF_NO_CLI:-0}" != 1 ]; then
-  if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf" "Downloading the command line"; then
+  if fetch "underleaf-cli-$os-$arch" "$tmp/underleaf" "Command line"; then
     mkdir -p "$install_dir"
     # Replace by rename so a running copy keeps working.
     cp "$tmp/underleaf" "$install_dir/.underleaf.new"
     chmod 755 "$install_dir/.underleaf.new"
     mv -f "$install_dir/.underleaf.new" "$install_dir/underleaf"
-    ok "Installed the command line" "$(tilde "$install_dir/underleaf") $g_dot $(human "$fetched_bytes")"
+    ok "Command line" "$(tilde "$install_dir/underleaf") $g_dot $(human "$fetched_bytes")"
     cli_installed=1
   else
     warn "The command line download for $os-$arch failed or does not match its checksum."
@@ -381,40 +383,75 @@ if [ "$cli_installed" = 1 ] && [ "$on_path" = 0 ] && [ "${UNDERLEAF_NO_MODIFY_PA
     printf 'fish_add_path "%s"\n' "$install_dir" > "$HOME/.config/fish/conf.d/underleaf.fish"
     touched="$touched${touched:+, }fish"
   fi
-  if [ -n "$touched" ]; then ok "Added it to your PATH" "$touched"; path_added=1; fi
+  if [ -n "$touched" ]; then ok "PATH" "added to $touched"; path_added=1; fi
 fi
 
 # What to do next, with commands in the accent color.
 cmd() { printf '%s%s%s' "$accent" "$1" "$reset"; }
+# Prints text wrapped to the terminal (at most 80 columns), each line indented by
+# $1. A double-quoted run ("…/Application Support/…") is never split, so a path
+# copied out of the wrapped text still works.
+wrap() {
+  printf '%s\n' "$2" | awk -v indent="$1" -v width="$(( cols < 80 ? cols : 80 ))" '{
+    n = split($0, words, " "); line = ""; open = 0; word = ""
+    for (i = 1; i <= n; i++) {
+      word = word (word == "" ? "" : " ") words[i]
+      open = (open + gsub(/"/, "\"", words[i])) % 2
+      if (open) continue
+      if (line != "" && length(indent line " " word) > width) { print indent line; line = word }
+      else line = line (line == "" ? "" : " ") word
+      word = ""
+    }
+    if (word != "") line = line (line == "" ? "" : " ") word
+    if (line != "") print indent line
+  }' >&2
+}
 say ""
 if [ "$app_installed" = 1 ]; then
-  say "  ${bold}Underleaf is ready.$reset"
-  say ""
   if [ "$os" = darwin ]; then
-    say "  Open it from Launchpad or Spotlight, or run $(cmd "open -a Underleaf")"
+    say "  ${bold}Underleaf is ready.$reset"
+    say "  Open it from Launchpad or Spotlight, or run $(cmd "open -a Underleaf")."
   else
+    say "  ${bold}Underleaf is ready.$reset"
     say "  Open it from your applications menu."
   fi
 else
+  if [ "$on_path" = 1 ] || [ "$path_added" = 1 ]; then try=underleaf; else try="$(tilde "$install_dir")/underleaf"; fi
   say "  ${bold}The Underleaf command line is ready.$reset"
-  say ""
-  if [ "$on_path" = 1 ] || [ "$path_added" = 1 ]; then
-    say "  Try $(cmd "underleaf --help")"
-  else
-    say "  Try $(cmd "$(tilde "$install_dir")/underleaf --help")"
-  fi
+  say "  Try $(cmd "$try --help")."
 fi
 [ "$path_added" = 1 ] && say "  ${dim}Open a new terminal first so your shell finds underleaf.$reset"
 # The setup prompt (src/lib/agent-setup-prompt.ts, same words): the agent connects itself to Underleaf.
 if [ "$cli_installed" = 1 ]; then
   if [ "$os" = darwin ]; then docs="$HOME/Library/Application Support/Underleaf/Documents"; else docs="${XDG_DATA_HOME:-$HOME/.local/share}/Underleaf/Documents"; fi
   mkdir -p "$docs" 2>/dev/null || true
+  server="\"$install_dir/underleaf\" mcp serve --root \"$docs\""
+  prompt="Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: \"$install_dir/underleaf\" mcp serve --root \"$docs\". Add it to your own app's MCP settings, for every project, under the name \"underleaf\", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  # On a terminal the prompt also goes to the clipboard, so it is one paste away.
+  copied=0
+  if [ "$tty" = 1 ]; then
+    if [ "$os" = darwin ] && command -v pbcopy >/dev/null 2>&1; then
+      printf '%s' "$prompt" | pbcopy 2>/dev/null && copied=1
+    elif [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
+      printf '%s' "$prompt" | wl-copy >/dev/null 2>&1 && copied=1
+    elif [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null 2>&1; then
+      printf '%s' "$prompt" | xclip -selection clipboard >/dev/null 2>&1 && copied=1
+    fi
+  fi
   say ""
-  say "  To use Underleaf from your favorite agent (Claude, Codex, Cursor...), paste this into it:"
+  say "  ${bold}Use it from your agent$reset"
+  if [ "$copied" = 1 ]; then
+    say "  Paste this into Claude, Codex, Cursor or any other agent. ${green}It is on your clipboard.$reset"
+  else
+    say "  Paste this into Claude, Codex, Cursor or any other agent:"
+  fi
   say ""
-  say "  Connect yourself to Underleaf, my document editor, so you can read, edit and print my Underleaf documents as PDFs. Underleaf is a local MCP server that talks over stdin and stdout. The whole line is: \"$install_dir/underleaf\" mcp serve --root \"$docs\". Add it to your own app's MCP settings, for every project, under the name \"underleaf\", the way your app normally adds MCP servers (its own command, or its MCP config file). Keep every other server and setting exactly as it is. Then tell me to restart you so the Underleaf tools load."
+  wrap "    " "$prompt"
   say ""
-  say "  Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:"
-  say "  $(cmd "\"$install_dir/underleaf\" mcp serve --root \"$docs\"")"
+  printf '%s' "$dim" >&2
+  wrap "  " "Or add it yourself as a local (stdio) MCP server, as in ChatGPT's desktop app under Settings > MCP servers:"
+  printf '%s' "$reset" >&2
+  say ""
+  say "    $(cmd "$server")"
 fi
 say ""

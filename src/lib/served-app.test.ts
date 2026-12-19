@@ -16,11 +16,94 @@ describe("served-app", () => {
     expect(JSON.parse(String(init.body))).toEqual({ path: "/a.underleaf", state: { content: [], title: "", publishing: {}, variables: [] }, baseDigest: "d0" })
   })
 
-  it("rejects with the engine's error, and says what to do when the key is refused", async () => {
+  it("rejects with the engine's error", async () => {
     const failing = createServedApp({ key: "k" }, (async () => jsonResponse({ err: "No such file" })) as unknown as typeof fetch)
     await expect(failing.editor!.open("/a.underleaf")).rejects.toBe("No such file")
-    const refused = createServedApp({ key: "k" }, (async () => new Response("", { status: 403 })) as unknown as typeof fetch)
-    await expect(refused.editor!.open("/a.underleaf")).rejects.toThrow("underleaf open")
+  })
+
+  it("keeps a save waiting while the server is away, reads the file again when one is back with the document, then sends it", async () => {
+    let up = true
+    let servesIt = false
+    const calls: string[] = []
+    const fetchImpl = vi.fn(async (url: string) => {
+      calls.push(url)
+      if (!up) throw new TypeError("Failed to fetch")
+      if (url === "/api/hello") return jsonResponse({ instance: "new", documents: servesIt ? ["/a.underleaf"] : ["/other.underleaf"] })
+      if (url === "/api/call/editor_open") return jsonResponse({ ok: { fileDigest: "d5", document: { title: "A" } } })
+      if (url.startsWith("/api/events")) return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 1, events: [], instance: "new" })), 20))
+      return jsonResponse({ ok: { fileDigest: "d6" } })
+    })
+    const app = createServedApp({ key: "k", instance: "old" }, fetchImpl as unknown as typeof fetch)
+    await app.editor!.open("/a.underleaf")
+    const states: string[] = []
+    app.connection.subscribe(() => states.push(app.connection.get().state))
+    const changes: unknown[] = []
+    app.editor!.onChanged((change) => changes.push(change))
+    up = false
+    const saved = app.editor!.save("/a.underleaf", { content: [], title: "", publishing: {}, variables: [] }, "d4")
+    await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
+    up = true
+    await vi.waitFor(() => expect(app.connection.get().state).toBe("missing"), { timeout: 3000 })
+    servesIt = true
+    await expect(saved).resolves.toEqual({ fileDigest: "d6" })
+    expect(states).toEqual(["reconnecting", "missing", "connected"])
+    expect(changes).toContainEqual({ path: "/a.underleaf", fileDigest: "d5", document: { title: "A" } })
+    // The file was read again before the waiting save went out.
+    expect(calls.lastIndexOf("/api/call/editor_open")).toBeLessThan(calls.lastIndexOf("/api/call/editor_save"))
+  })
+
+  it("keeps asking when the server goes away again while the files are read, and counts events from its hello", async () => {
+    let up = false
+    let openFails = 1
+    const asked: string[] = []
+    const fetchImpl = vi.fn(async (url: string) => {
+      asked.push(url)
+      if (url === "/api/hello") {
+        if (!up) throw new TypeError("Failed to fetch")
+        return jsonResponse({ instance: "n", documents: ["/a.underleaf"], events: 12 })
+      }
+      if (url === "/api/call/editor_open" && asked.includes("/api/hello")) {
+        if (openFails-- > 0) return new Response("", { status: 503 })
+        return jsonResponse({ ok: { fileDigest: "d1", document: {} } })
+      }
+      if (url.startsWith("/api/events")) {
+        if (!up) throw new TypeError("Failed to fetch")
+        return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 12, events: [], instance: "n" })), 20))
+      }
+      if (!up && url !== "/api/call/editor_open") throw new TypeError("Failed to fetch")
+      return jsonResponse({ ok: { fileDigest: "d2" } })
+    })
+    const app = createServedApp({ key: "k", instance: "o", events: 3 }, fetchImpl as unknown as typeof fetch)
+    await app.editor!.open("/a.underleaf")
+    const stop = app.editor!.onChanged(() => undefined)
+    await vi.waitFor(() => expect(app.connection.get().state).toBe("reconnecting"))
+    up = true
+    const saved = app.editor!.save("/a.underleaf", { content: [], title: "", publishing: {}, variables: [] }, "d0")
+    await expect(saved).resolves.toEqual({ fileDigest: "d2" })
+    expect(app.connection.get().state).toBe("connected")
+    await vi.waitFor(() => expect(asked).toContain("/api/events?after=12"))
+    stop()
+  }, 10_000)
+
+  it("reads the files again when another server answers for events, and asks it from its own count", async () => {
+    const asked: string[] = []
+    const fetchImpl = vi.fn(async (url: string) => {
+      asked.push(url)
+      if (url === "/api/call/editor_open") return jsonResponse({ ok: { fileDigest: "d9", document: {} } })
+      if (url.startsWith("/api/events")) {
+        if (asked.filter((u) => u.startsWith("/api/events")).length === 1) return jsonResponse({ next: 3, events: [], instance: "b" })
+        return new Promise<Response>((resolve) => setTimeout(() => resolve(jsonResponse({ next: 3, events: [], instance: "b" })), 5))
+      }
+      return jsonResponse({ ok: null })
+    })
+    const app = createServedApp({ key: "k", events: 40, instance: "a" }, fetchImpl as unknown as typeof fetch)
+    await app.editor!.open("/a.underleaf")
+    const changes: unknown[] = []
+    const stop = app.editor!.onChanged((change) => changes.push(change))
+    await vi.waitFor(() => expect(changes).toEqual([{ path: "/a.underleaf", fileDigest: "d9", document: {} }]))
+    expect(asked).toContain("/api/events?after=40")
+    await vi.waitFor(() => expect(asked).toContain("/api/events?after=3"))
+    stop()
   })
 
   it("sends an upload's bytes as base64", async () => {

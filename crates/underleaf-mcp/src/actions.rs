@@ -152,7 +152,7 @@ pub fn all() -> Vec<ActionDef> {
             rt.capture(&path)?;
             let resolved = rt.resolve(&path)?;
             // The editor as a web page served by this process (editor_server.rs), for the browser in the
-            // agent's app or the person's own; it lives as long as this server.
+            // agent's app or the person's own. The address outlives this server (editor_lasting.rs).
             let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
             // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
             let mut url = opened.url;
@@ -165,7 +165,7 @@ pub fn all() -> Vec<ActionDef> {
                 "path": resolved.to_string_lossy(),
                 "editorUrl": url,
                 "sessionId": opened.session_id,
-                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file, live while this MCP server runs. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
+                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). The Underleaf app, when installed, opens the file too.",
             }))
         }),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {

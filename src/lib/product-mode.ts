@@ -11,7 +11,7 @@ declare global {
     __UNDERLEAF_LOCAL__?: {
       apiVersion: number
       /** Set by `underleaf open`: the key its server asks for, and its version. */
-      served?: { key: string; version?: string; events?: number }
+      served?: { key: string; version?: string; events?: number; instance?: string }
       /** Present when the person allows anonymous usage analytics (`underleaf telemetry`). */
       telemetry?: { installId: string; version: string }
     }
