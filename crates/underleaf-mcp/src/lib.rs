@@ -33,3 +33,5 @@ pub fn state_directory() -> std::path::PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("."));
     home.join(".config").join("underleaf")
 }
+
+mod outline;

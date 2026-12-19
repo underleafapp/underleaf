@@ -18,11 +18,11 @@ pub static FONTS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../asse
 pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../assets/formats.json")));
 const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 
-/// Sent to every client on initialize, so an agent that has not loaded the skill starts with the one-call workflow.
+/// Sent to every client on initialize, so an agent that has not loaded the skill knows how to present a draft.
 pub fn server_instructions(project_root: &str, document: Option<&std::path::Path>) -> String {
     let start = match document {
         Some(path) => format!("Work on the open document: {}. Read it for its block IDs and revision before writing.", serde_json::Value::String(path.to_string_lossy().into_owned())),
-        None => format!("To write a new document in one call, use underleaf_document create {{scope: {{kind: \"local\", rootPath: {}}}, fileName, markdown}}.", serde_json::Value::String(project_root.into())),
+        None => format!("For a substantial new document, start with underleaf_document draft {{scope: {{kind: \"local\", rootPath: {}}}, fileName, title, markdown}}. Write just the opening section first. Show editorUrl immediately in the built-in browser or as a local link. Append coherent sections with insertMarkdown as you work. For a short or unattended document use underleaf_document create in one call.", serde_json::Value::String(project_root.into())),
     };
     let instructions = INSTRUCTIONS.replace("{{START}}", &start);
     if document.is_none() {

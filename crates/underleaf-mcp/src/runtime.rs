@@ -52,7 +52,7 @@ impl Runtime {
             return Ok(());
         }
         let name = only.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if matches!(definition.name, "create" | "duplicate" | "delete" | "trash" | "restore") {
+        if matches!(definition.name, "create" | "draft" | "duplicate" | "delete" | "trash" | "restore") {
             return Err(AgentError::new("FORBIDDEN", format!("This agent can edit only {name}. To use {}, ask the person to run it from the library or CLI.", definition.name)));
         }
         // A share link makes the document public: only the person turns one on or off (Share in the app).

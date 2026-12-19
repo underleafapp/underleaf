@@ -61,6 +61,10 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
+        def(READ, "document_outline", vec![req("target", TARGET)], crate::outline::outline),
+        def(READ, "document_section", vec![req("target", TARGET), req("headingId", Ty::Str { min: 1, max: 128 }),
+            with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
+            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(100))], crate::outline::section),
         // --- discovery ---
         def(READ, "capabilities", vec![opt("targetKind", Ty::Enum(&["local"]))], |rt, _| Ok(rt.capabilities_summary())),
         def(READ, "operation", vec![req("operationId", Ty::Str { min: 1, max: 128 })], |_, input| {
@@ -137,41 +141,13 @@ pub fn all() -> Vec<ActionDef> {
             }
         }),
         // --- documents: lifecycle ---
-        def(
-            DOCUMENT,
-            "create",
-            vec![
-                req("scope", Ty::Scope),
-                with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
-                opt("operationId", OPERATION_ID),
-                opt("document", Ty::Obj),
-                opt("fileName", Ty::Str { min: 1, max: 200 }),
-                opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
-                opt("expectedRevision", Ty::Obj),
-            ],
-            create_document,
-        ),
-        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], |rt, input| {
-            let path = path_of(&input);
-            rt.capture(&path)?;
-            let resolved = rt.resolve(&path)?;
-            // The editor as a web page served by this process (editor_server.rs), for the browser in the
-            // agent's app or the person's own. The address outlives this server (editor_lasting.rs).
-            let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
-            // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
-            let mut url = opened.url;
-            if let Some(view) = text(&input, "view") {
-                url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
-                url.push_str(view);
-            }
-            Ok(json!({
-                "target": input["target"],
-                "path": resolved.to_string_lossy(),
-                "editorUrl": url,
-                "sessionId": opened.session_id,
-                "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
-            }))
-        }),
+        def(DOCUMENT, "create", create_fields(), create_document),
+        def(DOCUMENT, "draft", {
+            let mut fields = create_fields();
+            fields.push(opt("view", Ty::Enum(&["pages", "continuous"])));
+            fields
+        }, draft),
+        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], open_editor),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
             let id = input["sessionId"].as_str().unwrap_or_default();
             if !crate::editor_server::close(id) {
@@ -393,4 +369,55 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         }
     }
     Ok(shaped)
+}
+
+fn create_fields() -> Vec<Field> {
+    vec![
+        req("scope", Ty::Scope),
+        with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
+        opt("operationId", OPERATION_ID),
+        opt("document", Ty::Obj),
+        opt("fileName", Ty::Str { min: 1, max: 200 }),
+        opt("markdown", Ty::Str { min: 0, max: 2_000_000 }),
+        opt("expectedRevision", Ty::Obj),
+    ]
+}
+
+fn draft(rt: &Runtime, mut input: Input) -> Result<Value, AgentError> {
+    let view = input.remove("view").unwrap_or(json!("continuous"));
+    let mut created = create_document(rt, input)?;
+    if created["ok"] == false { return Ok(created); }
+    let mut open = Input::new();
+    open.insert("target".into(), created["target"].clone());
+    open.insert("view".into(), view);
+    match open_editor(rt, open) {
+        Ok(editor) => {
+            for key in ["sessionId", "editorUrl"] { created[key] = editor[key].clone(); }
+        }
+        // Creation succeeded. Never prompt a retry that duplicates the document.
+        Err(error) => created["editorWarning"] = json!(error.message),
+    }
+    Ok(created)
+}
+
+fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
+    let path = path_of(&input);
+    rt.capture(&path)?;
+    let resolved = rt.resolve(&path)?;
+    // The editor as a web page served by this process (editor_server.rs), for the browser in the
+    // agent's app or the person's own. The address outlives this server (editor_lasting.rs).
+    let opened = crate::editor_server::open(&resolved, 0).map_err(|e| AgentError::new("OPEN_FAILED", e))?;
+    // `view: continuous` shows one long page with no page breaks, like a web page (pages are what prints).
+    let mut url = opened.url;
+    if let Some(view) = text(&input, "view") {
+        url.push_str(if url.contains('?') { "&view=" } else { "?view=" });
+        url.push_str(view);
+    }
+    Ok(json!({
+        "target": input["target"],
+        "path": resolved.to_string_lossy(),
+        "editorUrl": url,
+        "sessionId": opened.session_id,
+        "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
+    }))
 }
