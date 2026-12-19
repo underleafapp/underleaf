@@ -40,7 +40,7 @@ test.describe("stress documents", () => {
   test.describe.configure({ timeout: 120_000 })
 
   test("a long title and section name keep the running header on one line", async ({ app, page }) => {
-    await app.open({
+    await app.openPages({
       title: "Everything Torture Test With A Rather Long Document Title",
       content: [p("Start")],
       publishing: { header: true, headerSection: true },
@@ -61,7 +61,7 @@ test.describe("stress documents", () => {
   })
 
   test("a nine-column table of long words stays inside the page", async ({ app, page }) => {
-    await app.open([p("Start")])
+    await app.openPages([p("Start")])
     const head = "| Subsystem Identifier | Execution Topology | Memory Footprint | Throughput Rate | Tail Latency P99 | Error Budget | Retry Strategy | Persistence Layer | Observability Hooks |"
     const rule = `|${" --- |".repeat(9)}`
     const rows = Array.from({ length: 30 }, (_, i) => `| Row ${i}: Core Ingestion Pipeline | Distributed multi-shard worker pool | 4,096 MiB resident heap | 14,820 ops per sec | 12.4 ms under burst | 0.02% transient | Exponential backoff 3x | Write-ahead NVMe log | OpenTelemetrySpansAndStructuredEvents |`)
@@ -82,7 +82,7 @@ test.describe("stress documents", () => {
   })
 
   test("a code block longer than a page, with lines that wrap, never runs over the gap between pages", async ({ app, page }) => {
-    await app.open([p("Start")])
+    await app.openPages([p("Start")])
     const code = Array.from({ length: 140 }, (_, i) =>
       i % 7 === 3
         ? `    def register_sample_record_${i}(self, subsystem: str, topology: str, mem_mb: int, ops: float, p99_ms: float, extra_long_argument_name: str = "default") -> TortureMetricSample:`
@@ -98,7 +98,7 @@ test.describe("stress documents", () => {
   })
 
   test("footnote markers sit on their line, not above it", async ({ app, page }) => {
-    await app.open([p("Start")])
+    await app.openPages([p("Start")])
     write(app.path, [
       "Some prose with inline math such as $\\sum_{k=1}^n k^2 = \\frac{n(n+1)(2n+1)}{6}$, and footnote markers[^a] directly within running text with several words that wrap onto another line of the page so the second marker[^b] lands mid paragraph.",
       "",
@@ -141,7 +141,7 @@ test.describe("the torture document: every block at its worst", () => {
   test.describe.configure({ timeout: 240_000 })
 
   async function openTorture(app: import("../support/app").App, page: import("@playwright/test").Page) {
-    await app.open({ title: "Everything Torture Test", content: [p("Start")], publishing: { header: true, headerSection: true, headingNumbering: "1.1" } })
+    await app.openPages({ title: "Everything Torture Test", content: [p("Start")], publishing: { header: true, headerSection: true, headingNumbering: "1.1" } })
     write(app.path, readFileSync(path.join(root, "e2e/fixtures/torture.md"), "utf8"))
     await expect(page.getByText("Terminal output").first()).toBeAttached({ timeout: 30_000 })
     await app.idle()
@@ -179,7 +179,7 @@ test.describe("the torture document: every block at its worst", () => {
 })
 
 test("the PDF shows no page-break marker", async ({ app, page }) => {
-  await app.open([p("Before the break"), { type: "pagebreak", children: [{ text: "" }] }, p("After the break")])
+  await app.openPages([p("Before the break"), { type: "pagebreak", children: [{ text: "" }] }, p("After the break")])
   await expect(page.getByText("Page break", { exact: true }).first()).toBeVisible()
   // The window the app prints from, as it lays the document out.
   await page.goto(`underleaf://localhost/live/${encodeURIComponent(`file:${app.path}`)}?print=check`)
@@ -192,7 +192,7 @@ test("the PDF shows no page-break marker", async ({ app, page }) => {
 test("a display equation wider than the text is scaled to fit, with no scroll bar", async ({ app, page }) => {
   const row = (i: number) => Array.from({ length: 10 }, (_, j) => (i === j ? `\\lambda_{${i + 1}}` : `\\alpha_{${i + 1},${j + 1}}`)).join(" & ")
   const tex = `\\mathbf{M}\\mathbf{x} = \\begin{bmatrix} ${Array.from({ length: 10 }, (_, i) => row(i)).join(" \\\\ ")} \\end{bmatrix} \\begin{bmatrix} x_1 \\\\ x_2 \\end{bmatrix}`
-  await app.open([p("Before"), { type: "equation", texExpression: tex, children: [{ text: "" }] }, p("After")])
+  await app.openPages([p("Before"), { type: "equation", texExpression: tex, children: [{ text: "" }] }, p("After")])
   const display = page.locator("[data-slate-editor] .katex-display").first()
   await expect(display).toBeVisible()
   await app.idle()
@@ -225,7 +225,7 @@ test.describe("the torture document Antigravity wrote on a Mac", () => {
     // Its 125-line code block came where its first line had no room at a page's foot: it moved to the next page whole
     // and then ran on over the gaps and margins of the pages after, in the PDF too.
     const doc = JSON.parse(readFileSync(path.join(root, "e2e/fixtures/agent-torture.json"), "utf8"))
-    await app.open(doc)
+    await app.openPages(doc)
     await setPanel(page, false)
     for (const percent of [100, 75]) {
       await zoomTo(page, percent)

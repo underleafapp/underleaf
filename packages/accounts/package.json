@@ -1,0 +1,10 @@
+{
+  "name": "@underleaf/accounts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./share-page": "./src/share-page.ts",
+    "./limits": "./src/limits.ts"
+  }
+}

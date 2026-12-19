@@ -134,6 +134,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
         item("Zoom In", () => a.run("window.underleafZoom && window.underleafZoom.step(1)"), "CmdOrCtrl+="),
         item("Zoom Out", () => a.run("window.underleafZoom && window.underleafZoom.step(-1)"), "CmdOrCtrl+-"),
         item("Fit to Window", () => a.run("window.underleafZoom && window.underleafZoom.fit()"), "CmdOrCtrl+0"),
+        item("Pages or Continuous View", () => a.run("window.underleafViewMode && window.underleafViewMode.toggle()")),
         { type: "separator" },
         item("Reload", () => BrowserWindow.getFocusedWindow()?.webContents.reload(), "CmdOrCtrl+R"),
         { role: "togglefullscreen" },

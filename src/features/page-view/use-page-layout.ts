@@ -74,13 +74,21 @@ export interface PageLayoutOptions {
   chapterBreaks: boolean
   /** Changes whenever something outside the blocks moves them (cover, title block, stylesheet). */
   revision: string
+  /** False in the continuous view: no pages, the blocks stay where they fall. */
+  enabled?: boolean
 }
 
-export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks, revision }: PageLayoutOptions): number {
+export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks, revision, enabled = true }: PageLayoutOptions): number {
   const [pageCount, setPageCount] = useState(1)
 
   useEffect(() => {
     const sheet = sheetRef.current
+    if (!enabled) {
+      // The previous effect's cleanup already took the opened space away; nothing is on a page now.
+      setPageCount(1)
+      setBlockPages(editor, new Map())
+      return
+    }
     if (!sheet || typeof ResizeObserver === "undefined") return
     let applied = new WeakMap<HTMLElement, Applied>()
     let frame = 0
@@ -406,7 +414,7 @@ export function usePageLayout({ editor, sheetRef, geometry, zoom, chapterBreaks,
       // Leave the DOM as the next effect expects to find it: nothing opened.
       clearOpened(sheet)
     }
-  }, [editor, sheetRef, geometry, zoom, chapterBreaks, revision])
+  }, [editor, sheetRef, geometry, zoom, chapterBreaks, revision, enabled])
 
   return pageCount
 }

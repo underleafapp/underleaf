@@ -1,7 +1,7 @@
 [
   {
     "name": "underleaf_document",
-    "description": "Create, rename, duplicate, star, trash, restore and delete whole local documents, and print them as PDFs. Mutations need expectedRevision from underleaf_read document_read; guide: underleaf://guide/operations. Actions: create{scope,title?,operationId?,document?,fileName?,markdown?,expectedRevision?} (local fileName (e.g. paper) names the file; markdown fills the new document in the same call and returns diagnostics and expectedRevision) open{target} (serves the full editor for the file on 127.0.0.1 and returns editorUrl, live while this server runs: open it in your built-in browser or give it to the person) close_session{sessionId} (stop serving the editor that open started, by the sessionId it returned; the file keeps its last saved content) export_pdf{target,outputPath?} (prints a PDF exactly as Export in the app does, default beside the document; the first export without the app installed downloads it once, ~140 MB) rename{target,expectedRevision,operationId?,title} duplicate{target,expectedRevision,operationId?} star{target,expectedRevision,operationId?,starred} trash{target,expectedRevision,operationId?} restore{target,expectedRevision,operationId?} delete{target,expectedRevision,operationId?,confirmPermanent=true} (permanent)",
+    "description": "Manage local documents. create{scope,fileName?,title?,markdown?,operationId?,document?} writes Markdown in one call. open{target,view?} returns a live local editorUrl. close_session{sessionId} stops it. share{target} publishes a read-only shareUrl after sign-in (underleaf login); share again to update it. unshare{target} revokes the link. export_pdf{target,outputPath?} prints the PDF and returns its path and pageCount. Other actions take target, expectedRevision and optional operationId: rename also needs title, star needs starred, and delete needs confirmPermanent=true. duplicate, trash and restore use the common fields. Guide: underleaf://guide/operations.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -11,6 +11,8 @@
             "create",
             "open",
             "close_session",
+            "share",
+            "unshare",
             "export_pdf",
             "rename",
             "duplicate",
@@ -77,6 +79,14 @@
         "outputPath": {
           "type": "string",
           "description": "export_pdf: where to write the PDF, ending in .pdf"
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "pages",
+            "continuous"
+          ],
+          "description": "open: continuous (default) or pages (print layout)"
         }
       },
       "required": [
@@ -376,7 +386,7 @@
   },
   {
     "name": "underleaf_read",
-    "description": "Read-only: never changes documents, settings or files. Discover capabilities, list and read documents, history, assets and templates. Mutations live in the other underleaf_* tools and need the revision returned by document_read. Actions: capabilities{targetKind?:local} (operation ids and limits; schemas come from operation) operation{operationId} (one native operation's metadata and example) node_schema{nodeType} fonts{} formats{} document_list{scope,query?,cursor?,limit?,includeTrashed?} document_read{target,expectedRevision?,offset?,limit?,maxBytes?,format?:json|compact} (paged blocks as Plate JSON or format=compact Underleaf Markdown with {#id} per block (compact returns as many blocks as fit in maxBytes, up to 1000; follow nextOffset for the rest)) document_check{target} (compile-free diagnostics: schema, refs, citations, equations, academic profile) document_link{target} document_publishing{target} (read publishing settings) document_variables{target} (read document variables) receipt{target,operationId} (look up a mutation result before retrying an uncertain operationId) asset_list{target,cursor?,limit?} template_list{query?,cursor?,limit?} template_read{templateId} history_list{target,cursor?,limit?} history_read{target,snapshotId,offset?,limit?,maxBytes?} history_diff{target,fromSnapshotId,toSnapshotId?} (omit toSnapshotId to compare with the current document)",
+    "description": "Read documents and supporting data. document_read{target,offset?,limit?,maxBytes?,format?} returns blocks, expectedRevision and nextOffset. Use format=markdown for Underleaf Markdown with {#id} on each block; use json for Plate data. document_check{target} returns diagnostics. Other actions: document_list{scope,query?,cursor?,limit?,includeTrashed?}, document_link{target}, document_publishing{target}, document_variables{target}, receipt{target,operationId}, asset_list{target,cursor?,limit?}, template_list{query?,cursor?,limit?}, template_read{templateId}, history_list{target,cursor?,limit?}, history_read{target,snapshotId,offset?,limit?,maxBytes?}, history_diff{target,fromSnapshotId,toSnapshotId?}. Discover operations with capabilities, operation{operationId}, node_schema{nodeType}, fonts or formats.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -463,6 +473,7 @@
           "type": "string",
           "enum": [
             "json",
+            "markdown",
             "compact"
           ]
         },

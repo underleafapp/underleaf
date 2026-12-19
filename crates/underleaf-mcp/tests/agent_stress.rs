@@ -232,10 +232,20 @@ fn a_missing_file_is_not_found_and_leaves_nothing() {
 fn an_agent_given_one_document_cannot_change_or_delete_the_others() {
     let dir = tempfile::tempdir().unwrap();
     let open = Runtime::new(dir.path());
-    create(&open, dir.path(), "a", Some("Mine."));
+    let a = create(&open, dir.path(), "a", Some("Mine."));
     let b = create(&open, dir.path(), "b", Some("Theirs."));
     let rt = Runtime::new(dir.path()).scoped(Some(dir.path().join("a.underleaf")));
     let target_b = json!({ "kind": "local", "path": dir.path().join("b.underleaf") });
+    let create = create(&rt, dir.path(), "new", Some("A new file."));
+    assert_eq!(error_code(&create), Some("FORBIDDEN"), "{create}");
+    let duplicate = call(&rt, "underleaf_document", json!({ "action": "duplicate", "target": a["target"], "expectedRevision": a["expectedRevision"] }));
+    assert_eq!(error_code(&duplicate), Some("FORBIDDEN"), "{duplicate}");
+    let share = call(&rt, "underleaf_document", json!({ "action": "share", "target": target_b }));
+    assert_eq!(error_code(&share), Some("FORBIDDEN"), "{share}");
+    let share_own = call(&rt, "underleaf_document", json!({ "action": "share", "target": a["target"] }));
+    assert_eq!(error_code(&share_own), Some("FORBIDDEN"), "{share_own}");
+    let unshare_own = call(&rt, "underleaf_document", json!({ "action": "unshare", "target": a["target"] }));
+    assert_eq!(error_code(&unshare_own), Some("FORBIDDEN"), "{unshare_own}");
     let delete = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target_b, "expectedRevision": b["expectedRevision"], "confirmPermanent": true }));
     assert_eq!(error_code(&delete), Some("FORBIDDEN"), "{delete}");
     let edit = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": target_b, "expectedRevision": b["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Theirs", "replace": "Gone" } }] }));
@@ -313,4 +323,8 @@ fn tool_and_read_take_a_relative_path_the_same_way() {
     let by_read = run(&["read", "../docs/a.underleaf"], "");
     assert!(by_tool.contains("\"title\": \"Relative\""), "{by_tool}");
     assert!(by_read.contains("\"title\": \"Relative\""), "{by_read}");
+    let markdown = run(&["read", "../docs/a.underleaf", "--format", "markdown"], "");
+    let compact = run(&["read", "../docs/a.underleaf", "--compact"], "");
+    assert_eq!(markdown, compact);
+    assert!(markdown.contains("\n\nHi {#"), "{markdown}");
 }

@@ -14,7 +14,7 @@ function TermsOfServiceContent() {
           Underleaf is a free, open-source document editor that lays documents out as print-ready pages, built to be edited by people and by their AI assistants.
         </p>
         <ul>
-          <li><strong>Local.</strong> The app works with document files on your own computer. There are no accounts, and your documents are not sent to Underleaf.</li>
+          <li><strong>Local.</strong> The app works with document files on your own computer. You need no account, and your documents are not sent to Underleaf unless you share one with a link, which needs an account made with Google sign-in.</li>
           <li><strong>Website.</strong> The website describes the app, hosts its templates and help, and offers an editor in your browser that keeps one draft on your device.</li>
           <li><strong>Exports.</strong> You can export documents as PDF or as <code>.uleaf</code> files.</li>
         </ul>
@@ -32,6 +32,9 @@ function TermsOfServiceContent() {
         </p>
         <p>
           You are responsible for your content and for having the rights to what you put in it.
+        </p>
+        <p>
+          When you share a document with a link, you let Underleaf store a copy and show it to anyone who has the link, until you turn the link off or delete your account. Don't share what you may not publish. We may turn off links that break these terms or the law.
         </p>
       </LegalSection>
 
@@ -51,7 +54,7 @@ function TermsOfServiceContent() {
       </LegalSection>
 
       <LegalSection id="acceptable-use" title="7. Acceptable Use">
-        <p>You agree not to use the Service to break the law, to infringe others' rights, or to disrupt the website or the update and template services.</p>
+        <p>You agree not to use the Service to break the law, to infringe others' rights, or to disrupt the website, share links or the update and template services.</p>
       </LegalSection>
 
       <LegalSection id="analytics" title="8. Analytics and Updates">
@@ -118,7 +121,7 @@ const TERMS_ITEMS = [
 
 export const termsDocument: LegalDocument = {
   title: "Terms of Service",
-  lastUpdated: "December 14, 2026",
+  lastUpdated: "December 18, 2026",
   initialActiveId: "acceptance",
   items: TERMS_ITEMS,
   content: <TermsOfServiceContent />,

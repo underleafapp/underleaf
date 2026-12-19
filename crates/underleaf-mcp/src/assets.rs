@@ -19,6 +19,28 @@ pub static FORMATS: LazyLock<Value> = LazyLock::new(|| parse(include_str!("../as
 const INSTRUCTIONS: &str = include_str!("../assets/instructions.txt");
 
 /// Sent to every client on initialize, so an agent that has not loaded the skill starts with the one-call workflow.
-pub fn server_instructions(project_root: &str) -> String {
-    INSTRUCTIONS.replace("\"{{ROOT}}\"", &serde_json::to_string(project_root).unwrap_or_default())
+pub fn server_instructions(project_root: &str, document: Option<&std::path::Path>) -> String {
+    let start = match document {
+        Some(path) => format!("Work on the open document: {}. Read it for its block IDs and revision before writing.", serde_json::Value::String(path.to_string_lossy().into_owned())),
+        None => format!("To write a new document in one call, use underleaf_document create {{scope: {{kind: \"local\", rootPath: {}}}, fileName, markdown}}.", serde_json::Value::String(project_root.into())),
+    };
+    let instructions = INSTRUCTIONS.replace("{{START}}", &start);
+    if document.is_none() {
+        return instructions;
+    }
+    // An agent in the app can't share (only the person can): leave share out of what it is told.
+    instructions.replace(SHARE_SENTENCES, " The person shares a link with Share in the app.")
+}
+
+const SHARE_SENTENCES: &str = " underleaf_document share {target} publishes a read-only copy and returns shareUrl; it requires the person to be signed in. Share again to update the same link.";
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_agent_in_the_app_is_not_told_to_share() {
+        assert!(super::INSTRUCTIONS.contains(super::SHARE_SENTENCES));
+        let scoped = super::server_instructions("/docs", Some(std::path::Path::new("/docs/a.underleaf")));
+        assert!(!scoped.contains("underleaf_document share"), "{scoped}");
+        assert!(super::server_instructions("/docs", None).contains("underleaf_document share"));
+    }
 }

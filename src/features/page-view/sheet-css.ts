@@ -193,6 +193,12 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 .slate-equation { margin: 0.8em 0; }
 .slate-equation > [role="button"] { padding: 0; }
 
+/* The continuous view (no pages): one column of text, and a page break is a marked gap rather than the end of a sheet. */
+&.ul-continuous .ul-body { columns: auto; }
+&.ul-continuous .slate-pagebreak { height: 1.5rem; }
+/* No pages, so no page numbers: a table of contents is a list of links without dotted leaders. */
+&.ul-continuous .ul-toc-leader::after { content: none; }
+&.ul-continuous [data-slate-editor][contenteditable="false"] .slate-pagebreak [data-underleaf-ui] { display: none; }
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
 [data-pv-split] { display: flow-root; }
 /* A table's header row drawn again at the top of each page the table runs on to (block-geometry.ts applyRowGaps). */
