@@ -9,6 +9,8 @@ export default defineConfig({
     name: "underleaf",
     compatibilityDate: "2025-04-01",
     entrypoint: "index.ts",
+    // The site's addresses. The first deploy after the move from Pages takes them over (take-domain.mjs).
+    domains: ["underleaf.xyz", "www.underleaf.xyz"],
     assets: {
       // Routes the site doesn't have (the editor's /live/…, /write) load the app's shell, as Pages did.
       notFoundHandling: "single-page-application",

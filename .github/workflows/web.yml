@@ -126,6 +126,14 @@ jobs:
           npx cf r2 buckets list --name-contains underleaf-releases | grep -q '"underleaf-releases"' || { echo "::error::The R2 bucket underleaf-releases is missing; nothing was created."; exit 1; }
           npx cf d1 migrations apply 3284dfd7-df9b-41a0-be86-575e869be69c --dir ../migrations
 
+      # Once: underleaf.xyz leaves the old Pages project so the deploy below can attach it to the Worker.
+      - name: Take the site's addresses over from the old Pages project
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node take-domain.mjs take
+
       - name: Deploy the site's Worker
         working-directory: worker
         env:
@@ -138,3 +146,12 @@ jobs:
           node -e 'const s = {}; for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) if (process.env[k]) s[k] = process.env[k]; require("fs").writeFileSync(process.env.RUNNER_TEMP + "/secrets.json", JSON.stringify(s))'
           npx cf deploy --secrets-file "$RUNNER_TEMP/secrets.json" --message "${GITHUB_SHA::7}"
           rm -f "$RUNNER_TEMP/secrets.json"
+
+      # If the deploy failed after the addresses left Pages, put them back so the old site answers again.
+      - name: Give the addresses back to Pages
+        if: failure()
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node take-domain.mjs give-back
