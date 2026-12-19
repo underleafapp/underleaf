@@ -224,7 +224,7 @@ export function updateIn(root: unknown, path: EditPath, update: (value: unknown)
   return record;
 }
 
-const CONTROL = 'inline-flex select-none items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground';
+const CONTROL = 'inline-flex select-none items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground';
 
 /**
  * The edit kit for one record block in the editor: every piece of text is an

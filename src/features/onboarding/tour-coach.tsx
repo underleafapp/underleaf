@@ -242,7 +242,7 @@ export function TourCoach({ surface, panelOpen, panelTab, exportOpen }: TourCoac
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             whileHover={{ scale: 1.04 }}
-            className="surface-floating fixed bottom-20 left-4 z-[45] flex items-center gap-2 rounded-full py-1 pl-1 pr-3.5 text-ui print:hidden"
+            className="surface-floating fixed bottom-20 left-4 z-[45] flex items-center gap-2 py-1 pl-1 pr-3 text-ui print:hidden"
           >
             <Chipi size={28} />
             Resume tour

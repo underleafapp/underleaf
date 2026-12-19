@@ -56,16 +56,13 @@ export function AiToolbarButton() {
       <PopoverContent
         align="start"
         side="bottom"
-        className="ignore-click-outside/toolbar w-64 space-y-1 p-2"
+        className="ignore-click-outside/toolbar native-menu w-64 space-y-0.5"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-foreground">
-          <PenNibIcon className="size-3.5 text-primary" />
-          <span>Ask AI</span>
-        </div>
+        <div className="native-menu-label">Ask AI</div>
 
         {/* Custom Prompt Input */}
-        <div className="flex items-center gap-1 p-1 rounded-md border border-border bg-background">
+        <div className="mx-1 flex items-center gap-1 rounded-md bg-fill-hover p-0.5">
           <input
             value={customPrompt}
             onChange={(e) => setCustomPrompt(e.target.value)}
@@ -78,25 +75,25 @@ export function AiToolbarButton() {
             autoFocus
             placeholder="Ask AI to edit or generate…"
             disabled={loading}
-            className="flex-1 bg-transparent px-1.5 py-0.5 text-xs text-foreground placeholder:text-muted-foreground outline-none"
+            className="flex-1 bg-transparent px-1.5 py-0.5 text-ui text-foreground placeholder:text-muted-foreground outline-none"
           />
           <button
             type="button"
             disabled={!customPrompt.trim() || loading}
             onClick={() => handleAction('custom', customPrompt)}
-            className="rounded p-1 text-primary hover:bg-primary/10 disabled:opacity-40 cursor-pointer"
+            className="cursor-default rounded p-1 text-brand hover:bg-fill-pressed disabled:opacity-40"
           >
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}
           </button>
         </div>
 
-        <div className="my-1 h-px bg-border" />
+        <div className="native-menu-separator" />
 
         <button
           type="button"
           disabled={loading}
           onClick={() => handleAction('rewrite')}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-fill-hover disabled:opacity-50"
+          className="native-menu-row flex w-full cursor-default items-center text-left hover:bg-(--menu-highlight) hover:text-(--menu-highlight-ink) disabled:opacity-50 [&:hover_svg]:text-inherit"
         >
           <PenNibIcon className="size-3.5 text-muted-foreground" />
           <span>Improve writing</span>
@@ -106,7 +103,7 @@ export function AiToolbarButton() {
           type="button"
           disabled={loading}
           onClick={() => handleAction('grammar')}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-fill-hover disabled:opacity-50"
+          className="native-menu-row flex w-full cursor-default items-center text-left hover:bg-(--menu-highlight) hover:text-(--menu-highlight-ink) disabled:opacity-50 [&:hover_svg]:text-inherit"
         >
           <SpellCheck className="size-3.5 text-muted-foreground" />
           <span>Fix grammar & spelling</span>
@@ -116,7 +113,7 @@ export function AiToolbarButton() {
           type="button"
           disabled={loading}
           onClick={() => handleAction('formal')}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-fill-hover disabled:opacity-50"
+          className="native-menu-row flex w-full cursor-default items-center text-left hover:bg-(--menu-highlight) hover:text-(--menu-highlight-ink) disabled:opacity-50 [&:hover_svg]:text-inherit"
         >
           <GraduationCap className="size-3.5 text-muted-foreground" />
           <span>Make academic & formal</span>
@@ -126,7 +123,7 @@ export function AiToolbarButton() {
           type="button"
           disabled={loading}
           onClick={() => handleAction('summarize')}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-fill-hover disabled:opacity-50"
+          className="native-menu-row flex w-full cursor-default items-center text-left hover:bg-(--menu-highlight) hover:text-(--menu-highlight-ink) disabled:opacity-50 [&:hover_svg]:text-inherit"
         >
           <FileText className="size-3.5 text-muted-foreground" />
           <span>Summarize selection</span>

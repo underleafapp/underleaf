@@ -23,6 +23,17 @@ describe("taking in a change made outside the editor", () => {
     expect((editor.children[0] as { children: { text: string }[] }).children[0]!.text).toBe("Title")
   })
 
+  it("leaves a block with an open slash menu alone when the file differs only by the menu", () => {
+    const slash = { id: "b", type: "p", children: [{ text: "Body " }, { type: "slash_input", children: [{ text: "" }] }, { text: "" }] }
+    const editor = createPlateEditor({ value: [p("a", "Para A"), slash] })
+    editor.tf.select({ path: [1, 1, 0], offset: 0 })
+    // The editor's own save, read back from the file: the menu is not stored. Another block did change.
+    applyOutsideDocument(editor, doc([p("a", "Para A by the agent"), p("b", "Body ")]))
+    expect(editor.children[1]).toEqual(slash)
+    expect(editor.selection?.anchor).toEqual({ path: [1, 1, 0], offset: 0 })
+    expect((editor.children[0] as { children: { text: string }[] }).children[0]!.text).toBe("Para A by the agent")
+  })
+
   it("follows the caret's block when blocks are added above it, and reports the change", () => {
     const editor = createPlateEditor({ value: [p("a", "One"), p("b", "Two")] })
     editor.tf.select({ path: [1, 0], offset: 2 })

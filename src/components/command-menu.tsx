@@ -122,7 +122,7 @@ function CommandRow({
       onSelect={() => onSelect(command)}
       className="group min-h-12 gap-3 px-3 py-2"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground transition-colors group-data-[highlighted]:bg-background/80 group-data-[highlighted]:text-foreground">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground group-data-[selected=true]:bg-background group-data-[selected=true]:text-foreground">
         {Icon ? <Icon className="size-4" /> : <MagnifyingGlass className="size-4" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -132,7 +132,7 @@ function CommandRow({
         )}
       </span>
       {command.shortcut && (
-        <kbd className="shrink-0 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+        <kbd className="shrink-0 rounded-md border border-border/70 bg-muted/60 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground group-data-[selected=true]:bg-background/80">
           {modDisplay(command.shortcut)}
         </kbd>
       )}
@@ -238,7 +238,7 @@ function CommandMenu({
     <CommandDialog
       open={open}
       onOpenChange={setOpen}
-      className="max-w-2xl overflow-hidden border border-border/80 shadow-2xl"
+      className="max-w-2xl overflow-hidden"
     >
       <div className="border-b border-border/70 bg-muted/20 px-1">
         <CommandInput ref={inputRef} onValueChange={setQuery} placeholder="Search actions and content…" />

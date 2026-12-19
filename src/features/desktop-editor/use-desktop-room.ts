@@ -148,6 +148,8 @@ export function useDesktopRoom(editor: PlateEditor): void {
     })
     const unlisten = app.onChanged((change) => {
       if (change.path !== path || closed) return
+      // The file as this editor last wrote it (its own save, seen by the watcher): nothing to take in.
+      if (change.fileDigest === base) return
       if (dirty() || saving) {
         // Unsaved edits: saving merges the file's change into them.
         void save()

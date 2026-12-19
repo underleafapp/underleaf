@@ -34,7 +34,7 @@ import { linkDestination } from '@/lib/link-destination';
 import { confirmAction } from '@/lib/native-ui';
 
 const popoverVariants = cva(
-  'z-50 w-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden'
+  'native-toolbar z-50 w-auto outline-hidden'
 );
 
 const inputVariants = cva(

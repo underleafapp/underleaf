@@ -504,11 +504,23 @@ html.vt-anchor-end::view-transition-new(app-main) {
   }
 }
 
+/* A floating panel or card drawn by the page (popovers, pickers, the find bar, menus that are not system menus): the
+   same translucent material, hairline edge, 10px corners and lift as the slash menu and the selection toolbar, so
+   everything that floats over the page is one family. Solid with 8px corners on Windows 11 (html.os-win). */
 @utility surface-floating {
-  background-color: var(--popover);
+  border: 0;
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--popover) 78%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
   color: var(--popover-foreground);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 0 0 0.5px var(--line-strong), var(--elevation-lg);
+  box-shadow: 0 0 0 0.5px var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+html.os-win .surface-floating {
+  border-radius: 8px;
+  background-color: var(--popover);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 @utility surface-panel {
   background-color: var(--popover);
@@ -536,7 +548,7 @@ html.vt-anchor-end::view-transition-new(app-main) {
   --menu-highlight-ink: white;
 }
 @utility native-menu-row {
-  height: 22px;
+  min-height: 22px;
   gap: 7px;
   padding-inline: 9px;
   border-radius: 5px;
@@ -566,6 +578,11 @@ html.vt-anchor-end::view-transition-new(app-main) {
   margin: 5px 9px;
   background-color: var(--line);
 }
+/* Command lists (the palette, pickers in popovers): a quiet selected fill, as Spotlight-style lists with tall rows use. */
+[cmdk-root] {
+  --menu-highlight: var(--fill-pressed);
+  --menu-highlight-ink: var(--popover-foreground);
+}
 html.os-win .native-menu {
   padding: 4px;
   border-radius: 8px;
@@ -578,7 +595,7 @@ html.os-win .native-menu {
   --menu-highlight-ink: var(--popover-foreground);
 }
 html.os-win .native-menu .native-menu-row {
-  height: 30px;
+  min-height: 30px;
   gap: 10px;
   padding-inline: 10px;
   border-radius: 4px;
@@ -638,6 +655,16 @@ html.os-win .native-menu .native-menu-row {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
   }
+  /* A segmented control (role="radiogroup") inside the bar keeps its track and raised key. */
+  & [role="radiogroup"] > button {
+    height: 100%;
+    min-width: 0;
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  & [role="radiogroup"] > button[aria-checked="true"] {
+    background-color: var(--background);
+  }
   & [data-slot="toolbar-split"] > button:last-child {
     min-width: 14px;
     width: 14px;
@@ -659,6 +686,14 @@ html.os-win .native-toolbar {
     border-radius: 4px;
     font-size: 14px;
   }
+  & [role="radiogroup"] > button {
+    height: 100%;
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+html.dark .native-toolbar [role="radiogroup"] > button[aria-checked="true"] {
+  background-color: rgb(255 255 255 / 0.12);
 }
 
 /* A row in a menu, list or palette: 28px, 13px type, the shared hover. */
