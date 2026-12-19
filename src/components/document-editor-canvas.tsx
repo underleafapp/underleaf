@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type ClipboardEvent, type MouseEvent, type CSSProperties } from 'react';
 import { useDrop } from 'react-dnd';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { HEADER_PX } from '@/components/progressive-fade';
@@ -10,6 +10,7 @@ import { useDocumentStore } from '@/editor/document/store';
 import { cn } from '@/lib/utils';
 import { DESK_DROP_TYPES, dropOutsideBlocks, hoverOutsideBlocks } from '@/components/editor/plugins/dnd-kit';
 import { PageSheets } from '@/features/page-view/page-sheets';
+import { ViewPublishingContext, darkViewPublishing, useAppDark } from '@/features/page-view/view-publishing';
 import { buildSheetCss, buildSheetFront, coverBleedColor, sheetGeometry } from '@/features/page-view/sheet-css';
 import { useRunningSections } from '@/features/page-view/running-sections';
 import { useCoverPages } from '@/features/page-view/cover-pages';
@@ -153,8 +154,12 @@ export function DocumentEditorCanvas({
   }, [setScrollContainerRef, dropRef]);
 
   const title = useDocumentStore((state) => state.title) || 'Untitled document';
-  const publishing = useDocumentStore((state) => state.publishing);
-  const geometry = useMemo(() => sheetGeometry(publishing), [publishing]);
+  const ownPublishing = useDocumentStore((state) => state.publishing);
+  const geometry = useMemo(() => sheetGeometry(ownPublishing), [ownPublishing]);
+  // The continuous view follows the app's theme: a light page goes dark in a dark app (on screen only; the pages
+  // view and print keep the document's colors). Every block under the canvas draws with this view of the settings.
+  const appDark = useAppDark();
+  const publishing = useMemo(() => continuous && appDark ? darkViewPublishing(ownPublishing) : ownPublishing, [continuous, appDark, ownPublishing]);
   const coverEditable = !readOnly && !isMutationLocked;
   const documentTitle = useDocumentStore((state) => state.title);
   const front = useMemo(() => buildSheetFront(publishing, { editableCover: coverEditable, documentTitle }), [publishing, coverEditable, documentTitle]);
@@ -163,7 +168,11 @@ export function DocumentEditorCanvas({
     () => buildSheetCss(publishing, { title, hasCover, hasFrontMatter: front.frontHtml !== '' }),
     [publishing, title, hasCover, front.frontHtml],
   );
-  const darkPaper = useMemo(() => resolveTheme(publishing).dark, [publishing]);
+  const paperTheme = useMemo(() => resolveTheme(publishing), [publishing]);
+  const darkPaper = paperTheme.dark;
+  // In the continuous view a page whose lightness matches the app's is drawn on the app's own background color
+  // (the desk), so the document and the window are one surface. A dark page in a light app keeps its own color.
+  const pageColor = continuous && darkPaper === appDark ? 'var(--desk)' : paperTheme.bg;
 
   // The page sits centered on the desk (and only slides right to clear the
   // outline), or centered between the outline and the right panel when docked.
@@ -307,7 +316,17 @@ export function DocumentEditorCanvas({
   };
 
   return (
-    <>
+    <ViewPublishingContext.Provider value={publishing}>
+    {continuous && !PRINT_MODE && (
+      // In the continuous view there is no desk: the window beside the side panel is the page's color, as in a
+      // document app, with the text column in it. Pages keep the desk between the sheets; the panel keeps its material.
+      <div
+        aria-hidden="true"
+        data-continuous-backdrop=""
+        className={cn('pointer-events-none absolute inset-y-0', gliding && SIDEBAR_EASE)}
+        style={{ left: panelSide === 'left' ? panelPx : 0, right: panelSide === 'right' ? panelPx : 0, background: pageColor }}
+      />
+    )}
     <div
       ref={setCanvasRef}
       {...{ [UNDERLEAF_EDITOR_SCROLL_ATTRIBUTE]: editor.meta.uid ?? 'underleaf-editor' }}
@@ -327,12 +346,12 @@ export function DocumentEditorCanvas({
           // Scaled, never zoomed: CSS zoom lays the text out again at the zoomed size,
           // and WebKit (the Mac app) rounds each line there, so lines crept against
           // the pages as the zoom changed. A transform keeps print layout at every zoom.
-          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0' }}
+          style={{ width: sheetWidthPx, minHeight: continuous ? (column.fluid ? undefined : geometry.heightPx) : pageCount * geometry.periodPx - (geometry.periodPx - geometry.heightPx), transform: zoom === 1 ? undefined : `scale(${zoom})`, transformOrigin: '0 0', ...(continuous ? { '--ul-bg': pageColor } as CSSProperties : {}) }}
           onMouseDown={focusEnd}
         >
           {continuous ? (
-            // One long sheet of the page's color; edge to edge when the window is narrower than the paper.
-            <div aria-hidden="true" className={cn('pointer-events-none absolute inset-0 select-none', !column.fluid && 'rounded-xl shadow-page')} style={{ background: 'var(--ul-bg)' }} />
+            // The column on the page-colored canvas: no edge or shadow, so it reads as one surface with the window.
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 select-none" style={{ background: 'var(--ul-bg)' }} />
           ) : (
             <PageSheets count={pageCount} geometry={geometry} publishing={publishing} title={title} hasCover={hasCover} coverPages={coverPages} sections={sections} />
           )}
@@ -373,6 +392,6 @@ export function DocumentEditorCanvas({
       </main>
     </div>
     {(showZoomControl || showViewToggleOnly) && <ZoomControl shownZoom={zoom} zoomable={showZoomControl && !continuous} leading={<ViewModeToggle />} className={cn('absolute bottom-4 z-40', SIDEBAR_EASE)} style={{ right: (panelSide === 'right' ? panelPx : 0) + 16 }} />}
-    </>
+    </ViewPublishingContext.Provider>
   );
 }

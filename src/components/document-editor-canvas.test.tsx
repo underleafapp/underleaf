@@ -38,7 +38,7 @@ describe('canvas file drops', () => {
         </Plate>
       </PlateDndProvider>
     )
-    const canvas = container.firstElementChild!
+    const canvas = container.querySelector('[data-underleaf-editor-scroll]')!
     const file = new File(['png'], 'photo.png', { type: 'image/png' })
     const dataTransfer = { files: [file], types: ['Files'], items: [], dropEffect: 'copy' }
     fireEvent.dragEnter(canvas, { dataTransfer })
