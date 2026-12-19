@@ -1,13 +1,12 @@
 import { NotePencilIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
-import { useEditorRef, useEditorSelector, usePluginOption, type PlateEditor } from 'platejs/react';
+import { useEditorRef, useEditorSelector, usePluginOption } from 'platejs/react';
 import {
   LOCAL_AGENT_PROMPT_MAX,
-  LOCAL_AGENT_SELECTION_MAX,
   type LocalAgentInfo,
-  type LocalAgentRunRequest,
 } from '@underleaf/contracts/agent/local-agent';
+import { readEditorSelection } from '@/editor/read-selection';
 
 import {
   MessageScroller,
@@ -30,32 +29,6 @@ import { PendingHighlights } from './turn-review';
 
 /** The request sent when the person attaches files and writes nothing. */
 const ARRANGE_ATTACHMENTS = 'Put these into the document and arrange them.';
-
-type Selection = NonNullable<LocalAgentRunRequest['selection']>;
-
-/** What the person has selected: selected blocks, else a text range. */
-function readSelection(editor: PlateEditor): Selection | undefined {
-  const blocks = editor.getApi(BlockSelectionPlugin).blockSelection.getNodes({ sort: true });
-  if (blocks.length > 0) {
-    const text = blocks.map(([, path]) => editor.api.string(path)).join('\n');
-    return { text: text.slice(0, LOCAL_AGENT_SELECTION_MAX), blockIds: blockIds(blocks.map(([node]) => node)) };
-  }
-  const range = editor.selection;
-  if (!range || editor.api.isCollapsed()) return undefined;
-  const text = editor.api.string(range);
-  if (!text.trim()) return undefined;
-  const highest = [...editor.api.blocks({ at: range, mode: 'highest' })].map(([node]) => node);
-  return { text: text.slice(0, LOCAL_AGENT_SELECTION_MAX), blockIds: blockIds(highest) };
-}
-
-function blockIds(nodes: readonly unknown[]): string[] {
-  return nodes
-    .flatMap((node) => {
-      const id = (node as { id?: unknown }).id;
-      return typeof id === 'string' && id.length <= 128 ? [id] : [];
-    })
-    .slice(0, 50);
-}
 
 /** A short preview of the selection, recomputed as it changes. */
 function useSelectionPreview(): string | undefined {
@@ -175,13 +148,13 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     const attachments = attaching.some((item) => item.status === 'ready') ? pending.take() : [];
     const prompt = draft.trim() || (attachments.length > 0 ? ARRANGE_ATTACHMENTS : '');
     if (!prompt) return;
-    const selection = includeSelection ? readSelection(editor) : undefined;
+    const selection = includeSelection ? readEditorSelection(editor) : null;
     setDraft('');
     markIntroSeen();
     void send({
       sessionId: liveSessionId,
       prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX),
-      ...(selection ? { selection } : {}),
+      ...(selection ? { selection: { text: selection.text, blockIds: selection.blockIds } } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     });
   };

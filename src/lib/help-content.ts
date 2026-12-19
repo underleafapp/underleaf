@@ -189,6 +189,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "underleaf_read: read-only. Capabilities, list and read documents (format compact for Underleaf Markdown), check, history, assets and templates",
+            "Use the underleaf_read editor_selection action for text highlighted in an editor opened through this MCP connection. In your agent's chat, ask “Explain the selected text.” If more than one document has a highlight, name the document in chat.",
             "underleaf_document: create, rename, duplicate, trash, restore and delete whole documents. A new document can be written in one call from Markdown",
             "underleaf_apply: change a document in one all-or-nothing batch of operations (replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing and more), checked against the revision you last read",
             "underleaf_asset: add, replace, save and remove images and other media",
@@ -222,8 +223,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         ],
       },
       {
-        heading: "PDFs",
+        heading: "Exporting a document",
         content: [
+          { type: "p", text: "Choose Word (.docx) in Export to download an editable file for Microsoft Word or Google Docs. You can also download Markdown, HTML or plain text." },
           { type: "p", text: "Export prints the document as a PDF on your computer. The editor lays out the pages exactly as print does, so the PDF matches the screen: page breaks, headers and footers, numbering and all. Cmd+P and Cmd+Shift+E open the export too." },
           { type: "p", text: "Agents make the same PDF without the editor: underleaf export paper.underleaf on the command line, or the MCP tool underleaf_document with the action export_pdf. Neither opens a window, and the app can stay open meanwhile." },
         ],

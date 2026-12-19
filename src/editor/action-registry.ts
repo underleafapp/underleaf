@@ -37,8 +37,8 @@ export const EDITOR_ACTIONS = {
   exportDocument: {
     id: 'editor.export',
     label: 'Export document',
-    description: 'Download a PDF or a .uleaf copy',
-    keywords: ['export', 'download', 'pdf', 'markdown', 'html', 'print', 'save'],
+    description: 'Download a copy in another format',
+    keywords: ['export', 'download', 'pdf', 'word', 'docx', 'google docs', 'markdown', 'html', 'plain text', 'print', 'save'],
   },
   focusEditor: {
     id: 'editor.focus',

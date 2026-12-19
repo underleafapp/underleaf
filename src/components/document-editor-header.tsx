@@ -145,7 +145,7 @@ export function HeaderActions({
             variant="ghost"
             size="icon-sm"
             onClick={onOpenExportDialog}
-            title="Download a PDF or the Underleaf file (⇧⌘E)"
+            title="Download document (⇧⌘E)"
             aria-label="Download"
             data-tour="export"
             className={HEADER_ICON_BUTTON}
