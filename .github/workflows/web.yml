@@ -103,28 +103,55 @@ jobs:
           name: web-dist
           path: dist
 
-      # Accounts and share links (functions/, packages/accounts) need the D1 tables and the R2 bucket. If either
-      # can't be set up (a token without D1 or R2 rights), the static site still deploys, without the API.
-      - name: Set up accounts and share links (D1 tables, R2 bucket)
-        id: accounts
-        continue-on-error: true
+      # The site is one Worker (worker/): the built files as static assets, plus the accounts and share-link API.
+      # Everything goes through the Cloudflare CLI (cf). Nothing is created: the D1 database and the R2 bucket are
+      # the old hosted Underleaf's, reused, and the account stays on the free plan.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the Cloudflare CLI
+        working-directory: worker
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the plan and the bucket, and update the database tables
+        working-directory: worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          bunx wrangler@4 r2 bucket list | grep -q 'underleaf-shares' || bunx wrangler@4 r2 bucket create underleaf-shares
-          bunx wrangler@4 d1 migrations apply underleaf --remote
+          # Informational only: reading subscriptions needs Billing Read, which the deploy token may not have.
+          echo "Subscriptions on this account (all should be free):"
+          npx cf accounts subscriptions get || echo "::warning::Could not list subscriptions (the token has no Billing Read); check the plan in the dashboard."
+          npx cf r2 buckets list --name-contains underleaf-releases | grep -q '"underleaf-releases"' || { echo "::error::The R2 bucket underleaf-releases is missing; nothing was created."; exit 1; }
+          npx cf d1 migrations apply 3284dfd7-df9b-41a0-be86-575e869be69c --dir ../migrations
 
-      - name: Without them, deploy the static site only
-        if: steps.accounts.outcome != 'success'
+      # Once: underleaf.xyz leaves the old Pages project so the deploy below can attach it to the Worker.
+      - name: Take the site's addresses over from the old Pages project
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node take-domain.mjs take
+
+      - name: Deploy the site's Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
-          echo "::warning::Accounts and share links were not set up; deploying the website without its API."
-          rm -rf functions
-          sed -i '/^\[\[d1_databases\]\]/,$d' wrangler.toml
+          # Google sign-in's secrets go up with the version; one not set in GitHub is left out (sign-in then says so).
+          node -e 'const s = {}; for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) if (process.env[k]) s[k] = process.env[k]; require("fs").writeFileSync(process.env.RUNNER_TEMP + "/secrets.json", JSON.stringify(s))'
+          npx cf deploy --secrets-file "$RUNNER_TEMP/secrets.json" --message "${GITHUB_SHA::7}"
+          rm -f "$RUNNER_TEMP/secrets.json"
 
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/ --project-name=talex
+      # If the deploy failed after the addresses left Pages, put them back so the old site answers again.
+      - name: Give the addresses back to Pages
+        if: failure()
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node take-domain.mjs give-back

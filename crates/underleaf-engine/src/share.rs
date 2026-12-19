@@ -4,7 +4,7 @@
 //! address here (as `gh auth login` does), kept in `<config>/account.json`. Sharing copies the document, its pictures
 //! inlined as data URLs, to underleaf.xyz, which answers with a link anyone can read (packages/accounts). Sharing the
 //! same file again updates that link (`<config>/shares.json` remembers which link each file has).
-//! `UNDERLEAF_SHARE_URL` points at another server (a local `wrangler pages dev`).
+//! `UNDERLEAF_SHARE_URL` points at another server (a local `cf dev` in worker/).
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
