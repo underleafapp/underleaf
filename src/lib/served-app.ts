@@ -217,6 +217,8 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     return () => { listeners.get(name)?.delete(listener) }
   }
 
+  let recentUserChanges: string[] = []
+  let contextSequence = 0
   const pageId = marker.editorSessionId ? crypto.randomUUID() : undefined
   let selectionSequence = 0
   return {
@@ -230,7 +232,20 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     editor: {
       open: (path) => { opened.add(path); return call("editor_open", { path }) },
       save: (path, state, baseDigest) => call("editor_save", { path, state, baseDigest }),
-      saveDelta: (path, delta, baseDigest) => call("editor_save_delta", { path, delta, baseDigest }),
+      saveDelta: (path, delta, baseDigest) => {
+        if (!delta.reset) recentUserChanges = delta.updated.flatMap(({ node }) => {
+          const id = (node as { id?: unknown })?.id
+          return typeof id === "string" ? [id] : []
+        }).slice(0, 50)
+        return call("editor_save_delta", { path, delta, baseDigest })
+      },
+      setContext: pageId ? (path, visibleBlocks) => {
+        const sequence = ++contextSequence
+        return call("editor_context", () => ({
+          path, sessionId: sessionIds[path] ?? marker.editorSessionId, pageId, sequence,
+          context: visibleBlocks ? { visibleBlocks, recentUserChanges } : null,
+        }), !visibleBlocks)
+      } : undefined,
       close: (path) => { opened.delete(path); return call("editor_close", { path }) },
       setSelection: pageId ? (path, selection) => {
         if (canvasOrigin) window.parent.postMessage({ type: "underleaf-selection", selection }, canvasOrigin)

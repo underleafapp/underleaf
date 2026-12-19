@@ -702,11 +702,12 @@ impl Editor {
         if cmd == "pdf_render" {
             return self.render_pdf(args.get("request").unwrap_or(&Value::Null));
         }
-        if cmd == "editor_set_selection" {
+        if matches!(cmd, "editor_set_selection" | "editor_context") {
             let path = args["path"].as_str().ok_or("Which document?")?;
             let mut documents = self.documents.lock().map_err(|e| e.to_string())?;
             let document = documents.get_mut(path).ok_or("Only documents opened here can share a selection.")?;
-            document.update_selection(args)?;
+            if cmd == "editor_context" { document.update_context(args)?; }
+            else { document.update_selection(args)?; }
             return Ok(Value::Null);
         }
         if !COMMANDS.contains(&cmd) {
@@ -928,4 +929,35 @@ mod tests {
         assert_eq!(query("/live/x?key=abc&y=1", "key"), Some("abc"));
         assert_eq!(query("/live/x?keys=abc", "key"), None);
     }
+}
+
+pub(crate) fn context(rt: &crate::Runtime, target: Option<&Path>) -> Result<Value, AgentError> {
+    let target = target.map(plain_path);
+    let editor = EDITOR.lock().ok().and_then(|e| e.clone());
+    let mut active = Vec::new();
+    if let Some(editor) = editor {
+        let docs = editor.documents.lock().map_err(|_| AgentError::new("INTERNAL_ERROR", "Editor busy."))?;
+        for (path, doc) in docs.iter() {
+            if target.as_ref().is_some_and(|p| p != path) || rt.only.as_deref().is_some_and(|p| plain_path(p) != *path) { continue; }
+            if let Some((_, _, seen, context)) = &doc.context && seen.elapsed().as_secs() < 90 {
+                let mut value = context.clone();
+                value["selection"] = json!(doc.selection());
+                active.push((path.clone(), value));
+            }
+        }
+    }
+    let mut documents = Vec::new();
+    for (path, mut value) in active {
+        let Ok(snapshot) = rt.capture(&path) else { continue };
+        let id = value["selection"]["blockIds"].get(0).unwrap_or(&value["visibleBlocks"][0]);
+        let blocks = &snapshot.document.content;
+        if let Some(i) = blocks.iter().position(|b| b["id"] == *id)
+            && let Some(h) = blocks[..=i].iter().rev().find(|b| crate::outline::level(b).is_some()) {
+            value["currentSection"] = json!({"headingId": h["id"], "title":crate::outline::plain(h)});
+        }
+        value["target"] = json!({"kind":"local","path":path});
+        value["title"] = json!(snapshot.document.title);
+        documents.push(value);
+    }
+    Ok(json!({"documents": documents}))
 }

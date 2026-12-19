@@ -116,6 +116,10 @@ pub fn all() -> Vec<ActionDef> {
             },
         ),
         def(READ, "document_check", vec![req("target", TARGET)], |rt, input| rt.check(&path_of(&input))),
+        def(READ, "editor_context", vec![opt("target", TARGET)], |rt, input| {
+            let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
+            crate::editor_server::context(rt, path.as_deref())
+        }),
         def(READ, "editor_selection", vec![opt("target", TARGET)], |rt, input| {
             let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
             crate::editor_server::selection(path.as_deref())
