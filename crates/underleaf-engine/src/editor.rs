@@ -122,11 +122,12 @@ pub fn open(sessions: &Sessions, path: String) -> Result<Value, String> {
                 return;
             }
             let _ = triggered;
-            let digest = thread_known.lock().map(|d| d.clone()).unwrap_or_default();
-            if let Ok(Some(changed)) = editor.changed_since(&name, &digest) {
-                if let Ok(mut known) = thread_known.lock() {
-                    *known = changed.file_digest.clone();
-                }
+            // Held while the file is read: a save holds it from its write until it records the new digest, so the
+            // editor's own write is never read in between and sent back to the page as an outside change.
+            let Ok(mut known) = thread_known.lock() else { continue };
+            if let Ok(Some(changed)) = editor.changed_since(&name, &known) {
+                *known = changed.file_digest.clone();
+                drop(known);
                 crate::emit("editor-changed", json!({ "path": thread_path, "document": changed.document, "fileDigest": changed.file_digest }));
             }
         }
@@ -166,23 +167,32 @@ fn sync_live_after_save(live: &mut DeltaDocument, saved: &underleaf_editor::Save
     }
 }
 
+/// The digest the file watcher compares against, when the file is watched.
+fn known_digest(sessions: &Sessions, path: &str) -> Result<Option<Arc<Mutex<String>>>, String> {
+    Ok(sessions.watches.lock().map_err(|e| e.to_string())?.get(path).map(|watch| watch.known.clone()))
+}
+
 pub fn save(sessions: &Sessions, path: String, state: Value, base_digest: String) -> Result<Value, String> {
     let (editor, name) = editor_for(&path)?;
     let live_slot = sessions.live_doc(&path);
+    // Held from the write until the new digest is recorded: what was just written is not an outside change.
+    let known = known_digest(sessions, &path)?;
+    let mut known = known.as_ref().and_then(|known| known.lock().ok());
     let saved = editor.save(&name, &state, &base_digest).map_err(error)?;
-    sync_live_after_save(&mut live_slot.lock(), &saved, Some(&state));
-    if let Some(watch) = sessions.watches.lock().map_err(|e| e.to_string())?.get(&path) {
-        // What was just written is not an outside change.
-        if let Ok(mut known) = watch.known.lock() {
-            *known = saved.file_digest.clone();
-        }
+    if let Some(known) = known.as_mut() {
+        **known = saved.file_digest.clone();
     }
+    drop(known);
+    sync_live_after_save(&mut live_slot.lock(), &saved, Some(&state));
     Ok(Editor::result_json(&saved))
 }
 
 pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, base_digest: String) -> Result<Value, String> {
     let (editor, name) = editor_for(&path)?;
     let live_slot = sessions.live_doc(&path);
+    // As in `save`: the watcher must not read the file between the write and the new digest.
+    let known = known_digest(sessions, &path)?;
+    let mut known = known.as_ref().and_then(|known| known.lock().ok());
     let saved = (|| {
         let mut live = live_slot.lock();
         live.apply_delta(DocumentDelta {
@@ -205,11 +215,10 @@ pub fn save_delta(sessions: &Sessions, path: String, delta: SaveDeltaRequest, ba
             }
         }
     })()?;
-    if let Some(watch) = sessions.watches.lock().map_err(|e| e.to_string())?.get(&path) {
-        if let Ok(mut known) = watch.known.lock() {
-            *known = saved.file_digest.clone();
-        }
+    if let Some(known) = known.as_mut() {
+        **known = saved.file_digest.clone();
     }
+    drop(known);
     Ok(Editor::result_json(&saved))
 }
 

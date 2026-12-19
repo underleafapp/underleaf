@@ -25,6 +25,7 @@ import { createCustomDocumentNode, type CustomDocumentNodeType } from '@underlea
 import { insertDocumentNodes } from '@/editor/document/editor-command-adapter';
 import { openReferencePicker } from '@/components/editor/reference-transforms';
 import { insertPageBreakAtCaret } from '@/components/editor/page-break-transforms';
+import { holdCaretUntilPainted } from '@/components/editor/hold-caret';
 import { THEOREM_KINDS } from '@underleaf/document-core/theorem';
 import { ENTRY_KIND_DEFINITIONS, ENTRY_KINDS, createEntryNode } from '@underleaf/document-core/entry';
 import { useDocumentStore } from '@/editor/document/store';
@@ -35,9 +36,8 @@ const ACTION_SIDE_BY_SIDE = 'action_three_columns';
 const ACTION_FOOTNOTE = 'action_footnote';
 
 /**
- * Inserts a footnote and puts the caret in its text at once. Plate's own focusing goes through navigation,
- * which lands a moment later: the first key typed went into the body and the rest into the footnote.
- */
+ * Inserts a footnote and puts the caret in its text at once; keys typed before the definition is drawn go there
+ * too (Plate's own focusing landed late: the first key went into the body, the rest into the footnote). */
 function insertFootnoteAndWrite(editor: PlateEditor): void {
   const identifier = getNextFootnoteIdentifier(editor);
   insertFootnote(editor, { select: true, identifier, focusDefinition: false });
@@ -47,6 +47,7 @@ function insertFootnoteAndWrite(editor: PlateEditor): void {
   if (!point) return;
   editor.tf.select(point);
   editor.tf.focus();
+  holdCaretUntilPainted(editor);
 }
 
 function actionFor<Action>(actions: Record<string, Action>, type: string): Action | undefined {

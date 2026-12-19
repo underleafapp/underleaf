@@ -1,6 +1,7 @@
 import type { PlateEditor } from "platejs/react"
 import type { Path, Point } from "platejs"
 import type { MetadataUndoEntry } from "@/editor/document/apply-agent-snapshot"
+import { isTransientEditorNode } from "@/editor/document/document-persistence-utils"
 import { quietly } from "@/editor/document/settings-undo"
 import { useDocumentStore } from "@/editor/document/store"
 import type { EditorDocument } from "@/lib/desktop-app"
@@ -30,8 +31,43 @@ const idOf = (node: unknown): string | undefined => {
   return typeof id === "string" && id ? id : undefined
 }
 
-function same(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b)
+/**
+ * A block as the file holds it: without the editor-only nodes an open slash or citation menu puts in the text
+ * (`slash_input`, `reference_input`), and with the text pieces they split joined again.
+ */
+function persistedForm(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const out: unknown[] = []
+    for (const child of value) {
+      if (isTransientEditorNode(child)) continue
+      const node = persistedForm(child)
+      const last = out[out.length - 1]
+      if (isText(node) && isText(last) && sameMarks(node, last)) out[out.length - 1] = { ...last, text: last.text + node.text }
+      else out.push(node)
+    }
+    // Joining can leave an empty piece beside a full one, as Slate's normalizing would remove it.
+    return out.length > 1 ? out.filter((node) => !(isText(node) && node.text === "")) : out
+  }
+  if (!value || typeof value !== "object") return value
+  const record = value as Record<string, unknown>
+  return Array.isArray(record.children) ? { ...record, children: persistedForm(record.children) } : value
+}
+
+type TextLeaf = { text: string } & Record<string, unknown>
+const isText = (node: unknown): node is TextLeaf => typeof (node as TextLeaf | undefined)?.text === "string" && !("children" in (node as object))
+function sameMarks(a: TextLeaf, b: TextLeaf): boolean {
+  const { text: _a, ...marksA } = a
+  const { text: _b, ...marksB } = b
+  return JSON.stringify(marksA) === JSON.stringify(marksB)
+}
+
+/**
+ * Whether the editor's block is the file's. An open slash menu is not a difference: replacing the block for it
+ * closed the menu and sent the next keys to the old caret (the editor's own save, read back, did that).
+ */
+function same(current: unknown, next: unknown): boolean {
+  if (current === next || JSON.stringify(current) === JSON.stringify(next)) return true
+  return JSON.stringify(persistedForm(current)) === JSON.stringify(persistedForm(next))
 }
 
 /** A point named by its top-level block's id, so it can be found again after blocks move. */

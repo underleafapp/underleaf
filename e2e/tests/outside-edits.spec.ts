@@ -102,3 +102,24 @@ test("a footnote from the slash menu takes every typed character", async ({ app,
   expect(texts[0].trim()).toBe("Body")
   expect(texts.join("|")).toContain("Note text")
 })
+
+test("an agent's change to another paragraph leaves an open slash menu and its typing alone", async ({ app, page }) => {
+  await app.open([p("Agent line"), p("Body")])
+  const [, body] = (await app.saved()).content
+  await app.clickEndOf(body.id)
+  await page.keyboard.type(" /")
+  await page.keyboard.type("foot", { delay: 10 })
+  await expect(page.getByRole("option").first()).toBeVisible()
+  replaceText(app.path, "Agent line", "Agent line, edited")
+  await expect(page.getByText("Agent line, edited")).toBeVisible()
+  // The menu is still open on what was typed, and picking from it still works.
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await page.keyboard.type("note", { delay: 10 })
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("Note text")
+  await app.idle()
+  const texts = (await app.saved()).content.map(textOf)
+  expect(texts[0]).toBe("Agent line, edited")
+  expect(texts[1].trim()).toBe("Body")
+  expect(texts.join("|")).toContain("Note text")
+})
