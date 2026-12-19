@@ -242,6 +242,10 @@ fn an_agent_given_one_document_cannot_change_or_delete_the_others() {
     assert_eq!(error_code(&duplicate), Some("FORBIDDEN"), "{duplicate}");
     let share = call(&rt, "underleaf_document", json!({ "action": "share", "target": target_b }));
     assert_eq!(error_code(&share), Some("FORBIDDEN"), "{share}");
+    let share_own = call(&rt, "underleaf_document", json!({ "action": "share", "target": a["target"] }));
+    assert_eq!(error_code(&share_own), Some("FORBIDDEN"), "{share_own}");
+    let unshare_own = call(&rt, "underleaf_document", json!({ "action": "unshare", "target": a["target"] }));
+    assert_eq!(error_code(&unshare_own), Some("FORBIDDEN"), "{unshare_own}");
     let delete = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target_b, "expectedRevision": b["expectedRevision"], "confirmPermanent": true }));
     assert_eq!(error_code(&delete), Some("FORBIDDEN"), "{delete}");
     let edit = call(&rt, "underleaf_apply", json!({ "action": "operations", "target": target_b, "expectedRevision": b["expectedRevision"], "operations": [{ "name": "replaceText", "args": { "find": "Theirs", "replace": "Gone" } }] }));

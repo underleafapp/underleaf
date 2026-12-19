@@ -83,6 +83,22 @@ fn write_shares(shares: &BTreeMap<String, ShareRecord>) -> Result<(), String> {
     write_private(&shares_file(), &serde_json::to_vec_pretty(shares).map_err(|e| e.to_string())?)
 }
 
+/// Changes the kept links under the lock on `shares.json`, held only while the file is read and written.
+fn update_shares(change: impl FnOnce(&mut BTreeMap<String, ShareRecord>)) -> Result<(), String> {
+    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
+    let mut shares = read_shares();
+    change(&mut shares);
+    write_shares(&shares)
+}
+
+/// One share or unshare of a file at a time, so two at once do not make two links. Other files are not held up.
+fn document_lock(key: &str) -> Result<FileLock, String> {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(key.as_bytes());
+    let name: String = digest.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
+    FileLock::acquire(&config_dir().join("share-locks").join(name)).map_err(|error| error.to_string())
+}
+
 fn file_key(path: &Path) -> String {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
 }
@@ -269,7 +285,8 @@ pub fn share_status(path: &Path) -> Value {
 /// Shares the document at `path` (or publishes its newer state behind the link it already has).
 pub fn publish(path: &Path) -> Result<Value, String> {
     let account = signed_in()?;
-    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
+    let key = file_key(path);
+    let _lock = document_lock(&key)?;
     let document = shareable_document(path)?;
     let title = document.get("title").and_then(Value::as_str).unwrap_or("").to_string();
     let body = json!({ "document": document, "title": title });
@@ -277,9 +294,7 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     if size > MAX_SHARE_BYTES {
         return Err(format!("This document is {} MB with its pictures; shared documents can be up to {} MB.", size / 1024 / 1024, MAX_SHARE_BYTES / 1024 / 1024));
     }
-    let key = file_key(path);
-    let mut shares = read_shares();
-    let existing = shares.get(&key).filter(|r| r.server == server()).cloned();
+    let existing = read_shares().get(&key).filter(|r| r.server == server()).cloned();
     let (reply, updated) = match existing {
         Some(record) => match call("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
             Ok(reply) => (reply, true),
@@ -291,17 +306,15 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     };
     let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
     let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
-    shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server() });
-    write_shares(&shares)?;
+    update_shares(|shares| { shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server() }); })?;
     Ok(json!({ "shared": true, "id": id, "url": url, "updated": updated, "title": reply.pointer("/share/title").cloned().unwrap_or(Value::Null) }))
 }
 
 /// Turns the file's link off: it stops working and the copy on underleaf.xyz is deleted.
 pub fn unpublish(path: &Path) -> Result<Value, String> {
     let key = file_key(path);
-    let _lock = FileLock::acquire(&shares_file()).map_err(|error| error.to_string())?;
-    let mut shares = read_shares();
-    let Some(record) = shares.get(&key).filter(|r| r.server == server()).cloned() else {
+    let _lock = document_lock(&key)?;
+    let Some(record) = read_shares().get(&key).filter(|r| r.server == server()).cloned() else {
         return Ok(json!({ "shared": false }));
     };
     let account = signed_in()?;
@@ -311,8 +324,7 @@ pub fn unpublish(path: &Path) -> Result<Value, String> {
         Err(error) if error.status == Some(404) => {}
         Err(error) => return Err(error.into()),
     }
-    shares.remove(&key);
-    write_shares(&shares)?;
+    update_shares(|shares| { shares.remove(&key); })?;
     Ok(json!({ "shared": false, "removed": record.url }))
 }
 

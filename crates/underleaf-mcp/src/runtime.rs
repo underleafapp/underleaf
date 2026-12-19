@@ -55,6 +55,10 @@ impl Runtime {
         if matches!(definition.name, "create" | "duplicate" | "delete" | "trash" | "restore") {
             return Err(AgentError::new("FORBIDDEN", format!("This agent can edit only {name}. To use {}, ask the person to run it from the library or CLI.", definition.name)));
         }
+        // A share link makes the document public: only the person turns one on or off (Share in the app).
+        if matches!(definition.name, "share" | "unshare") {
+            return Err(AgentError::new("FORBIDDEN", format!("In the app an agent can't share {name} or turn its link off. Ask the person to press Share in the header.")));
+        }
         if let Some(path) = input.get("target").and_then(|t| t.get("path")).and_then(Value::as_str) {
             let resolved = self.resolve(path)?;
             let resolved = resolved.canonicalize().unwrap_or(resolved);
