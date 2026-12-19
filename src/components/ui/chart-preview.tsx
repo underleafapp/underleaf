@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { chartThemeOf } from '@underleaf/document-export/chart-svg'
 import { resolveTheme } from '@underleaf/document-core/theme'
-import { useDocumentStore } from '@/editor/document/store'
+import { useViewPublishing } from '@/features/page-view/view-publishing'
 import { chartColor, normalizeChartData, type ChartDataset } from '@/lib/chart-model'
 import { chartHasData, renderChartSvg } from '@underleaf/document-export/chart-svg'
 
@@ -39,7 +39,7 @@ export function themeChartSvg(svg: string): string {
  * looks identical in both places.
  */
 export function ChartPreview({ element }: { element: Record<string, unknown> }) {
-  const publishing = useDocumentStore((state) => state.publishing)
+  const publishing = useViewPublishing()
   // The document's chart colors (palette, surface, corners), as print draws them.
   const theme = React.useMemo(() => chartThemeOf(resolveTheme(publishing)), [publishing])
   // An empty chart prints one line; the page shows the same line (click the chart to add data).

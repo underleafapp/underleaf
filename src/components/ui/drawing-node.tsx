@@ -10,7 +10,7 @@ import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStroke
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
-import { useDocumentStore } from '@/editor/document/store';
+import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { resolveTheme } from '@underleaf/document-core/theme';
 import { FigureCaption } from './figure-caption';
 import { DrawingTextButton, DrawingTextLayer, textToStrokes } from './drawing-text-tool';
@@ -84,7 +84,8 @@ function DrawingElementBase({
   }, [strokes, isEditing]);
 
   // Default ink follows the page's text color, so a drawing on dark paper stays visible, as in print.
-  const ink = useDocumentStore((state) => resolveTheme(state.publishing).ink);
+  const viewPublishing = useViewPublishing();
+  const ink = React.useMemo(() => resolveTheme(viewPublishing).ink, [viewPublishing]);
   const previewSvg = React.useMemo(() => renderDrawingSvg(strokes, DRAWING_BOARD, { ink }).svg, [strokes, ink]);
 
   const handleChange = React.useCallback((nextStrokes: Stroke[]) => {
