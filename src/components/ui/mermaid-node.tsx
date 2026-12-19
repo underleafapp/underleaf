@@ -7,7 +7,7 @@ import { Code2, RefreshCw, AlertTriangle } from "@/components/ui/icons";
 import { ResizableProvider } from '@platejs/resizable';
 import { renderMermaid, type MermaidTheme } from '@/lib/mermaid';
 import { resolveTheme } from '@underleaf/document-core/theme';
-import { useDocumentStore } from '@/editor/document/store';
+import { useViewPublishing } from '@/features/page-view/view-publishing';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
@@ -34,7 +34,7 @@ function MermaidElementBase({
   const source = typeof element.source === 'string' ? element.source : 'graph TD\n  A[Start] --> B{Process}\n  B -->|Yes| C[Result]\n  B -->|No| D[Retry]';
   const theme = (element.theme as MermaidTheme) || 'default';
   // The diagram sits on the paper, so a default-theme diagram takes the document's look, as in the PDF.
-  const publishing = useDocumentStore((state) => state.publishing);
+  const publishing = useViewPublishing();
   const lookKey = React.useMemo(() => JSON.stringify(resolveTheme(publishing)), [publishing]);
   const align = element.align === 'left' || element.align === 'right' ? element.align : 'center';
   const caption = typeof element.caption === 'string' ? element.caption : '';
