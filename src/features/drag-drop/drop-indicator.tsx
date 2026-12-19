@@ -22,7 +22,7 @@ export function DragGhost({ x, y, label }: { x: number; y: number; label: string
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed z-50 max-w-52 truncate rounded-full border border-line bg-background px-3 py-1 text-foreground text-ui"
+      className="pointer-events-none fixed z-50 max-w-52 truncate surface-floating px-2.5 py-1 text-foreground text-ui"
       style={{ left: x + 12, top: y - 14 }}
     >
       {label}

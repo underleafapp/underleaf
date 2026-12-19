@@ -17,26 +17,23 @@ import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { modDisplay } from '@/lib/platform';
 
 import { AiToolbarButton } from './ai-toolbar-button';
-import { AlignToolbarButton } from './align-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
 import { FontSizeToolbarButton } from './font-size-toolbar-button';
-import { IndentToolbarButton, OutdentToolbarButton } from './indent-toolbar-button';
 import { LineHeightToolbarButton } from './line-height-toolbar-button';
 import { LinkToolbarButton } from './link-toolbar-button';
 import { MarkToolbarButton } from './mark-toolbar-button';
 import { MoreToolbarButton } from './more-toolbar-button';
-import { TableToolbarButton } from './table-toolbar-button';
 import { ToolbarButton, ToolbarGroup } from './toolbar';
-import { TurnIntoToolbarButton } from './turn-into-toolbar-button';
 import { FillColorIcon, MoreOptionsIcon } from './semantic-icons';
 
 /**
- * The selection toolbar. It opens as one short row with the formatting people
- * reach for while writing (block type, bold, italic, underline, link, math);
- * "More" expands it in place to every other control, so nothing is lost, and
- * it closes again with the selection. Undo, redo and inserting blocks live on
- * the keyboard, the hover "+" and the "/" menu instead.
+ * The selection toolbar: what applies to the selected text. It opens as one
+ * short row (bold, italic, underline, link, math, AI); "More" expands it in
+ * place to the rarer marks, colors and size, and it closes again with the
+ * selection. What applies to the whole paragraph (text style, lists,
+ * alignment, indent) and inserting blocks live in the bottom toolbar
+ * (`EditorDock`), so the two never show the same control.
  */
 export function EditorToolbarButtons() {
   const readOnly = useEditorReadOnly();
@@ -47,10 +44,6 @@ export function EditorToolbarButtons() {
   return (
     <div className="flex flex-col gap-1" data-expanded={expanded || undefined}>
       <div className="flex flex-nowrap items-center [&_.flex-wrap]:flex-nowrap">
-        <ToolbarGroup>
-          <TurnIntoToolbarButton />
-        </ToolbarGroup>
-
         <ToolbarGroup>
           <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">
             <BoldIcon />
@@ -108,14 +101,7 @@ export function EditorToolbarButtons() {
           </ToolbarGroup>
 
           <ToolbarGroup>
-            <AlignToolbarButton />
-            <IndentToolbarButton />
-            <OutdentToolbarButton />
             <LineHeightToolbarButton />
-          </ToolbarGroup>
-
-          <ToolbarGroup>
-            <TableToolbarButton />
           </ToolbarGroup>
         </div>
       )}

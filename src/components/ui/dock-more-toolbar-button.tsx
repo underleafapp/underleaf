@@ -6,7 +6,6 @@ import { canUndoRedo } from '@/editor/undo-availability';
 import type { Alignment } from '@platejs/basic-styles';
 import { TextAlignPlugin } from '@platejs/basic-styles/react';
 import { useIndentButton, useOutdentButton } from '@platejs/indent/react';
-import { KEYS } from 'platejs';
 import { useEditorPlugin, useEditorRef, useEditorSelector } from 'platejs/react';
 import { useSelectionProp } from '@/components/ui/selection-prop';
 
@@ -32,32 +31,16 @@ import {
   AlignTextJustifyIcon,
   AlignTextLeftIcon,
   AlignTextRightIcon,
-  ClearFormattingIcon,
   DecreaseIndentIcon,
-  HighlightIcon,
   IncreaseIndentIcon,
-  InlineCodeIcon,
   MoreOptionsIcon,
   RedoIcon,
-  StrikethroughIcon,
-  SubscriptIcon,
-  SuperscriptIcon,
-  UnderlineIcon,
   UndoIcon,
 } from './semantic-icons';
 import { ToolbarButton } from './toolbar';
 import { hasNativeMenus, shortcutAccelerator, showNativeMenu, type NativeMenuEntry } from '@/lib/native-ui';
 
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
-
-const MARKS = [
-  { type: KEYS.underline, label: 'Underline', icon: <UnderlineIcon />, shortcut: `${MOD}U` },
-  { type: KEYS.strikethrough, label: 'Strikethrough', icon: <StrikethroughIcon /> },
-  { type: KEYS.code, label: 'Inline code', icon: <InlineCodeIcon />, shortcut: `${MOD}E` },
-  { type: KEYS.highlight, label: 'Highlight', icon: <HighlightIcon /> },
-  { type: KEYS.sup, label: 'Superscript', icon: <SuperscriptIcon />, remove: KEYS.sub },
-  { type: KEYS.sub, label: 'Subscript', icon: <SubscriptIcon />, remove: KEYS.sup },
-] as const;
 
 const ALIGNMENTS = [
   { value: 'left', label: 'Align left', icon: <AlignTextLeftIcon /> },
@@ -67,9 +50,9 @@ const ALIGNMENTS = [
 ] as const;
 
 /**
- * Everything the dock keeps out of sight: the rarer marks, alignment,
- * indent and clear formatting while the caret is in text, and undo and redo
- * (also Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z) always.
+ * Everything the dock keeps out of sight: alignment and indent while the
+ * caret is in text, and undo and redo (also Cmd/Ctrl+Z and
+ * Shift+Cmd/Ctrl+Z) always. Marks are the selection toolbar's.
  */
 export function DockMoreToolbarButton({ inText }: { inText: boolean }) {
   return hasNativeMenus() ? <NativeDockMoreButton inText={inText} /> : <PageDockMoreButton inText={inText} />;
@@ -88,12 +71,6 @@ function NativeDockMoreButton({ inText }: { inText: boolean }) {
     const list: NativeMenuEntry[] = [];
     if (inText) {
       list.push(
-        ...MARKS.map((mark) => ({
-          label: mark.label,
-          accelerator: 'shortcut' in mark ? shortcutAccelerator(mark.shortcut) : undefined,
-          run: act(() => editor.tf.toggleMark(mark.type, 'remove' in mark ? { remove: mark.remove } : undefined)),
-        })),
-        { separator: true },
         {
           label: 'Alignment',
           items: ALIGNMENTS.map((item) => ({
@@ -104,7 +81,6 @@ function NativeDockMoreButton({ inText }: { inText: boolean }) {
         },
         { label: 'Indent', run: () => indent.onClick?.() },
         { label: 'Outdent', run: () => outdent.onClick?.() },
-        { label: 'Clear formatting', run: act(() => editor.tf.removeMarks()) },
         { separator: true },
       );
     }
@@ -149,26 +125,9 @@ function PageDockMoreButton({ inText }: { inText: boolean }) {
         {inText && (
           <>
             <DropdownMenuGroup>
-              {MARKS.map((mark) => (
-                <DropdownMenuItem
-                  key={mark.type}
-                  onSelect={act(() => editor.tf.toggleMark(mark.type, 'remove' in mark ? { remove: mark.remove } : undefined))}
-                >
-                  {mark.icon}
-                  {mark.label}
-                  {'shortcut' in mark && <DropdownMenuShortcut>{mark.shortcut}</DropdownMenuShortcut>}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
               <AlignmentSubmenu />
               <IndentItem direction="in" />
               <IndentItem direction="out" />
-              <DropdownMenuItem onSelect={act(() => editor.tf.removeMarks())}>
-                <ClearFormattingIcon />
-                Clear formatting
-              </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
           </>

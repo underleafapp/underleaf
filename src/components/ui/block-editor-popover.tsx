@@ -58,7 +58,7 @@ export function BlockEditorPopover({ open, onOpenChange, label, icon, anchor, cl
           data-plate-prevent-unselect
           render={<button type="button" />}
           className={cn(
-            'absolute right-1 top-1 z-10 inline-flex size-7 items-center justify-center rounded-full bg-background/85 text-muted-foreground shadow-xs backdrop-blur-sm transition-opacity duration-150 hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-4',
+            'absolute right-1 top-1 z-10 inline-flex size-7 items-center justify-center rounded-md bg-background/85 text-muted-foreground shadow-xs backdrop-blur-sm transition-opacity duration-150 hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-4',
             open ? 'bg-fill-selected text-foreground' : 'opacity-0 focus-visible:opacity-100 group-hover/block-edit:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100',
           )}
         >

@@ -317,7 +317,7 @@ export function AgentComposer({
                 type="button"
                 onClick={() => onIncludeSelectionChange(true)}
                 title="Attach current document selection"
-                className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-secondary px-2 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
+                className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-secondary px-2 text-2xs text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
               >
                 <QuotesIcon className="size-3 text-brand" />
                 <span>Selection</span>
