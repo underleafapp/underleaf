@@ -108,6 +108,7 @@ pub fn dispatch(id: &Value, cmd: &str, args: &Value) -> Result<Value, String> {
         "agents_attach" => editor::attach(arg(args, "path")?, arg::<Option<String>>(args, "name")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
         "editor_upload" => editor::upload(arg(args, "path")?, arg::<Option<String>>(args, "key")?.unwrap_or_default(), arg::<Option<String>>(args, "contentType")?.unwrap_or_default(), bytes(args)?),
         "markdown_parse_paste" => editor::parse_paste(arg(args, "request")?),
+        "markdown_export" => Ok(underleaf_markdown::export::export_markdown(args.get("request").unwrap_or(&Value::Null))),
         "library_list" => library::list(&e.sessions, arg(args, "trashed")?),
         "library_preview" => library::preview(arg(args, "path")?),
         "library_templates" => library::templates(),

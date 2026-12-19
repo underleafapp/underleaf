@@ -199,6 +199,7 @@ function createHtmlEditor(value: Value | undefined, plugins: readonly AnyPluginC
 
 export interface PlateToHtmlOptions {
   variables?: Array<{ key: string; value: string }>
+  includeNodeMetadata?: boolean
 }
 
 /** Plate value → HTML via the static renderer for the kit's plugins.
@@ -219,10 +220,11 @@ export async function plateToHtml(value: Value, options: PlateToHtmlOptions | un
   // literal source into HTML and breaks quoted attributes before stripping.
   const { renderStaticHtml } = await import('./react-server')
   const html = renderStaticHtml(createElement(PlateStatic, { editor }))
-  return addHtmlNodeMetadata(html.replace(/ class="([^"]*)"/g, (_, value: string) => {
+  const markup = html.replace(/ class="([^"]*)"/g, (_, value: string) => {
     const classes = value.split(/\s+/).filter(name => /^(?:slate-|hljs-)/.test(name))
     return classes.length ? ` class="${classes.join(' ')}"` : ''
-  }).replace(/<([a-z][\w-]*)([^>]*\sdata-block-id="([^"]*)"[^>]*)>/gi, (tag, name, attrs, id) => /\sid=/.test(attrs) ? tag : `<${name} id="block-${id}"${attrs}>`).replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, ''), canonical)
+  }).replace(/<([a-z][\w-]*)([^>]*\sdata-block-id="([^"]*)"[^>]*)>/gi, (tag, name, attrs, id) => /\sid=/.test(attrs) ? tag : `<${name} id="block-${id}"${attrs}>`).replace(/ data-(?:slate-[a-z-]+|testid)="[^"]*"/g, '')
+  return options?.includeNodeMetadata === false ? markup : addHtmlNodeMetadata(markup, canonical)
 }
 
 import { ensureContentIds } from "@underleaf/document-core/identity"
@@ -249,6 +251,8 @@ export function wrapHtmlDocument(bodyHtml: string, options: PlateToHtmlDocumentO
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https: http:; media-src data: https: http:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtmlText(title)}</title>
   <style>

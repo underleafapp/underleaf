@@ -16,6 +16,7 @@ type Exports = {
   result_ptr(): number
   result_len(): number
   parse_paste(ptr: number, len: number): void
+  export_markdown(ptr: number, len: number): void
 }
 
 let loading: Promise<Exports> | null = null
@@ -28,7 +29,7 @@ async function wasmBytes(): Promise<ArrayBuffer> {
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   }
   const response = await fetch(new URL("../generated/underleaf.wasm", import.meta.url))
-  if (!response.ok) throw new Error(`The Markdown parser did not load (${response.status}).`)
+  if (!response.ok) throw new Error(`The Markdown codec did not load (${response.status}).`)
   return response.arrayBuffer()
 }
 
@@ -48,7 +49,7 @@ function load(): Promise<Exports> {
 }
 
 /** Calls one function of the WebAssembly engine with a JSON request and returns its JSON answer. */
-async function call<T>(name: "parse_paste", request: unknown): Promise<T> {
+async function call<T>(name: "parse_paste" | "export_markdown", request: unknown): Promise<T> {
   const engine = await load()
   const input = new TextEncoder().encode(JSON.stringify(request))
   const ptr = engine.alloc(input.length)
@@ -66,4 +67,12 @@ export async function parseMarkdown(request: MarkdownPasteRequest): Promise<Pars
   const app = desktopApp()?.markdown?.parsePaste
   if (app) return app(request)
   return call<ParsedMarkdown | null>("parse_paste", request)
+}
+
+export async function serializeMarkdown(content: unknown[], publishing: unknown): Promise<string> {
+  const request = { content, publishing }
+  const serialize = desktopApp()?.markdown?.serialize
+  const result = serialize ? await serialize(request) : await call<string | null>("export_markdown", request)
+  if (typeof result !== "string") throw new Error("The Markdown codec could not read this document.")
+  return result
 }

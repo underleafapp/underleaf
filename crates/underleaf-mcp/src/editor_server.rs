@@ -45,7 +45,7 @@ const EVENT_WAIT: Duration = Duration::from_secs(25);
 const EVENT_LOG: usize = 64;
 
 /// The engine commands a served page may send, and only for the documents opened here.
-const COMMANDS: [&str; 11] = [
+const COMMANDS: &[&str] = &[
     "editor_open",
     "editor_save",
     "editor_save_delta",
@@ -56,6 +56,7 @@ const COMMANDS: [&str; 11] = [
     "editor_checkpoint",
     "editor_upload",
     "markdown_parse_paste",
+    "markdown_export",
     "telemetry_status",
 ];
 
