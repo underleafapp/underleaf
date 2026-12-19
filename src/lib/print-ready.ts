@@ -36,7 +36,7 @@ function printProblems(root: HTMLElement): PrintProblem[] {
   return problems.slice(0, 50)
 }
 
-export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => { widthPx: number; heightPx: number; pageCount: number }): Promise<{ pageCount: number; widthPx: number; heightPx: number; problems: PrintProblem[] }> {
+export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => { widthPx: number; heightPx: number; pageCount: number }): Promise<{ pageCount: number; widthPx: number; heightPx: number; positions: PrintPosition[]; problems: PrintProblem[] }> {
   return new Promise((resolve) => {
     const started = performance.now()
     let last = performance.now()
@@ -88,9 +88,9 @@ export function whenPrintReady(sheet: () => HTMLElement | null, pageSize: () => 
           observer.disconnect()
           const problems = printProblems(root)
           dropZeroWidthMarks(root)
-          splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
+          const positions = splitIntoPages(root, size.pageCount, size.widthPx, size.heightPx)
           // Two frames, so the pages are painted before the picture and the print.
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...size, problems })))
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...size, problems, positions })))
           return
         }
         setTimeout(settle, 100)
@@ -133,18 +133,26 @@ function contentBottom(sheet: HTMLElement): number {
  * no paper) with its own sheet of paper and copies of only the blocks it shows: copying the whole sheet for every
  * page grew with the square of the length, and a 500-page document took the print window past 3.5 GB and crashed it.
  */
-function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, heightPx: number): void {
+interface PrintPosition { blockId: string | null; page: number; top: number; height: number }
+
+function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, heightPx: number): PrintPosition[] {
   const host = document.createElement("div")
   host.className = "ul-print-pages"
   const parent = sheet.parentElement
   const editor = sheet.querySelector("[data-slate-editor]")
-  if (!parent || !editor) return
+  if (!parent || !editor) return []
   // Where each block lies, before the sheet moves: each later page's copy holds only its own blocks.
   const origin = sheet.getBoundingClientRect().top
   const elements = Array.from(editor.children)
   const blocks = elements.map((block) => {
     const rect = block.getBoundingClientRect()
     return { top: rect.top - origin, bottom: rect.bottom - origin }
+  })
+  const positions = blocks.map(({ top, bottom }, index) => {
+    const element = elements[index]!
+    const blockId = (element.matches("[data-block-id]") ? element : element.querySelector("[data-block-id]"))?.getAttribute("data-block-id") ?? null
+    const y = Math.max(0, top)
+    return { blockId, page: 1 + Math.floor(y / heightPx), top: Math.round(y % heightPx), height: Math.round(bottom - top) }
   })
   const sheets = Array.from(sheet.querySelectorAll<HTMLElement>("[data-page-sheet]"))
   // Paragraphs taller than a page, measured now, while the sheet is laid out once and nothing else is on the page.
@@ -169,6 +177,7 @@ function splitIntoPages(sheet: HTMLElement, pageCount: number, widthPx: number, 
   for (const [at, block] of tall) {
     if (blocks[at]!.top < heightPx) cutAfter(elements[at]!, lineStartOn(block, 2))
   }
+  return positions
 }
 
 /** A copy of the sheet with no blocks and no sheets of paper: what each later page starts from. */

@@ -564,7 +564,7 @@ function setAppIcon(icon: AppIcon): AppIcon {
 // ---- the page's calls ---------------------------------------------------------
 
 const ENGINE_COMMANDS = new Set([
-  "editor_save", "editor_save_delta", "editor_compare_version", "editor_versions", "editor_version", "editor_checkpoint",
+  "editor_save", "editor_save_delta", "editor_compare_version", "editor_review", "editor_versions", "editor_version", "editor_checkpoint",
   "editor_chats", "editor_save_chats", "markdown_parse_paste", "markdown_export",
   "library_list", "library_preview", "library_templates", "library_create", "library_open", "library_rename", "library_duplicate",
   "library_trash", "library_restore", "library_delete",

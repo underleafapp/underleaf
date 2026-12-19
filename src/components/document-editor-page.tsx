@@ -52,6 +52,7 @@ import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
 import { PAGE_SETTINGS_DOCK_QUERY, PageSettingsPanel, usePageSettingsOpen, usePanelTab } from '@/features/page-settings/page-settings-panel';
 // Share only matters once pressed; its popover and account code load on their own.
+const DocumentReview = lazy(() => import('@/features/desktop-editor/document-review').then((module) => ({ default: module.DocumentReview })));
 const ShareButton = lazy(() => import('@/features/share/share-button').then((module) => ({ default: module.ShareButton })));
 const ExportDialog = lazy(() => import('@/features/exports/export-dialog').then((module) => ({ default: module.ExportDialog })));
 const VersionHistoryDialog = lazy(() => import('@/components/version-history-dialog').then((module) => ({ default: module.VersionHistoryDialog })));
@@ -344,7 +345,12 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   versionHistoryOpen={versionHistoryOpen}
                   pageSettingsOpen={pagePanelOpen && !isReadOnly}
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
-                  share={sharePath ? <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={flushDesktopSave} className={HEADER_ICON_BUTTON} /></Suspense> : undefined}
+                  share={<>
+                    {!isReadOnly && liveSessionId && isDesktopSession(liveSessionId) && <Suspense fallback={null}>
+                      <DocumentReview key={liveSessionId} path={desktopSessionPath(liveSessionId)} className={HEADER_ICON_BUTTON} />
+                    </Suspense>}
+                    {sharePath && <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={flushDesktopSave} className={HEADER_ICON_BUTTON} /></Suspense>}
+                  </>}
                 />
               </div>
               {!isReadOnly && (

@@ -10,7 +10,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
 use serde_json::{json, Value};
 
-use crate::assets;
+use crate::{assets, canvas};
 use crate::run_command::{self, CommandConfig};
 use crate::sources::{self, SourcesConfig};
 use crate::runtime::Runtime;
@@ -57,6 +57,9 @@ impl ServerHandler for UnderleafServer {
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
         let mut tools = assets::TOOLS.clone();
+        if self.runtime.only.is_none() && canvas::supported(&_context) {
+            if let Some(list) = tools.as_array_mut() { list.push(canvas::tool()); }
+        }
         if self.commands.is_some() {
             if let Some(list) = tools.as_array_mut() {
                 list.push(run_command::definition());
@@ -92,13 +95,24 @@ impl ServerHandler for UnderleafServer {
         if name != run_command::TOOL && !self.sources.is_empty() {
             self.sources.materialize(&arguments.to_string());
         }
+        let name = if name == canvas::TOOL && canvas::supported(&_context) && self.runtime.only.is_none()
+            && matches!(arguments["action"].as_str(), Some("draft" | "open")) {
+            "underleaf_document".to_string()
+        } else { name };
+        let preview = name == "underleaf_read" && arguments["action"] == "document_preview";
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
             None => runtime.call(&name, &arguments),
         }).await.map_err(|e| internal(e.to_string()))?;
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
-        if let Some(structured) = output.structured {
+        if let Some(mut structured) = output.structured {
+            if preview && !output.is_error {
+                let image = structured.as_object_mut().and_then(|m| m.remove("png"))
+                    .ok_or_else(|| internal("No PNG returned by the printer."))?;
+                result["content"] = json!([{"type":"text","text":structured.to_string()},
+                    {"type":"image","mimeType":"image/png","data":image}]);
+            }
             result["structuredContent"] = structured;
         }
         if output.is_error {
@@ -109,16 +123,22 @@ impl ServerHandler for UnderleafServer {
     }
 
     async fn list_resources(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
-        let resources: Vec<Value> = assets::RESOURCES
+        let mut resources: Vec<Value> = assets::RESOURCES
             .as_array()
             .into_iter()
             .flatten()
             .map(|r| json!({ "uri": r["uri"], "name": r["name"], "title": r.get("title"), "description": r.get("description"), "mimeType": r.get("mimeType") }))
             .collect();
+        if self.runtime.only.is_none() && canvas::supported(&_context) { resources.push(canvas::resource()); }
         from_json(json!({ "resources": resources }))
     }
 
     async fn read_resource(&self, request: ReadResourceRequestParams, _context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
+        if request.uri.as_str() == canvas::URI && self.runtime.only.is_none() && canvas::supported(&_context) {
+            let content = tokio::task::spawn_blocking(canvas::contents).await.map_err(|e| internal(e.to_string()))?;
+            let result: ReadResourceResult = from_json(json!({"contents":[content]}))?;
+            return Ok(result.into());
+        }
         let found = assets::RESOURCES.as_array().into_iter().flatten().find(|r| r["uri"] == request.uri.as_str());
         let Some(resource) = found else { return Err(McpError::resource_not_found(format!("Unknown resource {}; resources/list names the ones there are.", request.uri.chars().take(200).collect::<String>()), None)) };
         let result: ReadResourceResult = from_json(json!({ "contents": resource["contents"] }))?;
