@@ -90,9 +90,9 @@ export const QUESTS: Quest[] = [
     title: "Make a word shout",
     prompt: "Select a word you just wrote and make it bold.",
     keys: ["⌘+B"],
-    hint: "Double-click a word to select it, then press ⌘B (Ctrl+B on Windows) or the B in the toolbar.",
+    hint: "Double-click a word to select it, then press ⌘B (Ctrl+B on Windows) or the B in the toolbar that appears over it.",
     cheer: "BOLD. Exactly as loud as it should be.",
-    target: () => '[aria-label="Editing toolbar"] [aria-label="Bold"]',
+    target: () => PAGE,
     done: (now, start) => now.boldCount > start.boldCount,
   },
   {
