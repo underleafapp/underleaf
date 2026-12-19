@@ -41,6 +41,20 @@ struct ShareRecord {
     id: String,
     url: String,
     server: String,
+    /// The account (its e-mail) that made the link: only it can update or turn it off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+}
+
+/// Another account can't change a link, and the server answers it as if the link were gone: say so instead.
+fn check_owner(record: &ShareRecord, account: &Account) -> Result<(), String> {
+    match &record.owner {
+        Some(owner) if owner != &account.email => Err(format!(
+            "This document's link was made by {owner}, and you are signed in as {}. Sign in as {owner} to update it or turn it off (`underleaf login`, or Share in the app).",
+            account.email
+        )),
+        _ => Ok(()),
+    }
 }
 
 fn account_file() -> PathBuf {
@@ -295,6 +309,9 @@ pub fn publish(path: &Path) -> Result<Value, String> {
         return Err(format!("This document is {} MB with its pictures; shared documents can be up to {} MB.", size / 1024 / 1024, MAX_SHARE_BYTES / 1024 / 1024));
     }
     let existing = read_shares().get(&key).filter(|r| r.server == server()).cloned();
+    if let Some(record) = &existing {
+        check_owner(record, &account)?;
+    }
     let (reply, updated) = match existing {
         Some(record) => match call("PUT", &format!("/api/shares/{}", record.id), Some(&account.token), Some(&body)) {
             Ok(reply) => (reply, true),
@@ -306,7 +323,7 @@ pub fn publish(path: &Path) -> Result<Value, String> {
     };
     let id = reply.pointer("/share/id").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
     let url = reply.pointer("/share/url").and_then(Value::as_str).ok_or("underleaf.xyz did not answer with a link.")?.to_string();
-    update_shares(|shares| { shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server() }); })?;
+    update_shares(|shares| { shares.insert(key, ShareRecord { id: id.clone(), url: url.clone(), server: server(), owner: Some(account.email.clone()) }); })?;
     Ok(json!({ "shared": true, "id": id, "url": url, "updated": updated, "title": reply.pointer("/share/title").cloned().unwrap_or(Value::Null) }))
 }
 
@@ -318,6 +335,7 @@ pub fn unpublish(path: &Path) -> Result<Value, String> {
         return Ok(json!({ "shared": false }));
     };
     let account = signed_in()?;
+    check_owner(&record, &account)?;
     match call("DELETE", &format!("/api/shares/{}", record.id), Some(&account.token), None) {
         Ok(_) => {}
         // Already gone on the server: forget it here too.
@@ -337,7 +355,7 @@ pub fn shareable_document(path: &Path) -> Result<Value, String> {
     let mut value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
     let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut budget = MAX_SHARE_BYTES;
-    inline_pictures(&mut value, &folder, &mut budget);
+    inline_pictures(&mut value, &folder, &mut budget)?;
     Ok(value)
 }
 
@@ -370,7 +388,7 @@ fn local_picture(folder: &Path, url: &str) -> Option<PathBuf> {
     (inside && file.is_file()).then_some(file)
 }
 
-fn inline_pictures(value: &mut Value, folder: &Path, budget: &mut usize) {
+fn inline_pictures(value: &mut Value, folder: &Path, budget: &mut usize) -> Result<(), String> {
     match value {
         Value::Object(map) => {
             for (key, child) in map.iter_mut() {
@@ -378,19 +396,22 @@ fn inline_pictures(value: &mut Value, folder: &Path, budget: &mut usize) {
                     if let Some(file) = local_picture(folder, url) {
                         if let (Some(mime), Ok(bytes)) = (mime_for(&file), std::fs::read(&file)) {
                             let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                            if encoded.len() < *budget {
-                                *budget -= encoded.len();
-                                *child = Value::String(format!("data:{mime};base64,{encoded}"));
+                            // A picture left as a path would be missing on the web: refuse rather than share it broken.
+                            if encoded.len() >= *budget {
+                                return Err(format!("This document's pictures come to more than {} MB, the most a shared document can hold. Make them smaller or remove some, then share again.", MAX_SHARE_BYTES / 1024 / 1024));
                             }
+                            *budget -= encoded.len();
+                            *child = Value::String(format!("data:{mime};base64,{encoded}"));
                         }
                     }
                     continue;
                 }
-                inline_pictures(child, folder, budget);
+                inline_pictures(child, folder, budget)?;
             }
+            Ok(())
         }
-        Value::Array(items) => items.iter_mut().for_each(|item| inline_pictures(item, folder, budget)),
-        _ => {}
+        Value::Array(items) => items.iter_mut().try_for_each(|item| inline_pictures(item, folder, budget)),
+        _ => Ok(()),
     }
 }
 
@@ -411,12 +432,29 @@ mod tests {
             { "type": "a", "url": "secret.txt", "children": [{ "text": "x" }] },
         ] });
         let mut budget = MAX_SHARE_BYTES;
-        inline_pictures(&mut value, &dir, &mut budget);
+        inline_pictures(&mut value, &dir, &mut budget).unwrap();
         assert_eq!(value["content"][0]["url"], "data:image/png;base64,iVBORw==");
         assert_eq!(value["content"][1]["url"], "../etc/passwd");
         assert_eq!(value["content"][2]["url"], "https://example.com/a.png");
         assert_eq!(value["content"][3]["url"], "secret.txt");
+        // A picture past what is left is refused, not left as a path the web copy can't find.
+        let mut big = json!({ "content": [{ "type": "img", "url": "Plan.assets/pic.png", "children": [{ "text": "" }] }] });
+        let mut small_budget = 4;
+        assert!(inline_pictures(&mut big, &dir, &mut small_budget).unwrap_err().contains("MB"));
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn only_the_account_that_made_a_link_may_change_it() {
+        let account = |email: &str| Account { server: "s".into(), token: "t".into(), email: email.into(), name: None };
+        let record = |owner: Option<&str>| ShareRecord { id: "i".into(), url: "u".into(), server: "s".into(), owner: owner.map(str::to_string) };
+        assert!(check_owner(&record(Some("a@x")), &account("a@x")).is_ok());
+        assert!(check_owner(&record(None), &account("b@x")).is_ok());
+        let refused = check_owner(&record(Some("a@x")), &account("b@x")).unwrap_err();
+        assert!(refused.contains("a@x") && refused.contains("b@x"), "{refused}");
+        // Links kept before owners were recorded still read.
+        let old: ShareRecord = serde_json::from_str(r#"{"id":"i","url":"u","server":"s"}"#).unwrap();
+        assert!(old.owner.is_none());
     }
 
     #[test]

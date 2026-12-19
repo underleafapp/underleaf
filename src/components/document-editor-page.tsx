@@ -43,7 +43,7 @@ import { useOptionalCommandMenu } from '@/components/command-menu-context';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
-import { useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
+import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
 import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { TourCoach } from '@/features/onboarding/tour-coach';
@@ -336,7 +336,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   versionHistoryOpen={versionHistoryOpen}
                   pageSettingsOpen={pagePanelOpen && !isReadOnly}
                   onTogglePageSettings={isReadOnly ? undefined : () => setPagePanelOpen((current) => !current)}
-                  share={sharePath ? <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={saveNow} className={HEADER_ICON_BUTTON} /></Suspense> : undefined}
+                  share={sharePath ? <Suspense fallback={null}><ShareButton documentPath={sharePath} saveNow={flushDesktopSave} className={HEADER_ICON_BUTTON} /></Suspense> : undefined}
                 />
               </div>
               {!isReadOnly && (

@@ -19,6 +19,19 @@ const SAVE_DELAY_MS = 300
 /** Steady typing never pauses for the delay above, so a save goes out at least this often while it goes on. */
 const SAVE_MAX_WAIT_MS = 1_500
 
+/** Gives up waiting for a save after this long. */
+const FLUSH_TIMEOUT_MS = 15_000
+
+let activeFlush: (() => Promise<void>) | undefined
+
+/**
+ * Writes the editor's pending edits to the file now and resolves once the file holds them (rejects if the
+ * save fails), for what reads the file right after, such as a share link. Resolves at once with no open file.
+ */
+export function flushDesktopSave(): Promise<void> {
+  return activeFlush ? activeFlush() : Promise.resolve()
+}
+
 /**
  * Keeps the open file and the editor together in the desktop app: the editor's state is saved through
  * the app a moment after each edit (it merges an outside change by block instead of overwriting it),
@@ -147,9 +160,21 @@ export function useDesktopRoom(editor: PlateEditor): void {
     })
     const flush = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; void save() } }
     window.addEventListener("pagehide", flush)
+    const flushNow = async () => {
+      const deadline = Date.now() + FLUSH_TIMEOUT_MS
+      while (dirty() || saving || timer !== undefined) {
+        if (closed) throw new Error("The document was closed before your latest edits were saved.")
+        if (store().saveStatus === "error") throw new Error("Your latest edits aren't saved yet. Try again once they are.")
+        if (Date.now() > deadline) throw new Error("Saving your latest edits is taking too long. Try again in a moment.")
+        if (!saving && (timer !== undefined || dirty())) { clearTimeout(timer); timer = undefined; void save() }
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+    }
+    activeFlush = flushNow
 
     return () => {
       closed = true
+      if (activeFlush === flushNow) activeFlush = undefined
       window.removeEventListener("pagehide", flush)
       unsubscribe()
       unlisten()
