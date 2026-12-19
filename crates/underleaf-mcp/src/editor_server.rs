@@ -874,6 +874,8 @@ mod tests {
         assert_eq!(read_selection(None)["status"], "none");
         assert!(close(&session));
         assert!(call("editor_set_selection", update(4, highlight), &with_key).contains("\"err\""));
+        // Served again for what follows.
+        open(Path::new(&paper), 0).unwrap();
 
         // A page that lost its server asks this one whether it serves its document.
         let hello = get(port, &format!("GET /api/hello HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{with_key}Connection: close\r\n\r\n"));
