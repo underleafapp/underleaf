@@ -12,10 +12,11 @@ database_name = "underleaf"
 database_id = "3284dfd7-df9b-41a0-be86-575e869be69c"
 migrations_dir = "migrations"
 
-# Shared documents, one JSON object each.
+# Shared documents, one JSON object each under shares/, in the old hosted Underleaf's bucket (reused, so nothing new
+# is created and the account stays within the free plan).
 [[r2_buckets]]
 binding = "SHARES"
-bucket_name = "underleaf-shares"
+bucket_name = "underleaf-releases"
 
 # Google sign-in: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI (https://underleaf.xyz/api/auth/callback)
 # are secrets on the Pages project, as they were for the old hosted Underleaf.
