@@ -99,13 +99,19 @@ impl ServerHandler for UnderleafServer {
             && matches!(arguments["action"].as_str(), Some("draft" | "open")) {
             "underleaf_document".to_string()
         } else { name };
+        let preview = name == "underleaf_read" && arguments["action"] == "document_preview";
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
             None => runtime.call(&name, &arguments),
         }).await.map_err(|e| internal(e.to_string()))?;
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
-        if let Some(structured) = output.structured {
+        if let Some(mut structured) = output.structured {
+            if preview && !output.is_error {
+                let image = structured["png"].take();
+                result["content"] = json!([{"type":"text","text":structured.to_string()},
+                    {"type":"image","mimeType":"image/png","data":image}]);
+            }
             result["structuredContent"] = structured;
         }
         if output.is_error {

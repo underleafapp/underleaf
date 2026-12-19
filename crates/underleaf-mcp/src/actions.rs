@@ -61,6 +61,9 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
+        def(READ, "document_preview", vec![req("target", TARGET), with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1))], crate::inspect::render),
+        def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
+            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
         def(READ, "document_outline", vec![req("target", TARGET)], crate::outline::outline),
         def(READ, "document_section", vec![req("target", TARGET), req("headingId", Ty::Str { min: 1, max: 128 }),
             with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
