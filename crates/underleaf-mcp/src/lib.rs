@@ -5,6 +5,7 @@ pub mod asset_ops;
 pub mod assets;
 pub mod cli;
 pub mod edit_report;
+pub mod editor_lasting;
 pub mod editor_server;
 pub mod export_pdf;
 pub mod extra;
