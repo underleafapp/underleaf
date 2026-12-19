@@ -97,7 +97,7 @@ export function renderPage(template: string, page: SitePage, bodyHtml: string, p
   return (template.slice(0, start) + head + template.slice(end)).replace(ROOT, () => staticBody(page, bodyHtml))
 }
 
-/** Where a page's HTML goes in dist: Cloudflare Pages serves `blog/x.html` at `/blog/x`. */
+/** Where a page's HTML goes in dist: Cloudflare's static assets serve `blog/x.html` at `/blog/x`. */
 export function htmlFileOf(path: string): string {
   return path === "/" ? "index.html" : `${path.slice(1)}.html`
 }

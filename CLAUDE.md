@@ -20,7 +20,7 @@ Bun workspaces with no per-package scripts; all commands run from the repo root.
 
 - `contracts`: runtime-neutral Zod schemas and error codes shared by the page.
 - `document-core`: pure document model and operations (authoring, numbering, bibliography, drawing shapes).
-- `accounts`: the website's API for Google sign-in and share links (Cloudflare Pages Functions in `functions/` hand requests to it); tested against SQLite with `node:sqlite` (Node 22.5+).
+- `accounts`: the website's API for Google sign-in and share links (the site's Worker, `worker/index.ts`, hands requests to it); tested against SQLite with `node:sqlite` (Node 22.5+).
 - `document-export`: the print stylesheet, figure drawings (charts, plots, Mermaid, terminal), paste heuristics and the chat renderer. The Underleaf Markdown codec itself is Rust only (`underleaf-markdown`; WebAssembly in the browser editor).
 
 ## The engine (`crates/*`, Rust)

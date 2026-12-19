@@ -1,6 +1,6 @@
 /**
  * The few Cloudflare bindings the accounts and sharing API uses, typed by hand so the package needs no Workers types.
- * Pages Functions pass the real D1 database and R2 bucket; the tests pass SQLite and a map.
+ * The site's Worker passes the real D1 database and R2 bucket; the tests pass SQLite and a map.
  */
 
 export interface D1Result<T = unknown> {
