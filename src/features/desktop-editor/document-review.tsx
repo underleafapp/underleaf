@@ -50,11 +50,16 @@ function Composer({ anchor, submit }: { anchor: Request; submit: Submit }) {
         disabled={busy}
         onChange={(event) => setText(event.target.value)}
       />
-      <Button size="sm" type="button" disabled={busy || !text.trim()} onClick={async () => {
-        setBusy(true)
-        if (await submit({ ...anchor, text })) setText('')
-        setBusy(false)
-      }}>
+      <Button
+        size="sm"
+        type="button"
+        disabled={busy || !text.trim()}
+        onClick={async () => {
+          setBusy(true)
+          if (await submit({ ...anchor, text })) setText('')
+          setBusy(false)
+        }}
+      >
         {label}
       </Button>
     </div>

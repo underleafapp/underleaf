@@ -20,6 +20,8 @@ import { renderPdf, savePdf } from '@/editor/export/print/print-document';
 import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
+import { servedMarker } from '@/lib/served-app';
+import { hostDownload, useCanvasHost } from '@/lib/canvas-host';
 import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
@@ -107,7 +109,8 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     setBusy(true);
     try {
       const job = await run();
-      downloadBlob(job.blob, job.filename);
+      if (useCanvasHost.getState().host?.download) await hostDownload(job.blob, job.filename);
+      else downloadBlob(job.blob, job.filename);
       track();
       toast.success(success);
       onOpenChange(false);
@@ -136,10 +139,14 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       return;
     }
     const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
-    if (format === 'underleaf' && session) {
+    if (format === 'underleaf' && session && !servedMarker()) {
       // The engine packs the saved file and its images into one .uleaf.
-      if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
-      onOpenChange(false);
+      try {
+        if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
+        onOpenChange(false);
+      } catch (error) {
+        toast.error(errorDetail(error) || 'Could not download the file.');
+      }
       return;
     }
     return download(
@@ -178,7 +185,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               </label>
             ))}
           </fieldset>
-          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{selected.description}</p>}
+          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{format === 'underleaf' && servedMarker() ? 'Editable .underleaf file. Keep linked images beside the file.' : selected.description}</p>}
           {needsImages && isUploadingImages && <p role="status" className="text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
 
           {format === 'pdf' && (

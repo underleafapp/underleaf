@@ -305,7 +305,7 @@
     const composer = document.querySelector('#composer')
     let passage
     const chatButton = composer.querySelector('button')
-    composer.onkeydown = event => {
+    composer.onkeydown = (event) => {
       if (event.key === 'Enter' && !event.isComposing && event.target !== chatButton) chatButton.click()
     }
     chatButton.onclick = () => {
@@ -399,6 +399,7 @@
       })
       layout({})
     }
+    const downloads = new Map()
     let context = {},
       capabilities = {},
       expanding,
@@ -422,6 +423,7 @@
               theme: context.theme,
               fullscreen,
               message: !!capabilities.message?.text,
+              download: !!capabilities.downloadFile,
               expand: context.availableDisplayModes?.includes(fullscreen ? 'inline' : 'fullscreen'),
             },
           },
@@ -464,6 +466,13 @@
         }
         if (!connected) return
         if (msg.type === 'underleaf-action') {
+          if (msg.action === 'download' && capabilities.downloadFile && event.ports[0]) {
+            const id = request('ui/download-file', {
+              contents: [{ type: 'resource', resource: msg.resource }],
+            })
+            const timeout = setTimeout(() => downloads.delete(id), 60000)
+            downloads.set(id, { port: event.ports[0], timeout })
+          }
           if (msg.action === 'tabs') showRecent()
           if (msg.action === 'open') openButton.click()
           if (msg.action === 'ask') ask(msg.text)
@@ -494,6 +503,13 @@
         new ResizeObserver(height).observe(document.body)
       }
       if (!ready) return
+      if (downloads.has(msg.id)) {
+        const { port, timeout } = downloads.get(msg.id)
+        clearTimeout(timeout)
+        port.postMessage(!!msg.result && !msg.result.isError)
+        port.close()
+        downloads.delete(msg.id)
+      }
       if (msg.method === 'ui/notifications/host-context-changed') layout(msg.params)
       if (expanding && msg.id === expanding && msg.result) layout({ displayMode: msg.result.mode })
       if (asking && msg.id === asking.id) finishAsk(!!msg.result && !msg.result.isError)

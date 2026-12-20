@@ -93,7 +93,11 @@ try {
               id: data.id,
               result: {
                 protocolVersion: '2026-01-26',
-                hostCapabilities: { message: { text: {} }, updateModelContext: { text: {} } },
+                hostCapabilities: {
+                  downloadFile: {},
+                  message: { text: {} },
+                  updateModelContext: { text: {} },
+                },
                 hostContext: { theme: 'dark', availableDisplayModes: ['inline', 'fullscreen'] },
               },
             })
@@ -104,6 +108,10 @@ try {
           send({ method: 'ui/notifications/tool-result', params: result })
         }
         if (data.method === 'ui/request-display-mode') send({ id: data.id, result: data.params })
+        if (data.method === 'ui/download-file') {
+          window.download = data.params.contents[0].resource
+          send({ id: data.id, result: {} })
+        }
         if (data.method === 'ui/message') {
           window.chat = data.params.content[0].text
           send({ id: data.id, result: {} })
@@ -151,12 +159,14 @@ try {
       timeout: 5000,
     })
     await editor.getByText('Ship Friday.').first().dblclick()
-    await editor.getByLabel('Comment on selection').first().click({timeout:5000})
-    await editor.getByRole('textbox',{name:'Comment',exact:true}).fill('Confirm with editor',{timeout:5000})
-    await editor.getByRole('button',{name:'Comment',exact:true}).click({timeout:5000})
-    await editor.getByText('Confirm with editor').first().waitFor({timeout:5000})
+    await editor.getByLabel('Comment on selection').first().click({ timeout: 5000 })
+    await editor
+      .getByRole('textbox', { name: 'Comment', exact: true })
+      .fill('Confirm with editor', { timeout: 5000 })
+    await editor.getByRole('button', { name: 'Comment', exact: true }).click({ timeout: 5000 })
+    await editor.getByText('Confirm with editor').first().waitFor({ timeout: 5000 })
     await page.keyboard.press('Escape')
-    await editor.getByLabel('Read comment').first().waitFor({timeout:5000})
+    await editor.getByLabel('Read comment').first().waitFor({ timeout: 5000 })
     await tool('underleaf_apply', {
       action: 'suggest_change',
       target,
@@ -193,6 +203,13 @@ try {
     await app.frameLocator('iframe:visible').getByText('Another file.').first().waitFor({ timeout: 15000 })
     await app.locator('#tabs button').first().click()
     await app.frameLocator('iframe:visible').getByText('Ship Tuesday.').first().waitFor({ timeout: 5000 })
+    const active = app.frameLocator('iframe:visible')
+    await active.getByRole('button', { name: 'Export', exact: true }).click({ timeout: 5000 })
+    await active.getByLabel('Plain text', { exact: true }).check({ timeout: 5000 })
+    await active.getByRole('button', { name: 'Download text' }).click({ timeout: 5000 })
+    await page.waitForFunction(() => window.download?.blob, undefined, { timeout: 5000 })
+    const download = await page.evaluate(() => window.download)
+    assert(Buffer.from(download.blob, 'base64').toString().includes('Ship Tuesday.'))
     console.log('Live draft, host chat, selection, editor context, external edit, undo and tabs passed')
     if (process.env.UNDERLEAF_APP) {
       const revision = (await tool('underleaf_read', { action: 'document_outline', target }))
