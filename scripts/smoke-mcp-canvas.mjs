@@ -123,6 +123,10 @@ try {
     await app.getByText('Launch · Saved').waitFor({ timeout: 5000 })
     const saved = await tool('underleaf_read', { action: 'document_read', target, format: 'json' })
     assert(JSON.stringify(saved.structuredContent.content).includes('Ship Wednesday.'))
+    await app.locator('main [contenteditable]').last().fill('Ship Thursday.')
+    await page.waitForTimeout(1100)
+    const second = await tool('underleaf_read', { action: 'document_read', target, format: 'json' })
+    assert(JSON.stringify(second.structuredContent.content).includes('Ship Thursday.'))
     await app.locator('main [contenteditable]').last().dblclick()
     await app.getByLabel('Ask about the selection').fill('Check this date')
     await app.getByText('Send to chat').click()
@@ -146,6 +150,13 @@ try {
     await page.waitForFunction((text) => window.chat?.includes(text), context.selection.text, {
       timeout: 5000,
     })
+    await editor.getByText('Ship Friday.').first().dblclick()
+    await editor.getByLabel('Comment on selection').first().click({timeout:5000})
+    await editor.getByRole('textbox',{name:'Comment',exact:true}).fill('Confirm with editor',{timeout:5000})
+    await editor.getByRole('button',{name:'Comment',exact:true}).click({timeout:5000})
+    await editor.getByText('Confirm with editor').first().waitFor({timeout:5000})
+    await page.keyboard.press('Escape')
+    await editor.getByLabel('Read comment').first().waitFor({timeout:5000})
     await tool('underleaf_apply', {
       action: 'suggest_change',
       target,

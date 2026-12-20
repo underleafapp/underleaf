@@ -39,15 +39,7 @@ function Composer({ anchor, submit }: { anchor: Request; submit: Submit }) {
   const [busy, setBusy] = useState(false)
   const label = anchor.threadId ? 'Reply' : 'Comment'
   return (
-    <form
-      className="flex items-end gap-2"
-      onSubmit={async (event) => {
-        event.preventDefault()
-        setBusy(true)
-        if (await submit({ ...anchor, text })) setText('')
-        setBusy(false)
-      }}
-    >
+    <div className="flex items-end gap-2">
       <textarea
         aria-label={label}
         placeholder={label + '…'}
@@ -58,10 +50,14 @@ function Composer({ anchor, submit }: { anchor: Request; submit: Submit }) {
         disabled={busy}
         onChange={(event) => setText(event.target.value)}
       />
-      <Button size="sm" type="submit" disabled={busy || !text.trim()}>
+      <Button size="sm" type="button" disabled={busy || !text.trim()} onClick={async () => {
+        setBusy(true)
+        if (await submit({ ...anchor, text })) setText('')
+        setBusy(false)
+      }}>
         {label}
       </Button>
-    </form>
+    </div>
   )
 }
 
