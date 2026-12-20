@@ -109,10 +109,10 @@ try {
   assert.equal(await page.evaluate(() => window.badHandshake), undefined)
   const app = page.frameLocator('iframe')
   if (restricted) {
-    await app.getByRole('button', { name: 'Edit', exact: true }).last().click({ timeout: 10000 })
-    await app.locator('textarea').fill('Ship Wednesday.')
-    await app.getByRole('button', { name: 'Save', exact: true }).click()
-    await app.getByText('Ship Wednesday.').waitFor({ timeout: 5000 })
+    await app.locator('main [contenteditable]').last().fill('Ship Wednesday.',{timeout:10000})
+    await app.getByText('Launch · Saved').waitFor({ timeout: 5000 })
+    const saved = await tool('underleaf_read',{action:'document_read',target,format:'json'})
+    assert(JSON.stringify(saved.structuredContent.content).includes('Ship Wednesday.'))
     console.log('Restricted host editing passed')
   } else {
     const editor = app.frameLocator('iframe')

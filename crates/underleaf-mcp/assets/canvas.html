@@ -41,6 +41,10 @@
       height: 560px;
       display: block;
     }
+    main table { border-collapse: collapse; width:100% }
+    main td, main th { border:1px solid #8886; padding:4px }
+    main [contenteditable] { white-space:pre-wrap; outline-color:var(--color-text-primary,currentColor) }
+    main [contenteditable]:empty::after { content:'\200b' }
     pre {
       padding: 1em 7%;
       white-space: pre-wrap;
@@ -84,7 +88,7 @@
   <header><span role="status">Starting Underleaf…</span><button hidden>Open in browser ↗</button></header>
   <pre></pre>
   <section hidden>
-    <nav><button>Previous</button><button>Refresh</button><button>Next</button></nav>
+    <nav><button id="discard" hidden>Discard and reload</button><button>Refresh</button><button hidden>Load more</button></nav>
     <main></main>
   </section>
   <iframe title="Underleaf document" referrerpolicy="no-referrer" hidden></iframe>
@@ -111,17 +115,17 @@
     // can still read and edit simple text blocks, without any network access.
     const compact = document.querySelector('section'),
       paper = document.querySelector('main')
-    const [previous, refresh, next] = document.querySelectorAll('nav button')
+    const [, refresh, next] = document.querySelectorAll('nav button')
     let target,
       pending,
-      offset = 0,
-      editing = false,
+
       connected = false
     function fallback() {
       if (connected || !compact.hidden) return
       clearTimeout(timer)
       frame.hidden = true
       compact.hidden = false
+      poll = setInterval(()=>{ if (!document.hidden && !paper.contains(document.activeElement)) read(0,true) },8000)
       read(0)
     }
     function call(name, args, onSuccess) {
@@ -133,72 +137,98 @@
         timeout: setTimeout(() => {
           pending = null
           statusLine.textContent = 'No response. Check the document before retrying.'
+          failed()
         }, 15000),
       }
     }
-    function read(at) {
-      if (editing || pending) return
-      statusLine.textContent = 'Reading…'
-      call('underleaf_read', { action: 'document_read', format: 'json', offset: at, limit: 20 }, (doc) => {
-        offset = at
-        statusLine.textContent = doc.title
-        paper.replaceChildren()
-        previous.disabled = !at
-        next.disabled = !doc.nextOffset
-        next.onclick = () => read(doc.nextOffset)
-        previous.onclick = () => read(Math.max(0, at - 20))
-        refresh.onclick = () => read(at)
-        for (const block of doc.content) {
-          const tag = /^h[1-6]$/.test(block.type) ? block.type : 'p'
-          const row = document.createElement('div'),
-            text = document.createElement(tag)
-          const plain = (n) => n.text ?? n.children?.map(plain).join('') ?? ''
-          text.textContent = plain(block) || '[' + block.type + ']'
-          row.append(text)
-          if (
-            (tag !== 'p' || block.type === 'p') &&
-            block.children?.length === 1 &&
-            typeof block.children[0].text === 'string'
-          ) {
-            const edit = document.createElement('button')
-            edit.textContent = 'Edit'
-            row.append(edit)
-            edit.onclick = () => {
-              if (editing || pending) return
-              editing = true
-              const area = document.createElement('textarea'),
-                save = document.createElement('button'),
-                cancel = document.createElement('button')
-              area.value = block.children[0].text
-              save.textContent = 'Save'
-              cancel.textContent = 'Cancel'
-              cancel.onclick = () => {
-                if (!pending) {
-                  editing = false
-                  row.replaceChildren(text, edit)
-                }
-              }
-              save.onclick = () =>
-                call(
-                  'underleaf_apply',
-                  {
-                    action: 'operations',
-                    expectedRevision: doc.expectedRevision,
-                    reason: 'Edit in canvas',
-                    operations: [{ name: 'setText', args: { nodeId: block.id, path: [0], text: area.value } }],
-                  },
-                  () => {
-                    editing = false
-                    read(at)
-                  },
-                )
-              row.replaceChildren(area, save, cancel)
-              area.focus()
-            }
-          }
-          paper.append(row)
-        }
+    const dirty = new Map()
+    let revision, debounce, poll, title, more
+    const discard = document.querySelector('#discard')
+    function save() {
+      if (!dirty.size || discard.hidden === false) return
+      if (pending) { debounce = setTimeout(save,300); return }
+      const batch = new Map(dirty)
+      statusLine.textContent = 'Saving…'
+      call('underleaf_apply',{
+        action:'operations',expectedRevision:revision,reason:'Edit in canvas',
+        operations:[...batch.values()].map(args=>({name:'setText',args}))
+      },result=>{
+        for (const [id,op] of batch) if (dirty.get(id)===op) dirty.delete(id)
+        revision = result.expectedRevision
+        statusLine.textContent = title+' · Saved'
+        if (dirty.size) save()
       })
+    }
+    function failed() {
+      if (dirty.size) {
+        discard.hidden = false
+        statusLine.textContent = 'Unsaved changes. Copy your edits before reloading.'
+      }
+    }
+    discard.onclick = ()=>{
+      dirty.clear()
+      discard.hidden = true
+      read(0)
+    }
+    function render(node,id,path=[]) {
+      const leaf = typeof node.text === 'string'
+      const tag = leaf ? 'span' : /^(h[1-6]|p|table|tr|th|td|blockquote|ul|li|ol)$/.test(node.type) ? node.type : 'div'
+      const el = document.createElement(tag)
+      if (leaf) {
+        el.textContent = node.text
+        if (node.bold) el.style.fontWeight = 'bold'
+        if (node.italic) el.style.fontStyle = 'italic'
+        if (node.underline) el.style.textDecoration = 'underline'
+        if (node.code) el.style.fontFamily = 'monospace'
+        if (id && path.length) {
+          el.contentEditable = 'plaintext-only'
+          el.oninput = ()=>{
+            dirty.set(JSON.stringify([id,path]),{nodeId:id,path,text:el.innerText})
+            statusLine.textContent = 'Editing…'
+            clearTimeout(debounce)
+            debounce = setTimeout(save,500)
+          }
+        }
+      } else {
+        node.children?.forEach((child,i)=>el.append(render(child,id,[...path,i])))
+        if (!el.textContent && tag==='div') el.textContent = '['+node.type+' · Open in browser]'
+      }
+      return el
+    }
+    function read(at,quiet=false) {
+      if (dirty.size || pending || compact.hidden) return
+      if (!quiet) statusLine.textContent = 'Reading…'
+      call('underleaf_read',{action:'document_read',format:'json',offset:at,limit:60},doc=>{
+        if (dirty.size || (quiet && paper.contains(document.activeElement))) return
+        const same = revision?.fileDigest === doc.expectedRevision?.fileDigest
+        if (quiet && same) return
+        if (!at || !same) {
+          paper.replaceChildren()
+          if (at) return read(0)
+        }
+        revision = doc.expectedRevision
+        title = doc.title
+        statusLine.textContent = title
+        for (const block of doc.content) {
+          const el = render(block,block.id)
+          el.dataset.id = block.id
+          paper.append(el)
+        }
+        more = doc.nextOffset
+        next.hidden = !more || more<=at
+        next.onclick = ()=>read(more)
+        if (doc.itemTooLarge) statusLine.textContent = 'Large block · Open in browser for all content'
+      })
+    }
+    refresh.onclick = ()=>read(0)
+    paper.onscroll = ()=>{
+      if (more && !next.hidden && paper.scrollTop+paper.clientHeight>=paper.scrollHeight-80) read(more)
+    }
+    paper.onmouseup = ()=>{
+      const selection = getSelection()
+      const id = selection.anchorNode?.parentElement?.closest('[data-id]')?.dataset.id
+      const text = selection.toString().slice(0,4000)
+      if (capabilities.updateModelContext) request('ui/update-model-context',{structuredContent:{target,underleafSelection:text&&id?{text,blockIds:[id]}:null}})
     }
     document.addEventListener('securitypolicyviolation', (e) => {
       if (e.effectiveDirective === 'frame-src') fallback()
@@ -280,6 +310,7 @@
         if (msg.error || msg.result?.isError || !msg.result?.structuredContent) {
           statusLine.textContent =
             msg.result?.structuredContent?.error?.message ?? 'Open the document in your browser to continue.'
+          failed()
         } else onSuccess(msg.result.structuredContent)
       }
       if (opening && msg.id === opening && (msg.error || msg.result?.isError)) {
@@ -288,6 +319,8 @@
       }
       if (msg.method === 'ui/resource-teardown') {
         clearTimeout(timer)
+        clearInterval(poll)
+        clearTimeout(debounce)
         frame.remove()
         parent.postMessage({ jsonrpc: '2.0', id: msg.id, result: {} }, '*')
       }
