@@ -145,6 +145,7 @@ export function HeaderActions({
       <Popover>
         <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Document options" />}><DotsThreeIcon className="size-4"/></PopoverTrigger>
         <PopoverContent align="end" className="w-48 p-1 text-ui">
+          <button className="menu-row w-full" onClick={() => tellCanvas('tabs')}>Open recent in tab</button>
           <button className="menu-row w-full" onClick={() => tellCanvas('open')}>Open in browser ↗</button>
           <button className="menu-row w-full" onClick={onTogglePageSettings}>Page settings</button>
           <button className="menu-row w-full" onClick={onOpenVersionHistory}>Version history</button>

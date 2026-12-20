@@ -29,7 +29,10 @@
       padding: 5px;
       cursor: pointer;
     }
-    button:hover {
+    #tabs { overflow:auto; white-space:nowrap; gap:4px; border-bottom:1px solid #8884 }
+    #tabs button { max-width:180px; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; border:0 }
+    #tabs select { font:inherit; color:inherit; background:transparent; max-width:180px; border:0 }
+    button[aria-pressed=true],button:hover {
       background: #8882;
     }
     span {
@@ -85,6 +88,7 @@
       display: none;
     }
   </style>
+  <nav hidden id="tabs"><select id="recent" aria-label="Open recent document"></select></nav>
   <header><span role="status">Starting Underleaf…</span><button hidden>Open in browser ↗</button></header>
   <pre></pre>
   <section hidden>
@@ -93,10 +97,10 @@
   </section>
   <iframe title="Underleaf document" referrerpolicy="no-referrer" hidden></iframe>
   <script>
-    const statusLine = document.querySelector('span'),
-      frame = document.querySelector('iframe')
+    const statusLine = document.querySelector('span')
+    let frame = document.querySelector('iframe')
     const preview = document.querySelector('pre'),
-      openButton = document.querySelector('button')
+      openButton = document.querySelector('header button')
     let serial = 0,
       editor,
       opening,
@@ -115,22 +119,23 @@
     // can still read and edit simple text blocks, without any network access.
     const compact = document.querySelector('section'),
       paper = document.querySelector('main')
-    const [, refresh, next] = document.querySelectorAll('nav button')
+    const [, refresh, next] = document.querySelectorAll('section nav button')
     let target,
       pending,
-
       connected = false
     function fallback() {
       if (connected || !compact.hidden) return
       clearTimeout(timer)
       frame.hidden = true
+      statusLine.closest("header").hidden = false
       compact.hidden = false
+      clearInterval(poll)
       poll = setInterval(()=>{ if (!document.hidden && !paper.contains(document.activeElement)) read(0,true) },8000)
       read(0)
     }
     function call(name, args, onSuccess) {
       if (pending) return
-      const id = request('tools/call', { name, arguments: { target, ...args } })
+      const id = request('tools/call', { name, arguments: args.action==='document_recent'?args:{target,...args} })
       pending = {
         id,
         onSuccess,
@@ -233,12 +238,71 @@
     document.addEventListener('securitypolicyviolation', (e) => {
       if (e.effectiveDirective === 'frame-src') fallback()
     })
+    const tabs = new Map()
+    const strip = document.getElementById('tabs')
+    const recent = document.getElementById('recent')
+    function selectTab(tab) {
+      if (pending || dirty.size) return
+      clearTimeout(timer)
+      frame.hidden = true
+      connected = tab.ready
+      frame = tab.frame
+      editor = tab.editor
+      target = tab.target
+      compact.hidden = true
+      preview.hidden = true
+      statusLine.closest('header').hidden = true
+      frame.hidden = false
+      for (const item of tabs.values()) item.button.setAttribute('aria-pressed',String(tab===item))
+      if (capabilities.updateModelContext) request('ui/update-model-context',{structuredContent:{target,underleafSelection:tab.selection ?? null}})
+      layout({})
+      if (!connected) timer = setTimeout(fallback,15000)
+    }
+    function register(result,url,element) {
+      const button = document.createElement('button')
+      button.textContent = result.title || result.target.path.split(/[\\/]/).pop().replace(/\.underleaf$/,'')
+      const tab = {target:result.target,editor:url,frame:element,button,ready:false}
+      tabs.set(url.href,tab)
+      button.onclick = ()=>selectTab(tab)
+      button.setAttribute('aria-pressed',String(frame===element))
+      strip.insertBefore(button,recent)
+      element.onload = ()=>{ if (element===frame) layout({}) }
+      element.src = url.href
+      return tab
+    }
+    function showRecent() {
+      strip.hidden = false
+      recent.replaceChildren(new Option('Opening recent list…',''))
+      call('underleaf_read',{action:'document_recent'},({documents})=>{
+        const available = documents.filter(doc=>![...tabs.values()].some(t=>t.target.path===doc.target.path))
+        recent.replaceChildren(new Option(available.length?'Open recent…':'No other recent files',''))
+        available.forEach((doc,i)=>recent.add(new Option(doc.title,String(i))))
+        recent.onchange = ()=>{
+          const doc = available[recent.value]
+          recent.value = ''
+          if (!doc || tabs.size>=6) return
+          call('underleaf_document',{action:'open',target:doc.target,view:'continuous'},result=>{
+            if (!result.editorUrl) return
+            const url = new URL(result.editorUrl)
+            if (url.origin!==editor.origin || !url.pathname.startsWith('/live/')) return
+            const element = frame.cloneNode(false)
+            element.removeAttribute('src')
+            element.hidden = true
+            document.body.append(element)
+            selectTab(register({...result,title:doc.title},url,element))
+            recent.querySelectorAll('option').forEach(o=>{if (available[o.value]===doc) o.remove()})
+            if (tabs.size>=6) recent.hidden = true
+          })
+        }
+      })
+      layout({})
+    }
     let context = {}, capabilities = {}, expanding, asking
     function layout(delta) {
       Object.assign(context, delta)
       const fullscreen = context.displayMode === 'fullscreen'
       const size = context.containerDimensions ?? {}
-      frame.style.height = (size.height ?? (fullscreen ? size.maxHeight ?? innerHeight : Math.min(size.maxHeight ?? 640, 640))) + 'px'
+      frame.style.height = (size.height ?? (fullscreen ? size.maxHeight ?? innerHeight : Math.min(size.maxHeight ?? 640, 640))) - strip.offsetHeight + 'px'
       if (context.theme) document.documentElement.style.colorScheme = context.theme
       if (editor && compact.hidden) frame.contentWindow.postMessage({
         type:'underleaf-connect', key: editor.searchParams.get('key'),
@@ -248,6 +312,7 @@
     }
     function ask(text) {
       if (!capabilities.message?.text || asking) return
+      text += '\nUnderleaf target ' + JSON.stringify(target)
       const id = request('ui/message',{role:'user',content:[{type:'text',text}]})
       asking = {id,text,timeout:setTimeout(() => finishAsk(false),15000)}
     }
@@ -267,6 +332,7 @@
       if (!msg || typeof msg !== 'object') return
       if (editor && event.source === frame.contentWindow && event.origin === editor.origin) {
         if (msg.type === 'underleaf-ready' && compact.hidden) {
+          tabs.get(editor.href).ready = true
           connected = true
           clearTimeout(timer)
           frame.hidden = false
@@ -275,6 +341,7 @@
         }
         if (!connected) return
         if (msg.type === 'underleaf-action') {
+          if (msg.action === 'tabs') showRecent()
           if (msg.action === 'open') openButton.click()
           if (msg.action === 'ask') ask(msg.text)
           if (msg.action === 'expand') {
@@ -283,7 +350,8 @@
           }
         }
         if (msg.type === 'underleaf-selection' && capabilities.updateModelContext) {
-          request('ui/update-model-context', { structuredContent: { underleafSelection: msg.selection } })
+          tabs.get(editor.href).selection = msg.selection
+          request('ui/update-model-context', { structuredContent: { target, underleafSelection: msg.selection } })
         }
         return
       }
@@ -321,7 +389,7 @@
         clearTimeout(timer)
         clearInterval(poll)
         clearTimeout(debounce)
-        frame.remove()
+        for (const tab of tabs.values()) tab.frame.remove()
         parent.postMessage({ jsonrpc: '2.0', id: msg.id, result: {} }, '*')
       }
       if (msg.method === 'ui/notifications/tool-input-partial' && !editor) {
@@ -340,10 +408,9 @@
       editor = url
       openButton.hidden = false
       if (!url.searchParams.has('view')) url.searchParams.set('view','continuous')
-      frame.onload = () => layout({})
-      frame.src = url.href
+      register(result,url,frame)
       frame.hidden = false
-      timer = setTimeout(fallback, 5000)
+      timer = setTimeout(fallback, 15000)
     })
     const init = request('ui/initialize', {
       appInfo: { name: 'Underleaf', version: '1.0.0' },

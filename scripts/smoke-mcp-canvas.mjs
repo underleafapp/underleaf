@@ -129,7 +129,7 @@ try {
     assert(context.selection.text)
     await editor.getByText('Ask AI',{exact:true}).first().click({timeout:5000})
     await editor.getByText('Improve writing',{exact:true}).first().click({timeout:5000})
-    await page.waitForFunction(()=>window.chat?.includes(window.passage?.text),undefined,{timeout:5000})
+    await page.waitForFunction((text)=>window.chat?.includes(text),context.selection.text,{timeout:5000})
     await tool('underleaf_apply', {
       action: 'suggest_change',
       target,
@@ -153,7 +153,15 @@ try {
     await editor.getByText('Check the deadline').first().waitFor({ timeout: 5000 })
     await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
     await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
-    console.log('Live draft, selection, editor context, external edit and undo passed')
+    await editor.locator('[data-slate-editor]').first().click()
+    await tool('underleaf_document',{action:'draft',scope:{kind:'local',rootPath:root},title:'Notes',markdown:'Another file.'})
+    await editor.getByLabel('Document options',{exact:true}).click({timeout:8000})
+    await editor.getByText('Open recent in tab').click({timeout:8000})
+    await app.getByLabel('Open recent document').selectOption({label:'Notes'},{timeout:8000})
+    await app.frameLocator('iframe:visible').getByText('Another file.').first().waitFor({timeout:15000})
+    await app.locator('#tabs button').first().click()
+    await app.frameLocator('iframe:visible').getByText('Ship Tuesday.').first().waitFor({timeout:5000})
+    console.log('Live draft, host chat, selection, editor context, external edit, undo and tabs passed')
     if (process.env.UNDERLEAF_APP) {
       const revision = (await tool('underleaf_read', { action: 'document_outline', target })).structuredContent
         .expectedRevision
