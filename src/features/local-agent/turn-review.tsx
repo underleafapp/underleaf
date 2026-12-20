@@ -57,7 +57,7 @@ const KIND_BADGE: Record<BlockChange['kind'], { label: string; className: string
 /**
  * Detent-inspired Diff Review card for a turn that modified the document:
  * proportional DiffTicks, expandable inline word-level block diffs,
- * click-to-jump on the page, and tactile Undo / Accept controls.
+ * click-to-jump on the page, and tactile Undo / Keep controls.
  */
 /** "Changed 3 blocks", "Changed 3 blocks and the settings", "Changed the settings", "Moved blocks". */
 function changeSummary(blocks: number, moved: boolean, settings: boolean): string {
@@ -149,7 +149,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
                 className="flex h-6 items-center gap-1 rounded-md px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground disabled:opacity-40"
               >
                 <ArrowCounterClockwiseIcon className="size-3" />
-                <span>Undo</span>
+                <span>Undo turn</span>
               </motion.button>
               <motion.button
                 type="button"
@@ -159,7 +159,7 @@ export function TurnReviewRow({ turn }: { turn: AgentTurn }) {
                 className="flex h-6 items-center gap-1 rounded-md bg-primary px-2.5 text-2xs font-medium text-primary-foreground shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 <CheckIcon className="size-3" />
-                <span>Accept</span>
+                <span>Keep edits</span>
               </motion.button>
             </motion.div>
           ) : (

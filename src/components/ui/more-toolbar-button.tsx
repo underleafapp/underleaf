@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 
-
 import { KEYS } from 'platejs';
 import { useEditorRef } from 'platejs/react';
 
@@ -18,28 +17,20 @@ import {
 import { ToolbarButton } from './toolbar';
 import {
   ClearFormattingIcon,
-  HighlightIcon,
-  InlineCodeIcon,
   KeyboardShortcutIcon,
-  MoreOptionsIcon,
-  StrikethroughIcon,
   SubscriptIcon,
   SuperscriptIcon,
-  UnderlineIcon,
 } from './semantic-icons';
 
-export function MoreToolbarButton({
-  includeExtended = false,
-  ...props
-}: React.ComponentProps<typeof DropdownMenu> & { includeExtended?: boolean }) {
+export function MoreToolbarButton() {
   const editor = useEditorRef();
   const [open, setOpen] = React.useState(false);
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
-        <ToolbarButton pressed={open} tooltip="More formatting options">
-          <MoreOptionsIcon />
+        <ToolbarButton pressed={open} tooltip="Text effects and clear formatting">
+          <SuperscriptIcon />
         </ToolbarButton>
       </DropdownMenuTrigger>
 
@@ -48,27 +39,6 @@ export function MoreToolbarButton({
         align="start"
       >
         <DropdownMenuGroup>
-          {includeExtended && (
-            <>
-              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.underline)}>
-                <UnderlineIcon />
-                Underline
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.strikethrough)}>
-                <StrikethroughIcon />
-                Strikethrough
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.code)}>
-                <InlineCodeIcon />
-                Inline code
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => editor.tf.toggleMark(KEYS.highlight)}>
-                <HighlightIcon />
-                Highlight
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
           <DropdownMenuItem
             onSelect={() => {
               editor.tf.toggleMark(KEYS.kbd);
@@ -90,7 +60,6 @@ export function MoreToolbarButton({
           >
             <SuperscriptIcon />
             Superscript
-            {/* (⌘+,) */}
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
@@ -102,7 +71,6 @@ export function MoreToolbarButton({
           >
             <SubscriptIcon />
             Subscript
-            {/* (⌘+.) */}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

@@ -16,8 +16,8 @@ import { useEditorReadOnly } from 'platejs/react';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { modDisplay } from '@/lib/platform';
 
-import { ChatCircleTextIcon } from '@phosphor-icons/react'
-import { desktopApp } from '@/lib/desktop-app'
+import { ChatCircleTextIcon } from '@phosphor-icons/react';
+import { desktopApp } from '@/lib/desktop-app';
 import { AiToolbarButton } from './ai-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
@@ -47,6 +47,9 @@ export function EditorToolbarButtons() {
     <div className="flex flex-col gap-1" data-expanded={expanded || undefined}>
       <div className="flex flex-nowrap items-center [&_.flex-wrap]:flex-nowrap">
         <ToolbarGroup>
+          <AiToolbarButton />
+        </ToolbarGroup>
+        <ToolbarGroup>
           <MarkToolbarButton nodeType={KEYS.bold} tooltip="Bold (Mod+B)">
             <BoldIcon />
           </MarkToolbarButton>
@@ -61,15 +64,10 @@ export function EditorToolbarButtons() {
         </ToolbarGroup>
 
         <ToolbarGroup>
-          <AiToolbarButton />
-          {desktopApp()?.editor?.review && <ToolbarButton tooltip="Comment (Mod+Alt+M)" aria-label="Comment on selection"
-            onMouseDown={e=>e.preventDefault()} onClick={()=>window.dispatchEvent(new Event('underleaf-comment'))}>
-            <ChatCircleTextIcon className="size-4"/>
-          </ToolbarButton>}
           <ToolbarButton
             pressed={expanded}
-            tooltip={expanded ? 'Fewer options' : 'More formatting'}
-            aria-label={expanded ? 'Fewer options' : 'More formatting'}
+            tooltip={expanded ? 'Fewer options' : 'More options'}
+            aria-label={expanded ? 'Fewer options' : 'More options'}
             aria-expanded={expanded}
             onClick={() => setExpanded((open) => !open)}
           >
@@ -108,6 +106,15 @@ export function EditorToolbarButtons() {
 
           <ToolbarGroup>
             <LineHeightToolbarButton />
+            {desktopApp()?.editor?.review && (
+              <ToolbarButton
+                tooltip="Comment (Mod+Alt+M)"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => window.dispatchEvent(new Event('underleaf-comment'))}
+              >
+                <ChatCircleTextIcon className="size-4" />
+              </ToolbarButton>
+            )}
           </ToolbarGroup>
         </div>
       )}

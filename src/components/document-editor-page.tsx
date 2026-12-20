@@ -4,6 +4,7 @@ import { useBlockAnchor } from '@/editor/use-block-anchor';
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
 import { IconContext, SpinnerGapIcon } from '@phosphor-icons/react';
@@ -208,10 +209,10 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
   const agentSessionId = desktopApp()?.served ? undefined : liveSessionId;
   // Share links are the app's (an account and the engine); a page served by `underleaf open` shares through MCP.
   const sharePath = liveSessionId && isDesktopSession(liveSessionId) && desktopApp()?.share && !desktopApp()?.served ? desktopSessionPath(liveSessionId) : undefined;
-  const askAgent = useCallback(() => {
+  const askAgent = useCallback((prompt?: string) => {
     setPanelTab('agent');
     setPagePanelOpen(true);
-    useLocalAgentStore.getState().requestFocus();
+    useLocalAgentStore.getState().requestFocus(prompt);
   }, [setPanelTab, setPagePanelOpen]);
   const commandMenu = useOptionalCommandMenu();
   useEffect(() => {
@@ -261,13 +262,14 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
           )}
         >
           <Plate editor={editor} readOnly={isReadOnly} onValueChange={onValueChange}>
+            <AskAgentContext value={agentSessionId && !isReadOnly ? askAgent : undefined}>
               <ServedSelection sessionId={liveSessionId} />
               <DocumentEditorCommands
                 editor={editor}
                 commandBus={commandBus}
                 pageSettingsOpen={isReadOnly ? undefined : pagePanelOpen}
                 onExport={() => setExportOpen(true)}
-                onAskAgent={!isReadOnly ? askAgent : undefined}
+                onAskAgent={!isReadOnly && (agentSessionId || inBrowser) ? () => askAgent() : undefined}
               />
               {/* The page's column (header, desk and page) is solid; over one edge of the window the panel runs
                   its full height as a sidebar, over the window's material where it has one. The page centers
@@ -361,11 +363,12 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 <SheetContent side="right" className="w-[min(24rem,calc(100vw-2rem))] gap-0 p-0">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Document panel</SheetTitle>
-                    <SheetDescription>Insert blocks, format text, and set the document's style and page.</SheetDescription>
+                    <SheetDescription>Adjust block settings, document style and page layout.</SheetDescription>
                   </SheetHeader>
                   <PageSettingsPanel tab={panelTab} onTabChange={setPanelTab} agentSessionId={agentSessionId} agentDownloadPrompt={inBrowser} inSheet className="h-full" />
                 </SheetContent>
               </Sheet>
+            </AskAgentContext>
           </Plate>
         </main>
 

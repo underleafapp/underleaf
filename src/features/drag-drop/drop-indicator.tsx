@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 /**
  * The line that shows where a dragged thing will land. One look for every
  * drag in the editor: the outline's reorder and a block dragged in from the
- * Insert tab. Position it with `style` (absolute in a list, fixed over the page).
+ * Insert picker. Position it with `style` (absolute in a list, fixed over the page).
  */
 export function DropIndicator({ style, className }: { style: CSSProperties; className?: string }) {
   return (

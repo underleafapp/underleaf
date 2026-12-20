@@ -1,3 +1,6 @@
+import { InfoIcon } from '@phosphor-icons/react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useMemo } from 'react';
 import { useEditorSelector } from 'platejs/react';
 
@@ -15,7 +18,7 @@ const SAVE_LABELS: Record<SaveState, string> = {
 const NUMBER = new Intl.NumberFormat();
 
 /** Counts and facts about the document. Updates as you type. */
-export function InfoTab() {
+function DocumentStats() {
   const value = useEditorSelector((editor) => editor.children, []);
   const stats = useMemo(() => documentStats(value), [value]);
   const createdAt = useDocumentStore((s) => s.createdAt);
@@ -52,5 +55,18 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span className="text-foreground/85">{label}</span>
       <span className="tabular-nums text-muted-foreground">{value}</span>
     </div>
+  );
+}
+
+export function DocumentStatsButton() {
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button size="icon-sm" variant="ghost" aria-label="Document statistics" title="Document statistics" />}>
+        <InfoIcon className="size-4" />
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Document statistics" className="max-h-[70dvh] w-64 overflow-auto p-0">
+        <DocumentStats />
+      </PopoverContent>
+    </Popover>
   );
 }

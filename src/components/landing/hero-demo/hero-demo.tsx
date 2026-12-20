@@ -242,7 +242,7 @@ function AgentThread({ s, compact, live }: { s: S; compact: boolean; live: Live 
         </div>
       )}
       {!compact && tab !== "Agent" && live ? (
-        <TabPanel tab={tab} look={live.look} onLook={live.onLook} docRef={live.docRef} />
+        <TabPanel look={live.look} onLook={live.onLook} />
       ) : (
         <>
           {!compact && <div className="uh-thread">

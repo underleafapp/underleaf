@@ -1,136 +1,147 @@
+import { CheckIcon, CopyIcon } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/segmented';
+import { setupPrompt } from '@/lib/agent-setup-prompt';
+import { copyText } from '@/lib/clipboard';
 import { desktopApp } from '@/lib/desktop-app';
 
-import { setupPrompt } from '@/lib/agent-setup-prompt';
+type Server = Parameters<typeof setupPrompt>[0];
 
-/**
- * Settings > AI agents, under the assistants: one prompt to paste into any agent that can run
- * commands or edit files (Claude with Cowork, Claude Code, Codex, Cursor…). It names this app's MCP
- * server and the agent adds it the way its own app does; Underleaf never edits another app's settings.
- */
+function CopyValue({ label, value, prompt = false }: { label: string; value: string; prompt?: boolean }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (state !== 'copied') return;
+    const timer = window.setTimeout(() => setState('idle'), 1600);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  const copied = state === 'copied';
+  const Icon = copied ? CheckIcon : CopyIcon;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2">
+        {!prompt && (
+          <>
+            <span className="w-20 shrink-0 text-xs text-muted-foreground">{label}</span>
+            <code className="min-w-0 flex-1 select-all break-all text-xs">{value}</code>
+          </>
+        )}
+        <Button
+          size={prompt ? 'sm' : 'icon-sm'}
+          variant={prompt ? 'default' : 'ghost'}
+          className="shrink-0"
+          aria-label={prompt ? undefined : (copied ? 'Copied ' : 'Copy ') + label}
+          title={prompt ? undefined : 'Copy ' + label}
+          onClick={async () => setState((await copyText(value)) ? 'copied' : 'failed')}
+        >
+          <Icon className="size-4" />
+          {prompt && (copied ? 'Copied' : 'Copy prompt')}
+        </Button>
+        {prompt && <span className="text-xs text-muted-foreground">Paste into a new agent chat.</span>}
+      </div>
+      {prompt && (
+        <details className="mt-2 text-xs" open={state === 'failed' || undefined}>
+          <summary className="w-fit rounded-md py-1 text-muted-foreground hover:text-foreground">
+            View setup prompt
+          </summary>
+          <p
+            data-testid="agent-setup-prompt"
+            className="mt-1 max-h-40 select-text overflow-auto rounded-md bg-fill-hover p-3 leading-relaxed whitespace-pre-wrap wrap-anywhere"
+          >
+            {value}
+          </p>
+        </details>
+      )}
+      {state === 'failed' && (
+        <p role="alert" className="mt-1 text-xs">
+          Select the text and copy it manually.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Underleaf supplies local connection details. The receiving app owns its configuration. */
 export function ConnectApps({ workOnly = false }: { workOnly?: boolean }) {
-  const [work, setWork] = useState(workOnly);
-  const [server, setServer] = useState<{ command: string; args: string[] }>();
-  const [error, setError] = useState('');
   const mcp = desktopApp()?.mcp;
-  const [prompt, setPrompt] = useState<string>();
-  const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<'prompt' | 'work'>(workOnly ? 'work' : 'prompt');
+  const [server, setServer] = useState<Server>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
     mcp?.server().then(
-      (server) => {
-        if (current) {
-          setServer(server);
-          setPrompt(setupPrompt(server));
-        }
+      (result) => {
+        if (current) setServer(result);
       },
       () => {
-        if (current) setError('Could not load the local MCP command.');
+        if (current) setFailed(true);
       },
     );
     return () => {
       current = false;
     };
-  }, [mcp]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+  }, [mcp, attempt]);
 
   if (!mcp) return null;
   return (
-    <section aria-labelledby="connect-apps-title" className="mt-5">
+    <section
+      aria-label="Use Underleaf in other apps"
+      className={'space-y-3 text-left text-ui ' + (workOnly ? '' : 'mt-4')}
+    >
       {!workOnly && (
-        <>
-          <h2 id="connect-apps-title" className="px-1 text-ui font-medium">
-            Use Underleaf in other apps
-          </h2>
-          <div className="my-2 flex gap-1">
-            {['Codex, Claude or Cursor', 'ChatGPT Work'].map((label, i) => (
-              <Button
-                key={label}
-                size="sm"
-                variant={work === Boolean(i) ? 'secondary' : 'ghost'}
-                aria-pressed={work === Boolean(i)}
-                onClick={() => {
-                  setWork(Boolean(i));
-                  setCopied(false);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </>
+        <Segmented
+          label="Connect an app"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'prompt', label: 'Codex, Claude or Cursor' },
+            { value: 'work', label: 'ChatGPT Work' },
+          ]}
+        />
       )}
-      {error && <p role="alert">{error}</p>}
-      {work ? (
-        <div className="space-y-2 text-left text-ui">
+      {failed ? (
+        <div className="flex items-center justify-between gap-2">
+          <p role="alert">Couldn’t load the local MCP settings.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setFailed(false);
+              setAttempt(attempt + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : !server ? (
+        <p role="status">Loading connection details…</p>
+      ) : mode === 'work' ? (
+        <>
           <p>
             In ChatGPT Work on desktop, open Settings → MCP servers. If local servers are available, add{' '}
-            <strong>underleaf</strong> using stdio. Setting up Codex alone doesn’t confirm this connection.
+            <strong>underleaf</strong> using stdio. Enter each argument separately.
           </p>
-          {server &&
-            [['Command', server.command], ...server.args.map((arg, i) => ['Argument ' + (i + 1), arg])].map(
-              ([label, value]) => (
-                <div className="flex items-center gap-2 rounded-md bg-fill-hover px-2 py-1" key={label}>
-                  <span className="shrink-0 text-muted-foreground">{label}</span>
-                  <code className="min-w-0 flex-1 select-text break-all text-xs">{value}</code>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={'Copy ' + label}
-                    onClick={() =>
-                      void navigator.clipboard.writeText(value!).then(
-                        () => setError(''),
-                        () => setError('Select and copy the value manually.'),
-                      )
-                    }
-                  >
-                    Copy
-                  </Button>
-                </div>
-              ),
-            )}
+          <div className="divide-y rounded-lg border px-2.5 py-1">
+            <CopyValue label="Command" value={server.command} />
+            {server.args.map((value, index) => (
+              <CopyValue key={index} label={'Argument ' + (index + 1)} value={value} />
+            ))}
+          </div>
           <p className="text-xs text-muted-foreground">
-            Start a new Work chat and ask “List my Underleaf documents.” The web connector requires a remote
-            server.
+            Start a new Work chat and ask “List my Underleaf documents.” This local connection works on desktop
+            only.
           </p>
-        </div>
+        </>
       ) : (
         <>
-          <p className="mb-2 px-1 text-2xs text-muted-foreground">
-            Paste this into the agent you want to connect. It can then read and edit local documents even while
-            Underleaf is closed.
+          <p>
+            Connect an agent that can edit its own MCP settings. It can read and edit your local documents even
+            when Underleaf is closed.
           </p>
-          <div className="flex items-start gap-3 rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-line">
-            <p
-              className="line-clamp-3 min-w-0 flex-1 select-text font-mono text-2xs leading-relaxed text-muted-foreground"
-              data-testid="agent-setup-prompt"
-            >
-              {prompt ?? 'Loading…'}
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              disabled={!prompt}
-              onClick={() => {
-                if (prompt)
-                  void navigator.clipboard.writeText(prompt).then(
-                    () => setCopied(true),
-                    () => undefined,
-                  );
-              }}
-            >
-              {copied ? 'Copied' : 'Copy Prompt'}
-            </Button>
-          </div>
+          <CopyValue prompt label="prompt" value={setupPrompt(server)} />
         </>
       )}
     </section>

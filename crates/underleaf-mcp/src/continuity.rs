@@ -14,7 +14,7 @@ pub fn starter(id: &str) -> Result<&'static Value, AgentError> {
     STARTERS
         .iter()
         .find(|s| s["id"] == id)
-        .ok_or_else(|| AgentError::new("INVALID_INPUT", "Choose a starter from document_starters."))
+        .ok_or_else(|| AgentError::new("INVALID_INPUT", "Choose a starter from template_list with source=bundled."))
 }
 
 pub fn starters(_: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
@@ -45,7 +45,8 @@ pub fn starters(_: &Runtime, input: Map<String, Value>) -> Result<Value, AgentEr
     Ok(json!({"starters":list}))
 }
 
-pub fn recent(rt: &Runtime, _: Map<String, Value>) -> Result<Value, AgentError> {
+pub fn recent(rt: &Runtime, input: Map<String, Value>) -> Result<Value, AgentError> {
+    let query = input.get("query").and_then(Value::as_str).unwrap_or_default().to_lowercase();
     let kept = Kept::load();
     let mut candidates = kept.recent_documents();
     candidates.sort_by_key(|path| std::cmp::Reverse(kept.documents[path]));
@@ -53,7 +54,8 @@ pub fn recent(rt: &Runtime, _: Map<String, Value>) -> Result<Value, AgentError> 
         let resolved=rt.resolve(path).ok()?;
         if rt.only.as_ref().is_some_and(|only|only!=&resolved){return None;}
         let snapshot=rt.capture(path).ok()?;
+        if !snapshot.document.title.to_lowercase().contains(&query) { return None; }
         Some(json!({"title":snapshot.document.title,"target":{"kind":"local","path":path},"openedAtUnix":kept.documents[path]}))
-    }).take(10).collect::<Vec<_>>();
+    }).take(input["limit"].as_u64().unwrap_or(10) as usize).collect::<Vec<_>>();
     Ok(json!({"documents":docs}))
 }

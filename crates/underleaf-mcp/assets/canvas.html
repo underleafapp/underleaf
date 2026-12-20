@@ -194,7 +194,7 @@
       if (pending) return
       const id = request('tools/call', {
         name,
-        arguments: args.action === 'document_recent' ? args : { target, ...args },
+        arguments: args.action === 'document_list' ? args : { target, ...args },
       })
       pending = {
         id,
@@ -371,7 +371,7 @@
     function showRecent() {
       strip.hidden = false
       recent.replaceChildren(new Option('Opening recent list…', ''))
-      call('underleaf_read', { action: 'document_recent' }, ({ documents }) => {
+      call('underleaf_read', { action: 'document_list', sort: 'recent' }, ({ documents }) => {
         const available = documents.filter(
           (doc) => ![...tabs.values()].some((t) => t.target.path === doc.target.path),
         )

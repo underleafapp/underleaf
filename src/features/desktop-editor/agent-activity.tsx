@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { jumpToBlock } from '@/features/block-jump/block-jump'
 import type { Group } from './document-review'
 
-export function AgentActivity({ group }: { group?: Group }) {
+export function useAgentActivity(group?: Group) {
   const last = useRef<string | null>(null)
   const [follow, setFollow] = useState(false)
   const [notice, setNotice] = useState('')
@@ -33,20 +32,5 @@ export function AgentActivity({ group }: { group?: Group }) {
   useEffect(() => {
     if (!group) last.current = ''
   }, [group])
-  if (!group) return null
-  return createPortal(
-    <div className="surface-floating fixed right-3 top-14 z-30 flex max-w-[85vw] items-center gap-2 rounded-lg px-2 py-1 text-ui print:hidden">
-      <span role="status" className="truncate">
-        {notice ? 'Agent edited · ' + notice : ''}
-      </span>
-      <button
-        className="shrink-0 rounded-md p-1 aria-pressed:bg-fill-pressed"
-        aria-pressed={follow}
-        onClick={() => setFollow(!follow)}
-      >
-        {follow ? 'Following agent' : 'Follow agent'}
-      </button>
-    </div>,
-    document.body,
-  )
+  return { follow, setFollow, notice }
 }

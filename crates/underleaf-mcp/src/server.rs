@@ -56,9 +56,9 @@ impl ServerHandler for UnderleafServer {
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
-        let mut tools = assets::TOOLS.clone();
+        let mut tools = crate::surface::tools(&self.runtime);
         if self.runtime.only.is_none() && canvas::supported(&_context) {
-            if let Some(list) = tools.as_array_mut() { list.push(canvas::tool()); }
+            if let Some(list) = tools.as_array_mut() { list.push(canvas::tool(&self.runtime)); }
         }
         if self.commands.is_some() {
             if let Some(list) = tools.as_array_mut() {
@@ -76,7 +76,7 @@ impl ServerHandler for UnderleafServer {
     async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
         let runtime = self.runtime.clone();
         let name = request.name.to_string();
-        let arguments = request.arguments.map(Value::Object).unwrap_or(Value::Null);
+        let mut arguments = request.arguments.map(Value::Object).unwrap_or(Value::Null);
         if name == sources::TOOL && !self.sources.is_empty() {
             let config = self.sources.clone();
             let output = tokio::task::spawn_blocking(move || sources::run(&config, &arguments)).await.map_err(|e| internal(e.to_string()))?;
@@ -96,14 +96,15 @@ impl ServerHandler for UnderleafServer {
             self.sources.materialize(&arguments.to_string());
         }
         let name = if name == canvas::TOOL && canvas::supported(&_context) && self.runtime.only.is_none()
-            && matches!(arguments["action"].as_str(), Some("draft" | "open")) {
+            && matches!(arguments["action"].as_str(), Some("create" | "open")) {
+            if arguments["action"] == "create" { arguments["open"] = json!(true); }
             "underleaf_document".to_string()
         } else { name };
         let preview = name == "underleaf_read" && arguments["action"] == "document_preview";
         let commands = self.commands.clone().filter(|_| name == run_command::TOOL);
         let output = tokio::task::spawn_blocking(move || match commands {
             Some(config) => run_command::run(&config, &runtime.root, &arguments),
-            None => runtime.call(&name, &arguments),
+            None => runtime.call_mcp(&name, &arguments),
         }).await.map_err(|e| internal(e.to_string()))?;
         let mut result = json!({ "content": [{ "type": "text", "text": output.text }] });
         if let Some(mut structured) = output.structured {

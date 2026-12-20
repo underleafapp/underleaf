@@ -45,20 +45,25 @@ try {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [mime] } } },
   })
   server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-  const canvas = (await rpc('tools/list', {})).tools.find((t) => t.name === 'underleaf_canvas')
+  const { tools } = await rpc('tools/list', {})
+  const apply = tools.find((t) => t.name === 'underleaf_apply')
+  assert.deepEqual(apply.inputSchema.required, ['action', 'target'])
+  const canvas = tools.find((t) => t.name === 'underleaf_canvas')
   assert(canvas, 'Missing canvas tool')
+  assert.deepEqual(canvas.inputSchema.properties.action.enum, ['create', 'open'])
+  assert(!canvas.inputSchema.properties.confirmPermanent)
   const uri = canvas._meta.ui.resourceUri
   const [resource] = (await rpc('resources/read', { uri })).contents
   assert.equal(resource.mimeType, mime)
   const draft = await tool(canvas.name, {
-    action: 'draft',
+    action: 'create', open: true,
     scope: { kind: 'local', rootPath: root },
     title: 'Launch',
     markdown: '# Schedule\n\nShip Friday.',
   })
   const { target, expectedRevision, editorUrl } = draft.structuredContent
   assert.deepEqual(resource._meta.ui.csp.frameDomains, [new URL(editorUrl).origin])
-  const recent = (await tool('underleaf_read', { action: 'document_recent' })).structuredContent
+  const recent = (await tool('underleaf_read', { action: 'document_list', sort: 'recent' })).structuredContent
   assert.equal(recent.documents[0].title, 'Launch')
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.error(e.message))
@@ -104,7 +109,7 @@ try {
           }, 75)
         if (data.method === 'ui/notifications/initialized') {
           window.initialized = true
-          send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'draft' } } })
+          send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'create' } } })
           send({ method: 'ui/notifications/tool-result', params: result })
         }
         if (data.method === 'ui/request-display-mode') send({ id: data.id, result: data.params })
@@ -153,12 +158,16 @@ try {
       .documents[0]
     assert.equal(context.currentSection.title, 'Schedule')
     assert(context.selection.text)
+    assert.equal(context.passage.verified, true)
+    // Writes abbreviate file digests. Live context identifies the full saved revision.
+    assert(context.expectedRevision.fileDigest.startsWith(expectedRevision.fileDigest))
     await editor.getByText('Ask AI', { exact: true }).first().click({ timeout: 5000 })
     await editor.getByText('Improve writing', { exact: true }).first().click({ timeout: 5000 })
     await page.waitForFunction((text) => window.chat?.includes(text), context.selection.text, {
       timeout: 5000,
     })
     await editor.getByText('Ship Friday.').first().dblclick()
+    await editor.getByRole('button', { name: 'More options', exact: true }).click({ timeout: 5000 })
     await editor.getByRole('button', { name: 'Comment', exact: true }).first().click({ timeout: 5000 })
     await editor
       .getByRole('textbox', { name: 'Comment', exact: true })
@@ -178,21 +187,21 @@ try {
     const change = await tool('underleaf_apply', {
       action: 'operations',
       target,
-      expectedRevision,
+      expectedRevision: context.expectedRevision,
       reason: 'Update launch date',
       operations: [{ name: 'replaceText', args: { find: 'Friday', replace: 'Monday' } }],
     })
     assert(change.structuredContent.reviewId)
     await editor.getByText('Ship Monday.').first().waitFor({ timeout: 7000 })
     await editor.getByRole('button', { name: /Comments and changes/ }).click()
-    await editor.getByText('Undo edits').click()
+    await editor.getByText('Undo edit', { exact: true }).click()
     await editor.getByText('Ship Friday.').first().waitFor({ timeout: 7000 })
     await editor.getByText('Check the deadline').first().waitFor({ timeout: 5000 })
     await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
     await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
     await page.keyboard.press('Escape')
     await tool('underleaf_document', {
-      action: 'draft',
+      action: 'create', open: true,
       scope: { kind: 'local', rootPath: root },
       title: 'Notes',
       markdown: 'Another file.',
@@ -206,13 +215,13 @@ try {
     const active = app.frameLocator('iframe:visible')
     await active.getByRole('button', { name: 'Export', exact: true }).click({ timeout: 5000 })
     await active.getByLabel('Plain text', { exact: true }).check({ timeout: 5000 })
-    await active.getByRole('button', { name: 'Download text' }).click({ timeout: 5000 })
+    await active.getByRole('button', { name: 'Export text' }).click({ timeout: 5000 })
     await page.waitForFunction(() => window.download?.blob, undefined, { timeout: 5000 })
     const download = await page.evaluate(() => window.download)
     assert(Buffer.from(download.blob, 'base64').toString().includes('Ship Tuesday.'))
     console.log('Live draft, host chat, selection, editor context, external edit, undo and tabs passed')
     if (process.env.UNDERLEAF_APP) {
-      const revision = (await tool('underleaf_read', { action: 'document_outline', target }))
+      const revision = (await tool('underleaf_read', { action: 'document_read', mode: 'outline', target }))
         .structuredContent.expectedRevision
       await tool('underleaf_apply', {
         action: 'operations',

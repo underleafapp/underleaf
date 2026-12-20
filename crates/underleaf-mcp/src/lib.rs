@@ -34,6 +34,7 @@ pub fn state_directory() -> std::path::PathBuf {
     home.join(".config").join("underleaf")
 }
 
+mod surface;
 mod outline;
 mod canvas;
 mod inspect;

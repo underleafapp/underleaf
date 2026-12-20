@@ -101,7 +101,7 @@ export function DocumentEditorCommands({
       ...EDITOR_ACTIONS.togglePageSettings,
       keywords: [...EDITOR_ACTIONS.togglePageSettings.keywords],
       icon: SidebarSimpleIcon,
-      description: `${pageSettingsOpen ? 'Close' : 'Open'} the side panel: insert, format, style, page, info`,
+      description: `${pageSettingsOpen ? 'Close' : 'Open'} the sidebar`,
       onSelect: () => { commandBus.execute(EDITOR_ACTIONS.togglePageSettings.id); },
     }]),
     {

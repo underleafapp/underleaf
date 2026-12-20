@@ -61,46 +61,51 @@ fn page(input: &Input) -> Input {
 
 pub fn all() -> Vec<ActionDef> {
     let mut actions = vec![
-        def(READ, "document_recent", vec![], crate::continuity::recent),
-        def(READ, "document_starters", vec![opt("query", Ty::Str {min:0,max:200}),opt("starter", Ty::Str {min:1,max:80})], crate::continuity::starters),
         def(READ, "document_preview", vec![req("target", TARGET), with_default("page", Ty::Int { min: 1, max: 100000 }, json!(1))], crate::inspect::render),
         def(READ, "document_layout", vec![req("target", TARGET), with_default("offset", Ty::Int { min: 0, max: 1000000 }, json!(0)),
             with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(200))], crate::inspect::render),
-        def(READ, "document_outline", vec![req("target", TARGET)], crate::outline::outline),
-        def(READ, "document_section", vec![req("target", TARGET), req("headingId", Ty::Str { min: 1, max: 128 }),
-            with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
-            with_default("limit", Ty::Int { min: 1, max: 1000 }, json!(100))], crate::outline::section),
-        // --- discovery ---
-        def(READ, "capabilities", vec![opt("targetKind", Ty::Enum(&["local"]))], |rt, _| Ok(rt.capabilities_summary())),
-        def(READ, "operation", vec![req("operationId", Ty::Str { min: 1, max: 128 })], |_, input| {
-            let id = text(&input, "operationId").unwrap_or_default();
-            let found = assets::CAPABILITIES["operations"].as_array().into_iter().flatten().find(|op| op["id"] == id);
-            Ok(found.cloned().unwrap_or_else(|| json!({ "available": false, "operationId": id })))
+        def(READ, "reference", vec![
+            with_default("topic", Ty::Enum(&["capabilities","operation","node_schema","fonts","formats"]), json!("capabilities")),
+            opt("operationId", OPERATION_ID), opt("nodeType", OPERATION_ID),
+        ], |rt, input| match text(&input, "topic") {
+            Some("operation") => {
+                let id = text(&input,"operationId").ok_or_else(|| AgentError::new("INVALID_INPUT","Supply operationId."))?;
+                let found = assets::CAPABILITIES["operations"].as_array().into_iter().flatten().find(|op| op["id"] == id);
+                Ok(found.cloned().unwrap_or_else(|| json!({"available":false,"operationId":id})))
+            }
+            Some("node_schema") => {
+                let node = text(&input,"nodeType").ok_or_else(|| AgentError::new("INVALID_INPUT","Supply nodeType."))?;
+                Ok(assets::NODE_SCHEMAS.get(node).cloned().unwrap_or_else(|| json!({"available":false,"nodeType":node})))
+            }
+            Some("fonts") => Ok(assets::FONTS.clone()),
+            Some("formats") => Ok(assets::FORMATS.clone()),
+            _ => Ok(rt.capabilities_summary()),
         }),
-        def(READ, "node_schema", vec![req("nodeType", Ty::Str { min: 1, max: 128 })], |_, input| {
-            let node_type = text(&input, "nodeType").unwrap_or_default();
-            Ok(assets::NODE_SCHEMAS.get(node_type).cloned().unwrap_or_else(|| json!({ "available": false, "nodeType": node_type })))
-        }),
-        def(READ, "fonts", vec![], |_, _| Ok(assets::FONTS.clone())),
-        def(READ, "formats", vec![], |_, _| Ok(assets::FORMATS.clone())),
         // --- documents: reading ---
         def(
             READ,
             "document_list",
             vec![
-                req("scope", Ty::Scope),
+                opt("scope", Ty::Scope),
+                opt("sort", Ty::Enum(&["recent"])),
                 opt("query", Ty::Str { min: 0, max: 200 }),
                 opt("cursor", Ty::Str { min: 0, max: 1024 }),
                 with_default("limit", Ty::Int { min: 1, max: 100 }, json!(20)),
                 with_default("includeTrashed", Ty::Bool, json!(false)),
             ],
-            |rt, input| rt.lifecycle().list(&Value::Object(input), &rt.actor()).map_err(Into::into),
+            |rt, mut input| {
+                if input.remove("sort").is_some() { return crate::continuity::recent(rt, input); }
+                input.entry("scope").or_insert_with(|| json!({"kind":"local","rootPath":rt.root}));
+                rt.lifecycle().list(&Value::Object(input), &rt.actor()).map_err(Into::into)
+            },
         ),
         def(
             READ,
             "document_read",
             vec![
                 req("target", TARGET),
+                opt("mode", Ty::Enum(&["content","outline","section","metadata"])),
+                opt("headingId", OPERATION_ID),
                 opt("expectedRevision", Ty::Str { min: 0, max: 1000 }),
                 with_default("offset", Ty::Int { min: 0, max: 1_000_000 }, json!(0)),
                 opt("limit", Ty::ClampedInt { min: 1, max: 100_000 }),
@@ -108,6 +113,19 @@ pub fn all() -> Vec<ActionDef> {
                 with_default("format", Ty::Enum(&["json", "markdown", "compact"]), json!("json")),
             ],
             |rt, input| {
+                match text(&input,"mode") {
+                    Some("outline") => return crate::outline::outline(rt,input),
+                    Some("section") => return crate::outline::section(rt,input),
+                    Some("metadata") => {
+                        let path = path_of(&input);
+                        let snapshot = rt.capture(&path)?;
+                        return Ok(json!({"target":input["target"], "path":rt.resolve(&path)?, "title":snapshot.document.title,
+                            "publishing":snapshot.document.publishing,"variables":snapshot.document.variables,
+                            "expectedRevision":{"fileDigest":snapshot.file_digest}}));
+                    }
+                    _ if input.contains_key("headingId") => return crate::outline::section(rt,input),
+                    _ => {}
+                }
                 let compact = matches!(text(&input, "format"), Some("markdown" | "compact"));
                 let mut request = page(&input);
                 if compact { request.insert("format".into(), "compact".into()); }
@@ -122,23 +140,6 @@ pub fn all() -> Vec<ActionDef> {
             let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
             crate::editor_server::context(rt, path.as_deref())
         }),
-        def(READ, "editor_selection", vec![opt("target", TARGET)], |rt, input| {
-            let path = input.contains_key("target").then(|| rt.resolve(&path_of(&input))).transpose()?;
-            crate::editor_server::selection(path.as_deref())
-        }),
-        def(READ, "document_link", vec![req("target", TARGET)], |rt, input| {
-            let path = path_of(&input);
-            rt.capture(&path)?;
-            Ok(json!({ "target": { "kind": "local", "path": path }, "path": rt.resolve(&path)?.to_string_lossy() }))
-        }),
-        def(READ, "document_publishing", vec![req("target", TARGET)], |rt, input| {
-            let snapshot = rt.capture(&path_of(&input))?;
-            Ok(json!({ "target": input["target"], "revision": snapshot.revision, "publishing": snapshot.document.publishing }))
-        }),
-        def(READ, "document_variables", vec![req("target", TARGET)], |rt, input| {
-            let snapshot = rt.capture(&path_of(&input))?;
-            Ok(json!({ "target": input["target"], "revision": snapshot.revision, "variables": snapshot.document.variables }))
-        }),
         def(READ, "receipt", vec![req("target", TARGET), req("operationId", Ty::Str { min: 1, max: 128 })], |rt, input| {
             let (path, id) = (path_of(&input), text(&input, "operationId").unwrap_or_default().to_string());
             if let Some(receipt) = rt.repository.find_mutation_receipt(&path, &id)? {
@@ -150,12 +151,10 @@ pub fn all() -> Vec<ActionDef> {
             }
         }),
         // --- documents: lifecycle ---
-        def(DOCUMENT, "create", create_fields(), create_document),
-        def(DOCUMENT, "draft", {
-            let mut fields = create_fields();
-            fields.push(opt("view", Ty::Enum(&["pages", "continuous"])));
-            fields
-        }, draft),
+        def(DOCUMENT, "create", create_fields(), |rt, mut input| {
+            input.entry("scope").or_insert_with(|| json!({"kind":"local","rootPath":rt.root}));
+            if input["open"] == true { draft(rt,input) } else { create_document(rt,input) }
+        }),
         def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], open_editor),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
             let id = input["sessionId"].as_str().unwrap_or_default();
@@ -164,20 +163,19 @@ pub fn all() -> Vec<ActionDef> {
             }
             Ok(json!({ "sessionId": id, "closed": true }))
         }),
-        def(DOCUMENT, "share", vec![req("target", TARGET)], |rt, input| {
+        def(DOCUMENT, "share", vec![req("target", TARGET), req("enabled", Ty::Bool)], |rt, input| {
+            if input["enabled"] == false {
+                underleaf_engine::share::unpublish(&rt.resolve(&path_of(&input))?).map_err(share_error)?;
+                return Ok(json!({"target":input["target"],"shared":false}));
+            }
             let resolved = rt.resolve(&path_of(&input))?;
             let shared = underleaf_engine::share::publish(&resolved).map_err(share_error)?;
             Ok(json!({
                 "target": input["target"],
                 "shareUrl": shared["url"],
                 "updated": shared["updated"],
-                "note": "Give shareUrl to the person: anyone with it can read the document as it is now, as one continuous page, without signing in; nobody can edit it. Share again after changes to update the same link; unshare turns it off.",
+                "note": "Give shareUrl to the person: anyone with it can read the document as it is now, as one continuous page, without signing in; nobody can edit it. Share again after changes to update the same link; share with enabled=false turns it off.",
             }))
-        }),
-        def(DOCUMENT, "unshare", vec![req("target", TARGET)], |rt, input| {
-            let resolved = rt.resolve(&path_of(&input))?;
-            let result = underleaf_engine::share::unpublish(&resolved).map_err(share_error)?;
-            Ok(json!({ "target": input["target"], "shared": false, "removed": result.get("removed").cloned().unwrap_or(Value::Null) }))
         }),
         def(DOCUMENT, "export_pdf", vec![req("target", TARGET), opt("outputPath", Ty::Str { min: 1, max: 1024 })], export_pdf),
         write(DOCUMENT, "rename", { let mut f = lifecycle_fields(); f.push(req("title", Ty::Str { min: 0, max: 500 })); f }, |rt, input| {
@@ -205,52 +203,21 @@ pub fn all() -> Vec<ActionDef> {
                 req("expectedRevision", Ty::Revision),
                 req("operations", Ty::Arr { max: 100 }),
                 opt("reason", Ty::Str { min: 1, max: 200 }),
+                opt("reviewId", OPERATION_ID),
             ],
             |rt, input| {
                 let operations = input["operations"].clone();
                 apply(rt, &input, operations)
             },
         ),
-        write(
-            APPLY,
-            "set_publishing",
-            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 200 }), req("publishing", Ty::Obj)],
-            |rt, input| {
-                let operations = json!([{ "name": "updatePublishing", "args": input["publishing"] }]);
-                apply(rt, &input, operations)
-            },
-        ),
-        write(
-            APPLY,
-            "set_variables",
-            vec![req("target", TARGET), req("expectedRevision", Ty::Revision), opt("operationId", OPERATION_ID), opt("reason", Ty::Str { min: 0, max: 200 }), req("variables", Ty::Arr { max: 200 })],
-            |rt, input| {
-                let valid = input["variables"].as_array().into_iter().flatten().all(|v| v.as_object().is_some_and(|m| m.len() == 2 && m.get("key").is_some_and(Value::is_string) && m.get("value").is_some_and(Value::is_string)));
-                if !valid {
-                    return Err(AgentError::new("INVALID_INPUT", "The tool input does not match its schema (variables: each variable is {key, value} with string values). Fields for action set_variables: set_variables{target,expectedRevision,operationId?,reason?,variables} (a name ending in ? is optional)."));
-                }
-                let operations = json!([{ "name": "setVariables", "args": { "variables": input["variables"] } }]);
-                apply(rt, &input, operations)
-            },
-        ),
     ];
-    for action in actions.iter_mut().filter(|a| a.tool == APPLY) {
-        action.fields.push(opt("reviewId", Ty::Str {min:1,max:128}));
-    }
-    for name in ["comment_list","comment_add","comment_reply","comment_resolve","suggest_change"] {
-        let mut fields = vec![req("target", TARGET)];
-        let string = Ty::Str { min: 1, max: 8000 };
-        if matches!(name,"comment_add"|"suggest_change") {
-            fields.push(req("blockId", string));
-            if name == "suggest_change" {
-                fields.push(req("quote", string));
-                fields.push(req("replacement", Ty::Str {min:0,max:8000}));
-            } else { fields.push(opt("quote", string)); }
-        }
-        if matches!(name,"comment_reply"|"comment_resolve") { fields.push(req("threadId", Ty::Uuid)); }
-        if !matches!(name,"comment_list"|"comment_resolve") { fields.push(req("text", string)); }
-        actions.push(def(if name=="comment_list" {READ} else {APPLY},name,fields,comment));
-    }
+    actions.push(def(READ, "comment_list", vec![req("target", TARGET)], comment));
+    let string = Ty::Str {min:1,max:8000};
+    actions.push(def(APPLY, "comment", vec![req("target",TARGET), opt("blockId",string),
+        opt("quote",string),opt("threadId",Ty::Uuid),req("text",string)], comment));
+    actions.push(def(APPLY, "comment_resolve", vec![req("target",TARGET),req("threadId",Ty::Uuid)], comment));
+    actions.push(def(APPLY, "suggest_change", vec![req("target",TARGET),req("blockId",string),
+        req("quote",string),req("replacement",Ty::Str {min:0,max:8000}),req("text",string)], comment));
     actions.extend(crate::extra::actions());
     actions
 }
@@ -421,7 +388,9 @@ fn create_document(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
 
 fn create_fields() -> Vec<Field> {
     vec![
-        req("scope", Ty::Scope),
+        opt("scope", Ty::Scope),
+        with_default("open", Ty::Bool, json!(false)),
+        opt("view", Ty::Enum(&["pages","continuous"])),
         with_default("title", Ty::Str { min: 0, max: 500 }, json!("Untitled document")),
         opt("operationId", OPERATION_ID),
         opt("starter", Ty::Str { min: 1, max: 80 }),
@@ -467,11 +436,18 @@ fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "path": resolved.to_string_lossy(),
         "editorUrl": url,
         "sessionId": opened.session_id,
-        "note": "Open editorUrl in your app's built-in browser, or give it to the person: the full Underleaf editor for this file. The address stays the same: if this server stops, the page waits and carries on once it (or the next one) is back, and calling open again brings it back. Your writes show there within a second and the person's edits are saved to the file (read again before your next write). When asked about highlighted text, use underleaf_read editor_selection. The Underleaf app, when installed, opens the file too.",
+        "note": "Show editorUrl privately in the built-in browser or as a local link. Edits sync live. Use editor_context for highlights and reopen the target to reconnect.",
     }))
 }
 
-fn comment(rt: &Runtime, input: Input) -> Result<Value,AgentError> {
+fn comment(rt: &Runtime, mut input: Input) -> Result<Value,AgentError> {
+    if input["action"] == "comment" {
+        let reply = input.contains_key("threadId");
+        if reply == input.contains_key("blockId") || (reply && input.contains_key("quote")) {
+            return Err(AgentError::new("INVALID_INPUT","Use blockId and optional quote for a note, or just threadId for a reply."));
+        }
+        input.insert("action".into(),json!(if reply {"comment_reply"} else {"comment_add"}));
+    }
     let path = rt.resolve(&path_of(&input))?;
     underleaf_engine::review::command(&path,&Value::Object(input),true)
         .map_err(|e|AgentError::new("INVALID_INPUT",e))

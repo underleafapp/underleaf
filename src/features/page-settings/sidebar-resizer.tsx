@@ -13,7 +13,7 @@ export function SidebarResizer({ side, width, onResizing }: { side: SidebarSide;
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize side panel"
+      aria-label="Resize sidebar"
       aria-valuemin={SIDEBAR_WIDTH.min}
       aria-valuemax={SIDEBAR_WIDTH.max}
       aria-valuenow={width}

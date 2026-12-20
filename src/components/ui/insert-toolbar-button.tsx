@@ -1,330 +1,217 @@
-'use client';
+import { MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
+import { Popover, PopoverContent, PopoverTrigger } from './plate/popover';
+import { ToolbarButton } from './toolbar';
+import { lazy, Suspense, useState } from 'react';
+import { BookOpenIcon, TextAaIcon } from '@phosphor-icons/react';
+import { hasTitleBlock } from '@/features/front-matter/title-block-sheet';
+import type { PlateEditor } from 'platejs/react';
+import { useEditorRef } from 'platejs/react';
 
-import * as React from 'react';
+import { insertGroups } from '@/components/ui/insert-groups';
+import { useDocumentStore } from '@/editor/document/store';
+import { useInsertDrag } from '@/features/drag-drop/use-insert-drag';
+import { PanelSection, PanelTile, type SetPublishing } from '@/features/page-settings/page-settings-controls';
 
+/** Brings a page-one element into view once the page has drawn it. */
+function scrollToPageStart(selector: string) {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() =>
+      document.querySelector(selector)?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+    ),
+  );
+}
 
-import {
-  BarChart3,
-  BookBookmarkIcon,
-  BracesIcon,
-  FunctionGraph,
-  CalendarIcon,
-  Columns3Icon,
-  FileCodeIcon,
-  GitFork,
-  Heading1Icon,
-  Heading2Icon,
-  Heading3Icon,
-  ImageIcon,
-  LightbulbIcon,
-  Link2Icon,
-  ListIcon,
-  ListOrderedIcon,
-  MinusIcon,
-  PenTool,
-  TerminalSquare,
-  PilcrowIcon,
-  PlusIcon,
-  QuoteIcon,
-  RadicalIcon,
-  Scissors,
-  SigmaIcon,
-  SuperscriptIcon,
-  TableIcon,
-  TableOfContentsIcon,
-} from "@/components/ui/icons";
-import { KEYS } from 'platejs';
-import { THEOREM_KINDS, THEOREM_NAMES } from '@underleaf/document-core/theorem';
-import { type PlateEditor, useEditorRef } from 'platejs/react';
+/** Blocks with settings of their own: inserting one from the panel selects it, so the Block tab shows them. */
+const SETTINGS_BLOCKS = new Set(['barchart', 'plot', 'mermaid', 'drawing', 'terminal']);
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/plate/dropdown-menu';
-import {
-  insertBlock,
-  insertInlineElement,
-} from '@/components/editor/transforms';
-import { ENTRY_KIND_DEFINITIONS } from '@underleaf/document-core/entry';
-import { ENTRY_COMPONENT_ORDER, ENTRY_INSERT_ICONS, ENTRY_PAGE_ORDER } from '@/components/ui/entry-insert-items';
+function selectInsertedBlock(editor: PlateEditor, value: string) {
+  if (!SETTINGS_BLOCKS.has(value)) return;
+  const index = editor.selection?.anchor.path[0];
+  if (index === undefined || index === 0) return;
+  const inserted = editor.children[index - 1];
+  if (inserted?.type === value) editor.tf.select(editor.api.start([index - 1])!);
+}
 
-import { ToolbarButton, ToolbarMenuGroup } from './toolbar';
+/** Blocks that belong to the page, not to a spot in the text. */
+const PAGE_LEVEL = new Set(['toc', 'pagebreak', 'bibliography']);
 
-type Group = {
-  group: string;
-  items: Item[];
+type InsertItem = (typeof insertGroups)[number]['items'][number];
+
+const CoverPageDialog = lazy(() =>
+  import('@/features/cover-page/cover-page-dialog').then((module) => ({ default: module.CoverPageDialog })),
+);
+
+const aliases: Record<string, string> = {
+  toc: 'table of contents',
+  pagebreak: 'page break',
+  mermaid: 'flowchart',
+  equation: 'math latex',
+  bibliography: 'references',
 };
 
-type Item = {
-  icon: React.ReactNode;
-  value: string;
-  onSelect: (editor: PlateEditor, value: string) => void;
-  focusEditor?: boolean;
-  label?: string;
-};
-
-export const insertGroups: Group[] = [
-  {
-    group: 'Basic blocks',
-    items: [
-      {
-        icon: <PilcrowIcon />,
-        label: 'Paragraph',
-        value: KEYS.p,
-      },
-      {
-        icon: <Heading1Icon />,
-        label: 'Heading 1',
-        value: 'h1',
-      },
-      {
-        icon: <Heading2Icon />,
-        label: 'Heading 2',
-        value: 'h2',
-      },
-      {
-        icon: <Heading3Icon />,
-        label: 'Heading 3',
-        value: 'h3',
-      },
-      {
-        icon: <TableIcon />,
-        label: 'Table',
-        value: KEYS.table,
-      },
-      {
-        icon: <FileCodeIcon />,
-        label: 'Code',
-        value: KEYS.codeBlock,
-      },
-      {
-        icon: <QuoteIcon />,
-        label: 'Quote',
-        value: KEYS.blockquote,
-      },
-      {
-        icon: <MinusIcon />,
-        label: 'Divider',
-        value: KEYS.hr,
-      },
-      {
-        icon: <LightbulbIcon />,
-        label: 'Callout',
-        value: KEYS.callout,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
-  },
-  {
-    group: 'Lists',
-    items: [
-      {
-        icon: <ListIcon />,
-        label: 'Bulleted list',
-        value: KEYS.ul,
-      },
-      {
-        icon: <ListOrderedIcon />,
-        label: 'Numbered list',
-        value: KEYS.ol,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
-  },
-  {
-    group: 'Media',
-    items: [
-      {
-        icon: <ImageIcon />,
-        label: 'Image',
-        value: KEYS.img,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
-  },
-  {
-    group: 'Advanced blocks',
-    items: [
-      {
-        icon: <TableOfContentsIcon />,
-        // "Table of contents" does not fit a tile in the side panel.
-        label: 'Contents',
-        value: KEYS.toc,
-      },
-      {
-        icon: <Columns3Icon />,
-        label: 'Side by side',
-        value: 'action_three_columns',
-      },
-      {
-        focusEditor: false,
-        icon: <RadicalIcon />,
-        label: 'Equation',
-        value: KEYS.equation,
-      },
-      {
-        icon: <GitFork />,
-        label: 'Diagram',
-        value: 'mermaid',
-      },
-      {
-        icon: <BarChart3 />,
-        label: 'Chart',
-        value: 'barchart',
-      },
-      {
-        icon: <FunctionGraph />,
-        label: 'Graph',
-        value: 'plot',
-      },
-      {
-        icon: <TerminalSquare />,
-        label: 'Terminal',
-        value: 'terminal',
-      },
-      {
-        icon: <PenTool />,
-        label: 'Drawing',
-        value: 'drawing',
-      },
-      {
-        icon: <Scissors />,
-        label: 'New page',
-        value: 'pagebreak',
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertBlock(editor, value);
-      },
-    })),
-  },
-  {
-    group: 'Academic',
-    items: [
-      {
-        icon: <BracesIcon />,
-        label: 'Bibliography',
-        value: 'bibliography',
-      },
-      ...THEOREM_KINDS.map((kind) => ({
-        icon: <SigmaIcon />,
-        label: THEOREM_NAMES[kind],
-        value: `theorem:${kind}`,
-      })),
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor: PlateEditor, value: string) => {
-        insertBlock(editor, value);
-      },
-    })),
-  },
-  ...([['Components', ENTRY_COMPONENT_ORDER], ['Pages', ENTRY_PAGE_ORDER]] as const).map(([group, kinds]) => ({
-    group,
-    items: kinds.map((kind) => ({
-      icon: ENTRY_INSERT_ICONS[kind],
-      label: ENTRY_KIND_DEFINITIONS[kind].name,
-      value: `entry:${kind}`,
-      onSelect: (editor: PlateEditor, value: string) => {
-        insertBlock(editor, value);
-      },
-    })),
-  })),
-  {
-    group: 'Inline',
-    items: [
-      {
-        icon: <Link2Icon />,
-        label: 'Link',
-        value: KEYS.link,
-      },
-      {
-        focusEditor: true,
-        icon: <CalendarIcon />,
-        label: 'Date',
-        value: KEYS.date,
-      },
-      {
-        focusEditor: true,
-        icon: <SuperscriptIcon />,
-        label: 'Footnote',
-        value: 'action_footnote',
-      },
-      {
-        focusEditor: false,
-        icon: <Link2Icon />,
-        label: 'Reference',
-        value: 'action_reference',
-      },
-      {
-        focusEditor: false,
-        icon: <BookBookmarkIcon />,
-        label: 'Cite',
-        value: 'action_cite',
-      },
-      {
-        focusEditor: false,
-        icon: <RadicalIcon />,
-        label: 'Inline equation',
-        value: KEYS.inlineEquation,
-      },
-    ].map((item) => ({
-      ...item,
-      onSelect: (editor, value) => {
-        insertInlineElement(editor, value);
-      },
-    })),
-  },
-];
-
-export function InsertToolbarButton(props: React.ComponentProps<typeof DropdownMenu>) {
+export function InsertToolbarButton() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const search = query.trim().toLowerCase();
+  const matches = (label: string) => label.toLowerCase().includes(search);
+  const matchesItem = (item: InsertItem) => matches([item.label, item.value, aliases[item.value]].join(' '));
+  const close = () => setOpen(false);
   const editor = useEditorRef();
-  const [open, setOpen] = React.useState(false);
+  const setPublishing = useDocumentStore((s) => s.setPublishing) as SetPublishing;
+  const hasCover = useDocumentStore(
+    (s) => (s.publishing.coverPage as { enabled?: unknown } | undefined)?.enabled === true,
+  );
+  const hasTitle = useDocumentStore((s) => hasTitleBlock(s.publishing.frontMatter));
+  const documentTitle = useDocumentStore((s) => s.title);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const drag = useInsertDrag(editor);
+
+  const insertAtCaret = (onSelect: (editor: PlateEditor, value: string) => void, value: string) => {
+    if (!editor.selection) editor.tf.select(editor.api.end([]));
+    onSelect(editor, value);
+    editor.tf.focus();
+    selectInsertedBlock(editor, value);
+    close();
+  };
+  const tile = ({ icon, label, value, onSelect }: InsertItem, draggable: boolean) => (
+    <PanelTile
+      key={value}
+      icon={icon}
+      label={label ?? value}
+      onSelect={() => {
+        if (drag.wasDragged()) return;
+        insertAtCaret(onSelect, value);
+      }}
+      onPointerDown={
+        draggable
+          ? (event) =>
+              drag.onPointerDown(event, label ?? value, () => {
+                onSelect(editor, value);
+                editor.tf.focus();
+                selectInsertedBlock(editor, value);
+                close();
+              })
+          : undefined
+      }
+    />
+  );
+  // Page level: the cover and title block are settings that print in a fixed place, contents, page breaks,
+  // references and whole pages belong to the page rather than to a spot in the text. They are clicked, never dragged.
+  const pageItems = insertGroups.flatMap(({ group, items }) =>
+    group === 'Pages'
+      ? items.filter((item) => !(hasCover && item.value === 'entry:cover'))
+      : items.filter((item) => PAGE_LEVEL.has(item.value)),
+  );
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
-      <DropdownMenuTrigger asChild>
-        <ToolbarButton pressed={open} tooltip="Insert" isDropdown>
-          <PlusIcon />
-        </ToolbarButton>
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent
-        className="flex max-h-[500px] min-w-0 flex-col overflow-y-auto"
-        align="start"
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setQuery('');
+          setOpen(next);
+        }}
       >
-        {insertGroups.map(({ group, items: nestedItems }) => (
-          <ToolbarMenuGroup key={group} label={group}>
-            {nestedItems.map(({ icon, label, value, onSelect }) => (
-              <DropdownMenuItem
-                key={value}
-                className="min-w-[180px]"
-                onSelect={() => {
-                  onSelect(editor, value);
-                  editor.tf.focus();
-                }}
-              >
-                {icon}
-                {label}
-              </DropdownMenuItem>
-            ))}
-          </ToolbarMenuGroup>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <PopoverTrigger asChild>
+          <ToolbarButton pressed={open} tooltip="Insert" aria-label="Insert" isDropdown>
+            <PlusIcon />
+          </ToolbarButton>
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          sideOffset={10}
+          data-insert-picker=""
+          aria-label="Insert"
+          finalFocus={false}
+          onEscapeKeyDown={() => editor.tf.focus()}
+          onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+            event.preventDefault();
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'));
+            const current = items.indexOf(event.target as HTMLElement);
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            items[(current + step + items.length) % items.length]?.focus();
+          }}
+          className="surface-floating flex h-[min(30rem,65dvh,var(--available-height))] w-[min(23rem,94vw)] flex-col overflow-hidden p-0"
+        >
+          <div className="flex items-center gap-2 border-b px-3 py-2">
+            <MagnifyingGlassIcon className="size-4 text-muted-foreground" />
+            <input
+              aria-label="Search blocks"
+              placeholder="Search blocks and pages"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.closest('[data-insert-picker]')?.querySelector('button')?.click();
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-ui outline-none"
+            />
+          </div>
+          <div key={search} className="min-h-0 overflow-y-auto overscroll-contain pb-2">
+            {(matches('Title block') || (hasCover && matches('Cover page')) || pageItems.some(matchesItem)) && (
+              <PanelSection title="Page">
+                <div className="grid grid-cols-2 gap-0.5">
+                  {/* A cover from an older document is still a setting that prints first; new covers are blocks (the Pages list below). */}
+                  {hasCover && matches('Cover page') && (
+                    <PanelTile
+                      icon={<BookOpenIcon />}
+                      label="Cover page"
+                      pressed
+                      onSelect={() => {
+                        close();
+                        setCoverOpen(true);
+                        scrollToPageStart('.ul-sheet .ul-cover');
+                      }}
+                    />
+                  )}
+                  {/* The title block (title, authors, abstract, keywords) opens the first page; it lives in publishing.frontMatter. */}
+                  {matches('Title block') && (
+                    <PanelTile
+                      icon={<TextAaIcon />}
+                      label="Title block"
+                      pressed={hasTitle}
+                      onSelect={() => {
+                        close();
+                        if (!hasTitle)
+                          setPublishing((prev) => ({
+                            ...prev,
+                            frontMatter: { title: documentTitle.trim() || 'Untitled' },
+                          }));
+                        scrollToPageStart('.ul-sheet .ul-front');
+                      }}
+                    />
+                  )}
+                  {pageItems.filter(matchesItem).map((item) => tile(item, false))}
+                </div>
+              </PanelSection>
+            )}
+            {insertGroups
+              .filter(({ group }) => group !== 'Pages')
+              .map(({ group, items }) => {
+                const shown = items.filter((item) => !PAGE_LEVEL.has(item.value) && matchesItem(item));
+                return shown.length === 0 ? null : (
+                  <PanelSection key={group} title={group}>
+                    <div className="grid grid-cols-2 gap-0.5">
+                      {shown.map((item) => tile(item, group !== 'Inline'))}
+                    </div>
+                  </PanelSection>
+                );
+              })}
+            <p className="hidden px-4 py-5 text-center text-ui text-muted-foreground only:block">
+              No matching blocks or pages
+            </p>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {drag.layer}
+      {coverOpen && (
+        <Suspense fallback={null}>
+          <CoverPageDialog open={coverOpen} onOpenChange={setCoverOpen} />
+        </Suspense>
+      )}
+    </>
   );
 }

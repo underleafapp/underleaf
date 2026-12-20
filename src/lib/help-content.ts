@@ -84,9 +84,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
           { type: "ul", items: [
             "Open Underleaf. The first time, it asks your name, a light or dark look, and which AI agents to set up",
             "Choose New on the home screen, or start from a template (papers, reports, resumes, invoices and more)",
-            "Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
+            "Use + in the bottom toolbar to search or drag blocks onto the page. Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
             "Markdown works as you type or paste it: # for a heading, - for a list, $x^2$ for math",
-            "The side panel has the Agent, Insert, Block, Document and Info tabs. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
+            "Select text and choose Ask AI to preview a rewrite or continue in Agent chat. To leave a private note, choose More options and Comment. Comments stay on this computer and do not appear in exports or shared copies",
+            "The sidebar has Agent and Document tabs. Block appears when the selection has its own settings. Choose the info icon for word count, reading time and save status. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
             "Export prints the PDF. What you see on the page is exactly what prints",
           ] },
         ],
@@ -124,9 +125,9 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "The Agent tab",
         content: [
-          { type: "p", text: "The side panel's Agent tab is a chat with your assistant about the open document. Pick the assistant, its model and its thinking level in the composer. Ask for a section, a figure, a table, a whole first draft or a review, and watch its edits land on the page as it makes them. Select text first to have it change only that text." },
+          { type: "p", text: "The sidebar's Agent tab is a chat with your assistant about the open document. Pick the assistant, its model and its thinking level in the composer. Ask for a section, a figure, a table, a whole first draft or a review, and watch its edits land on the page as it makes them. Select text first to have it change only that text." },
           { type: "ul", items: [
-            "Each turn can be accepted or undone. Undo rolls back only the blocks that still look as the turn left them, so your own edits since then stay",
+            "Choose Keep edits or Undo turn. Undo turn rolls back only the blocks that still look as the turn left them, so your own edits since then stay",
             "Answers link to the blocks they talk about; click a link to jump to the block",
             "Attach files with the + menu, by pasting or by dropping them in: images, PDF, Word and text files up to 25 MB, saved in the document's <name>.assets/attachments folder",
             "Add a folder as a source and the agent can list, search and read the files in it when a request needs them",
@@ -148,8 +149,8 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "Use Underleaf in other AI apps",
         content: [
-          { type: "p", text: "Settings, AI agents, Use Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
-          { type: "p", text: "To set it up by hand, see the Command Line and MCP guide." },
+          { type: "p", text: "Settings, AI agents, Underleaf in other apps has a prompt to paste into any agent that can run commands or edit its own settings, such as Claude Code, Claude with Cowork, Codex or Cursor. The agent adds Underleaf's MCP server the way its own app does, then asks you to restart it. After that it can read and edit the documents in your Underleaf library, even while Underleaf is closed." },
+          { type: "p", text: "For ChatGPT Work on desktop, choose ChatGPT Work to copy the command and each argument separately. After setup, start a new chat and ask “List my Underleaf documents.”" },
         ],
       },
     ],
@@ -161,7 +162,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "The underleaf command",
         content: [
           { type: "p", text: "The install script (or install-cli.sh, which installs only the command line) puts the underleaf command in ~/.underleaf/bin (on Windows %USERPROFILE%\\.underleaf\\bin) and adds it to your PATH; open a new terminal afterwards. It works on .underleaf files without the app open. Paths are relative to --root, which defaults to the current folder." },
-          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf open paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"capabilities\"}'\nunderleaf version" },
+          { type: "code", text: "underleaf mcp serve --root ~/Documents\nunderleaf read paper.underleaf --compact\nunderleaf check paper.underleaf\nunderleaf export paper.underleaf --out paper.pdf\nunderleaf open paper.underleaf\nunderleaf tool underleaf_read '{\"action\":\"reference\"}'\nunderleaf version" },
           { type: "ul", items: [
             "mcp serve: serve the Underleaf MCP server over stdin and stdout. It reads and writes only inside --root",
             "read: print a document; --compact prints it as Underleaf Markdown with a {#id} after every block",
@@ -188,15 +189,14 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         heading: "MCP tools",
         content: [
           { type: "ul", items: [
-            "underleaf_read: read-only. Capabilities, list and read documents (format compact for Underleaf Markdown), check, history, assets and templates",
-            "Use the underleaf_read editor_selection action for text highlighted in an editor opened through this MCP connection. In your agent's chat, ask “Explain the selected text.” If more than one document has a highlight, name the document in chat.",
-            "underleaf_document: create, rename, duplicate, trash, restore and delete whole documents. A new document can be written in one call from Markdown",
-            "underleaf_apply: change a document in one all-or-nothing batch of operations (replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing and more), checked against the revision you last read",
+            "underleaf_read: read-only. Capabilities, list and read documents (Markdown with block IDs by default), check, history, assets and templates",
+            "Use the underleaf_read editor_context action for text highlighted in an editor opened through this MCP connection. In your agent's chat, ask “Explain the selected text.” If more than one document has a highlight, name the document in chat.",
+            "underleaf_document: create a document from Markdown (open=true for a live draft), open an existing file, manage files and personal templates, export a PDF or manage share links",
+            "underleaf_apply: change a document in one all-or-nothing batch of operations (replaceText, insertMarkdown, replaceWithMarkdown, updatePublishing and more), checked against the revision you last read. Use comment for notes and replies or suggest_change for a proposed edit. These review actions take a target without a revision",
             "underleaf_asset: add, replace, save and remove images and other media",
             "underleaf_history: undo, restore any version, or name a checkpoint",
-            "underleaf_template: save, apply and delete personal templates",
           ] },
-          { type: "p", text: "The server also offers three guides as resources: underleaf://guide/academic (writing), underleaf://guide/visuals (charts, graphs, drawings, Mermaid) and underleaf://guide/operations (targets, revisions and every operation). The same guides are published as Markdown at underleaf.xyz/docs/authoring.md, underleaf.xyz/docs/visuals.md and underleaf.xyz/docs/operations.md." },
+          { type: "p", text: "For live editing and review, read underleaf://guide/workspace. Three more guides are available as resources. underleaf://guide/academic (writing), underleaf://guide/visuals (charts, graphs, drawings, Mermaid) and underleaf://guide/operations (targets, revisions and every operation). The same guides are published as Markdown at underleaf.xyz/docs/authoring.md, underleaf.xyz/docs/visuals.md and underleaf.xyz/docs/operations.md." },
         ],
       },
       {
@@ -294,10 +294,10 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
             { key: "Cmd+,", desc: "Settings" },
             { key: "Cmd+F", desc: "Find in the document (Cmd+G next, Cmd+Shift+G previous, Cmd+Alt+F find and replace)" },
             { key: "Cmd+P", desc: "Print or export as PDF" },
-            { key: "Cmd+Shift+E", desc: "Export as PDF" },
+            { key: "Cmd+Shift+E", desc: "Export document" },
             { key: "Cmd+=", desc: "Zoom in (Cmd+- zooms out, Cmd+0 fits the page to the window)" },
-            { key: "Cmd+Alt+P", desc: "Show or hide the side panel" },
-            { key: "F6", desc: "Move between the header, the page, the editing toolbar and the side panel (Shift+F6 goes back). In the page Tab indents, so this is how to leave the text by keyboard" },
+            { key: "Cmd+Alt+P", desc: "Show or hide the sidebar" },
+            { key: "F6", desc: "Move between the header, the page, the editing toolbar and the sidebar (Shift+F6 goes back). In the page Tab indents, so this is how to leave the text by keyboard" },
             { key: "Escape, then Tab", desc: "Leave the text for the next control (Shift+Tab for the one before)" },
             { key: "F10", desc: "Open the app menu on Windows and Linux (Alt works too)" },
             { key: "Cmd+Q", desc: "Quit" },
@@ -356,7 +356,7 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
       {
         heading: "My agent does not see Underleaf",
         content: [
-          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Use Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
+          { type: "p", text: "In the app, check Settings, AI agents: the assistant must be installed, signed in and switched on. For another app, paste the setup prompt from Underleaf in other apps there, then restart that app. If you added the server by hand, run underleaf check on a document from a terminal to make sure the command works, and give the app the full path to underleaf." },
         ],
       },
       {

@@ -84,7 +84,7 @@ const test = base.extend<{ served: Served }, { browser: Browser }>({
     const read = () => JSON.parse(readFileSync(file, "utf8")) as { title: string; content: Array<Record<string, unknown>> }
     const agentWrites = (markdown: string) => {
       const target = { kind: "local", path: path.basename(file) }
-      const tool = (name: string, input: unknown) => execFileSync(cli, ["--root", dir, "tool", name, JSON.stringify(input)], { encoding: "utf8" })
+      const tool = (name: string, input: unknown) => execFileSync(cli, ["--root", dir, "tool", name, JSON.stringify(input)], { encoding: "utf8", env: { ...process.env, UNDERLEAF_CONFIG_DIR: dir } })
       const current = JSON.parse(tool("underleaf_read", { action: "document_read", target })) as { revision: unknown }
       const input = { action: "operations", target, expectedRevision: current.revision, operations: [{ name: "insertMarkdown", args: { markdown } }] }
       const result = JSON.parse(tool("underleaf_apply", input)) as { ok?: boolean; error?: unknown }
@@ -145,14 +145,14 @@ test("A reload keeps the page working, and the version history lists the writes"
   expect(versions).toContain("v")
 })
 
-test("Download prints the PDF through the app and the browser saves it", async ({ served }) => {
+test("Export prints the PDF through the app and the browser saves it", async ({ served }) => {
   test.setTimeout(150_000)
   const { page } = served
   await page.getByRole("button", { name: /download|export/i }).first().click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByText(/1 page/)).toBeVisible({ timeout: 90_000 })
   await expect(dialog.getByRole("img", { name: "First page" })).toBeVisible()
-  const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: /download/i }).last().click()])
+  const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: /export pdf/i }).last().click()])
   expect(download.suggestedFilename()).toBe("Served paper.pdf")
   const pdf = readFileSync(await download.path()).toString("latin1")
   expect(pdf.startsWith("%PDF-")).toBe(true)
@@ -221,4 +221,24 @@ test("A deleted file is written back, and a page outlives a restart of the serve
   await served.start()
   await expect.poll(() => readFileSync(file, "utf8").includes("Typed while it was down."), { timeout: 20_000 }).toBe(true)
   await expect(page.getByRole("status").filter({ hasText: "Reconnecting to Underleaf" })).toHaveCount(0)
+})
+
+test("Review opens the same decisions as the header and can undo one applied edit", async ({ served }) => {
+  const { page } = served
+  served.agentWrites("First addition.\n\nSecond addition.")
+  const navigation = page.getByRole("complementary", { name: "Review changes" })
+  await navigation.getByRole("button", { name: "Next change" }).click()
+  await navigation.getByRole("button", { name: /Review/ }).click()
+  const review = page.getByRole("dialog").filter({ hasText: "Comments and changes" })
+  await expect(review).toContainText("Second addition.")
+  await expect(review).not.toContainText("{#")
+  await review.getByRole("button", { name: "Undo edit" }).click()
+  await expect(review).toContainText("First addition.")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: /Comments and changes/ }).click()
+  await review.getByRole("button", { name: "Keep edit" }).click()
+  await expect(review.getByRole("button", { name: "Keep edit" })).toBeHidden()
+  const text = served.read().content.map(textOf).join(" ")
+  expect(text).toContain("First addition.")
+  expect(text).not.toContain("Second addition.")
 })

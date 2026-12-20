@@ -254,30 +254,6 @@ pub fn close(session_id: &str) -> bool {
     documents.len() != count
 }
 
-/// Selections come only from editor pages served by this process.
-pub(crate) fn selection(target: Option<&Path>) -> Result<Value, AgentError> {
-    let unavailable = || AgentError::new("INTERNAL_ERROR", "The editor's selection is temporarily unavailable.");
-    let editor = EDITOR.lock().map_err(|_| unavailable())?.clone();
-    let none = || json!({ "status": "none", "note": "Open the document with underleaf_document open in this chat and highlight text in the editor." });
-    let Some(editor) = editor else { return Ok(none()) };
-    let documents = editor.documents.lock().map_err(|_| unavailable())?;
-    let target = target.map(plain_path);
-    let active: Vec<_> = documents.iter()
-        .filter(|(path, _)| target.as_ref().is_none_or(|target| *path == target))
-        .filter_map(|(path, document)| document.selection().map(|selection| (path, selection)))
-        .collect();
-    let target_for = |path: &str| json!({ "kind": "local", "path": path });
-    Ok(match active.as_slice() {
-        [] => none(),
-        [(path, selection)] => json!({ "status": "selected", "target": target_for(path), "selection": selection }),
-        _ => json!({
-            "status": "multiple",
-            "targets": active.iter().map(|(path, _)| target_for(path)).collect::<Vec<_>>(),
-            "note": "Several documents have a selection. Use the target named by the person, or ask which document they mean.",
-        }),
-    })
-}
-
 /// Serves `document` (an existing `.underleaf` file), starting the server on `port` (0: any free port)
 /// if this process has none yet. Returns the address that opens it in the editor.
 pub fn open(document: &Path, port: u16) -> Result<Opened, String> {
@@ -837,11 +813,11 @@ mod tests {
         assert!(get(port, &format!("GET /live/..%2F..%2Fetc%2Fpasswd/x HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{with_key}Connection: close\r\n\r\n")).starts_with("HTTP/1.1 404"));
 
         let read_selection = |target: Option<&str>| {
-            let mut input = json!({ "action": "editor_selection" });
+            let mut input = json!({ "action": "editor_context" });
             if let Some(target) = target {
                 input["target"] = json!({ "kind": "local", "path": target });
             }
-            let output = runtime.call("underleaf_read", &input);
+            let output = runtime.call_mcp("underleaf_read", &input);
             assert!(!output.is_error, "{}", output.text);
             output.structured.unwrap()
         };
@@ -875,7 +851,19 @@ mod tests {
         assert!(call("editor_set_selection", update(3, Value::Null), &with_key).contains("\"ok\":null"));
         assert!(call("editor_set_selection", update(2, highlight.clone()), &with_key).contains("\"ok\":null"));
         assert_eq!(read_selection(Some("paper.underleaf"))["status"], "none");
-        assert_eq!(read_selection(None)["selection"]["text"], "Hello");
+        // One context call supplies everything needed to edit the only remaining highlight.
+        let context = read_selection(None);
+        assert_eq!(context["selection"]["text"], "Hello");
+        let selected = context["documents"].as_array().unwrap().iter()
+            .find(|d| d["target"] == context["target"]).unwrap();
+        assert_eq!(selected["passage"]["verified"], true);
+        let changed = runtime.call_mcp("underleaf_apply", &json!({
+            "action":"operations", "target":context["target"], "expectedRevision":context["expectedRevision"],
+            "operations":[{"name":"replaceText","args":{"nodeId":context["selection"]["blockIds"][0],
+                "find":context["selection"]["text"],"replace":"Welcome"}}]
+        }));
+        assert!(!changed.is_error && changed.text.contains("Welcome"), "{}", changed.text);
+        assert_eq!(read_selection(None)["documents"][0]["passage"]["verified"], false);
         assert!(close(&other_doc.session_id));
         assert_eq!(read_selection(None)["status"], "none");
         assert!(close(&session));
@@ -940,8 +928,9 @@ pub(crate) fn context(rt: &crate::Runtime, target: Option<&Path>) -> Result<Valu
         let docs = editor.documents.lock().map_err(|_| AgentError::new("INTERNAL_ERROR", "Editor busy."))?;
         for (path, doc) in docs.iter() {
             if target.as_ref().is_some_and(|p| p != path) || rt.only.as_deref().is_some_and(|p| plain_path(p) != *path) { continue; }
-            if let Some((_, _, seen, context)) = &doc.context && seen.elapsed().as_secs() < 90 {
-                let mut value = context.clone();
+            let context = doc.context.as_ref().filter(|(_,_,seen,_)| seen.elapsed().as_secs() < 90);
+            if context.is_some() || doc.selection().is_some() {
+                let mut value = context.map(|(_,_,_,value)| value.clone()).unwrap_or_else(|| json!({}));
                 value["selection"] = json!(doc.selection());
                 active.push((path.clone(), value));
             }
@@ -958,10 +947,21 @@ pub(crate) fn context(rt: &crate::Runtime, target: Option<&Path>) -> Result<Valu
         }
         value["target"] = json!({"kind":"local","path":path});
         value["title"] = json!(snapshot.document.title);
+        value["expectedRevision"] = json!({"fileDigest":snapshot.file_digest});
+        if !value["selection"].is_null() {
+            value["passage"] = underleaf_engine::review::selection_context(&snapshot, &value["selection"]);
+        }
         if let Ok(notes) = underleaf_engine::review::command(Path::new(&path), &json!({"action":"comment_list"}), true) {
             value["unresolvedComments"] = json!(notes["threads"].as_array().into_iter().flatten().filter(|t| t["resolved"]!=true).count());
         }
         documents.push(value);
     }
-    Ok(json!({"documents": documents}))
+    let selected: Vec<_> = documents.iter().filter(|d| !d["selection"].is_null()).collect();
+    let mut result = match selected.as_slice() {
+        [] => json!({"status":"none"}),
+        [doc] => json!({"status":"selected","selection":doc["selection"],"target":doc["target"],"expectedRevision":doc["expectedRevision"]}),
+        _ => json!({"status":"multiple","targets":selected.iter().map(|d| &d["target"]).collect::<Vec<_>>()})
+    };
+    result["documents"] = Value::Array(documents);
+    Ok(result)
 }

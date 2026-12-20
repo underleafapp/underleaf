@@ -5,6 +5,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/r
 
 import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
 import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
+import { Segmented } from '@/components/ui/segmented';
 import { ConnectApps } from '@/features/local-agent/connect-apps';
 import { AgentSetupList } from '@/features/local-agent/agent-setup';
 import { useThemeStore } from '@/lib/theme-store';
@@ -31,9 +32,9 @@ function copyFor(step: Step, name: string): { title: string; line: string } {
     case 'theme':
       return { title: 'How should it look?', line: 'Light, dark, or whatever your computer is set to. Pick one and watch the room change.' };
     case 'sidebar':
-      return { title: 'Which side for the panel?', line: 'Agent, Insert and Document settings open in a sidebar. The outline of your document takes the other side. You can change this in Settings.' };
+      return { title: 'Which side for the sidebar?', line: 'The sidebar holds Agent chat and document settings. The outline opens on the other side. You can change this in Settings.' };
     case 'agents':
-      return { title: 'Now lend me a brain.', line: 'I think with the AI you already use on this computer. Connect any you like, and switch off the ones you don’t.' };
+      return { title: 'Where do you want to work?', line: 'Use an assistant in Underleaf or connect your documents to ChatGPT Work. You can set this up later in Settings.' };
     case 'ready':
       return {
         title: name ? `You’re all set, ${name}.` : 'You’re all set.',
@@ -233,13 +234,18 @@ function AgentsStep({ onReady }: { onReady: () => void }) {
     if (ready && was.current === false) onReady();
     was.current = ready;
   }, [onReady]);
-  const [external,setExternal] = useState(false);
+  const [mode, setMode] = useState<'local' | 'work'>('local');
+  const external = mode === 'work';
   return <div className="w-[420px] max-w-full">
-    <div className="flex gap-1 rounded-lg bg-fill-hover p-1 text-ui">
-      {['AI inside Underleaf','Underleaf in ChatGPT Work'].map((label,i)=><button key={label}
-        className="flex-1 rounded-md p-1.5 aria-pressed:bg-background aria-pressed:shadow-sm"
-        aria-pressed={external===Boolean(i)} onClick={()=>setExternal(Boolean(i))}>{label}</button>)}
-    </div>
+    <Segmented
+      label="Where to use AI"
+      value={mode}
+      onChange={setMode}
+      options={[
+        { value: 'local', label: 'AI in Underleaf' },
+        { value: 'work', label: 'ChatGPT Work' },
+      ]}
+    />
     <div className="mt-2 max-h-[40vh] overflow-auto p-1">
       <div hidden={external}><AgentSetupList onReadyChange={onReadyChange} /></div>
       {external && <ConnectApps workOnly />}

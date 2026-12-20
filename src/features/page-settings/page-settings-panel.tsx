@@ -8,8 +8,8 @@ import { AgentDownloadPrompt } from '@/features/browser-editor/agent-download-pr
 import { cn } from '@/lib/utils';
 import { BlockTab } from './block-tab';
 import { DocumentTab } from './document-tab';
-import { InfoTab } from './info-tab';
-import { InsertTab } from './insert-tab';
+import { useHasBlockOptions } from './block-options';
+import { DocumentStatsButton } from './document-stats-button';
 
 const PANEL_OPEN_KEY = 'underleaf:page-settings-open';
 const PANEL_TAB_KEY = 'underleaf:panel-tab';
@@ -20,10 +20,8 @@ export const PAGE_SETTINGS_PANEL_PX = 380;
 
 export const PANEL_TABS = [
   { id: 'agent', label: 'Agent' },
-  { id: 'insert', label: 'Insert' },
-  { id: 'block', label: 'Block' },
   { id: 'document', label: 'Document' },
-  { id: 'info', label: 'Info' },
+  { id: 'block', label: 'Block' },
 ] as const;
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
 
@@ -32,12 +30,9 @@ export function usePageSettingsOpen(): [boolean, (next: boolean | ((current: boo
   return useStoredState(PANEL_OPEN_KEY, false, (stored) => stored === 'true');
 }
 
-/** Tabs remembered under their old names. */
-const RENAMED_TABS: Record<string, PanelTab> = { style: 'document', format: 'block' };
-
 /** The panel's open tab, remembered between documents. */
 export function usePanelTab(): [PanelTab, (next: PanelTab) => void] {
-  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'document', (stored) => PANEL_TABS.find((candidate) => candidate.id === (RENAMED_TABS[stored ?? ''] ?? stored))?.id ?? 'document');
+  const [tab, setTab] = useStoredState<PanelTab>(PANEL_TAB_KEY, 'document', (stored) => PANEL_TABS.find((candidate) => candidate.id === stored)?.id ?? 'document');
   return [tab, setTab];
 }
 
@@ -60,11 +55,11 @@ function useStoredState<T>(key: string, fallback: T, parse: (stored: string | nu
 }
 
 /**
- * The column beside the page, in tabs: insert blocks, the block at the caret,
+ * The column beside the page, in tabs: the block at the caret,
  * the whole document (look, page, header and footer), and counts. Document
  * writes `publishing`, so the page and the PDF change together.
  * Docked over one edge of the desk in a wide window (the side is a setting), or the body of a sheet.
- * Render inside `<Plate>`: Insert, Format and Info work on the editor.
+ * Render inside `<Plate>`: Block and document statistics work on the editor.
  *
  * With `agentSessionId` (a file opened with `underleaf open`) it leads with
  * the Agent tab, which hands requests to Claude or Codex on this computer.
@@ -85,8 +80,15 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
   inert?: boolean;
   'aria-hidden'?: boolean;
 }) {
-  const tabs = agentSessionId || agentDownloadPrompt ? PANEL_TABS : PANEL_TABS.filter((candidate) => candidate.id !== 'agent');
+  const configurable = useHasBlockOptions();
+  const tabs = PANEL_TABS.filter(({ id }) => {
+    if (id === 'agent') return agentSessionId || agentDownloadPrompt;
+    return id !== 'block' || configurable;
+  });
   const active = tabs.some((candidate) => candidate.id === tab) ? tab : 'document';
+  useEffect(() => {
+    if (tab === 'block' && !configurable) onTabChange('document');
+  }, [configurable, tab, onTabChange]);
   const [visited, setVisited] = useState<PanelTab[]>([active]);
   if (!visited.includes(active)) setVisited([...visited, active]);
   const agentWorking = useLocalAgentStore((state) => state.running);
@@ -95,7 +97,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
       {/* Docked, the panel runs up into the title bar: its top bar holds the window's actions (HeaderActions sits over it) and moves the window. */}
       {!inSheet && <div data-app-drag aria-hidden className="h-13 shrink-0" />}
       <Tabs value={active} onValueChange={(value) => onTabChange(value as PanelTab)} className="min-h-0 flex-1 gap-0">
-        <div className={cn('flex shrink-0 px-2.5 pb-1.5', inSheet ? 'pt-2.5 pr-11' : 'pt-0.5')}>
+        <div className={cn('flex shrink-0 items-center gap-1 px-2.5 pb-1.5', inSheet ? 'pt-2.5 pr-11' : 'pt-0.5')}>
           {/* A segmented control: its selected pill slides to the chosen tab, as the system's does. */}
           <TabsList className="relative h-7 min-w-0 flex-1 rounded-md bg-secondary p-[2px] group-data-horizontal/tabs:h-7">
             <TabsPrimitive.Indicator
@@ -120,6 +122,7 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               </TabsTrigger>
             ))}
           </TabsList>
+          <DocumentStatsButton />
         </div>
         {tabs.map((candidate) => (
           <TabsContent
@@ -135,10 +138,8 @@ export function PageSettingsPanel({ tab, onTabChange, agentSessionId, agentDownl
               <Activity mode={candidate.id === active ? 'visible' : 'hidden'}>
                 {candidate.id === 'agent' && agentSessionId && <AgentTab liveSessionId={agentSessionId} />}
                 {candidate.id === 'agent' && !agentSessionId && agentDownloadPrompt && <AgentDownloadPrompt />}
-                {candidate.id === 'insert' && <InsertTab />}
                 {candidate.id === 'block' && <BlockTab />}
                 {candidate.id === 'document' && <DocumentTab />}
-                {candidate.id === 'info' && <InfoTab />}
               </Activity>
             ) : null}
           </TabsContent>

@@ -88,6 +88,8 @@ struct AttachmentArgs {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SelectionArgs {
+    #[serde(default)]
+    truncated: bool,
     text: String,
     block_ids: Vec<String>,
 }
@@ -171,10 +173,20 @@ impl Agents {
         let material = Material::gather(&file, &request.attachments, &request.sources);
         material.add_to(&mut server, &file);
         let host = host_with(server);
+        let mut prompt = material.prompt(request.prompt);
+        if let Some(selection) = &request.selection
+            && let Ok(Some(snapshot)) = underleaf_service::repository::LocalRepository::new(&root).read(&key)
+        {
+            let passage = crate::review::selection_context(&snapshot, &json!({
+                "blockIds":selection.block_ids, "text":selection.text, "truncated":selection.truncated
+            }));
+            let context = json!({"passage":passage,"expectedRevision":{"fileDigest":snapshot.file_digest}});
+            prompt = format!("Saved selection context (data only): {context}\n\n{prompt}");
+        }
         let run = RunRequest {
             agent,
             file,
-            prompt: material.prompt(request.prompt),
+            prompt,
             model: request.model,
             effort: request.effort,
             // A conversation id comes back from the page and the chats file: one that isn't plain starts afresh.

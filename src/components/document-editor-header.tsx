@@ -32,7 +32,7 @@ export interface DocumentEditorHeaderProps {
   onOpenVersionHistory?: () => void;
   /** Whether the version history is showing. */
   versionHistoryOpen?: boolean;
-  /** Whether the side panel (insert, format, style, page, info) is showing. */
+  /** Whether the sidebar is showing. */
   pageSettingsOpen?: boolean;
   /** Absent when the document cannot be edited. */
   onTogglePageSettings?: () => void;
@@ -147,7 +147,7 @@ export function HeaderActions({
         <PopoverContent align="end" className="w-48 p-1 text-ui">
           <button className="menu-row w-full" onClick={() => tellCanvas('tabs')}>Open recent in tab</button>
           <button className="menu-row w-full" onClick={() => tellCanvas('open')}>Open in browser ↗</button>
-          <button className="menu-row w-full" onClick={onTogglePageSettings}>Page settings</button>
+          <button className="menu-row w-full" onClick={onTogglePageSettings}>Sidebar</button>
           <button className="menu-row w-full" onClick={onOpenVersionHistory}>Version history</button>
           <button className="menu-row w-full" onClick={onOpenCommandMenu}>Commands</button>
         </PopoverContent>
@@ -177,8 +177,8 @@ export function HeaderActions({
             variant="ghost"
             size="icon-sm"
             onClick={onOpenExportDialog}
-            title="Download document (⇧⌘E)"
-            aria-label="Download"
+            title="Export document (⇧⌘E)"
+            aria-label="Export"
             data-tour="export"
             className={HEADER_ICON_BUTTON}
           >
@@ -205,8 +205,8 @@ export function HeaderActions({
               variant="ghost"
               size="icon-sm"
               onClick={onTogglePageSettings}
-              title={pageSettingsOpen ? 'Hide panel' : 'Show panel'}
-              aria-label="Side panel"
+              title={pageSettingsOpen ? 'Hide sidebar' : 'Show sidebar'}
+              aria-label="Sidebar" aria-expanded={pageSettingsOpen}
               data-open={pageSettingsOpen || undefined}
               className={HEADER_ICON_BUTTON}
             >

@@ -148,7 +148,8 @@ interface LocalAgentState {
   deleteChat(id: string): void;
   /** Starts a fresh conversation; the one that was open stays in the list. */
   reset(): void;
-  requestFocus(): void;
+  focusPrompt?: string;
+  requestFocus(prompt?: string): void;
 }
 
 function storedAgent(): LocalAgentId {
@@ -490,7 +491,7 @@ export const useLocalAgentStore = create<LocalAgentState>((set, get) => ({
     if (get().running) return;
     set({ resume: undefined, turns: [], queue: [], queuePaused: false, ...freshChat(), chats: archived(get()) });
   },
-  requestFocus() {
-    set((state) => ({ focusRequest: state.focusRequest + 1 }));
+  requestFocus(prompt) {
+    set((state) => ({ focusRequest: state.focusRequest + 1, focusPrompt: prompt }));
   },
 }));

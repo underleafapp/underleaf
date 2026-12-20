@@ -21,12 +21,12 @@ fn section_pages_stay_inside_the_heading_and_include_subsections() {
     let outline = call(
         &rt,
         "underleaf_read",
-        json!({"action":"document_outline","target":target}),
+        json!({"action":"document_read","mode":"outline","target":target}),
     );
     let section = call(
         &rt,
         "underleaf_read",
-        json!({"action":"document_section","target":target,
+        json!({"action":"document_read","mode":"section","target":target,
         "headingId":outline["headings"][0]["headingId"],"offset":1}),
     );
     let text = section.as_str().unwrap();
@@ -37,7 +37,7 @@ fn section_pages_stay_inside_the_heading_and_include_subsections() {
     let scoped = rt.scoped(Some(dir.path().join("Sections.underleaf")));
     let result = scoped.call(
         "underleaf_document",
-        &json!({"action":"draft","scope":{"kind":"local","rootPath":dir.path().canonicalize().unwrap()}}),
+        &json!({"action":"create","open":true,"scope":{"kind":"local","rootPath":dir.path().canonicalize().unwrap()}}),
     );
     assert!(result.text.contains("FORBIDDEN"));
 }
@@ -151,7 +151,7 @@ fn starters_use_real_settings_without_sample_copy() {
     let list = call(
         &rt,
         "underleaf_read",
-        json!({"action":"document_starters","query":"quarterly report"}),
+        json!({"action":"template_list","source":"bundled","query":"quarterly report"}),
     );
     assert_eq!(list["starters"][0]["id"], "report");
     let doc = call(

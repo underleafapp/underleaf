@@ -128,7 +128,7 @@ export function TextSetting({ id, label, placeholder, maxLength, value, nested, 
   );
 }
 
-/** A square tile with an icon over a label, for the Insert and Format grids. Keeps the editor's selection when pressed. */
+/** A square tile with an icon over a label, for the Insert grid. Keeps the editor's selection when pressed. */
 export function PanelTile({ icon, label, pressed, onSelect, onPointerDown }: { icon: ReactNode; label: string; pressed?: boolean; onSelect: () => void; onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void }) {
   return (
     <button

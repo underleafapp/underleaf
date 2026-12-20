@@ -9,7 +9,7 @@ for (const side of ["right", "left"] as const) {
     await page.reload()
     await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
     const width = await page.evaluate(() => window.innerWidth)
-    const toggle = page.getByRole("button", { name: "Side panel" })
+    const toggle = page.getByRole("button", { name: "Sidebar" })
     const before = await toggle.boundingBox()
     await toggle.click()
     const panel = page.getByRole("complementary", { name: "Document panel" })
@@ -46,12 +46,12 @@ for (const side of ["right", "left"] as const) {
     await page.reload()
     await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
     const panel = page.getByRole("complementary", { name: "Document panel" })
-    if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+    if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
     await expect(panel).toBeVisible()
     await page.waitForTimeout(450)
     try {
       expect(Math.round((await panel.boundingBox())!.width)).toBe(380)
-      const handle = page.getByRole("separator", { name: "Resize side panel" })
+      const handle = page.getByRole("separator", { name: "Resize sidebar" })
       const drag = async (dx: number) => {
         const h = (await handle.boundingBox())!
         const x = h.x + h.width / 2, y = h.y + h.height / 2
@@ -78,7 +78,7 @@ for (const side of ["right", "left"] as const) {
       // Remembered after a reload.
       await page.reload()
       await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
-      if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+      if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
       await page.waitForTimeout(450)
       expect(Math.round((await panel.boundingBox())!.width)).toBe(420)
       // Double-click puts the standard width back.
@@ -95,7 +95,7 @@ for (const side of ["right", "left"] as const) {
 test("the open side panel at rest does not keep changing the page", async ({ app, page }) => {
   await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
   const panel = page.getByRole("complementary", { name: "Document panel" })
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
   await expect(panel).toBeVisible()
   await page.getByRole("tab", { name: "Agent" }).click()
   await page.waitForTimeout(1500)
@@ -110,7 +110,7 @@ test("the open side panel at rest does not keep changing the page", async ({ app
   )
   // A blink is a handful of changes; a per-frame loop is over a hundred in two seconds.
   expect(mutations).toBeLessThan(40)
-  await page.getByRole("button", { name: "Side panel" }).click()
+  await page.getByRole("button", { name: "Sidebar" }).click()
 })
 
 /** History and download stay in the window's right-hand corner whichever side the panel docks on; search goes with the panel's toggle. */
@@ -122,8 +122,8 @@ for (const side of ["right", "left"] as const) {
     await page.locator('[data-slate-editor="true"][aria-label="Document editor"]').waitFor()
     try {
       const width = await page.evaluate(() => window.innerWidth)
-      const toggle = page.getByRole("button", { name: "Side panel" })
-      const names = ["Version history", "Download"]
+      const toggle = page.getByRole("button", { name: "Sidebar" })
+      const names = ["Version history", "Export"]
       const check = async (when: string) => {
         for (const name of names) {
           const box = (await page.getByRole("button", { name, exact: true }).boundingBox())!
@@ -154,10 +154,10 @@ for (const side of ["right", "left"] as const) {
 test("panel tabs slide their selection and keep what was opened", async ({ app, page }) => {
   await app.open([{ type: "h1", children: [{ text: "Title" }] }, p("Body")])
   const panel = page.getByRole("complementary", { name: "Document panel" })
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Side panel" }).click()
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
   await expect(panel).toBeVisible()
   const indicator = panel.locator("[data-panel-tab-indicator]")
-  for (const name of ["Insert", "Document", "Info", "Document"]) {
+  for (const name of ["Agent", "Document", "Agent", "Document"]) {
     const tab = panel.getByRole("tab", { name, exact: true })
     await tab.click()
     await expect(tab).toHaveAttribute("aria-selected", "true")
@@ -168,9 +168,9 @@ test("panel tabs slide their selection and keep what was opened", async ({ app, 
     }).toBe(true)
   }
   expect(await indicator.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain("left")
-  // The Insert tab was built once and is still there, hidden, while Document shows.
+  // The Agent tab was built once and is still there, hidden, while Document shows.
   const panels = panel.locator('[role="tabpanel"]')
-  expect(await panels.evaluateAll((all) => all.filter((el) => el.childElementCount > 0).length)).toBeGreaterThanOrEqual(3)
+  expect(await panels.evaluateAll((all) => all.filter((el) => el.childElementCount > 0).length)).toBeGreaterThanOrEqual(2)
   await expect(panel.getByRole("tabpanel")).toHaveCount(1)
 })
 
@@ -222,4 +222,21 @@ test("a page under the side panel is blurred and dimmed, not shown on top", asyn
     await page.evaluate(() => { document.querySelectorAll("style").forEach((tag) => { if (tag.textContent?.includes("visibility: hidden !important")) tag.remove() }); document.documentElement.classList.remove("window-material"); document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches) })
     await resetView(page)
   }
+})
+
+test("contextual block settings and document statistics", async ({ app, page }) => {
+  await app.open([p("One two"), { type: "code_block", children: [{ type: "code_line", children: [{ text: "example" }] }] }, p("Three")])
+  await app.editor.getByText("One two").click()
+  const panel = page.getByRole("complementary", { name: "Document panel" })
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Sidebar" }).click()
+  await expect(panel.getByRole("tab")).toHaveCount(2)
+  await panel.getByRole("button", { name: "Document statistics" }).click()
+  await expect(page.getByText("Reading time", { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await app.editor.getByText("example", { exact: true }).click()
+  const block = panel.getByRole("tab", { name: "Block" })
+  await block.click()
+  await app.editor.getByText("Three").click()
+  await expect(block).toBeHidden()
+  await expect(panel.getByRole("tab", { name: "Document" })).toHaveAttribute("aria-selected", "true")
 })

@@ -43,12 +43,12 @@ function errorDetail(err: unknown): string {
 export type ExportFormat = 'pdf' | ExportJobFormat;
 
 const FORMATS = [
-  { value: 'pdf', label: 'PDF', description: '', action: 'Download PDF' },
-  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Download Word file' },
-  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Download Markdown' },
-  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Download HTML' },
-  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Download text' },
-  { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Download file' },
+  { value: 'pdf', label: 'PDF', description: '', action: 'Export PDF' },
+  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Export Word file' },
+  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Export Markdown' },
+  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Export HTML' },
+  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Export text' },
+  { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Export file' },
 ] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
 
 function formatSize(bytes: number): string {
@@ -72,7 +72,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
-  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Download only saves it.
+  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Export only saves it.
   const [rendered, setRendered] = React.useState<RenderedPdf | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
   const [previewError, setPreviewError] = React.useState('');
@@ -151,7 +151,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     }
     return download(
       () => createExportJob({ format, title, value: value(), id: id || undefined, createdAt: createdAt || undefined, variables, publishing }),
-      `Downloaded ${selected.label}`, 'Could not export the document.',
+      `Exported ${selected.label}`, 'Could not export the document.',
       () => trackEvent(`export_${format}`),
     );
   };
@@ -165,7 +165,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 px-5 pt-5 pb-3 pr-12">
-          <DialogTitle>Download</DialogTitle>
+          <DialogTitle>Export</DialogTitle>
           <DialogDescription className="truncate">{title}</DialogDescription>
         </DialogHeader>
 
