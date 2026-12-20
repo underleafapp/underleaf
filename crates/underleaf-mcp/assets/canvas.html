@@ -203,6 +203,32 @@
     document.addEventListener('securitypolicyviolation', (e) => {
       if (e.effectiveDirective === 'frame-src') fallback()
     })
+    let context = {}, capabilities = {}, expanding, asking
+    function layout(delta) {
+      Object.assign(context, delta)
+      const fullscreen = context.displayMode === 'fullscreen'
+      const size = context.containerDimensions ?? {}
+      frame.style.height = (size.height ?? (fullscreen ? size.maxHeight ?? innerHeight : Math.min(size.maxHeight ?? 640, 640))) + 'px'
+      if (context.theme) document.documentElement.style.colorScheme = context.theme
+      if (editor && compact.hidden) frame.contentWindow.postMessage({
+        type:'underleaf-connect', key: editor.searchParams.get('key'),
+        context: { theme: context.theme, fullscreen, message: !!capabilities.message?.text,
+          expand: context.availableDisplayModes?.includes(fullscreen ? 'inline' : 'fullscreen') }
+      },editor.origin)
+    }
+    function ask(text) {
+      if (!capabilities.message?.text || asking) return
+      const id = request('ui/message',{role:'user',content:[{type:'text',text}]})
+      asking = {id,text,timeout:setTimeout(() => finishAsk(false),15000)}
+    }
+    function finishAsk(ok) {
+      clearTimeout(asking.timeout)
+      if (!ok) {
+        preview.hidden = false
+        preview.textContent = 'Delivery unconfirmed. Check the chat before pasting this request.\n' + asking.text
+      }
+      asking = null
+    }
     openButton.onclick = () => {
       opening = request('ui/open-link', { url: editor.href })
     }
@@ -214,10 +240,19 @@
           connected = true
           clearTimeout(timer)
           frame.hidden = false
-          statusLine.textContent = 'Underleaf'
+          statusLine.closest('header').hidden = true
           height()
         }
-        if (msg.type === 'underleaf-selection') {
+        if (!connected) return
+        if (msg.type === 'underleaf-action') {
+          if (msg.action === 'open') openButton.click()
+          if (msg.action === 'ask') ask(msg.text)
+          if (msg.action === 'expand') {
+            const mode = context.displayMode === 'fullscreen' ? 'inline' : 'fullscreen'
+            if (context.availableDisplayModes?.includes(mode)) expanding = request('ui/request-display-mode',{mode})
+          }
+        }
+        if (msg.type === 'underleaf-selection' && capabilities.updateModelContext) {
           request('ui/update-model-context', { structuredContent: { underleafSelection: msg.selection } })
         }
         return
@@ -230,9 +265,14 @@
       if (String(msg.id) === String(init) && !ready && msg.result) {
         ready = true
         send('ui/notifications/initialized', {})
+        capabilities = msg.result.hostCapabilities ?? {}
+        layout(msg.result.hostContext)
         new ResizeObserver(height).observe(document.body)
       }
       if (!ready) return
+      if (msg.method === 'ui/notifications/host-context-changed') layout(msg.params)
+      if (expanding && msg.id === expanding && msg.result) layout({displayMode:msg.result.mode})
+      if (asking && msg.id === asking.id) finishAsk(!!msg.result && !msg.result.isError)
       if (pending && msg.id === pending.id) {
         const { timeout, onSuccess } = pending
         pending = null
@@ -266,18 +306,15 @@
       target = result.target
       editor = url
       openButton.hidden = false
-      frame.onload = () =>
-        frame.contentWindow.postMessage(
-          { type: 'underleaf-connect', key: url.searchParams.get('key') },
-          url.origin,
-        )
+      if (!url.searchParams.has('view')) url.searchParams.set('view','continuous')
+      frame.onload = () => layout({})
       frame.src = url.href
       frame.hidden = false
       timer = setTimeout(fallback, 5000)
     })
     const init = request('ui/initialize', {
       appInfo: { name: 'Underleaf', version: '1.0.0' },
-      appCapabilities: {},
+      appCapabilities: {availableDisplayModes:['inline','fullscreen']},
       protocolVersion: '2026-01-26',
     })
   </script>

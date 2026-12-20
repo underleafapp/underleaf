@@ -1,3 +1,7 @@
+import { useCanvasHost, tellCanvas } from '@/lib/canvas-host'
+import { useDocumentStore } from '@/editor/document/store'
+import { ArrowsOutSimpleIcon, ArrowsInSimpleIcon, DotsThreeIcon } from '@phosphor-icons/react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 'use client';
 
 import { Link } from '@tanstack/react-router';
@@ -69,6 +73,14 @@ export function DocumentEditorHeader({
   /** Margins that keep the title centered on the desk beside the side panel. */
   style?: CSSProperties;
 }) {
+  const host = useCanvasHost(s => s.host)
+  const status = useDocumentStore(s => s.saveStatus === 'error' ? 'Save failed' : s.saveStatus === 'saving' || s.globalRevision !== s.savedRevision ? 'Saving…' : 'Saved')
+  if (host) return (
+    <header className="relative z-30 flex h-11 shrink-0 items-center gap-2 border-b bg-background pl-2 pr-36 print:hidden">
+      <DocumentTitle editable={editable} className="min-w-0 truncate font-title text-base" />
+      <span role="status" className="hidden shrink-0 text-xs text-muted-foreground sm:block">{status}</span>
+    </header>
+  )
   return (
     <>
       <header
@@ -122,6 +134,25 @@ export function HeaderActions({
   share,
   side,
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
+  const host = useCanvasHost(s => s.host)
+  if (host) return (
+    <div className="absolute right-1 top-0 z-40 flex h-11 items-center print:hidden">
+      {share}
+      {host.expand && <Button variant="ghost" size="icon-sm" aria-label={host.fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => tellCanvas('expand')}>
+        {host.fullscreen ? <ArrowsInSimpleIcon className="size-4"/> : <ArrowsOutSimpleIcon className="size-4"/>}
+      </Button>}
+      <Button variant="ghost" size="sm" onClick={onOpenExportDialog}>Export</Button>
+      <Popover>
+        <PopoverTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Document options" />}><DotsThreeIcon className="size-4"/></PopoverTrigger>
+        <PopoverContent align="end" className="w-48 p-1 text-ui">
+          <button className="menu-row w-full" onClick={() => tellCanvas('open')}>Open in browser ↗</button>
+          <button className="menu-row w-full" onClick={onTogglePageSettings}>Page settings</button>
+          <button className="menu-row w-full" onClick={onOpenVersionHistory}>Version history</button>
+          <button className="menu-row w-full" onClick={onOpenCommandMenu}>Commands</button>
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
   const actions = (
     <>
           <UpdateCorner />

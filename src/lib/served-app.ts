@@ -1,3 +1,4 @@
+import { connectCanvas } from './canvas-host'
 /**
  * `underleaf open <file>` serves the editor from a loopback server (crates/underleaf-mcp/src/editor_server.rs)
  * for any browser, such as the one built into an agent's app. Its page carries
@@ -77,6 +78,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
       if (event.source !== window.parent || event.data?.type !== "underleaf-connect"
         || event.data.key !== marker.key || event.origin === "null") return
       canvasOrigin = event.origin
+      connectCanvas(event.origin, event.data.context)
       window.parent.postMessage({ type: "underleaf-ready" }, canvasOrigin)
     })
   }

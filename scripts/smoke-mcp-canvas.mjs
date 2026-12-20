@@ -86,12 +86,17 @@ try {
             .then((result) => send({ id: data.id, result }))
         if (data.method === 'ui/initialize') setTimeout(() => {
           answered = true
-          send({ id: data.id, result: { protocolVersion: '2026-01-26' } })
+          send({ id: data.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { message:{text:{}}, updateModelContext:{text:{}} }, hostContext:{theme:'dark',availableDisplayModes:['inline','fullscreen']} } })
         }, 75)
         if (data.method === 'ui/notifications/initialized') {
           window.initialized = true
           send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'draft' } } })
           send({ method: 'ui/notifications/tool-result', params: result })
+        }
+        if (data.method === 'ui/request-display-mode') send({id:data.id,result:data.params})
+        if (data.method === 'ui/message') {
+          window.chat = data.params.content[0].text
+          send({id:data.id,result:{}})
         }
         if (data.method === 'ui/update-model-context')
           window.passage = data.params.structuredContent.underleafSelection
@@ -112,7 +117,9 @@ try {
   } else {
     const editor = app.frameLocator('iframe')
     await editor.getByText('Ship Friday.').first().waitFor({ timeout: 15000 })
-    await app.getByText('Underleaf', { exact: true }).waitFor({ timeout: 5000 })
+    await editor.getByLabel('Fullscreen',{exact:true}).click({ timeout:5000 })
+    await editor.getByLabel('Exit fullscreen').waitFor({ timeout:5000 })
+    assert(await editor.locator('html.dark').count())
     await editor.getByText('Ship Friday.').first().dblclick()
     await page.waitForFunction(() => window.passage?.text, undefined, { timeout: 5000 })
     await page.waitForTimeout(800)
