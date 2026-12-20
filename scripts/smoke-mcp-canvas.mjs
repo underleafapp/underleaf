@@ -127,6 +127,9 @@ try {
       .documents[0]
     assert.equal(context.currentSection.title, 'Schedule')
     assert(context.selection.text)
+    await editor.getByText('Ask AI',{exact:true}).first().click({timeout:5000})
+    await editor.getByText('Improve writing',{exact:true}).first().click({timeout:5000})
+    await page.waitForFunction(()=>window.chat?.includes(window.passage?.text),undefined,{timeout:5000})
     await tool('underleaf_apply', {
       action: 'suggest_change',
       target,
@@ -147,7 +150,7 @@ try {
     await editor.getByRole('button', { name: /Comments and changes/ }).click()
     await editor.getByText('Undo edits').click()
     await editor.getByText('Ship Friday.').first().waitFor({ timeout: 7000 })
-    await editor.getByText('Check the deadline').waitFor({ timeout: 5000 })
+    await editor.getByText('Check the deadline').first().waitFor({ timeout: 5000 })
     await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
     await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
     console.log('Live draft, selection, editor context, external edit and undo passed')

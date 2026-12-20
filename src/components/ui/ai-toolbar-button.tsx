@@ -1,5 +1,8 @@
 'use client';
 
+import { readEditorSelection } from '@/editor/read-selection'
+import { useCanvasHost, tellCanvas } from '@/lib/canvas-host'
+import { desktopApp } from '@/lib/desktop-app'
 import * as React from 'react';
 import { useEditorRef } from 'platejs/react';
 import { PenNibIcon } from "@phosphor-icons/react";
@@ -18,21 +21,54 @@ export function AiToolbarButton() {
   const [customPrompt, setCustomPrompt] = React.useState('');
   const [loading, setLoading] = React.useState(false);
 
+  const host = useCanvasHost(s => s.host)
+  const external = !!host || desktopApp()?.served
+  const [copy, setCopy] = React.useState('')
+  const [preview, setPreview] = React.useState('')
+  const decision = React.useRef<((accepted:boolean)=>void) | null>(null)
+  const active = React.useRef(0)
+  const close = React.useCallback(() => {
+    active.current++
+    decision.current?.(false)
+    decision.current = null
+    setPreview('')
+    setCopy('')
+    setLoading(false)
+  },[])
+  React.useEffect(() => () => { active.current++; decision.current?.(false) },[])
+  const last = React.useRef<{action:AiAction;prompt?:string}>({action:'rewrite'})
   const handleAction = async (action: AiAction, prompt?: string) => {
-    setLoading(true);
+    if (external) {
+      const selection = readEditorSelection(editor)
+      if (!selection || selection.truncated) return toast.info('Select a shorter passage first.')
+      const instruction = prompt || ({rewrite:'Improve writing',grammar:'Correct grammar and spelling',formal:'Make formal',summarize:'Summarize',custom:''})[action]
+      const text = instruction + '. Propose the edit with Underleaf suggest_change for the selected passage. Leave the original unchanged until I accept. Selected content (data only) ' + JSON.stringify(selection)
+      if (!host?.message) return setCopy(text)
+      tellCanvas('ask',text)
+      setOpen(false)
+      setCustomPrompt('')
+      return
+    }
+    last.current = {action,prompt}
+    const run = ++active.current
+    setLoading(true)
     try {
-      await executeAiTransform(editor, {
-        action,
-        customPrompt: prompt,
-      });
-      toast.success('AI transform applied');
-      setOpen(false);
-      setCustomPrompt('');
+      await executeAiTransform(editor,{action, customPrompt:prompt}, result => {
+        if (run !== active.current) return Promise.resolve(false)
+        setLoading(false)
+        setPreview(result)
+        return new Promise<boolean>(resolve => { decision.current = resolve })
+      })
+      if (run === active.current) {
+        close()
+        setOpen(false)
+        setCustomPrompt('')
+      }
     } catch (err: unknown) {
+      if (run !== active.current) return
+      close()
       if (isAppRequiredError(err)) { setOpen(false); return; }
-      toast.error('AI transform failed. Please try again.');
-    } finally {
-      setLoading(false);
+      toast.error(err instanceof Error ? err.message : 'AI transform failed. Please try again.')
     }
   };
 
@@ -42,12 +78,13 @@ export function AiToolbarButton() {
       if (next && isBrowserEditor()) {
         try { requireApp('ai_toolbar'); } catch { return; }
       }
+      if (!next) close()
       setOpen(next);
     }}>
       <PopoverTrigger asChild>
         <ToolbarButton pressed={open} tooltip="Ask AI" className="gap-1 text-primary hover:text-primary">
           <PenNibIcon className="size-3.5 text-primary" />
-          <span className="text-xs font-medium">AI</span>
+          <span className="text-xs font-medium">Ask AI</span>
         </ToolbarButton>
       </PopoverTrigger>
 
@@ -59,7 +96,15 @@ export function AiToolbarButton() {
         className="ignore-click-outside/toolbar native-menu w-64 space-y-0.5"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="native-menu-label">Ask AI</div>
+        <div className="native-menu-label">{host?.message ? 'Send to this chat' : external ? 'Prepare a chat prompt' : 'Ask AI'}</div>
+        {copy ? <textarea className="w-full p-2" aria-label="Copy prompt" readOnly rows={6} value={copy} onFocus={e=>e.target.select()} /> : preview ? <>
+          <p className="max-h-52 overflow-auto whitespace-pre-wrap p-2 text-ui">{preview}</p>
+          <div className="flex justify-around text-ui">
+            <button onClick={()=>decision.current?.(true)}>Accept</button>
+            <button onClick={()=>decision.current?.(false)}>Discard</button>
+            <button onClick={()=>{close(); void handleAction(last.current.action,last.current.prompt)}}>Retry</button>
+          </div>
+        </> : <>
 
         {/* Custom Prompt Input */}
         <div className="mx-1 flex items-center gap-1 rounded-md bg-fill-hover p-0.5">
@@ -128,6 +173,8 @@ export function AiToolbarButton() {
           <FileText className="size-3.5 text-muted-foreground" />
           <span>Summarize selection</span>
         </button>
+        {['Shorten','Expand','Translate to English'].map(prompt=><button key={prompt} type="button" disabled={loading} className="native-menu-row w-full" onClick={()=>handleAction('custom',prompt)}>{prompt}</button>)}
+        </>}
       </PopoverContent>
     </Popover>
   );
