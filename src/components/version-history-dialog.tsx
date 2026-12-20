@@ -3,7 +3,7 @@
 import * as React from 'react'
 import type { Value } from 'platejs'
 import { Plate, type PlateEditor } from 'platejs/react'
-import { BookmarkSimpleIcon, SpinnerGapIcon } from '@phosphor-icons/react'
+import { BookmarkSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -231,7 +231,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
                           )}
                         >
                           <span className="flex items-center gap-1.5 text-ui font-medium">
-                            {item.named && <BookmarkSimpleIcon weight="fill" className="size-3.5 shrink-0 text-brand" />}
+                            {item.named && <BookmarkSimpleIcon className="size-3.5 shrink-0 text-brand" />}
                             <span className="truncate">{item.current ? 'Current version' : item.name}</span>
                           </span>
                           <time

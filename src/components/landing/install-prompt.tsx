@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react"
+import { CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon } from "@underleaf/document-export/product-icons"
 import { cn } from "@/lib/utils"
 import { AGENT_INSTALL_PROMPT, DOWNLOADS, INSTALL_COMMANDS, MAC_QUARANTINE_COMMAND, RELEASES_HREF } from "@/lib/install-commands"
 
@@ -27,7 +27,7 @@ function CopyButton({ text, label, children = "Copy" }: { text: string; label: s
   const [copied, copy] = useCopy(text)
   return (
     <button type="button" onClick={copy} aria-label={copied ? "Copied" : label} className={cn(CHIP, "h-8")}>
-      {copied ? <CheckIcon className="size-3.5 text-[#2f8f5b]" weight="bold" /> : <CopyIcon className="size-3.5" />}
+      {copied ? <CheckIcon className="size-3.5 text-[#2f8f5b]" strokeWidth={2.3} /> : <CopyIcon className="size-3.5" />}
       {copied ? "Copied" : children}
     </button>
   )

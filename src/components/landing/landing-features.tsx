@@ -1,5 +1,5 @@
 import { Fragment, type ElementType, type ReactNode } from "react"
-import { ChartBarIcon, FunctionIcon, ImageSquareIcon, QuotesIcon } from "@phosphor-icons/react"
+import { ChartBarIcon, FunctionIcon, ImageSquareIcon, QuotesIcon } from "@underleaf/document-export/product-icons"
 import { HistoryArt, LiveArt, MarkdownArt } from "@/components/landing/feature-art"
 import { StyleDemo } from "@/components/landing/style-demo/style-demo"
 import { ImportExport } from "@/components/landing/import-export"
@@ -21,7 +21,7 @@ function Inked({ label, tone, icon: Icon }: { label: string; tone: Tone; icon: E
   return (
     <span className={cn("inline-flex items-baseline gap-[0.18em] whitespace-nowrap", TONES[tone].ink)}>
       <span className={cn("inline-flex size-[0.8em] translate-y-[0.08em] items-center justify-center self-center rounded-[0.2em] text-white shadow-[inset_0_-0.04em_0_rgb(0_0_0/0.15)]", TONES[tone].tile)}>
-        <Icon className="size-[0.52em]" weight="bold" />
+        <Icon className="size-[0.52em]" strokeWidth={2.3} />
       </span>
       {label}
     </span>

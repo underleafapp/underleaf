@@ -5,7 +5,7 @@ export const BASELINE_VERSION = 1
 export const BUNDLE_CATEGORIES = ["route", "editor", "print", "vendor"]
 export const DEFAULT_BUDGETS = {
   shellGzipBytes: 250 * 1024,
-  // The unified Phosphor icon surface adds a small, reviewed static-editor
+  // The unified Hugeicons icon surface adds a small, reviewed static-editor
   // cost while removing the second icon runtime. Keep the limit tight enough
   // to catch future regressions rather than relying on the old mixed stack.
   editorGzipBytes: 1000 * 1024,
@@ -26,7 +26,7 @@ const PACKAGE_FAMILIES = [
   },
   {
     name: "icons",
-    matches: (packageName) => packageName === "lucide-react" || packageName === "@phosphor-icons/react",
+    matches: (packageName) => packageName === "@hugeicons/react" || packageName === "lucide-react" || packageName === "@phosphor-icons/react",
   },
 ]
 

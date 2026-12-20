@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils"
-import { CheckSquareIcon, SquareIcon } from "@phosphor-icons/react"
+import { CheckSquareIcon, SquareIcon } from "@underleaf/document-export/product-icons"
 
 interface CheckboxProps {
   checked: boolean

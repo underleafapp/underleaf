@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { BookOpenIcon } from '@phosphor-icons/react';
+import { BookOpenIcon } from '@underleaf/document-export/product-icons';
 import type { EntryKind } from '@underleaf/document-core/entry';
 import {
   EnvelopeSimpleIcon,

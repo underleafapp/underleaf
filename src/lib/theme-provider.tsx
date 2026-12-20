@@ -1,4 +1,3 @@
-import { useCanvasHost } from './canvas-host'
 import { useEffect, type ReactNode } from "react"
 import { useThemeStore } from "./theme-store"
 
@@ -15,8 +14,7 @@ type ThemeProviderState = {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  const local = useThemeStore((s) => s.theme)
-  const theme = useCanvasHost(s => s.host?.theme) ?? local
+  const theme = useThemeStore((s) => s.theme)
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
@@ -40,8 +38,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 }
 
 export function useTheme(): ThemeProviderState {
-  const local = useThemeStore((s) => s.theme)
-  const theme = useCanvasHost(s => s.host?.theme) ?? local
+  const theme = useThemeStore((s) => s.theme)
   const setTheme = useThemeStore((s) => s.setTheme)
   const resolvedTheme = useThemeStore((s) => s.resolvedTheme)
   return { theme, setTheme, resolvedTheme: theme === "system" ? resolvedTheme : theme }

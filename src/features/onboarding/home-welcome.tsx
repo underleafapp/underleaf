@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { SpinnerGapIcon } from '@phosphor-icons/react';
+import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { Analytics } from '@/lib/analytics';

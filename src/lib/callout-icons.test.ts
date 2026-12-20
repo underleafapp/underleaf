@@ -15,7 +15,7 @@ import {
   QuestionIcon,
   TargetIcon,
   WarningCircleIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 
 describe("callout-icons", () => {
   it("provides predefined callout icon options", () => {
@@ -29,7 +29,7 @@ describe("callout-icons", () => {
   })
 
   describe("resolveCalloutIcon", () => {
-    it("resolves direct IDs to Phosphor icons", () => {
+    it("resolves direct IDs to Hugeicons icons", () => {
       expect(resolveCalloutIcon("lightbulb")).toBe(LightbulbIcon)
       expect(resolveCalloutIcon("warning")).toBe(WarningCircleIcon)
       expect(resolveCalloutIcon("check")).toBe(CheckCircleIcon)
@@ -41,7 +41,7 @@ describe("callout-icons", () => {
       expect(resolveCalloutIcon("info")).toBe(InfoIcon)
     })
 
-    it("resolves legacy emojis to their matching Phosphor icons", () => {
+    it("resolves legacy emojis to their matching Hugeicons icons", () => {
       expect(resolveCalloutIcon("💡")).toBe(LightbulbIcon)
       expect(resolveCalloutIcon("⚠️")).toBe(WarningCircleIcon)
       expect(resolveCalloutIcon("✅")).toBe(CheckCircleIcon)

@@ -6,7 +6,7 @@ import { PlateElement, useEditorRef, useReadOnly, withHOC } from 'platejs/react'
 import { ResizableProvider } from '@platejs/resizable';
 import type { DrawHandle, Stroke } from 'drawesome';
 import deepEqual from 'fast-deep-equal';
-import { advanceStrokeIdCounter, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
+import { advanceStrokeIdCounter, DEFAULT_DRAWING_INK, DRAWING_BOARD, renderDrawingSvg, sanitizeStrokes } from '@/lib/drawing';
 import { cn } from '@/lib/utils';
 import { AgentEditingVeil } from './agent-editing-veil';
 import { useAgentEditing } from '@/features/local-agent/use-agent-editing';
@@ -97,7 +97,7 @@ function DrawingElementBase({
   }, [editorRef, element, readOnly, strokes]);
 
   const addText = (text: string, at: [number, number]) => {
-    const added = textToStrokes(text, at, textSize, ink, strokes);
+    const added = textToStrokes(text, at, textSize, DEFAULT_DRAWING_INK, strokes);
     if (added.length > 0) handleChange([...strokes, ...added] as Stroke[]);
   };
 
@@ -139,6 +139,7 @@ function DrawingElementBase({
                 isEditing && 'z-40 rounded-sm outline outline-1 outline-ring/50 outline-offset-2'
               )}
             >
+              <DrawingFillStyles shapes={element.shapes} />
               {isEditing && (
                 <>
                   <DrawingTextButton active={textTool} size={textSize} onToggle={() => setTextTool((on) => !on)} onSize={setTextSize} />
@@ -194,6 +195,24 @@ function DrawingElementBase({
 
 /** Menus and tooltips of the drawing tools, which render outside the block. */
 const DRAWING_TOOL_SELECTOR = '.sd, [class*="Toolbar_"], [class*="ToolMenu_"], [class*="MorphBar_"], [class*="BarSlider_"], [class*="HexField_"]';
+
+// Drawesome paints both the live canvas and the preview as filled paths. The
+// shape compiler draws backgrounds as bands in the shape's fill color. Scope
+// their palette to this drawing so the same color can be ink in another.
+function DrawingFillStyles({ shapes }: { shapes: unknown }) {
+  if (!Array.isArray(shapes)) return null;
+  const fills = new Set<string>();
+  for (const shape of shapes) {
+    const fill = shape?.fill;
+    // Only interpolate color literals, never arbitrary document text.
+    if (typeof fill === 'string' && /^(?:#[a-f0-9]{3,8}|[a-z]+|(?:rgb|hsl)a?\([0-9.,% /]+\))$/i.test(fill)) fills.add(fill);
+  }
+  if (!fills.size) return null;
+  const selectors = Array.from(fills, (fill) => `[fill="${fill}" i]`).join(',');
+  return <style>{`@scope {
+    :scope :is(.ul-drawing, .Draw_surface) :is(${selectors}) { --drawing-lightness: 0.33; --drawing-chroma: min(0.08, c * 1.25); }
+  }`}</style>;
+}
 
 function DrawingPreview({ svg }: { svg: string }) {
   return <div className="ul-drawing svg-fit flex size-full items-center justify-center" dangerouslySetInnerHTML={{ __html: svg }} />;

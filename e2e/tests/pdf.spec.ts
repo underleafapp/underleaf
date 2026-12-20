@@ -165,3 +165,25 @@ test("A long table repeats its header row on each page", async ({ app, page }) =
   const found = pages.join("\n").match(/row\d+/g) ?? []
   expect(new Set(found).size).toBe(120)
 })
+
+test("A full-width image that needs a new page keeps its print margin", async ({ app, page }) => {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 600
+    return canvas.toDataURL()
+  })
+  const image = (id: string) => ({ id, type: "img", url, width: "100%", children: [{ text: "" }] })
+  await app.openPages([image("first"), image("second"), { ...p("Health"), indent: 1, listStyleType: "disc", id: "care" }])
+  const positions = await page.evaluate(async (doc) => {
+    type Position = { blockId: string; page: number; top: number; height: number }
+    const bridge = (window as unknown as { __UNDERLEAF_APP__: { pdf: { render(r: unknown): Promise<{ layout: { positions: Position[] } }> } } }).__UNDERLEAF_APP__
+    const result = await bridge.pdf.render({ title: doc.title, document: doc, documentPath: doc.path, previewPage: 2 })
+    return result.layout.positions
+  }, { ...(await app.saved()), path: app.path })
+  const second = positions.find(item => item.blockId === "second")!
+  expect(second.page).toBe(2)
+  expect(second.top).toBeGreaterThanOrEqual(94) // 25 mm at 96 dpi, rounded down
+  const care = positions.find(item => item.blockId === "care")!
+  expect(care.page).toBe(2)
+  expect(care.top).toBeGreaterThanOrEqual(second.top + second.height - 1)
+})

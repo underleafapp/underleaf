@@ -155,13 +155,24 @@ pub fn all() -> Vec<ActionDef> {
             input.entry("scope").or_insert_with(|| json!({"kind":"local","rootPath":rt.root}));
             if input["open"] == true { draft(rt,input) } else { create_document(rt,input) }
         }),
-        def(DOCUMENT, "open", vec![req("target", TARGET), opt("view", Ty::Enum(&["pages", "continuous"]))], open_editor),
+        def(DOCUMENT, "open", vec![req("target", TARGET), with_default("view", Ty::Enum(&["pages", "continuous"]), json!("continuous"))], open_editor),
         def(DOCUMENT, "close_session", vec![req("sessionId", Ty::Uuid)], |_, input| {
             let id = input["sessionId"].as_str().unwrap_or_default();
             if !crate::editor_server::close(id) {
                 return Err(AgentError::new("TARGET_NOT_FOUND", "No editor was opened with this sessionId: use the sessionId that open returned."));
             }
             Ok(json!({ "sessionId": id, "closed": true }))
+        }),
+        def(DOCUMENT, "share_status", vec![req("target", TARGET)], |rt, input| {
+            let path = rt.resolve(&path_of(&input))?;
+            let status = underleaf_engine::share::share_status(&path);
+            Ok(json!({
+                "target": input["target"],
+                "shared": status["shared"],
+                "shareUrl": status["url"],
+                "signedIn": underleaf_engine::share::status()["signedIn"],
+                "source": "local",
+            }))
         }),
         def(DOCUMENT, "share", vec![req("target", TARGET), req("enabled", Ty::Bool)], |rt, input| {
             if input["enabled"] == false {
@@ -172,6 +183,7 @@ pub fn all() -> Vec<ActionDef> {
             let shared = underleaf_engine::share::publish(&resolved).map_err(share_error)?;
             Ok(json!({
                 "target": input["target"],
+                "shared": true,
                 "shareUrl": shared["url"],
                 "updated": shared["updated"],
                 "note": "Give shareUrl to the person: anyone with it can read the document as it is now, as one continuous page, without signing in; nobody can edit it. Share again after changes to update the same link; share with enabled=false turns it off.",
@@ -410,10 +422,10 @@ fn draft(rt: &Runtime, mut input: Input) -> Result<Value, AgentError> {
     open.insert("view".into(), view);
     match open_editor(rt, open) {
         Ok(editor) => {
-            for key in ["sessionId", "editorUrl"] { created[key] = editor[key].clone(); }
+            for key in ["sessionId", "editorUrl", "note"] { created[key] = editor[key].clone(); }
         }
         // Creation succeeded. Never prompt a retry that duplicates the document.
-        Err(error) => created["editorWarning"] = json!(error.message),
+        Err(error) => created["editorWarning"] = json!(format!("Saved. Retry only open with this target. {}", error.message)),
     }
     Ok(created)
 }
@@ -436,7 +448,7 @@ fn open_editor(rt: &Runtime, input: Input) -> Result<Value, AgentError> {
         "path": resolved.to_string_lossy(),
         "editorUrl": url,
         "sessionId": opened.session_id,
-        "note": "Show editorUrl privately in the built-in browser or as a local link. Edits sync live. Use editor_context for highlights and reopen the target to reconnect.",
+        "note": "Show editorUrl in the built-in browser side panel now. Reuse the existing tab for this document. Only if no panel is available, give one private local link. Edits sync live.",
     }))
 }
 

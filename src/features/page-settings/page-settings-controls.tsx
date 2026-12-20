@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { MinusIcon, PlusIcon } from '@phosphor-icons/react';
+import { MinusIcon, PlusIcon } from '@underleaf/document-export/product-icons';
 
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';

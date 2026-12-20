@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
+import { CaretLeftIcon, CaretRightIcon } from '@underleaf/document-export/product-icons';
 import { Button } from '@/components/ui/button';
 import { jumpToBlock } from '@/features/block-jump/block-jump';
 import type { Group, Submit } from './document-review';

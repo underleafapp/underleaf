@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import { CaretRightIcon, CheckIcon, CircleIcon } from "@phosphor-icons/react"
+import { CaretRightIcon, CheckIcon, CircleIcon } from "@underleaf/document-export/product-icons"
 
 import { cn } from "@/lib/utils"
 
@@ -172,7 +172,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className="pointer-events-none absolute right-2 flex items-center justify-center">
         <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon weight="regular" />
+          <CheckIcon />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}

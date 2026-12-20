@@ -1,4 +1,4 @@
-import { NotePencilIcon } from '@phosphor-icons/react';
+import { NotePencilIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption } from 'platejs/react';

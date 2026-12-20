@@ -1,6 +1,6 @@
 import type { TElement } from 'platejs';
 import { KEYS } from 'platejs';
-import { PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { PlusIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { CHART_TYPES, chartTypeOf, normalizeChartData, type ChartType } from '@underleaf/document-export/chart-model';
 import { normalizePlotData, plotFunctionErrors, type PlotFunction } from '@underleaf/document-export/function-plot-svg';
 import { mediaCaptionText } from '@underleaf/document-export/media-caption';

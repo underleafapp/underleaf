@@ -54,6 +54,8 @@ interface DocumentEditorCanvasProps {
   continuous?: boolean;
   /** Hide the zoom and view buttons (the shared view has its own). */
   hideViewControls?: boolean;
+  /** True when the scroll area begins below the header and toolbar strip (no negative top margin). */
+  flushTop?: boolean;
 }
 
 export interface PagePlacement {
@@ -136,6 +138,7 @@ export function DocumentEditorCanvas({
   onPagePlaced,
   continuous: continuousProp,
   hideViewControls = false,
+  flushTop = false,
 }: DocumentEditorCanvasProps) {
   const viewMode = usePageViewMode((state) => state.mode);
   const continuous = !PRINT_MODE && (continuousProp ?? viewMode === 'continuous');
@@ -337,7 +340,7 @@ export function DocumentEditorCanvas({
     >
       <style>{sheetCss}</style>
       {/* Top room clears the header the canvas runs under, then the page (and its shadow) stays clear of the fade; bottom room clears the floating toolbar. */}
-      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: column.fluid ? HEADER_PX : `calc(4rem + ${HEADER_PX}px)`, paddingRight: rightPanelPx, width: sheetWidthPx * zoom + rightPanelPx, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft + leftPanelPx, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
+      <main className={PRINT_MODE ? undefined : cn('pb-28', gliding && SIDEBAR_EASE)} style={PRINT_MODE ? { width: geometry.widthPx } : { paddingTop: flushTop ? (column.fluid ? 0 : '2rem') : (column.fluid ? HEADER_PX : `calc(4rem + ${HEADER_PX}px)`), paddingRight: rightPanelPx, width: sheetWidthPx * zoom + rightPanelPx, height: sheetHeight > 0 ? `calc(${sheetHeight * zoom}px + 11rem)` : undefined, marginLeft: pageLeft === undefined ? 'auto' : pageLeft + leftPanelPx, marginRight: pageLeft === undefined ? 'auto' : undefined }}>
         <div
           ref={sheetRef}
           className={cn('ul-sheet relative', continuous && 'ul-continuous')}

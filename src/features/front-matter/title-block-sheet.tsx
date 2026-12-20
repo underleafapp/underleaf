@@ -150,7 +150,7 @@ export function TitleBlockSheet({ editable, style, staticHtml }: { editable: boo
       <div
         data-underleaf-ui
         data-plate-prevent-deselect
-        className="native-toolbar absolute top-2 right-3 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/front:opacity-100 max-md:opacity-100"
+        className="native-toolbar absolute top-2 right-3 z-10 flex items-center gap-0.5 pointer-events-none opacity-0 transition-opacity group-hover/front:pointer-events-auto group-hover/front:opacity-100 group-focus-within/front:pointer-events-auto group-focus-within/front:opacity-100"
       >
         <span className="px-1.5 text-muted-foreground">Title block</span>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />

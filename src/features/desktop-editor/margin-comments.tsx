@@ -1,4 +1,4 @@
-import { ChatCircleTextIcon } from '@phosphor-icons/react'
+import { ChatCircleTextIcon } from '@underleaf/document-export/product-icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -29,9 +29,12 @@ function quoteRange(block: Element, quote: string) {
 type Pin = { thread: Thread; top: number; wide: boolean }
 export function MarginComments({
   threads,
+  rightInset = 0,
   render,
 }: {
   threads: Thread[]
+  /** Offset from the window's right edge when the right-hand panel is docked. */
+  rightInset?: number
   render: (thread: Thread) => ReactNode
 }) {
   const [pins, setPins] = useState<Pin[]>([])
@@ -46,6 +49,7 @@ export function MarginComments({
       frame = 0
       const next: Pin[] = []
       const ranges: Range[] = []
+      const rightEdge = innerWidth - rightInset
       for (const thread of active) {
         const block = document.querySelector(
           '[data-slate-editor] [data-block-id="' + CSS.escape(thread.blockId) + '"]',
@@ -55,13 +59,14 @@ export function MarginComments({
         if (range) ranges.push(range)
         const rect = block.getBoundingClientRect()
         const top = (range?.getBoundingClientRect() ?? rect).top
-        if (top > 42 && top < innerHeight - 36)
-          next.push({ thread, top, wide: innerWidth - rect.right > 258 })
+        if (top > 92 && top < innerHeight - 36) {
+          next.push({ thread, top, wide: rightEdge - rect.right > 256 })
+        }
       }
-      let bottom = 44
+      let bottom = 104
       for (const pin of next.sort((a, b) => a.top - b.top)) {
         pin.top = Math.max(bottom, pin.top)
-        bottom = pin.top + (pin.wide ? 72 : 34)
+        bottom = pin.top + (pin.wide ? 86 : 38)
       }
       setPins(next)
       if (typeof Highlight !== 'undefined') CSS.highlights.set('underleaf-comment', new Highlight(...ranges))
@@ -82,28 +87,47 @@ export function MarginComments({
       window.removeEventListener('resize', schedule)
       CSS.highlights?.delete('underleaf-comment')
     }
-  }, [threads])
+  }, [threads, rightInset])
   return createPortal(
     <>
-      {pins.map(({ thread, top, wide }) => (
-        <Popover key={thread.threadId}>
-          <PopoverTrigger
-            aria-label="Read comment"
-            title={thread.quote}
-            style={{ top }}
-            className="surface-floating fixed right-2 z-20 flex items-start gap-2 rounded-lg p-2 text-left text-ui hover:text-brand print:hidden"
-          >
-            <ChatCircleTextIcon className="size-4 shrink-0" />
-            {wide && <span className="line-clamp-2 w-48 wrap-anywhere">{thread.messages[0]?.text}</span>}
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            className="max-h-[70vh] w-[min(20rem,92vw)] overflow-auto text-ui wrap-anywhere print:hidden"
-          >
-            {render(thread)}
-          </PopoverContent>
-        </Popover>
-      ))}
+      {pins.map(({ thread, top, wide }) => {
+        const head = thread.messages[0]
+        return (
+          <Popover key={thread.threadId}>
+            <PopoverTrigger
+              aria-label="Read comment"
+              title={thread.quote}
+              style={{ top, right: rightInset + 12 }}
+              className="surface-floating fixed z-20 flex max-w-56 flex-col items-start gap-1 rounded-xl border border-line bg-card/95 p-2.5 text-left text-ui transition-[border-color,box-shadow] hover:border-line-strong hover:text-foreground print:hidden"
+            >
+              {wide ? (
+                <>
+                  <div className="flex w-full items-center gap-1.5 text-xs">
+                    <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-fill-selected text-2xs font-medium text-brand">
+                      {(head?.author ?? 'N').slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="truncate font-medium text-foreground">{head?.author ?? 'Note'}</span>
+                    {thread.messages.length > 1 && (
+                      <span className="ml-auto text-2xs text-muted-foreground">{thread.messages.length}</span>
+                    )}
+                  </div>
+                  <span className="line-clamp-2 w-48 text-xs leading-snug text-muted-foreground wrap-anywhere">
+                    {head?.text}
+                  </span>
+                </>
+              ) : (
+                <ChatCircleTextIcon className="size-4 shrink-0 text-muted-foreground" />
+              )}
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="max-h-[70vh] w-[min(21rem,92vw)] overflow-auto rounded-xl p-3 text-ui wrap-anywhere print:hidden"
+            >
+              {render(thread)}
+            </PopoverContent>
+          </Popover>
+        )
+      })}
     </>,
     document.body,
   )

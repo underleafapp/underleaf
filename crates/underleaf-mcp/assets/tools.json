@@ -261,7 +261,7 @@
   },
   {
     "name": "underleaf_document",
-    "description": "create(scope?,title?,fileName?,markdown?,starter?,open?) writes once. Set open=true for a live draft. open(target,view?) returns a private editorUrl. export_pdf(target,outputPath?) prints locally. share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
+    "description": "create(scope?,title?,fileName?,markdown?,starter?,view?,open?) and open(target,view?) return a private editorUrl. Show it in the built-in browser side panel once per document. Use open=false for file-only creation. export_pdf(target,outputPath?) prints locally. share_status(target) checks local sign-in and returns the saved shareUrl without uploading. Only on request, share(target,enabled) publishes or updates a public read-only link when true and revokes it when false. rename(title), duplicate, trash, restore and template_apply(templateId) need target and expectedRevision. template_save(definition) creates a personal template, include templateId and expectedRevision to update.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -271,6 +271,7 @@
             "create",
             "open",
             "export_pdf",
+            "share_status",
             "share",
             "rename",
             "duplicate",
@@ -359,7 +360,9 @@
           ]
         },
         "open": {
-          "type": "boolean"
+          "type": "boolean",
+          "default": true,
+          "description": "On create, return the live editor. Set false for unattended or file-only work."
         },
         "enabled": {
           "type": "boolean"

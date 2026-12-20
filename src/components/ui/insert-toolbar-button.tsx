@@ -1,8 +1,8 @@
-import { MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
+import { MagnifyingGlassIcon, PlusIcon } from '@underleaf/document-export/product-icons';
 import { Popover, PopoverContent, PopoverTrigger } from './plate/popover';
 import { ToolbarButton } from './toolbar';
 import { lazy, Suspense, useState } from 'react';
-import { BookOpenIcon, TextAaIcon } from '@phosphor-icons/react';
+import { BookOpenIcon, TextAaIcon } from '@underleaf/document-export/product-icons';
 import { hasTitleBlock } from '@/features/front-matter/title-block-sheet';
 import type { PlateEditor } from 'platejs/react';
 import { useEditorRef } from 'platejs/react';
@@ -115,6 +115,7 @@ export function InsertToolbarButton() {
         <PopoverTrigger asChild>
           <ToolbarButton pressed={open} tooltip="Insert" aria-label="Insert" isDropdown>
             <PlusIcon />
+            <span className="hidden lg:inline">Insert</span>
           </ToolbarButton>
         </PopoverTrigger>
         <PopoverContent

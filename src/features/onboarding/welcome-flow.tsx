@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { radioArrowKeys } from "@/lib/radio-keys"
-import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, ArrowRightIcon } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 
 import { Chipi, type ChipiMood } from '@/features/chipi/chipi';

@@ -9,7 +9,7 @@ import {
   RowsIcon,
   SidebarSimpleIcon,
   TextTIcon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { useEditorSelector } from 'platejs/react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useRegisterCommands, type Command } from '@/components/command-menu-context';

@@ -80,7 +80,8 @@ export function MediaToolbar({
 
   return (
     <Popover open={open} modal={false}>
-      <PopoverAnchor>{children}</PopoverAnchor>
+      {/* In the read-only print window this is the top-level block. Inline anchors ignore the paginator's top margin. */}
+      <PopoverAnchor className="block">{children}</PopoverAnchor>
 
       <PopoverContent
         className="native-toolbar w-auto p-[3px]"

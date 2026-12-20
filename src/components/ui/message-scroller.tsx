@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowDownIcon } from "@phosphor-icons/react"
+import { ArrowDownIcon } from "@underleaf/document-export/product-icons"
 import {
   MessageScroller as MessageScrollerPrimitive,
   useMessageScroller,

@@ -117,23 +117,6 @@ pub(crate) fn tools(runtime: &Runtime) -> Value {
     tools
 }
 
-pub(crate) fn canvas_schema(runtime: &Runtime) -> Value {
-    let mut tool = assets::TOOLS
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["name"] == "underleaf_document")
-        .unwrap()
-        .clone();
-    let actions: Vec<_> = runtime
-        .actions
-        .iter()
-        .filter(|a| a.tool == "underleaf_document" && matches!(a.name, "create" | "open"))
-        .collect();
-    project(&mut tool, &actions);
-    tool
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,7 +152,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(recorded.len(), 34);
+        assert_eq!(recorded.len(), 35);
         assert_eq!(
             recorded,
             rt.actions
@@ -181,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn canvas_and_scoped_tools_advertise_only_relevant_inputs() {
+    fn scoped_tools_advertise_only_relevant_inputs() {
         let rt = Runtime::new(".").scoped(Some("open.underleaf".into()));
         let tools = tools(&rt);
         assert_eq!(
@@ -205,11 +188,6 @@ mod tests {
                 );
             }
         }
-        let canvas = crate::canvas::tool(&rt);
-        let props = &canvas["inputSchema"]["properties"];
-        assert_eq!(props["action"]["enum"], json!(["create", "open"]));
-        assert!(props.get("confirmPermanent").is_none() && props.get("outputPath").is_none());
-        assert!(props.get("starter").is_some() && props.get("target").is_some());
         let document = tools
             .as_array()
             .unwrap()

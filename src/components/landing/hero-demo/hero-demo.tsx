@@ -1,7 +1,7 @@
 import {
   ArrowUpIcon, CaretDownIcon, LinkIcon, PlusIcon, StopIcon, TextBIcon, TextItalicIcon, CheckIcon, DotsThreeIcon,
   ExportIcon, FunctionIcon, ListNumbersIcon, ListBulletsIcon, MagnifyingGlassIcon, SidebarSimpleIcon, SpinnerGapIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { useHasScrolled } from "@/components/landing/motion"
 import { Stage } from "@/vendor/stageshow/kit/stage"
@@ -222,7 +222,7 @@ function Composer({ s, compact, live }: { s: S; compact: boolean; live: Live | n
       <div className="uh-composer-foot">
         <span className="uh-picker">Claude <CaretDownIcon className="size-3" /></span>
         {running
-          ? <span className="uh-send uh-stop"><StopIcon className="size-3.5" weight="fill" /></span>
+          ? <span className="uh-send uh-stop"><StopIcon className="size-3.5" /></span>
           : <button type="button" aria-label="Send" className="uh-send" data-on={ready || undefined} onClick={live?.onSend}><ArrowUpIcon className="size-3.5" /></button>}
       </div>
     </div>
@@ -462,7 +462,7 @@ export function HeroDemo() {
                   <span className="uh-head-icons">
                     <span><MagnifyingGlassIcon className="size-4" /></span>
                     <span><ExportIcon className="size-4" /></span>
-                    <span data-on><SidebarSimpleIcon className="size-4" mirrored /></span>
+                    <span data-on><SidebarSimpleIcon className="size-4 -scale-x-100" /></span>
                   </span>
                 </div>
                 <AgentThread s={s} compact={false} live={state} />

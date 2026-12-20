@@ -16,7 +16,7 @@ import { useEditorReadOnly } from 'platejs/react';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { modDisplay } from '@/lib/platform';
 
-import { ChatCircleTextIcon } from '@phosphor-icons/react';
+import { ChatCircleTextIcon } from '@underleaf/document-export/product-icons';
 import { desktopApp } from '@/lib/desktop-app';
 import { AiToolbarButton } from './ai-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';

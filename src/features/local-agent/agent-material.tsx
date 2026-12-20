@@ -1,4 +1,4 @@
-import { FileTextIcon, FolderSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react';
+import { FileTextIcon, FolderSimpleIcon, PlusIcon, WarningCircleIcon, XIcon } from '@underleaf/document-export/product-icons';
 
 import { desktopApp } from '@/lib/desktop-app';
 import { showNativeMenu } from '@/lib/native-ui';
@@ -58,7 +58,7 @@ export function MaterialShelf({ items, sources }: { items: PendingAttachment[]; 
                 aria-label={`Remove ${item.name}`}
                 className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-foreground/75 text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
               >
-                <XIcon className="size-2.5" weight="bold" />
+                <XIcon className="size-2.5" strokeWidth={2.3} />
               </button>
             </li>
           ))}

@@ -36,12 +36,12 @@ import {
   TextUnderlineIcon,
   TrashIcon,
   XIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 
 /**
  * Product-level icon names keep meaning at call sites and leave the icon
  * library choice in one place. Keep aliases as direct exports so their SVG
- * output and inherited IconContext behavior remain unchanged.
+ * output and stroke styling remain unchanged.
  */
 export {
   ArrowClockwiseIcon as RedoIcon,

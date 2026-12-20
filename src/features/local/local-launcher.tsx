@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
+import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { UpdateCorner } from "@/features/app-update/update-corner"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
 import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
+import { DraftComposer } from "./draft-composer"
 import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
@@ -71,7 +72,8 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label:
  * title; the traffic lights float over the side (`setWindowMode` in `desktop-app.ts`).
  */
 export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, templates, actionsFor, onUseTemplate, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
-  const idle = busy === null
+  const [drafting, setDrafting] = useState(false)
+  const idle = busy === null && !drafting
   const trashView = view === "trash"
   const templatesView = view === "templates"
   const [choice, setChoice] = useState<string | null>(null)
@@ -114,7 +116,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   return (
     <main
       className="flex h-screen cursor-default select-none overflow-hidden text-foreground"
-      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
+      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
       {...dropHandlers}
     >
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
@@ -152,7 +154,10 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             />
           </label>
         </div>
-        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
+          {view === "recents" && !searching && (
+            <DraftComposer disabled={!idle} onBusy={setDrafting} />
+          )}
           {templatesView ? (
             !templates ? (
               <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading templates" /></div>
@@ -181,22 +186,32 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           ) : !list ? (
             <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
           ) : empty ? (
-            <div className="flex flex-col items-center justify-center pt-14 text-center">
+            <div className="flex flex-col items-center justify-center pt-10 text-center">
               {trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />}
               <p className="mt-3 font-medium">{trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}</p>
               {!trashView && !searching ? (
                 <>
-                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a .uleaf file here.</p>
-                  <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
+                  <p className="mt-1 text-ui text-muted-foreground">Describe a draft above, start blank, or drop a .uleaf file here.</p>
+                  <Button variant="outline" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />Blank document</Button>
                 </>
               ) : null}
             </div>
           ) : (
-            <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
-              {files.map((file) => (
-                <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
-              ))}
-            </ul>
+            <>
+              {view === "recents" && !searching && (
+                <div className="mb-2.5 flex items-center justify-between px-1">
+                  <span className="text-xs font-medium text-muted-foreground">Recent documents</span>
+                  <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => show("templates")}>
+                    Browse templates
+                  </button>
+                </div>
+              )}
+              <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
+                {files.map((file) => (
+                  <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
+                ))}
+              </ul>
+            </>
           )}
         </div>
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">

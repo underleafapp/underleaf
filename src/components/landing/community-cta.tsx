@@ -1,5 +1,5 @@
 import type { ElementType } from "react"
-import { ChartBarIcon, FunctionIcon, QuotesIcon } from "@phosphor-icons/react"
+import { ChartBarIcon, FunctionIcon, QuotesIcon } from "@underleaf/document-export/product-icons"
 import { StartCta } from "@/components/landing/start-cta"
 import { TONES, type Tone } from "@/components/landing/landing-card"
 import { Reveal } from "@/components/landing/motion"
@@ -23,7 +23,7 @@ export function CommunityCta() {
           <img src="/underleaf-app-icon.svg?v=2" alt="" className="size-12" />
           {TILES.map(({ icon: Icon, tone }) => (
             <span key={tone} className={cn("flex size-12 items-center justify-center rounded-[12px] text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)]", TONES[tone].tile)}>
-              <Icon className="size-6" weight="bold" />
+              <Icon className="size-6" strokeWidth={2.3} />
             </span>
           ))}
         </Reveal>

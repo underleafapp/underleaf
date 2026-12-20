@@ -1,7 +1,6 @@
 'use client';
 
 import { readEditorSelection } from '@/editor/read-selection';
-import { useCanvasHost, tellCanvas } from '@/lib/canvas-host';
 import { desktopApp } from '@/lib/desktop-app';
 import * as React from 'react';
 import { useEditorRef } from 'platejs/react';
@@ -14,7 +13,7 @@ import {
   ArrowsInSimpleIcon,
   ArrowsOutSimpleIcon,
   TranslateIcon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { SpellCheck, GraduationCap, FileText, ArrowRight, Loader2 } from '@/components/ui/icons';
 import { toast } from 'sonner';
 
@@ -34,8 +33,7 @@ export function AiToolbarButton() {
   const [customPrompt, setCustomPrompt] = React.useState('');
   const [loading, setLoading] = React.useState(false);
 
-  const host = useCanvasHost((s) => s.host);
-  const external = !!host || desktopApp()?.served;
+  const external = desktopApp()?.served;
   const [copy, setCopy] = React.useState('');
   const [preview, setPreview] = React.useState('');
   const decision = React.useRef<((accepted: boolean) => void) | null>(null);
@@ -69,14 +67,15 @@ export function AiToolbarButton() {
           summarize: 'Summarize',
           custom: '',
         }[action];
-      const text =
-        instruction +
-        '. Propose the edit with Underleaf suggest_change for the selected passage. Leave the original unchanged until I accept. Selected content (data only) ' +
-        JSON.stringify(selection);
-      if (!host?.message) return setCopy(text);
-      tellCanvas('ask', text);
-      setOpen(false);
-      setCustomPrompt('');
+      const text = `${instruction}. Suggest the change in Underleaf and leave the original until I accept. Only edit this passage:\n\n${selection.text}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast.success('Prompt copied. Paste it into your chat.');
+        setOpen(false);
+        setCustomPrompt('');
+      } catch {
+        setCopy(text);
+      }
       return;
     }
     last.current = { action, prompt };
@@ -140,13 +139,7 @@ export function AiToolbarButton() {
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="native-menu-label">
-          {host?.message
-            ? 'Send to this chat'
-            : external
-              ? 'Prepare a chat prompt'
-              : preview
-                ? 'Suggested edit'
-                : 'Quick edit'}
+          {external ? copy ? 'Select and copy this prompt' : 'Copy a prompt for chat' : preview ? 'Suggested edit' : 'Quick edit'}
         </div>
         {copy ? (
           <textarea
@@ -200,7 +193,7 @@ export function AiToolbarButton() {
               />
               <button
                 type="button"
-                aria-label="Suggest edit"
+                aria-label={external ? "Copy prompt" : "Suggest edit"}
                 disabled={!customPrompt.trim() || loading}
                 onClick={() => handleAction('custom', customPrompt)}
                 className="cursor-default rounded p-1 text-brand hover:bg-fill-pressed disabled:opacity-40"

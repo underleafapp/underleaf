@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import { FilesIcon } from '@underleaf/document-export/product-icons';
+import { RelatedDocuments } from './related-documents';
 import { HEADER_PX } from '@/components/progressive-fade';
 import { cn } from '@/lib/utils';
 import { OutlineList, useActiveOutlineUrl, useOutlineItems } from './outline-rail';
@@ -15,7 +17,7 @@ const CLOSE_DELAY_MS = 220;
  * darker. Pointing at it (or focusing it, or a click) opens the full outline in a floating card; a click on an
  * entry jumps to it and closes the card.
  */
-export function OutlineHover({ side, scrollContainerRef }: { side: 'left' | 'right'; scrollContainerRef: RefObject<HTMLElement | null> }) {
+export function OutlineHover({ side, scrollContainerRef, relatedPath, flushTop = false }: { relatedPath?: string | undefined; side: 'left' | 'right'; flushTop?: boolean; scrollContainerRef: RefObject<HTMLElement | null> }) {
   const items = useOutlineItems();
   const headings = useMemo(() => items.filter((item) => item.kind === 'heading'), [items]);
   const marks = useMemo(() => (headings.length > 0 ? headings : items).slice(0, MAX_MARKS), [headings, items]);
@@ -40,7 +42,7 @@ export function OutlineHover({ side, scrollContainerRef }: { side: 'left' | 'rig
       window.removeEventListener('pointerdown', away, true);
     };
   }, [open]);
-  if (marks.length === 0) return null;
+  if (!marks.length && !relatedPath) return null;
   const show = () => {
     window.clearTimeout(closeTimer.current);
     setOpen(true);
@@ -53,10 +55,10 @@ export function OutlineHover({ side, scrollContainerRef }: { side: 'left' | 'rig
     <div
       ref={holder}
       data-underleaf-ui
-      className={cn('absolute z-30 print:hidden', side === 'left' ? 'left-1' : 'right-1')}
-      style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
+      className={cn('absolute z-30 print:hidden', side === 'left' ? 'left-1.5' : 'right-1.5')}
+      style={{ top: flushTop ? '1rem' : `calc(4rem + ${HEADER_PX}px)` }}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') show(); }}
-      onPointerLeave={(event) => { if (event.pointerType === 'mouse') hideSoon(); }}
+      onPointerLeave={(event) => { if (event.pointerType === 'mouse' && !holder.current?.contains(document.activeElement)) hideSoon(); }}
     >
       <button
         type="button"
@@ -65,6 +67,7 @@ export function OutlineHover({ side, scrollContainerRef }: { side: 'left' | 'rig
         onClick={() => setOpen((current) => !current)}
         className={cn('flex flex-col gap-[6px] rounded-md px-1.5 py-2 transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:outline-none', side === 'left' ? 'items-start' : 'items-end')}
       >
+        {!marks.length && <FilesIcon className="size-4 text-muted-foreground" />}
         {marks.map((item) => (
           <span
             key={item.url}
@@ -80,7 +83,13 @@ export function OutlineHover({ side, scrollContainerRef }: { side: 'left' | 'rig
           className={cn('surface-floating absolute top-0 flex max-h-[min(32rem,calc(100dvh-10rem))] w-64 flex-col overflow-hidden rounded-lg', side === 'left' ? 'left-0' : 'right-0')}
         >
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 [scrollbar-width:thin]">
-            <OutlineList scrollContainerRef={scrollContainerRef} onItemClick={() => setOpen(false)} />
+            {relatedPath ? (
+              <RelatedDocuments key={relatedPath} path={relatedPath}>
+                <OutlineList scrollContainerRef={scrollContainerRef} onItemClick={() => setOpen(false)} />
+              </RelatedDocuments>
+            ) : (
+              <OutlineList scrollContainerRef={scrollContainerRef} onItemClick={() => setOpen(false)} />
+            )}
           </div>
         </aside>
       )}

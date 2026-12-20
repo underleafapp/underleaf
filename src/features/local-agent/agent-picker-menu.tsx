@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CheckIcon } from '@phosphor-icons/react';
+import { CheckIcon } from '@underleaf/document-export/product-icons';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_DEFAULT_MODEL,

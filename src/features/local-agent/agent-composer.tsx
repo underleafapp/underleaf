@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { ArrowUpIcon, QuotesIcon, StopIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowUpIcon, QuotesIcon, StopIcon, XIcon } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   LOCAL_AGENT_NAMES,
@@ -205,7 +205,7 @@ export function AgentComposer({
 
   return (
     <form
-      className="relative shrink-0 px-2.5 pt-1 pb-1.5"
+      className="relative shrink-0 px-3 pt-1 pb-3"
       onSubmit={onFormSubmit}
       onDragOver={onDragOver}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -215,7 +215,7 @@ export function AgentComposer({
       <div
         data-dragging={dragging || undefined}
         className={cn(
-          'rounded-2xl bg-secondary/80 p-1 ring-1 ring-line transition-[background-color,box-shadow] duration-150 dark:bg-secondary/65',
+          'rounded-2xl bg-background p-1 shadow-sm ring-1 ring-line transition-[background-color,box-shadow] duration-150 focus-within:ring-line-strong',
           dragging && 'ring-2 ring-brand',
           !available && 'opacity-70',
         )}
@@ -246,7 +246,7 @@ export function AgentComposer({
                     transition={{ duration: 0.16, ease: ease.out }}
                     className="flex min-w-0 items-center gap-1.5 rounded-xl bg-background py-1 pr-1 pl-2.5 text-2xs shadow-2xs ring-1 ring-line"
                   >
-                    <QuotesIcon className="size-3 shrink-0 text-brand" weight="fill" />
+                    <QuotesIcon className="size-3 shrink-0 text-brand" />
                     <span className="min-w-0 flex-1 truncate text-foreground">
                       <span className="text-muted-foreground">Selection · </span>
                       {selectionPreview}
@@ -269,8 +269,7 @@ export function AgentComposer({
 
         <div
           className={cn(
-            'relative flex flex-col rounded-xl bg-background shadow-xs ring-1 transition-[box-shadow,ring-color] duration-150',
-            focused ? 'ring-line-strong' : 'ring-line',
+            'relative flex flex-col rounded-xl bg-background',
             !available && 'opacity-75',
           )}
         >
@@ -348,7 +347,7 @@ export function AgentComposer({
                     aria-hidden
                     className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-brand [animation-duration:1.1s]"
                   />
-                  <StopIcon className="size-3" weight="fill" />
+                  <StopIcon className="size-3" />
                 </motion.button>
               ) : (
                 <motion.button

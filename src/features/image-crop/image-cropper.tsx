@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react"
+import { ArrowCounterClockwiseIcon } from "@underleaf/document-export/product-icons"
 import { useEffect, useRef, useState } from "react"
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react"
 

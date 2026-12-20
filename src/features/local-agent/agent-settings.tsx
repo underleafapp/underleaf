@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CaretRightIcon, CircleNotchIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, CircleNotchIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_DEFAULT_MODEL, LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { Button } from '@/components/ui/button';

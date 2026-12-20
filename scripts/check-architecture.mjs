@@ -65,9 +65,9 @@ const SOURCE_POLICY_RULES = [
     files: (file) => file.startsWith("src/"),
   },
   {
-    // Phosphor is the only icon set (IconContext in main.tsx).
+    // Hugeicons is the only icon set.
     name: "legacy-lucide-import",
-    pattern: /from\s+["'](?:lucide-react|react-icons(?:\/[\w-]+)?|@heroicons\/[\w/-]+|@radix-ui\/react-icons|@tabler\/icons-react)["']/g,
+    pattern: /from\s+["'](?:@phosphor-icons\/react|lucide-react|react-icons(?:\/[\w-]+)?|@heroicons\/[\w/-]+|@radix-ui\/react-icons|@tabler\/icons-react)["']/g,
     files: (file) => file.startsWith("src/") || file.startsWith("packages/"),
   },
   {
@@ -121,7 +121,7 @@ const PACKAGE_FAMILIES = [
   },
   {
     name: "icons",
-    matches: (name) => name === "lucide-react" || name === "@phosphor-icons/react",
+    matches: (name) => name === "@hugeicons/react" || name === "lucide-react" || name === "@phosphor-icons/react",
   },
 ]
 

@@ -83,10 +83,11 @@ export const guideContent: Record<string, { title: string; sections: GuideSectio
         content: [
           { type: "ul", items: [
             "Open Underleaf. The first time, it asks your name, a light or dark look, and which AI agents to set up",
-            "Choose New on the home screen, or start from a template (papers, reports, resumes, invoices and more)",
-            "Use + in the bottom toolbar to search or drag blocks onto the page. Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
+            "Choose New Document, start from a template, or describe a draft at the top of Recents. Attach source files with the paperclip and pick an audience or length if you like",
+            "Use Tabs in the left sidebar to keep related notes beside your draft. Each tab is a separate library document with its own export and history",
+            "Use + in the top toolbar to search or drag blocks onto the page. Type / to insert a block: headings, tables, equations, charts, diagrams, code, citations and more",
             "Markdown works as you type or paste it: # for a heading, - for a list, $x^2$ for math",
-            "Select text and choose Ask AI to preview a rewrite or continue in Agent chat. To leave a private note, choose More options and Comment. Comments stay on this computer and do not appear in exports or shared copies",
+            "Select text and choose Ask AI to preview a rewrite or continue in Agent chat. To leave a private comment on a passage, choose More options and Comment (or press ⌘⌥M / Ctrl+Alt+M). Check Send to Chipi or start with @Chipi to ask your agent about that passage. Comments are excluded from exports and shared copies",
             "The sidebar has Agent and Document tabs. Block appears when the selection has its own settings. Choose the info icon for word count, reading time and save status. Document holds the whole look: typeface, size, spacing, color, headings, paper, margins, columns, header and footer",
             "Export prints the PDF. What you see on the page is exactly what prints",
           ] },

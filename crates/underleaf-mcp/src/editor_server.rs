@@ -35,7 +35,7 @@ static PACKED_PAGES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pages.zip
 /// A page that asked anything this recently is open (it asks for events at least every `EVENT_WAIT`).
 const PAGE_OPEN_WITHIN: Duration = Duration::from_secs(60);
 /// After its MCP server ends, a lingering server stops once no page has asked anything for this long.
-const LINGER_IDLE: Duration = Duration::from_secs(3 * 60);
+const LINGER_IDLE: Duration = Duration::from_secs(15 * 60);
 /// And at the latest after this long, whatever a tab left open does.
 const LINGER_AT_MOST: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -321,28 +321,47 @@ fn listen(port: u16, key: &str, exact: bool) -> Result<(std::net::TcpListener, V
     Ok((any()?, vec![]))
 }
 
-pub(crate) fn editor_origin() -> Option<String> {
-    start(0).ok().map(|editor| format!("http://127.0.0.1:{}", editor.port))
-}
-
 fn start(port: u16) -> Result<Arc<Editor>, String> {
-    start_with(port, false)
+    start_with(port, false, None)
 }
 
-fn start_with(port: u16, exact: bool) -> Result<Arc<Editor>, String> {
+/// A killed MCP process cannot hand off its listener. Recover a free port before the
+/// browser restores its tabs, without displacing another agent or a live linger process.
+pub(crate) fn resume(rt: &crate::Runtime) {
+    if rt.only.is_some() { return; }
+    let kept = crate::editor_lasting::Kept::load();
+    let Some(port) = kept.port else { return };
+    let documents: BTreeSet<_> = kept.recent_documents().into_iter().filter(|path| {
+        rt.resolve(path).is_ok_and(|resolved| plain_path(&resolved) == *path)
+    }).collect();
+    if documents.is_empty() { return; }
+    let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) else { return };
+    let _ = start_with(port, true, Some((listener, documents)));
+}
+
+type Restored = (std::net::TcpListener, BTreeSet<String>);
+
+fn start_with(port: u16, exact: bool, restored: Option<Restored>) -> Result<Arc<Editor>, String> {
     let mut running = EDITOR.lock().map_err(|e| e.to_string())?;
     if let Some(editor) = running.as_ref() {
         return Ok(editor.clone());
     }
     let pages = Pages::find()?;
     let key = lasting_key();
-    let (listener, taken_over) = listen(port, &key, exact)?;
+    // A restart alone must not renew the seven-day window for old documents.
+    let (listener, documents) = if let Some(restored) = restored {
+        restored
+    } else {
+        let (listener, taken_over) = listen(port, &key, exact)?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        // The documents a page may still be open on: those the last server here served, and those it handed over.
+        let kept = crate::editor_lasting::Kept::load();
+        let mut documents: BTreeSet<String> = if kept.port == Some(port) { kept.recent_documents().into_iter().collect() } else { BTreeSet::new() };
+        documents.extend(taken_over.into_iter().filter(|path| Path::new(path).is_file()));
+        crate::editor_lasting::Kept::note(port, &documents.iter().cloned().collect::<Vec<_>>());
+        (listener, documents)
+    };
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    // The documents a page may still be open on: those the last server here served, and those it handed over.
-    let kept = crate::editor_lasting::Kept::load();
-    let mut documents: BTreeSet<String> = if kept.port == Some(port) { kept.recent_documents().into_iter().collect() } else { BTreeSet::new() };
-    documents.extend(taken_over.into_iter().filter(|path| Path::new(path).is_file()));
-    crate::editor_lasting::Kept::note(port, &documents.iter().cloned().collect::<Vec<_>>());
     let stop = Arc::new(AtomicBool::new(false));
     let editor = Arc::new(Editor {
         port,
@@ -375,7 +394,7 @@ fn start_with(port: u16, exact: bool) -> Result<Arc<Editor>, String> {
 /// ended while a page was open) and serves its documents until no page has asked anything for a while,
 /// or another server takes the port.
 pub fn linger(port: u16) -> std::process::ExitCode {
-    let Ok(editor) = start_with(port, true) else { return std::process::ExitCode::FAILURE };
+    let Ok(editor) = start_with(port, true, None) else { return std::process::ExitCode::FAILURE };
     if let Ok(mut at) = editor.last_page.lock() {
         *at = Instant::now();
     }
@@ -786,7 +805,7 @@ mod tests {
         assert!(!output.is_error, "{}", output.text);
         let url = output.structured.as_ref().and_then(|v| v["editorUrl"].as_str()).unwrap_or_default().to_string();
         let port: u16 = url.trim_start_matches("http://127.0.0.1:").split('/').next().unwrap().parse().unwrap();
-        let key = url.split("key=").nth(1).unwrap().to_string();
+        let key = query(&url, "key").unwrap().to_string();
         let target = url.trim_start_matches(&format!("http://127.0.0.1:{port}"));
 
         let page = get(port, &format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"));

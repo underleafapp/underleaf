@@ -1,4 +1,4 @@
-import { LightningIcon, ShieldCheckIcon } from '@phosphor-icons/react';
+import { LightningIcon, ShieldCheckIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useState } from 'react';
 
 import { InputGroupButton } from '@/components/ui/input-group';
@@ -25,7 +25,7 @@ export function CommandModeToggle({ disabled }: { disabled?: boolean }) {
       title={`${MODES[mode].hint}. Click for ${MODES[next].label}.`}
       onClick={() => setMode(next)}
     >
-      <Icon className="size-3.5" weight={mode === 'turbo' ? 'fill' : 'regular'} />
+      <Icon className="size-3.5" strokeWidth={mode === 'turbo' ? 2.4 : 1.75} />
       <span className="text-2xs">{MODES[mode].label}</span>
     </InputGroupButton>
   );

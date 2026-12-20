@@ -3,7 +3,7 @@
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { DownloadSimpleIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { DownloadSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 import { toast } from 'sonner';
 import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
@@ -21,7 +21,6 @@ import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
 import { servedMarker } from '@/lib/served-app';
-import { hostDownload, useCanvasHost } from '@/lib/canvas-host';
 import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
@@ -109,8 +108,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     setBusy(true);
     try {
       const job = await run();
-      if (useCanvasHost.getState().host?.download) await hostDownload(job.blob, job.filename);
-      else downloadBlob(job.blob, job.filename);
+      downloadBlob(job.blob, job.filename);
       track();
       toast.success(success);
       onOpenChange(false);

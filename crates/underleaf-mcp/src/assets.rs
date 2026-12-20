@@ -34,8 +34,8 @@ pub fn server_instructions(project_root: &str, document: Option<&std::path::Path
     let start = match document {
         Some(path) => format!("Edit only the open document {}. The target is automatic. Use the supplied verified selection and revision when available. Otherwise read the relevant content first. The person controls sharing in the app.", serde_json::Value::String(path.to_string_lossy().into_owned())),
         None => format!(r#"The default library is {}. Resume with underleaf_read editor_context or document_list (sort: recent). For a highlight, use editor_context. When passage.verified is true, use its block IDs and expectedRevision directly. Clarify ambiguous selections.
-For a live document call create with open=true, title, fileName and just the opening section, or open with target. Prefer underleaf_canvas when listed. Otherwise use underleaf_document and show editorUrl immediately in the built-in browser or a private local link. Append sections as you work. For a short or unattended document use underleaf_document create.
-Group writes with one fresh reviewId per request. Only on request, underleaf_document share with enabled=true publishes or updates a read-only link after sign-in. Use enabled=false to revoke it."#, serde_json::Value::String(project_root.into())),
+Use underleaf_document create for a new document or open with target to resume. Show editorUrl immediately in the visible built-in browser side panel. Reuse one tab per document. If there is no built-in browser, give one private local link. Do not also open a file preview, desktop window or PDF. For longer drafts start with the opening section and append as you work. Use open=false for unattended or file-only creation. On editorWarning retry open, never create again.
+Group writes with one fresh reviewId per request. Use underleaf_document share_status to look up a saved link without publishing. Only on request, underleaf_document share with enabled=true publishes or updates a read-only link after sign-in. Use enabled=false to revoke it."#, serde_json::Value::String(project_root.into())),
     };
     INSTRUCTIONS.replace("{{START}}", &start)
 }

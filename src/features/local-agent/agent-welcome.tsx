@@ -10,7 +10,7 @@ import {
   TableIcon,
   TextAaIcon,
   type Icon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { motion } from 'motion/react';
 
 import { Chipi, type ChipiMood } from '@/features/chipi/chipi';

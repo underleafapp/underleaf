@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRightIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowRightIcon, XIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { openDownloadDialog } from './download-dialog';

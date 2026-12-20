@@ -152,7 +152,7 @@ function ResumeSection({ kit, index, section }: { kit: EntryEditKit; index: numb
   return (
     <section style={{ position: "relative", marginTop: "0.7em" }}>
       {kit.remove(path, "section")}
-      <div style={{ fontVariant: "small-caps", fontSize: "1.09em", letterSpacing: "0.02em", borderBottom: "0.6pt solid currentColor", paddingBottom: "0.08em", marginBottom: "0.2em", breakAfter: "avoid" }}>
+      <div style={{ fontVariant: "small-caps", fontSize: "1.09em", letterSpacing: "0.02em", borderBottom: "0.6pt solid var(--ul-rule-strong, currentColor)", paddingBottom: "0.08em", marginBottom: "0.2em", breakAfter: "avoid" }}>
         {kit.text([...path, "title"], title, { placeholder: "Section" })}
       </div>
       <div style={{ paddingLeft: "0.15in" }}>
@@ -235,7 +235,7 @@ export function CoverPage({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
         {kit.editing ? kit.text(["title"], title, { placeholder: "Untitled" }) : title || "Untitled"}
       </div>
       {text("subject", "Subject or subtitle", { fontSize: "1.15em", marginTop: "0.6em", opacity: 0.65 })}
-      <div style={{ width: centered ? "60%" : "40%", borderTop: "1pt solid var(--ul-ink, currentColor)", margin: "1.6em 0" }} />
+      <div style={{ width: centered ? "60%" : "40%", borderTop: "1pt solid var(--ul-rule-strong, var(--ul-ink, currentColor))", margin: "1.6em 0" }} />
       {text("author", "Author", { fontSize: "1.1em" })}
       {text("college", "University or organization", { fontSize: "1.2em", fontWeight: 600 })}
       {text("registrationNumber", "Registration or ID number", { opacity: 0.65 })}

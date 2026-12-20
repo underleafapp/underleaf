@@ -34,7 +34,8 @@ export function dockShift(centerPx: number, deskWidthPx: number, rightReservePx:
   return Math.round(left - (deskWidthPx - pillWidthPx) / 2);
 }
 
-export function EditorDock({ className, style, placement }: {
+export function EditorDock({ className, style, placement, inline = false }: {
+  inline?: boolean;
   className?: string;
   /** Insets that keep the dock beside the side panel. */
   style?: CSSProperties;
@@ -55,13 +56,15 @@ export function EditorDock({ className, style, placement }: {
   }, [readOnly]);
   const context = useTextContext();
   if (readOnly) return null;
-  const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
+  const shift = !inline && placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
 
   return (
     <div
       data-slot="editor-dock"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
+        inline
+          ? 'relative z-20 flex h-10 shrink-0 items-center justify-center border-b border-line bg-background/95 px-3 backdrop-blur-md print:hidden'
+          : 'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
         className,
       )}
       style={style}
@@ -77,7 +80,10 @@ export function EditorDock({ className, style, placement }: {
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
         data-underleaf-ui
         // Drawn as the platform draws a floating toolbar (`native-toolbar`, src/index.css), like the selection toolbar.
-        className="native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap"
+        className={cn(
+          'native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap',
+          inline && 'h-8 gap-0.5 overflow-x-auto bg-transparent! p-0! shadow-none! ring-0! backdrop-blur-none! [-webkit-app-region:no-drag]',
+        )}
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>

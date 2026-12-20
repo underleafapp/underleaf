@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { createPortal } from 'react-dom'
-import { PaletteIcon } from '@phosphor-icons/react'
+import { PaletteIcon } from '@underleaf/document-export/product-icons'
 
 import {
   ArrowDownIcon,

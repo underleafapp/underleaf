@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { FileTextIcon, LeafIcon, ListIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@phosphor-icons/react"
+import { FileTextIcon, LeafIcon, ListIcon, SpinnerGapIcon, SquaresFourIcon, TrashIcon, TrayArrowDownIcon, XIcon } from "@underleaf/document-export/product-icons"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"

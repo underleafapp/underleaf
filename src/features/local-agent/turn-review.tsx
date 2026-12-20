@@ -4,7 +4,7 @@ import {
   ArrowUpRightIcon,
   CaretDownIcon,
   CheckIcon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { ease, press, spring } from '@/components/detent/lib/motion';

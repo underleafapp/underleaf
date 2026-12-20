@@ -390,20 +390,20 @@ html.vt-anchor-end::view-transition-new(app-main) {
     /* The app's accent (Settings), in its light-surface shade: `--accent-light` is set on <html> below. */
     --brand: var(--accent-light);
     --brand-foreground: var(--accent-light-foreground);
-    --desk: oklch(0.972 0 0);
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.2 0 0);
-    --ink-faint: oklch(0.64 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.2 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.2 0 0);
-    --primary: oklch(0.2 0 0);
-    --primary-foreground: oklch(0.985 0 0);
+    --desk: oklch(0.966 0.006 82);
+    --background: oklch(0.996 0.002 85);
+    --foreground: oklch(0.2 0.006 60);
+    --ink-faint: oklch(0.62 0.006 70);
+    --card: oklch(0.998 0.002 85);
+    --card-foreground: oklch(0.2 0.006 60);
+    --popover: oklch(0.998 0.002 85);
+    --popover-foreground: oklch(0.2 0.006 60);
+    --primary: oklch(0.2 0.006 60);
+    --primary-foreground: oklch(0.985 0.003 85);
     --secondary: oklch(0 0 0 / 5%);
-    --secondary-foreground: oklch(0.2 0 0);
-    --muted: oklch(0.972 0 0);
-    --muted-foreground: oklch(0.5 0 0);
+    --secondary-foreground: oklch(0.2 0.006 60);
+    --muted: oklch(0.962 0.006 82);
+    --muted-foreground: oklch(0.49 0.008 70);
     --accent: oklch(0 0 0 / 5%);
     --accent-foreground: oklch(0.2 0 0);
     --fill-hover: oklch(0 0 0 / 4.5%);
@@ -988,6 +988,15 @@ span[data-dynamic-variable] {
 .ul-drawing [fill="#111111"],
 .drawing-canvas .Draw_surface [fill="#111111"] {
   fill: var(--ul-ink, #111111);
+}
+
+/* Both Drawesome surfaces use fill-opacity for ink, never for the eraser
+   mask. Bound lightness without losing colored pens or changing saved strokes. */
+@supports (fill: oklch(from attr(fill type(<color>)) l c h)) {
+  .ul-sheet.ul-continuous[data-dark-paper] :is(.ul-drawing, .drawing-canvas .Draw_surface) [fill-opacity] {
+    fill: oklch(from attr(fill type(<color>), var(--ul-muted))
+      var(--drawing-lightness, clamp(0.78, l, 0.84)) var(--drawing-chroma, min(0.13, c)) h);
+  }
 }
 
 /* The drawing tools hang below the block, over the page, never on the

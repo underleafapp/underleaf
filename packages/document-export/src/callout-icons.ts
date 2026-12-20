@@ -1,4 +1,4 @@
-import type { Icon } from "@phosphor-icons/react"
+import type { Icon } from "./product-icons"
 import {
   BookmarkSimpleIcon,
   CheckCircleIcon,
@@ -12,7 +12,7 @@ import {
   StarIcon,
   TargetIcon,
   WarningCircleIcon,
-} from "@phosphor-icons/react"
+} from "./product-icons"
 
 export interface CalloutIconOption {
   id: string
@@ -64,7 +64,7 @@ const EMOJI_TO_ID: Record<string, string> = {
 }
 
 /**
- * Resolves a callout's icon ID or legacy emoji string to the matching Phosphor icon.
+ * Resolves a callout's icon ID or legacy emoji string to the matching Hugeicons icon.
  * Falls back to LightbulbIcon if unspecified or unknown.
  */
 export function resolveCalloutIcon(idOrEmoji?: unknown): Icon {

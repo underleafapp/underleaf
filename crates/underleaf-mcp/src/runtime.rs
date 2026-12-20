@@ -139,6 +139,10 @@ impl Runtime {
             rest.shift_remove("action");
             (*definition, rest)
         };
+        // Interactive MCP clients get a live editor. CLI and library creates stay headless.
+        if mcp && definition.name == "create" {
+            input.entry("open").or_insert(Value::Bool(true));
+        }
         if mcp && definition.name == "document_read" {
             input.entry("format").or_insert_with(|| json!("markdown"));
         }

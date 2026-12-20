@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { MagnifyingGlassIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon } from "@underleaf/document-export/product-icons"
 
 import { cn } from "@/lib/utils"
 
@@ -58,7 +58,7 @@ function CommandInput({
       data-slot="command-input-wrapper"
       className="flex items-center gap-2 px-4"
     >
-      <MagnifyingGlassIcon weight="regular" className="size-4 shrink-0 opacity-50" />
+      <MagnifyingGlassIcon className="size-4 shrink-0 opacity-50" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(

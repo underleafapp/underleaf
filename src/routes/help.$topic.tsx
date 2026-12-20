@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, ArrowRightIcon } from "@underleaf/document-export/product-icons"
 import { useEffect, useMemo } from "react"
 
 import { LegalPageLayout } from "@/components/legal-page-layout"
