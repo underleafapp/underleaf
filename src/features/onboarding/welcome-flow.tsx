@@ -5,6 +5,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/r
 
 import { Chipi, type ChipiMood } from '@/features/chipi/chipi';
 import { firstName, useChipiStore } from '@/features/chipi/chipi-store';
+import { ConnectApps } from '@/features/local-agent/connect-apps';
 import { AgentSetupList } from '@/features/local-agent/agent-setup';
 import { useThemeStore } from '@/lib/theme-store';
 
@@ -232,7 +233,18 @@ function AgentsStep({ onReady }: { onReady: () => void }) {
     if (ready && was.current === false) onReady();
     was.current = ready;
   }, [onReady]);
-  return <AgentSetupList onReadyChange={onReadyChange} />;
+  const [external,setExternal] = useState(false);
+  return <div className="w-[420px] max-w-full">
+    <div className="flex gap-1 rounded-lg bg-fill-hover p-1 text-ui">
+      {['AI inside Underleaf','Underleaf in ChatGPT Work'].map((label,i)=><button key={label}
+        className="flex-1 rounded-md p-1.5 aria-pressed:bg-background aria-pressed:shadow-sm"
+        aria-pressed={external===Boolean(i)} onClick={()=>setExternal(Boolean(i))}>{label}</button>)}
+    </div>
+    <div className="mt-2 max-h-[40vh] overflow-auto p-1">
+      <div hidden={external}><AgentSetupList onReadyChange={onReadyChange} /></div>
+      {external && <ConnectApps workOnly />}
+    </div>
+  </div>;
 }
 
 /** A plain push button, as the system draws one: the default action filled, the rest outlined. */
