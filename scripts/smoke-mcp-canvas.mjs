@@ -159,11 +159,11 @@ try {
       timeout: 5000,
     })
     await editor.getByText('Ship Friday.').first().dblclick()
-    await editor.getByLabel('Comment on selection').first().click({ timeout: 5000 })
+    await editor.getByRole('button', { name: 'Comment', exact: true }).first().click({ timeout: 5000 })
     await editor
       .getByRole('textbox', { name: 'Comment', exact: true })
       .fill('Confirm with editor', { timeout: 5000 })
-    await editor.getByRole('button', { name: 'Comment', exact: true }).click({ timeout: 5000 })
+    await editor.getByText('Comment', { exact: true }).click({ timeout: 5000 })
     await editor.getByText('Confirm with editor').first().waitFor({ timeout: 5000 })
     await page.keyboard.press('Escape')
     await editor.getByLabel('Read comment').first().waitFor({ timeout: 5000 })
@@ -190,7 +190,7 @@ try {
     await editor.getByText('Check the deadline').first().waitFor({ timeout: 5000 })
     await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
     await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
-    await editor.locator('[data-slate-editor]').first().click()
+    await page.keyboard.press('Escape')
     await tool('underleaf_document', {
       action: 'draft',
       scope: { kind: 'local', rootPath: root },
