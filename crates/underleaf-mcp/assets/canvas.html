@@ -98,7 +98,9 @@
       opening,
       timer,
       ready = false
-    const send = (method, params, id) => parent.postMessage({ jsonrpc: '2.0', method, params, id }, '*')
+    // Structured clone keeps even undefined properties. A notification must have no id.
+    const send = (method, params, id) =>
+      parent.postMessage({ jsonrpc: '2.0', method, params, ...(id === undefined ? {} : { id }) }, '*')
     const request = (method, params) => {
       send(method, params, ++serial)
       return serial
@@ -221,7 +223,11 @@
         return
       }
       if (event.source !== parent || msg.jsonrpc !== '2.0') return
-      if (msg.id === init && !ready && msg.result) {
+      if (String(msg.id) === String(init) && !ready && msg.error) {
+        statusLine.textContent = msg.error.message || 'This host could not initialize the document.'
+        return
+      }
+      if (String(msg.id) === String(init) && !ready && msg.result) {
         ready = true
         send('ui/notifications/initialized', {})
         new ResizeObserver(height).observe(document.body)

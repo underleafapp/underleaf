@@ -4,7 +4,7 @@ use rmcp::{RoleServer, service::RequestContext};
 use serde_json::{Value, json};
 
 pub const TOOL: &str = "underleaf_canvas";
-pub const URI: &str = "ui://underleaf/editor-v1.html";
+pub const URI: &str = "ui://underleaf/editor-v2.html";
 const MIME: &str = "text/html;profile=mcp-app";
 
 pub fn supported(ctx: &RequestContext<RoleServer>) -> bool {

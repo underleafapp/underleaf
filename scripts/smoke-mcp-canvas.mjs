@@ -73,13 +73,23 @@ try {
     ({ result, origin }) => {
       const frame = document.querySelector('iframe')
       const send = (payload) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...payload }, origin)
-      window.addEventListener('message', ({ data }) => {
+      let answered = false
+      window.addEventListener('message', ({ data, source, origin: sender }) => {
+        if (sender !== origin || source !== frame.contentWindow) return
+        if (data.method?.startsWith('ui/notifications/') && ('id' in data || !answered)) {
+          window.badHandshake = true
+          return
+        }
         if (data.method === 'tools/call')
           window
             .invokeTool(data.params.name, data.params.arguments)
             .then((result) => send({ id: data.id, result }))
-        if (data.method === 'ui/initialize') send({ id: data.id, result: { protocolVersion: '2026-01-26' } })
+        if (data.method === 'ui/initialize') setTimeout(() => {
+          answered = true
+          send({ id: data.id, result: { protocolVersion: '2026-01-26' } })
+        }, 75)
         if (data.method === 'ui/notifications/initialized') {
+          window.initialized = true
           send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'draft' } } })
           send({ method: 'ui/notifications/tool-result', params: result })
         }
@@ -90,6 +100,8 @@ try {
     },
     { result: draft, origin },
   )
+  await page.waitForFunction(() => window.initialized || window.badHandshake, undefined, {timeout: 3000})
+  assert.equal(await page.evaluate(() => window.badHandshake), undefined)
   const app = page.frameLocator('iframe')
   if (restricted) {
     await app.getByRole('button', { name: 'Edit', exact: true }).last().click({ timeout: 10000 })
