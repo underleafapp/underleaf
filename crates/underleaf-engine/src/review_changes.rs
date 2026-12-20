@@ -82,8 +82,18 @@ fn blocks(state: &DocumentState) -> HashMap<&str, &Value> {
         .collect()
 }
 
-fn reverse(current: &mut DocumentState, before: &DocumentState, after: &DocumentState) -> usize {
-    if current == after {
+fn reverse(
+    current: &mut DocumentState,
+    before: &DocumentState,
+    after: &DocumentState,
+    only: Option<&str>,
+    decided: &Value,
+    index: usize,
+) -> usize {
+    let include = |id: &str| {
+        only.is_none_or(|wanted| wanted == id) && decided[id].as_u64().unwrap_or(0) <= index as u64
+    };
+    if only.is_none() && decided.is_null() && current == after {
         *current = before.clone();
         return 0;
     }
@@ -94,7 +104,7 @@ fn reverse(current: &mut DocumentState, before: &DocumentState, after: &Document
     for mut node in current.content.drain(..) {
         let id = node["id"].as_str().unwrap_or_default();
         let (a, b) = (old.get(id), new.get(id));
-        if a != b && b.is_some() {
+        if include(id) && a != b && b.is_some() {
             if b.copied() != Some(&node) {
                 kept += 1;
             } else if let Some(was) = a {
@@ -112,7 +122,7 @@ fn reverse(current: &mut DocumentState, before: &DocumentState, after: &Document
     let mut prev = None;
     for node in &before.content {
         let id = node["id"].as_str().unwrap_or_default();
-        if !new.contains_key(id) {
+        if include(id) && !new.contains_key(id) {
             if present.insert(id.into()) {
                 let at = prev
                     .and_then(|p: &str| retained.iter().position(|b| b["id"] == p))
@@ -121,12 +131,16 @@ fn reverse(current: &mut DocumentState, before: &DocumentState, after: &Document
             } else {
                 kept += 1;
             }
-        } else if !present.contains(id) && old[id] != new[id] {
+        } else if include(id) && !present.contains(id) && old[id] != new[id] {
             kept += 1;
         }
         if present.contains(id) {
             prev = Some(id);
         }
+    }
+    if only.is_some() {
+        current.content = retained;
+        return kept;
     }
     let common = |s: &DocumentState| {
         s.content
@@ -191,16 +205,33 @@ pub fn decide(
         .position(|g| g["reviewId"] == input["reviewId"])
         .ok_or("Review already closed.")?;
     let group = groups.remove(at);
+    let only = input
+        .get("blockId")
+        .map(|b| b.as_str().ok_or("Invalid block."))
+        .transpose()?;
+    if let Some(id) = only {
+        let mut rest = group.clone();
+        let changes = rest["changes"].as_array_mut().ok_or("Invalid group.")?;
+        if !changes.iter().any(|c| c["id"] == id) {
+            return Err("Change already reviewed.".into());
+        }
+        changes.retain(|c| c["id"] != id);
+        if !changes.is_empty() || rest["settings"] == true || rest["truncated"] == true {
+            rest["decided"][id] = json!(group["steps"].as_array().ok_or("Missing changes.")?.len());
+            groups.insert(at, rest);
+        }
+    }
     if input["action"] == "review_accept" {
         return Ok(0);
     }
     let repo = LocalRepository::new(path.parent().ok_or("Missing folder.")?);
     let mut current = snapshot.document.state();
     let mut kept = 0;
-    for step in group["steps"]
+    for (index, step) in group["steps"]
         .as_array()
         .ok_or("Missing changes.")?
         .iter()
+        .enumerate()
         .rev()
     {
         let read = |key: &str| {
@@ -212,7 +243,14 @@ pub fn decide(
             .map(|d| d.state())
             .ok_or("This version is no longer available. Check History.")
         };
-        kept += reverse(&mut current, &read("before")?, &read("after")?);
+        kept += reverse(
+            &mut current,
+            &read("before")?,
+            &read("after")?,
+            only,
+            &group["decided"],
+            index,
+        );
     }
     if current != snapshot.document.state() {
         review::apply(

@@ -125,6 +125,23 @@ fn undo_groups_keeps_later_author_edits() {
         read.to_string().contains("First") && read.to_string().contains("Author text"),
         "{read}"
     );
+    change("First", "Approved", "three");
+    change("Author text", "Pending", "three");
+    let current = rt.capture(target["path"].as_str().unwrap()).unwrap();
+    underleaf_engine::review::command(&path,&json!({"action":"review_accept","reviewId":"three","blockId":current.document.content[0]["id"]}),false).unwrap();
+    underleaf_engine::review::command(
+        &path,
+        &json!({"action":"review_undo","reviewId":"three"}),
+        false,
+    )
+    .unwrap();
+    let current = rt.capture(target["path"].as_str().unwrap()).unwrap();
+    assert!(current.document.content[0].to_string().contains("Approved"));
+    assert!(
+        current.document.content[1]
+            .to_string()
+            .contains("Author text")
+    );
 }
 
 #[test]

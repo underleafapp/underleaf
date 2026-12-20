@@ -1,3 +1,4 @@
+import { ChangeReview } from './change-review'
 import { AgentActivity } from './agent-activity'
 import { MarginComments } from './margin-comments'
 import { ChatCircleTextIcon } from '@phosphor-icons/react'
@@ -31,7 +32,7 @@ export interface Thread {
   messages: { author: string; text: string }[]
 }
 type Request = Record<string, unknown>
-type Submit = (request: Request) => Promise<boolean>
+export type Submit = (request: Request) => Promise<boolean>
 
 function Composer({ anchor, submit }: { anchor: Request; submit: Submit }) {
   const [text, setText] = useState('')
@@ -234,6 +235,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
   return (
     <>
     {groups && <AgentActivity group={groups[0]} />}
+    {groups?.[0] && !open && <ChangeReview key={groups[0].reviewId} group={groups[0]} submit={submit}/>}
     <MarginComments threads={threads} render={thread => <Discussion thread={thread} submit={submit}/>} />
     <Popover
       open={open}
