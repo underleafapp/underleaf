@@ -36,6 +36,16 @@ pub fn record(
             .as_array_mut()
             .ok_or("Invalid review.")?
             .push(json!({"operationId":op,"before":pair.0,"after":pair.1}));
+        group["commits"] = json!(group["steps"].as_array().map(Vec::len));
+        group["latest"] = json!(
+            summary["blocks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(32)
+                .map(|b| &b["id"])
+                .collect::<Vec<_>>()
+        );
         let changes = group["changes"].as_array_mut().ok_or("Invalid changes.")?;
         for block in summary["blocks"].as_array().into_iter().flatten() {
             let excerpt = |k: &str| {

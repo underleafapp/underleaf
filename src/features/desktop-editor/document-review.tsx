@@ -1,3 +1,4 @@
+import { AgentActivity } from './agent-activity'
 import { MarginComments } from './margin-comments'
 import { ChatCircleTextIcon } from '@phosphor-icons/react'
 import { useEditorRef } from 'platejs/react'
@@ -10,7 +11,9 @@ import { jumpToBlock } from '@/features/block-jump/block-jump'
 import { desktopApp } from '@/lib/desktop-app'
 import { flushDesktopSave } from './use-desktop-room'
 
-interface Group {
+export interface Group {
+  commits?:number
+  latest?:string[]
   reviewId: string
   label: string
   changes: { id: string; before?: string; after?: string }[]
@@ -156,7 +159,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
   const editor = useEditorRef()
   const [open, setOpen] = useState(false)
   const [selection, setSelection] = useState<EditorSelection | null>(null)
-  const [groups, setGroups] = useState<Group[]>([])
+  const [groups, setGroups] = useState<Group[] | null>(null)
   const [threads, setThreads] = useState<Thread[]>([])
   const [resolved, setResolved] = useState(false)
   const [error, setError] = useState('')
@@ -185,7 +188,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
       } catch (err) {
         if (!stopped) setError(String(err))
       }
-      if (!stopped) timer = window.setTimeout(load, open ? 2000 : 8000)
+      if (!stopped) timer = window.setTimeout(load, open ? 1500 : 2500)
     }
     void load()
     return () => {
@@ -227,9 +230,10 @@ export function DocumentReview({ path, className }: { path: string; className: s
       return false
     }
   }
-  const count = groups.length + threads.filter((t) => !t.resolved).length
+  const count = (groups?.length ?? 0) + threads.filter((t) => !t.resolved).length
   return (
     <>
+    {groups && <AgentActivity group={groups[0]} />}
     <MarginComments threads={threads} render={thread => <Discussion thread={thread} submit={submit}/>} />
     <Popover
       open={open}
@@ -275,7 +279,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
             )}
           </div>
         )}
-        {!resolved && groups.map((group) => <Changes key={group.reviewId} group={group} submit={submit} />)}
+        {!resolved && groups?.map((group) => <Changes key={group.reviewId} group={group} submit={submit} />)}
         {threads
           .filter((t) => t.resolved === resolved)
           .map((thread) => (
