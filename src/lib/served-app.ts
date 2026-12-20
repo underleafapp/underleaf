@@ -275,7 +275,7 @@ export function createServedApp(marker: ServedMarker, fetchImpl: typeof fetch = 
     pdf: {
       render: (request) => call("pdf_render", { request }),
       save: (token) => {
-        if (useCanvasHost.getState().host?.download) return hostDownloadUrl("/api/pdf/" + encodeURIComponent(token), "Document.pdf", marker.key)
+        if (useCanvasHost.getState().host?.download) return hostDownloadUrl(fetchImpl, "/api/pdf/" + encodeURIComponent(token), "Document.pdf", marker.key)
         // The browser downloads it, as any site's file.
         const anchor = document.createElement("a")
         anchor.href = `/api/pdf/${encodeURIComponent(token)}`

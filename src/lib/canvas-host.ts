@@ -53,8 +53,8 @@ export async function hostDownload(file: Blob, filename: string) {
   })
 }
 
-export async function hostDownloadUrl(url: string, fallback: string, key: string) {
-  const response = await fetch(url, { headers: { "x-underleaf-key": key }, redirect: "error" })
+export async function hostDownloadUrl(fetchImpl: typeof fetch, url: string, fallback: string, key: string) {
+  const response = await fetchImpl(url, { headers: { "x-underleaf-key": key }, redirect: "error" })
   if (!response.ok) throw new Error('Unable to read this export.')
   const name = response.headers.get('content-disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
   return hostDownload(await response.blob(), name ? decodeURIComponent(name) : fallback)
