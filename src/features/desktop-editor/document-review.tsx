@@ -1,3 +1,4 @@
+import { MarginComments } from './margin-comments'
 import { ChatCircleTextIcon } from '@phosphor-icons/react'
 import { useEditorRef } from 'platejs/react'
 import { useEffect, useState } from 'react'
@@ -17,7 +18,7 @@ interface Group {
   truncated?: boolean
 }
 
-interface Thread {
+export interface Thread {
   threadId: string
   blockId: string
   quote: string
@@ -192,6 +193,27 @@ export function DocumentReview({ path, className }: { path: string; className: s
       clearTimeout(timer)
     }
   }, [path, review, version, open])
+  useEffect(() => {
+    const comment = () => {
+      const selected = readEditorSelection(editor)
+      if (!selected) return
+      setSelection(selected)
+      setResolved(false)
+      setOpen(true)
+    }
+    const keys = (event:KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === 'KeyM' && (event.target as Element)?.closest?.('[data-slate-editor]')) {
+        event.preventDefault()
+        comment()
+      }
+    }
+    window.addEventListener('underleaf-comment',comment)
+    window.addEventListener('keydown',keys,true)
+    return () => {
+      window.removeEventListener('underleaf-comment',comment)
+      window.removeEventListener('keydown',keys,true)
+    }
+  },[editor])
   if (!review) return null
   const submit: Submit = async (request) => {
     try {
@@ -207,6 +229,8 @@ export function DocumentReview({ path, className }: { path: string; className: s
   }
   const count = groups.length + threads.filter((t) => !t.resolved).length
   return (
+    <>
+    <MarginComments threads={threads} render={thread => <Discussion thread={thread} submit={submit}/>} />
     <Popover
       open={open}
       onOpenChange={(next) => {
@@ -259,6 +283,6 @@ export function DocumentReview({ path, className }: { path: string; className: s
           ))}
         {resolved && !threads.some((t) => t.resolved) && <p>No resolved comments.</p>}
       </PopoverContent>
-    </Popover>
+    </Popover></>
   )
 }

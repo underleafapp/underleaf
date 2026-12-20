@@ -16,6 +16,8 @@ import { useEditorReadOnly } from 'platejs/react';
 import { EDITOR_SHORTCUTS } from '@/editor/action-registry';
 import { modDisplay } from '@/lib/platform';
 
+import { ChatCircleTextIcon } from '@phosphor-icons/react'
+import { desktopApp } from '@/lib/desktop-app'
 import { AiToolbarButton } from './ai-toolbar-button';
 import { InlineEquationToolbarButton } from './equation-toolbar-button';
 import { FontColorToolbarButton } from './font-color-toolbar-button';
@@ -60,6 +62,10 @@ export function EditorToolbarButtons() {
 
         <ToolbarGroup>
           <AiToolbarButton />
+          {desktopApp()?.editor?.review && <ToolbarButton tooltip="Comment (Mod+Alt+M)" aria-label="Comment on selection"
+            onMouseDown={e=>e.preventDefault()} onClick={()=>window.dispatchEvent(new Event('underleaf-comment'))}>
+            <ChatCircleTextIcon className="size-4"/>
+          </ToolbarButton>}
           <ToolbarButton
             pressed={expanded}
             tooltip={expanded ? 'Fewer options' : 'More formatting'}

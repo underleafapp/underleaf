@@ -1299,3 +1299,7 @@ html.os-win.has-os-highlight[data-accent="system"] ::selection {
   transition: opacity 150ms;
 }
 .slate-blockWrapper[data-block-selected="dragging"]::after { opacity: 0; }
+
+@media screen {
+  ::highlight(underleaf-comment) { background-color: color-mix(in srgb, var(--brand) 18%, transparent); }
+}
