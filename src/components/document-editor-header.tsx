@@ -5,13 +5,11 @@ import {
   CaretLeftIcon,
   ClockCounterClockwiseIcon,
   ExportIcon,
-  FilesIcon,
   ListIcon,
   MagnifyingGlassIcon,
   SidebarSimpleIcon,
 } from '@underleaf/document-export/product-icons';
 
-import { useDocumentStore } from '@/editor/document/store';
 import { UpdateCorner } from '@/features/app-update/update-corner';
 import { inDesktopApp } from '@/features/local/local-home-client';
 import { Button } from '@/components/ui/button';
@@ -56,47 +54,19 @@ function AppMenuButton() {
   );
 }
 
-function SaveStatusPill({ inBrowser }: { inBrowser: boolean }) {
-  const status = useDocumentStore((s) =>
-    s.saveStatus === 'error'
-      ? 'error'
-      : s.saveStatus === 'saving' || s.globalRevision !== s.savedRevision
-        ? 'saving'
-        : 'saved',
-  );
-  if (inBrowser) return null;
-  const label = status === 'error' ? 'Save failed' : status === 'saving' ? 'Saving…' : 'Saved';
-  return (
-    <span
-      role="status"
-      className={cn(
-        'hidden shrink-0 text-xs sm:inline-block [-webkit-app-region:no-drag]',
-        status === 'error' ? 'text-destructive font-medium' : 'text-muted-foreground',
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 export function DocumentEditorHeader({
   editable,
   inBrowser = false,
   className,
   style,
-  side,
-  docked,
-  tabsOpen,
-  onToggleTabs,
+  titleCenterPx,
 }: {
   editable: boolean;
   inBrowser?: boolean;
   className?: string;
-  side?: SidebarSide;
-  docked?: boolean;
-  tabsOpen?: boolean;
-  onToggleTabs?: () => void;
-  /** Margins that keep the title clear beside the side panel. */
+  /** Where the page's middle is, from the header's left edge: the title is centered over the page, not the window. */
+  titleCenterPx?: number;
+  /** Margins that keep the title centered on the desk beside the side panel. */
   style?: CSSProperties;
 }) {
   return (
@@ -105,17 +75,11 @@ export function DocumentEditorHeader({
         data-translucent="true"
         data-app-drag
         style={style}
-        className={cn(
-          'relative z-30 flex h-13 shrink-0 items-center gap-1.5 px-2.5 sm:px-3.5 mac-app:pl-[84px] sm:mac-app:pl-[84px]',
-          side === 'left' && !docked && 'pl-20 sm:pl-22 mac-app:pl-[156px]',
-          !docked && side !== 'left' && 'pr-44 sm:pr-56 lg:pr-72 win-app:pr-[24rem]',
-          docked && side === 'left' && 'pr-44 sm:pr-56 lg:pr-60 win-app:pr-96',
-          className,
-        )}
+        className={cn('sticky top-0 z-30 relative flex h-13 items-center justify-between px-2.5 sm:px-3.5 shrink-0 mac-app:pl-[84px] sm:mac-app:pl-[84px]', className)}
       >
         {/* Left: back to the folder's documents; in the desktop app the Open window is a window of its own (File > Open). */}
         {inDesktopApp() ? <AppMenuButton /> : (
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
               variant="ghost"
               size="sm"
@@ -130,29 +94,13 @@ export function DocumentEditorHeader({
           </div>
         )}
 
-        {onToggleTabs && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onToggleTabs}
-            aria-label="Tabs and outline"
-            aria-pressed={tabsOpen}
-            title={tabsOpen ? 'Hide tabs and outline' : 'Show tabs and outline'}
-            className="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-fill-pressed aria-pressed:text-foreground [-webkit-app-region:no-drag]"
-          >
-            <FilesIcon className="size-3.5" />
-            <span className="hidden md:inline">Tabs</span>
-          </Button>
-        )}
-
-        {/* Document title and subtle live save status, Claude Docs style. */}
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <DocumentTitle
-            editable={editable}
-            className="min-w-0 max-w-md px-1 font-title text-base font-medium text-foreground"
-          />
-          <SaveStatusPill inBrowser={inBrowser} />
-        </div>
+        {/* Center: Document Title */}
+        {/* On phones the title takes the space between the two button groups instead of sitting under them. */}
+        <DocumentTitle
+          editable={editable}
+          style={titleCenterPx === undefined ? undefined : { left: titleCenterPx }}
+          className="min-w-0 flex-1 px-1 font-title text-base text-foreground sm:absolute sm:left-1/2 sm:w-auto sm:max-w-[340px] sm:flex-none sm:-translate-x-1/2 md:max-w-md"
+        />
 
         {/* The actions live in a corner of the window of their own (HeaderActions), over the side panel's top bar when it is open. */}
       </header>
@@ -176,66 +124,65 @@ export function HeaderActions({
 }: DocumentEditorHeaderProps & { side: SidebarSide }) {
   const actions = (
     <>
-          <UpdateCorner />
-          {share}
-          {onOpenVersionHistory && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onOpenVersionHistory}
-              title="Version history (⌘⌥Y)"
-              aria-label="Version history"
-              aria-pressed={versionHistoryOpen}
-              className={HEADER_ICON_BUTTON}
-            >
-              <ClockCounterClockwiseIcon className="size-4" />
-            </Button>
-          )}
+      <UpdateCorner />
+      {share}
+      {onOpenVersionHistory && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onOpenVersionHistory}
+          title="Version history (⌘⌥Y)"
+          aria-label="Version history"
+          aria-pressed={versionHistoryOpen}
+          className={HEADER_ICON_BUTTON}
+        >
+          <ClockCounterClockwiseIcon className="size-4" />
+        </Button>
+      )}
 
-
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenExportDialog}
-            title="Export document (⇧⌘E)"
-            aria-label="Export"
-            data-tour="export"
-            className={HEADER_ICON_BUTTON}
-          >
-            <ExportIcon className="size-4" />
-          </Button>
-
+      {/* A toolbar icon like the others, as in a native window's toolbar, not a call-to-action pill. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenExportDialog}
+        title="Export document (⇧⌘E)"
+        aria-label="Export"
+        data-tour="export"
+        className={HEADER_ICON_BUTTON}
+      >
+        <ExportIcon className="size-4" />
+      </Button>
     </>
   );
   // Search goes with the panel's toggle, on whichever side the panel docks.
   const toggle = (
     <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onOpenCommandMenu}
-            title="Command palette (⌘⇧K)"
-            aria-label="Command palette"
-            className={HEADER_ICON_BUTTON}
-          >
-            <MagnifyingGlassIcon className="size-4" />
-          </Button>
-          {onTogglePageSettings && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onTogglePageSettings}
-              title={pageSettingsOpen ? 'Hide sidebar' : 'Show sidebar'}
-              aria-label="Sidebar" aria-expanded={pageSettingsOpen}
-              data-open={pageSettingsOpen || undefined}
-              className={cn(HEADER_ICON_BUTTON, 'aria-expanded:bg-transparent aria-expanded:hover:bg-fill-hover')}
-            >
-              <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
-            </Button>
-          )}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenCommandMenu}
+        title="Command palette (⌘⇧K)"
+        aria-label="Command palette"
+        className={HEADER_ICON_BUTTON}
+      >
+        <MagnifyingGlassIcon className="size-4" />
+      </Button>
+      {onTogglePageSettings && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onTogglePageSettings}
+          title={pageSettingsOpen ? 'Hide sidebar' : 'Show sidebar'}
+          aria-label="Sidebar" aria-expanded={pageSettingsOpen}
+          data-open={pageSettingsOpen || undefined}
+          className={cn(HEADER_ICON_BUTTON, 'aria-expanded:bg-transparent aria-expanded:hover:bg-fill-hover')}
+        >
+          <SidebarSimpleIcon className={cn('size-4', side === 'right' && '-scale-x-100')} />
+        </Button>
+      )}
     </>
   );
-  const group = 'absolute top-0 z-40 flex h-13 items-center gap-0.5 sm:gap-1 print:hidden';
+  const group = 'absolute top-0 z-40 flex h-13 items-center gap-1 sm:gap-1.5 print:hidden';
   // On Windows the caption buttons sit in the right-hand corner; the window's own buttons go beside them.
   const right = 'right-2.5 sm:right-3.5 win-app:right-[calc(var(--titlebar-inset-right,138px)+0.375rem)] sm:win-app:right-[calc(var(--titlebar-inset-right,138px)+0.375rem)]';
   if (side === 'right') {

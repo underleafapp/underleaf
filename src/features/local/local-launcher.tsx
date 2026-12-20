@@ -154,10 +154,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
             />
           </label>
         </div>
-        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
-          {view === "recents" && !searching && (
-            <DraftComposer disabled={!idle} onBusy={setDrafting} />
-          )}
+        <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-2", dragging && "ring-2 ring-inset ring-brand")}>
           {templatesView ? (
             !templates ? (
               <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading templates" /></div>
@@ -186,35 +183,26 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           ) : !list ? (
             <div className="flex justify-center py-16 text-muted-foreground"><SpinnerGapIcon className="size-5 animate-spin" aria-label="Loading documents" /></div>
           ) : empty ? (
-            <div className="flex flex-col items-center justify-center pt-10 text-center">
+            <div className="flex flex-col items-center justify-center pt-14 text-center">
               {trashView ? <TrashIcon className="size-7 text-muted-foreground" /> : searching ? <MagnifyingGlassIcon className="size-7 text-muted-foreground" /> : <FileTextIcon className="size-7 text-muted-foreground" />}
               <p className="mt-3 font-medium">{trashView && !searching ? "The trash is empty" : searching ? "No documents match" : "No documents yet"}</p>
               {!trashView && !searching ? (
                 <>
-                  <p className="mt-1 text-ui text-muted-foreground">Describe a draft above, start blank, or drop a .uleaf file here.</p>
-                  <Button variant="outline" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />Blank document</Button>
+                  <p className="mt-1 text-ui text-muted-foreground">Make your first one, or drop a .uleaf file here.</p>
+                  <Button variant="brand" size="sm" className="mt-4" disabled={!idle} onClick={onCreate}><PlusIcon className="size-4" />New Document</Button>
                 </>
               ) : null}
             </div>
           ) : (
-            <>
-              {view === "recents" && !searching && (
-                <div className="mb-2.5 flex items-center justify-between px-1">
-                  <span className="text-xs font-medium text-muted-foreground">Recent documents</span>
-                  <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => show("templates")}>
-                    Browse templates
-                  </button>
-                </div>
-              )}
-              <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
-                {files.map((file) => (
-                  <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
-                ))}
-              </ul>
-            </>
+            <ul aria-label={title} className="grid grid-cols-3 gap-x-4 gap-y-5 p-1">
+              {files.map((file) => (
+                <DocumentCard key={file.path} document={file} actions={actionsFor(file)} compact chooser={{ selected: file.path === choice, onSelect: () => setChoice(file.path) }} />
+              ))}
+            </ul>
           )}
         </div>
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
+          <div className={view === "recents" ? "min-w-0 flex-1" : "hidden"}><DraftComposer disabled={!idle} onBusy={setDrafting} /></div>
           <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !(templatesView ? chosenTemplate : chosen)} onClick={act}>
             {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
           </Button>

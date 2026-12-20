@@ -59,11 +59,11 @@ export function MarginComments({
         if (range) ranges.push(range)
         const rect = block.getBoundingClientRect()
         const top = (range?.getBoundingClientRect() ?? rect).top
-        if (top > 92 && top < innerHeight - 36) {
+        if (top > 48 && top < innerHeight - 36) {
           next.push({ thread, top, wide: rightEdge - rect.right > 256 })
         }
       }
-      let bottom = 104
+      let bottom = 56
       for (const pin of next.sort((a, b) => a.top - b.top)) {
         pin.top = Math.max(bottom, pin.top)
         bottom = pin.top + (pin.wide ? 86 : 38)

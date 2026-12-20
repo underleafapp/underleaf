@@ -320,7 +320,7 @@ export function DocumentReview({
         <div
           role="status"
           style={{ right: rightInset + 12 }}
-          className="surface-floating fixed top-24 z-30 max-w-[85vw] truncate rounded-lg px-3 py-2 text-ui print:hidden"
+          className="surface-floating fixed top-14 z-30 max-w-[85vw] truncate rounded-lg px-3 py-2 text-ui print:hidden"
         >
           Agent edited · {notice}
         </div>

@@ -17,7 +17,8 @@ import { useUnderleafEditor } from '@/editor/create-editor';
 import { PlateDndProvider } from '@/components/editor/plugins/dnd-kit';
 import { EditorDock } from '@/components/editor-dock';
 import { FindBar } from '@/features/find/find-bar';
-import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
+import { HEADER_PX } from '@/components/progressive-fade';
+import { DocumentEditorCanvas, type PagePlacement } from '@/components/document-editor-canvas';
 import { SIDEBAR_EASE as PANEL_EASE, useSidebarSide, useSidebarWidth } from '@/features/page-settings/sidebar-side';
 import { SidebarResizer } from '@/features/page-settings/sidebar-resizer';
 import { captureMarkdownPaste } from '@/editor/markdown-paste-capture';
@@ -46,7 +47,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DocumentEditorCommands } from '@/features/document-workspace/document-editor-commands';
 import { useEditorPlatformCommands } from '@/features/document-workspace/use-editor-platform-commands';
 import { flushDesktopSave, useDesktopRoom } from '@/features/desktop-editor/use-desktop-room';
-import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineOpen, useOutlineRailFits } from '@/features/document-outline/outline-rail';
+import { OUTLINE_RAIL_RESERVE_PX, OutlineList, OutlineRail, useMediaQuery, useOutlineRailFits } from '@/features/document-outline/outline-rail';
 import { RelatedDocuments } from '@/features/document-outline/related-documents';
 import { OutlineHover } from '@/features/document-outline/outline-hover';
 import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
@@ -159,6 +160,7 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     }
     setExportOpenState(next);
   }, [inBrowser]);
+  const [pagePlacement, setPagePlacement] = useState<PagePlacement | undefined>(undefined);
   // History lives beside the file, so a browser draft has none.
   const [versionHistoryOpen, setVersionHistoryOpenState] = useState(false);
   const setVersionHistoryOpen = useCallback((next: React.SetStateAction<boolean>) => {
@@ -198,10 +200,9 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     const id = globalThis.setTimeout(build, 1200);
     return () => globalThis.clearTimeout(id);
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
-  // The outline/tabs rail stays docked beside the page when the window has room and the user leaves it open.
-  const [tabsOpen, setTabsOpen] = useOutlineOpen();
-  const outlineFits = useOutlineRailFits(panelPx);
-  const outlineOpen = outlineFits && tabsOpen;
+  // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
+  // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
+  const outlineOpen = useOutlineRailFits(panelPx);
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
@@ -278,19 +279,17 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                 <DocumentEditorHeader
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
-                  side={sidebarSide}
-                  docked={pagePanelDocked}
-                  tabsOpen={outlineOpen}
-                  onToggleTabs={outlineFits ? () => setTabsOpen((open) => !open) : undefined}
-                  className={cn(SIDEBAR_EASE, 'border-b border-line bg-background/95 backdrop-blur-xl')}
+                  titleCenterPx={pagePlacement?.centerPx}
+                  // A toolbar as the system draws one: the page scrolls on under it, blurred, behind a veil of the desk's color.
+                  className={cn(SIDEBAR_EASE, 'bg-desk/80 backdrop-blur-xl')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
-                <EditorDock inline className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }} />
                 <div className="flex flex-1 min-h-0 overflow-clip">
-                {/* Scroll area begins cleanly below the header and formatting toolbar strip. */}
-                <div className="relative flex-1 min-w-0">
-                  {/* Subtle frosted desk strip behind the docked Tabs & Outline rail. */}
-                  {outlineOpen && <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-20 border-line bg-desk/75 backdrop-blur-xl print:hidden', outlineSide === 'left' ? 'left-0 border-r' : 'right-0 border-l')} style={{ width: OUTLINE_RAIL_RESERVE_PX, ...(outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx : 0 } : { right: sidebarSide === 'right' ? panelPx : 0 }) }} />}
+                {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
+                <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
+                  {/* The outline's strip, like the toolbar band: the desk's color over a blur, so a page zoomed under it
+                      shows through softly behind a straight edge instead of a gradient over its text. */}
+                  {outlineOpen && <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-20 bg-desk/85 backdrop-blur-xl print:hidden', outlineSide === 'left' ? 'left-0' : 'right-0')} style={{ width: OUTLINE_RAIL_RESERVE_PX, ...(outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx : 0 } : { right: sidebarSide === 'right' ? panelPx : 0 }) }} />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
@@ -301,24 +300,20 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     panelPx={panelPx}
                     panelSide={sidebarSide}
                     instant={resizingPanel}
-                    flushTop
+                    onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen ? (
-                    <OutlineRail side={outlineSide} flushTop style={outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx + 12 : 12 } : { right: sidebarSide === 'right' ? panelPx + 12 : 12 }}>
-                      {relatedPath ? (
-                        <RelatedDocuments key={relatedPath} path={relatedPath}>
-                          <OutlineList scrollContainerRef={scrollContainerRef} />
-                        </RelatedDocuments>
-                      ) : (
-                        <OutlineList scrollContainerRef={scrollContainerRef} />
-                      )}
+                    <OutlineRail side={outlineSide}>
+                      <OutlineList scrollContainerRef={scrollContainerRef} />
+                      {relatedPath && <RelatedDocuments key={relatedPath} path={relatedPath} />}
                     </OutlineRail>
                   ) : (
-                    // Closed or narrow: compact marks at the edge that open Tabs & Outline on hover.
-                    <OutlineHover relatedPath={relatedPath} side={outlineSide} flushTop scrollContainerRef={scrollContainerRef} />
+                    // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
+                    <OutlineHover relatedPath={relatedPath} side={outlineSide} scrollContainerRef={scrollContainerRef} />
                   )}
                   <FindBar />
                   {desktopApp()?.served && <ServedConnectionNotice />}
+                  <EditorDock placement={pagePlacement} className={SIDEBAR_EASE} style={sidebarSide === 'right' ? { right: panelPx } : { left: panelPx }} />
                 </div>
                 </div>
               </div>

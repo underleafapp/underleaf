@@ -42,7 +42,7 @@ it('hands off one draft with optional details and attachments outside the URL', 
 it('opens a related document and removes its tab without deleting the file', async () => {
   const { openEditor } = desktop();
   render(<RelatedDocuments path="/docs/Paper.underleaf" />);
-  fireEvent.click(screen.getByRole('button', { name: 'New related tab' }));
+  fireEvent.click(screen.getByText('New related tab'));
   fireEvent.change(screen.getByLabelText('New tab name'), { target: { value: 'Notes' } });
   fireEvent.click(screen.getByText('Create tab'));
   await screen.findByText('Notes');

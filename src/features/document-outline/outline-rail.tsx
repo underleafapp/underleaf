@@ -100,21 +100,17 @@ const OUTLINE_EDGE_MASK = 'linear-gradient(to bottom, transparent 0, black 14px,
  * click jumps to the block without closing anything. The header's outline
  * button shows and hides it.
  */
-export function OutlineRail({ children, side = 'left', flushTop = false, style }: { children: ReactNode; /** The desk edge it sits by: the one the side panel does not take. */ side?: 'left' | 'right'; flushTop?: boolean; style?: React.CSSProperties }) {
+export function OutlineRail({ children, side = 'left' }: { children: ReactNode; /** The desk edge it sits by: the one the side panel does not take. */ side?: 'left' | 'right' }) {
   return (
     <aside
       aria-label="Document outline"
       data-outline-side={side}
-      className={cn(
-        'absolute z-30 flex w-[240px] flex-col print:hidden',
-        flushTop ? 'inset-y-0' : 'max-h-[calc(100%-10rem-52px)]',
-        side === 'left' ? 'left-3' : 'right-3',
-      )}
-      style={{ ...(flushTop ? { top: 0 } : { top: `calc(4rem + ${HEADER_PX}px)` }), ...style }}
+      className={cn('absolute z-30 flex max-h-[calc(100%-10rem-52px)] w-56 flex-col print:hidden', side === 'left' ? 'left-5' : 'right-5')}
+      style={{ top: `calc(4rem + ${HEADER_PX}px)` }}
     >
       {/* A short, light fade at both ends (no blur) so the list is not cut off hard as it scrolls. */}
       <div
-        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]', flushTop ? 'py-4' : 'py-5')}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 [scrollbar-width:none]"
         style={{ maskImage: OUTLINE_EDGE_MASK, WebkitMaskImage: OUTLINE_EDGE_MASK }}
       >
         {children}
