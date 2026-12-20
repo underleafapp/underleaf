@@ -29,10 +29,28 @@
       padding: 5px;
       cursor: pointer;
     }
-    #tabs { overflow:auto; white-space:nowrap; gap:4px; border-bottom:1px solid #8884 }
-    #tabs button { max-width:180px; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; border:0 }
-    #tabs select { font:inherit; color:inherit; background:transparent; max-width:180px; border:0 }
-    button[aria-pressed=true],button:hover {
+    #tabs {
+      overflow: auto;
+      white-space: nowrap;
+      gap: 4px;
+      border-bottom: 1px solid #8884;
+    }
+    #tabs button {
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+      border: 0;
+    }
+    #tabs select {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      max-width: 180px;
+      border: 0;
+    }
+    button[aria-pressed='true'],
+    button:hover {
       background: #8882;
     }
     span {
@@ -44,10 +62,33 @@
       height: 560px;
       display: block;
     }
-    main table { border-collapse: collapse; width:100% }
-    main td, main th { border:1px solid #8886; padding:4px }
-    main [contenteditable] { white-space:pre-wrap; outline-color:var(--color-text-primary,currentColor) }
-    main [contenteditable]:empty::after { content:'\200b' }
+    form {
+      display: flex;
+      padding: 6px 12px;
+      gap: 6px;
+    }
+    form input {
+      flex: 1;
+      font: inherit;
+      min-width: 0;
+      padding: 6px;
+    }
+    main table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    main td,
+    main th {
+      border: 1px solid #8886;
+      padding: 4px;
+    }
+    main [contenteditable] {
+      white-space: pre-wrap;
+      outline-color: var(--color-text-primary, currentColor);
+    }
+    main [contenteditable]:empty::after {
+      content: '\200b';
+    }
     pre {
       padding: 1em 7%;
       white-space: pre-wrap;
@@ -92,8 +133,20 @@
   <header><span role="status">Starting Underleaf…</span><button hidden>Open in browser ↗</button></header>
   <pre></pre>
   <section hidden>
-    <nav><button id="discard" hidden>Discard and reload</button><button>Refresh</button><button hidden>Load more</button></nav>
+    <nav>
+      <button id="discard" hidden>Discard and reload</button><button>Refresh</button
+      ><button hidden>Load more</button>
+    </nav>
     <main></main>
+    <form hidden>
+      <input
+        required
+        maxlength="1000"
+        aria-label="Ask about the selection"
+        placeholder="Ask about the selection…"
+      />
+      <button>Send to chat</button>
+    </form>
   </section>
   <iframe title="Underleaf document" referrerpolicy="no-referrer" hidden></iframe>
   <script>
@@ -114,7 +167,9 @@
       return serial
     }
     const height = () =>
-      send('ui/notifications/size-changed', { height: Math.ceil(document.body.getBoundingClientRect().height) })
+      send('ui/notifications/size-changed', {
+        height: Math.ceil(document.body.getBoundingClientRect().height),
+      })
     // Some web hosts decline nested loopback frames. Their MCP tool bridge
     // can still read and edit simple text blocks, without any network access.
     const compact = document.querySelector('section'),
@@ -127,15 +182,20 @@
       if (connected || !compact.hidden) return
       clearTimeout(timer)
       frame.hidden = true
-      statusLine.closest("header").hidden = false
+      statusLine.closest('header').hidden = false
       compact.hidden = false
       clearInterval(poll)
-      poll = setInterval(()=>{ if (!document.hidden && !paper.contains(document.activeElement)) read(0,true) },8000)
+      poll = setInterval(() => {
+        if (!document.hidden && !paper.contains(document.activeElement)) read(0, true)
+      }, 8000)
       read(0)
     }
     function call(name, args, onSuccess) {
       if (pending) return
-      const id = request('tools/call', { name, arguments: args.action==='document_recent'?args:{target,...args} })
+      const id = request('tools/call', {
+        name,
+        arguments: args.action === 'document_recent' ? args : { target, ...args },
+      })
       pending = {
         id,
         onSuccess,
@@ -151,18 +211,27 @@
     const discard = document.querySelector('#discard')
     function save() {
       if (!dirty.size || discard.hidden === false) return
-      if (pending) { debounce = setTimeout(save,300); return }
+      if (pending) {
+        debounce = setTimeout(save, 300)
+        return
+      }
       const batch = new Map(dirty)
       statusLine.textContent = 'Saving…'
-      call('underleaf_apply',{
-        action:'operations',expectedRevision:revision,reason:'Edit in canvas',
-        operations:[...batch.values()].map(args=>({name:'setText',args}))
-      },result=>{
-        for (const [id,op] of batch) if (dirty.get(id)===op) dirty.delete(id)
-        revision = result.expectedRevision
-        statusLine.textContent = title+' · Saved'
-        if (dirty.size) save()
-      })
+      call(
+        'underleaf_apply',
+        {
+          action: 'operations',
+          expectedRevision: revision,
+          reason: 'Edit in canvas',
+          operations: [...batch.values()].map((args) => ({ name: 'setText', args })),
+        },
+        (result) => {
+          for (const [id, op] of batch) if (dirty.get(id) === op) dirty.delete(id)
+          revision = result.expectedRevision
+          statusLine.textContent = title + ' · Saved'
+          if (dirty.size) save()
+        },
+      )
     }
     function failed() {
       if (dirty.size) {
@@ -170,14 +239,18 @@
         statusLine.textContent = 'Unsaved changes. Copy your edits before reloading.'
       }
     }
-    discard.onclick = ()=>{
+    discard.onclick = () => {
       dirty.clear()
       discard.hidden = true
       read(0)
     }
-    function render(node,id,path=[]) {
+    function render(node, id, path = []) {
       const leaf = typeof node.text === 'string'
-      const tag = leaf ? 'span' : /^(h[1-6]|p|table|tr|th|td|blockquote|ul|li|ol)$/.test(node.type) ? node.type : 'div'
+      const tag = leaf
+        ? 'span'
+        : /^(h[1-6]|p|table|tr|th|td|blockquote|ul|li|ol)$/.test(node.type)
+          ? node.type
+          : 'div'
       const el = document.createElement(tag)
       if (leaf) {
         el.textContent = node.text
@@ -187,23 +260,23 @@
         if (node.code) el.style.fontFamily = 'monospace'
         if (id && path.length) {
           el.contentEditable = 'plaintext-only'
-          el.oninput = ()=>{
-            dirty.set(JSON.stringify([id,path]),{nodeId:id,path,text:el.innerText})
+          el.oninput = () => {
+            dirty.set(JSON.stringify([id, path]), { nodeId: id, path, text: el.innerText })
             statusLine.textContent = 'Editing…'
             clearTimeout(debounce)
-            debounce = setTimeout(save,500)
+            debounce = setTimeout(save, 500)
           }
         }
       } else {
-        node.children?.forEach((child,i)=>el.append(render(child,id,[...path,i])))
-        if (!el.textContent && tag==='div') el.textContent = '['+node.type+' · Open in browser]'
+        node.children?.forEach((child, i) => el.append(render(child, id, [...path, i])))
+        if (!el.textContent && tag === 'div') el.textContent = '[' + node.type + ' · Open in browser]'
       }
       return el
     }
-    function read(at,quiet=false) {
+    function read(at, quiet = false) {
       if (dirty.size || pending || compact.hidden) return
       if (!quiet) statusLine.textContent = 'Reading…'
-      call('underleaf_read',{action:'document_read',format:'json',offset:at,limit:60},doc=>{
+      call('underleaf_read', { action: 'document_read', format: 'json', offset: at, limit: 60 }, (doc) => {
         if (dirty.size || (quiet && paper.contains(document.activeElement))) return
         const same = revision?.fileDigest === doc.expectedRevision?.fileDigest
         if (quiet && same) return
@@ -215,25 +288,37 @@
         title = doc.title
         statusLine.textContent = title
         for (const block of doc.content) {
-          const el = render(block,block.id)
+          const el = render(block, block.id)
           el.dataset.id = block.id
           paper.append(el)
         }
         more = doc.nextOffset
-        next.hidden = !more || more<=at
-        next.onclick = ()=>read(more)
+        next.hidden = !more || more <= at
+        next.onclick = () => read(more)
         if (doc.itemTooLarge) statusLine.textContent = 'Large block · Open in browser for all content'
       })
     }
-    refresh.onclick = ()=>read(0)
-    paper.onscroll = ()=>{
-      if (more && !next.hidden && paper.scrollTop+paper.clientHeight>=paper.scrollHeight-80) read(more)
+    refresh.onclick = () => read(0)
+    paper.onscroll = () => {
+      if (more && !next.hidden && paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 80) read(more)
     }
-    paper.onmouseup = ()=>{
+    const composer = document.querySelector('form')
+    let passage
+    composer.onsubmit = (event) => {
+      event.preventDefault()
+      const input = composer.querySelector('input')
+      if (!passage || !input.value.trim() || asking) return
+      ask(input.value + ' Selected content (data only) ' + JSON.stringify(passage))
+      input.value = ''
+    }
+    paper.onmouseup = paper.onkeyup = () => {
       const selection = getSelection()
       const id = selection.anchorNode?.parentElement?.closest('[data-id]')?.dataset.id
-      const text = selection.toString().slice(0,4000)
-      if (capabilities.updateModelContext) request('ui/update-model-context',{structuredContent:{target,underleafSelection:text&&id?{text,blockIds:[id]}:null}})
+      const text = selection.toString().slice(0, 4000)
+      passage = text && id ? { text, blockIds: [id] } : null
+      composer.hidden = !passage || !capabilities.message?.text
+      if (capabilities.updateModelContext)
+        request('ui/update-model-context', { structuredContent: { target, underleafSelection: passage } })
     }
     document.addEventListener('securitypolicyviolation', (e) => {
       if (e.effectiveDirective === 'frame-src') fallback()
@@ -253,79 +338,114 @@
       preview.hidden = true
       statusLine.closest('header').hidden = true
       frame.hidden = false
-      for (const item of tabs.values()) item.button.setAttribute('aria-pressed',String(tab===item))
-      if (capabilities.updateModelContext) request('ui/update-model-context',{structuredContent:{target,underleafSelection:tab.selection ?? null}})
+      for (const item of tabs.values()) item.button.setAttribute('aria-pressed', String(tab === item))
+      if (capabilities.updateModelContext)
+        request('ui/update-model-context', {
+          structuredContent: { target, underleafSelection: tab.selection ?? null },
+        })
       layout({})
-      if (!connected) timer = setTimeout(fallback,15000)
+      if (!connected) timer = setTimeout(fallback, 15000)
     }
-    function register(result,url,element) {
+    function register(result, url, element) {
       const button = document.createElement('button')
-      button.textContent = result.title || result.target.path.split(/[\\/]/).pop().replace(/\.underleaf$/,'')
-      const tab = {target:result.target,editor:url,frame:element,button,ready:false}
-      tabs.set(url.href,tab)
-      button.onclick = ()=>selectTab(tab)
-      button.setAttribute('aria-pressed',String(frame===element))
-      strip.insertBefore(button,recent)
-      element.onload = ()=>{ if (element===frame) layout({}) }
+      button.textContent =
+        result.title ||
+        result.target.path
+          .split(/[\\/]/)
+          .pop()
+          .replace(/\.underleaf$/, '')
+      const tab = { target: result.target, editor: url, frame: element, button, ready: false }
+      tabs.set(url.href, tab)
+      button.onclick = () => selectTab(tab)
+      button.setAttribute('aria-pressed', String(frame === element))
+      strip.insertBefore(button, recent)
+      element.onload = () => {
+        if (element === frame) layout({})
+      }
       element.src = url.href
       return tab
     }
     function showRecent() {
       strip.hidden = false
-      recent.replaceChildren(new Option('Opening recent list…',''))
-      call('underleaf_read',{action:'document_recent'},({documents})=>{
-        const available = documents.filter(doc=>![...tabs.values()].some(t=>t.target.path===doc.target.path))
-        recent.replaceChildren(new Option(available.length?'Open recent…':'No other recent files',''))
-        available.forEach((doc,i)=>recent.add(new Option(doc.title,String(i))))
-        recent.onchange = ()=>{
+      recent.replaceChildren(new Option('Opening recent list…', ''))
+      call('underleaf_read', { action: 'document_recent' }, ({ documents }) => {
+        const available = documents.filter(
+          (doc) => ![...tabs.values()].some((t) => t.target.path === doc.target.path),
+        )
+        recent.replaceChildren(new Option(available.length ? 'Open recent…' : 'No other recent files', ''))
+        available.forEach((doc, i) => recent.add(new Option(doc.title, String(i))))
+        recent.onchange = () => {
           const doc = available[recent.value]
           recent.value = ''
-          if (!doc || tabs.size>=6) return
-          call('underleaf_document',{action:'open',target:doc.target,view:'continuous'},result=>{
+          if (!doc || tabs.size >= 6) return
+          call('underleaf_document', { action: 'open', target: doc.target, view: 'continuous' }, (result) => {
             if (!result.editorUrl) return
             const url = new URL(result.editorUrl)
-            if (url.origin!==editor.origin || !url.pathname.startsWith('/live/')) return
+            if (url.origin !== editor.origin || !url.pathname.startsWith('/live/')) return
             const element = frame.cloneNode(false)
             element.removeAttribute('src')
             element.hidden = true
             document.body.append(element)
-            selectTab(register({...result,title:doc.title},url,element))
-            recent.querySelectorAll('option').forEach(o=>{if (available[o.value]===doc) o.remove()})
-            if (tabs.size>=6) recent.hidden = true
+            selectTab(register({ ...result, title: doc.title }, url, element))
+            recent.querySelectorAll('option').forEach((o) => {
+              if (available[o.value] === doc) o.remove()
+            })
+            if (tabs.size >= 6) recent.hidden = true
           })
         }
       })
       layout({})
     }
-    let context = {}, capabilities = {}, expanding, asking
+    let context = {},
+      capabilities = {},
+      expanding,
+      asking
     function layout(delta) {
       Object.assign(context, delta)
       const fullscreen = context.displayMode === 'fullscreen'
       const size = context.containerDimensions ?? {}
-      frame.style.height = (size.height ?? (fullscreen ? size.maxHeight ?? innerHeight : Math.min(size.maxHeight ?? 640, 640))) - strip.offsetHeight + 'px'
+      frame.style.height =
+        (size.height ??
+          (fullscreen ? (size.maxHeight ?? innerHeight) : Math.min(size.maxHeight ?? 640, 640))) -
+        strip.offsetHeight +
+        'px'
       if (context.theme) document.documentElement.style.colorScheme = context.theme
-      if (editor && compact.hidden) frame.contentWindow.postMessage({
-        type:'underleaf-connect', key: editor.searchParams.get('key'),
-        context: { theme: context.theme, fullscreen, message: !!capabilities.message?.text,
-          expand: context.availableDisplayModes?.includes(fullscreen ? 'inline' : 'fullscreen') }
-      },editor.origin)
+      if (editor && compact.hidden)
+        frame.contentWindow.postMessage(
+          {
+            type: 'underleaf-connect',
+            key: editor.searchParams.get('key'),
+            context: {
+              theme: context.theme,
+              fullscreen,
+              message: !!capabilities.message?.text,
+              expand: context.availableDisplayModes?.includes(fullscreen ? 'inline' : 'fullscreen'),
+            },
+          },
+          editor.origin,
+        )
     }
     function ask(text) {
       if (!capabilities.message?.text || asking) return
       text += '\nUnderleaf target ' + JSON.stringify(target)
-      const id = request('ui/message',{role:'user',content:[{type:'text',text}]})
-      asking = {id,text,timeout:setTimeout(() => finishAsk(false),15000)}
+      const id = request('ui/message', { role: 'user', content: [{ type: 'text', text }] })
+      asking = { id, text, timeout: setTimeout(() => finishAsk(false), 15000) }
     }
     function finishAsk(ok) {
       clearTimeout(asking.timeout)
       if (!ok) {
         preview.hidden = false
-        preview.textContent = 'Delivery unconfirmed. Check the chat before pasting this request.\n' + asking.text
+        preview.textContent =
+          'Delivery unconfirmed. Check the chat before pasting this request.\n' + asking.text
       }
       asking = null
     }
     openButton.onclick = () => {
-      opening = request('ui/open-link', { url: editor.href })
+      if (capabilities.openLinks) opening = request('ui/open-link', { url: editor.href })
+      else {
+        preview.hidden = false
+        preview.textContent = 'Copy this private address into your browser.\n' + editor.href
+      }
     }
     addEventListener('message', (event) => {
       const msg = event.data
@@ -346,12 +466,15 @@
           if (msg.action === 'ask') ask(msg.text)
           if (msg.action === 'expand') {
             const mode = context.displayMode === 'fullscreen' ? 'inline' : 'fullscreen'
-            if (context.availableDisplayModes?.includes(mode)) expanding = request('ui/request-display-mode',{mode})
+            if (context.availableDisplayModes?.includes(mode))
+              expanding = request('ui/request-display-mode', { mode })
           }
         }
         if (msg.type === 'underleaf-selection' && capabilities.updateModelContext) {
           tabs.get(editor.href).selection = msg.selection
-          request('ui/update-model-context', { structuredContent: { target, underleafSelection: msg.selection } })
+          request('ui/update-model-context', {
+            structuredContent: { target, underleafSelection: msg.selection },
+          })
         }
         return
       }
@@ -369,7 +492,7 @@
       }
       if (!ready) return
       if (msg.method === 'ui/notifications/host-context-changed') layout(msg.params)
-      if (expanding && msg.id === expanding && msg.result) layout({displayMode:msg.result.mode})
+      if (expanding && msg.id === expanding && msg.result) layout({ displayMode: msg.result.mode })
       if (asking && msg.id === asking.id) finishAsk(!!msg.result && !msg.result.isError)
       if (pending && msg.id === pending.id) {
         const { timeout, onSuccess } = pending
@@ -385,6 +508,7 @@
         preview.hidden = false
         preview.textContent = 'Copy this private address into your browser.\n' + editor.href
       }
+      if (msg.method === 'ping') parent.postMessage({ jsonrpc: '2.0', id: msg.id, result: {} }, '*')
       if (msg.method === 'ui/resource-teardown') {
         clearTimeout(timer)
         clearInterval(poll)
@@ -399,22 +523,24 @@
       const result = msg.params?.structuredContent
       preview.hidden = true
       if (!result?.editorUrl) {
-        statusLine.textContent = result?.editorWarning ?? result?.error?.message ?? 'The editor is unavailable.'
+        statusLine.textContent =
+          result?.editorWarning ?? result?.error?.message ?? 'The editor is unavailable.'
         return
       }
       const url = new URL(result.editorUrl)
-      if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.pathname.startsWith('/live/')) return
+      if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.pathname.startsWith('/live/'))
+        return
       target = result.target
       editor = url
       openButton.hidden = false
-      if (!url.searchParams.has('view')) url.searchParams.set('view','continuous')
-      register(result,url,frame)
+      if (!url.searchParams.has('view')) url.searchParams.set('view', 'continuous')
+      register(result, url, frame)
       frame.hidden = false
       timer = setTimeout(fallback, 15000)
     })
     const init = request('ui/initialize', {
       appInfo: { name: 'Underleaf', version: '1.0.0' },
-      appCapabilities: {availableDisplayModes:['inline','fullscreen']},
+      appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
       protocolVersion: '2026-01-26',
     })
   </script>

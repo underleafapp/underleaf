@@ -13,8 +13,8 @@ import { desktopApp } from '@/lib/desktop-app'
 import { flushDesktopSave } from './use-desktop-room'
 
 export interface Group {
-  commits?:number
-  latest?:string[]
+  commits?: number
+  latest?: string[]
   reviewId: string
   label: string
   changes: { id: string; before?: string; after?: string }[]
@@ -94,7 +94,11 @@ function Discussion({ thread, submit }: { thread: Thread; submit: Submit }) {
           <Composer anchor={{ action: 'comment_reply', threadId }} submit={submit} />
           <div className="flex justify-end gap-1">
             {replacement === undefined ? (
-              <Button variant="ghost" size="sm" onClick={() => submit({ action: 'comment_resolve', threadId })}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => submit({ action: 'comment_resolve', threadId })}
+              >
                 Resolve
               </Button>
             ) : (
@@ -175,8 +179,7 @@ export function DocumentReview({ path, className }: { path: string; className: s
       try {
         if (!document.hidden) {
           const data = (await review(path, { action: 'comment_list', version: stamp })) as
-            | { unchanged: true }
-            | { version: unknown; threads: Thread[]; groups: Group[] }
+            { unchanged: true } | { version: unknown; threads: Thread[]; groups: Group[] }
           if (!stopped) {
             if (!('unchanged' in data)) {
               stamp = data.version
@@ -205,19 +208,24 @@ export function DocumentReview({ path, className }: { path: string; className: s
       setResolved(false)
       setOpen(true)
     }
-    const keys = (event:KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.altKey && event.code === 'KeyM' && (event.target as Element)?.closest?.('[data-slate-editor]')) {
+    const keys = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.altKey &&
+        event.code === 'KeyM' &&
+        (event.target as Element)?.closest?.('[data-slate-editor]')
+      ) {
         event.preventDefault()
         comment()
       }
     }
-    window.addEventListener('underleaf-comment',comment)
-    window.addEventListener('keydown',keys,true)
+    window.addEventListener('underleaf-comment', comment)
+    window.addEventListener('keydown', keys, true)
     return () => {
-      window.removeEventListener('underleaf-comment',comment)
-      window.removeEventListener('keydown',keys,true)
+      window.removeEventListener('underleaf-comment', comment)
+      window.removeEventListener('keydown', keys, true)
     }
-  },[editor])
+  }, [editor])
   if (!review) return null
   const submit: Submit = async (request) => {
     try {
@@ -234,61 +242,66 @@ export function DocumentReview({ path, className }: { path: string; className: s
   const count = (groups?.length ?? 0) + threads.filter((t) => !t.resolved).length
   return (
     <>
-    {groups && <AgentActivity group={groups[0]} />}
-    {groups?.[0] && !open && <ChangeReview key={groups[0].reviewId} group={groups[0]} submit={submit}/>}
-    <MarginComments threads={threads} render={thread => <Discussion thread={thread} submit={submit}/>} />
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setSelection(readEditorSelection(editor))
-        setOpen(next)
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={className + ' relative'}
-            aria-label={`Comments and changes (${count} open)`}
-            title="Comments and changes"
-          />
-        }
+      {groups && <AgentActivity group={groups[0]} />}
+      {groups?.[0] && !open && <ChangeReview key={groups[0].reviewId} group={groups[0]} submit={submit} />}
+      <MarginComments threads={threads} render={(thread) => <Discussion thread={thread} submit={submit} />} />
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setSelection(readEditorSelection(editor))
+          setOpen(next)
+        }}
       >
-        <ChatCircleTextIcon className="size-4" />
-        {count > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-brand" />}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[75vh] w-[min(22rem,92vw)] overflow-auto text-sm wrap-anywhere">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-medium">Comments and changes</h2>
-          <Button variant="ghost" size="sm" aria-pressed={resolved} onClick={() => setResolved(!resolved)}>
-            {resolved ? 'Back' : 'Resolved'}
-          </Button>
-        </div>
-        {error && <p role="alert">{error}</p>}
-        {!resolved && (
-          <div className="mb-3">
-            {selection && selection.blockIds.length === 1 && !selection.truncated ? (
-              <>
-                <p className="mb-2 line-clamp-2 text-muted-foreground">{selection.text}</p>
-                <Composer
-                  submit={submit}
-                  anchor={{ action: 'comment_add', blockId: selection.blockIds[0], quote: selection.text }}
-                />
-              </>
-            ) : (
-              <p className="text-muted-foreground">Select text within one block to leave a comment.</p>
-            )}
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={className + ' relative'}
+              aria-label={`Comments and changes (${count} open)`}
+              title="Comments and changes"
+            />
+          }
+        >
+          <ChatCircleTextIcon className="size-4" />
+          {count > 0 && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-brand" />}
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="max-h-[75vh] w-[min(22rem,92vw)] overflow-auto text-sm wrap-anywhere"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-medium">Comments and changes</h2>
+            <Button variant="ghost" size="sm" aria-pressed={resolved} onClick={() => setResolved(!resolved)}>
+              {resolved ? 'Back' : 'Resolved'}
+            </Button>
           </div>
-        )}
-        {!resolved && groups?.map((group) => <Changes key={group.reviewId} group={group} submit={submit} />)}
-        {threads
-          .filter((t) => t.resolved === resolved)
-          .map((thread) => (
-            <Discussion key={thread.threadId} thread={thread} submit={submit} />
-          ))}
-        {resolved && !threads.some((t) => t.resolved) && <p>No resolved comments.</p>}
-      </PopoverContent>
-    </Popover></>
+          {error && <p role="alert">{error}</p>}
+          {!resolved && (
+            <div className="mb-3">
+              {selection && selection.blockIds.length === 1 && !selection.truncated ? (
+                <>
+                  <p className="mb-2 line-clamp-2 text-muted-foreground">{selection.text}</p>
+                  <Composer
+                    submit={submit}
+                    anchor={{ action: 'comment_add', blockId: selection.blockIds[0], quote: selection.text }}
+                  />
+                </>
+              ) : (
+                <p className="text-muted-foreground">Select text within one block to leave a comment.</p>
+              )}
+            </div>
+          )}
+          {!resolved &&
+            groups?.map((group) => <Changes key={group.reviewId} group={group} submit={submit} />)}
+          {threads
+            .filter((t) => t.resolved === resolved)
+            .map((thread) => (
+              <Discussion key={thread.threadId} thread={thread} submit={submit} />
+            ))}
+          {resolved && !threads.some((t) => t.resolved) && <p>No resolved comments.</p>}
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }

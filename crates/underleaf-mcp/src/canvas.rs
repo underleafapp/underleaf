@@ -37,5 +37,5 @@ pub fn contents() -> Value {
     // now so the host never needs a wildcard or the editor's private key.
     let frames: Vec<_> = crate::editor_server::editor_origin().into_iter().collect();
     json!({"uri":URI,"mimeType":MIME,"text":include_str!("../assets/canvas.html"),
-        "_meta":{"ui":{"csp":{"frameDomains":frames},"prefersBorder":true}}})
+        "_meta":{"ui":{"csp":{"frameDomains":frames},"prefersBorder":true,"availableDisplayModes":["inline","fullscreen"]}}})
 }

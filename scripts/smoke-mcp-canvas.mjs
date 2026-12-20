@@ -62,7 +62,9 @@ try {
   assert.equal(recent.documents[0].title, 'Launch')
   const page = await browser.newPage()
   page.on('pageerror', (e) => console.error(e.message))
-  const host = await serve('<iframe width="900" height="670" sandbox="allow-scripts allow-same-origin"></iframe>')
+  const host = await serve(
+    '<iframe width="900" height="670" sandbox="allow-scripts allow-same-origin"></iframe>',
+  )
   const restricted = !!process.env.NO_FRAMES
   await page.exposeFunction('invokeTool', tool)
   const origin = await serve(resource.text, {
@@ -84,19 +86,27 @@ try {
           window
             .invokeTool(data.params.name, data.params.arguments)
             .then((result) => send({ id: data.id, result }))
-        if (data.method === 'ui/initialize') setTimeout(() => {
-          answered = true
-          send({ id: data.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { message:{text:{}}, updateModelContext:{text:{}} }, hostContext:{theme:'dark',availableDisplayModes:['inline','fullscreen']} } })
-        }, 75)
+        if (data.method === 'ui/initialize')
+          setTimeout(() => {
+            answered = true
+            send({
+              id: data.id,
+              result: {
+                protocolVersion: '2026-01-26',
+                hostCapabilities: { message: { text: {} }, updateModelContext: { text: {} } },
+                hostContext: { theme: 'dark', availableDisplayModes: ['inline', 'fullscreen'] },
+              },
+            })
+          }, 75)
         if (data.method === 'ui/notifications/initialized') {
           window.initialized = true
           send({ method: 'ui/notifications/tool-input', params: { arguments: { action: 'draft' } } })
           send({ method: 'ui/notifications/tool-result', params: result })
         }
-        if (data.method === 'ui/request-display-mode') send({id:data.id,result:data.params})
+        if (data.method === 'ui/request-display-mode') send({ id: data.id, result: data.params })
         if (data.method === 'ui/message') {
           window.chat = data.params.content[0].text
-          send({id:data.id,result:{}})
+          send({ id: data.id, result: {} })
         }
         if (data.method === 'ui/update-model-context')
           window.passage = data.params.structuredContent.underleafSelection
@@ -105,20 +115,24 @@ try {
     },
     { result: draft, origin },
   )
-  await page.waitForFunction(() => window.initialized || window.badHandshake, undefined, {timeout: 3000})
+  await page.waitForFunction(() => window.initialized || window.badHandshake, undefined, { timeout: 3000 })
   assert.equal(await page.evaluate(() => window.badHandshake), undefined)
   const app = page.frameLocator('iframe')
   if (restricted) {
-    await app.locator('main [contenteditable]').last().fill('Ship Wednesday.',{timeout:10000})
+    await app.locator('main [contenteditable]').last().fill('Ship Wednesday.', { timeout: 10000 })
     await app.getByText('Launch · Saved').waitFor({ timeout: 5000 })
-    const saved = await tool('underleaf_read',{action:'document_read',target,format:'json'})
+    const saved = await tool('underleaf_read', { action: 'document_read', target, format: 'json' })
     assert(JSON.stringify(saved.structuredContent.content).includes('Ship Wednesday.'))
-    console.log('Restricted host editing passed')
+    await app.locator('main [contenteditable]').last().dblclick()
+    await app.getByLabel('Ask about the selection').fill('Check this date')
+    await app.getByText('Send to chat').click()
+    await page.waitForFunction(() => window.chat?.includes('Check this date'), undefined, { timeout: 5000 })
+    console.log('Restricted host editing and chat passed')
   } else {
     const editor = app.frameLocator('iframe')
     await editor.getByText('Ship Friday.').first().waitFor({ timeout: 15000 })
-    await editor.getByLabel('Fullscreen',{exact:true}).click({ timeout:5000 })
-    await editor.getByLabel('Exit fullscreen').waitFor({ timeout:5000 })
+    await editor.getByLabel('Fullscreen', { exact: true }).click({ timeout: 5000 })
+    await editor.getByLabel('Exit fullscreen').waitFor({ timeout: 5000 })
     assert(await editor.locator('html.dark').count())
     await editor.getByText('Ship Friday.').first().dblclick()
     await page.waitForFunction(() => window.passage?.text, undefined, { timeout: 5000 })
@@ -127,9 +141,11 @@ try {
       .documents[0]
     assert.equal(context.currentSection.title, 'Schedule')
     assert(context.selection.text)
-    await editor.getByText('Ask AI',{exact:true}).first().click({timeout:5000})
-    await editor.getByText('Improve writing',{exact:true}).first().click({timeout:5000})
-    await page.waitForFunction((text)=>window.chat?.includes(text),context.selection.text,{timeout:5000})
+    await editor.getByText('Ask AI', { exact: true }).first().click({ timeout: 5000 })
+    await editor.getByText('Improve writing', { exact: true }).first().click({ timeout: 5000 })
+    await page.waitForFunction((text) => window.chat?.includes(text), context.selection.text, {
+      timeout: 5000,
+    })
     await tool('underleaf_apply', {
       action: 'suggest_change',
       target,
@@ -154,22 +170,29 @@ try {
     await editor.getByRole('button', { name: 'Accept', exact: true }).last().click({ timeout: 5000 })
     await editor.getByText('Ship Tuesday.').first().waitFor({ timeout: 7000 })
     await editor.locator('[data-slate-editor]').first().click()
-    await tool('underleaf_document',{action:'draft',scope:{kind:'local',rootPath:root},title:'Notes',markdown:'Another file.'})
-    await editor.getByLabel('Document options',{exact:true}).click({timeout:8000})
-    await editor.getByText('Open recent in tab').click({timeout:8000})
-    await app.getByLabel('Open recent document').selectOption({label:'Notes'},{timeout:8000})
-    await app.frameLocator('iframe:visible').getByText('Another file.').first().waitFor({timeout:15000})
+    await tool('underleaf_document', {
+      action: 'draft',
+      scope: { kind: 'local', rootPath: root },
+      title: 'Notes',
+      markdown: 'Another file.',
+    })
+    await editor.getByLabel('Document options', { exact: true }).click({ timeout: 8000 })
+    await editor.getByText('Open recent in tab').click({ timeout: 8000 })
+    await app.getByLabel('Open recent document').selectOption({ label: 'Notes' }, { timeout: 8000 })
+    await app.frameLocator('iframe:visible').getByText('Another file.').first().waitFor({ timeout: 15000 })
     await app.locator('#tabs button').first().click()
-    await app.frameLocator('iframe:visible').getByText('Ship Tuesday.').first().waitFor({timeout:5000})
+    await app.frameLocator('iframe:visible').getByText('Ship Tuesday.').first().waitFor({ timeout: 5000 })
     console.log('Live draft, host chat, selection, editor context, external edit, undo and tabs passed')
     if (process.env.UNDERLEAF_APP) {
-      const revision = (await tool('underleaf_read', { action: 'document_outline', target })).structuredContent
-        .expectedRevision
+      const revision = (await tool('underleaf_read', { action: 'document_outline', target }))
+        .structuredContent.expectedRevision
       await tool('underleaf_apply', {
         action: 'operations',
         target,
         expectedRevision: revision,
-        operations: [{ name: 'insertMarkdown', args: { markdown: '{pagebreak}\n\n# Appendix\n\nSecond page.' } }],
+        operations: [
+          { name: 'insertMarkdown', args: { markdown: '{pagebreak}\n\n# Appendix\n\nSecond page.' } },
+        ],
       })
       const layout = (await tool('underleaf_read', { action: 'document_layout', target })).structuredContent
       assert.equal(layout.pageCount, 2)
