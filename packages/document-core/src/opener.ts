@@ -1,4 +1,4 @@
-import { frontMatterHasContent, parseFrontMatter, type FrontMatter } from "./front-matter"
+import { FRONT_MATTER_SCHEMA, frontMatterHasContent, parseFrontMatter, type FrontMatter } from "./front-matter"
 
 /**
  * A document opens with one of two things: a cover page (a page of its own) or
@@ -29,6 +29,12 @@ export interface CoverOpenerFields {
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "")
 
+/** Cut to the length the receiving field allows (a cover field 500, a title block's author 200, its date 100). */
+const clip = (value: string, max: number): string => (value.length > max ? value.slice(0, max).trimEnd() : value)
+
+/** A cover block's text fields allow 500 characters. */
+const COVER_FIELD_MAX = 500
+
 /** Names joined as a cover prints them: "Ada", "Ada and Alan", "Ada, Alan and Grace". */
 function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? ""
@@ -52,6 +58,8 @@ export function coverFieldsFromFrontMatter(value: unknown): CoverOpenerFields {
   const affiliations = (frontMatter.affiliations ?? []).map((line) => line.trim()).filter(Boolean)
   if (affiliations.length > 0) fields.college = affiliations.join("; ")
   if (text(frontMatter.date)) fields.date = text(frontMatter.date)
+  // Many authors or affiliations joined can run past what a cover field holds.
+  for (const key of Object.keys(fields) as (keyof CoverOpenerFields)[]) fields[key] = clip(fields[key]!, COVER_FIELD_MAX)
   return fields
 }
 
@@ -61,18 +69,21 @@ export function coverFieldsFromFrontMatter(value: unknown): CoverOpenerFields {
  */
 export function frontMatterFromCover(cover: Record<string, unknown> | undefined, current?: unknown): FrontMatter | undefined {
   const base: FrontMatter = { ...(parseFrontMatter(current) ?? {}) }
+  // Cover fields hold up to 500 characters; the title block's are as long for the title, shorter for names and the date.
   if (cover) {
-    if (text(cover.title)) base.title = text(cover.title)
-    if (text(cover.subject)) base.subtitle = text(cover.subject)
-    const college = text(cover.college)
-    const names = splitNames(text(cover.author))
+    if (text(cover.title)) base.title = clip(text(cover.title), 500)
+    if (text(cover.subject)) base.subtitle = clip(text(cover.subject), 500)
+    const college = clip(text(cover.college), 500)
+    const names = splitNames(text(cover.author)).slice(0, 100).map((name) => clip(name, 200))
     if (college && !(base.affiliations?.length)) base.affiliations = [college]
     if (names.length > 0 && !(base.authors?.length)) {
       base.authors = names.map((name) => ({ name, ...(base.affiliations?.length === 1 ? { affiliations: [0] } : {}) }))
     }
-    if (text(cover.date)) base.date = text(cover.date)
+    if (text(cover.date)) base.date = clip(text(cover.date), 100)
   }
-  return frontMatterHasContent(base) ? base : undefined
+  // Never hand back front matter the document would refuse to save.
+  const parsed = FRONT_MATTER_SCHEMA.safeParse(base)
+  return parsed.success && frontMatterHasContent(parsed.data) ? parsed.data : undefined
 }
 
 export interface OpeningParagraph {

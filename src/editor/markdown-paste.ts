@@ -480,8 +480,8 @@ export async function handleMarkdownPaste(
       mergeBibtexIntoEditor(editor, bibtexImports)
       if (frontMatter) {
         mergeFrontMatter(frontMatter)
-        // A document with a cover block has no title block: the pasted title and authors fill the cover instead.
-        moveTitleBlockIntoCover(editor)
+        // A document with a cover block has no title block: the pasted title and authors go on the cover instead.
+        moveTitleBlockIntoCover(editor, { overwrite: true, frontMatter })
       }
       return true
     } catch {

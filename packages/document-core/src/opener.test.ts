@@ -50,3 +50,13 @@ describe("one opener: cover or title block", () => {
     expect(documentHasCover([{ type: "p" }], { coverPage: { enabled: false } })).toBe(false)
   })
 })
+
+describe("fields too long for the other opener", () => {
+  it("are cut to what the receiving field holds, so the document still saves", () => {
+    const made = frontMatterFromCover({ title: "T", author: "A".repeat(300), date: "D".repeat(300) })
+    expect(made?.authors?.[0]?.name).toHaveLength(200)
+    expect(made?.date).toHaveLength(100)
+    const many = { title: "T", authors: Array.from({ length: 100 }, (_, i) => ({ name: `Author number ${i}` })) }
+    expect(coverFieldsFromFrontMatter(many).author!.length).toBeLessThanOrEqual(500)
+  })
+})

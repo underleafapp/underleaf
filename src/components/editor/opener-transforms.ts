@@ -44,11 +44,12 @@ function openingNodes(frontMatter: unknown): Record<string, unknown>[] {
   }));
 }
 
-/** Empty cover fields filled from `fields`; a field the cover already has stays. */
-function fillCover(cover: Record<string, unknown>, fields: Record<string, unknown>): Record<string, unknown> {
+/** Cover fields set from `fields`: only the empty ones, or with `overwrite` every one `fields` names. */
+function fillCover(cover: Record<string, unknown>, fields: Record<string, unknown>, overwrite = false): Record<string, unknown> {
   const filled: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined && value !== '' && !(typeof cover[key] === 'string' && (cover[key] as string).trim())) filled[key] = value;
+    if (value === undefined || value === '' || value === cover[key]) continue;
+    if (overwrite || !(typeof cover[key] === 'string' && (cover[key] as string).trim())) filled[key] = value;
   }
   return filled;
 }
@@ -79,15 +80,18 @@ export function insertCoverBlock(editor: PlateEditor): void {
 
 /**
  * Moves the title block into the document's first cover block, when an agent or a paste left the document with both.
- * Its abstract and keywords go after the cover as paragraphs. Returns false when there is no cover block.
+ * Its abstract and keywords go after the cover as paragraphs. The title block fills the cover's empty fields, or with
+ * `overwrite` (a paste, whose fields are the newer word) replaces the ones it names. Returns false with no cover block.
  */
-export function moveTitleBlockIntoCover(editor: PlateEditor): boolean {
+export function moveTitleBlockIntoCover(editor: PlateEditor, options: { overwrite?: boolean; frontMatter?: unknown } = {}): boolean {
   const store = useDocumentStore.getState();
   const index = editor.children.findIndex(isCoverBlock);
   if (index < 0) return false;
   const cover = editor.children[index] as Record<string, unknown>;
   const frontMatter = store.publishing.frontMatter;
-  const filled = fillCover(cover, { ...coverFieldsFromFrontMatter(frontMatter) });
+  const filled = fillCover(cover, { ...coverFieldsFromFrontMatter(frontMatter) }, false);
+  // A paste's own fields replace the cover's; the rest of the title block only fills what the cover lacks.
+  if (options.overwrite) Object.assign(filled, fillCover(cover, { ...coverFieldsFromFrontMatter(options.frontMatter) }, true));
   editor.tf.withoutNormalizing(() => {
     if (Object.keys(filled).length > 0) editor.tf.setNodes(filled, { at: [index] });
     const after = openingNodes(frontMatter);
@@ -107,7 +111,9 @@ export function addTitleBlock(editor: PlateEditor, documentTitle: string): void 
   const publishing = store.publishing;
   const coverIndex = editor.children.findIndex(isCoverBlock);
   const cover = coverIndex >= 0 ? editor.children[coverIndex] as Record<string, unknown> : legacyCover(publishing);
-  const frontMatter = frontMatterFromCover(cover, publishing.frontMatter) ?? { title: documentTitle.trim() || 'Untitled' };
+  const carried = frontMatterFromCover(cover, publishing.frontMatter);
+  const frontMatter = carried ?? { title: documentTitle.trim() || 'Untitled' };
+  // frontMatterFromCover keeps every field within the title block's limits, so what the cover held is carried whole.
   if (coverIndex >= 0) {
     editor.tf.withoutNormalizing(() => {
       for (let at = editor.children.length - 1; at >= 0; at--) if (isCoverBlock(editor.children[at])) editor.tf.removeNodes({ at: [at] });
