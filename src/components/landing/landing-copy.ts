@@ -1,17 +1,38 @@
 /** Copy the landing page shows that search engines and agents also get as text (src/site). */
 
+/** The line under the hero's headline. */
+export const HERO_LINE = "Claude, Codex, Cursor and every agent that speaks MCP write real documents in Underleaf. Set as pages, ready to print, and shared with a link."
+
 export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer: string }> = [
+  {
+    value: "agents",
+    question: "Which agents work with Underleaf?",
+    answer:
+      "Any agent that speaks MCP: Claude, Claude Code, Codex, Cursor, ChatGPT’s desktop app and more. Paste one prompt into your agent and it sets Underleaf up. In the desktop app you can also pick Claude, Codex, Antigravity or OpenCode in the side panel.",
+  },
+  {
+    value: "share",
+    question: "How does sharing work?",
+    answer:
+      "Press Share and you get a link. Anyone who opens it reads the document as one clean page in their browser, with no app and no sign-in. Share again and the same link shows the latest version. Turn it off whenever you like.",
+  },
+  {
+    value: "views",
+    question: "Pages or one long page?",
+    answer:
+      "Both. Continuous view reads like a web page. Switch to pages to see exactly how it will print. The PDF always comes out as pages.",
+  },
   {
     value: "how-pdf",
     question: "Is my writing private?",
     answer:
-      "Yes. Your documents stay on your computer and Underleaf never uploads them. Your agent works under your own account.",
+      "Yes. Your documents stay on your computer, and nothing leaves unless you share it. Your agent works under your own account.",
   },
   {
     value: "export",
     question: "What formats can I export?",
     answer:
-      "A PDF that matches the page, or the Underleaf file itself, images included, to open on another computer.",
+      "A PDF that matches the page, Word, Markdown, or the Underleaf file itself, images included, to open on another computer.",
   },
   {
     value: "import",
@@ -20,22 +41,16 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
       "Paste Markdown and it becomes the page. You can also drop in images, import a BibTeX library, or open an Underleaf file from another computer.",
   },
   {
-    value: "agents",
-    question: "Which agents work with Underleaf?",
-    answer:
-      "Claude, Codex, Antigravity and OpenCode. Underleaf installs and signs in to the ones you choose the first time you open it, and you pick one in the side panel. Any agent that speaks MCP can also use Underleaf from your terminal.",
-  },
-  {
     value: "platforms",
-    question: "Which computers does it run on?",
+    question: "Do I need the app?",
     answer:
-      "Mac, Windows and Linux. The app keeps itself up to date.",
+      "Your agent can write, open and share documents with just the command line. The app for Mac, Windows and Linux is where they all live, and it keeps itself up to date.",
   },
   {
     value: "local",
     question: "Do I need an account?",
     answer:
-      "No. Install it, open it, and start writing.",
+      "Not to write. Share links ask you to sign in with Google once, so you can take a link down later. Reading a shared page needs nothing.",
   },
   {
     value: "open-source",
@@ -52,7 +67,29 @@ export const FAQ_ITEMS: ReadonlyArray<{ value: string; question: string; answer:
 
 /** The three promises under the features headline. */
 export const PROMISES: ReadonlyArray<{ title: string; body: string }> = [
-  { title: "Laid out as you type", body: "Every page looks the way it will print, from the first line. No compile step and no surprises in the PDF." },
-  { title: "The AI you already pay for", body: "Sign in with your own account. Underleaf sets it up for you." },
-  { title: "Files, not accounts", body: "Documents are files on your computer, with every version kept beside them. Nothing is uploaded." },
+  { title: "Every agent, one place", body: "Claude, Codex, Cursor and anything else that speaks MCP. Paste one prompt and your agent sets itself up." },
+  { title: "Share with a link", body: "One click gives anyone a clean page to read. No app, no sign-in." },
+  { title: "Files, not accounts", body: "Every document is a file on your computer, with its history beside it. It leaves only when you share it." },
 ]
+
+/** The feature cards, in order, with the words search engines and agents also get. */
+export const FEATURES = {
+  agent: { label: "Agent", title: "Ask any agent. Get a real document.", body: "Numbered sections, equations, figures and citations, set like a journal page. Your agent writes it. Underleaf makes it look finished." },
+  share: { label: "Share", title: "Share it with a link.", body: "Anyone can read it in their browser, as one calm page. Share again, and the same link shows the latest." },
+  views: { label: "Views", title: "One long page, or pages.", body: "Read in continuous view, like the web. Switch to pages to see exactly how it will print." },
+  browser: { label: "Browser", title: "Opens right beside the chat.", body: "Ask your agent to open a document and it hands you a link. Edit in any browser, even the one inside your agent’s app, and every change saves to the file." },
+  live: { label: "Live", title: "Write alongside your agent.", body: "Watch its edits land on the page as it makes them, and keep typing while it works." },
+  markdown: { label: "Markdown", title: "Type Markdown, get the page.", body: "Markdown becomes the finished page as you type or paste it. Your agent writes the same Markdown, so you both work on the same text." },
+  history: { label: "History", title: "Every version, kept.", body: "Every change, yours or your agent’s, is saved. Go back to any version in one click." },
+  look: { label: "Look", title: "Change the whole look at once.", body: "Pick a typeface, a color and a layout in the side panel, and every page follows." },
+  pdf: { label: "PDF", title: "The page on screen is the PDF.", body: "The editor and the PDF come from the same layout, so what you see is exactly what prints." },
+  files: { label: "Files", title: "Bring it in, take it out.", body: "Paste Markdown, drop in images, import a BibTeX library or an Underleaf file. Take out a PDF, or the file itself with its images." },
+} as const
+
+/** The desktop app section: where every document lives. */
+export const DESKTOP = {
+  title: "And a home for every one of them.",
+  body: "The Underleaf app for Mac, Windows and Linux keeps every document your agents write in one place, each with its history. Open one, and your agent writes beside you.",
+  library: { label: "Library", title: "All your docs live here.", body: "Every document your agents write lands in one library. Search it, pick up where you left off, or describe a new one and your agent drafts it." },
+  agent: { label: "Side panel", title: "Your AI, right beside the page.", body: "Pick Claude, Codex, Antigravity or OpenCode the first time you open Underleaf. It installs the ones you choose and signs you in." },
+} as const
