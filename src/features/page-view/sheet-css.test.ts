@@ -57,10 +57,12 @@ describe("buildSheetCss", () => {
 describe("buildSheetFront", () => {
   it("renders the title block and cover from publishing settings", () => {
     expect(buildSheetFront({})).toEqual({ coverHtml: "", frontHtml: "" })
-    const front = buildSheetFront({ frontMatter: { title: "On <pages>" }, coverPage: { enabled: true } } as never)
-    expect(front.frontHtml).toContain("On &lt;pages&gt;")
-    // The cover falls back to the front matter's title.
+    expect(buildSheetFront({ frontMatter: { title: "On <pages>" } } as never).frontHtml).toContain("On &lt;pages&gt;")
+    const front = buildSheetFront({ frontMatter: { title: "On <pages>", abstract: "Found." }, coverPage: { enabled: true } } as never)
+    // The cover falls back to the front matter's title, which the title block then leaves to it: one opener.
     expect(front.coverHtml).toContain("On &lt;pages&gt;")
+    expect(front.frontHtml).not.toContain("On &lt;pages&gt;")
+    expect(front.frontHtml).toContain("Found.")
   })
 })
 

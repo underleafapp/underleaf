@@ -208,7 +208,13 @@ li::marker, .ul-list-item::marker { color: var(--ul-muted); }
 &.ul-continuous .slate-pagebreak { height: 1.5rem; }
 /* No pages, so no page numbers: a table of contents is a list of links without dotted leaders. */
 &.ul-continuous .ul-toc-leader::after { content: none; }
+/* A reader (read only, share links) has nothing to do with a break, so it leaves no gap either. */
+&.ul-continuous [data-slate-editor][contenteditable="false"] .slate-pagebreak { height: 0; }
 &.ul-continuous [data-slate-editor][contenteditable="false"] .slate-pagebreak [data-underleaf-ui] { display: none; }
+/* No page for a cover to fill: it is the document's opening, as tall as what it holds, with a rule under it before the text. */
+&.ul-continuous [data-entry-page="cover"] { min-height: 0 !important; padding: 2.5em 0 2em; margin-bottom: 1.5em; border-bottom: 1px solid var(--ul-rule); }
+&.ul-continuous [data-entry-page="cover"] > [data-cover-date] { margin-top: 0 !important; padding-top: 1em !important; }
+&.ul-continuous .ul-cover { min-height: 0; padding-bottom: 2.5em; border-bottom: 1px solid var(--ul-rule); }
 /* Page layout: space the paginator opens (see use-page-layout.ts). */
 [data-pv-split] { display: flow-root; }
 /* A table's header row drawn again at the top of each page the table runs on to (block-geometry.ts applyRowGaps). */
@@ -269,7 +275,7 @@ export function buildSheetFront(publishing: Partial<PublishingSettings> | undefi
   const cover = coverWithFrontMatter(normalizeCoverPageConfig(publishing?.coverPage), frontMatter)
   return {
     coverHtml: cover?.enabled === true ? renderCoverHtml(cover, resolveFontFamily(cover.fontFamily), { editable: options.editableCover, documentTitle: options.documentTitle }) : "",
-    frontHtml: renderFrontMatterHtml(frontMatter),
+    frontHtml: renderFrontMatterHtml(frontMatter, { afterCover: cover?.enabled === true }),
   }
 }
 

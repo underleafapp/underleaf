@@ -10,6 +10,7 @@
     "./operations": "./src/operations.ts",
     "./references": "./src/references.ts",
     "./front-matter": "./src/front-matter.ts",
+    "./opener": "./src/opener.ts",
     "./theorem": "./src/theorem.ts",
     "./callout": "./src/callout.ts",
     "./node-examples": "./src/node-examples.ts",

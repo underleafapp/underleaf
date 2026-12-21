@@ -430,6 +430,21 @@ pub fn content_issues(nodes: &[(&Value, Option<&str>)], publishing: Option<&Map<
             }
         }
     }
+    // A document opens with a cover block or a title block, not both: the title block prints first, above the cover.
+    let front_has_content = publishing.and_then(|p| p.get("frontMatter")).and_then(Value::as_object).is_some_and(|front| {
+        ["title", "subtitle", "abstract", "date"].iter().any(|key| front.get(*key).and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()))
+            || ["authors", "keywords"].iter().any(|key| front.get(*key).and_then(Value::as_array).is_some_and(|a| !a.is_empty()))
+    });
+    if front_has_content
+        && let Some(cover) = top.iter().find(|n| n.get("type").and_then(Value::as_str) == Some("entry") && n.get("kind").and_then(Value::as_str) == Some("cover"))
+    {
+        out.push(issue(
+            "cover-and-title-block",
+            "warning",
+            "The document has both a cover block and a title block (front matter), so the title prints twice and the title block lands above the cover. Keep one: put the title, subtitle, author and date in the cover's fields and remove the front matter (updatePublishing {frontMatter: null}), writing the abstract as a paragraph after the cover; or delete the cover block.".into(),
+            cover.get("id").and_then(Value::as_str),
+        ));
+    }
     if publishing.and_then(|p| p.get("columns")).and_then(Value::as_u64) == Some(2) {
         out.push(issue("columns-unsupported", "warning", "Two columns are not supported yet: the document prints in one column. Leave columns unset (or 1).".into(), None));
     }
