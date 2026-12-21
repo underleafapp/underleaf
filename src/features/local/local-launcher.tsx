@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react"
-import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@phosphor-icons/react"
+import { ClockIcon, FileTextIcon, SquaresFourIcon, LeafIcon, MagnifyingGlassIcon, PlusIcon, SpinnerGapIcon, TrashIcon, TrayArrowDownIcon, type Icon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 import { UpdateCorner } from "@/features/app-update/update-corner"
 import { appIconImage, useAppIcon } from "@/lib/app-icon"
 import { cn } from "@/lib/utils"
 import { groupTemplates, type LocalDocument, type LocalDocumentList, type LocalTemplate } from "./local-home-client"
+import { DraftComposer } from "./draft-composer"
 import { TemplateCard } from "./template-card"
 import { DocumentCard, type DocumentActions } from "./local-document-card"
 
@@ -71,7 +72,8 @@ function SideRow({ icon: Glyph, label, selected, onClick }: { icon: Icon; label:
  * title; the traffic lights float over the side (`setWindowMode` in `desktop-app.ts`).
  */
 export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers, picker, version, templates, actionsFor, onUseTemplate, onCreate, onImport, onTour, onChangeView, onRetry }: LauncherProps) {
-  const idle = busy === null
+  const [drafting, setDrafting] = useState(false)
+  const idle = busy === null && !drafting
   const trashView = view === "trash"
   const templatesView = view === "templates"
   const [choice, setChoice] = useState<string | null>(null)
@@ -114,7 +116,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
   return (
     <main
       className="flex h-screen cursor-default select-none overflow-hidden text-foreground"
-      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
+      onKeyDown={(event) => { if (event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); act() } }}
       {...dropHandlers}
     >
       <div data-app-drag aria-hidden="true" className="fixed inset-x-0 top-0 z-10 h-12" />
@@ -200,6 +202,7 @@ export function LocalLauncher({ view, list, error, busy, dragging, dropHandlers,
           )}
         </div>
         <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
+          <div className={view === "recents" ? "min-w-0 flex-1" : "hidden"}><DraftComposer disabled={!idle} onBusy={setDrafting} /></div>
           <Button variant={trashView ? "brand" : "outline"} size="sm" className="min-w-16" disabled={!idle || !(templatesView ? chosenTemplate : chosen)} onClick={act}>
             {chosen && busy === chosen.path ? <SpinnerGapIcon className="size-4 animate-spin" /> : null}{trashView ? "Restore" : templatesView ? "Use Template" : "Open"}
           </Button>

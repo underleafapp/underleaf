@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { BookOpenIcon } from '@phosphor-icons/react';
+import { BookOpenIcon } from '@underleaf/document-export/product-icons';
 import type { EntryKind } from '@underleaf/document-core/entry';
 import {
   EnvelopeSimpleIcon,
@@ -11,7 +11,7 @@ import {
   TrendUpIcon,
 } from '@/components/ui/icons';
 
-/** Icon and search words for each record block, shared by the slash menu, the dock's + menu and the side panel's Insert tab. */
+/** Icon and search words for each record block, shared by the slash menu, the dock's Insert picker. */
 export const ENTRY_INSERT_ICONS: Record<EntryKind, React.ReactNode> = {
   problem: <ExamIcon className="size-4" />,
   stats: <TrendUpIcon className="size-4" />,

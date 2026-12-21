@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { contrastRatio, expandHex, MIN_ACCENT_CONTRAST, mix } from "./color"
 
-export { contrastRatio, MIN_ACCENT_CONTRAST }
+export { contrastRatio, MIN_ACCENT_CONTRAST, mix }
 
 /**
  * Document themes: the only way to style a document.

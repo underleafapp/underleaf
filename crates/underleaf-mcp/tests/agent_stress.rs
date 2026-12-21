@@ -113,7 +113,7 @@ fn the_mcp_server_answers_every_line() {
     let lines = [
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#.to_string(),
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_string(),
-        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"underleaf_read","arguments":{"action":"capabilities","note":"lone \ud800 surrogate"}}}"#.to_string(),
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"underleaf_read","arguments":{"action":"reference","note":"lone \ud800 surrogate"}}}"#.to_string(),
         r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{bad"#.to_string(),
         format!(r#"{{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{{"name":"underleaf_apply","arguments":{deep}}}}}"#),
         r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#.to_string(),
@@ -244,7 +244,7 @@ fn an_agent_given_one_document_cannot_change_or_delete_the_others() {
     assert_eq!(error_code(&share), Some("FORBIDDEN"), "{share}");
     let share_own = call(&rt, "underleaf_document", json!({ "action": "share", "target": a["target"] }));
     assert_eq!(error_code(&share_own), Some("FORBIDDEN"), "{share_own}");
-    let unshare_own = call(&rt, "underleaf_document", json!({ "action": "unshare", "target": a["target"] }));
+    let unshare_own = call(&rt, "underleaf_document", json!({ "action": "share", "enabled": false, "target": a["target"] }));
     assert_eq!(error_code(&unshare_own), Some("FORBIDDEN"), "{unshare_own}");
     let delete = call(&rt, "underleaf_document", json!({ "action": "delete", "target": target_b, "expectedRevision": b["expectedRevision"], "confirmPermanent": true }));
     assert_eq!(error_code(&delete), Some("FORBIDDEN"), "{delete}");

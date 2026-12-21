@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { FileTextIcon, RowsIcon } from '@phosphor-icons/react';
+import { FileTextIcon, RowsIcon } from '@underleaf/document-export/product-icons';
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/plate/tooltip';
 import { usePageViewMode } from './view-mode-store';

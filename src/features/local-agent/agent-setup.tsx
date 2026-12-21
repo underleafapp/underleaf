@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleNotchIcon } from '@phosphor-icons/react';
+import { CircleNotchIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_IDS, LOCAL_AGENT_NAMES, type LocalAgentId, type LocalAgentInfo } from '@underleaf/contracts/agent/local-agent';
 
 import { Switch } from '@/components/ui/switch';

@@ -4,7 +4,7 @@ import { SURFACES, type SurfaceId } from '@underleaf/document-core/theme';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
 import { useDocumentStore } from '@/editor/document/store';
-import { AccentPicker, TypefaceSelect, useDocumentLook } from './look-controls';
+import { AccentPicker, FontSelect, useDocumentLook } from './look-controls';
 import { HeaderFooterSection, PageSection } from './page-section';
 import { FIELD, PanelField, PanelRow, PanelSection, patch, Stepper, SwitchRow, type SetPublishing } from './page-settings-controls';
 
@@ -47,8 +47,19 @@ export function DocumentTab() {
   return (
     <>
       <PanelSection title="Text">
-        <PanelRow label="Typeface">
-          <TypefaceSelect tokens={tokens} onChange={change} />
+        <PanelRow label="Headings">
+          <FontSelect
+            kind="headingFont"
+            value={tokens.headingFont}
+            onChange={(headingFont) => change({ tokens: { headingFont: headingFont as typeof tokens.headingFont } })}
+          />
+        </PanelRow>
+        <PanelRow label="Body">
+          <FontSelect
+            kind="bodyFont"
+            value={tokens.bodyFont}
+            onChange={(bodyFont) => change({ tokens: { bodyFont: bodyFont as typeof tokens.bodyFont } })}
+          />
         </PanelRow>
         <PanelRow label="Size">
           <Stepper label="Font size" value={layout.fontSize} steps={FONT_SIZES} format={(value) => `${value} pt`} onChange={(fontSize) => change({ layout: { fontSize } })} />

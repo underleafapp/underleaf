@@ -43,7 +43,7 @@ vi.mock("@/components/ui/plate/dropdown-menu", () => ({
 }))
 
 describe("CalloutElementStatic", () => {
-  it("renders with Phosphor icon for default or unspecified icon", () => {
+  it("renders with Hugeicons icon for default or unspecified icon", () => {
     const { container } = render(
       <CalloutElementStatic
         element={{ type: "callout", children: [{ text: "Static tip" }] } as any}
@@ -57,7 +57,7 @@ describe("CalloutElementStatic", () => {
     expect(container.querySelector("svg")).toBeInTheDocument()
   })
 
-  it("renders with Phosphor icon for legacy emoji", () => {
+  it("renders with Hugeicons icon for legacy emoji", () => {
     const { container } = render(
       <CalloutElementStatic
         element={{ type: "callout", icon: "⚠️", children: [{ text: "Caution" }] } as any}
@@ -71,7 +71,7 @@ describe("CalloutElementStatic", () => {
     expect(container.querySelector("svg")).toBeInTheDocument()
   })
 
-  it("renders with Phosphor icon for semantic icon ID", () => {
+  it("renders with Hugeicons icon for semantic icon ID", () => {
     const { container } = render(
       <CalloutElementStatic
         element={{ type: "callout", icon: "check", children: [{ text: "Done" }] } as any}
@@ -94,7 +94,7 @@ describe("callout Plate factories", () => {
 })
 
 describe("CalloutElement", () => {
-  it("renders trigger button with Phosphor icon and allows selecting a new icon", () => {
+  it("renders trigger button with Hugeicons icon and allows selecting a new icon", () => {
     const element = { type: "callout", icon: "flame", children: [{ text: "Hot tip" }] } as any
 
     const { container } = render(

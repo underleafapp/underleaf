@@ -62,7 +62,7 @@ describe('quests', () => {
 
   it('walks the panel quests from the panel button to the tab to the panel', () => {
     const style = quest('style');
-    expect(style.target(base)).toBe('[aria-label="Side panel"]');
+    expect(style.target(base)).toBe('[aria-label="Sidebar"]');
     expect(style.target({ ...base, panelOpen: true, panelTab: 'info' })).toBe('[data-tour="panel-tab-document"]');
     expect(style.target({ ...base, panelOpen: true })).toBe('[aria-label="Document panel"]');
   });
@@ -99,7 +99,7 @@ describe('the Agent quest', () => {
   });
 
   it('points at the panel button, then the tab, then the message box', () => {
-    expect(agent.target(base)).toBe('[aria-label="Side panel"]');
+    expect(agent.target(base)).toBe('[aria-label="Sidebar"]');
     expect(agent.target({ ...base, panelOpen: true })).toBe('[data-tour="panel-tab-agent"]');
     expect(agent.target(onAgent)).toContain('textarea');
   });

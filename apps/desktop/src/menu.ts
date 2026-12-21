@@ -66,7 +66,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     { type: "separator" },
     mac ? { role: "close" } : item("Close Window", () => BrowserWindow.getFocusedWindow()?.close(), "CmdOrCtrl+W"),
     editor("Save", "editor.save", "CmdOrCtrl+S"),
-    editor("Export as PDF…", "editor.export-pdf", "CmdOrCtrl+Shift+E"),
+    editor("Export…", "editor.export-pdf", "CmdOrCtrl+Shift+E"),
     editor("Print…", "editor.export-pdf", "CmdOrCtrl+P"),
     editor("Version History…", "editor.version-history", "CmdOrCtrl+Alt+Y"),
     ...(share.length ? [{ type: "separator" } as const, ...share] : []),
@@ -130,7 +130,7 @@ export function buildMenu(state: MenuState, a: MenuActions): Menu {
     {
       label: "View",
       submenu: [
-        editor("Show or Hide Side Panel", "editor.toggle-page-settings", "CmdOrCtrl+Alt+P"),
+        editor("Show or Hide Sidebar", "editor.toggle-page-settings", "CmdOrCtrl+Alt+P"),
         item("Zoom In", () => a.run("window.underleafZoom && window.underleafZoom.step(1)"), "CmdOrCtrl+="),
         item("Zoom Out", () => a.run("window.underleafZoom && window.underleafZoom.step(-1)"), "CmdOrCtrl+-"),
         item("Fit to Window", () => a.run("window.underleafZoom && window.underleafZoom.fit()"), "CmdOrCtrl+0"),

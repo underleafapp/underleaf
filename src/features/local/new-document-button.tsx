@@ -1,4 +1,4 @@
-import { PlusIcon, SpinnerGapIcon } from "@phosphor-icons/react"
+import { PlusIcon, SpinnerGapIcon } from "@underleaf/document-export/product-icons"
 
 import { Button } from "@/components/ui/button"
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { CaretRightIcon } from '@phosphor-icons/react';
+import { CaretRightIcon } from '@underleaf/document-export/product-icons';
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';

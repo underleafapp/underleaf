@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, BookOpenIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon, BookOpenIcon } from "@underleaf/document-export/product-icons"
 import { useState, useEffect, useRef, useMemo } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -24,7 +24,7 @@ const BLOG_PROSE = `prose prose-neutral dark:prose-invert max-w-none
   prose-blockquote:text-muted-foreground prose-blockquote:border-l-primary/40`
 export const Route = createFileRoute("/blog/$slug")({
   component: BlogPostPage,
-  notFoundComponent: NotFound,
+  notFoundComponent: () => <NotFound />,
 })
 
 function NotFound() {

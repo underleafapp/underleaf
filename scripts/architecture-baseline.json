@@ -105,7 +105,7 @@
       "@shadcn/react"
     ],
     "icons": [
-      "@phosphor-icons/react"
+      "@hugeicons/react"
     ]
   }
 }

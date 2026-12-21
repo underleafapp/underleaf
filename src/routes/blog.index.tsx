@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ArrowRightIcon, ClockIcon } from "@phosphor-icons/react"
+import { ArrowRightIcon, ClockIcon } from "@underleaf/document-export/product-icons"
 import { blogPosts } from "@/lib/blog-content"
 
 export const Route = createFileRoute("/blog/")({

@@ -41,5 +41,5 @@ export function useTheme(): ThemeProviderState {
   const theme = useThemeStore((s) => s.theme)
   const setTheme = useThemeStore((s) => s.setTheme)
   const resolvedTheme = useThemeStore((s) => s.resolvedTheme)
-  return { theme, setTheme, resolvedTheme }
+  return { theme, setTheme, resolvedTheme: theme === "system" ? resolvedTheme : theme }
 }

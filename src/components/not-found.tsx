@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon } from "@phosphor-icons/react"
+import { ArrowLeftIcon } from "@underleaf/document-export/product-icons"
 import { Button } from "@/components/ui/button"
 
 export function NotFoundPage() {

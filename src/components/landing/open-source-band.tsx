@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { BookOpenTextIcon, FileTextIcon, FolderSimpleIcon, GithubLogoIcon, ClockCounterClockwiseIcon } from "@phosphor-icons/react"
+import { BookOpenTextIcon, FileTextIcon, FolderSimpleIcon, GithubLogoIcon, ClockCounterClockwiseIcon } from "@underleaf/document-export/product-icons"
 import { Link } from "@tanstack/react-router"
 import { GITHUB_URL } from "@/components/landing/github-link"
 import { Reveal } from "@/components/landing/motion"

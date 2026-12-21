@@ -1,8 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useEditorReadOnly } from 'platejs/react';
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEditorReadOnly, useEditorRef } from 'platejs/react';
+import { ChatsIcon } from '@underleaf/document-export/product-icons';
 
+import { readEditorSelection } from '@/editor/read-selection';
+import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
+import { useLocalAgentStore } from '@/features/local-agent/local-agent-store';
 import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
 import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
@@ -41,6 +45,7 @@ export function EditorDock({ className, style, placement }: {
   /** Where the page sits, so the pill centers under it rather than under the desk. */
   placement?: PagePlacement;
 }) {
+  const editor = useEditorRef();
   const readOnly = useEditorReadOnly();
   const pillRef = useRef<HTMLDivElement>(null);
   const [pillWidth, setPillWidth] = useState(0);
@@ -54,18 +59,64 @@ export function EditorDock({ className, style, placement }: {
     return () => observer.disconnect();
   }, [readOnly]);
   const context = useTextContext();
+  const askAgent = useContext(AskAgentContext);
+  const agentWorking = useLocalAgentStore((state) => state.running);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askText, setAskText] = useState('');
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
+  const submitAsk = () => {
+    const prompt = askText.trim();
+    if (!askAgent || !prompt) return;
+    const selection = readEditorSelection(editor);
+    setAskOpen(false);
+    setAskText('');
+    askAgent(prompt, { silent: true, ...(selection ? { selection } : {}) });
+  };
 
   return (
     <div
       data-slot="editor-dock"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-3 print:hidden',
+        'pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-3 print:hidden',
         className,
       )}
       style={style}
     >
+      {askOpen && askAgent && (
+        <form
+          data-underleaf-ui
+          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitAsk();
+          }}
+          className="surface-floating pointer-events-auto flex h-11 w-[min(32rem,calc(100vw-2rem))] items-center gap-2 rounded-xl px-3"
+        >
+          <input
+            autoFocus
+            type="text"
+            aria-label="Describe a change"
+            placeholder="Describe a change…"
+            value={askText}
+            onChange={(event) => setAskText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setAskOpen(false);
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <button
+            type="submit"
+            disabled={!askText.trim()}
+            className="shrink-0 rounded-lg bg-fill-hover px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-fill-pressed disabled:opacity-40"
+          >
+            Ask
+          </button>
+        </form>
+      )}
       <Toolbar
         ref={pillRef}
         style={shift ? { transform: `translateX(${shift}px)` } : undefined}
@@ -77,7 +128,7 @@ export function EditorDock({ className, style, placement }: {
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
         data-underleaf-ui
         // Drawn as the platform draws a floating toolbar (`native-toolbar`, src/index.css), like the selection toolbar.
-        className="native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap"
+        className="native-toolbar pointer-events-auto max-w-full justify-center rounded-xl! [&_.flex-wrap]:flex-nowrap"
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>
@@ -93,6 +144,29 @@ export function EditorDock({ className, style, placement }: {
           <InsertToolbarButton />
           <DockMoreToolbarButton inText={context.inText} />
         </div>
+        {askAgent && (
+          <>
+            <DockSeparator />
+            <button
+              type="button"
+              aria-expanded={askOpen}
+              onClick={() => setAskOpen((open) => !open)}
+              className={cn(
+                'flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium transition-colors',
+                askOpen ? 'bg-fill-selected text-foreground' : 'text-foreground/85 hover:bg-fill-hover hover:text-foreground',
+              )}
+            >
+              <ChatsIcon className="size-3.5" />
+              <span>Ask Chipi</span>
+              {agentWorking && (
+                <span aria-label="working" className="relative flex size-1.5">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-brand/60" />
+                  <span className="relative size-1.5 rounded-full bg-brand" />
+                </span>
+              )}
+            </button>
+          </>
+        )}
       </Toolbar>
     </div>
   );

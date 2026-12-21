@@ -28,7 +28,7 @@ import { DeleteIcon } from './semantic-icons';
 type Fields = Record<string, unknown>;
 
 /** The page's colors, copied onto the toolbar so its swatches match the document (it is portaled outside the sheet). */
-const SHEET_VARIABLES = ['--ul-rule', '--ul-ink', '--ul-accent'] as const;
+const SHEET_VARIABLES = ['--ul-rule', '--ul-rule-strong', '--ul-ink', '--ul-accent'] as const;
 
 export function HrElement(props: PlateElementProps) {
   const editor = useEditorRef();

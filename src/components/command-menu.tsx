@@ -10,7 +10,7 @@ import {
   Question,
   Scales,
   ShieldCheck,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 
 import {
   CommandDialog,

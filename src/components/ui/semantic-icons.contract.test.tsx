@@ -39,7 +39,7 @@ import {
   TextUnderlineIcon,
   TrashIcon,
   XIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 
 import {
   AudioIcon,
@@ -82,7 +82,7 @@ import {
 } from "./semantic-icons"
 
 describe("semantic icon aliases", () => {
-  it("map product meanings to the canonical Phosphor icons", () => {
+  it("map product meanings to the canonical Hugeicons icons", () => {
     expect(RedoIcon).toBe(ArrowClockwiseIcon)
     expect(UndoIcon).toBe(ArrowCounterClockwiseIcon)
     expect(ToggleIcon).toBe(ListIcon)

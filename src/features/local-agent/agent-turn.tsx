@@ -16,7 +16,7 @@ import {
   WarningCircleIcon,
   type Icon,
   FileTextIcon,
-} from '@phosphor-icons/react';
+} from '@underleaf/document-export/product-icons';
 import { motion, useReducedMotion } from 'motion/react';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
 
@@ -359,7 +359,7 @@ function TurnFooter({ turn, isLatest }: { turn: AgentTurn; isLatest: boolean }) 
       {isLatest && !stopped && failedSteps === 0 ? (
         <Chipi size={16} mood="happy" />
       ) : stopped ? (
-        <StopIcon className="size-3" weight="fill" />
+        <StopIcon className="size-3" />
       ) : failedSteps > 0 ? (
         <WarningCircleIcon className="size-3 text-destructive" />
       ) : (

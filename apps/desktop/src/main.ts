@@ -258,11 +258,14 @@ function saveSession(): void {
   writeSession([...editors.values()].filter((w) => !w.isDestroyed()).map((w) => ({ url: w.webContents.getURL() || "" })).filter((doc) => doc.url))
 }
 
+// A launch request belongs to one new editor. Never put prompts or paths in navigation history.
+const pendingDrafts = new WeakMap<WebContents, unknown>()
+
 /**
  * Opens a document's window, or brings it forward. `tabOf`: the window whose tab bar asked for it (macOS),
  * so it opens as a tab there.
  */
-function openEditor(url: string, tabOf?: BrowserWindow): void {
+function openEditor(url: string, tabOf?: BrowserWindow, draft?: unknown): void {
   const address = url.startsWith("/") ? `${BASE}${url}` : url
   if (!address.startsWith(BASE)) throw "Not a document of this app."
   const key = documentKey(address)
@@ -299,6 +302,7 @@ function openEditor(url: string, tabOf?: BrowserWindow): void {
     })
     opened.on("enter-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.add('mac-fullscreen')").catch(() => {}))
     opened.on("leave-full-screen", () => void opened.webContents.executeJavaScript("document.documentElement.classList.remove('mac-fullscreen')").catch(() => {}))
+    if (draft) pendingDrafts.set(opened.webContents, draft)
     void opened.loadURL(address)
     opened.webContents.once("did-finish-load", saveSession)
   }
@@ -661,7 +665,12 @@ async function answer(sender: WebContents, cmd: string, args: Record<string, unk
     case "pdf_save":
       return pdf.save(window, String(args.token))
     case "open_editor":
-      return openEditor(String(args.url))
+      return openEditor(String(args.url), args.related && window ? window : undefined, window === launcher ? args.draft : undefined)
+    case "take_draft": {
+      const draft = pendingDrafts.get(sender)
+      pendingDrafts.delete(sender)
+      return draft
+    }
     case "open_settings":
       return showSettings(args.section as string | undefined)
     case "set_window_theme": {

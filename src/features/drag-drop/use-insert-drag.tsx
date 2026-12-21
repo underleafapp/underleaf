@@ -59,7 +59,7 @@ export function useInsertDrag(editor: PlateEditor) {
 
     const update = () => {
       const over = document.elementFromPoint(last.x, last.y);
-      drop = over?.closest('aside[aria-label="Document panel"], header') ? null : dropAt(editor, last.y);
+      drop = over?.closest('aside[aria-label="Document panel"], [data-insert-picker], header') ? null : dropAt(editor, last.y);
       setState({ x: last.x, y: last.y, label, line: drop?.line ?? null });
     };
     const move = (e: PointerEvent) => {

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ListBulletsIcon } from "@phosphor-icons/react"
+import { ListBulletsIcon } from "@underleaf/document-export/product-icons"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 

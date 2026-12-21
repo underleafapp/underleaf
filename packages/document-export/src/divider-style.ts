@@ -41,7 +41,7 @@ export function dividerWidth(element: Record<string, unknown>): DividerWidth {
 
 const COLOR: Record<DividerColor, string> = {
   rule: 'var(--ul-rule, #cbd5e1)',
-  ink: 'var(--ul-ink, #1f2937)',
+  ink: 'var(--ul-rule-strong, var(--ul-ink, #1f2937))',
   accent: 'var(--ul-accent, #2563eb)',
 }
 

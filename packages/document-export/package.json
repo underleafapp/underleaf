@@ -11,6 +11,7 @@
     "./underleaf-md-sample.test-data": "./src/underleaf-md-sample.test-data.ts",
     "./html": "./src/html.ts",
     "./variables": "./src/variables.ts",
+    "./product-icons": "./src/product-icons.tsx",
     "./callout-icons": "./src/callout-icons.ts",
     "./callout-colors": "./src/callout-colors.ts",
     "./column-layout": "./src/column-layout.ts",

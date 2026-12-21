@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { resolveTheme } from '@underleaf/document-core/theme';
+import { contrastRatio, mix, resolveTheme, SURFACES } from '@underleaf/document-core/theme';
 import { useDocumentStore } from '@/editor/document/store';
 import type { PublishingSettings } from '@/editor/document/schema';
 
@@ -21,9 +21,17 @@ const DARK_VIEW_SURFACE = 'charcoal';
 
 /** `publishing` as drawn on a dark app: a light page gets the dark surface; a page already dark keeps its own. */
 export function darkViewPublishing(publishing: PublishingSettings): PublishingSettings {
-  if (resolveTheme(publishing).dark) return publishing;
+  const theme = resolveTheme(publishing);
+  if (theme.dark) return publishing;
   const style = publishing.style && typeof publishing.style === 'object' ? publishing.style as Record<string, unknown> : {};
-  return { ...publishing, style: { ...style, surface: DARK_VIEW_SURFACE } } as PublishingSettings;
+  // Keep the hue of links, diagram outlines and the first chart series when
+  // the light page's accent would otherwise fall back to near-white ink.
+  const { bg, ink } = SURFACES[DARK_VIEW_SURFACE];
+  let accent = theme.accent;
+  for (let step = 1; step <= 10 && contrastRatio(accent, bg) < 5; step++) {
+    accent = mix(theme.accent, ink, step / 10);
+  }
+  return { ...publishing, style: { ...style, surface: DARK_VIEW_SURFACE, accent } } as PublishingSettings;
 }
 
 function subscribeAppTheme(onChange: () => void): () => void {

@@ -145,7 +145,7 @@ test("Windows title bar: the header keeps clear of the caption buttons and has t
     const area = (navigator as Navigator & { windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay?.getTitlebarAreaRect()
     return { right: area && area.width > 0 ? area.x + area.width : innerWidth - 138, width: innerWidth }
   })
-  for (const name of ["Download", "Side panel"]) {
+  for (const name of ["Export", "Sidebar"]) {
     const box = await page.getByRole("button", { name, exact: true }).boundingBox()
     expect(box, name).toBeTruthy()
     expect(box!.x + box!.width, `${name} is left of the caption buttons`).toBeLessThanOrEqual(inset.right + 1)

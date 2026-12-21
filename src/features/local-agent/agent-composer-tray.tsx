@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { PencilSimpleIcon, PlayIcon, XIcon } from '@phosphor-icons/react';
+import { PencilSimpleIcon, PlayIcon, XIcon } from '@underleaf/document-export/product-icons';
 import { AnimatePresence, motion } from 'motion/react';
 import { LOCAL_AGENT_PROMPT_MAX } from '@underleaf/contracts/agent/local-agent';
 
@@ -124,7 +124,7 @@ export function QueueList({
                 title="Run the waiting requests"
                 onClick={onResume}
               >
-                <PlayIcon className="size-3" weight="fill" />
+                <PlayIcon className="size-3" />
               </button>
             )}
             <button

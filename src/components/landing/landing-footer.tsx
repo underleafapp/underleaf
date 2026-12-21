@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { TwitterLogo, GithubLogo, InstagramLogo } from "@phosphor-icons/react"
+import { TwitterLogo, GithubLogo, InstagramLogo } from "@underleaf/document-export/product-icons"
 import { FluidGradientText } from "@/components/fluid-gradient-text"
 
 const FOOTER_COLUMNS = [
@@ -52,7 +52,7 @@ export function LandingFooter() {
           <div className="flex items-center gap-1">
             {SOCIAL.map((item) => (
               <a key={item.label} href={item.href} aria-label={item.label} className="flex size-8 items-center justify-center rounded-lg text-foreground/40 transition-colors hover:bg-foreground/5 hover:text-foreground">
-                <item.icon weight="fill" className="size-4" />
+                <item.icon className="size-4" />
               </a>
             ))}
           </div>

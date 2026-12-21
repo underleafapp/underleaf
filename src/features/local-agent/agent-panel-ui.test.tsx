@@ -284,7 +284,7 @@ describe('TurnReviewRow diff inspector', () => {
     expect(screen.getByText('Old')).toBeInTheDocument();
     expect(screen.getByText('Sharper')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep edits' }));
     expect(useLocalAgentStore.getState().turns[0]?.review).toBe('accepted');
   });
 
@@ -321,7 +321,7 @@ describe('TurnReviewRow diff inspector', () => {
         <TurnReviewRow turn={turn} />
       </MotionConfig>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo turn' }));
     expect(blocks[0]?.children[0]?.text).toBe('Original text.');
     expect(useLocalAgentStore.getState().turns[0]?.review).toBe('undone');
     setDocumentBridge(undefined);

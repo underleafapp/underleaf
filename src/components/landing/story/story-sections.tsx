@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react"
-import { CheckIcon, SpinnerGapIcon } from "@phosphor-icons/react"
+import { CheckIcon, SpinnerGapIcon } from "@underleaf/document-export/product-icons"
 import { Reveal, useLoop } from "@/components/landing/motion"
 import { cn } from "@/lib/utils"
 import { ResultsPage, TensorPage, TheoryPage } from "./paper"
@@ -63,7 +63,7 @@ export function OnboardingPicture() {
             <li key={name} className="flex items-center justify-between py-4 text-lg">
               <span className="font-medium">{name}</span>
               <span className={cn("flex items-center gap-2 text-base transition-colors duration-500", done ? "text-foreground" : "text-muted-foreground")}>
-                {done ? <><CheckIcon className="size-5 text-[#2f8f5b]" weight="bold" /> Ready</> : working ? <><SpinnerGapIcon className="size-5 animate-spin" /> {frame % 2 === 1 ? "Installing" : "Signing in"}</> : "Waiting"}
+                {done ? <><CheckIcon className="size-5 text-[#2f8f5b]" strokeWidth={2.3} /> Ready</> : working ? <><SpinnerGapIcon className="size-5 animate-spin" /> {frame % 2 === 1 ? "Installing" : "Signing in"}</> : "Waiting"}
               </span>
             </li>
           )

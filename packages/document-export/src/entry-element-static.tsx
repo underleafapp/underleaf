@@ -200,7 +200,7 @@ function Memo({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   const boxed = entryVariantOf(entry) === "boxed"
   if (!rows.length && !heading) return <Placeholder label="Memo header — click to fill in" />
   return (
-    <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid currentColor" }) }}>
+    <div style={{ ...keep, ...(boxed ? { border: `0.75pt solid ${rule}`, borderRadius: "var(--ul-radius, 4px)", padding: "0.9em 1.1em" } : { paddingBottom: "0.7em", borderBottom: "1.5pt solid var(--ul-rule-strong, currentColor)" }) }}>
       {heading || kit.editing ? <div data-empty-part={heading ? undefined : ""} style={{ fontFamily: "var(--ul-heading-font, inherit)", fontSize: "1.5em", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.5em" }}>{kit.text(["title"], heading, { placeholder: "Memorandum" })}</div> : null}
       {/* minmax(0, 1fr) and overflow-wrap: a long To or Subject wraps inside the page instead of running off it. */}
       <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: "1.2em", rowGap: "0.2em" }}>
@@ -225,7 +225,7 @@ function Signatures({ entry, kit }: { entry: Entry; kit: EntryEditKit }) {
   const stacked = entryVariantOf(entry) === "stacked"
   const dateLine = entry.dateLine === true
   const shown = signers.length ? signers : [{ row: { name: "", role: "" } as Record<string, string>, index: 0 }]
-  const line: CSSProperties = { borderTop: "0.75pt solid currentColor", paddingTop: "0.3em" }
+  const line: CSSProperties = { borderTop: "0.75pt solid var(--ul-rule-strong, currentColor)", paddingTop: "0.3em" }
   return (
     <div style={keep}>
       <Caption entry={entry} kit={kit} />

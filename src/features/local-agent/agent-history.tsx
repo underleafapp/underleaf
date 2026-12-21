@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChatsIcon, MagnifyingGlassIcon, TrashIcon } from '@phosphor-icons/react';
+import { ChatsIcon, MagnifyingGlassIcon, TrashIcon } from '@underleaf/document-export/product-icons';
 import { LOCAL_AGENT_NAMES } from '@underleaf/contracts/agent/local-agent';
 import { motion } from 'motion/react';
 

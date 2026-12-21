@@ -33,7 +33,7 @@ export function CalloutElementStatic({
       <div className="flex w-full gap-2 rounded-md items-start" style={{ display: "flex", width: "100%", gap: 8, alignItems: "flex-start" }}>
         <div className="size-6 select-none flex items-center justify-center shrink-0" style={{ width: 24, height: 24, flexShrink: 0, color: palette.accent }}>
           <span data-plate-prevent-deserialization className="inline-flex items-center justify-center">
-            <IconComponent className="size-4.5" size={18} weight="duotone" />
+            <IconComponent className="size-4.5" size={18} />
           </span>
         </div>
         <div className="w-full">

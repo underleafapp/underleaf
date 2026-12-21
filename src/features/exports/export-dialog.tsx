@@ -3,7 +3,7 @@
 import * as React from 'react';
 import type { PlateEditor } from 'platejs/react';
 import type { Value } from 'platejs';
-import { DownloadSimpleIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { DownloadSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 import { toast } from 'sonner';
 import { stripTransientEditorNodes } from '@/editor/document/document-persistence-utils';
 
@@ -20,6 +20,7 @@ import { renderPdf, savePdf } from '@/editor/export/print/print-document';
 import type { RenderedPdf } from '@/lib/desktop-app';
 import { createExportJob, type ExportJobFormat } from '@/editor/export/export-job';
 import { useDocumentStore } from '@/editor/document/store';
+import { servedMarker } from '@/lib/served-app';
 import { downloadBlob } from '@/lib/file-download';
 import { exportLocalDocument } from '@/features/local/local-home-client';
 import { Analytics, trackEvent } from '@/lib/analytics';
@@ -41,12 +42,12 @@ function errorDetail(err: unknown): string {
 export type ExportFormat = 'pdf' | ExportJobFormat;
 
 const FORMATS = [
-  { value: 'pdf', label: 'PDF', description: '', action: 'Download PDF' },
-  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Download Word file' },
-  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Download Markdown' },
-  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Download HTML' },
-  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Download text' },
-  { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Download file' },
+  { value: 'pdf', label: 'PDF', description: '', action: 'Export PDF' },
+  { value: 'docx', label: 'Word (.docx)', description: 'Open and edit in Microsoft Word or Google Docs.', action: 'Export Word file' },
+  { value: 'markdown', label: 'Markdown', description: 'Text and structure in Underleaf Markdown.', action: 'Export Markdown' },
+  { value: 'html', label: 'HTML', description: 'A web page you can open in a browser.', action: 'Export HTML' },
+  { value: 'text', label: 'Plain text', description: 'Text without rich formatting.', action: 'Export text' },
+  { value: 'underleaf', label: 'Underleaf file', description: 'Everything in this document, images included. Open it again with Import.', action: 'Export file' },
 ] as const satisfies readonly { value: ExportFormat; label: string; description: string; action: string }[];
 
 function formatSize(bytes: number): string {
@@ -70,7 +71,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
   const isUploadingImages = useUploadStore((s) => hasUploadingImages(s.uploads));
   const value = () => stripTransientEditorNodes(editor.children) as Value;
 
-  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Download only saves it.
+  // The PDF is printed as soon as the dialog opens: its first page is the thumbnail, and Export only saves it.
   const [rendered, setRendered] = React.useState<RenderedPdf | null>(null);
   const [previewState, setPreviewState] = React.useState<'compiling' | 'ready' | 'error'>('compiling');
   const [previewError, setPreviewError] = React.useState('');
@@ -136,15 +137,19 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
       return;
     }
     const session = /^\/live\/([^/]+)/.exec(window.location.pathname)?.[1];
-    if (format === 'underleaf' && session) {
+    if (format === 'underleaf' && session && !servedMarker()) {
       // The engine packs the saved file and its images into one .uleaf.
-      if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
-      onOpenChange(false);
+      try {
+        if (await exportLocalDocument({ session })) trackEvent('export_uleaf');
+        onOpenChange(false);
+      } catch (error) {
+        toast.error(errorDetail(error) || 'Could not download the file.');
+      }
       return;
     }
     return download(
       () => createExportJob({ format, title, value: value(), id: id || undefined, createdAt: createdAt || undefined, variables, publishing }),
-      `Downloaded ${selected.label}`, 'Could not export the document.',
+      `Exported ${selected.label}`, 'Could not export the document.',
       () => trackEvent(`export_${format}`),
     );
   };
@@ -158,7 +163,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="shrink-0 px-5 pt-5 pb-3 pr-12">
-          <DialogTitle>Download</DialogTitle>
+          <DialogTitle>Export</DialogTitle>
           <DialogDescription className="truncate">{title}</DialogDescription>
         </DialogHeader>
 
@@ -178,7 +183,7 @@ export function ExportDialog({ open, onOpenChange, editor }: ExportDialogProps) 
               </label>
             ))}
           </fieldset>
-          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{selected.description}</p>}
+          {selected.description && <p id="export-format-description" className="text-xs text-muted-foreground">{format === 'underleaf' && servedMarker() ? 'Editable .underleaf file. Keep linked images beside the file.' : selected.description}</p>}
           {needsImages && isUploadingImages && <p role="status" className="text-xs text-muted-foreground">Waiting for images to finish uploading…</p>}
 
           {format === 'pdf' && (

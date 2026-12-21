@@ -445,19 +445,19 @@ html.vt-anchor-end::view-transition-new(app-main) {
     --chart-surface: var(--background);
     --brand: var(--accent-dark);
     --brand-foreground: var(--accent-dark-foreground);
-    --desk: oklch(0.195 0 0);
-    --background: oklch(0.215 0 0);
+    --desk: oklch(0.149 0 0);
+    --background: oklch(0.18 0 0);
     --foreground: oklch(0.95 0 0);
     --ink-faint: oklch(0.52 0 0);
-    --card: oklch(0.24 0 0);
+    --card: oklch(0.205 0 0);
     --card-foreground: oklch(0.95 0 0);
-    --popover: oklch(0.25 0 0);
+    --popover: oklch(0.22 0 0);
     --popover-foreground: oklch(0.95 0 0);
     --primary: oklch(0.93 0 0);
     --primary-foreground: oklch(0.18 0 0);
     --secondary: oklch(1 0 0 / 7%);
     --secondary-foreground: oklch(0.95 0 0);
-    --muted: oklch(0.26 0 0);
+    --muted: oklch(0.23 0 0);
     --muted-foreground: oklch(0.68 0 0);
     --accent: oklch(1 0 0 / 7%);
     --accent-foreground: oklch(0.95 0 0);
@@ -990,6 +990,15 @@ span[data-dynamic-variable] {
   fill: var(--ul-ink, #111111);
 }
 
+/* Both Drawesome surfaces use fill-opacity for ink, never for the eraser
+   mask. Bound lightness without losing colored pens or changing saved strokes. */
+@supports (fill: oklch(from attr(fill type(<color>)) l c h)) {
+  .ul-sheet.ul-continuous[data-dark-paper] :is(.ul-drawing, .drawing-canvas .Draw_surface) [fill-opacity] {
+    fill: oklch(from attr(fill type(<color>), var(--ul-muted))
+      var(--drawing-lightness, clamp(0.78, l, 0.84)) var(--drawing-chroma, min(0.13, c)) h);
+  }
+}
+
 /* The drawing tools hang below the block, over the page, never on the
    drawing: what is inside the block is only what prints. */
 .drawing-canvas.Draw_root {
@@ -1272,12 +1281,16 @@ html[data-accent="teal"] { --accent-light: oklch(0.6 0.11 200); --accent-dark: o
 html[data-accent="green"] { --accent-light: oklch(0.6 0.15 150); --accent-dark: oklch(0.74 0.14 150); }
 html[data-accent="graphite"] { --accent-light: oklch(0.5 0 0); --accent-dark: oklch(0.78 0 0); }
 
-/* The system's own text selection color (macOS's Highlight color, Windows' highlight) while the app's accent
-   follows the system, as text in the system's own apps is selected. Unlayered, so it wins over the editor's tint. */
+/* The system's own text selection color while the app's accent follows the system, softened on macOS
+   so opaque/dark system highlights never obscure body text. Unlayered, so it wins over the editor's tint. */
 html.has-os-highlight[data-accent="system"] ::selection {
-  background-color: var(--os-highlight);
+  background-color: color-mix(in oklab, var(--os-highlight) 26%, transparent);
+}
+html.dark.has-os-highlight[data-accent="system"] ::selection {
+  background-color: color-mix(in oklab, var(--os-highlight) 40%, transparent);
 }
 html.os-win.has-os-highlight[data-accent="system"] ::selection {
+  background-color: var(--os-highlight);
   color: #fff;
 }
 /* The indeterminate update bar (src/features/app-update/update-progress.tsx). */
@@ -1299,3 +1312,7 @@ html.os-win.has-os-highlight[data-accent="system"] ::selection {
   transition: opacity 150ms;
 }
 .slate-blockWrapper[data-block-selected="dragging"]::after { opacity: 0; }
+
+@media screen {
+  ::highlight(underleaf-comment) { background-color: color-mix(in srgb, var(--brand) 18%, transparent); }
+}

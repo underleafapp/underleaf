@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { GithubLogoIcon } from "@phosphor-icons/react"
+import { GithubLogoIcon } from "@underleaf/document-export/product-icons"
 import { GITHUB_URL } from "@/components/landing/github-link"
 import { cn } from "@/lib/utils"
 

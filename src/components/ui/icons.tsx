@@ -1,5 +1,5 @@
 /**
- * Product icon vocabulary. Phosphor is the only icon dependency used by the
+ * Product icon vocabulary. Hugeicons is the only icon dependency used by the
  * UI; semantic aliases keep feature code readable without leaking vendor
  * names or adding a second SVG runtime.
  */
@@ -118,8 +118,8 @@ export {
   ColumnsPlusRightIcon,
   RowsPlusBottomIcon,
   RowsPlusTopIcon,
-} from "@phosphor-icons/react"
+} from "@underleaf/document-export/product-icons"
 
-export type { IconProps } from "@phosphor-icons/react"
+export type { IconProps } from "@underleaf/document-export/product-icons"
 /** Temporary name for custom SVGs while callers move to IconProps. */
-export type { IconProps as LucideProps } from "@phosphor-icons/react"
+export type { IconProps as LucideProps } from "@underleaf/document-export/product-icons"

@@ -1,4 +1,4 @@
-import { NotePencilIcon } from '@phosphor-icons/react';
+import { NotePencilIcon } from '@underleaf/document-export/product-icons';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { useEditorRef, useEditorSelector, usePluginOption } from 'platejs/react';
@@ -112,7 +112,14 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     return () => setDocumentBridge(undefined);
   }, [editor]);
   useEffect(() => {
-    if (focusRequest > 0) composerRef.current?.focus();
+    if (!focusRequest) return;
+    const { focusPrompt } = useLocalAgentStore.getState();
+    if (focusPrompt) {
+      useLocalAgentStore.setState({ focusPrompt: undefined });
+      setDraft((current) => current ? current + '\n' + focusPrompt : focusPrompt);
+    }
+    setIncludeSelection(true);
+    composerRef.current?.focus();
   }, [focusRequest]);
   useEffect(() => {
     setIncludeSelection(true);
@@ -154,7 +161,7 @@ export function AgentTab({ liveSessionId }: { liveSessionId: string }) {
     void send({
       sessionId: liveSessionId,
       prompt: prompt.slice(0, LOCAL_AGENT_PROMPT_MAX),
-      ...(selection ? { selection: { text: selection.text, blockIds: selection.blockIds } } : {}),
+      ...(selection ? { selection: { text: selection.text, blockIds: selection.blockIds, truncated: selection.truncated } } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     });
   };

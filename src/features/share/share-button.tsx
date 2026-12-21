@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { CopyIcon, GoogleLogoIcon, ShareNetworkIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -72,11 +72,12 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
             title="Share a link to this document"
             aria-label="Share"
             aria-pressed={open}
-            className={className}
+            className={cn(className, 'lg:w-auto lg:gap-1.5 lg:px-2')}
           />
         }
       >
         <ShareNetworkIcon className="size-4" />
+        <span className="hidden lg:inline">Share</span>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} className="w-80 space-y-3 text-ui">
         <div className="space-y-1">

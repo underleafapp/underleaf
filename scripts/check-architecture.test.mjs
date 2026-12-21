@@ -85,11 +85,11 @@ describe("design and UI policies", () => {
     assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", '<p className="normal-case">uppercase-ish id</p>'), [])
   })
 
-  it("allows only Phosphor icons", () => {
-    for (const pkg of ["lucide-react", "react-icons/fa", "@heroicons/react/24/solid", "@radix-ui/react-icons", "@tabler/icons-react"]) {
+  it("allows only Hugeicons icons", () => {
+    for (const pkg of ["@phosphor-icons/react", "lucide-react", "react-icons/fa", "@heroicons/react/24/solid", "@radix-ui/react-icons", "@tabler/icons-react"]) {
       assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", `import { A } from "${pkg}"`).map((v) => v.rule), ["legacy-lucide-import"], pkg)
     }
-    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", 'import { A } from "@phosphor-icons/react"'), [])
+    assert.deepEqual(scanSourcePolicyViolations("src/components/x.tsx", 'import { A } from "@hugeicons/react"'), [])
   })
 
   it("counts hand-written shadows in app UI", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plate } from 'platejs/react';
-import { IconContext, LinkIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { LinkIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
 import type { Value } from 'platejs';
 
 import { DocumentEditorCanvas } from '@/components/document-editor-canvas';
@@ -14,7 +14,6 @@ import { UNDERLEAF_DOCUMENT_SCHEMA } from '@/editor/document/schema';
 import { HEADER_PX } from '@/components/progressive-fade';
 import { fetchShare, type SharedDocument } from './share-api';
 
-const ICONS = { weight: 'regular' } as const;
 
 type Loaded =
   | { state: 'loading' }
@@ -93,7 +92,7 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
   const updated = formatUpdated(share.updatedAt);
 
   return (
-    <IconContext.Provider value={ICONS}>
+    <>
       <TooltipProvider>
         <PlateDndProvider>
           <div className="flex h-dvh flex-col overflow-clip bg-desk">
@@ -133,7 +132,7 @@ function SharedDocumentView({ share, content }: { share: SharedDocument; content
           </div>
         </PlateDndProvider>
       </TooltipProvider>
-    </IconContext.Provider>
+    </>
   );
 }
 

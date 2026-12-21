@@ -52,8 +52,8 @@ describe('ExportDialog', () => {
   it('starts on PDF, with no page settings in the way', () => {
     renderDialog()
 
-    expect(screen.getByRole('heading', { name: 'Download' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Download PDF/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'PDF' })).toBeChecked()
     expect(screen.queryByText('A PDF that matches the page.')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Page settings/i })).not.toBeInTheDocument()
@@ -69,8 +69,8 @@ describe('ExportDialog', () => {
     const onOpenChange = vi.fn()
     renderDialog(onOpenChange)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /Download PDF/i })).toBeEnabled(), { timeout: 1000 })
-    await userEvent.setup().click(screen.getByRole('button', { name: /Download PDF/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Export PDF/i })).toBeEnabled(), { timeout: 1000 })
+    await userEvent.setup().click(screen.getByRole('button', { name: /Export PDF/i }))
 
     expect(savePdf).toHaveBeenCalledWith('job-1')
     expect(renderPdf).toHaveBeenCalledWith(editor.children, expect.objectContaining({ title: 'Quarterly Report' }), expect.anything())
@@ -97,7 +97,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange)
     const user = userEvent.setup()
     await user.click(screen.getByRole('radio', { name: 'Plain text' }))
-    await user.click(screen.getByRole('button', { name: 'Download text' }))
+    await user.click(screen.getByRole('button', { name: 'Export text' }))
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'Quarterly_Report.txt'))
     expect(savePdf).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
@@ -109,7 +109,7 @@ describe('ExportDialog', () => {
     renderDialog(onOpenChange)
 
     expect(await screen.findByRole('alert', {}, { timeout: 1000 })).toHaveTextContent('Preview could not render: cannot reference align')
-    expect(screen.getByRole('button', { name: /Download PDF/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Export PDF/i })).toBeDisabled()
 
     await userEvent.setup().keyboard('{Escape}')
     expect(onOpenChange.mock.calls[0]?.[0]).toBe(false)

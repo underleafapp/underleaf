@@ -3,7 +3,7 @@
 import * as React from 'react'
 import type { Value } from 'platejs'
 import { Plate, type PlateEditor } from 'platejs/react'
-import { BookmarkSimpleIcon, SpinnerGapIcon } from '@phosphor-icons/react'
+import { BookmarkSimpleIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Editor, EditorContainer } from '@/components/ui/editor'
 import { useUnderleafEditor } from '@/editor/create-editor'
 import { loadVersionHistory, type DocumentVersionSnapshot, type VersionHistoryItem } from '@/editor/document/version-history'
+import { dayLabel, groupByDay, timeLabel } from '@/editor/document/version-history-format'
 import { parseSnapshotData, restoreSnapshot, RestoreSnapshotError } from '@/editor/document/restore-snapshot'
 import { compareVersion, describeChanges } from '@/editor/document/version-diff'
 import { useDocumentStore } from '@/editor/document/store'
@@ -24,6 +25,7 @@ interface VersionHistoryDialogProps {
   documentId: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  initialSelectedId?: string | null
 }
 
 type ListState =
@@ -36,36 +38,6 @@ type PreviewState =
   | { status: 'loading'; id: string }
   | { status: 'error'; id: string }
   | { status: 'ready'; id: string; snapshot: DocumentVersionSnapshot; rustChanges?: VersionChanges | null }
-
-const DAY = 86_400_000
-
-function dayStart(time: number): number {
-  const date = new Date(time)
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-}
-
-/** "Today", "Yesterday", then the weekday and date. */
-function dayLabel(time: number): string {
-  const today = dayStart(Date.now())
-  const day = dayStart(time)
-  if (day === today) return 'Today'
-  if (day === today - DAY) return 'Yesterday'
-  const sameYear = new Date(time).getFullYear() === new Date().getFullYear()
-  return new Date(time).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
-}
-
-const timeLabel = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-
-function groupByDay(items: VersionHistoryItem[]): { label: string; items: VersionHistoryItem[] }[] {
-  const groups: { label: string; items: VersionHistoryItem[] }[] = []
-  for (const item of items) {
-    const label = dayLabel(item.timestamp)
-    const last = groups[groups.length - 1]
-    if (last?.label === label) last.items.push(item)
-    else groups.push({ label, items: [item] })
-  }
-  return groups
-}
 
 function SnapshotPreview({ content }: { content: Value }) {
   const previewEditor = useUnderleafEditor({ value: content })
@@ -87,7 +59,7 @@ function Status({ children, busy, alert }: { children: React.ReactNode; busy?: b
   )
 }
 
-export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }: VersionHistoryDialogProps) {
+export function VersionHistoryDialog({ editor, documentId, open, onOpenChange, initialSelectedId }: VersionHistoryDialogProps) {
   const [list, setList] = React.useState<ListState>({ status: 'loading' })
   const [attempt, setAttempt] = React.useState(0)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
@@ -125,13 +97,14 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
       .then((page) => {
         if (cancelled) return
         setList({ status: 'ready', items: page.items, nextCursor: page.nextCursor })
-        // Open on the version before the current one: the usual reason to look.
-        const first = page.items[1] ?? page.items[0]
+        // Open on the requested version, or the one before the current one.
+        const requested = initialSelectedId ? page.items.find((item) => item.id === initialSelectedId) : undefined
+        const first = requested ?? page.items[1] ?? page.items[0]
         if (first) select(first)
       })
       .catch(() => { if (!cancelled) setList({ status: 'error' }) })
     return () => { cancelled = true }
-  }, [open, documentId, attempt, select])
+  }, [open, documentId, attempt, initialSelectedId, select])
 
   const items = list.status === 'ready' ? list.items : []
   const groups = React.useMemo(() => groupByDay(items), [items])
@@ -231,7 +204,7 @@ export function VersionHistoryDialog({ editor, documentId, open, onOpenChange }:
                           )}
                         >
                           <span className="flex items-center gap-1.5 text-ui font-medium">
-                            {item.named && <BookmarkSimpleIcon weight="fill" className="size-3.5 shrink-0 text-brand" />}
+                            {item.named && <BookmarkSimpleIcon className="size-3.5 shrink-0 text-brand" />}
                             <span className="truncate">{item.current ? 'Current version' : item.name}</span>
                           </span>
                           <time
