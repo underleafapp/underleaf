@@ -7,7 +7,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
 import { Plate } from 'platejs/react';
 import { DndPlugin } from '@platejs/dnd';
-import { SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { CaretDownIcon, FilesIcon, SpinnerGapIcon } from '@underleaf/document-export/product-icons';
+import { usePageViewMode } from '@/features/page-view/view-mode-store';
 
 import { TooltipProvider } from '@/components/ui/plate/tooltip';
 import { DocumentEditorHeader, HEADER_ICON_BUTTON, HeaderActions } from '@/components/document-editor-header';
@@ -200,9 +201,12 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
     const id = globalThis.setTimeout(build, 1200);
     return () => globalThis.clearTimeout(id);
   }, [pagePanelDocked, pagePanelFits, isReadOnly]);
-  // The outline is always on: beside the page when the window has room for it, and not at all when it does not.
-  // It and the page panel can both stay docked: the page moves over to clear them, while the room left holds a readable page.
-  const outlineOpen = useOutlineRailFits(panelPx);
+  const viewMode = usePageViewMode((state) => state.mode);
+  const isContinuous = viewMode === 'continuous';
+  // Match Claude Docs: calm left-edge notch ruler by default; click [tabs] ⌄ to expand the borderless Tabs column.
+  const [tabsExpanded, setTabsExpanded] = useState(false);
+  const outlineFits = useOutlineRailFits(panelPx);
+  const outlineOpen = outlineFits && tabsExpanded;
   // The file can hand requests to Claude or Codex on this computer; in a
   // browser the Agent tab asks the person to download the app instead. A page
   // served by `underleaf open` was opened by an agent, which is where to ask.
@@ -280,16 +284,13 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                   editable={!isReadOnly}
                   inBrowser={inBrowser}
                   titleCenterPx={pagePlacement?.centerPx}
-                  // A toolbar as the system draws one: the page scrolls on under it, blurred, behind a veil of the desk's color.
-                  className={cn(SIDEBAR_EASE, 'bg-desk/80 backdrop-blur-xl')}
+                  // Seamless over the canvas in continuous mode (Claude Docs); subtle blurred desk veil in pages mode.
+                  className={cn(SIDEBAR_EASE, isContinuous ? 'bg-transparent' : 'bg-desk/80 backdrop-blur-xl')}
                   style={sidebarSide === 'right' ? { marginRight: panelPx } : { marginLeft: panelPx }}
                 />
                 <div className="flex flex-1 min-h-0 overflow-clip">
                 {/* The canvas runs up under the header (which has no fill), so the page fades out beneath the bar instead of ending at a line. */}
                 <div className="relative flex-1 min-w-0" style={{ marginTop: -HEADER_PX }}>
-                  {/* The outline's strip, like the toolbar band: the desk's color over a blur, so a page zoomed under it
-                      shows through softly behind a straight edge instead of a gradient over its text. */}
-                  {outlineOpen && <div aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-20 bg-desk/85 backdrop-blur-xl print:hidden', outlineSide === 'left' ? 'left-0' : 'right-0')} style={{ width: OUTLINE_RAIL_RESERVE_PX, ...(outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx : 0 } : { right: sidebarSide === 'right' ? panelPx : 0 }) }} />}
                   <DocumentEditorCanvas
                     editor={editor}
                     scrollContainerRef={scrollContainerRef}
@@ -303,13 +304,33 @@ function DocumentEditorSurface({ document, liveSessionId }: DocumentEditorSurfac
                     onPagePlaced={setPagePlacement}
                   />
                   {outlineOpen ? (
-                    <OutlineRail side={outlineSide}>
-                      <OutlineList scrollContainerRef={scrollContainerRef} />
-                      {relatedPath && <RelatedDocuments key={relatedPath} path={relatedPath} />}
+                    <OutlineRail side={outlineSide} style={outlineSide === 'left' ? { left: sidebarSide === 'left' ? panelPx + 14 : 14 } : { right: sidebarSide === 'right' ? panelPx + 14 : 14 }}>
+                      <button
+                        type="button"
+                        aria-label="Hide tabs"
+                        title="Hide tabs"
+                        onClick={() => setTabsExpanded(false)}
+                        className="mb-2 flex h-7 items-center gap-0.5 rounded-lg px-1.5 text-muted-foreground transition-colors hover:bg-fill-hover hover:text-foreground"
+                      >
+                        <FilesIcon className="size-4" />
+                        <CaretDownIcon className="size-3" />
+                      </button>
+                      {relatedPath ? (
+                        <RelatedDocuments key={relatedPath} path={relatedPath}>
+                          <OutlineList scrollContainerRef={scrollContainerRef} />
+                        </RelatedDocuments>
+                      ) : (
+                        <OutlineList scrollContainerRef={scrollContainerRef} />
+                      )}
                     </OutlineRail>
                   ) : (
-                    // Too narrow for the rail: a column of marks at the edge that opens the outline on hover.
-                    <OutlineHover relatedPath={relatedPath} side={outlineSide} scrollContainerRef={scrollContainerRef} />
+                    // Calm notch ruler at the desk edge (hover for outline card, click [tabs] ⌄ to expand Tabs).
+                    <OutlineHover
+                      relatedPath={relatedPath}
+                      side={outlineSide}
+                      scrollContainerRef={scrollContainerRef}
+                      onExpandTabs={outlineFits ? () => setTabsExpanded(true) : undefined}
+                    />
                   )}
                   <FindBar />
                   {desktopApp()?.served && <ServedConnectionNotice />}

@@ -1,8 +1,10 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEditorReadOnly } from 'platejs/react';
+import { ChatsIcon } from '@underleaf/document-export/product-icons';
 
+import { AskAgentContext } from '@/features/local-agent/ask-agent-context';
 import { DockMoreToolbarButton } from '@/components/ui/dock-more-toolbar-button';
 import { InsertToolbarButton } from '@/components/ui/insert-toolbar-button';
 import { BulletedListToolbarButton, NumberedListToolbarButton } from '@/components/ui/list-toolbar-button';
@@ -54,6 +56,7 @@ export function EditorDock({ className, style, placement }: {
     return () => observer.disconnect();
   }, [readOnly]);
   const context = useTextContext();
+  const askAgent = useContext(AskAgentContext);
   if (readOnly) return null;
   const shift = placement ? dockShift(placement.centerPx, placement.deskWidthPx, placement.rightReservePx, pillWidth) : 0;
 
@@ -77,7 +80,7 @@ export function EditorDock({ className, style, placement }: {
         // On a phone the groups wrap onto a second row rather than scrolling out of reach.
         data-underleaf-ui
         // Drawn as the platform draws a floating toolbar (`native-toolbar`, src/index.css), like the selection toolbar.
-        className="native-toolbar pointer-events-auto max-w-full justify-center [&_.flex-wrap]:flex-nowrap"
+        className="native-toolbar pointer-events-auto max-w-full justify-center rounded-xl! [&_.flex-wrap]:flex-nowrap"
       >
         {/* Text tools appear only where they apply and slide in or out as the caret moves. */}
         <Reveal show={context.canSwitchStyle}>
@@ -93,6 +96,19 @@ export function EditorDock({ className, style, placement }: {
           <InsertToolbarButton />
           <DockMoreToolbarButton inText={context.inText} />
         </div>
+        {askAgent && (
+          <>
+            <DockSeparator />
+            <button
+              type="button"
+              onClick={() => askAgent()}
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-ui font-medium text-foreground/85 transition-colors hover:bg-fill-hover hover:text-foreground"
+            >
+              <ChatsIcon className="size-3.5" />
+              <span>Ask Chipi</span>
+            </button>
+          </>
+        )}
       </Toolbar>
     </div>
   );

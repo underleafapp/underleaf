@@ -72,7 +72,7 @@ export function ShareButton({ documentPath, saveNow, className }: { documentPath
             title="Share a link to this document"
             aria-label="Share"
             aria-pressed={open}
-            className={cn(className, 'lg:w-auto lg:gap-1.5 lg:bg-foreground lg:px-2.5 lg:text-background lg:hover:bg-foreground/85 lg:hover:text-background lg:aria-pressed:bg-foreground/85 lg:aria-pressed:text-background')}
+            className={cn(className, 'lg:w-auto lg:gap-1.5 lg:px-2')}
           />
         }
       >
